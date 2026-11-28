@@ -326,7 +326,7 @@ private fun MyRatingRow(myStars: Int?, canRate: Boolean, isPublishing: Boolean, 
                 StarBar(value = (myStars ?: 0) / 2.0, starSize = 20.dp)
                 myStars?.let { stars ->
                     Text(
-                        text = "$stars / 10 · ${uiString(ratingLevel(stars))}",
+                        text = "$stars / 10 · ${uiString(ratingLevelLabelKey((stars + 1) / 2))}",
                         style = MaterialTheme.typography.labelLarge,
                         modifier = Modifier.padding(start = 8.dp),
                     )
@@ -417,7 +417,7 @@ private fun CommunityRatingDialog(
             ) {
                 StarPicker(value = selected, onChange = { selected = it })
                 Text(
-                    text = selected?.let { "$it / 10 · ${uiString(ratingLevel(it))}" } ?: uiString("community_rating_tap_stars"),
+                    text = selected?.let { "$it / 10 · ${uiString(ratingLevelLabelKey((it + 1) / 2))}" } ?: uiString("community_rating_tap_stars"),
                     style = if (selected == null) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium,
                     color = if (selected == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                 )
@@ -460,7 +460,8 @@ private fun freshRatingsText(state: CommunityRatingUiState): String? = when {
     else -> null
 }
 
-private fun ratingLevel(stars: Int): String = when ((stars + 1) / 2) {
+// Named `*LabelKey` with a plain `when (level)` so the generated AndroidUiStringIds keeps these resources.
+private fun ratingLevelLabelKey(level: Int): String = when (level) {
     1 -> "community_rating_level_1"
     2 -> "community_rating_level_2"
     3 -> "community_rating_level_3"
