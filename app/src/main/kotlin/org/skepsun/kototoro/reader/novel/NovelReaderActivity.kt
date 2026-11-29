@@ -4790,6 +4790,10 @@ class NovelReaderActivity :
         updateNavigationButtons()
         updateNovelDiscordRpc()
         updateHistory(0, 1)
+        // 翻页/滚动跨入相邻章时不会走 loadChapter，这里补上新章的翻译。
+        if (readerSettings.isTranslationEnabled && machineTranslations[index]?.isComplete != true) {
+            startTranslation()
+        }
     }
 
     private fun onComposeVisibleProgress(chapterIndex: Int, blockIndex: Int, blockCount: Int) {

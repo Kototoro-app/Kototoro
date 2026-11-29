@@ -13,6 +13,7 @@ import org.skepsun.kototoro.core.db.MangaDatabase
 import org.skepsun.kototoro.core.parser.ContentRepository
 import org.skepsun.kototoro.local.data.LocalStorageCache
 import org.skepsun.kototoro.local.data.NovelCache
+import org.skepsun.kototoro.tsundoku.model.TsundokuNovelSource
 import org.skepsun.kototoro.local.epub.parseEpubChapterReference
 import org.skepsun.kototoro.local.epub.resolveEpubFile
 import org.skepsun.kototoro.core.util.ext.toMimeType
@@ -734,7 +735,9 @@ class NovelContentLoader @Inject constructor(
      * 只使用章节ID，因为URL可能包含动态参数（时间戳、token等）
      */
     private fun generateCacheKey(chapter: ContentChapter): String {
-        // 只使用章节ID作为key，确保稳定性
+        // 只使用章节ID作为key，确保稳定性。
+        // Tsundoku 的 v2 缓存里存着整章挤成一段的正文（getChapterContent 曾转义 HTML），单独换版本让其失效。
+        if (chapter.source is TsundokuNovelSource) return "novel_chapter_source_v3_${chapter.id}"
         return "novel_chapter_source_v2_${chapter.id}"
     }
 
