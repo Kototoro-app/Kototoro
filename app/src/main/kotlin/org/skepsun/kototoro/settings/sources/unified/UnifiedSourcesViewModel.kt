@@ -64,6 +64,7 @@ import org.skepsun.kototoro.core.ui.BaseViewModel
 import org.skepsun.kototoro.core.util.ext.getDisplayMessage
 import org.skepsun.kototoro.explore.data.ContentSourcesRepository
 import org.skepsun.kototoro.explore.data.SourceAvailabilityRepository
+import org.skepsun.kototoro.extensions.runtime.ExternalExtensionReloadGate
 import org.skepsun.kototoro.extensions.runtime.LocalApkExtensionSupport
 import org.skepsun.kototoro.extensions.install.ExtensionInstallDownloadState
 import org.skepsun.kototoro.extensions.install.ExtensionInstallMode
@@ -255,6 +256,7 @@ class UnifiedSourcesViewModel @Inject constructor(
     private val _events = MutableSharedFlow<UnifiedSourcesEvent>(extraBufferCapacity = 1)
     val events: SharedFlow<UnifiedSourcesEvent> = _events.asSharedFlow()
     val updateAllInProgress: StateFlow<Boolean> = batchUpdateState.inProgress
+    private var holdsReloadGate = false
 
     init {
         // Process restoration of a deep link: 5A writes these keys into saved state before
@@ -1601,14 +1603,16 @@ class UnifiedSourcesViewModel @Inject constructor(
         fromBatch: Boolean,
         enableAfterInstall: Boolean?,
     ) {
-        if (item.kind.isHotReloadableExternalKind()) {
+        // A running batch reloads once when it ends (finishBatchReload), not after every package (#778).
+        val deferReload = fromBatch && updateAllInProgress.value
+        if (!deferReload && item.kind.isHotReloadableExternalKind()) {
             reloadExternalExtensionManagers(item.kind.toExternalExtensionType())
             refreshPackageCatalog(
                 refreshRepositories = false,
                 showLoading = false,
                 reloadInstalledExtensions = false,
             )
-        } else if (item.kind == UnifiedSourceKind.CLOUDSTREAM) {
+        } else if (!deferReload && item.kind == UnifiedSourceKind.CLOUDSTREAM) {
             refreshPackageCatalog(
                 refreshRepositories = false,
                 showLoading = false,
@@ -1621,7 +1625,9 @@ class UnifiedSourcesViewModel @Inject constructor(
         if (enableAfterInstall != null && packageSources.isNotEmpty()) {
             contentSourcesRepository.setSourcesEnabled(packageSources, enableAfterInstall)
         }
-        emitMessage(appContext.getString(R.string.unified_sources_package_installed))
+        if (!deferReload) {
+            emitMessage(appContext.getString(R.string.unified_sources_package_installed))
+        }
         if (fromBatch) {
             handleBatchNextAction(batchUpdateState.finishCurrentInstall())
         }
@@ -1666,7 +1672,31 @@ class UnifiedSourcesViewModel @Inject constructor(
             viewModelScope.launch { emitMessage(appContext.getString(R.string.no_extension_updates_available)) }
             return
         }
+        if (!holdsReloadGate) {
+            holdsReloadGate = true
+            ExternalExtensionReloadGate.hold()
+        }
         handleBatchNextAction(batchUpdateState.nextAction())
+    }
+
+    /** Ends the batch's hold on package reloads and reloads the installed extensions once. */
+    private fun finishBatchReload() {
+        if (!holdsReloadGate) return
+        holdsReloadGate = false
+        ExternalExtensionReloadGate.release()
+        refreshPackageCatalog(
+            refreshRepositories = false,
+            showLoading = false,
+            reloadInstalledExtensions = true,
+        )
+    }
+
+    override fun onCleared() {
+        if (holdsReloadGate) {
+            holdsReloadGate = false
+            ExternalExtensionReloadGate.release(requestReload = true)
+        }
+        super.onCleared()
     }
 
     private fun cancelUpdateAll() {
@@ -1674,6 +1704,7 @@ class UnifiedSourcesViewModel @Inject constructor(
             return
         }
         batchUpdateState.cancel(installService::cancelDownload)
+        finishBatchReload()
         viewModelScope.launch { emitMessage(appContext.getString(R.string.extension_update_all_cancelled)) }
     }
 
@@ -1681,6 +1712,7 @@ class UnifiedSourcesViewModel @Inject constructor(
         when (action) {
             ExtensionBatchUpdateStateMachine.NextAction.None -> Unit
             ExtensionBatchUpdateStateMachine.NextAction.Completed -> {
+                finishBatchReload()
                 viewModelScope.launch { emitMessage(appContext.getString(R.string.extension_update_all_complete)) }
             }
             is ExtensionBatchUpdateStateMachine.NextAction.InstallNext -> {

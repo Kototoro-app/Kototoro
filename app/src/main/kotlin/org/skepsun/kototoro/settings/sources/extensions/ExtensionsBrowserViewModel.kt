@@ -30,6 +30,7 @@ import org.skepsun.kototoro.extensions.install.ExtensionInstallMode
 import org.skepsun.kototoro.extensions.install.ExtensionInstallResult
 import org.skepsun.kototoro.extensions.install.ExtensionInstallService
 import org.skepsun.kototoro.extensions.repo.ExternalExtensionRepoRepository
+import org.skepsun.kototoro.extensions.runtime.ExternalExtensionReloadGate
 import org.skepsun.kototoro.extensions.repo.ExternalExtensionType
 import org.skepsun.kototoro.extensions.repo.InstalledExtensionSignatureValidator
 import org.skepsun.kototoro.extensions.repo.RepoAvailableExtension
@@ -62,6 +63,7 @@ class ExtensionsBrowserViewModel @Inject constructor(
 
     val currentSearchQuery: StateFlow<String> = searchQuery
     val updateAllInProgress: StateFlow<Boolean> = batchUpdateState.inProgress
+    private var holdsReloadGate = false
     val currentCollapsedLanguageGroups: StateFlow<Set<ExtensionsLanguageGroupKey>> = collapsedLanguageGroups
 
     private val selectedExtensionLanguages: StateFlow<Set<String>> = settings.observeAsFlow(
@@ -396,15 +398,23 @@ class ExtensionsBrowserViewModel @Inject constructor(
                         }
                         result.session.awaitCompletion()
                         clearInstalledAvailability(item.extension)
-                        onMessage.call(appContext.getString(R.string.unified_sources_package_installed))
+                        if (!isBatchRunning(fromBatch)) {
+                            onMessage.call(appContext.getString(R.string.unified_sources_package_installed))
+                        }
                         if (fromBatch) {
                             handleBatchNextAction(batchUpdateState.finishCurrentInstall())
                         }
                     }
                     ExtensionInstallResult.Completed -> {
-                        reloadInstalledManager(item.extension)
+                        // A running batch reloads once when it ends (finishBatchReload), not per package (#778).
+                        val deferReload = isBatchRunning(fromBatch)
+                        if (!deferReload) {
+                            reloadInstalledManager(item.extension.type)
+                        }
                         clearInstalledAvailability(item.extension)
-                        onMessage.call(appContext.getString(R.string.unified_sources_package_installed))
+                        if (!deferReload) {
+                            onMessage.call(appContext.getString(R.string.unified_sources_package_installed))
+                        }
                         if (fromBatch) {
                             handleBatchNextAction(batchUpdateState.finishCurrentInstall())
                         }
@@ -448,8 +458,10 @@ class ExtensionsBrowserViewModel @Inject constructor(
         catalogRepository.clearAvailabilityForPackage(extension.type, pkg, extension.type.normalizePackageNameForMatching(pkg))
     }
 
-    private suspend fun reloadInstalledManager(extension: RepoAvailableExtension) {
-        when (extension.type) {
+    private fun isBatchRunning(fromBatch: Boolean): Boolean = fromBatch && updateAllInProgress.value
+
+    private suspend fun reloadInstalledManager(type: ExternalExtensionType) {
+        when (type) {
             ExternalExtensionType.MIHON -> mihonExtensionManager.loadExtensions()
             ExternalExtensionType.ANIYOMI -> aniyomiExtensionManager.loadExtensions()
             ExternalExtensionType.IREADER -> ireaderExtensionManager.loadExtensions()
@@ -464,7 +476,27 @@ class ExtensionsBrowserViewModel @Inject constructor(
             onMessage.call(appContext.getString(R.string.no_extension_updates_available))
             return
         }
+        if (!holdsReloadGate) {
+            holdsReloadGate = true
+            ExternalExtensionReloadGate.hold()
+        }
         handleBatchNextAction(batchUpdateState.nextAction())
+    }
+
+    /** Ends the batch's hold on package reloads and reloads this ecosystem's extensions once. */
+    private fun finishBatchReload() {
+        if (!holdsReloadGate) return
+        holdsReloadGate = false
+        ExternalExtensionReloadGate.release()
+        launchJob(Dispatchers.IO) { reloadInstalledManager(type) }
+    }
+
+    override fun onCleared() {
+        if (holdsReloadGate) {
+            holdsReloadGate = false
+            ExternalExtensionReloadGate.release(requestReload = true)
+        }
+        super.onCleared()
     }
 
     private fun cancelUpdateAll() {
@@ -472,6 +504,7 @@ class ExtensionsBrowserViewModel @Inject constructor(
             return
         }
         batchUpdateState.cancel(installService::cancelDownload)
+        finishBatchReload()
         onMessage.call(appContext.getString(R.string.extension_update_all_cancelled))
     }
 
@@ -479,6 +512,7 @@ class ExtensionsBrowserViewModel @Inject constructor(
         when (action) {
             ExtensionBatchUpdateStateMachine.NextAction.None -> Unit
             ExtensionBatchUpdateStateMachine.NextAction.Completed -> {
+                finishBatchReload()
                 onMessage.call(appContext.getString(R.string.extension_update_all_complete))
             }
             is ExtensionBatchUpdateStateMachine.NextAction.InstallNext -> {
