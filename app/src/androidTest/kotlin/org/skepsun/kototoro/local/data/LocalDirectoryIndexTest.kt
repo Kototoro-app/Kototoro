@@ -22,11 +22,13 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.skepsun.kototoro.core.db.MangaDatabase
+import org.skepsun.kototoro.core.model.LocalVideoSource
 import org.skepsun.kototoro.core.parser.ContentDataRepository
 import org.skepsun.kototoro.core.parser.StoredContentIdentityResolver
 import org.skepsun.kototoro.core.prefs.AppSettings
@@ -189,6 +191,33 @@ class LocalDirectoryIndexTest {
         assertEquals("A new directory must be scanned even when the index version is current", 1, loaded.size)
         assertEquals(archive.toUri().toString(), db.getLocalContentIndexDao().findPath(loaded.single().id))
         assertTrue(repository.getDetails(loaded.single()).chapters.orEmpty().isNotEmpty())
+    }
+
+    @Test
+    fun linkedVideoDirectoryIndexesOriginalEpisodesInNaturalOrder() = runBlocking {
+        assertTrue(repository.getList(0, null, null).isEmpty())
+        val directory = File(root, "Season directory").apply { mkdirs() }
+        val episode10 = File(directory, "Episode 10.mkv").apply { writeText("original ten") }
+        val episode2 = File(directory, "Episode 2.MKV").apply { writeText("original two") }
+        File(directory, "Episode 2.srt").writeText("subtitles")
+        settings.userSpecifiedVideoDirectoryUris = setOf(directory.toUri())
+
+        val item = repository.getList(0, null, null).single()
+        val details = repository.getDetails(item)
+        assertEquals(LocalVideoSource, item.source)
+        assertEquals(directory.toUri().toString(), db.getLocalContentIndexDao().findPath(item.id))
+        assertEquals(
+            listOf(episode2.toUri().toString(), episode10.toUri().toString()),
+            details.chapters.orEmpty().map { it.url },
+        )
+        assertEquals(details.chapters, index.get(item.id, withDetails = true)?.manga?.chapters)
+        assertFalse(File(directory, "index.json").exists())
+        assertFalse(repository.delete(item))
+
+        settings.userSpecifiedVideoDirectoryUris = emptySet()
+        assertTrue(repository.getList(0, null, null).isEmpty())
+        assertEquals("original two", episode2.readText())
+        assertEquals("original ten", episode10.readText())
     }
 
     @Test

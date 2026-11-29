@@ -59,6 +59,7 @@ import org.skepsun.kototoro.local.domain.model.isLocalChapterUrl
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.model.ContentChapter
 import org.skepsun.kototoro.parsers.model.ContentPage
+import org.skepsun.kototoro.parsers.model.ContentSource
 import org.skepsun.kototoro.parsers.util.longHashCode
 import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import org.skepsun.kototoro.parsers.util.toTitleCase
@@ -146,6 +147,23 @@ class LocalContentParser {
         this.cacheDir = cacheDir
         this.displayName = file.name ?: rootFile.name
         this.archive = null
+    }
+
+    internal fun getLinkedVideoDirectoryContent(
+        episodes: List<Pair<String, UniFile>>,
+        withDetails: Boolean,
+    ): LocalContent {
+        val root = checkNotNull(uniFile)
+        val content = createUniFileContentInfo(root, LocalVideoSource).copy(
+            chapters = if (withDetails) {
+                episodes.mapIndexed { index, (name, file) ->
+                    createUniFileChapter(file, name, index + 1, LocalVideoSource)
+                }
+            } else {
+                null
+            },
+        )
+        return LocalContent(content, rootFile, root.uri)
     }
 
     suspend fun getContent(withDetails: Boolean, forceRefresh: Boolean = false): LocalContent {
@@ -732,22 +750,10 @@ class LocalContentParser {
 
         check(chapters.isNotEmpty()) { "No supported local content in ${root.uri}" }
         val coverUrl = imageEntries.firstOrNull()?.second?.uri?.toString() ?: epubCoverUrl.orEmpty()
-        val content = Content(
-            id = root.uri.toString().longHashCode(),
-            title = root.name.orEmpty().fileNameToTitle(),
-            altTitles = emptySet(),
-            url = root.uri.toString(),
-            publicUrl = root.uri.toString(),
-            rating = -1f,
-            contentRating = null,
+        val content = createUniFileContentInfo(root, source).copy(
             coverUrl = coverUrl,
-            tags = emptySet(),
-            state = null,
             authors = authors,
-            largeCoverUrl = null,
             description = description,
-            chapters = null,
-            source = source,
         )
         val comicInfo = if (source == LocalMangaSource) root.readComicInfo() else null
         val index = ContentIndex(null)
@@ -760,6 +766,25 @@ class LocalContentParser {
             indexFile.openOutputStream().bufferedWriter().use { it.write(index.toString()) }
         }.onFailure { it.printStackTraceDebug() }
         return index
+    }
+
+    private fun createUniFileContentInfo(root: UniFile, source: ContentSource): Content {
+        val url = root.uri.toString()
+        return Content(
+            id = url.longHashCode(),
+            title = root.name.orEmpty().fileNameToTitle(),
+            altTitles = emptySet(),
+            url = url,
+            publicUrl = url,
+            rating = -1f,
+            contentRating = null,
+            coverUrl = "",
+            tags = emptySet(),
+            state = null,
+            authors = emptySet(),
+            source = source,
+            chapters = null,
+        )
     }
 
     private fun createUniFileChapter(

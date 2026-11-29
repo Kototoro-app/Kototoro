@@ -64,6 +64,7 @@ import org.skepsun.kototoro.core.util.ext.getParcelableExtraCompat
 import org.skepsun.kototoro.core.model.parcelable.ParcelableContent
 import org.skepsun.kototoro.core.nav.ReaderIntent
 import androidx.core.net.toUri
+import androidx.media3.common.text.Cue
 import androidx.media3.ui.PlayerView
 import org.skepsun.kototoro.local.data.ContentIndex
 import org.skepsun.kototoro.reader.ui.ReaderState
@@ -331,7 +332,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     private var enhancementVideoSurface: Surface? = null
     private var enhancementSessionEnabled = false
     private var enhancementSurfaceReady = false
-    private var enhancementOutputAttached = false
+    private var enhancementOutputAttached by mutableStateOf(false)
     private var enhancementFallbackGeneration = 0L
     private var enhancementDisplayedFirstFrame = false
     private var currentEnhancementConfig: VideoEnhancementConfig? = null
@@ -358,6 +359,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     private lateinit var videoZoomController: VideoZoomController
     private var gestureOverlayState by mutableStateOf(VideoGestureOverlayState())
     private var subtitleOverlayState by mutableStateOf(VideoSubtitleOverlayState())
+    private var styledSubtitleCues by mutableStateOf<List<Cue>?>(null)
     private var unlockButtonVisible by mutableStateOf(false)
     private var seekFeedbackState by mutableStateOf<VideoSeekFeedbackState?>(null)
     private var seekFeedbackDismissJob: Job? = null
@@ -552,8 +554,8 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             }
         }
 
-        override fun onSubtitleTextChanged(text: String?) {
-            updateSubtitleOverlay(text)
+        override fun onSubtitleChanged(text: String?, styledCues: List<Cue>?) {
+            updateSubtitleOverlay(text, styledCues)
         }
 
         override fun onSubtitleTracksChanged(tracks: List<VideoPlayerEngine.TrackInfo>) {
@@ -826,6 +828,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                         onPlayerViewCreated = ::onPlayerViewCreated,
                         onEnhancementViewCreated = ::onEnhancementViewCreated,
                         onDanmakuViewCreated = danmakuController::attach,
+                        styledSubtitleCues = if (enhancementOutputAttached) styledSubtitleCues else null,
                         modifier = Modifier.fillMaxSize(),
                     )
                     VideoPlayerControls(
@@ -3433,10 +3436,6 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         // Media3 pushes CueGroup updates through VideoPlayerEngine.Listener.
     }
 
-    /**
-     * Update the subtitle overlay TextView with the given text.
-     * Can be called from any thread ?dispatches to UI thread.
-     */
     fun applySubtitleOverlayStyle() {
         val settings = appSettings
         subtitleOverlayState = subtitleOverlayState.copy(
@@ -3457,10 +3456,11 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         )
     }
 
-    private fun updateSubtitleOverlay(text: String?) {
+    private fun updateSubtitleOverlay(text: String?, styledCues: List<Cue>?) {
         runOnUiThread {
             applySubtitleOverlayStyle()
-            subtitleOverlayState = subtitleOverlayState.copy(text = text?.takeIf(String::isNotBlank))
+            subtitleOverlayState = subtitleOverlayState.copy(text = text)
+            styledSubtitleCues = styledCues
         }
     }
 

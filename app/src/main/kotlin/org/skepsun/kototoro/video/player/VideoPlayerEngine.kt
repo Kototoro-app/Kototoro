@@ -3,6 +3,7 @@ package org.skepsun.kototoro.video.player
 import android.net.Uri
 import android.view.Surface
 import androidx.media3.common.Player
+import androidx.media3.common.text.Cue
 import androidx.media3.ui.PlayerView
 import eu.kanade.tachiyomi.animesource.model.Track
 import java.util.Locale
@@ -94,7 +95,7 @@ interface VideoPlayerEngine {
         fun onFileLoaded() = Unit
         fun onPlaybackFailed(message: String?) = Unit
         fun onSeek(positionMs: Long) = Unit
-        fun onSubtitleTextChanged(text: String?) = Unit
+        fun onSubtitleChanged(text: String?, styledCues: List<Cue>? = null) = Unit
         fun onSubtitleTracksChanged(tracks: List<TrackInfo>) = Unit
         fun onRenderedFirstFrame() = Unit
     }
