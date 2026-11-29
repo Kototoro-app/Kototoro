@@ -31,6 +31,7 @@ import org.skepsun.kototoro.core.extensions.DEFAULT_JAR_PRIORITY_ORDER_VALUE
 import org.skepsun.kototoro.core.extensions.SourceNsfwOverrideSet
 import org.skepsun.kototoro.core.github.AppUpdateSource
 import org.skepsun.kototoro.core.model.SourceNsfwOverrides
+import org.skepsun.kototoro.core.ui.preview.TabletPreviewCardStyle
 import org.skepsun.kototoro.reader.core.ZoomMode
 import org.skepsun.kototoro.reader.translate.domain.RemoteTranslationConsentPolicy
 import org.skepsun.kototoro.core.network.DoHProvider
@@ -652,6 +653,10 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
     var isTabletListFilterPanelDefaultOpen: Boolean
         get() = prefs.getBoolean(KEY_TABLET_LIST_FILTER_PANEL_DEFAULT, false)
         set(value) = prefs.edit { putBoolean(KEY_TABLET_LIST_FILTER_PANEL_DEFAULT, value) }
+
+    var tabletPreviewCardStyle: TabletPreviewCardStyle
+        get() = prefs.getEnumValue(KEY_TABLET_PREVIEW_CARD_STYLE, DEFAULT_TABLET_PREVIEW_CARD_STYLE)
+        set(value) = prefs.edit { putEnumValue(KEY_TABLET_PREVIEW_CARD_STYLE, value) }
 
     var isShowLanguagePresetFilter: Boolean
         get() = prefs.getBoolean(KEY_SHOW_LANGUAGE_PRESET_FILTER, true)
@@ -3253,6 +3258,8 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_PRESENTATION_MODE = KEY_UI_PRESENTATION_MODE
         const val KEY_TABLET_LIST_PREVIEW = "tablet_list_preview"
         const val KEY_TABLET_LIST_PREVIEW_MODE = "tablet_list_preview_mode"
+        const val KEY_TABLET_PREVIEW_CARD_STYLE = "tablet_preview_card_style"
+        val DEFAULT_TABLET_PREVIEW_CARD_STYLE = TabletPreviewCardStyle.APPLE_MUSIC
         const val KEY_TABLET_LIST_FILTER_PANEL_DEFAULT = "tablet_list_filter_panel_default"
         const val KEY_OFFLINE_DISABLED = "no_offline"
         const val KEY_PAGES_CACHE_CLEAR = "pages_cache_clear"

@@ -4520,4 +4520,10 @@
     <string name="discovery_feed_keyword_label">关键词</string>
     <string name="discovery_feed_keyword_hint">输入搜索关键词…</string>
     <string name="discovery_feed_display_name_label">显示名称</string>
+    <string name="pref_tablet_preview_card_style">预览卡片样式</string>
+    <string name="pref_tablet_preview_card_style_summary">选择大屏列表预览卡片的布局风格</string>
+    <string name="pref_tablet_preview_style_classic">经典（极简）</string>
+    <string name="pref_tablet_preview_style_apple_books">书刊编排（Apple Books）</string>
+    <string name="pref_tablet_preview_style_apple_tv">浮窗详情（Apple TV）</string>
+    <string name="pref_tablet_preview_style_apple_music">封面展示（Apple Music）</string>
 </resources>

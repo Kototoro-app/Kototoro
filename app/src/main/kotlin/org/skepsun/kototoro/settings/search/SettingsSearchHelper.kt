@@ -54,6 +54,7 @@ class SettingsSearchHelper @Inject constructor(
             "rail_animation_intensity" to R.string.pref_rail_animation_intensity,
             "quick_filter" to R.string.show_quick_filters,
             "tablet_list_preview" to R.string.pref_tablet_list_preview,
+            AppSettings.KEY_TABLET_PREVIEW_CARD_STYLE to R.string.pref_tablet_preview_card_style,
             "tablet_list_filter_panel" to R.string.pref_tablet_list_filter_panel,
             "progress_indicators" to R.string.show_reading_indicators,
         ), SettingsDestination.AppearanceListSettings, R.string.appearance_group_lists)
