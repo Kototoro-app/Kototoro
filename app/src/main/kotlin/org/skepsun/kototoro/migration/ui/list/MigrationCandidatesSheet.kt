@@ -33,7 +33,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -129,7 +128,6 @@ internal fun MigrationCandidateRow(
     onOpen: (Content) -> Unit,
 ) {
     val content = candidate.content
-    val context = LocalContext.current
     LaunchedEffect(content.id) {
         if (content.chapters == null) onLoadDetails(candidate)
     }
@@ -148,7 +146,7 @@ internal fun MigrationCandidateRow(
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(content.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            val source = content.source.migrationTitle(context)
+            val source = content.source.migrationTitle()
             Text(
                 text = if (content.chapters == null) {
                     "$source · ${stringResource(R.string.unknown)}"

@@ -1,16 +1,27 @@
 package org.skepsun.kototoro.migration.ui
 
 import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.ui.platform.LocalContext
 import org.skepsun.kototoro.core.model.getTitle
 import org.skepsun.kototoro.core.model.isUnresolved
+import org.skepsun.kototoro.core.ui.compose.currentSourceOriginNames
 import org.skepsun.kototoro.parsers.model.ContentSource
 
 /**
  * Title for migration screens. An unresolved source would otherwise render as a
- * "loading…" placeholder, which hides which source actually disappeared.
+ * "loading…" placeholder, which hides which source actually disappeared. An uninstalled extension
+ * keeps the name its backup gave it ([originNames], from `source_origins`) before falling back to
+ * [unresolvedSourceLabel].
  */
-fun ContentSource.migrationTitle(context: Context): String =
-    if (isUnresolved) unresolvedSourceLabel(name) else getTitle(context)
+fun ContentSource.migrationTitle(context: Context, originNames: Map<String, String> = emptyMap()): String =
+    if (isUnresolved) originNames[name] ?: unresolvedSourceLabel(name) else getTitle(context)
+
+/** [migrationTitle] with the `source_origins` names of the current composition. */
+@Composable
+@ReadOnlyComposable
+fun ContentSource.migrationTitle(): String = migrationTitle(LocalContext.current, currentSourceOriginNames())
 
 /**
  * A stored name such as `MIHON_7000000000000000001` is an ecosystem prefix and a numeric id. Shown

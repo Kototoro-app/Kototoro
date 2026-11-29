@@ -29,7 +29,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -200,7 +199,6 @@ private fun GroupCard(
 
 @Composable
 private fun EntryCard(entry: DuplicateGroupEntry, selected: Boolean, onClick: () -> Unit, onOpen: () -> Unit) {
-    val context = LocalContext.current
     val row = entry.row
     val source = ContentSource(row.source)
     Surface(
@@ -242,7 +240,7 @@ private fun EntryCard(entry: DuplicateGroupEntry, selected: Boolean, onClick: ()
                 }
             }
             Text(
-                source.migrationTitle(context),
+                source.migrationTitle(),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,

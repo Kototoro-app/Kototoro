@@ -44,7 +44,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -193,7 +192,6 @@ private fun MigrationRow(
     onMigrateNow: () -> Unit,
     onOpenOriginal: () -> Unit,
 ) {
-    val context = LocalContext.current
     val matched = item.target != null
     Row(
         modifier = Modifier
@@ -223,7 +221,7 @@ private fun MigrationRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
-                val originSource = item.origin.source.migrationTitle(context)
+                val originSource = item.origin.source.migrationTitle()
                 Text(
                     text = if (item.originChapters > 0) {
                         stringResource(R.string.migration_chapters, originSource, item.originChapters)
@@ -251,7 +249,6 @@ private fun MigrationRow(
 
 @Composable
 private fun RowScope.StatusText(item: MigrationItemState) {
-    val context = LocalContext.current
     when (item.status) {
         MigrationItemStatus.WAITING -> SecondaryText(stringResource(R.string.migration_status_waiting))
         MigrationItemStatus.SEARCHING, MigrationItemStatus.MIGRATING -> {
@@ -274,7 +271,7 @@ private fun RowScope.StatusText(item: MigrationItemState) {
         MigrationItemStatus.MATCHED -> {
             val target = item.target ?: return
             Text(
-                stringResource(R.string.migration_chapters, target.source.migrationTitle(context), item.targetChapters ?: 0),
+                stringResource(R.string.migration_chapters, target.source.migrationTitle(), item.targetChapters ?: 0),
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
