@@ -1,5 +1,7 @@
 package org.skepsun.kototoro.video.player
 
+import kotlin.math.roundToInt
+
 internal data class Anime4KHookPass(
     val description: String,
     val hook: String,
@@ -72,7 +74,20 @@ internal object Anime4KHookShaderParser {
     }
 }
 
-internal data class ShaderTextureSize(val width: Int, val height: Int)
+internal data class ShaderTextureSize(val width: Int, val height: Int) {
+
+    /**
+     * The largest size with this aspect ratio that fits inside [bounds]. mpv's OUTPUT is the
+     * scaled video rectangle, not the window, so AutoDownscalePre must not adopt the window shape.
+     */
+    fun fitInside(bounds: ShaderTextureSize): ShaderTextureSize {
+        val scale = minOf(bounds.width.toFloat() / width, bounds.height.toFloat() / height)
+        return ShaderTextureSize(
+            (width * scale).roundToInt().coerceIn(1, bounds.width),
+            (height * scale).roundToInt().coerceIn(1, bounds.height),
+        )
+    }
+}
 
 /** Evaluates mpv's postfix size/WHEN expressions without accepting arbitrary code. */
 internal object Anime4KHookExpression {

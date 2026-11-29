@@ -272,6 +272,7 @@ private class VideoEnhancementRenderer(
             "NATIVE" to native,
             "MAIN" to native,
         )
+        val outputSize = sourceSize.fitInside(ShaderTextureSize(outputWidth, outputHeight))
         var executed = 0
         for (fileName in shaderFilesFor(config.anime4KPreset)) {
             val filePasses = loadShaderPasses(fileName)
@@ -279,7 +280,6 @@ private class VideoEnhancementRenderer(
                 val hookName = if (pass.hook == "PREKERNEL") "MAIN" else pass.hook
                 val hooked = textures[hookName] ?: textures["MAIN"] ?: continue
                 val sizes = textures.mapValues { ShaderTextureSize(it.value.width, it.value.height) }
-                val outputSize = ShaderTextureSize(outputWidth, outputHeight)
                 val condition = Anime4KHookExpression.evaluate(pass.conditionExpression, sizes, outputSize)
                 if (condition != null && condition == 0.0) continue
                 val width = resolvePassDimension(pass.widthExpression, hooked.width, sizes, outputSize)
@@ -320,7 +320,7 @@ private class VideoEnhancementRenderer(
         displayTexture(textures["MAIN"] ?: native)
         frameDiagnostics =
             "algorithm=Anime4K preset=${config.anime4KPreset} source=${sourceSize.width}x${sourceSize.height} " +
-                "output=${outputWidth}x$outputHeight passes=$executed"
+                "output=${outputSize.width}x${outputSize.height} passes=$executed"
     }
 
     private fun renderFsr() {
