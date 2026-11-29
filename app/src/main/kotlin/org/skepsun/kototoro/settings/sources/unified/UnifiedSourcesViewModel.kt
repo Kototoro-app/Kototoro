@@ -258,6 +258,13 @@ class UnifiedSourcesViewModel @Inject constructor(
     val updateAllInProgress: StateFlow<Boolean> = batchUpdateState.inProgress
     private var holdsReloadGate = false
 
+    /**
+     * Packages the running batch already updated (package id → repo version installed). The batch
+     * reloads once at the end, so until then these rows are shown as installed from this map; a later,
+     * newer repo version no longer matches and shows as an update again.
+     */
+    private val batchUpdatedVersions = MutableStateFlow<Map<String, Long>>(emptyMap())
+
     init {
         // Process restoration of a deep link: 5A writes these keys into saved state before
         // the ViewModel is recreated.
@@ -385,9 +392,10 @@ class UnifiedSourcesViewModel @Inject constructor(
     val uiState: StateFlow<UnifiedSourcesUiState> = combine(
         baseSourcesUiState,
         _enabledOverrides,
-    ) { state, enabledOverrides ->
+        batchUpdatedVersions,
+    ) { state, enabledOverrides, batchUpdated ->
         pruneAgreedEnabledOverrides(state, enabledOverrides)
-        state.withEnabledOverrides(enabledOverrides)
+        state.withEnabledOverrides(enabledOverrides).withBatchUpdatedPackages(batchUpdated)
     }.distinctUntilChanged().stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -1625,7 +1633,9 @@ class UnifiedSourcesViewModel @Inject constructor(
         if (enableAfterInstall != null && packageSources.isNotEmpty()) {
             contentSourcesRepository.setSourcesEnabled(packageSources, enableAfterInstall)
         }
-        if (!deferReload) {
+        if (deferReload) {
+            item.versionCode?.let { version -> batchUpdatedVersions.update { it + (item.id to version) } }
+        } else {
             emitMessage(appContext.getString(R.string.unified_sources_package_installed))
         }
         if (fromBatch) {
@@ -2947,6 +2957,31 @@ private fun resolveRepositoryLocationTypeForAction(locator: String): UnifiedRepo
  * Merges optimistic enabled-state overrides into a ready state so toggle feedback does
  * not depend on the catalog rebuild. See [UnifiedSourcesViewModel._enabledOverrides].
  */
+internal fun UnifiedSourcesUiState.Ready.withBatchUpdatedPackages(
+    updated: Map<String, Long>,
+): UnifiedSourcesUiState.Ready {
+    if (updated.isEmpty()) return this
+    val mergedAll = allPackages.withBatchUpdatedPackages(updated)
+    val mergedVisible = packages.withBatchUpdatedPackages(updated)
+    if (mergedAll === allPackages && mergedVisible === packages) return this
+    return copy(allPackages = mergedAll, packages = mergedVisible)
+}
+
+internal fun List<UnifiedSourcePackageItem>.withBatchUpdatedPackages(
+    updated: Map<String, Long>,
+): List<UnifiedSourcePackageItem> {
+    fun UnifiedSourcePackageItem.isUpdated() =
+        state == UnifiedSourcePackageState.UPDATE_AVAILABLE && versionCode != null && updated[id] == versionCode
+    if (none { it.isUpdated() }) return this
+    return map { item ->
+        if (item.isUpdated()) {
+            item.copy(state = UnifiedSourcePackageState.INSTALLED, installedVersionName = item.versionName)
+        } else {
+            item
+        }
+    }
+}
+
 internal fun UnifiedSourcesUiState.Ready.withEnabledOverrides(
     overrides: Map<String, Boolean>,
 ): UnifiedSourcesUiState.Ready {

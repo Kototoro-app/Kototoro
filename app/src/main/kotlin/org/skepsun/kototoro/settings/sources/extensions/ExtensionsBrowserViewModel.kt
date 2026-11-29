@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
@@ -64,6 +65,12 @@ class ExtensionsBrowserViewModel @Inject constructor(
     val currentSearchQuery: StateFlow<String> = searchQuery
     val updateAllInProgress: StateFlow<Boolean> = batchUpdateState.inProgress
     private var holdsReloadGate = false
+
+    /**
+     * Packages the running batch already updated (normalized package → installed version). The batch
+     * reloads once at the end, so until then the installed list is overlaid with these versions.
+     */
+    private val batchUpdatedVersions = MutableStateFlow<Map<String, Pair<Long, String>>>(emptyMap())
     val currentCollapsedLanguageGroups: StateFlow<Set<ExtensionsLanguageGroupKey>> = collapsedLanguageGroups
 
     private val selectedExtensionLanguages: StateFlow<Set<String>> = settings.observeAsFlow(
@@ -97,7 +104,21 @@ class ExtensionsBrowserViewModel @Inject constructor(
     }
 
     private val browserInputsBase: StateFlow<BrowserInputs> = combine(
-        installedExtensions,
+        combine(installedExtensions, batchUpdatedVersions) { installed, updated ->
+            if (updated.isEmpty()) {
+                installed
+            } else {
+                installed.map { entry ->
+                    val (versionCode, versionName) = updated[type.normalizePackageNameForMatching(entry.pkgName)]
+                        ?: return@map entry
+                    if (versionCode > entry.versionCode) {
+                        entry.copy(versionCode = versionCode, versionName = versionName)
+                    } else {
+                        entry
+                    }
+                }
+            }
+        },
         availableExtensions,
         combine(
             installService.downloadStates.distinctUntilChanged { a, b ->
@@ -398,7 +419,9 @@ class ExtensionsBrowserViewModel @Inject constructor(
                         }
                         result.session.awaitCompletion()
                         clearInstalledAvailability(item.extension)
-                        if (!isBatchRunning(fromBatch)) {
+                        if (isBatchRunning(fromBatch)) {
+                            markBatchUpdated(item.extension)
+                        } else {
                             onMessage.call(appContext.getString(R.string.unified_sources_package_installed))
                         }
                         if (fromBatch) {
@@ -412,7 +435,9 @@ class ExtensionsBrowserViewModel @Inject constructor(
                             reloadInstalledManager(item.extension.type)
                         }
                         clearInstalledAvailability(item.extension)
-                        if (!deferReload) {
+                        if (deferReload) {
+                            markBatchUpdated(item.extension)
+                        } else {
                             onMessage.call(appContext.getString(R.string.unified_sources_package_installed))
                         }
                         if (fromBatch) {
@@ -459,6 +484,11 @@ class ExtensionsBrowserViewModel @Inject constructor(
     }
 
     private fun isBatchRunning(fromBatch: Boolean): Boolean = fromBatch && updateAllInProgress.value
+
+    private fun markBatchUpdated(extension: RepoAvailableExtension) {
+        val key = extension.type.normalizePackageNameForMatching(extension.pkgName)
+        batchUpdatedVersions.update { it + (key to (extension.versionCode to extension.versionName)) }
+    }
 
     private suspend fun reloadInstalledManager(type: ExternalExtensionType) {
         when (type) {
