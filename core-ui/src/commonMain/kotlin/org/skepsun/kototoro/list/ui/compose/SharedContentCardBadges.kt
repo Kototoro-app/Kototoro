@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -31,6 +32,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -225,7 +227,13 @@ fun ContentCardReadingProgressRing(
     val strokeColor = MaterialTheme.colorScheme.primary
     val backgroundColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f)
     val contentColor = if (completed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+    BoxWithConstraints(modifier = modifier, contentAlignment = Alignment.Center) {
+        // The label is sized from the ring, not the font scale: small grids shrink the ring to
+        // ~17dp and a fixed 9-10sp "99%" no longer fit inside it (#771).
+        val diameter = minOf(maxWidth, maxHeight)
+        val labelSize = with(LocalDensity.current) {
+            (diameter * progressRingLabelFraction(label.length)).toSp()
+        }
         Canvas(modifier = Modifier.fillMaxSize()) {
             val strokeWidth = size.minDimension * 0.075f
             val arcDiameter = size.minDimension - strokeWidth
@@ -248,14 +256,23 @@ fun ContentCardReadingProgressRing(
                 text = label,
                 color = contentColor,
                 style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = if (label.length > 3) 9.sp else 10.sp,
-                    lineHeight = 12.sp,
+                    fontSize = labelSize,
+                    lineHeight = labelSize,
                     fontWeight = FontWeight.Medium,
+                    letterSpacing = 0.sp,
                 ),
                 maxLines = 1,
+                softWrap = false,
             )
         }
     }
+}
+
+/** Label height as a share of the ring diameter; at the default 26dp ring this is 10.4/9.4/7.8sp. */
+private fun progressRingLabelFraction(length: Int): Float = when {
+    length <= 2 -> 0.40f
+    length == 3 -> 0.36f
+    else -> 0.30f
 }
 
 /**
