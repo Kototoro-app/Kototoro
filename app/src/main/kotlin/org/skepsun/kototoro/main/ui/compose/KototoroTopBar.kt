@@ -1403,33 +1403,34 @@ private fun CenteredTopBarRow(
         val spacingPx = spacing.roundToPx()
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
         val reservedSidePx = minSideWidth.roundToPx() + spacingPx
-        val centerPlaceable = subcompose(CenteredTopBarSlot.Center, centerContent).first().measure(
+        val centerPlaceable = subcompose(CenteredTopBarSlot.Center, centerContent).firstOrNull()?.measure(
             loose.copy(maxWidth = (width - 2 * reservedSidePx).coerceAtLeast(0)),
         )
         val placement = centeredTopBarPlacement(
             width = width,
-            centerWidth = centerPlaceable.width,
+            centerWidth = centerPlaceable?.width ?: 0,
             endButtonCount = endButtonCount,
             spacing = spacingPx,
             groupWidth = { count -> segmentedActionGroupWidth(count, endButtonSize).roundToPx() },
         )
         val sideConstraints = loose.copy(maxWidth = placement.sideWidth)
-        val startPlaceable = subcompose(CenteredTopBarSlot.Start, startContent).first().measure(sideConstraints)
+        val startPlaceable = subcompose(CenteredTopBarSlot.Start, startContent).firstOrNull()?.measure(sideConstraints)
+        // With the actions moved to the tablet's vertical bar, the end slot emits nothing.
         val endPlaceable = subcompose(CenteredTopBarSlot.End) { endContent(placement.shownEndButtons) }
-            .first()
-            .measure(sideConstraints)
+            .firstOrNull()
+            ?.measure(sideConstraints)
         val height = if (constraints.hasFixedHeight) {
             constraints.maxHeight
         } else {
-            maxOf(startPlaceable.height, centerPlaceable.height, endPlaceable.height)
+            maxOf(startPlaceable?.height ?: 0, centerPlaceable?.height ?: 0, endPlaceable?.height ?: 0)
         }
         layout(width, height) {
-            startPlaceable.placeRelative(x = 0, y = (height - startPlaceable.height) / 2)
-            endPlaceable.placeRelative(
+            startPlaceable?.placeRelative(x = 0, y = (height - startPlaceable.height) / 2)
+            endPlaceable?.placeRelative(
                 x = (width - endPlaceable.width).coerceAtLeast(0),
                 y = (height - endPlaceable.height) / 2,
             )
-            centerPlaceable.placeRelative(x = placement.centerX, y = (height - centerPlaceable.height) / 2)
+            centerPlaceable?.placeRelative(x = placement.centerX, y = (height - centerPlaceable.height) / 2)
         }
     }
 }
