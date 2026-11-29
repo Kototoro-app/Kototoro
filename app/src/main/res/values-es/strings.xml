@@ -1729,6 +1729,7 @@
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d elementos</string>
     <string name="external_import_result_failed">%1$d entradas no se pudieron asociar a ninguna fuente y se omitieron.</string>
     <string name="external_import_result_consolidation_pending">Algunas obras duplicadas aún no se pudieron fusionar; pueden aparecer varias veces en las categorías. Se reintentará automáticamente al iniciar la aplicación.</string>
+    <string name="external_import_result_review_duplicates">Revisar duplicados</string>
     <string name="packages_recommended_header">Recomendados</string>
     <string name="packages_recommended_count">%1$d paquetes</string>
     <string name="packages_recommended_missing_count">%1$d fuentes faltantes</string>

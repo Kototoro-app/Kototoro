@@ -1,5 +1,7 @@
 package org.skepsun.kototoro.migration.ui.duplicates
 
+import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
@@ -29,5 +31,16 @@ class LibraryDuplicatesActivity : BaseComposeActivity() {
                 onDismissMergeAll = viewModel::dismissMergeAll,
             )
         }
+    }
+
+    companion object {
+
+        /** Optional `Array<String>` of group keys; the screen then lists only those groups. */
+        const val EXTRA_GROUP_KEYS = "group_keys"
+
+        fun newIntent(context: Context, groupKeys: Collection<String>? = null): Intent =
+            Intent(context, LibraryDuplicatesActivity::class.java).apply {
+                groupKeys?.let { putExtra(EXTRA_GROUP_KEYS, it.toTypedArray()) }
+            }
     }
 }

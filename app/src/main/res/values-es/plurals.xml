@@ -73,4 +73,9 @@
         <item quantity="one">%1$d título falló %2$d comprobaciones seguidas o más</item>
         <item quantity="other">%1$d títulos fallaron %2$d comprobaciones seguidas o más</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">Esta importación trajo %1$d posible grupo duplicado.</item>
+        <item quantity="many">Esta importación trajo %1$d posibles grupos duplicados.</item>
+        <item quantity="other">Esta importación trajo %1$d posibles grupos duplicados.</item>
+    </plurals>
 </resources>

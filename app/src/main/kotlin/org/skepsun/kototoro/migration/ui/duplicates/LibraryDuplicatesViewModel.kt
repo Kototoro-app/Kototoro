@@ -1,18 +1,17 @@
 package org.skepsun.kototoro.migration.ui.duplicates
 
+import androidx.lifecycle.SavedStateHandle
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
-import org.skepsun.kototoro.core.db.MangaDatabase
 import org.skepsun.kototoro.core.ui.BaseViewModel
-import org.skepsun.kototoro.migration.domain.DuplicateGrouper
+import org.skepsun.kototoro.migration.domain.FindLibraryDuplicateGroupsUseCase
 import org.skepsun.kototoro.migration.domain.LibraryDuplicateGroup
 import org.skepsun.kototoro.migration.domain.MergeDuplicatesUseCase
 import org.skepsun.kototoro.migration.domain.MigrationSettings
-import org.skepsun.kototoro.migration.domain.SourceHealthUseCase
 import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import javax.inject.Inject
 
@@ -33,11 +32,15 @@ data class LibraryDuplicatesState(
 
 @HiltViewModel
 class LibraryDuplicatesViewModel @Inject constructor(
-    private val database: MangaDatabase,
-    private val sourceHealthUseCase: SourceHealthUseCase,
+    savedStateHandle: SavedStateHandle,
+    private val findDuplicates: FindLibraryDuplicateGroupsUseCase,
     private val mergeDuplicates: MergeDuplicatesUseCase,
     private val settings: MigrationSettings,
 ) : BaseViewModel() {
+
+    /** Set when opened from an import summary: only the groups that import created or grew. */
+    private val onlyKeys: Set<String>? =
+        savedStateHandle.get<Array<String>>(LibraryDuplicatesActivity.EXTRA_GROUP_KEYS)?.toSet()
 
     private val _state = MutableStateFlow(LibraryDuplicatesState())
     val state: StateFlow<LibraryDuplicatesState> = _state
@@ -46,10 +49,7 @@ class LibraryDuplicatesViewModel @Inject constructor(
 
     init {
         launchJob(Dispatchers.Default) {
-            val rows = database.getMigrationDao().findLibraryRows()
-            val unhealthy = sourceHealthUseCase().filter { it.status.needsAttention }.mapTo(HashSet()) { it.source.name }
-            val trackingIds = database.getMigrationDao().findLibraryTrackingIds()
-            val groups = DuplicateGrouper.group(rows, unhealthy, settings.ignoredDuplicateKeys, trackingIds)
+            val groups = findDuplicates().filter { onlyKeys == null || it.key in onlyKeys }
             _state.value = LibraryDuplicatesState(
                 groups = groups.map { DuplicateGroupUi(it, it.recommendedId) },
                 isLoading = false,
