@@ -4053,6 +4053,15 @@
     <string name="library_duplicates_keep">保留</string>
     <string name="library_duplicates_chapters">%d 章</string>
     <string name="library_duplicates_merge_all_message">每个分组都会合并到其高亮的条目中。其他条目将移出收藏和历史记录，但会保留下载。</string>
+    <string name="library_duplicates_fuzzy">模糊匹配</string>
+    <string name="library_duplicates_threshold">相似度阈值</string>
+    <string name="library_duplicates_threshold_loose">宽松</string>
+    <string name="library_duplicates_threshold_strict">严格</string>
+    <string name="library_duplicates_exact_summary">标题或别名相同（忽略大小写、标点和繁简体），或在追踪站手动关联到同一条目的作品会当作重复。</string>
+    <string name="library_duplicates_fuzzy_summary">还会把相似度达到阈值的标题、去掉括号副标题后相同的标题，以及自动关联到同一追踪站条目的作品算作重复。数字（季数、卷数）不同，或只是在另一个标题后追加内容（多为续作、外传）的不会模糊匹配。阈值越低结果越多，也越容易误判。</string>
+    <string name="library_duplicates_fuzzy_badge">模糊</string>
+    <string name="library_duplicates_fuzzy_check">标题只是相近，请确认是同一部作品再合并。</string>
+    <string name="library_duplicates_none_fuzzy">没有发现重复的收藏。可以调低相似度阈值，找出写法差异更大的标题。</string>
     <string name="duplicate_read_percent">已读 %d%%</string>
     <string name="migration_match_first_hit_desc">按顺序，在第一个匹配项处停止。速度更快</string>
     <string name="migration_match_most_chapters_desc">搜索所有图源，挑选章节最多的。速度较慢</string>

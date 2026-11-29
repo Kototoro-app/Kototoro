@@ -14,10 +14,11 @@ class FindLibraryDuplicateGroupsUseCase @Inject constructor(
     private val settings: MigrationSettings,
 ) {
 
-    suspend operator fun invoke(): List<LibraryDuplicateGroup> {
+    /** [fuzzyThreshold] defaults to the user's matching setting, so every caller lists the same groups. */
+    suspend operator fun invoke(fuzzyThreshold: Double? = settings.duplicateFuzzyThreshold): List<LibraryDuplicateGroup> {
         val rows = database.getMigrationDao().findLibraryRows()
         val unhealthy = sourceHealthUseCase().filter { it.status.needsAttention }.mapTo(HashSet()) { it.source.name }
         val trackingIds = database.getMigrationDao().findLibraryTrackingIds()
-        return DuplicateGrouper.group(rows, unhealthy, settings.ignoredDuplicateKeys, trackingIds)
+        return DuplicateGrouper.group(rows, unhealthy, settings.ignoredDuplicateKeys, trackingIds, fuzzyThreshold)
     }
 }

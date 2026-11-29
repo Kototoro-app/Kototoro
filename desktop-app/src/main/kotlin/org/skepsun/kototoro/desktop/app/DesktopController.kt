@@ -1,5 +1,8 @@
 package org.skepsun.kototoro.desktop.app
 
+import org.skepsun.kototoro.desktop.runtime.DesktopDuplicateSettings
+import org.skepsun.kototoro.desktop.runtime.desktopDuplicateGroups
+import org.skepsun.kototoro.desktop.runtime.desktopDuplicateProgressDonor
 import org.skepsun.kototoro.history.domain.ChapterOrder
 import org.skepsun.kototoro.history.domain.furthestReadChapterId
 import androidx.room.immediateTransaction
@@ -167,7 +170,7 @@ enum class DesktopScreen {
     RECOMMENDATIONS, EXTENSIONS, READER_SETTINGS, SOURCE_SETTINGS, TAG_BLACKLIST, READING_STATS, MORE, STORAGE,
     PLAYBACK_SETTINGS, PROXY_SETTINGS, CHANGELOG, CRASH_LOGS, REPLACE_RULES, DICTIONARY_RULES,
     DOWNLOAD_SETTINGS, NAV_CONFIG, DATA_CLEANUP, SERVICES, SETUP_WIZARD, SOURCE_TEST, EXTENSION_SETTINGS, BOOKMARKS, UPDATED, SUGGESTIONS,
-    SEARCH,
+    SEARCH, DUPLICATES,
 }
 
 /**
@@ -187,6 +190,7 @@ internal val DesktopScreen.settingsBackTag: String?
         DesktopScreen.CRASH_LOGS -> "crash-logs-back"
         DesktopScreen.PROXY_SETTINGS -> "proxy-settings-back"
         DesktopScreen.DATA_CLEANUP -> "data-cleanup-back"
+        DesktopScreen.DUPLICATES -> "duplicates-back"
         DesktopScreen.REPLACE_RULES -> "replace-rules-back"
         DesktopScreen.DICTIONARY_RULES -> "dictionary-rules-back"
         DesktopScreen.TAG_BLACKLIST -> "tag-blacklist-back"
@@ -277,6 +281,7 @@ data class DesktopAppState(
     val historySelection: DesktopLibrarySelection = DesktopLibrarySelection(),
     /** Open change-source dialog (Android's MIGRATE) and the search state it carries. */
     val migration: DesktopMigrationState? = null,
+    val duplicates: DesktopDuplicatesState = DesktopDuplicatesState(),
     val bookmarks: List<DesktopBookmark> = emptyList(),
     /** The bookmarks page: every work that has saved positions, already filtered by the adult-content target. */
     val bookmarkGroups: List<org.skepsun.kototoro.desktop.runtime.DesktopBookmarkGroup> = emptyList(),
@@ -2711,6 +2716,113 @@ class DesktopController(
         }
     }
 
+    // --- Android's duplicates finder: favourites that are one work, merged into the entry the user keeps. ---
+
+    /** The favourites menu's "Find duplicates": compares the library under the saved matching setting. */
+    fun showDuplicates() = navigate {
+        val settings = session.duplicatePreferences.current()
+        mutableState.update { it.copy(screen = DesktopScreen.DUPLICATES, duplicates = DesktopDuplicatesState(settings)) }
+        loadDuplicates()
+    }
+
+    private suspend fun loadDuplicates() {
+        val settings = state.value.duplicates.settings
+        val available = state.value.sources.mapTo(HashSet()) { it.source.name }
+        val groups = desktopDuplicateGroups(session.library, settings) { it in available }
+        // A setting changed while this ran has its own search; this result belongs to the old one.
+        mutableState.update {
+            if (it.duplicates.settings != settings) it
+            else it.copy(duplicates = it.duplicates.copy(groups = groups, keep = emptyMap(), errors = emptyMap()))
+        }
+    }
+
+    private fun changeDuplicateSettings(settings: DesktopDuplicateSettings) {
+        if (!session.duplicatePreferences.save(settings)) {
+            mutableState.update { it.copy(error = desktopText("error.duplicatesInMemory")) }
+        }
+        mutableState.update { it.copy(duplicates = it.duplicates.copy(settings = settings, groups = null)) }
+        action { loadDuplicates() }
+    }
+
+    fun setDuplicateFuzzy(enabled: Boolean) =
+        changeDuplicateSettings(state.value.duplicates.settings.copy(fuzzy = enabled))
+
+    /** The slider reports once released; [threshold] is 0.5…0.95 in steps of 0.05. */
+    fun setDuplicateThreshold(threshold: Float) {
+        val current = state.value.duplicates.settings
+        val value = threshold.coerceIn(DesktopDuplicateSettings.MIN_THRESHOLD, DesktopDuplicateSettings.MAX_THRESHOLD)
+        if (value != current.threshold) changeDuplicateSettings(current.copy(threshold = value))
+    }
+
+    fun selectDuplicateKeep(key: String, id: Long) = mutableState.update {
+        it.copy(duplicates = it.duplicates.copy(keep = it.duplicates.keep + (key to id), errors = it.duplicates.errors - key))
+    }
+
+    /** "Not duplicates": the group stays out of the list from now on. */
+    fun ignoreDuplicate(key: String) {
+        val settings = state.value.duplicates.settings.copy(ignored = state.value.duplicates.settings.ignored + key)
+        session.duplicatePreferences.save(settings)
+        mutableState.update {
+            it.copy(duplicates = it.duplicates.copy(settings = settings,
+                groups = it.duplicates.groups?.filterNot { g -> g.key == key }))
+        }
+    }
+
+    fun mergeDuplicate(key: String) = action {
+        mergeDuplicateGroup(key)
+        reloadLibrarySnapshot()
+    }
+
+    fun requestMergeAllDuplicates() =
+        mutableState.update { it.copy(duplicates = it.duplicates.copy(confirmMergeAll = true)) }
+
+    fun dismissMergeAllDuplicates() =
+        mutableState.update { it.copy(duplicates = it.duplicates.copy(confirmMergeAll = false)) }
+
+    fun mergeAllDuplicates() = action {
+        mutableState.update { it.copy(duplicates = it.duplicates.copy(confirmMergeAll = false)) }
+        state.value.duplicates.groups.orEmpty().map { it.key }.forEach { mergeDuplicateGroup(it) }
+        reloadLibrarySnapshot()
+    }
+
+    private suspend fun mergeDuplicateGroup(key: String) {
+        val group = state.value.duplicates.groups?.firstOrNull { it.key == key } ?: return
+        val keepId = state.value.duplicates.keep[key] ?: group.recommendedId
+        mutableState.update {
+            it.copy(duplicates = it.duplicates.copy(merging = it.duplicates.merging + key, errors = it.duplicates.errors - key))
+        }
+        try {
+            val donor = desktopDuplicateProgressDonor(group, keepId)
+            var keep = requireNotNull(session.library.findMany(listOf(keepId), withChapters = true).firstOrNull()) {
+                desktopText("error.workNotFound")
+            }
+            // Progress moves by chapter, so the kept work needs its chapter list; its source supplies it when none is stored.
+            if (donor != null && keep.chapters.isNullOrEmpty()) {
+                keep = session.sources.getDetails(keep, SourceDetailsFetchMode.FORCE_REFRESH)
+            }
+            session.library.mergeDuplicates(keep, group.entries.filter { it.id != keepId }.map { it.content }, donor?.id)
+            mutableState.update {
+                it.copy(duplicates = it.duplicates.copy(
+                    groups = it.duplicates.groups?.filterNot { g -> g.key == key },
+                    mergedCount = it.duplicates.mergedCount + 1))
+            }
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            mutableState.update {
+                it.copy(duplicates = it.duplicates.copy(errors = it.duplicates.errors +
+                    (key to (error.message ?: error.javaClass.simpleName))))
+            }
+        } finally {
+            mutableState.update { it.copy(duplicates = it.duplicates.copy(merging = it.duplicates.merging - key)) }
+        }
+    }
+
+    fun openDuplicate(content: SourceContent) = details(content)
+
+    fun duplicateSourceLabel(name: String): String =
+        state.value.sources.firstOrNull { it.source.name == name }?.displayName ?: name
+
     /** The shared migration plan, committed with the target's refreshed details; no download or bookmark moves. */
     fun migrateContent(target: SourceContent) = action {
         val migration = requireNotNull(state.value.migration) { desktopText("error.workNotFound") }
@@ -4344,6 +4456,7 @@ class DesktopController(
         DesktopScreen.PROXY_SETTINGS, DesktopScreen.DATA_CLEANUP -> backToStorage()
         DesktopScreen.REPLACE_RULES -> backFromReplaceRules()
         DesktopScreen.DICTIONARY_RULES -> backFromDictionaryRules()
+        DesktopScreen.DUPLICATES -> library()
         DesktopScreen.TAG_BLACKLIST, DesktopScreen.SETUP_WIZARD -> showSourceSettings()
         DesktopScreen.READING_STATS, DesktopScreen.RECOMMENDATIONS -> showServices()
         DesktopScreen.SOURCE_TEST, DesktopScreen.EXTENSION_SETTINGS -> showExtensions()

@@ -33,6 +33,8 @@ import org.skepsun.kototoro.migration.domain.MigrationMode
 import org.skepsun.kototoro.migration.domain.MigrationPlanRules
 import org.skepsun.kototoro.migration.domain.MigrationSnapshot
 import org.skepsun.kototoro.stats.domain.ReadingStatsPeriod
+import org.skepsun.kototoro.migration.domain.DuplicateGroupingRules
+import org.skepsun.kototoro.migration.domain.LibraryDuplicateGroup
 import org.skepsun.kototoro.stats.domain.ReadingStatsWindow
 import org.skepsun.kototoro.stats.domain.StatsContentKind
 import org.skepsun.kototoro.stats.domain.deriveReadingStatistics
@@ -419,6 +421,27 @@ class SourceLibrary(
                     MigrationDataFlag.ALL, forceHistory = false, keepTargetTrack = false)
                 currentCoroutineContext().ensureActive()
             }
+        }
+    }
+
+    /**
+     * Android's duplicate finder over the shared schema: the same grouping as Android and iOS, with [fuzzyThreshold]
+     * (0.5…1) joining near titles as well; null matches exactly. The pairwise comparison runs off the caller's thread.
+     */
+    suspend fun duplicateGroups(
+        ignoredKeys: Set<String>,
+        fuzzyThreshold: Double?,
+        isSourceAvailable: (String) -> Boolean,
+        keysOf: (title: String, altTitles: List<String>) -> Set<String>,
+        familyOf: (contentType: String) -> String?,
+    ): List<LibraryDuplicateGroup> {
+        val dao = database.getMigrationDao()
+        val rows = dao.findLibraryRows()
+        val trackingIds = dao.findLibraryTrackingIds()
+        val unavailable = rows.mapTo(HashSet()) { it.source }.filterTo(HashSet()) { !isSourceAvailable(it) }
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            DuplicateGroupingRules.group(rows, unavailable, ignoredKeys, keysOf, familyOf, fuzzyThreshold,
+                trackingIds)
         }
     }
 

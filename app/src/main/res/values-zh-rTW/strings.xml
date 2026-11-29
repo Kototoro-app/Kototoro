@@ -4039,6 +4039,15 @@
     <string name="library_duplicates_keep">保留</string>
     <string name="library_duplicates_chapters">%d 話</string>
     <string name="library_duplicates_merge_all_message">每組都會合併到高亮的那一本。其餘條目會移出收藏和歷史，已下載的內容會保留。</string>
+    <string name="library_duplicates_fuzzy">模糊比對</string>
+    <string name="library_duplicates_threshold">相似度門檻</string>
+    <string name="library_duplicates_threshold_loose">寬鬆</string>
+    <string name="library_duplicates_threshold_strict">嚴格</string>
+    <string name="library_duplicates_exact_summary">標題或別名相同（忽略大小寫、標點與繁簡體），或在追蹤站手動關聯到同一條目的作品會視為重複。</string>
+    <string name="library_duplicates_fuzzy_summary">還會把相似度達到門檻的標題、去掉括號副標題後相同的標題，以及自動關聯到同一追蹤站條目的作品視為重複。數字（季數、卷數）不同，或只是在另一個標題後追加內容（多為續作、外傳）的不會模糊比對。門檻越低結果越多，也越容易誤判。</string>
+    <string name="library_duplicates_fuzzy_badge">模糊</string>
+    <string name="library_duplicates_fuzzy_check">標題只是相近，請確認是同一部作品再合併。</string>
+    <string name="library_duplicates_none_fuzzy">沒有發現重複的收藏。可以調低相似度門檻，找出寫法差異更大的標題。</string>
         <plurals name="library_duplicates_entries">
         <item quantity="one">%d 個項目</item>
         <item quantity="other">%d 個條目</item>

@@ -28,6 +28,9 @@ data class LibraryDuplicatesState(
     val isMergingAll: Boolean = false,
     val mergedCount: Int = 0,
     val confirmMergeAll: Boolean = false,
+    val fuzzy: Boolean = false,
+    /** Minimum title similarity for fuzzy matching, 0.5…0.95. */
+    val threshold: Float = MigrationSettings.DEFAULT_DUPLICATE_THRESHOLD,
 )
 
 @HiltViewModel
@@ -42,18 +45,46 @@ class LibraryDuplicatesViewModel @Inject constructor(
     private val onlyKeys: Set<String>? =
         savedStateHandle.get<Array<String>>(LibraryDuplicatesActivity.EXTRA_GROUP_KEYS)?.toSet()
 
-    private val _state = MutableStateFlow(LibraryDuplicatesState())
+    private val _state = MutableStateFlow(
+        LibraryDuplicatesState(fuzzy = settings.isDuplicateFuzzy, threshold = settings.duplicateThreshold),
+    )
     val state: StateFlow<LibraryDuplicatesState> = _state
 
     private var mergeAllJob: Job? = null
+    private var searchJob: Job? = null
 
     init {
-        launchJob(Dispatchers.Default) {
-            val groups = findDuplicates().filter { onlyKeys == null || it.key in onlyKeys }
-            _state.value = LibraryDuplicatesState(
-                groups = groups.map { DuplicateGroupUi(it, it.recommendedId) },
-                isLoading = false,
-            )
+        search()
+    }
+
+    fun setFuzzy(enabled: Boolean) {
+        if (enabled == _state.value.fuzzy) return
+        settings.isDuplicateFuzzy = enabled
+        _state.update { it.copy(fuzzy = enabled) }
+        search()
+    }
+
+    /** Moves the slider; [commit] (on release) saves the value and reruns the search. */
+    fun setThreshold(value: Float, commit: Boolean) {
+        val threshold = value.coerceIn(MigrationSettings.MIN_DUPLICATE_THRESHOLD, MigrationSettings.MAX_DUPLICATE_THRESHOLD)
+        _state.update { it.copy(threshold = threshold) }
+        if (!commit) return
+        settings.duplicateThreshold = threshold
+        if (_state.value.fuzzy) search()
+    }
+
+    /** A newer search replaces an older one, so a late result of the previous setting never shows. */
+    private fun search() {
+        if (mergeAllJob?.isActive == true) return
+        searchJob?.cancel()
+        _state.update { it.copy(isLoading = true) }
+        searchJob = launchJob(Dispatchers.Default) {
+            val fuzzy = _state.value.fuzzy
+            val threshold = _state.value.threshold.toDouble().takeIf { fuzzy }
+            val groups = findDuplicates(threshold).filter { onlyKeys == null || it.key in onlyKeys }
+            _state.update {
+                it.copy(groups = groups.map { g -> DuplicateGroupUi(g, g.recommendedId) }, isLoading = false)
+            }
         }
     }
 

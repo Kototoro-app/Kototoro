@@ -200,6 +200,7 @@ fun DesktopApp(controller: DesktopController, closing: Boolean = false, fullscre
                             DesktopScreen.CHANGELOG -> DesktopChangelogPage(controller, state)
                             DesktopScreen.CRASH_LOGS -> DesktopCrashLogsPage(controller, state)
                             DesktopScreen.BOOKMARKS -> DesktopBookmarksPage(controller, listState, !closing)
+                            DesktopScreen.DUPLICATES -> DesktopDuplicatesPage(controller, state)
                             DesktopScreen.REPLACE_RULES -> DesktopReplaceRulesPage(controller, state)
                             DesktopScreen.DICTIONARY_RULES -> DesktopDictionaryRulesPage(controller, state)
                             DesktopScreen.DOWNLOAD_SETTINGS -> DesktopDownloadSettingsPage(controller, state)
@@ -312,7 +313,7 @@ private val ScrollUnderScreens = setOf(DesktopScreen.MORE, DesktopScreen.SERVICE
     DesktopScreen.REPLACE_RULES, DesktopScreen.SOURCE_TEST, DesktopScreen.EXTENSION_SETTINGS, DesktopScreen.SETUP_WIZARD, DesktopScreen.RECOMMENDATIONS,
     DesktopScreen.PREFERENCES, DesktopScreen.BACKUPS, DesktopScreen.UPDATED, DesktopScreen.SUGGESTIONS,
     DesktopScreen.BOOKMARKS, DesktopScreen.DOWNLOADS, DesktopScreen.CHANGELOG, DesktopScreen.CRASH_LOGS,
-    DesktopScreen.DICTIONARY_RULES, DesktopScreen.TAG_BLACKLIST, DesktopScreen.SEARCH)
+    DesktopScreen.DICTIONARY_RULES, DesktopScreen.TAG_BLACKLIST, DesktopScreen.SEARCH, DesktopScreen.DUPLICATES)
 
 /**
  * Where a page with its own floating bar starts that bar: below the window's notices, or at the page margin. The page
@@ -366,6 +367,7 @@ private fun Header(state: DesktopAppState, controller: DesktopController, enable
         DesktopScreen.DICTIONARY_RULES -> AndroidStrings["dictionary_rules"]
         DesktopScreen.DOWNLOAD_SETTINGS -> AndroidStrings["downloads"]
         DesktopScreen.BOOKMARKS -> AndroidStrings["bookmarks"]
+        DesktopScreen.DUPLICATES -> AndroidStrings["library_duplicates_title"]
         DesktopScreen.NAV_CONFIG -> AndroidStrings["main_screen_sections"]
         DesktopScreen.EXTENSIONS -> desktopText("screens.extensions")
         DesktopScreen.DETAILS -> desktopText("screens.details")

@@ -29,6 +29,8 @@ class LibraryDuplicatesActivity : BaseComposeActivity() {
                 onRequestMergeAll = viewModel::requestMergeAll,
                 onConfirmMergeAll = viewModel::mergeAll,
                 onDismissMergeAll = viewModel::dismissMergeAll,
+                onFuzzyChange = viewModel::setFuzzy,
+                onThresholdChange = viewModel::setThreshold,
             )
         }
     }

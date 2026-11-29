@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.desktop.app
 
+import org.skepsun.kototoro.desktop.runtime.DesktopDuplicatePreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.Dispatchers
@@ -255,6 +256,9 @@ class DesktopSession private constructor(
         storage.preferences.open("desktop_download_maintenance"))
     /** The data cleanup page's own switch; Android keeps `chapters_clear_auto` in its default preferences. */
     private val cleanupPreferences = storage.preferences.open("desktop_cleanup")
+
+    /** The duplicates finder's matching setting and the groups dismissed as "not duplicates". */
+    internal val duplicatePreferences = DesktopDuplicatePreferences(storage.preferences.open("desktop_duplicates"))
 
     /**
      * Android's `AppSettings.KEY_CHAPTERS_CLEAR_AUTO`: drop the downloaded chapters a work has already read whenever the

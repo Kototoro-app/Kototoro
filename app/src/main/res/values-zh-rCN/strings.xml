@@ -3979,6 +3979,15 @@
     <string name="library_duplicates_keep">保留</string>
     <string name="library_duplicates_chapters">%d 话</string>
     <string name="library_duplicates_merge_all_message">每组都会合并到高亮的那一本。其余条目会移出收藏和历史，已下载的内容会保留。</string>
+    <string name="library_duplicates_fuzzy">模糊匹配</string>
+    <string name="library_duplicates_threshold">相似度阈值</string>
+    <string name="library_duplicates_threshold_loose">宽松</string>
+    <string name="library_duplicates_threshold_strict">严格</string>
+    <string name="library_duplicates_exact_summary">标题或别名相同（忽略大小写、标点和繁简体），或在追踪站手动关联到同一条目的作品会当作重复。</string>
+    <string name="library_duplicates_fuzzy_summary">还会把相似度达到阈值的标题、去掉括号副标题后相同的标题，以及自动关联到同一追踪站条目的作品算作重复。数字（季数、卷数）不同，或只是在另一个标题后追加内容（多为续作、外传）的不会模糊匹配。阈值越低结果越多，也越容易误判。</string>
+    <string name="library_duplicates_fuzzy_badge">模糊</string>
+    <string name="library_duplicates_fuzzy_check">标题只是相近，请确认是同一部作品再合并。</string>
+    <string name="library_duplicates_none_fuzzy">没有发现重复的收藏。可以调低相似度阈值，找出写法差异更大的标题。</string>
         <plurals name="library_duplicates_entries">
         <item quantity="one">%d个条目</item>
         <item quantity="other">%d 个条目</item>

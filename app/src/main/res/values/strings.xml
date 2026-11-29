@@ -4238,6 +4238,15 @@
     <string name="library_duplicates_keep">Keep</string>
     <string name="library_duplicates_chapters">%d ch.</string>
     <string name="library_duplicates_merge_all_message">Each group is merged into its highlighted entry. The other entries leave favourites and history; downloads are kept.</string>
+    <string name="library_duplicates_fuzzy">Fuzzy matching</string>
+    <string name="library_duplicates_threshold">Similarity threshold</string>
+    <string name="library_duplicates_threshold_loose">Loose</string>
+    <string name="library_duplicates_threshold_strict">Strict</string>
+    <string name="library_duplicates_exact_summary">Titles or alt titles that are equal (ignoring case, punctuation and traditional/simplified Chinese), or works manually linked to the same tracker entry, count as duplicates.</string>
+    <string name="library_duplicates_fuzzy_summary">Also counts titles at least as similar as the threshold, titles equal once a bracketed subtitle is dropped, and works automatically linked to the same tracker entry. Titles with different numbers (season, volume) or that merely extend another title (usually sequels or spin-offs) are not matched fuzzily. A lower threshold finds more but also gets more wrong.</string>
+    <string name="library_duplicates_fuzzy_badge">Fuzzy</string>
+    <string name="library_duplicates_fuzzy_check">The titles are only similar. Make sure it is the same work before merging.</string>
+    <string name="library_duplicates_none_fuzzy">No duplicates found. Lower the similarity threshold to find titles that are spelled more differently.</string>
     <plurals name="library_duplicates_entries">
         <item quantity="one">%d entry</item>
         <item quantity="other">%d entries</item>

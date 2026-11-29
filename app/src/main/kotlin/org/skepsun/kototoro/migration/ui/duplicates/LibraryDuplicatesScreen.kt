@@ -22,7 +22,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -42,9 +44,11 @@ import org.skepsun.kototoro.core.ui.buttons.Button
 import org.skepsun.kototoro.core.ui.progress.CircularProgressIndicator
 import org.skepsun.kototoro.core.ui.progress.LinearProgressIndicator
 import org.skepsun.kototoro.migration.domain.DuplicateGroupEntry
+import org.skepsun.kototoro.migration.domain.MigrationSettings
 import org.skepsun.kototoro.migration.ui.migrationTitle
 import org.skepsun.kototoro.migration.ui.rememberCoverRequest
 import org.skepsun.kototoro.settings.compose.SettingsTopBarScaffold
+import kotlin.math.roundToInt
 
 @Composable
 fun LibraryDuplicatesScreen(
@@ -57,9 +61,16 @@ fun LibraryDuplicatesScreen(
     onRequestMergeAll: () -> Unit,
     onConfirmMergeAll: () -> Unit,
     onDismissMergeAll: () -> Unit,
+    onFuzzyChange: (Boolean) -> Unit = {},
+    onThresholdChange: (Float, Boolean) -> Unit = { _, _ -> },
 ) {
     SettingsTopBarScaffold(title = stringResource(R.string.library_duplicates_title), onNavigateUp = onNavigateUp) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
+            MatchingSection(
+                state = state,
+                onFuzzyChange = onFuzzyChange,
+                onThresholdChange = onThresholdChange,
+            )
             when {
                 state.isLoading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
@@ -68,6 +79,8 @@ fun LibraryDuplicatesScreen(
                     Text(
                         text = if (state.mergedCount > 0) {
                             pluralStringResource(R.plurals.library_duplicates_merged, state.mergedCount, state.mergedCount)
+                        } else if (state.fuzzy) {
+                            stringResource(R.string.library_duplicates_none_fuzzy)
                         } else {
                             stringResource(R.string.library_duplicates_none)
                         },
@@ -130,6 +143,66 @@ fun LibraryDuplicatesScreen(
     }
 }
 
+/** Exact matching by default; fuzzy matching also joins titles at least as similar as the slider says. */
+@Composable
+private fun MatchingSection(
+    state: LibraryDuplicatesState,
+    onFuzzyChange: (Boolean) -> Unit,
+    onThresholdChange: (Float, Boolean) -> Unit,
+) {
+    val enabled = !state.isMergingAll
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.library_duplicates_fuzzy),
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.weight(1f),
+            )
+            Switch(checked = state.fuzzy, onCheckedChange = onFuzzyChange, enabled = enabled)
+        }
+        if (state.fuzzy) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.library_duplicates_threshold), style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.weight(1f))
+                Text(
+                    "${(state.threshold * 100).roundToInt()}%",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Slider(
+                value = state.threshold,
+                onValueChange = { onThresholdChange(it, false) },
+                onValueChangeFinished = { onThresholdChange(state.threshold, true) },
+                valueRange = MigrationSettings.MIN_DUPLICATE_THRESHOLD..MigrationSettings.MAX_DUPLICATE_THRESHOLD,
+                steps = 8,
+                enabled = enabled,
+            )
+            Row {
+                Text(
+                    stringResource(R.string.library_duplicates_threshold_loose),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    stringResource(R.string.library_duplicates_threshold_strict),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Text(
+            stringResource(
+                if (state.fuzzy) R.string.library_duplicates_fuzzy_summary else R.string.library_duplicates_exact_summary,
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+    }
+}
+
 @Composable
 private fun GroupCard(
     ui: DuplicateGroupUi,
@@ -149,12 +222,35 @@ private fun GroupCard(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
-            Text(
-                pluralStringResource(R.plurals.library_duplicates_entries, ui.group.entries.size, ui.group.entries.size),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
+            Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    pluralStringResource(R.plurals.library_duplicates_entries, ui.group.entries.size, ui.group.entries.size),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (ui.group.fuzzy) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier.padding(start = 8.dp),
+                    ) {
+                        Text(
+                            stringResource(R.string.library_duplicates_fuzzy_badge),
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                        )
+                    }
+                }
+            }
+            if (ui.group.fuzzy) {
+                Text(
+                    stringResource(R.string.library_duplicates_fuzzy_check),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.tertiary,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+            }
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
