@@ -441,6 +441,8 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     private var subtitlePollCounter = 0
     // Track user's manual subtitle selection to restore after file reload
     private var userManualSubtitleSelection: ManualSubtitleSelection? = null
+    // Track user's manual audio selection so a reload never swaps it back to the system language
+    private var userManualAudioSelection: ManualSubtitleSelection.Track? = null
     // In-memory selected subtitle-track index (0 = off) for the subtitle panel, refreshed immediately on selection
     private var subtitlePanelSelectedIndex by mutableIntStateOf(0)
     private var subtitleCatalogVersion by mutableIntStateOf(0)
@@ -3501,14 +3503,22 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             }
         }
 
-        // Auto-select audio track matching system language (if multiple audio tracks exist)
+        // Audio: restore the user's manual choice; only without one fall back to the system language
         val audioTracks = player.getAudioTracks()
         if (audioTracks.size > 1) {
+            val manualAudio = userManualAudioSelection
+            val manualMatch = manualAudio?.let { selection ->
+                audioTracks.find { track ->
+                    (!selection.language.isNullOrBlank() && track.language?.equals(selection.language, ignoreCase = true) == true) ||
+                    (!selection.title.isNullOrBlank() && track.title?.equals(selection.title, ignoreCase = true) == true)
+                }
+            }
             val systemLang = java.util.Locale.getDefault().language
-            val match = audioTracks.find { it.language?.startsWith(systemLang, ignoreCase = true) == true }
+            val match = manualMatch ?: audioTracks.takeIf { manualAudio == null }
+                ?.find { it.language?.startsWith(systemLang, ignoreCase = true) == true }
             if (match != null && !match.isSelected) {
                 player.setAudioTrack(match.id)
-                Log.d("VideoPlayerActivity", "Auto-selected audio: ${match.displayName()}")
+                Log.d("VideoPlayerActivity", "Auto-selected audio: ${match.displayName()} manual=${manualMatch != null}")
             }
         }
     }
@@ -3919,7 +3929,9 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         val labels = tracks.map { it.displayName() }.toTypedArray()
         val checked = tracks.indexOfFirst { it.isSelected }.coerceAtLeast(0)
         showSelectionDialog(R.string.video_audio_track, labels.asList(), checked) { which ->
-            player.setAudioTrack(tracks[which].id)
+            val track = tracks[which]
+            userManualAudioSelection = ManualSubtitleSelection.Track(language = track.language, title = track.title)
+            player.setAudioTrack(track.id)
         }
     }
 
