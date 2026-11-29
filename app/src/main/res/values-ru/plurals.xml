@@ -82,4 +82,10 @@
         <item quantity="one">%1$d тайтл не прошёл %2$d проверки подряд</item>
         <item quantity="other">%1$d тайтлов не прошло %2$d проверок подряд</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">При импорте добавлена %1$d группа возможных дубликатов.</item>
+        <item quantity="few">При импорте добавлено %1$d группы возможных дубликатов.</item>
+        <item quantity="many">При импорте добавлено %1$d групп возможных дубликатов.</item>
+        <item quantity="other">При импорте добавлено %1$d группы возможных дубликатов.</item>
+    </plurals>
 </resources>
