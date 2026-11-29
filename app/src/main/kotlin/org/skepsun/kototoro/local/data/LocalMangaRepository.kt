@@ -31,6 +31,7 @@ import org.skepsun.kototoro.core.util.ext.toUriOrNull
 import org.skepsun.kototoro.core.util.ext.withChildren
 import org.skepsun.kototoro.local.data.index.LocalContentIndex
 import org.skepsun.kototoro.local.data.input.LocalContentParser
+import org.skepsun.kototoro.local.data.importer.LocalImportKind
 import org.skepsun.kototoro.local.data.importer.LocalImportSupport
 import org.skepsun.kototoro.local.data.output.LocalContentOutput
 import org.skepsun.kototoro.local.data.output.LocalContentOutput.Companion.ENTRY_NAME_INDEX
@@ -184,8 +185,23 @@ class LocalMangaRepository @Inject constructor(
             }
         }
 
-        else -> LocalContentParser(manga.url.toUri()).getContent(withDetails = true).manga.let { parsed ->
+        else -> {
+            val uri = manga.url.toUri()
+            val parsed = getLinkedVideoDirectoryContent(uri, withDetails = true)?.manga
+                ?: LocalContentParser(uri).getContent(withDetails = true).manga
             if (parsed.id != manga.id) parsed.copy(id = manga.id) else parsed
+        }
+    }
+
+    internal suspend fun getLinkedVideoDirectoryContent(uri: Uri, withDetails: Boolean): LocalContent? {
+        if (uri !in storageManager.linkedVideoDirectoryUris) return null
+        return runInterruptible(Dispatchers.IO) {
+            val root = LocalStorageRoot.fromUri(App.getInstance(), uri)?.takeIf(LocalStorageRoot::isReadable)
+                ?: return@runInterruptible null
+            val episodes = root.file.listFiles().orEmpty().asIterable().linkedVideoEpisodes()
+            if (episodes.isEmpty()) return@runInterruptible null
+            LocalContentParser(root.file, App.getInstance().cacheDir)
+                .getLinkedVideoDirectoryContent(episodes, withDetails)
         }
     }
 
@@ -232,6 +248,8 @@ class LocalMangaRepository @Inject constructor(
         } else {
             findSavedContent(manga, withDetails = false)?.toUri() ?: return false
         }
+        // Linked roots contain the user's original files. Unlink them in the directory settings.
+        if (uri in storageManager.linkedVideoDirectoryUris) return false
         val result = if (uri.scheme == "content") {
             UniFile.fromUri(App.getInstance(), uri)?.delete() == true
         } else {
@@ -258,8 +276,12 @@ class LocalMangaRepository @Inject constructor(
                 "Content is not stored on local storage"
             }
         }
-        val root = checkNotNull(UniFile.fromUri(App.getInstance(), subject.toUri())) {
-            "Cannot resolve local content URI: ${subject.toUri()}"
+        val uri = subject.toUri()
+        if (uri in storageManager.linkedVideoDirectoryUris) {
+            throw AccessDeniedException(File(uri.toString()), reason = "Linked video directory")
+        }
+        val root = checkNotNull(UniFile.fromUri(App.getInstance(), uri)) {
+            "Cannot resolve local content URI: $uri"
         }
         var updated: LocalContent? = null
         try {
@@ -401,8 +423,8 @@ class LocalMangaRepository @Inject constructor(
     }
 
     fun getRawListAsFlow(): Flow<LocalContent> = channelFlow {
-        val files = getAllStorageFiles()
         val dispatcher = Dispatchers.IO.limitedParallelism(MAX_PARALLELISM)
+        val files = getAllStorageFiles { send(it) }
         for (file in files) {
             launch(dispatcher) {
                 runCatchingCancellable {
@@ -416,6 +438,29 @@ class LocalMangaRepository @Inject constructor(
                 }.onSuccess { m ->
                     if (m != null) send(m)
                 }
+            }
+        }
+    }
+
+    private suspend fun getAllStorageFiles(
+        onLinkedVideoDirectory: (suspend (LocalContent) -> Unit)? = null,
+    ): List<UniFile> = withContext(Dispatchers.IO) {
+        val linkedVideoDirs = storageManager.linkedVideoDirectoryUris
+        storageManager.getAllReadableRoots().flatMap { root ->
+            val children = root.file.listFiles().orEmpty().asIterable()
+            val episodes = if (root.uri in linkedVideoDirs) children.linkedVideoEpisodes() else emptyList()
+            val episodeUris = episodes.mapToSet { (_, episode) -> episode.uri }
+            if (episodes.isNotEmpty() && onLinkedVideoDirectory != null) {
+                runCatchingCancellable {
+                    LocalContentParser(root.file, App.getInstance().cacheDir)
+                        .getLinkedVideoDirectoryContent(episodes, withDetails = false)
+                }.onFailure { it.printStackTraceDebug() }.onSuccess { onLinkedVideoDirectory(it) }
+            }
+            children.filterNot { child ->
+                child.uri in episodeUris ||
+                    child.name?.endsWith(BACKUP_SUFFIX, ignoreCase = true) == true ||
+                    child.name?.startsWith(LocalImportSupport.IMPORT_STAGING_PREFIX) == true ||
+                    child.isDirectory && child.findFile(FILENAME_SKIP) != null
             }
         }
     }
@@ -448,14 +493,11 @@ class LocalMangaRepository @Inject constructor(
             .toCollection(ArrayList())
     }
 
-    private suspend fun getAllStorageFiles(): List<UniFile> = storageManager.getAllReadableRoots()
-        .flatMap { root ->
-            root.file.listFiles().orEmpty().filterNot { child ->
-                child.name?.endsWith(BACKUP_SUFFIX, ignoreCase = true) == true ||
-                    child.name?.startsWith(LocalImportSupport.IMPORT_STAGING_PREFIX) == true ||
-                    child.isDirectory && child.findFile(FILENAME_SKIP) != null
-            }
-        }
+    private fun Iterable<UniFile>.linkedVideoEpisodes(): List<Pair<String, UniFile>> = mapNotNull { child ->
+        val name = child.name?.takeUnless { it.startsWith('.') } ?: return@mapNotNull null
+        if (LocalImportSupport.classifyFileName(name) != LocalImportKind.VIDEO || !child.isFile) return@mapNotNull null
+        name to child
+    }.sortedWith(compareBy(AlphanumComparator()) { it.first })
 
     private suspend fun findParser(manga: Content): LocalContentParser? {
         val baseName = manga.title.toFileNameSafe()

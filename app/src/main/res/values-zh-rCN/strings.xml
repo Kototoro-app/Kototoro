@@ -610,6 +610,8 @@
     <string name="comics_archive">漫画压缩包</string>
     <string name="folder_with_images">图片文件夹</string>
     <string name="importing_manga">内容导入中</string>
+    <string name="importing_local_content">正在导入…</string>
+    <string name="local_imports">本地导入</string>
     <string name="import_content_type">内容类型</string>
     <string name="import_content_type_auto">自动识别</string>
     <string name="reader_info_pattern">第 %1$d/%2$d 章 第 %3$d/%4$d 页</string>

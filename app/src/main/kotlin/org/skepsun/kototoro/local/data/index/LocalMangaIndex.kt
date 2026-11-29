@@ -121,7 +121,8 @@ private suspend fun updateIndex(rootKeys: Set<String>) {
             LocalContentParser(dir).getContent(withDetails)
         } else {
             // A downloaded folder keeps the remote url in its manga, so the indexed path is the location.
-            LocalContentParser(uri).getContent(withDetails).copy(storageUri = uri)
+            (localContentRepositoryProvider.get().getLinkedVideoDirectoryContent(uri, withDetails)
+                ?: LocalContentParser(uri).getContent(withDetails)).copy(storageUri = uri)
         }
     }.onFailure {
         it.printStackTraceDebug()
@@ -171,8 +172,15 @@ private suspend fun updateIndex(rootKeys: Set<String>) {
         path = toUri().toString(),
     )
 
-    private suspend fun readableRootKeys(): Set<String> =
-        storageManager.getAllReadableRoots().mapTo(HashSet()) { it.key }
+    private suspend fun readableRootKeys(): Set<String> {
+        val linkedVideoDirs = storageManager.linkedVideoDirectoryUris
+        return buildSet {
+            for (root in storageManager.getAllReadableRoots()) {
+                add(root.key)
+                if (root.uri in linkedVideoDirs) add("linked-video:${root.key}")
+            }
+        }
+    }
 
     companion object {
 
@@ -180,6 +188,6 @@ private suspend fun updateIndex(rootKeys: Set<String>) {
         private const val PREF_NAME = "_local_index"
         private const val KEY_VERSION = "ver"
         private const val KEY_ROOTS = "readable_roots"
-        private const val VERSION = 6
+        private const val VERSION = 7
     }
 }

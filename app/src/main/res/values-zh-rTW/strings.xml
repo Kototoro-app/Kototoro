@@ -291,6 +291,8 @@
     <string name="other_cache">其他快取</string>
     <string name="storage_usage">儲存區使用</string>
     <string name="importing_manga">正在匯入漫畫</string>
+    <string name="importing_local_content">正在匯入…</string>
+    <string name="local_imports">本機匯入</string>
     <string name="import_completed">匯入已完成</string>
     <string name="import_will_start_soon">即將開始匯入</string>
     <string name="feed">訂閱</string>

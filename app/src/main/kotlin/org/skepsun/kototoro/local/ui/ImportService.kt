@@ -90,9 +90,8 @@ class ImportService : CoroutineIntentService() {
 
     @SuppressLint("InlinedApi")
     private fun startForeground(jobContext: IntentJobContext) {
-        val title = applicationContext.getString(R.string.importing_manga)
         val channel = NotificationChannelCompat.Builder(CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_DEFAULT)
-            .setName(title)
+            .setName(applicationContext.getString(R.string.local_imports))
             .setShowBadge(false)
             .setVibrationEnabled(false)
             .setSound(null, null)
@@ -101,7 +100,7 @@ class ImportService : CoroutineIntentService() {
         notificationManager.createNotificationChannel(channel)
 
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
-            .setContentTitle(title)
+            .setContentTitle(applicationContext.getString(R.string.importing_local_content))
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setDefaults(0)
             .setSilent(true)
