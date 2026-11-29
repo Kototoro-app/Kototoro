@@ -4,42 +4,29 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.DropdownMenu
-import org.skepsun.kototoro.core.ui.adaptive.TvTextButton
-import org.skepsun.kototoro.core.ui.adaptive.tvChipRing
-import org.skepsun.kototoro.core.ui.adaptive.tvIconButtonRing
-import org.skepsun.kototoro.core.ui.buttons.IconButton
-import org.skepsun.kototoro.core.ui.compose.TvDropdownMenuItem
-import org.skepsun.kototoro.core.ui.theme.popupMenuContainerColor
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,7 +34,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
@@ -55,18 +42,25 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.prefs.ListMode
+import org.skepsun.kototoro.core.ui.adaptive.TvTextButton
+import org.skepsun.kototoro.core.ui.adaptive.tvIconButtonRing
+import org.skepsun.kototoro.core.ui.adaptive.tvTextInputFocusEscape
+import org.skepsun.kototoro.core.ui.buttons.IconButton
+import org.skepsun.kototoro.core.ui.compose.CompactFilterChip
+import org.skepsun.kototoro.core.ui.compose.CompactFilterChipFlow
+import org.skepsun.kototoro.core.ui.compose.FilterFacetChip
+import org.skepsun.kototoro.core.ui.compose.FilterPanelGroup
+import org.skepsun.kototoro.core.ui.compose.TvDropdownMenuItem
 import org.skepsun.kototoro.core.ui.model.titleRes
-
+import org.skepsun.kototoro.core.ui.theme.popupMenuContainerColor
+import org.skepsun.kototoro.filter.data.PersistableFilter.Companion.MAX_TITLE_LENGTH
 import org.skepsun.kototoro.filter.ui.model.UiTagGroup
 import org.skepsun.kototoro.filter.ui.model.tagGroupNeedsExpand
 import org.skepsun.kototoro.filter.ui.model.tagGroupPreviewLimit
-import org.skepsun.kototoro.filter.data.PersistableFilter.Companion.MAX_TITLE_LENGTH
 import org.skepsun.kototoro.parsers.model.ContentTag
 import org.skepsun.kototoro.parsers.model.SortOrder
-import org.skepsun.kototoro.core.ui.adaptive.tvTextInputFocusEscape
 import java.util.Locale
 
 @Composable
@@ -172,12 +166,27 @@ internal fun SortOrderFilterSection(
     onExpandedChange: (Boolean) -> Unit,
     onSortOrderChange: (SortOrder) -> Unit,
 ) {
-    val selectedLabel = selectedSortOrder?.let { resolveSortOrderLabel(sourceName, it) }.orEmpty()
+    val selectedLabel = selectedSortOrder?.let { resolveSortOrderLabel(sourceName, it) }
+        ?: stringResource(R.string.sort_order)
     Box {
-        FilterDropdownAnchor(
+        FilterFacetChip(
             label = selectedLabel,
-            expanded = expanded,
+            selected = selectedSortOrder != null,
             onClick = { onExpandedChange(!expanded) },
+            leadingIcon = {
+                Icon(
+                    painter = painterResource(R.drawable.ic_sort),
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+            },
+            trailingIcon = {
+                Icon(
+                    painter = painterResource(R.drawable.ic_expand_more),
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+            },
         )
 
         DropdownMenu(
@@ -223,10 +232,24 @@ internal fun LocaleFilterSection(
 ) {
     val selectedLabel = localeLabel(selectedLocale)
     Box {
-        FilterDropdownAnchor(
+        FilterFacetChip(
             label = selectedLabel,
-            expanded = expanded,
+            selected = selectedLocale != null,
             onClick = { onExpandedChange(!expanded) },
+            leadingIcon = {
+                Icon(
+                    painter = painterResource(R.drawable.ic_language),
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+            },
+            trailingIcon = {
+                Icon(
+                    painter = painterResource(R.drawable.ic_expand_more),
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+            },
         )
         DropdownMenu(
             containerColor = MaterialTheme.colorScheme.popupMenuContainerColor(),
@@ -262,45 +285,74 @@ internal fun LocaleFilterSection(
 }
 
 @Composable
-private fun FilterDropdownAnchor(
-    label: String,
-    expanded: Boolean,
-    onClick: () -> Unit,
+internal fun FilterPanelSearchField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    leadingIconRes: Int,
+    modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surface,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    val fieldShape = RoundedCornerShape(12.dp)
+    Row(
+        modifier = modifier
+            .height(38.dp)
+            .background(
+                MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.45f),
+                fieldShape,
+            )
+            .border(
+                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+                fieldShape,
+            )
+            .padding(horizontal = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onClick)
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = label,
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.bodySmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Icon(
-                painter = painterResource(R.drawable.ic_expand_more),
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-                tint = if (expanded) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-            )
+        Icon(
+            painter = painterResource(leadingIconRes),
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = Modifier.weight(1f).tvTextInputFocusEscape(),
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodySmall.copy(
+                color = MaterialTheme.colorScheme.onSurface,
+            ),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            decorationBox = { innerTextField ->
+                Box(contentAlignment = Alignment.CenterStart) {
+                    if (value.isEmpty()) {
+                        Text(
+                            text = placeholder,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    innerTextField()
+                }
+            },
+        )
+        if (value.isNotEmpty()) {
+            Box(
+                modifier = Modifier
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .clickable { onValueChange("") },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = stringResource(R.string.clear),
+                    modifier = Modifier.size(14.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
@@ -343,66 +395,42 @@ internal fun TagGroupsSection(
     if (visibleGroups.isEmpty()) return
     var query by rememberSaveable(title, excludeMode) { mutableStateOf("") }
     val singleGroup = visibleGroups.singleOrNull()
-    FilterSection(
+    val showSearch = tagGroupNeedsExpand(visibleGroups.sumOf { it.tags.size })
+    val singleGroupAction = singleGroup?.takeIf { tagGroupNeedsExpand(it.tags.size) }
+
+    FilterPanelGroup(
         title = title,
-        iconRes = R.drawable.ic_tag,
-        headerAction = singleGroup?.takeIf { tagGroupNeedsExpand(it.tags.size) }?.let { group ->
-            {
-                TagGroupDropdown(
-                    group = group,
-                    excludeMode = excludeMode,
-                    isTextInputTag = isTextInputTag,
-                    textInputValue = textInputValue,
-                    textInputLabel = textInputLabel,
-                    onToggleTag = onToggleTag,
-                    onTextInputTagClick = onTextInputTagClick,
-                )
-            }
-        },
+        card = false,
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (tagGroupNeedsExpand(visibleGroups.sumOf { it.tags.size })) {
-                val searchShape = RoundedCornerShape(12.dp)
+            if (showSearch || singleGroupAction != null) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(42.dp)
-                        .background(MaterialTheme.colorScheme.surface, searchShape)
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, searchShape)
-                        .padding(horizontal = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_search),
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    BasicTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        modifier = Modifier.weight(1f).tvTextInputFocusEscape(),
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.bodySmall.copy(
-                            color = MaterialTheme.colorScheme.onSurface,
-                        ),
-                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        decorationBox = { innerTextField ->
-                            Box(contentAlignment = Alignment.CenterStart) {
-                                if (query.isEmpty()) {
-                                    Text(
-                                        text = stringResource(R.string.search),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                innerTextField()
-                            }
-                        },
-                    )
+                    if (showSearch) {
+                        FilterPanelSearchField(
+                            value = query,
+                            onValueChange = { query = it },
+                            placeholder = stringResource(R.string.search),
+                            leadingIconRes = R.drawable.ic_search,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    singleGroupAction?.let { group ->
+                        TagGroupDropdown(
+                            group = group,
+                            excludeMode = excludeMode,
+                            isTextInputTag = isTextInputTag,
+                            textInputValue = textInputValue,
+                            textInputLabel = textInputLabel,
+                            onToggleTag = onToggleTag,
+                            onTextInputTagClick = onTextInputTagClick,
+                        )
+                    }
                 }
             }
             visibleGroups.forEach { group ->
@@ -444,7 +472,7 @@ private fun TagGroupContent(
     val canExpand = tagGroupNeedsExpand(group.tags.size)
 
     Column(
-        verticalArrangement = Arrangement.spacedBy(0.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         if (showTitle && group.title.isNotBlank()) {
             Row(
@@ -454,8 +482,12 @@ private fun TagGroupContent(
             ) {
                 Text(
                     text = group.title,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
                 if (canExpand) {
                     TagGroupDropdown(
@@ -471,7 +503,7 @@ private fun TagGroupContent(
             }
         }
 
-        FilterChipFlow {
+        CompactFilterChipFlow {
             visibleTags.forEach { tag ->
                 val value = textInputValue(tag)
                 val textInput = isTextInputTag(tag) || value != null
@@ -480,7 +512,14 @@ private fun TagGroupContent(
                 } else {
                     tag in group.selected
                 }
-                SearchPanelChip(
+                val label = if (textInput && !value.isNullOrBlank()) {
+                    "${textInputLabel(tag)}: $value"
+                } else if (textInput) {
+                    textInputLabel(tag)
+                } else {
+                    tag.title
+                }
+                CompactFilterChip(
                     selected = selected,
                     onClick = {
                         if (textInput) {
@@ -489,22 +528,34 @@ private fun TagGroupContent(
                             onToggleTag(tag, !selected, excludeMode)
                         }
                     },
-                    label = {
-                        Text(
-                            text = if (textInput && !value.isNullOrBlank()) {
-                                "${textInputLabel(tag)}: $value"
-                            } else if (textInput) {
-                                textInputLabel(tag)
-                            } else {
-                                tag.title
-                            },
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
+                    label = label,
+                    icon = searchPanelSelectionIcon(selected = selected, excludeMode = excludeMode),
                 )
             }
         }
+    }
+}
+
+internal fun searchPanelSelectionIcon(
+    selected: Boolean,
+    excludeMode: Boolean = false,
+): (@Composable () -> Unit)? = if (!selected) {
+    null
+} else if (excludeMode) {
+    {
+        Icon(
+            imageVector = Icons.Default.Close,
+            contentDescription = null,
+            modifier = Modifier.size(14.dp),
+        )
+    }
+} else {
+    {
+        Icon(
+            painter = painterResource(R.drawable.ic_check),
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+        )
     }
 }
 
@@ -526,7 +577,7 @@ private fun TagGroupDropdown(
     Box {
         IconButton(
             onClick = { expanded = !expanded },
-            modifier = Modifier.size(32.dp).tvIconButtonRing(),
+            modifier = Modifier.size(28.dp).tvIconButtonRing(),
         ) {
             Icon(
                 imageVector = Icons.Default.MoreVert,
@@ -582,131 +633,6 @@ private fun TagGroupDropdown(
                 )
             }
         }
-    }
-}
-
-@Composable
-internal fun FilterSection(
-    title: String,
-    modifier: Modifier = Modifier,
-    iconRes: Int? = null,
-    headerAction: (@Composable () -> Unit)? = null,
-    content: @Composable () -> Unit,
-) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-        border = BorderStroke(
-            width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant,
-        ),
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                iconRes?.let {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .background(
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                shape = RoundedCornerShape(13.dp),
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            painter = painterResource(it),
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                }
-                Text(
-                    text = title,
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                headerAction?.invoke()
-            }
-            content()
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun FilterChipFlow(
-    content: @Composable () -> Unit,
-) {
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-        content()
-    }
-}
-
-@Composable
-internal fun SearchPanelChip(
-    selected: Boolean,
-    onClick: () -> Unit,
-    label: @Composable () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 24.dp) {
-        FilterChip(
-            selected = selected,
-            onClick = onClick,
-            modifier = modifier.heightIn(min = 24.dp).tvChipRing(RoundedCornerShape(8.dp)),
-            shape = RoundedCornerShape(8.dp),
-            label = {
-                androidx.compose.material3.ProvideTextStyle(
-                    MaterialTheme.typography.labelSmall.copy(lineHeight = 12.sp),
-                ) {
-                    label()
-                }
-            },
-            leadingIcon = if (selected) {
-                {
-                    Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = null,
-                        modifier = Modifier.size(12.dp),
-                    )
-                }
-            } else {
-                null
-            },
-            colors = FilterChipDefaults.filterChipColors(
-                containerColor = MaterialTheme.colorScheme.surface,
-                labelColor = MaterialTheme.colorScheme.onSurface,
-                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                selectedLabelColor = MaterialTheme.colorScheme.primary,
-                selectedLeadingIconColor = MaterialTheme.colorScheme.primary,
-            ),
-            border = FilterChipDefaults.filterChipBorder(
-                enabled = true,
-                selected = selected,
-                borderColor = if (selected) {
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.78f)
-                } else {
-                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.62f)
-                },
-            ),
-        )
     }
 }
 

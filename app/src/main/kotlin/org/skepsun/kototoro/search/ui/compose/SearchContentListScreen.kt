@@ -7,10 +7,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.ui.draw.clip
 import org.skepsun.kototoro.core.ui.adaptive.TabletLayoutTokens
 import org.skepsun.kototoro.core.ui.adaptive.tabletOverlaysFitTogether
 import org.skepsun.kototoro.core.ui.adaptive.tabletPreviewCardWidth
@@ -220,6 +217,7 @@ private fun SearchDialogSurface(
         style = GlassDefaults.prominentStyle(),
         dialogSurface = true,
         componentRole = GlassComponentRole.Dialog,
+        pressFeedbackEnabled = SEARCH_OVERLAY_PANEL_PRESS_FEEDBACK_ENABLED,
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             Box(
@@ -332,6 +330,9 @@ fun AppSearchContentListRoute(
     val tabletUiMode by settings.observeAsState(AppSettings.KEY_TABLET_UI_MODE) { tabletUiMode }
     val tabletListPreviewMode by settings.observeAsState(AppSettings.KEY_TABLET_LIST_PREVIEW_MODE) {
         tabletListPreviewMode
+    }
+    val tabletPreviewCardStyle by settings.observeAsState(AppSettings.KEY_TABLET_PREVIEW_CARD_STYLE) {
+        tabletPreviewCardStyle
     }
     val isTabletListFilterPanelDefaultOpen by settings.observeAsState(
         AppSettings.KEY_TABLET_LIST_FILTER_PANEL_DEFAULT,
@@ -848,7 +849,7 @@ fun AppSearchContentListRoute(
                                     textInputLabel = viewModel.filterCoordinator::getTextInputLabel,
                                     onSetTextInputValue = viewModel.filterCoordinator::setTextInputValue,
                                     modifier = Modifier.fillMaxHeight(),
-                                    contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 12.dp, bottom = 12.dp),
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                                     onClose = { viewModel.panels.setFilterOpen(false) },
                                     savedFilters = savedFiltersProperty,
                                     isSaveEnabled = isFilterSaveEnabled,
@@ -897,6 +898,8 @@ fun AppSearchContentListRoute(
                                     )
                                 },
                                 modifier = Modifier.fillMaxSize(),
+                                style = tabletPreviewCardStyle,
+                                onShare = { ShareHelper(context).shareContentLink(content) },
                             )
                         }
                     }
@@ -967,35 +970,14 @@ fun AppSearchContentListRoute(
     }
 }
 
-internal const val GLASS_PANEL_VEIL_ALPHA = 0.9f
-
-/** The tablet filter drawer's surface: glass under the iOS style, an opaque card otherwise. */
+/** The tablet filter drawer's surface: frosted Favourites-style glass under iOS style, solid card otherwise. */
 @Composable
 private fun SearchFilterDrawerSurface(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    if (LocalInterfaceStyle.current == InterfaceStyle.IOS) {
-        val shape = RoundedRectangle(28.dp)
-        GlassSurface(
-            modifier = modifier.clip(shape),
-            shape = shape,
-            style = GlassDefaults.prominentStyle(),
-            componentRole = GlassComponentRole.BottomPanel,
-        ) {
-            // The glass tint alone lets the grid's covers and titles show through the controls.
-            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface.copy(alpha = GLASS_PANEL_VEIL_ALPHA))) {
-                content()
-            }
-        }
-    } else {
-        Surface(
-            modifier = modifier,
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shadowElevation = 8.dp,
-        ) {
-            content()
-        }
-    }
+    SearchFilterDrawerGlassSurface(
+        modifier = modifier,
+        content = content,
+    )
 }
