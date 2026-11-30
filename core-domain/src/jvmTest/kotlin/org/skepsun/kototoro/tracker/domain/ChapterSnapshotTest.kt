@@ -150,6 +150,35 @@ class ChapterSnapshotTest {
     }
 
     @Test
+    fun `a finished work is rescaled onto the longer list so it no longer reads as completed`() = withDb { db ->
+        db.work()
+        db.store((1..4).map { chapter(it.toFloat()) })
+        db.getHistoryDao().upsert(HistoryEntity(
+            mangaId = 1, createdAt = 1, updatedAt = 7, chapterId = 40, page = 3, scroll = 0f, percent = 1f,
+            chaptersCount = 4, deletedAt = 0, parentChapterId = null,
+        ))
+
+        db.store((1..6).map { chapter(it.toFloat()) })
+
+        val history = db.getHistoryDao().find(1)!!
+        assertEquals(4f / 6f, history.percent, 0.0001f)
+        assertEquals(6, history.chaptersCount)
+        assertEquals(40L, history.chapterId, "the reading position stays")
+        assertEquals(7L, history.updatedAt, "the history entry is not bumped")
+    }
+
+    @Test
+    fun `a work that is not finished keeps its stored progress when chapters arrive`() = withDb { db ->
+        db.work()
+        db.store((1..4).map { chapter(it.toFloat()) })
+        db.read(chapterId = 20)
+
+        db.store((1..6).map { chapter(it.toFloat()) })
+
+        assertEquals(0.5f, db.getHistoryDao().find(1)!!.percent)
+    }
+
+    @Test
     fun `a new chapter repeating a read number can be recorded as read`() = withDb { db ->
         db.work()
         db.store((1..3).map { chapter(it.toFloat()) })

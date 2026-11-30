@@ -2,6 +2,8 @@ package org.skepsun.kototoro.tracker.domain
 
 import org.skepsun.kototoro.core.db.MangaDatabase
 import org.skepsun.kototoro.core.db.entity.ChapterEntity
+import org.skepsun.kototoro.history.data.HistoryDao
+import org.skepsun.kototoro.history.data.HistoryEntity
 import org.skepsun.kototoro.tracker.data.TrackEntity
 
 /*
@@ -155,6 +157,12 @@ suspend fun MangaDatabase.storeChapterSnapshot(
     chaptersDao.replaceAll(mangaId, chapters)
     if (reported.isNotEmpty()) {
         recordUpdateChapters(mangaId, reported, now)
+        if (history != null) {
+            // A finished work has new chapters to read: its stored 100% was measured against the old list, so
+            // cards would keep saying "completed" and hide the new-chapter count until the details page is opened.
+            val oldBranchSize = old.count { it.branch == branch }
+            rescaleCompletedHistory(history, getHistoryDao(), branchChapters.size, oldBranchSize)
+        }
         if (markDuplicatesRead) {
             for (chapter in readDuplicates(reported, branchChapters, readChapterId, workTitle)) {
                 completeUpdateChapter(mangaId, chapter.chapterId, now)
@@ -209,4 +217,26 @@ private fun readDuplicates(
     val numbers = branch.trustedNumbers(workTitle)
     val readNumbers = branch.take(readIndex + 1).mapNotNullTo(HashSet()) { numbers[it] }
     return reported.filter { chapter -> numbers[chapter]?.let { it in readNumbers } == true }
+}
+
+/** Stored progress at or above this counts as finished, as `ReadingProgress.isCompleted` does. */
+private const val COMPLETED_PERCENT = 0.999f
+
+/**
+ * Moves a finished history entry's progress onto a longer chapter list, the way the details page does
+ * (`percent * oldCount / newCount`). Only the progress and its chapter count change; the reading position, the
+ * update time and the persisted reading status stay as they were.
+ */
+private suspend fun rescaleCompletedHistory(
+    history: HistoryEntity,
+    dao: HistoryDao,
+    newBranchSize: Int,
+    oldBranchSize: Int,
+) {
+    if (history.percent < COMPLETED_PERCENT || newBranchSize <= 0) return
+    val baseCount = history.chaptersCount.takeIf { it > 0 } ?: oldBranchSize
+    if (baseCount <= 0 || newBranchSize <= baseCount) return
+    val rescaled = (history.percent * baseCount / newBranchSize).coerceIn(0f, 1f)
+    if (rescaled >= COMPLETED_PERCENT) return
+    dao.update(history.copy(percent = rescaled, chaptersCount = newBranchSize))
 }
