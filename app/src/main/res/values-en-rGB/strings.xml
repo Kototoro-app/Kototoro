@@ -845,7 +845,7 @@
     <string name="badge_bottom_right">Bottom-right badges</string>
     <string name="badge_tracker">Tracking site icons</string>
     <string name="badge_score">Score (from tracker)</string>
-    <string name="filter_group_reading_status">Reading</string>
+    <string name="filter_group_reading_status">Status</string>
     <string name="filter_group_publication_status">Release</string>
     <string name="filter_group_content_rating">Rating</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>

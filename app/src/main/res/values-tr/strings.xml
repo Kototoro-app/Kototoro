@@ -1276,7 +1276,7 @@
     <string name="badge_bottom_left">Sol alt rozetler</string>
     <string name="badge_bottom_right">Sağ alt rozetler</string>
     <string name="badge_score">Puan (takipçiden)</string>
-    <string name="filter_group_reading_status">Okunuyor</string>
+    <string name="filter_group_reading_status">Durum</string>
     <string name="filter_group_publication_status">Yayın</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>
     <string name="reading_status_planned">Planlanıyor</string>

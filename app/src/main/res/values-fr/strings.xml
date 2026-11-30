@@ -2743,7 +2743,7 @@
     <string name="suggestions_preferred_sources_summary">Prioriser les suggestions des sources sélectionnées</string>
     <string name="suggestions_excluded_sources">Sources exclues</string>
     <string name="suggestions_excluded_sources_summary">Ne pas récupérer les suggestions des sources sélectionnées</string>
-    <string name="filter_group_reading_status">Lecture</string>
+    <string name="filter_group_reading_status">Statut</string>
     <string name="filter_group_publication_status">Parution</string>
     <string name="filter_group_content_rating">Évaluation</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>

@@ -2752,7 +2752,7 @@
     <string name="suggestions_preferred_sources_summary">選択したソースからのサジェストを優先する</string>
     <string name="suggestions_excluded_sources">除外ソース</string>
     <string name="suggestions_excluded_sources_summary">選択したソースからサジェストを取得しない</string>
-    <string name="filter_group_reading_status">読書状況</string>
+    <string name="filter_group_reading_status">ステータス</string>
     <string name="filter_group_publication_status">出版状況</string>
     <string name="filter_group_content_rating">レーティング</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>

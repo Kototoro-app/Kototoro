@@ -1450,7 +1450,7 @@
     <string name="badge_bottom_right">Prawa dolna etykieta</string>
     <string name="badge_tracker">Ikony serwisów śledzących</string>
     <string name="badge_score">Ocena (z trackera)</string>
-    <string name="filter_group_reading_status">Czytane</string>
+    <string name="filter_group_reading_status">Status</string>
     <string name="filter_group_publication_status">Wydanie</string>
     <string name="filter_group_content_rating">Ostrzeżenia</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>

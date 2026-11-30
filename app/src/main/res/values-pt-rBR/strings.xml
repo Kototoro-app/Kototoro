@@ -1490,7 +1490,7 @@
     <string name="badge_bottom_right">Selos no canto inferior dir.</string>
     <string name="badge_tracker">Ícones de sites de rastreio</string>
     <string name="badge_score">Pontuação (do rastreador)</string>
-    <string name="filter_group_reading_status">Lendo</string>
+    <string name="filter_group_reading_status">Status</string>
     <string name="filter_group_publication_status">Lançamento</string>
     <string name="filter_group_content_rating">Classificação</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>
