@@ -40,6 +40,22 @@ class LNReaderContentRepository(
     companion object {
         private const val TAG = "LNReaderContentRepo"
         private const val CHAPTER_SEPARATOR = "|||"
+
+        /**
+         * The web page of a chapter. LNReader chapter urls are `novelPath|||chapterPath` (both relative to the
+         * plugin's site), so the site is whatever [publicUrl] has in front of the novel path.
+         */
+        fun chapterBrowserUrl(publicUrl: String, chapterUrl: String): String? {
+            if (!chapterUrl.contains(CHAPTER_SEPARATOR)) return null
+            val novelPath = chapterUrl.substringBefore(CHAPTER_SEPARATOR)
+            val chapterPath = chapterUrl.substringAfter(CHAPTER_SEPARATOR)
+            if (chapterPath.startsWith("http", ignoreCase = true)) return chapterPath
+            val trimmedNovel = novelPath.trimStart('/')
+            if (trimmedNovel.isEmpty() || !publicUrl.endsWith(trimmedNovel, ignoreCase = true)) return null
+            val site = publicUrl.dropLast(trimmedNovel.length).trimEnd('/')
+            if (!site.startsWith("http", ignoreCase = true)) return null
+            return site + "/" + chapterPath.trimStart('/')
+        }
     }
 
     private val jsContent: String
@@ -47,6 +63,32 @@ class LNReaderContentRepository(
 
     private val pluginId: String
         get() = (source as? JsonContentSource)?.entity?.id ?: source.name
+
+    /** The plugin's own `site` (e.g. `https://sakuranovel.id/`), read from its source; blank if it declares none. */
+    private val siteUrl: String by lazy {
+        runCatching { LNReaderPluginMetadata.extractFromCode(jsContent, pluginId)?.site }
+            .getOrNull()
+            .orEmpty()
+            .trim()
+    }
+
+    /** Plugins hand back site-relative paths; the details page can only offer "open in browser" for http URLs. */
+    private fun publicUrlFor(path: String): String {
+        if (path.startsWith("http://", ignoreCase = true) || path.startsWith("https://", ignoreCase = true)) return path
+        val site = siteUrl
+        if (!site.startsWith("http", ignoreCase = true) || path.isBlank()) return path
+        return site.trimEnd('/') + "/" + path.trimStart('/')
+    }
+
+    /** Inverse of [publicUrlFor]: the path form the plugin expects. */
+    private fun pluginPathOf(url: String): String {
+        val site = siteUrl.trimEnd('/')
+        return if (site.isNotEmpty() && url.startsWith("$site/", ignoreCase = true)) {
+            url.substring(site.length + 1)
+        } else {
+            url
+        }
+    }
 
     override val sortOrders: Set<SortOrder> = EnumSet.of(SortOrder.POPULARITY, SortOrder.NEWEST)
     override var defaultSortOrder: SortOrder = SortOrder.POPULARITY
@@ -108,6 +150,7 @@ class LNReaderContentRepository(
             manga.publicUrl
                 ?.takeIf { it.isNotBlank() }
                 ?.substringBefore(CHAPTER_SEPARATOR)
+                ?.let(::pluginPathOf)
                 ?.takeUnless { it in this }
                 ?.let(::add)
         }.distinct()
@@ -161,7 +204,7 @@ class LNReaderContentRepository(
                             } else manga.tags,
                             authors = if (details.author.isNotBlank()) setOf(details.author) else manga.authors,
                             url = details.path.ifBlank { novelPath },
-                            publicUrl = details.path.ifBlank { manga.publicUrl.ifBlank { novelPath } },
+                            publicUrl = publicUrlFor(details.path.ifBlank { novelPath }),
                             chapters = finalizedChapters.mapIndexed { index, ch ->
                                 ContentChapter(
                                     id = (ch.path.hashCode().toLong() and 0x7FFFFFFF) + index,
@@ -189,7 +232,7 @@ class LNReaderContentRepository(
                     Log.d(TAG, "getDetails fallback to cached chapters for ${source.name} after parse failure")
                     manga.copy(
                         url = candidatePaths.first(),
-                        publicUrl = manga.publicUrl.ifBlank { candidatePaths.first() },
+                        publicUrl = publicUrlFor(manga.publicUrl.ifBlank { candidatePaths.first() }),
                     )
                 } else {
                     throw (lastError ?: IllegalStateException("No valid LNReader detail path"))
@@ -365,7 +408,7 @@ class LNReaderContentRepository(
             title = name,
             altTitles = emptySet(),
             url = path,
-            publicUrl = path,
+            publicUrl = publicUrlFor(path),
             rating = 0f,
             contentRating = null,
             coverUrl = cover.ifBlank { null },

@@ -1290,6 +1290,10 @@ class ReaderActivity :
         }
         val chapterUrl = runCatching {
             when {
+                (manga.source as? org.skepsun.kototoro.core.jsonsource.JsonContentSource)?.entity?.type ==
+                    org.skepsun.kototoro.core.db.entity.JsonSourceType.LNREADER ->
+                    org.skepsun.kototoro.core.lnreader.LNReaderContentRepository
+                        .chapterBrowserUrl(manga.publicUrl, chapter.url)
                 chapter.url.startsWith("http", ignoreCase = true) -> chapter.url
                 manga.publicUrl.startsWith("http", ignoreCase = true) ->
                     java.net.URL(java.net.URL(manga.publicUrl), chapter.url).toString()
