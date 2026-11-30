@@ -845,6 +845,19 @@ class LNReaderEngine(
                             else if (subSel.isNotEmpty() && !prev.`is`(subSel)) org.jsoup.select.Elements()
                             else org.jsoup.select.Elements(prev)
                         }
+                        selector.startsWith("__nextUntil__") || selector.startsWith("__prevUntil__") -> {
+                            // cheerio nextUntil/prevUntil: following/preceding siblings up to (not including)
+                            // the first one matching the selector, or all of them when nothing matches.
+                            val forward = selector.startsWith("__nextUntil__")
+                            val stopSel = selector.substringAfter("__", "").substringAfter("__").removePrefix(":")
+                            val result = org.jsoup.select.Elements()
+                            var sib = if (forward) parent.nextElementSibling() else parent.previousElementSibling()
+                            while (sib != null && (stopSel.isEmpty() || !sib.`is`(stopSel))) {
+                                result.add(sib)
+                                sib = if (forward) sib.nextElementSibling() else sib.previousElementSibling()
+                            }
+                            result
+                        }
                         selector.startsWith("__nextAll__") -> {
                             val subSel = selector.substringAfter("__nextAll__").removePrefix(":")
                             val allSibs = parent.parent()?.children() ?: org.jsoup.select.Elements()
@@ -1235,6 +1248,20 @@ class LNReaderEngine(
 								if (!result.items || result.items.length === 0) return createSelection(parentId, {items:[]});
 								const q = subSel ? ('__nextAll__:' + subSel) : '__nextAll__';
 								return createSelection(docId, parseQuery(result.items[0].id, q));
+							},
+							nextUntil: function(stopSel) {
+								if (!result.items || result.items.length === 0) return createSelection(parentId, {items:[]});
+								return createSelection(docId, parseQuery(result.items[0].id, '__nextUntil__:' + (stopSel || '')));
+							},
+							prevUntil: function(stopSel) {
+								if (!result.items || result.items.length === 0) return createSelection(parentId, {items:[]});
+								return createSelection(docId, parseQuery(result.items[0].id, '__prevUntil__:' + (stopSel || '')));
+							},
+							toString: function() {
+								if (!result.items) return '';
+								return result.items.map(function(item) {
+									return globalThis.__nativeCheerio('outerHtml', item.id) || '';
+								}).join('');
 							},
 							prev: function(subSel) {
 								if (!result.items || result.items.length === 0) return createSelection(parentId, {items:[]});

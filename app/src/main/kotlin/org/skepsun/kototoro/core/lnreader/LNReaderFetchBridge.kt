@@ -27,8 +27,6 @@ class LNReaderFetchBridge(
 ) {
     companion object {
         private const val TAG = "LNReaderFetchBridge"
-        private const val DEFAULT_USER_AGENT =
-            "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
     }
 
     @Volatile
@@ -68,9 +66,8 @@ class LNReaderFetchBridge(
 
             // Add headers
             val headerBuilder = Headers.Builder()
-            if (!headersMap.containsKey("User-Agent")) {
-                headerBuilder.add("User-Agent", DEFAULT_USER_AGENT)
-            }
+            // No default User-Agent here: CommonHeadersInterceptor fills in the WebView UA, which is
+            // the one Cloudflare bound cf_clearance to.
             headersMap.forEach { (key, value) ->
                 headerBuilder.add(key, value)
             }
@@ -153,9 +150,8 @@ class LNReaderFetchBridge(
             val requestBody = requestBodyBytes.toRequestBody(contentType.toMediaType())
 
             val headerBuilder = Headers.Builder()
-            if (!headersMap.containsKey("User-Agent")) {
-                headerBuilder.add("User-Agent", DEFAULT_USER_AGENT)
-            }
+            // No default User-Agent here: CommonHeadersInterceptor fills in the WebView UA, which is
+            // the one Cloudflare bound cf_clearance to.
             headersMap.forEach { (key, value) ->
                 headerBuilder.add(key, value)
             }
