@@ -82,6 +82,7 @@ internal fun ComposeNovelReaderOptionsSheet(
     onEditTranslation: (() -> Unit)? = null,
     onEditGlossary: (() -> Unit)? = null,
     eInkMode: Boolean = false,
+    bookStylesAvailable: Boolean = true,
 ) {
     fun update(transform: NovelReaderSettings.() -> NovelReaderSettings) {
         onSettingsChanged(settings.transform().normalized())
@@ -111,6 +112,7 @@ internal fun ComposeNovelReaderOptionsSheet(
             NovelDetailTabs(
                 settings = settings,
                 update = ::update,
+                bookStylesAvailable = bookStylesAvailable,
                 dragModifier = dragModifier,
                 onToggleTranslation = onToggleTranslation,
                 onClearTranslationCache = onClearTranslationCache,
@@ -206,6 +208,7 @@ private fun novelThemeSwatches(): List<NovelReaderThemeSwatch> {
 private fun NovelDetailTabs(
     settings: NovelReaderSettings,
     update: NovelSettingsUpdate,
+    bookStylesAvailable: Boolean,
     dragModifier: Modifier,
     onToggleTranslation: () -> Unit,
     onClearTranslationCache: () -> Unit,
@@ -219,7 +222,7 @@ private fun NovelDetailTabs(
     ReaderOptionsDetailTabs(
         tabs = listOf(
             ReaderOptionsTab(stringResource(R.string.novel_reader_tab_typography)) {
-                NovelTypographyPage(settings, update)
+                NovelTypographyPage(settings, update, bookStylesAvailable)
             },
             ReaderOptionsTab(stringResource(R.string.novel_reader_tab_reading)) {
                 NovelReadingPage(settings, update)
@@ -249,6 +252,7 @@ private fun NovelDetailTabs(
 private fun NovelTypographyPage(
     settings: NovelReaderSettings,
     update: NovelSettingsUpdate,
+    bookStylesAvailable: Boolean,
 ) = NovelTypographyOptionsPage(
     fontSize = novelFontSizeOption(settings, update),
     lineSpacing = NovelReaderValueOption(
@@ -294,12 +298,14 @@ private fun NovelTypographyPage(
             checked = settings.enableParagraphIndent,
             onCheckedChange = { update { copy(enableParagraphIndent = it) } },
         )
-        ReaderOptionDivider()
-        ReaderOptionSwitchRow(
-            label = stringResource(R.string.novel_book_styles),
-            checked = settings.useBookStyles,
-            onCheckedChange = { update { copy(useBookStyles = it) } },
-        )
+        if (bookStylesAvailable) {
+            ReaderOptionDivider()
+            ReaderOptionSwitchRow(
+                label = stringResource(R.string.novel_book_styles),
+                checked = settings.useBookStyles,
+                onCheckedChange = { update { copy(useBookStyles = it) } },
+            )
+        }
     },
 )
 
