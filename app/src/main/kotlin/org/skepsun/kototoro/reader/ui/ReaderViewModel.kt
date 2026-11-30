@@ -1442,7 +1442,13 @@ class ReaderViewModel @Inject constructor(
         uiState.value = newState
         if (isIncognitoMode.value == false) {
             statsCollector.onStateChanged(m.id, state)
-            discordRpc.updateRpc(m.toContent(), newState)
+            // The reader list is flipped when the chapter order is reversed; Discord should show the natural number.
+            val rpcState = if (isChapterOrderReversed.value && chapterIndex >= 0) {
+                newState.copy(chapterIndex = newState.chaptersTotal - 1 - chapterIndex)
+            } else {
+                newState
+            }
+            discordRpc.updateRpc(m.toContent(), rpcState)
         }
         updateCurrentChapterTranslationProgress()
     }

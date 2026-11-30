@@ -1097,6 +1097,7 @@ class NovelReaderActivity :
                                     autoScrollActive = state.autoScroll.active,
                                     onTts = callbacks.onTts,
                                     onClearTranslationCache = callbacks.onClearTranslationCache,
+                                    bookStylesAvailable = state.imageContext?.epubFilePath != null,
                                     onEditTranslation = ::openTranslationEditor,
                                     onEditGlossary = ::openGlossaryEditor,
                                     eInkMode = isEInkModeEnabled,
@@ -3695,9 +3696,14 @@ class NovelReaderActivity :
         }
     }
 
+    private val bookStyleSources = HashMap<Long, Pair<java.io.File, String>>()
+
     /** Reads an EPUB chapter's own styles (its style sheets) for the reader, when book layout is on. */
     private fun loadBookStyles(chapterId: Long, epubFile: java.io.File?, chapterHref: String?) {
-        if (epubFile == null || chapterHref == null || !readerSettings.useBookStyles) return
+        if (epubFile == null || chapterHref == null) return
+        // Remember the source so turning book layout on later can still read the styles of loaded chapters.
+        bookStyleSources[chapterId] = epubFile to chapterHref
+        if (!readerSettings.useBookStyles) return
         if (composeReaderViewModel.uiState.value.bookStyles.containsKey(chapterId)) return
         lifecycleScope.launch(Dispatchers.IO) {
             val styles = org.skepsun.kototoro.local.epub.EpubChapterStyles.load(epubFile, chapterHref) ?: return@launch
@@ -4596,6 +4602,9 @@ class NovelReaderActivity :
             val previousSettings = readerSettings
             val previousDisplayMode = previousSettings.translationDisplayMode
             readerSettings = settings
+            if (settings.useBookStyles && !previousSettings.useBookStyles) {
+                bookStyleSources.forEach { (id, source) -> loadBookStyles(id, source.first, source.second) }
+            }
             if (previousSettings != settings) {
                 resetEInkRefreshContext(clearIdentity = true)
             }

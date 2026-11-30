@@ -64,8 +64,8 @@ import org.skepsun.kototoro.core.util.ext.getParcelableExtraCompat
 import org.skepsun.kototoro.core.model.parcelable.ParcelableContent
 import org.skepsun.kototoro.core.nav.ReaderIntent
 import androidx.core.net.toUri
-import androidx.media3.common.text.Cue
 import androidx.media3.ui.PlayerView
+import org.skepsun.kototoro.video.ui.compose.AssVideoGeometry
 import org.skepsun.kototoro.local.data.ContentIndex
 import org.skepsun.kototoro.reader.ui.ReaderState
 import org.skepsun.kototoro.parsers.model.Content
@@ -359,7 +359,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     private lateinit var videoZoomController: VideoZoomController
     private var gestureOverlayState by mutableStateOf(VideoGestureOverlayState())
     private var subtitleOverlayState by mutableStateOf(VideoSubtitleOverlayState())
-    private var styledSubtitleCues by mutableStateOf<List<Cue>?>(null)
+    private var assVideoGeometry by mutableStateOf(AssVideoGeometry())
     private var unlockButtonVisible by mutableStateOf(false)
     private var seekFeedbackState by mutableStateOf<VideoSeekFeedbackState?>(null)
     private var seekFeedbackDismissJob: Job? = null
@@ -554,8 +554,12 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             }
         }
 
-        override fun onSubtitleChanged(text: String?, styledCues: List<Cue>?) {
-            updateSubtitleOverlay(text, styledCues)
+        override fun onVideoAspectChanged(aspect: Float) {
+            assVideoGeometry = assVideoGeometry.copy(aspect = aspect)
+        }
+
+        override fun onSubtitleChanged(text: String?) {
+            updateSubtitleOverlay(text)
         }
 
         override fun onSubtitleTracksChanged(tracks: List<VideoPlayerEngine.TrackInfo>) {
@@ -712,6 +716,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         }
     }
     private fun applyVideoZoomTransform(scale: Float, translationX: Float, translationY: Float) {
+        assVideoGeometry = assVideoGeometry.copy(scale = scale, translationX = translationX, translationY = translationY)
         if (::playerView.isInitialized) {
             val target = playerView.videoSurfaceView ?: playerView
             target.pivotX = target.width / 2f
@@ -828,7 +833,8 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                         onPlayerViewCreated = ::onPlayerViewCreated,
                         onEnhancementViewCreated = ::onEnhancementViewCreated,
                         onDanmakuViewCreated = danmakuController::attach,
-                        styledSubtitleCues = if (enhancementOutputAttached) styledSubtitleCues else null,
+                        onAssSubtitleViewCreated = { videoPlayer?.attachAssSubtitleView(it) },
+                        assVideoGeometry = assVideoGeometry,
                         modifier = Modifier.fillMaxSize(),
                     )
                     VideoPlayerControls(
@@ -3462,11 +3468,10 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         )
     }
 
-    private fun updateSubtitleOverlay(text: String?, styledCues: List<Cue>?) {
+    private fun updateSubtitleOverlay(text: String?) {
         runOnUiThread {
             applySubtitleOverlayStyle()
             subtitleOverlayState = subtitleOverlayState.copy(text = text)
-            styledSubtitleCues = styledCues
         }
     }
 
@@ -4405,6 +4410,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         if (::videoZoomController.isInitialized) {
             videoZoomController.reset()
         }
+        assVideoGeometry = assVideoGeometry.copy(aspectMode = appSettings.videoAspectRatio)
         videoPlayer?.setAspectRatio(appSettings.videoAspectRatio)
     }
 

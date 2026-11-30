@@ -609,6 +609,8 @@ dependencies {
 	implementation libs.androidx.media3.exoplayer.dash
 	implementation libs.androidx.media3.datasource.okhttp
 	implementation libs.nextlib.media3ext
+	implementation libs.androidx.media3.effect
+	implementation libs.libass.media
 	implementation libs.bytedance.danmaku.render.engine
 	implementation libs.nanohttpd
 	implementation libs.mlkit.text.recognition

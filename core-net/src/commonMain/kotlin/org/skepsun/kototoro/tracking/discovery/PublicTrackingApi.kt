@@ -82,7 +82,7 @@ class PublicTrackingApi(
                     Json.parseToJsonElement(bangumi.calendar(bangumiBaseUrl)).jsonArray
                         .map { it.jsonObject }.filter { it.obj("weekday").int("id") == weekday }
                         .flatMap { it.array("items") }.map { it.jsonObject }.filter { it.int("type") == 2 }
-                        .map { bangumiItem(it, "VIDEO", false) }
+                        .map { bangumiItem(it, "VIDEO") }
                 }
                 PublicTrackingSite.ANILIST -> anilistCalendar(requireNotNull(day))
                 else -> additional.calendar(site, requireNotNull(day), category == "calendar_tv", page)
@@ -251,7 +251,7 @@ class PublicTrackingApi(
         } }
         return TrackingMetadata(5, id, json.text("name_cn") ?: original.orEmpty(), listOfNotNull(original),
             (if (fullCover) images.text("large") else images.text("medium"))
-                ?: images.text("common") ?: images.text("large"),
+                ?: images.text("common") ?: images.text("large") ?: images.text("medium"),
             cleanTrackingDescription(json.text("summary")), json.obj("rating").float("score"),
             tags = json.array("tags").mapNotNull { it.jsonObject.text("name") }, authors = info.distinct(),
             year = json.text("date")?.take(4)?.toIntOrNull(), totalChapters = json.int("eps")?.takeIf { it > 0 },
