@@ -2674,6 +2674,11 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getBoolean(KEY_FAVOURITES_SHELF, true)
         set(value) = prefs.edit { putBoolean(KEY_FAVOURITES_SHELF, value) }
 
+    /** Komikku's inverse of `pref_hide_missing_chapter_indicators`: gap dividers and the missing total in chapter lists. */
+    var isMissingChapterIndicatorsEnabled: Boolean
+        get() = prefs.getBoolean(KEY_MISSING_CHAPTER_INDICATORS, true)
+        set(value) = prefs.edit { putBoolean(KEY_MISSING_CHAPTER_INDICATORS, value) }
+
     var isRelatedContentEnabled: Boolean
         get() = prefs.getBoolean(KEY_RELATED_MANGA, true)
         set(value) = prefs.edit { putBoolean(KEY_RELATED_MANGA, value) }
@@ -3692,6 +3697,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_SOURCE_SFW_OVERRIDES = "source_sfw_overrides"
         const val KEY_GLOBAL_TAG_BLACKLIST = "global_tag_blacklist"
         const val KEY_RELATED_MANGA = "related_manga"
+        const val KEY_MISSING_CHAPTER_INDICATORS = "missing_chapter_indicators"
         const val KEY_NAV_MAIN = "nav_main"
         const val KEY_STARTUP_PAGE = "startup_page"
         const val STARTUP_PAGE_RESTORE = "RESTORE"

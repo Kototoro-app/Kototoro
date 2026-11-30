@@ -41,6 +41,7 @@ import org.skepsun.kototoro.details.ui.model.ChapterListItem
 import org.skepsun.kototoro.details.ui.compose.state.DetailsPaneState
 import org.skepsun.kototoro.details.ui.pager.ChaptersPagesViewModel
 import org.skepsun.kototoro.details.ui.pager.chapters.ChapterGroupsManager
+import org.skepsun.kototoro.details.ui.missingChapterTotal
 import org.skepsun.kototoro.details.ui.withVolumeHeaders
 import org.skepsun.kototoro.local.ui.LocalChaptersRemoveService
 import org.skepsun.kototoro.video.domain.formatVideoSize
@@ -88,12 +89,16 @@ fun ChaptersScreenRoot(
     val settings = remember(appContext) { AppSettings(appContext) }
     val rowActions = rememberChapterRowActionPrefs()
     val gridSize by settings.observeAsState(AppSettings.KEY_GRID_SIZE_CHAPTERS) { gridSizeChapters }
+    val showMissingChapters by settings.observeAsState(AppSettings.KEY_MISSING_CHAPTER_INDICATORS) {
+        isMissingChapterIndicatorsEnabled
+    }
 
     val gridScale = (gridSize / 100f)
 
     val chaptersWithHeaders = remember(chapters) {
-        chapters.withVolumeHeaders(context)
+        chapters.withVolumeHeaders(context, showMissingChapters)
     }
+    val missingChapterTotal = remember(chaptersWithHeaders) { chaptersWithHeaders.missingChapterTotal() }
 
     val groupsManager = remember { ChapterGroupsManager() }
 
@@ -382,6 +387,7 @@ fun ChaptersScreenRoot(
             isScrollEnabled = isScrollEnabled,
             detailsPaneState = detailsPaneState,
             gridScale = gridScale,
+            missingChapterTotal = missingChapterTotal,
             selectedItemIds = selectedIds,
             filterChips = quickFilter,
             isLoading = isLoading,

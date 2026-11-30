@@ -75,6 +75,8 @@ import org.skepsun.kototoro.details.ui.pager.chapters.ChapterGroupsManager
 import org.skepsun.kototoro.details.ui.pager.chapters.compose.ChaptersScreenRoot
 import org.skepsun.kototoro.details.ui.pager.pages.PagesViewModel
 import org.skepsun.kototoro.details.ui.pager.pages.compose.PagesScreenRoot
+import org.skepsun.kototoro.core.prefs.observeAsState
+import org.skepsun.kototoro.details.ui.missingChapterTotal
 import org.skepsun.kototoro.details.ui.withVolumeHeaders
 import org.skepsun.kototoro.list.ui.model.ListModel
 import org.skepsun.kototoro.parsers.model.ContentType
@@ -556,7 +558,11 @@ private fun MetadataChapterPanel(
             }
         }
     }
-    val items = remember(filteredChapters, context) {
+    val appSettings = remember(context) { org.skepsun.kototoro.core.prefs.AppSettings(context.applicationContext) }
+    val showMissingChapters by appSettings.observeAsState(
+        org.skepsun.kototoro.core.prefs.AppSettings.KEY_MISSING_CHAPTER_INDICATORS,
+    ) { isMissingChapterIndicatorsEnabled }
+    val items = remember(filteredChapters, context, showMissingChapters) {
         filteredChapters.map {
             it.toListItem(
                 isCurrent = false,
@@ -566,8 +572,9 @@ private fun MetadataChapterPanel(
                 isBookmarked = false,
                 isGrid = isGridView,
             )
-        }.withVolumeHeaders(context)
+        }.withVolumeHeaders(context, showMissingChapters)
     }
+    val missingChapterTotal = remember(items) { items.missingChapterTotal() }
     val groupsManager = remember { ChapterGroupsManager() }
     val visibleItems = remember(items, groupsManager.collapsedGroups) { groupsManager.applyCollapsedState(items) }
     val foldableGroupIds = remember(items) { groupsManager.foldableGroupIds(items) }
@@ -583,6 +590,7 @@ private fun MetadataChapterPanel(
         ChaptersScreen(
             requestInitialFocus = requestInitialFocus,
             items = visibleItems,
+            missingChapterTotal = missingChapterTotal,
             isGridView = isGridView,
             isScrollEnabled = isScrollEnabled,
             gridScale = 1.0f,

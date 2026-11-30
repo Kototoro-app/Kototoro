@@ -4246,4 +4246,9 @@
     <string name="pref_tablet_preview_style_apple_books">書刊編排（Apple Books）</string>
     <string name="pref_tablet_preview_style_apple_tv">浮窗詳情（Apple TV）</string>
     <string name="pref_tablet_preview_style_apple_music">封面展示（Apple Music）</string>
+    <plurals name="chapters_missing">
+        <item quantity="other">缺少 %1$d 章</item>
+    </plurals>
+    <string name="missing_chapter_indicators">缺少章節提示</string>
+    <string name="missing_chapter_indicators_summary">在章節列表中標出章節編號的跳號</string>
 </resources>

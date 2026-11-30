@@ -7,9 +7,11 @@ import org.skepsun.kototoro.core.ui.chapters.ChapterSection
 import org.skepsun.kototoro.history.domain.ChapterOrder
 import org.skepsun.kototoro.history.domain.chapterIsAfter
 import org.skepsun.kototoro.history.domain.chapterReadThrough
+import org.skepsun.kototoro.core.ui.chapters.missingChapterCounts
 import org.skepsun.kototoro.core.ui.chapters.shouldShowVolumeHeaders
 import org.skepsun.kototoro.core.ui.chapters.withVolumeSections
 import org.skepsun.kototoro.details.data.ContentDetails
+import org.skepsun.kototoro.details.ui.model.ChapterGapItem
 import org.skepsun.kototoro.details.ui.model.ChapterListItem
 import org.skepsun.kototoro.details.ui.model.toListItem
 import org.skepsun.kototoro.list.ui.model.ListModel
@@ -171,7 +173,10 @@ private fun ContentChapter.toOrder() = ChapterOrder(id, number, volume)
 internal fun shouldShowVolumeHeaders(chapters: List<ContentChapter>): Boolean =
     shouldShowVolumeHeaders(chapters, ContentChapter::volume, ContentChapter::scanlator)
 
-fun List<ChapterListItem>.withVolumeHeaders(context: Context): MutableList<ListModel> {
+fun List<ChapterListItem>.withVolumeHeaders(
+    context: Context,
+    showMissingChapters: Boolean = true,
+): MutableList<ListModel> {
     // 检查是否有EPUB章节（通过URL判断）
     val hasEpubChapters = any { it.chapter.url.startsWith("epub://") || it.chapter.url.contains("#chapter/") }
 
@@ -180,12 +185,17 @@ fun List<ChapterListItem>.withVolumeHeaders(context: Context): MutableList<ListM
         return withEpubVolumeGroups(context)
     } else {
         // 普通章节：共享的 volume 分组逻辑（与 Windows 端一致）
-        return withVolumeSections(this, { it.chapter.volume }, { it.chapter.scanlator }).mapTo(
-            ArrayList<ListModel>((size * 1.4).toInt()),
-        ) { section ->
+        val gaps = if (showMissingChapters) {
+            missingChapterCounts(this, { it.chapter.number }, { it.chapter.volume })
+        } else {
+            emptyMap()
+        }
+        val result = ArrayList<ListModel>((size * 1.4).toInt())
+        var itemIndex = 0
+        for (section in withVolumeSections(this, { it.chapter.volume }, { it.chapter.scanlator })) {
             when (section) {
                 // Volumes fold like EPUB books; a volume that comes back later in the list folds with its first run.
-                is ChapterSection.Header -> org.skepsun.kototoro.list.ui.model.CollapsibleListHeader(
+                is ChapterSection.Header -> result += org.skepsun.kototoro.list.ui.model.CollapsibleListHeader(
                     text = section.customName ?: if (section.volume <= 0) {
                         context.getString(R.string.volume_unknown)
                     } else {
@@ -194,11 +204,21 @@ fun List<ChapterListItem>.withVolumeHeaders(context: Context): MutableList<ListM
                     isCollapsible = true,
                     groupId = "volume_${section.volume}_${section.customName.orEmpty()}",
                 )
-                is ChapterSection.Item -> section.chapter
+                is ChapterSection.Item -> {
+                    gaps[itemIndex]?.let { result += ChapterGapItem(it, section.chapter.chapter.id) }
+                    itemIndex++
+                    result += section.chapter
+                }
             }
         }
+        // Descending lists end with the lowest chapter, so its leading gap comes last.
+        gaps[size]?.let { result += ChapterGapItem(it, -lastOrNull()?.chapter?.id.let { id -> id ?: 0L } - 1) }
+        return result
     }
 }
+
+/** Chapters missing across every gap in a list built by [withVolumeHeaders]. */
+fun List<ListModel>.missingChapterTotal(): Int = sumOf { (it as? ChapterGapItem)?.missingCount ?: 0 }
 
 /**
  * 为EPUB章节添加卷分组（使用CollapsibleListHeader）
