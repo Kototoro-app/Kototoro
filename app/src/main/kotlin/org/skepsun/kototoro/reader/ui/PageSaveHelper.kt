@@ -101,7 +101,7 @@ class PageSaveHelper @AssistedInject constructor(
         val proposedName = task.getFileBaseName(context.resources, settings.pagesSaveMangaTitleLength) +
             "." + outputFormat.extension
         deleteStaleTempFiles()
-        val tempSource = saveToTempFile(task)
+        val tempSource = ensurePlatformDecodable(saveToTempFile(task))
         val adjacent = saveAdjacentToTempFiles(task)
         val tempOutput = createTempOutputFile(outputFormat.extension)
         val sourceBounds = getImageBounds(tempSource)
@@ -141,7 +141,7 @@ class PageSaveHelper @AssistedInject constructor(
         val pageUri = pageLoader.loadPage(task.page, force = false)
         val outputFormat = getOutputFormat(pageUrl, pageUri)
         deleteStaleTempFiles()
-        val tempSource = saveToTempFile(task)
+        val tempSource = ensurePlatformDecodable(saveToTempFile(task))
         val adjacent = saveAdjacentToTempFiles(task)
         val tempOutput = createTempOutputFile(outputFormat.extension)
         val sourceBounds = getImageBounds(tempSource)
@@ -220,12 +220,41 @@ class PageSaveHelper @AssistedInject constructor(
             val destination = createTempOutputFile(ADJACENT_EXTENSION)
             try {
                 copyImpl(pageUri, destination.toUri())
+                ensurePlatformDecodable(destination)
             } catch (e: Throwable) {
                 destination.delete()
                 throw e
             }
-            destination
         }.onFailure { it.printStackTraceDebug() }.getOrNull()
+    }
+
+    /**
+     * The crop editor (uCrop) and the region crop read the file with the platform decoder, which cannot
+     * open JPEG XL (or AVIF below Android 12): the editor failed to load and closed at once, saving
+     * nothing. Such a page is decoded with the app's own decoders and rewritten as a lossless PNG.
+     */
+    private suspend fun ensurePlatformDecodable(file: File): File = runInterruptible(Dispatchers.IO) {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        if (bounds.outWidth > 0 && bounds.outHeight > 0) {
+            return@runInterruptible file
+        }
+        val bitmap = BitmapDecoderCompat.decode(file)
+        val converted = File.createTempFile("decoded_", ".png", file.parentFile)
+        try {
+            converted.outputStream().buffered().use { out ->
+                if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) {
+                    throw IOException("Cannot re-encode ${file.name}")
+                }
+            }
+        } catch (e: Throwable) {
+            converted.delete()
+            throw e
+        } finally {
+            bitmap.recycle()
+        }
+        file.delete()
+        converted
     }
 
     private suspend fun getPageExtension(url: Uri, fileUri: Uri): String {
