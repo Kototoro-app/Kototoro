@@ -4579,4 +4579,10 @@
     <string name="discovery_feed_keyword_label">Keyword</string>
     <string name="discovery_feed_keyword_hint">Enter a search query…</string>
     <string name="discovery_feed_display_name_label">Display name</string>
+    <string name="pref_tablet_preview_card_style">Preview card style</string>
+    <string name="pref_tablet_preview_card_style_summary">Choose the layout for the tablet preview card</string>
+    <string name="pref_tablet_preview_style_classic">Classic (Minimalist)</string>
+    <string name="pref_tablet_preview_style_apple_books">Editorial (Apple Books)</string>
+    <string name="pref_tablet_preview_style_apple_tv">Inspector (Apple TV)</string>
+    <string name="pref_tablet_preview_style_apple_music">Showcase (Apple Music)</string>
 </resources>

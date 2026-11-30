@@ -51,6 +51,7 @@ import org.skepsun.kototoro.core.prefs.SearchSuggestionType
 import org.skepsun.kototoro.core.prefs.TabletListPreviewMode
 import org.skepsun.kototoro.core.prefs.TabletUiMode
 import org.skepsun.kototoro.core.prefs.UiPresentationMode
+import org.skepsun.kototoro.core.ui.preview.TabletPreviewCardStyle
 import org.skepsun.kototoro.core.ui.glass.GlassCustomPreset
 import org.skepsun.kototoro.core.ui.glass.GlassTuning
 import org.skepsun.kototoro.core.ui.glass.GlassTuningController
@@ -173,6 +174,9 @@ fun AppearanceSettingsRoute(
     val isQuickFilterEnabled = settings.observeAsState(AppSettings.KEY_QUICK_FILTER) { isQuickFilterEnabled }.value
     val tabletListPreviewMode = settings.observeAsState(AppSettings.KEY_TABLET_LIST_PREVIEW_MODE) {
         tabletListPreviewMode
+    }.value
+    val tabletPreviewCardStyle = settings.observeAsState(AppSettings.KEY_TABLET_PREVIEW_CARD_STYLE) {
+        tabletPreviewCardStyle
     }.value
     val isTabletNavBarOnLeft = settings.observeAsState(AppSettings.KEY_TABLET_NAV_BAR_LEFT) {
         isTabletNavBarOnLeft
@@ -367,6 +371,7 @@ fun AppearanceSettingsRoute(
         backgroundArtworkSources = backgroundArtworkSourceOptions,
         fontPresets = coordinator.buildFontPresetOptions(),
         tabletListPreviewModes = coordinator.buildTabletListPreviewModeOptions(),
+        tabletPreviewCardStyles = coordinator.buildTabletPreviewCardStyleOptions(),
         tabletUiModes = coordinator.buildTabletUiModeOptions(),
         presentationModes = coordinator.buildPresentationModeOptions(),
         appLocales = coordinator.buildLocaleOptions(),
@@ -430,6 +435,7 @@ fun AppearanceSettingsRoute(
         isRailAnimationSettingsEnabled = !isReducedVisualEffectsEnabled,
         isQuickFilterEnabled = isQuickFilterEnabled,
         tabletListPreviewMode = tabletListPreviewMode,
+        tabletPreviewCardStyle = tabletPreviewCardStyle,
         isTabletListFilterPanelDefaultOpen = isTabletListFilterPanelDefaultOpen,
         isTabletNavBarOnLeft = isTabletNavBarOnLeft,
         isTabletNavLabelsVisible = isTabletNavLabelsVisible,
@@ -533,6 +539,7 @@ fun AppearanceSettingsRoute(
         onRailAnimationIntensityChange = { settings.railAnimationIntensityPercent = it },
         onQuickFilterChange = { settings.isQuickFilterEnabled = it },
         onTabletListPreviewModeChange = { settings.tabletListPreviewMode = it },
+        onTabletPreviewCardStyleChange = { settings.tabletPreviewCardStyle = it },
         onTabletListFilterPanelDefaultChange = { settings.isTabletListFilterPanelDefaultOpen = it },
         onTabletNavBarOnLeftChange = { settings.isTabletNavBarOnLeft = it },
         onTabletNavLabelsVisibleChange = { settings.isTabletNavLabelsVisible = it },
@@ -822,6 +829,27 @@ private class AppearanceSettingsCoordinator(
             SettingsChoiceOption(
                 TabletListPreviewMode.FLOATING,
                 context.getString(R.string.pref_tablet_list_preview_floating),
+            ),
+        )
+    }
+
+    fun buildTabletPreviewCardStyleOptions(): List<SettingsChoiceOption<TabletPreviewCardStyle>> {
+        return listOf(
+            SettingsChoiceOption(
+                TabletPreviewCardStyle.CLASSIC,
+                context.getString(R.string.pref_tablet_preview_style_classic),
+            ),
+            SettingsChoiceOption(
+                TabletPreviewCardStyle.APPLE_BOOKS,
+                context.getString(R.string.pref_tablet_preview_style_apple_books),
+            ),
+            SettingsChoiceOption(
+                TabletPreviewCardStyle.APPLE_TV,
+                context.getString(R.string.pref_tablet_preview_style_apple_tv),
+            ),
+            SettingsChoiceOption(
+                TabletPreviewCardStyle.APPLE_MUSIC,
+                context.getString(R.string.pref_tablet_preview_style_apple_music),
             ),
         )
     }

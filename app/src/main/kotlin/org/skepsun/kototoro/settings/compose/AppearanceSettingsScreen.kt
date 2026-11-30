@@ -48,6 +48,7 @@ import org.skepsun.kototoro.core.prefs.ScreenshotsPolicy
 import org.skepsun.kototoro.core.prefs.SearchSuggestionType
 import org.skepsun.kototoro.core.prefs.TabletListPreviewMode
 import org.skepsun.kototoro.core.prefs.TabletUiMode
+import org.skepsun.kototoro.core.ui.preview.TabletPreviewCardStyle
 import org.skepsun.kototoro.core.prefs.UiPresentationMode
 import org.skepsun.kototoro.core.ui.glass.GlassCustomPreset
 import org.skepsun.kototoro.core.ui.glass.GlassTuningParam
@@ -89,6 +90,7 @@ data class AppearanceSettingsUiState(
     val isRailAnimationSettingsEnabled: Boolean,
     val isQuickFilterEnabled: Boolean,
     val tabletListPreviewMode: TabletListPreviewMode,
+    val tabletPreviewCardStyle: TabletPreviewCardStyle = AppSettings.DEFAULT_TABLET_PREVIEW_CARD_STYLE,
     val isTabletListFilterPanelDefaultOpen: Boolean,
     val isTabletNavBarOnLeft: Boolean = false,
     val isTabletNavLabelsVisible: Boolean = false,
@@ -154,6 +156,7 @@ data class AppearanceSettingsOptions(
     val backgroundArtworkSources: List<SettingsChoiceOption<BackgroundArtworkSource>>,
     val fontPresets: List<SettingsChoiceOption<AppFontPreset>>,
     val tabletListPreviewModes: List<SettingsChoiceOption<TabletListPreviewMode>>,
+    val tabletPreviewCardStyles: List<SettingsChoiceOption<TabletPreviewCardStyle>> = emptyList(),
     val tabletUiModes: List<SettingsChoiceOption<TabletUiMode>>,
     val presentationModes: List<SettingsChoiceOption<UiPresentationMode>> = emptyList(),
     val appLocales: List<SettingsChoiceOption<String>>,
@@ -225,6 +228,7 @@ fun AppearanceSettingsScreen(
     onRailAnimationIntensityChange: (Int) -> Unit,
     onQuickFilterChange: (Boolean) -> Unit,
     onTabletListPreviewModeChange: (TabletListPreviewMode) -> Unit,
+    onTabletPreviewCardStyleChange: (TabletPreviewCardStyle) -> Unit = {},
     onTabletListFilterPanelDefaultChange: (Boolean) -> Unit,
     onTabletNavBarOnLeftChange: (Boolean) -> Unit = {},
     onTabletNavLabelsVisibleChange: (Boolean) -> Unit = {},
@@ -611,6 +615,17 @@ fun AppearanceSettingsScreen(
                                 if (enabled) TabletListPreviewMode.FLOATING else TabletListPreviewMode.OFF,
                             )
                         },
+                    )
+                }
+                item {
+                    SettingsChoicePreference(
+                        title = stringResource(R.string.pref_tablet_preview_card_style),
+                        iconRes = R.drawable.ic_palette,
+                        value = state.tabletPreviewCardStyle,
+                        options = options.tabletPreviewCardStyles,
+                        summary = stringResource(R.string.pref_tablet_preview_card_style_summary),
+                        enabled = state.tabletListPreviewMode != TabletListPreviewMode.OFF,
+                        onValueChange = onTabletPreviewCardStyleChange,
                     )
                 }
                 item {

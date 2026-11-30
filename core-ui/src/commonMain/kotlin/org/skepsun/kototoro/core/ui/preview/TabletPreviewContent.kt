@@ -1,6 +1,8 @@
 package org.skepsun.kototoro.core.ui.preview
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -14,20 +16,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import org.skepsun.kototoro.core.ui.buttons.Button
-import org.skepsun.kototoro.core.ui.buttons.IconButton
-import org.skepsun.kototoro.core.ui.buttons.OutlinedButton
-import org.skepsun.kototoro.core.ui.buttons.TextButton
-import org.skepsun.kototoro.core.ui.chips.ChoiceChip
-import androidx.compose.foundation.horizontalScroll
-import org.skepsun.kototoro.core.ui.progress.LinearProgressIndicator
+import org.skepsun.kototoro.core.ui.compose.DetailsTagChips
 
 /** Android's tablet preview, with image loading, localized values and actions supplied by each host. */
 @Composable
@@ -49,21 +47,181 @@ fun TabletPreviewContent(
     favouriteEnabled: Boolean = true,
     onReadIncognito: (() -> Unit)? = null,
     onSelectBranch: ((String) -> Unit)? = null,
+    style: TabletPreviewCardStyle = TabletPreviewCardStyle.CLASSIC,
+    onShare: (() -> Unit)? = null,
+    shareIcon: (@Composable () -> Painter)? = null,
 ) {
-    BoxWithConstraints(modifier.fillMaxSize().testTag("tablet-preview-content")) {
-        // Short windows scroll the header with the body; taller windows keep the artwork visible.
+    val surfaceColor = MaterialTheme.colorScheme.surface
+    BoxWithConstraints(
+        modifier
+            .fillMaxSize()
+            .clip(RoundedCornerShape(28.dp))
+            .testTag("tablet-preview-content"),
+    ) {
+        // Unified blurred cover panorama across the entire card so there is no header/body seam.
+        Box(Modifier.matchParentSize()) {
+            cover(Modifier.matchParentSize().blur(36.dp).testTag("tablet-preview-artwork"))
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to surfaceColor.copy(alpha = 0.48f),
+                            0.28f to surfaceColor.copy(alpha = 0.68f),
+                            0.56f to surfaceColor.copy(alpha = 0.86f),
+                            1f to surfaceColor.copy(alpha = 0.94f),
+                        ),
+                    ),
+            )
+        }
         val compact = maxHeight < 520.dp
-        Column(Modifier.fillMaxSize().then(if (compact) Modifier.verticalScroll(rememberScrollState()) else Modifier)) {
-            TabletPreviewHeader(data, labels, compact, cover, icon, onClose, onOpenDetails, controlsEnabled)
-            TabletPreviewBody(data, labels, icon, !compact, isLoading, hasLoadError, onRetry, onRead,
-                onOpenDetails, onAddToFavorites, onOpenChapter, controlsEnabled, favouriteEnabled, onReadIncognito,
-                onSelectBranch)
+        val cardWidth = maxWidth
+        when (style) {
+            TabletPreviewCardStyle.CLASSIC -> ClassicPreviewLayout(
+                data = data,
+                labels = labels,
+                compact = compact,
+                cover = cover,
+                icon = icon,
+                onClose = onClose,
+                onRead = onRead,
+                onOpenDetails = onOpenDetails,
+                onAddToFavorites = onAddToFavorites,
+                onOpenChapter = onOpenChapter,
+                isLoading = isLoading,
+                hasLoadError = hasLoadError,
+                onRetry = onRetry,
+                enabled = controlsEnabled,
+                favouriteEnabled = favouriteEnabled,
+                onReadIncognito = onReadIncognito,
+                onSelectBranch = onSelectBranch,
+            )
+
+            TabletPreviewCardStyle.APPLE_BOOKS -> AppleBooksPreviewLayout(
+                data = data,
+                labels = labels,
+                compact = compact,
+                cardWidth = cardWidth,
+                cover = cover,
+                icon = icon,
+                onClose = onClose,
+                onRead = onRead,
+                onOpenDetails = onOpenDetails,
+                onAddToFavorites = onAddToFavorites,
+                onOpenChapter = onOpenChapter,
+                isLoading = isLoading,
+                hasLoadError = hasLoadError,
+                onRetry = onRetry,
+                enabled = controlsEnabled,
+                favouriteEnabled = favouriteEnabled,
+                onReadIncognito = onReadIncognito,
+                onSelectBranch = onSelectBranch,
+                onShare = onShare,
+                shareIcon = shareIcon,
+            )
+
+            TabletPreviewCardStyle.APPLE_TV -> AppleTvPreviewLayout(
+                data = data,
+                labels = labels,
+                compact = compact,
+                cardWidth = cardWidth,
+                cover = cover,
+                icon = icon,
+                onClose = onClose,
+                onRead = onRead,
+                onOpenDetails = onOpenDetails,
+                onAddToFavorites = onAddToFavorites,
+                onOpenChapter = onOpenChapter,
+                isLoading = isLoading,
+                hasLoadError = hasLoadError,
+                onRetry = onRetry,
+                enabled = controlsEnabled,
+                favouriteEnabled = favouriteEnabled,
+                onReadIncognito = onReadIncognito,
+                onSelectBranch = onSelectBranch,
+                onShare = onShare,
+                shareIcon = shareIcon,
+            )
+
+            TabletPreviewCardStyle.APPLE_MUSIC -> AppleMusicPreviewLayout(
+                data = data,
+                labels = labels,
+                compact = compact,
+                cardWidth = cardWidth,
+                cover = cover,
+                icon = icon,
+                onClose = onClose,
+                onRead = onRead,
+                onOpenDetails = onOpenDetails,
+                onAddToFavorites = onAddToFavorites,
+                onOpenChapter = onOpenChapter,
+                isLoading = isLoading,
+                hasLoadError = hasLoadError,
+                onRetry = onRetry,
+                enabled = controlsEnabled,
+                favouriteEnabled = favouriteEnabled,
+                onReadIncognito = onReadIncognito,
+                onSelectBranch = onSelectBranch,
+                onShare = onShare,
+                shareIcon = shareIcon,
+            )
         }
     }
 }
 
 @Composable
-private fun TabletPreviewHeader(
+private fun ClassicPreviewLayout(
+    data: TabletPreviewData,
+    labels: TabletPreviewLabels,
+    compact: Boolean,
+    cover: @Composable (Modifier) -> Unit,
+    icon: @Composable (TabletPreviewIcon) -> Painter,
+    onClose: () -> Unit,
+    onRead: () -> Unit,
+    onOpenDetails: () -> Unit,
+    onAddToFavorites: () -> Unit,
+    onOpenChapter: (Long) -> Unit,
+    isLoading: Boolean,
+    hasLoadError: Boolean,
+    onRetry: () -> Unit,
+    enabled: Boolean,
+    favouriteEnabled: Boolean,
+    onReadIncognito: (() -> Unit)?,
+    onSelectBranch: ((String) -> Unit)?,
+) {
+    Column(Modifier.fillMaxSize().then(if (compact) Modifier.verticalScroll(rememberScrollState()) else Modifier)) {
+        ClassicPreviewHeader(
+            data = data,
+            labels = labels,
+            compact = compact,
+            cover = cover,
+            icon = icon,
+            onClose = onClose,
+            onOpenDetails = onOpenDetails,
+            enabled = enabled,
+        )
+        ClassicPreviewBody(
+            data = data,
+            labels = labels,
+            icon = icon,
+            scrollable = !compact,
+            isLoading = isLoading,
+            hasLoadError = hasLoadError,
+            onRetry = onRetry,
+            onRead = onRead,
+            onOpenDetails = onOpenDetails,
+            onAddToFavorites = onAddToFavorites,
+            onOpenChapter = onOpenChapter,
+            enabled = enabled,
+            favouriteEnabled = favouriteEnabled,
+            onReadIncognito = onReadIncognito,
+            onSelectBranch = onSelectBranch,
+        )
+    }
+}
+
+@Composable
+private fun ClassicPreviewHeader(
     data: TabletPreviewData,
     labels: TabletPreviewLabels,
     compact: Boolean,
@@ -73,36 +231,91 @@ private fun TabletPreviewHeader(
     onOpenDetails: () -> Unit,
     enabled: Boolean,
 ) {
-    Box(Modifier.fillMaxWidth().height(if (compact) 132.dp else 200.dp)
-        .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).testTag("tablet-preview-header")) {
-        cover(Modifier.matchParentSize().blur(24.dp).testTag("tablet-preview-artwork"))
-        Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-            0f to Color.Black.copy(alpha = .25f), 1f to Color.Black.copy(alpha = .65f))))
-        Row(Modifier.fillMaxSize().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalAlignment = Alignment.Bottom) {
-            cover(Modifier.size(if (compact) 70.dp else 112.dp, if (compact) 100.dp else 160.dp)
-                .clip(RoundedCornerShape(12.dp)).clickable(enabled = enabled, onClick = onOpenDetails))
-            Column(Modifier.weight(1f).padding(end = 28.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(data.title, style = if (compact) MaterialTheme.typography.titleMedium
-                    else MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = Color.White,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.clickable(enabled = enabled, onClick = onOpenDetails))
-                if (data.authors.isNotBlank()) Text(data.authors, style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = .8f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(data.sourceTitle, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = .7f),
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val coverShape = RoundedCornerShape(14.dp)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(if (compact) 132.dp else 200.dp)
+            .testTag("tablet-preview-header"),
+    ) {
+        Row(
+            Modifier.fillMaxSize().padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            cover(
+                Modifier
+                    .size(if (compact) 70.dp else 108.dp, if (compact) 100.dp else 156.dp)
+                    .shadow(8.dp, coverShape, clip = false)
+                    .clip(coverShape)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), coverShape)
+                    .clickable(enabled = enabled, onClick = onOpenDetails),
+            )
+            Column(
+                Modifier.weight(1f).padding(end = 40.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Text(
+                    text = data.title,
+                    style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = if (compact) 2 else 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.clickable(enabled = enabled, onClick = onOpenDetails),
+                )
+                if (data.authors.isNotBlank()) {
+                    Text(
+                        text = data.authors,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.60f),
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
+                ) {
+                    Text(
+                        text = data.sourceTitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
             }
         }
-        IconButton(onClose, enabled = enabled, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
-            .size(36.dp).background(Color.Black.copy(alpha = .3f), CircleShape).testTag("details-close")) {
-            Icon(icon(TabletPreviewIcon.CLOSE), labels.close, tint = Color.White, modifier = Modifier.size(20.dp))
+        Surface(
+            onClick = onClose,
+            enabled = enabled,
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.62f),
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.38f)),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(12.dp)
+                .size(36.dp)
+                .testTag("details-close"),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    painter = icon(TabletPreviewIcon.CLOSE),
+                    contentDescription = labels.close,
+                    tint = LocalContentColor.current,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TabletPreviewBody(
+private fun ClassicPreviewBody(
     data: TabletPreviewData,
     labels: TabletPreviewLabels,
     icon: @Composable (TabletPreviewIcon) -> Painter,
@@ -120,82 +333,247 @@ private fun TabletPreviewBody(
     onSelectBranch: ((String) -> Unit)?,
 ) {
     var descriptionExpanded by rememberSaveable(data.id) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-        .padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (isLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (hasLoadError) Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(labels.unavailable, style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
-            TextButton(onRetry, enabled = enabled) { Text(labels.retry) }
-        }
-        if (data.tags.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp), maxLines = 1) {
-            data.tags.take(6).forEach { TabletPreviewTag(it) }
-            if (data.tags.size > 6) TabletPreviewTag("+${data.tags.size - 6}")
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            data.ratingText?.let { rating ->
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Icon(icon(TabletPreviewIcon.RATING), null, tint = Color(0xFFFFB800), modifier = Modifier.size(16.dp))
-                    Text(rating, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                }
+    val previewTags = rememberPreviewTags(data.tags)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        TabletPreviewLoadingAndError(isLoading, hasLoadError, labels.unavailable, labels.retry, enabled, onRetry)
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TabletPreviewPrimaryReadButton(
+                label = labels.read,
+                playIcon = icon(TabletPreviewIcon.PLAY),
+                enabled = enabled,
+                onClick = onRead,
+                modifier = Modifier.weight(1f),
+            )
+            ClassicPreviewSecondaryPill(
+                onClick = onOpenDetails,
+                enabled = enabled,
+                modifier = Modifier.height(46.dp).testTag("details-expand"),
+            ) {
+                Text(
+                    text = labels.details,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
             }
-            data.chapterCountText?.let {
-                Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            data.statusLabel?.let { TabletPreviewTag(it) }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Button(onRead, enabled = enabled, shape = CircleShape,
-                modifier = Modifier.weight(1f).testTag("preview-read")) {
-                Icon(icon(TabletPreviewIcon.PLAY), null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(labels.read, fontWeight = FontWeight.SemiBold)
-            }
-            OutlinedButton(onOpenDetails, enabled = enabled, shape = CircleShape,
-                modifier = Modifier.testTag("details-expand")) { Text(labels.details) }
-            OutlinedIconButton(onAddToFavorites, enabled = enabled && favouriteEnabled,
-                modifier = Modifier.testTag("preview-favourite")) {
-                Icon(icon(TabletPreviewIcon.FAVOURITE), labels.addToFavorites, modifier = Modifier.size(18.dp))
-            }
-        }
-        if (onReadIncognito != null && labels.incognito != null) OutlinedButton(onReadIncognito, enabled = enabled,
-            modifier = Modifier.fillMaxWidth().testTag("preview-incognito")) {
-            Text(labels.incognito, fontWeight = FontWeight.SemiBold)
-        }
-        if (data.description.isNotBlank()) Text(data.description, style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (descriptionExpanded) Int.MAX_VALUE else 4,
-            overflow = TextOverflow.Ellipsis, modifier = Modifier.clickable { descriptionExpanded = !descriptionExpanded })
-        // The details page's branch switch, so a work published in several translations previews the one wanted.
-        if (onSelectBranch != null && data.branches.size > 1) {
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("preview-branches"),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                data.branches.forEach { branch ->
-                    ChoiceChip(selected = branch == data.selectedBranch, onClick = { onSelectBranch(branch) },
-                        enabled = enabled, modifier = Modifier.testTag("preview-branch:$branch")) {
-                        Text(branch, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
+            ClassicPreviewSecondaryPill(
+                onClick = onAddToFavorites,
+                enabled = enabled && favouriteEnabled,
+                modifier = Modifier.size(46.dp).testTag("preview-favourite"),
+            ) {
+                Icon(
+                    painter = icon(TabletPreviewIcon.FAVOURITE),
+                    contentDescription = labels.addToFavorites,
+                    modifier = Modifier.size(18.dp),
+                )
             }
         }
+        TabletPreviewIncognitoPill(onReadIncognito, labels.incognito, enabled)
+        if (data.ratingText != null || data.chapterCountText != null || data.statusLabel != null) {
+            ClassicPreviewFactsCard(
+                ratingText = data.ratingText,
+                chapterCountText = data.chapterCountText,
+                statusLabel = data.statusLabel,
+                ratingIcon = icon(TabletPreviewIcon.RATING),
+                enabled = enabled,
+                onOpenDetails = onOpenDetails,
+            )
+        }
+        if (data.description.isNotBlank()) {
+            ClassicPreviewCardGroup {
+                Text(
+                    text = data.description,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
+                    maxLines = if (descriptionExpanded) Int.MAX_VALUE else 4,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { descriptionExpanded = !descriptionExpanded }
+                        .padding(14.dp),
+                )
+            }
+        }
+        if (previewTags.isNotEmpty()) {
+            DetailsTagChips(tags = previewTags, outlined = true)
+        }
+        TabletPreviewBranchRow(data.branches, data.selectedBranch, enabled, onSelectBranch)
         data.chapterSections.forEach { section ->
-            if (section.chapters.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(section.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f))
-                    section.countText?.let {
-                        Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.clickable(enabled = enabled, onClick = onOpenDetails))
+            if (section.chapters.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = section.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                        section.countText?.let {
+                            Text(
+                                text = it,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.clickable(enabled = enabled, onClick = onOpenDetails),
+                            )
+                        }
                     }
-                }
-                section.chapters.forEach { chapter ->
-                    TabletPreviewChapterRow(chapter, labels.read, icon(TabletPreviewIcon.PLAY), enabled) {
-                        onOpenChapter(chapter.id)
+                    ClassicPreviewCardGroup {
+                        section.chapters.forEachIndexed { index, chapter ->
+                            if (index > 0) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 14.dp),
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f),
+                                )
+                            }
+                            TabletPreviewChapterRow(chapter, labels.read, icon(TabletPreviewIcon.PLAY), enabled) {
+                                onOpenChapter(chapter.id)
+                            }
+                        }
                     }
                 }
             }
         }
+        Spacer(Modifier.height(4.dp))
+    }
+}
+
+@Composable
+private fun ClassicPreviewFactsCard(
+    ratingText: String?,
+    chapterCountText: String?,
+    statusLabel: String?,
+    ratingIcon: Painter,
+    enabled: Boolean,
+    onOpenDetails: () -> Unit,
+) {
+    val cells = buildList<@Composable () -> Unit> {
+        ratingText?.let { rating ->
+            add {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        painter = ratingIcon,
+                        contentDescription = null,
+                        tint = Color(0xFFFFB800),
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Text(
+                        text = rating,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+        chapterCountText?.let { count ->
+            add {
+                Text(
+                    text = count,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.clickable(enabled = enabled, onClick = onOpenDetails),
+                )
+            }
+        }
+        statusLabel?.let { status ->
+            add {
+                Text(
+                    text = status,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+    if (cells.isEmpty()) return
+    ClassicPreviewCardGroup {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            cells.forEachIndexed { index, cell ->
+                if (index > 0) {
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .height(20.dp)
+                            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+                    )
+                }
+                Box(
+                    modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    cell()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClassicPreviewSecondaryPill(
+    onClick: () -> Unit,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = if (enabled) 0.58f else 0.32f),
+        contentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.38f),
+        border = BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (enabled) 0.38f else 0.20f),
+        ),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun ClassicPreviewCardGroup(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.62f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.34f)),
+    ) {
+        Column(content = content)
     }
 }
 
@@ -207,33 +585,47 @@ fun TabletPreviewChapterRow(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    Surface(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(enabled = enabled, onClick = onClick)
-        .testTag("preview-chapter:${chapter.id}"), shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .45f)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(chapter.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (chapter.metadata.isNotBlank()) Text(chapter.metadata, style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary.copy(alpha = .12f)) {
-                Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Icon(playIcon, readLabel, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(12.dp))
-                    Text(readLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold)
-                }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .testTag("preview-chapter:${chapter.id}")
+            .heightIn(min = 52.dp)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = chapter.title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (chapter.metadata.isNotBlank()) {
+                Text(
+                    text = chapter.metadata,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
-    }
-}
-
-@Composable
-private fun TabletPreviewTag(text: String) {
-    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .7f)) {
-        Text(text, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+        Box(
+            modifier = Modifier
+                .size(30.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = playIcon,
+                contentDescription = readLabel,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(14.dp),
+            )
+        }
     }
 }
