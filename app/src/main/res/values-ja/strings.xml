@@ -4029,7 +4029,6 @@
     <string name="mangabaka_token_hint">MangaBakaのアカウント設定でパーソナルアクセストークンを作成し、ここに貼り付けてください。このトークンにより、MangaBakaアカウントへのフルアクセスが許可されます。</string>
     <string name="mangabaka_auth_failed">サインインまたはライブラリの読み込みに失敗しました。トークン、権限、接続を確認してもう一度お試しください。</string>
     <string name="favourite_categories_in_space">このスペースに表示するカテゴリ</string>
-    <string name="favourite_categories_in_space_hint">カテゴリはすべてのスペースで共有されます。これはここにリスト表示される項目のみを変更するため、同じカテゴリをあるスペースでは表示し、別のスペースでは非表示にできます。すべてのカテゴリを非表示にするスペースでも、すべてのカテゴリが引き続き表示されます。</string>
     <string name="choose_categories_to_show">表示するカテゴリ</string>
     <string name="show_all_categories">すべてのカテゴリを表示</string>
     <string name="category_hidden_from_shelf">本棚から非表示</string>

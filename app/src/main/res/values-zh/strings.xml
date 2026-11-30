@@ -4110,7 +4110,6 @@
     <string name="mangabaka_token_hint">在 MangaBaka 账户设置中创建个人访问令牌并将其粘贴到此处。此令牌授予对你的 MangaBaka 账户的完全访问权限。</string>
     <string name="mangabaka_auth_failed">无法登录或加载你的书库。请检查你的令牌、权限和连接，然后重试。</string>
     <string name="favourite_categories_in_space">在此空间中显示的分类</string>
-    <string name="favourite_categories_in_space_hint">分类由所有空间共享。这只会更改此处列出的分类，因此同一个分类可以在一个空间中显示而在另一个空间中隐藏。原本会隐藏所有分类的空间将继续显示所有分类。</string>
     <string name="choose_categories_to_show">要显示的分类</string>
     <string name="show_all_categories">显示所有分类</string>
     <string name="category_hidden_from_shelf">已从书架隐藏</string>

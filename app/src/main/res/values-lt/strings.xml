@@ -3964,7 +3964,6 @@
     <string name="mangabaka_token_hint">Sukurkite asmeninį prieigos raktą „MangaBaka“ paskyros nustatymuose ir įklijuokite jį čia. Šis raktas suteikia pilną prieigą prie jūsų paskyros.</string>
     <string name="mangabaka_auth_failed">Nepavyko prisijungti arba įkelti bibliotekos. Patikrinkite raktą, teises bei ryšį ir bandykite dar kartą.</string>
     <string name="favourite_categories_in_space">Kategorijos, rodomos šioje erdvėje</string>
-    <string name="favourite_categories_in_space_hint">Kategorijos yra bendros visiems „Space“. Tai keičia tik tai, kurios iš jų čia rodomos, todėl tą pačią kategoriją galima rodyti vienoje „Space“ ir paslėpti kitoje. „Space“, kuri paslėptų visas kategorijas, ir toliau rodo jas visas.</string>
     <string name="choose_categories_to_show">Rodomos kategorijos</string>
     <string name="category_hidden_from_shelf">Paslėpta nuo lentynos</string>
     <string name="custom_cover">Nuotrauka</string>

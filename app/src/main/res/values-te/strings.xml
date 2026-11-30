@@ -3961,7 +3961,6 @@
     <string name="mangabaka_token_hint">MangaBaka ఖాతా సెట్టింగ్‌లలో వ్యక్తిగత యాక్సెస్ టోకెన్‌ను సృష్టించి, దాన్ని ఇక్కడ అతికించండి. ఈ టోకెన్ మీ MangaBaka ఖాతాకు పూర్తి యాక్సెస్‌ను మంజూరు చేస్తుంది.</string>
     <string name="mangabaka_auth_failed">సైన్ ఇన్ లేదా లైబ్రరీ లోడ్ విఫలమైంది. టోకెన్, అనుమతులు మరియు కనెక్షన్‌ని తనిఖీ చేసి మళ్లీ ప్రయత్నించండి.</string>
     <string name="favourite_categories_in_space">ఈ స్పేస్‌లో చూపించాల్సిన వర్గాలు</string>
-    <string name="favourite_categories_in_space_hint">ప్రతి స్పేస్ ద్వారా వర్గాలు భాగస్వామ్యం చేయబడతాయి. ఇది ఇక్కడ ఏవి జాబితా చేయబడ్డాయో మాత్రమే మారుస్తుంది.</string>
     <string name="choose_categories_to_show">చూపించవలసిన వర్గాలు</string>
     <string name="show_all_categories">అన్ని వర్గాలను చూపించు</string>
     <string name="category_hidden_from_shelf">షెల్ఫ్ నుండి దాచబడింది</string>

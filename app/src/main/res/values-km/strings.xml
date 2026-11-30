@@ -3989,7 +3989,6 @@
     <string name="mangabaka_token_hint">បង្កើតថូខឹនចូលប្រើប្រាស់ផ្ទាល់ខ្លួនក្នុងកំណត់ហេតុគណនី MangaBaka ហើយបិទភ្ជាប់វានៅទីនេះ។ ថូខឹននេះផ្ដល់សិទ្ធិពេញលេញដល់គណនី MangaBaka របស់អ្នក។</string>
     <string name="mangabaka_auth_failed">មិនអាចចូល ឬផ្ទុកបណ្ណាល័យរបស់អ្នកទេ។ សូមពិនិត្យមើលថូខឹន សិទ្ធិ និងការតភ្ជាប់របស់អ្នក រួចព្យាយាមម្តងទៀត។</string>
     <string name="favourite_categories_in_space">ប្រភេទដែលត្រូវបង្ហាញក្នុង Space នេះ</string>
-    <string name="favourite_categories_in_space_hint">Category ត្រូវបាន share គ្រប់ Space ទាំងអស់។ នេះគ្រាន់តែប្តូរការបង្ហាញនៅទីនេះ ដូចនេះ category ដដែលអាចត្រូវបានបង្ហាញក្នុង Space មួយ និងលាក់ក្នុង Space ផ្សេងទៀត។ Space ដែលលាក់ category ទាំងអស់នឹងនៅតែបង្ហាញវាដដែល។</string>
     <string name="choose_categories_to_show">ប្រភេទត្រូវបង្ហាញ</string>
     <string name="show_all_categories">បង្ហាញ category ទាំងអស់</string>
     <string name="category_hidden_from_shelf">បានលាក់ពីធ្នើ</string>

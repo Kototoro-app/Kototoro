@@ -3984,7 +3984,6 @@
     <string name="mangabaka_token_hint">MangaBaka ଆକାଉଣ୍ଟ ସେଟିଂସ୍ରେ ଏକ ବ୍ୟକ୍ତିଗତ ପ୍ରବେଶ ଟୋକନ୍ ତିଆରି କରନ୍ତୁ ଏବଂ ଏହାକୁ ଏଠାରେ ପେଷ୍ଟ କରନ୍ତୁ। ଏହି ଟୋକନ୍ ଆପଣଙ୍କ MangaBaka ଆକାଉଣ୍ଟକୁ ସମ୍ପୂର୍ଣ୍ଣ ପ୍ରବେଶ ପ୍ରଦାନ କରେ।</string>
     <string name="mangabaka_auth_failed">ସାଇନ୍ ଇନ୍ କିମ୍ବା ଆପଣଙ୍କ ଲାଇବ୍ରେରୀ ଲୋଡ୍ ହୋଇପାରିଲା ନାହିଁ। ଆପଣଙ୍କ ଟୋକନ୍, ଅନୁମତି ଏବଂ ସଂଯୋଗ ଯାଞ୍ଚ କରନ୍ତୁ, ତା\'ପରେ ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।</string>
     <string name="favourite_categories_in_space">ଏହି ସ୍ପେସ୍ ରେ ଦେଖାଇବାକୁ ଥିବା ବର୍ଗଗୁଡ଼ିକ</string>
-    <string name="favourite_categories_in_space_hint">ଶ୍ରେଣୀଗୁଡ଼ିକ ପ୍ରତ୍ୟେକ Space ଦ୍ୱାରା ଅଂଶୀଦାର କରାଯାଇଥାଏ। ଏହା କେବଳ ପରିବର୍ତ୍ତନ କରେ ଯେ ସେଗୁଡ଼ିକ ମଧ୍ୟରୁ କେଉଁଗୁଡ଼ିକ ଏଠାରେ ତାଲିକାଭୁକ୍ତ ହୋଇଛି, ତେଣୁ ସମାନ ଶ୍ରେଣୀ ଗୋଟିଏ Space ରେ ଦୃଶ୍ୟମାନ ହୋଇପାରିବ ଏବଂ ଅନ୍ୟଟିରେ لੁକାୟିତ ହୋଇପାରିବ। ଯେଉଁ Space ସମସ୍ତ ଶ୍ରେଣୀକୁ ଲୁଚାଇବ, ତାହା ସେଗୁଡ଼ିକୁ ସମସ୍ତଙ୍କୁ ଦେଖାଇବା ଜାରି ରଖିବ।</string>
     <string name="choose_categories_to_show">ଦେଖାଇବା ପାଇଁ ଶ୍ରେଣୀଗୁଡ଼ିକ</string>
     <string name="show_all_categories">ସମସ୍ତ ବର୍ଗ ଦେଖାନ୍ତୁ</string>
     <string name="category_hidden_from_shelf">ସେଲ୍‌ରୁ ଲୁକ୍କାୟିତ</string>

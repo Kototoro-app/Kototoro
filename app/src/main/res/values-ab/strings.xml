@@ -3996,7 +3996,6 @@
     <string name="mangabaka_token_hint">Иҟаҵа ахаҭатә токен MangaBaka аҟны аҵаҟа шәҭаҟала.</string>
     <string name="mangabaka_auth_failed">Аҭаҟалара ма аҵакы аҭагалара ахьымчқәа. Шәахәаԥш атокен ма ахьылаҟәоу.</string>
     <string name="favourite_categories_in_space">Акатегориақәа абарҭ аҭыԥ аҟны</string>
-    <string name="favourite_categories_in_space_hint">Категориақәа аҭыԥ зегьы рзы ишоуп. Убри аҟынтә ари аҭыԥ аҿы иарбанқәоу зыӡбарц уҭаху ахьырҧшуа мацара ауп, убри аҟынтә акатегориа цаҟазаалак аҭыԥ акы аҿы ирбазар ҳәарада ауп акәзар ауеит, аҭыԥ даҽака аҿы иҵәахузар ауеит. Категориақәа зегьы зҵәаху аҭыԥ зегьы рырбоит.</string>
     <string name="choose_categories_to_show">Ирбарц акатегориақәа</string>
     <string name="show_all_categories">Ирбарц зегьы</string>
     <string name="category_hidden_from_shelf">Иҵәахуп ахыркәаԥшыҵ аҟынтә</string>

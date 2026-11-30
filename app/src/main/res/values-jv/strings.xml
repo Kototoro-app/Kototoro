@@ -3979,7 +3979,6 @@
     <string name="mangabaka_token_hint">Nggawe token aksès pribadi ing setelan akun MangaBaka banjur tempel ing kene. Token iki menehi aksès total menyang akun MangaBaka sampeyan.</string>
     <string name="mangabaka_auth_failed">Gagal mlebu utawa ngemot pustaka. Priksa token, ijin, lan sambungan, banjur coba maneh.</string>
     <string name="favourite_categories_in_space">Kategori sing ditampilake ing Ruang iki</string>
-    <string name="favourite_categories_in_space_hint">Kategori disebar déning saben Ruang. Iki mung ngowahi endi sing diandharake kéné, dadi kategori sing padha bisa katon ing sawijining Ruang lan disingit ing liyané. Ruang sing nolak kabèh kategori tetep nuduhaké kabèh.</string>
     <string name="show_all_categories">Tuduhaké kabèh kategori</string>
     <string name="category_hidden_from_shelf">Disingit saka rak</string>
     <string name="custom_cover">Sampul kustom</string>

@@ -3979,7 +3979,6 @@
     <string name="mangabaka_token_hint">Creează un token de acces personal în setările contului MangaBaka și lipește-l aici. Acest token oferă acces complet la contul tău MangaBaka.</string>
     <string name="mangabaka_auth_failed">Autentificarea sau încărcarea bibliotecii a eșuat. Verifică tokenul, permisiunile și conexiunea.</string>
     <string name="favourite_categories_in_space">Categorii de afișat în acest Spațiu</string>
-    <string name="favourite_categories_in_space_hint">Categories sunt partajate de fiecare Space. Aceasta modifică doar care dintre ele sunt afișate aici, astfel încât aceeași categorie poate fi afișată într-un Space și ascunsă în altul. Un Space care ar ascunde fiecare categorie va continua să le afișeze pe toate.</string>
     <string name="choose_categories_to_show">Categorii de afișat</string>
     <string name="show_all_categories">Arată toate categoriile</string>
     <string name="category_hidden_from_shelf">Ascunsă de pe raft</string>

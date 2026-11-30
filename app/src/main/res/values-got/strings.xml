@@ -3955,7 +3955,6 @@
     <string name="mangabaka_token_hint">Gawaurki seina duinnans taikn in MangaBaka brukabis stiligam jah galawei hwar. Þata taikn gibai fulla atgagg du þeinamma MangaBaka brukabi.</string>
     <string name="mangabaka_auth_failed">Ni mag innagein aþþan hladan bokes. Atgaggi þeinan taikn, waldufni jah gatawi, þan sokei aftra.</string>
     <string name="favourite_categories_in_space">Flokkans gaunsidan in þamma Rume</string>
-    <string name="favourite_categories_in_space_hint">Flokkans gadailos fram allamma Rume. Þata andwylis aþþan hwos izë talida sind her, swa þata samana flokki mag gaunsidan in ains Rume jah filhan in anþarama. Rume þata filyalji allos flokkans haldai galagjan allos izë.</string>
     <string name="choose_categories_to_show">Flokkans gaunsidan</string>
     <string name="show_all_categories">Gatogja allos flokkans</string>
     <string name="category_hidden_from_shelf">Anapulaþs af shelfja</string>

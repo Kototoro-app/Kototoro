@@ -3997,7 +3997,6 @@
     <string name="mangabaka_token_hint">Crea un token d\'accés personal a la configuració del compte de MangaBaka i enganxa\'l aquí. Aquest token atorga accés complet al teu compte de MangaBaka.</string>
     <string name="mangabaka_auth_failed">Error en iniciar sessió. Revisa el token, permisos i connexió.</string>
     <string name="favourite_categories_in_space">Categories per mostrar en aquest espai</string>
-    <string name="favourite_categories_in_space_hint">Les categories es comparteixen entre tots els Espais. Això només canvia quines d\'elles es llisten aquí, de manera que la mateixa categoria es pot mostrar en un Espai i amagar-se en un altre. Un Espai que amagués totes les categories continua mostrant-les totes.</string>
     <string name="choose_categories_to_show">Categories per mostrar</string>
     <string name="show_all_categories">Mostra-ho tot</string>
     <string name="category_hidden_from_shelf">Amagat de la prestatgeria</string>

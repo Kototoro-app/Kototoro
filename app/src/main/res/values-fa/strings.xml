@@ -3994,7 +3994,6 @@
     <string name="mangabaka_token_hint">یک توکن دسترسی شخصی در تنظیمات حساب MangaBaka ایجاد کنید و آن را اینجا قرار دهید. این توکن دسترسی کامل به حساب MangaBaka شما می‌دهد.</string>
     <string name="mangabaka_auth_failed">ورود به سیستم یا بارگیری کتابخانه امکان‌پذیر نیست. توکن، دسترسی‌ها و اتصال خود را بررسی کرده و دوباره امتحان کنید.</string>
     <string name="favourite_categories_in_space">دسته‌بندی‌های نمایشی در این فضا</string>
-    <string name="favourite_categories_in_space_hint">دسته‌بندی‌ها در هر فضا مشترک هستند. این گزینه فقط تعیین می‌کند کدام‌یک اینجا فهرست شوند، بنابراین یک دسته‌بندی را می‌توان در یک فضا نشان داد و در فضایی دیگر پنهان کرد. فضایی که قرار باشد همه دسته‌بندی‌ها را پنهان کند، همچنان همه آن‌ها را نمایش می‌دهد.</string>
     <string name="choose_categories_to_show">دسته‌های قابل نمایش</string>
     <string name="show_all_categories">نمایش همه دسته‌بندی‌ها</string>
     <string name="category_hidden_from_shelf">پنهان از قفسه</string>

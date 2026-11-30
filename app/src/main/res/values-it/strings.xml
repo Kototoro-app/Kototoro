@@ -3994,7 +3994,6 @@
     <string name="mangabaka_token_hint">Crea un token di accesso personale nelle impostazioni dell\'account MangaBaka e incollalo qui. Questo token garantisce l\'accesso completo al tuo account MangaBaka.</string>
     <string name="mangabaka_auth_failed">Impossibile accedere o caricare la libreria. Controlla token, permessi e connessione, quindi riprova.</string>
     <string name="favourite_categories_in_space">Categorie da mostrare in questo Spazio</string>
-    <string name="favourite_categories_in_space_hint">Le categorie sono condivise tra tutti gli Spazi. Questa opzione modifica solo quali vengono elencate qui, quindi la stessa categoria può essere mostrata in uno Spazio e nascosta in un altro. Uno Spazio che nasconderebbe ogni categoria continuerà a mostrarle tutte.</string>
     <string name="choose_categories_to_show">Categorie da mostrare</string>
     <string name="show_all_categories">Mostra tutte le categ.</string>
     <string name="category_hidden_from_shelf">Nascosta dallo scaffale</string>

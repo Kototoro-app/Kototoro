@@ -3979,7 +3979,6 @@
     <string name="mangabaka_token_hint">MangaBaka એકાઉન્ટ સેટિંગ્સમાં વ્યક્તિગત એક્સેસ ટોકન બનાવો અને તેને અહીં પેસ્ટ કરો. આ ટોકન તમારા MangaBaka એકાઉન્ટની સંપૂર્ણ ઍક્સેસ આપે છે.</string>
     <string name="mangabaka_auth_failed">સાઇન ઇન કરવામાં અથવા તમારી લાઇબ્રેરી લોડ કરવામાં અક્ષમ. તમારું ટોકન, પરવાનગીઓ અને કનેક્શન તપાસો, પછી ફરી પ્રયાસ કરો.</string>
     <string name="favourite_categories_in_space">આ Space માં બતાવવાની શ્રેણીઓ</string>
-    <string name="favourite_categories_in_space_hint">શ્રેણીઓ દરેક સ્પેસ દ્વારા શેર કરવામાં આવે છે. આ ફક્ત તે બદલે છે કે અહીં કઈ સૂચિબદ્ધ છે, જેથી એક જ શ્રેણી એક સ્પેસમાં બતાવી શકાય અને બીજામાં છુપાવી શકાય. જે સ્પેસ દરેક શ્રેણીને છુપાવશે તે બધી બતાવવાનું ચાલુ રાખશે.</string>
     <string name="choose_categories_to_show">બતાવવાની શ્રેણીઓ</string>
     <string name="show_all_categories">બધી શ્રેણીઓ બતાવો</string>
     <string name="category_hidden_from_shelf">શેલ્ફમાંથી છુપાયેલ</string>

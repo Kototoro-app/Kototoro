@@ -3989,7 +3989,6 @@
     <string name="mangabaka_token_hint">Δημιουργήστε ένα προσωπικό διακριτικό πρόσβασης στις ρυθμίσεις λογαριασμού MangaBaka και επικολλήστε το εδώ. Αυτό παρέχει πλήρη πρόσβαση.</string>
     <string name="mangabaka_auth_failed">Αδυναμία σύνδεσης ή φόρτωσης βιβλιοθήκης. Ελέγξτε το διακριτικό, τα δικαιώματα και τη σύνδεση.</string>
     <string name="favourite_categories_in_space">Κατηγορίες προβολής σε αυτό το Space</string>
-    <string name="favourite_categories_in_space_hint">Οι κατηγορίες κοινοποιούνται σε κάθε Χώρο. Αυτό αλλάζει μόνο ποιες από αυτές εμφανίζονται εδώ, οπότε η ίδια κατηγορία μπορεί να εμφανίζεται σε έναν Χώρο και να αποκρύπτεται σε έναν άλλο. Ένας Χώρος που θα έκρυβε κάθε κατηγορία συνεχίζει να τις εμφανίζει όλες.</string>
     <string name="choose_categories_to_show">Κατηγορίες για προβολή</string>
     <string name="show_all_categories">Εμφάνιση όλων</string>
     <string name="category_hidden_from_shelf">Απόκρυψη από τη βιβλιοθήκη</string>

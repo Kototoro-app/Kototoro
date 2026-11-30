@@ -3980,7 +3980,6 @@
     <string name="mangabaka_token_hint">Crie um token de acesso pessoal nas definições da conta MangaBaka e cole-o aqui. Este token concede acesso total à sua conta MangaBaka.</string>
     <string name="mangabaka_auth_failed">Erro ao iniciar sessão ou carregar. Verifique token, permissões e ligação.</string>
     <string name="favourite_categories_in_space">Categorias a mostrar neste Espaço</string>
-    <string name="favourite_categories_in_space_hint">As categorias são partilhadas por todos os Espaços. Isto apenas altera quais são listadas aqui, pelo que a mesma categoria pode ser mostrada num Espaço e oculta noutro. Um Espaço que ocultasse todas as categorias continua a mostrar todas.</string>
     <string name="choose_categories_to_show">Categorias a mostrar</string>
     <string name="show_all_categories">Mostrar todas</string>
     <string name="category_hidden_from_shelf">Oculto da prateleira</string>

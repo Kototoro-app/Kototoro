@@ -4000,7 +4000,6 @@
     <string name="mangabaka_token_hint">Tạo mã truy cập cá nhân trong cài đặt tài khoản MangaBaka và dán vào đây. Mã này cấp quyền truy cập đầy đủ vào tài khoản MangaBaka của bạn.</string>
     <string name="mangabaka_auth_failed">Không thể đăng nhập hoặc tải thư viện của bạn. Kiểm tra mã, quyền và kết nối rồi thử lại.</string>
     <string name="favourite_categories_in_space">Danh mục hiển thị trong Không gian này</string>
-    <string name="favourite_categories_in_space_hint">Danh mục được chia sẻ cho mọi Không gian. Thao tác này chỉ thay đổi danh mục nào được liệt kê ở đây, do đó cùng một danh mục có thể hiển thị ở Không gian này và ẩn ở Không gian khác. Không gian nào ẩn mọi danh mục thì sẽ vẫn tiếp tục hiển thị tất cả.</string>
     <string name="choose_categories_to_show">Danh mục hiển thị</string>
     <string name="show_all_categories">Hiện tất cả danh mục</string>
     <string name="category_hidden_from_shelf">Ẩn khỏi kệ</string>

@@ -3998,7 +3998,6 @@
     <string name="mangabaka_token_hint">在 MangaBaka 帳號設定中建立個人存取權杖並貼到此處。此權杖可授權完整存取您的 MangaBaka 帳號。</string>
     <string name="mangabaka_auth_failed">無法登入或載入您的書庫。請檢查您的權杖、權限與連線，然後再試一次。</string>
     <string name="favourite_categories_in_space">要在此空間中顯示的分類</string>
-    <string name="favourite_categories_in_space_hint">分類由所有空間共用。這只會變更此處列出的分類，因此同一個分類可以在某個空間顯示、在另一個空間隱藏。會隱藏所有分類的空間將會繼續顯示全部分類。</string>
     <string name="choose_categories_to_show">要顯示的分類</string>
     <string name="show_all_categories">顯示所有分類</string>
     <string name="category_hidden_from_shelf">已從書架隱藏</string>

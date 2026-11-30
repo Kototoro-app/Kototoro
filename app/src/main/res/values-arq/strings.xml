@@ -3994,7 +3994,6 @@
     <string name="mangabaka_token_hint">أنشئ رمز وصول شخصي في إعدادات حساب MangaBaka والزقه هنا. الرمز ده بيمنحك صلاحية كاملة لحسابك على MangaBaka.</string>
     <string name="mangabaka_auth_failed">مقدرناش نسجل الدخول أو نحمل مكتبتك. اتأكد من الرمز، والصلاحيات، والاتصال، بعدين جرب تاني.</string>
     <string name="favourite_categories_in_space">التصنيفات اللي هتتعرض في المساحة دي</string>
-    <string name="favourite_categories_in_space_hint">الكتيجوريز بتتشير بين كل الأسبايسز. دي بتغير بس إيه اللي بيبان هنا، فممكن الكتيجوري تظهر في أسبايس وتتخفى في تاني. الأسبايس اللي هتخفي كل الكتيجوريز هتفضل تظهرهم كلهم.</string>
     <string name="choose_categories_to_show">الكتيجوريز الظاهرة</string>
     <string name="show_all_categories">عرض كل الكتيجوريز</string>
     <string name="category_hidden_from_shelf">مخفي من الرف</string>

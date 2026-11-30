@@ -3995,7 +3995,6 @@
     <string name="mangabaka_token_hint">Skapa en personlig åtkomsttoken i dina MangaBaka-kontoinställningar och klistra in den här. Denna token ger full åtkomst till ditt MangaBaka-konto.</string>
     <string name="mangabaka_auth_failed">Kunde inte logga in eller läsa in biblioteket. Kontrollera token, behörigheter och anslutning och försök igen.</string>
     <string name="favourite_categories_in_space">Kategorier att visa i denna Yta</string>
-    <string name="favourite_categories_in_space_hint">Kategorier delas av alla utrymmen. Detta ändrar bara vilka av dem som listas här, så samma kategori kan visas i ett utrymme och döljas i ett annat. Ett utrymme som skulle dölja alla kategorier fortsätter att visa dem alla.</string>
     <string name="choose_categories_to_show">Kategorier att visa</string>
     <string name="show_all_categories">Visa alla kategorier</string>
     <string name="category_hidden_from_shelf">Dold från bokhyllan</string>

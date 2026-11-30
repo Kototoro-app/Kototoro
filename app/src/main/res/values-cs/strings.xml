@@ -4006,7 +4006,6 @@
     <string name="mangabaka_token_hint">Vytvořte si osobní přístupový token v nastavení účtu MangaBaka a vložte jej sem. Tento token poskytuje plný přístup k vašemu účtu MangaBaka.</string>
     <string name="mangabaka_auth_failed">Nepodařilo se přihlásit nebo načíst knihovnu. Zkontrolujte token, oprávnění a připojení a zkuste to znovu.</string>
     <string name="favourite_categories_in_space">Kategorie k zobrazení v tomto prostoru</string>
-    <string name="favourite_categories_in_space_hint">Kategorie jsou sdíleny všemi prostory. Toto nastavení určuje pouze to, které z nich jsou zde zobrazeny, takže stejná kategorie může být v jednom prostoru viditelná a v jiném skrytá. Prostor, který by skryl všechny kategorie, je bude nadále zobrazovat všechny.</string>
     <string name="choose_categories_to_show">Zobrazit kategorie</string>
     <string name="show_all_categories">Všechny kategorie</string>
     <string name="category_hidden_from_shelf">Skryto z poličky</string>

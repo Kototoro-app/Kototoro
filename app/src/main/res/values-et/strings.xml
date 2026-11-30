@@ -3981,7 +3981,6 @@
     <string name="mangabaka_token_hint">Loo MangaBaka konto sätetes isiklik juurdepääsuluba ja kleebi see siia. See luba annab täieliku juurdepääsu sinu MangaBaka kontole.</string>
     <string name="mangabaka_auth_failed">Sisselogimine või teegi laadimine ebaõnnestus. Kontrolli luba, õigusi ja ühendust ning proovi uuesti.</string>
     <string name="favourite_categories_in_space">Selles ruumis kuvatavad kategooriad</string>
-    <string name="favourite_categories_in_space_hint">Kategooriad on kõigi alade vahel jagatud. See muudab ainult seda, millised neist on siin loetletud, nii et sama kategooriat saab ühel alal kuvada ja teisel peita. Ala, mis peaks peitma iga kategooria, jätkab kõigi kuvamist.</string>
     <string name="choose_categories_to_show">Kuvatavad kategooriad</string>
     <string name="show_all_categories">Kuva kõiki kategooriaid</string>
     <string name="category_hidden_from_shelf">Riiulilt peidetud</string>

@@ -3454,7 +3454,6 @@
     <string name="mangabaka_token_hint">MangaBaka hesap ayarlarından bir kişisel erişim belirteci oluşturun ve buraya yapıştırın.</string>
     <string name="mangabaka_auth_failed">Oturum açılamadı veya kütüphaneniz yüklenemedi. Belirtecinizi kontrol edin.</string>
     <string name="favourite_categories_in_space">Bu Alanda gösterilecekler</string>
-    <string name="favourite_categories_in_space_hint">Kategoriler her Alan tarafından paylaşılır. Bu yalnızca hangilerinin burada listeleneceğini değiştirir.</string>
     <string name="update_chapters_available">Yeni bölümler var</string>
     <string name="update_chapter_details">Bölüm detayları</string>
     <string name="novel_local_chapter_not_found">Dosya yok: %1$s</string>

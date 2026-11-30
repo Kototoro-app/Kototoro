@@ -4108,7 +4108,6 @@
     <string name="mangabaka_token_hint">在 MangaBaka 賬號設定中建立個人訪問令牌並貼上到此處。此令牌擁有 MangaBaka 賬號的完整訪問許可權。</string>
     <string name="mangabaka_auth_failed">無法登入或載入你的書庫。請檢查令牌、許可權和網路連線後重試。</string>
     <string name="favourite_categories_in_space">此 Space 顯示的分類</string>
-    <string name="favourite_categories_in_space_hint">分類由所有 Space 共用，這裡只決定此 Space 列出哪些分類，因此同一個分類可以在一個 Space 顯示、在另一個 Space 隱藏。若勾選結果會隱藏全部分類，此 Space 仍會顯示全部分類。</string>
     <string name="choose_categories_to_show">要顯示的分類</string>
     <string name="show_all_categories">顯示全部分類</string>
     <string name="category_hidden_from_shelf">已從收藏中隱藏</string>

@@ -4025,7 +4025,6 @@
     <string name="mangabaka_token_hint">أنشئ رمز وصول شخصي في إعدادات حساب MangaBaka والصقه هنا. يمنح هذا الرمز وصولاً كاملاً إلى حسابك على MangaBaka.</string>
     <string name="mangabaka_auth_failed">تعذر تسجيل الدخول أو تحميل مكتبتك. تحقق من الرمز والأذونات والاتصال، ثم حاول مرة أخرى.</string>
     <string name="favourite_categories_in_space">الفئات المراد عرضها في هذه المساحة</string>
-    <string name="favourite_categories_in_space_hint">الفئات مشتركة بين جميع المساحات. يغير هذا فقط أي منها يتم إدراجه هنا، لذا يمكن عرض نفس الفئة في مساحة وإخفاؤها في أخرى. المساحة التي تخفي كل فئة ستستمر في عرضها جميعاً.</string>
     <string name="choose_categories_to_show">الفئات المراد عرضها</string>
     <string name="show_all_categories">إظهار كل الفئات</string>
     <string name="category_hidden_from_shelf">مخفي من الرف</string>

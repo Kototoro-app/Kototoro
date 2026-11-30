@@ -3979,7 +3979,6 @@
     <string name="mangabaka_token_hint">پاشگرێکی دەستپێگەیشتنی کەسایەتی لە ڕێکخستنەکانی هەژماری MangaBaka دروست بکە و لێرە دابنێ. ئەم پاشگرە دەستپێگەیشتنی تەواو بە هەژماری MangaBaka دەدات.</string>
     <string name="mangabaka_auth_failed">نەتوانرا بچێتە ژوورەوە یان کتێبخانەکەت باربکرێت. پاشگر، دەسەڵاتەکان و پەیوەندییەکەت پشکنە و دووبارە هەوڵ بدەرەوە.</string>
     <string name="favourite_categories_in_space">پۆلەکان بۆ نیشاندان لەم بۆشاییەدا</string>
-    <string name="favourite_categories_in_space_hint">پۆلەکان لە هەموو بۆشایییەکدا هاوبەشن. ئەمە تەنها دەستکاری ئەوە دەکات کامیان لێرە دەردەکەون، بۆیە هەمان پۆل دەکرێت لە بۆشایییەکدا نیشان بدرێت و لە بۆشایییەکی تردا بششاردرێتەوە. بۆشایییەک کە هەموو پۆلێک بششارێتەوە، هەموویان وەک خۆی دەهێڵێتەوە.</string>
     <string name="choose_categories_to_show">پۆلەکان بۆ پیشاندان</string>
     <string name="show_all_categories">پیشاندانی هەموو پۆلەکان</string>
     <string name="category_hidden_from_shelf">شاراوە لە ڕەفە</string>

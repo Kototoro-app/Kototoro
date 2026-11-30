@@ -3985,7 +3985,6 @@
     <string name="mangabaka_token_hint">Stvorite osobni pristupni token u postavkama računa MangaBaka i zalijepite ga ovdje. Ovaj token omogućuje potpuni pristup vašem računu MangaBaka.</string>
     <string name="mangabaka_auth_failed">Prijava ili učitavanje biblioteke nije uspjelo. Provjerite token, dozvole i vezu te pokušajte ponovno.</string>
     <string name="favourite_categories_in_space">Kategorije za prikaz u ovom prostoru</string>
-    <string name="favourite_categories_in_space_hint">Kategorije se dijele između prostora. Ovo mijenja samo koje su popisane ovdje, pa se ista kategorija može prikazati u jednom, a sakriti u drugom prostoru. Prostor koji bi sakrio svaku kategoriju i dalje će ih sve prikazivati.</string>
     <string name="choose_categories_to_show">Kategorije za prikaz</string>
     <string name="show_all_categories">Prikaži sve kategorije</string>
     <string name="category_hidden_from_shelf">Sakriveno s police</string>

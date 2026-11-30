@@ -3997,7 +3997,6 @@
     <string name="mangabaka_token_hint">MangaBaka একাউণ্ট ছেটিংছত এটা ব্যক্তিগত এক্সেছ ট’কেন সৃষ্টি কৰক আৰু ইয়াক ইয়াত পেষ্ট কৰκ। এই ট’কেনে আপোনাৰ MangaBaka একাউণ্টলৈ সম্পূৰ্ণ এক্সেছ প্ৰদান কৰে।</string>
     <string name="mangabaka_auth_failed">ছাইন ইন বা লাইব্ৰেৰী ল’ড নহ’ল। ট’কেন আৰু সংযোগ পৰীক্ষা কৰি পুনৰ চেষ্টা কৰক।</string>
     <string name="favourite_categories_in_space">এই Space ত দেখুৱাবলগীয়া শ্ৰেণীসমূহ</string>
-    <string name="favourite_categories_in_space_hint">শ্ৰেণীসমূহ প্ৰতিটো স্পেচৰ দ্বাৰা ভাগ কৰা হয়। ই কেৱল ইয়াত কোনবোৰ তালিকাভুক্ত কৰা হৈছে সেয়া সলনি কৰে, যাতে একেটা শ্ৰেণী এটা স্পেচত দেখুৱাব পাৰি আৰু আন এটা স্পেচত লুকুৱাব পাৰি। যিটো স্পেচে প্ৰতিটো শ্ৰেণী লুকুৱাব সি সকলোকে দেখুৱাই যাব।</string>
     <string name="choose_categories_to_show">দেখুৱাবলগীয়া শ্ৰেণী</string>
     <string name="show_all_categories">সকলো শ্ৰেণী দেখুৱাওক</string>
     <string name="category_hidden_from_shelf">শ্বেলফৰ পৰা লুকুৱা</string>

@@ -3998,7 +3998,6 @@
     <string name="mangabaka_token_hint">MangaBaka тіркелгісінің параметрлерінде жеке қолжетімділік токенін жасап, оны осында қойыңыз. Бұл токен MangaBaka тіркелгіңізге толық қолжетімділік береді.</string>
     <string name="mangabaka_auth_failed">Жүйеге кіру немесе кітапхананы жүктеу мүмкін емес. Токенді, рұқсаттар мен қосылымды тексеріп, қайта көріңіз.</string>
     <string name="favourite_categories_in_space">Бұл Space ішінде көрсетілетін санаттар</string>
-    <string name="favourite_categories_in_space_hint">Категориялар әр Space үшін ортақ. Бұл тек олардың қайсысы мұнда тізілетінін өзгертеді, сондықтан бірдей санат бір Space ішінде көрсетіліп, екіншісінде жасырылуы мүмкін. Барлық категорияны жасыратын Space олардың барлығын көрсетуді жалғастыра береді.</string>
     <string name="choose_categories_to_show">Көрсетілетін санаттар</string>
     <string name="show_all_categories">Барлық категорияны көру</string>
     <string name="category_hidden_from_shelf">Сөреден жасырылған</string>

@@ -4003,7 +4003,6 @@
     <string name="mangabaka_token_hint">Стварыце асабісты токен доступу ў наладах акаўнта MangaBaka і ўстаўце яго сюды. Гэты токен дае поўны доступ да вашага акаўнта MangaBaka.</string>
     <string name="mangabaka_auth_failed">Не ўдалося ўвайсці або загрузіць бібліятэку. Праверце токен, дазволы і злучэнне, затым паўтарыце спробу.</string>
     <string name="favourite_categories_in_space">Катэгорыі для паказу ў гэтай прасторы</string>
-    <string name="favourite_categories_in_space_hint">Катэгорыі агульныя для ўсіх Прастораў. Гэта змяняе толькі тое, якія з іх пералічаны тут, таму адна і тая ж катэгорыя можа паказвацца ў адной Прасторы і быць скрытай у іншай. Прастора, якая хавала б кожную катэгорыю, працягвае паказваць іх усе.</string>
     <string name="choose_categories_to_show">Паказваць катэгорыі</string>
     <string name="show_all_categories">Паказаць усе катэгорыі</string>
     <string name="category_hidden_from_shelf">Скрыта з паліцы</string>

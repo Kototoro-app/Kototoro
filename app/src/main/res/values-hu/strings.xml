@@ -3981,7 +3981,6 @@
     <string name="mangabaka_token_hint">Hozzon létre egy személyes hozzáférési tokent a MangaBaka fiókbeállításaiban, és illessze be ide. Ez a token teljes hozzáférést biztosít a MangaBaka fiókjához.</string>
     <string name="mangabaka_auth_failed">Nem sikerült bejelentkezni. Ellenőrizze a tokent, a jogokat és a kapcsolatot, majd próbálja újra.</string>
     <string name="favourite_categories_in_space">Ezen Térben megjelenő kategóriák</string>
-    <string name="favourite_categories_in_space_hint">A kategóriák minden Térben közösek. Ez csak azt határozza meg, hogy melyek szerepelnek itt, így ugyanaz a kategória az egyik Térben látható, a másikban rejtett lehet. Ha egy Tér elrejtené az összes kategóriát, az mindegyiket továbbra is mutatja.</string>
     <string name="choose_categories_to_show">Megjelenő kategóriák</string>
     <string name="show_all_categories">Minden kategória</string>
     <string name="category_hidden_from_shelf">Rejtve a polcról</string>

@@ -3983,7 +3983,6 @@
     <string name="mangabaka_token_hint">Maak een persoonlijk toegangstoken aan in je MangaBaka-accountinstellingen en plak het hier. Dit token geeft volledige toegang tot je MangaBaka-account.</string>
     <string name="mangabaka_auth_failed">Inloggen of bibliotheek laden mislukt. Controleer je token, rechten en verbinding en probeer het opnieuw.</string>
     <string name="favourite_categories_in_space">Getoonde categorieën in deze Space</string>
-    <string name="favourite_categories_in_space_hint">Categorieën worden gedeeld door elke Space. Dit wijzigt alleen welke hiervan hier worden weergegeven, dus dezelfde categorie kan in de ene Space wel en in de andere niet worden getoond. Een Space die elke categorie zou verbergen, blijft ze allemaal tonen.</string>
     <string name="choose_categories_to_show">Getoonde categorieën</string>
     <string name="show_all_categories">Alle categorieën tonen</string>
     <string name="category_hidden_from_shelf">Verborgen op de plank</string>

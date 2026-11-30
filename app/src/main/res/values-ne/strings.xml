@@ -3990,7 +3990,6 @@
     <string name="mangabaka_token_hint">MangaBaka खाता सेटिङहरूमा व्यक्तिगत पहुँच टोकन सिर्जना गर्नुहोस् र यहाँ पेस्ट गर्नुहोस्। यो टोकनले तपाईंको MangaBaka खातामा पूर्ण पहुँच प्रदान गर्दछ।</string>
     <string name="mangabaka_auth_failed">साइन इन वा तपाईंको पुस्तकालय लोड गर्न सकिएन। आफ्नो टोकन, अनुमति र जडान जाँच गर्नुहोस्, त्यसपछि फेरि प्रयास गर्नुहोस्।</string>
     <string name="favourite_categories_in_space">यस Space मा देखाउने श्रेणीहरू</string>
-    <string name="favourite_categories_in_space_hint">श्रेणीहरू प्रत्येक स्पेसद्वारा साझा गरिएका हुन्छन्। यसले यहाँ कुन-कुन सूचीबद्ध छन् भन्ने मात्र परिवर्तन गर्छ, त्यसैले एउटै श्रेणी एउटा स्पेसमा देखाउन र अर्कोमा लुकाउन सकिन्छ। सबै श्रेणी लुकाउने स्पेसले पनि ती सबैलाई देखाइरहन्छ।</string>
     <string name="choose_categories_to_show">देखਾउने श्रेणीहरू</string>
     <string name="show_all_categories">All categories</string>
     <string name="category_hidden_from_shelf">शेल्फबाट लुकाइएको</string>

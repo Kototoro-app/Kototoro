@@ -3992,7 +3992,6 @@
     <string name="mangabaka_token_hint">أنشئ رمز وصول شخصي في إعدادات حساب MangaBaka والصقه هنا. الرمز ده بيديك وصول كامل لحسابك على MangaBaka.</string>
     <string name="mangabaka_auth_failed">مش قادر أسجل الدخول أو أحمل مكتبتك. اتأكد من الرمز، الأذونات والاتصال، وجرب تاني.</string>
     <string name="favourite_categories_in_space">التصنيفات اللي هتتعرض في المساحة دي</string>
-    <string name="favourite_categories_in_space_hint">التصنيفات مشاركة بين كل مساحة. هذا يغير فقط أي منها يتم عرضه هنا، لذا يمكن إظهار نفس التصنيف في مساحة وإخفاؤه في أخرى. المساحة التي ستخفي كل التصنيفات تستمر في إظهارها كلها.</string>
     <string name="choose_categories_to_show">التصنيفات المعروضة</string>
     <string name="show_all_categories">إظهار كل التصنيفات</string>
     <string name="category_hidden_from_shelf">مخفي من الرف</string>

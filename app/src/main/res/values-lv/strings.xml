@@ -3974,7 +3974,6 @@
     <string name="mangabaka_token_hint">Izveidojiet personiskās piekļuves pilnvaru MangaBaka konta iestatījumos un ielīmējiet to šeit. Šī pilnvara nodrošina pilnu piekļuvi jūsu MangaBaka kontam.</string>
     <string name="mangabaka_auth_failed">Neizdevās pierakstīties vai ielādēt bibliotēku. Pārbaudiet pilnvaru, atļaujas un savienojumu, tad mēģiniet vēlreiz.</string>
     <string name="favourite_categories_in_space">Šajā telpā rādāmās kategorijas</string>
-    <string name="favourite_categories_in_space_hint">Kategorijas tiek koplietotas visās telpās. Šeit tiek mainīts tikai tas, kuras no tām tiek rādītas, tāpēc vienu un to pašu kategoriju var rādīt vienā telpā un paslēpt citā. Telpa, kas citādi paslēptu visas kategorijas, turpina rādīt tās visas.</string>
     <string name="choose_categories_to_show">Rādāmās kategorijas</string>
     <string name="show_all_categories">Rādīt visas kategorijas</string>
     <string name="category_hidden_from_shelf">Paslēpts no plaukta</string>

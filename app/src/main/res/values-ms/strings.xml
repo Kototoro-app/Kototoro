@@ -3994,7 +3994,6 @@
     <string name="mangabaka_token_hint">Cipta token akses peribadi dalam tetapan akaun MangaBaka dan tampal di sini. Token ini memberikan akses penuh kepada akaun MangaBaka anda.</string>
     <string name="mangabaka_auth_failed">Tidak dapat log masuk atau memuatkan pustaka anda. Semak token, kebenaran dan sambungan anda, kemudian cuba semula.</string>
     <string name="favourite_categories_in_space">Kategori tunjuk dalam Ruang ini</string>
-    <string name="favourite_categories_in_space_hint">Kategori dikongsi oleh setiap Ruang. Ini hanya mengubah yang disenaraikan di sini, jadi kategori sama boleh dipaparkan dalam satu Ruang dan disembunyikan dalam Ruang lain. Ruang yang menyembunyikan semua kategori akan terus memaparkan kesemuanya.</string>
     <string name="choose_categories_to_show">Kategori untuk dipapar</string>
     <string name="show_all_categories">Tunjuk semua kategori</string>
     <string name="category_hidden_from_shelf">Disembunyikan dari rak</string>

@@ -3955,7 +3955,6 @@
     <string name="mangabaka_token_hint">Make a privat token in MangaBaka acount settyngs and sette it here. This token yeveth full comaundement to thi MangaBaka acount.</string>
     <string name="mangabaka_auth_failed">Ne myghte noght sign in or lade thi library. Assaye thi token, power and bounde, and eftssit assaye.</string>
     <string name="favourite_categories_in_space">Departing to shewe in this Space</string>
-    <string name="favourite_categories_in_space_hint">Departing ben departed by ech Space. This onlich chaungeth whiche of hem ben here noted, so the same departyng may be shewed in oon Space and hidd in anothir. A Space that wolde hide ech departyng kepeth shewyng alle of hem.</string>
     <string name="choose_categories_to_show">Departing to shewe</string>
     <string name="show_all_categories">Shewe alle departyng</string>
     <string name="category_hidden_from_shelf">Hidd fro the shelfe</string>

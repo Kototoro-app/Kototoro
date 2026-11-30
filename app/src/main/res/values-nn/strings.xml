@@ -3994,7 +3994,6 @@
     <string name="mangabaka_token_hint">Opprett ein personleg tilgangstoken i kontoinnstillingane på MangaBaka og lim han inn her. Denne tokenen gjev full tilgang til MangaBaka-kontoen din.</string>
     <string name="mangabaka_auth_failed">Klarte ikkje å logg inn eller lasta biblioteket. Sjekk tokenen, løyvene og tilkoblinga di, og prøv igjen.</string>
     <string name="favourite_categories_in_space">Kategoriar i dette rommet</string>
-    <string name="favourite_categories_in_space_hint">Kategoriane delast av alle område. Dette endrar berre kva for nokre som blir listat opp her, slik at den same kategorien kan visast i eitt område og sjåast bort frå i eit anna. Eit område som elles ville ha skjult alle kategoriar, held fram med å visa alle.</string>
     <string name="choose_categories_to_show">Kategoriar som visast</string>
     <string name="show_all_categories">Vis alle kategoriar</string>
     <string name="category_hidden_from_shelf">Skjult frå hylla</string>

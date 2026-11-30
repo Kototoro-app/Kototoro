@@ -3994,7 +3994,6 @@
     <string name="mangabaka_token_hint">MangaBaka অ্যাকাউন্ট সেটিংসে একটি ব্যক্তিগত অ্যাক্সেস টোকেন তৈরি করুন এবং এখানে পেস্ট করুন। এই টোকেন আপনার MangaBaka অ্যাকাউন্টে পূর্ণ অ্যাক্সেস দেয়।</string>
     <string name="mangabaka_auth_failed">সাইন ইন করা যায়নি বা আপনার লাইব্রেরি লোড করা যায়নি। টোকেন, অনুমতি এবং সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।</string>
     <string name="favourite_categories_in_space">এই Space-এ যে ক্যাটাগরিগুলো দেখানো হবে</string>
-    <string name="favourite_categories_in_space_hint">বিভাগগুলো প্রতিটি Space দ্বারা শেয়ার করা হয়। এটি কেবল পরিবর্তন করে যেগুলোর মধ্যে কোনটি এখানে তালিকাভুক্ত করা হয়েছে, যাতে একই বিভাগ একটি Space-এ দেখানো এবং অন্যটিতে লুকানো যেতে পারে। যে Space সমস্ত বিভাগ লুকিয়ে ফেলত, সেটি সবগুলিই দেখাতে থাকে।</string>
     <string name="choose_categories_to_show">যে বিভাগগুলো দেখাতে হবে</string>
     <string name="show_all_categories">সব বিভাগ দেখান</string>
     <string name="category_hidden_from_shelf">শেল্ফ থেকে লুকানো</string>

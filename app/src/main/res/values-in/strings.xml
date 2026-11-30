@@ -4002,7 +4002,6 @@
     <string name="mangabaka_token_hint">Buat token akses pribadi di pengaturan akun MangaBaka dan tempel di sini. Token ini memberikan akses penuh ke akun MangaBaka Anda.</string>
     <string name="mangabaka_auth_failed">Tidak dapat masuk atau memuat pustaka Anda. Periksa token, izin, dan koneksi Anda, lalu coba lagi.</string>
     <string name="favourite_categories_in_space">Kategori yang ditampilkan di Ruang ini</string>
-    <string name="favourite_categories_in_space_hint">Kategori dibagikan antar Ruang. Ini hanya mengubah yang dicantumkan di sini, jadi kategori sama bisa tampil di satu Ruang dan tersembunyi di Ruang lain. Ruang yang menyembunyikan semua kategori akan tetap menampilkan semuanya.</string>
     <string name="choose_categories_to_show">Kategori ditampilkan</string>
     <string name="show_all_categories">Tampilkan semu kat.</string>
     <string name="category_hidden_from_shelf">Disembunyikan dari rak</string>

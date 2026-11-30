@@ -3787,7 +3787,6 @@
     <string name="mangabaka_create_token">Sortu token bat MangaBaka-n</string>
     <string name="mangabaka_token_hint">Sortu sarbide-token pertsonal bat MangaBaka-ko kontuaren ezarpenetan eta itsatsi hemen. Token honek sarbide osoa ematen dizu zure MangaBaka kontura.</string>
     <string name="mangabaka_auth_failed">Ezin izan da saioa hasi edo liburutegia kargatu. Egiaztatu tokina, baimenak eta konexioa, eta saiatu berriro.</string>
-    <string name="favourite_categories_in_space_hint">Kategoriak Espazio guztien artean partekatzen dira. Honek hemen zein agertzen diren bakarrik aldatzen du, beraz, kategoria bera Espazio batean ikusi eta beste batean ezkutatu daiteke. Kategoria guztiak ezkutatuko lituzkeen Espazio batek denak erakusten jarraituko du.</string>
     <string name="category_hidden_from_shelf">Apaletik ezkutatuta</string>
     <string name="custom_cover_summary">Kategoria honetarako kide-azalen pilatze automatikoa ordezkatzen du</string>
     <string name="choose_cover">Aukeratu irudia</string>

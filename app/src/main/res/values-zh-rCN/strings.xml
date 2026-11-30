@@ -4048,7 +4048,6 @@
     <string name="mangabaka_create_token">前往 MangaBaka 创建令牌</string>
     <string name="mangabaka_token_hint">在 MangaBaka 账号设置中创建个人访问令牌并粘贴到此处。此令牌拥有 MangaBaka 账号的完整访问权限。</string>
     <string name="favourite_categories_in_space">此 Space 显示的分类</string>
-    <string name="favourite_categories_in_space_hint">分类由所有 Space 共用，这里只决定此 Space 列出哪些分类，因此同一个分类可以在一个 Space 显示、在另一个 Space 隐藏。若勾选结果会隐藏全部分类，此 Space 仍会显示全部分类。</string>
     <string name="choose_categories_to_show">要显示的分类</string>
     <string name="show_all_categories">显示全部分类</string>
     <string name="space_categories_group">各空间显示的收藏分类</string>

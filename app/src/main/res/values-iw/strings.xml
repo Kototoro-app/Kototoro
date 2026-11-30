@@ -3997,7 +3997,6 @@
     <string name="mangabaka_token_hint">צור אסימון גישה אישי בהגדרות החשבון של MangaBaka והדבק אותו כאן. אסימון זה מעניק גישה מלאה לחשבון MangaBaka שלך.</string>
     <string name="mangabaka_auth_failed">לא ניתן להתחבר או לטעון את הספריה שלך. בדק את האסימון, ההרשאות והחיבור, ואז נסה שוב.</string>
     <string name="favourite_categories_in_space">קטגוריות להצגה במרחב זה</string>
-    <string name="favourite_categories_in_space_hint">הקטגוריות משותפות לכל מרחב. פעולה זו משנה רק אילו מהן מוצגות כאן, כך שניתן להציג קטגוריה אחת במרחב אחד ולהסתיר אותה באחר. מרחב שהיה אמור להסתיר את כל הקטגוריות ממשיך להציג את כולן.</string>
     <string name="choose_categories_to_show">קטגorיות להצגה</string>
     <string name="show_all_categories">הצג את כל הקטגוריות</string>
     <string name="category_hidden_from_shelf">מוסתר מהמדף</string>

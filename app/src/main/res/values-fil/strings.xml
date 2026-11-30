@@ -3834,7 +3834,6 @@
     <string name="mangabaka_create_token">Gumawa ng token sa MangaBaka</string>
     <string name="mangabaka_token_hint">Gumawa ng personal access token sa mga setting ng MangaBaka at i-paste ito rito. Nagbibigay ito ng ganap na access sa iyong MangaBaka account.</string>
     <string name="mangabaka_auth_failed">Hindi makapag-sign in o ma-load ang library. Suriin ang token, pahintulot at koneksyon, pagkatapos ay subukan ulit.</string>
-    <string name="favourite_categories_in_space_hint">Magkakapareho ang mga kategorya sa bawat Space. Binabago lamang nito kung alin ang nakalista rito, kaya ang parehong kategorya ay maaaring ipakita sa isang Space at itago sa isa pa. Ang Space na magtatago sa lahat ng kategorya ay patuloy na magpapakita sa mga ito.</string>
     <string name="category_hidden_from_shelf">Nakatago sa shelf</string>
     <string name="custom_cover">Custom na cover</string>
     <string name="choose_cover">Pumili ng imahe</string>

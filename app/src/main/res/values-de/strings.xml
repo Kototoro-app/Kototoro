@@ -3901,7 +3901,6 @@
     <string name="mangabaka_token_hint">Ein persönliches Zugriffstoken in den MangaBaka-Kontoeinstellungen erstellen und hier einfügen. Dieses Token gewährt vollen Zugriff auf dein MangaBaka-Konto.</string>
     <string name="mangabaka_auth_failed">Anmeldung oder Laden der Bibliothek fehlgeschlagen. Token, Berechtigungen und Verbindung prüfen und erneut versuchen.</string>
     <string name="favourite_categories_in_space">In diesem Space anzuzeigende Kategorien</string>
-    <string name="favourite_categories_in_space_hint">Kategorien werden von allen Bereichen geteilt. Dies ändert nur, welche davon hier aufgelistet werden, sodass dieselbe Kategorie in einem Bereich angezeigt und in einem anderen ausgeblendet werden kann. Ein Bereich, der jede Kategorie ausblenden würde, zeigt weiterhin alle an.</string>
     <string name="show_all_categories">Alle Kategorien zeigen</string>
     <string name="custom_cover_summary">Ersetzt den automatischen Stapel von Mitgliedscovern für diese Kategorie</string>
     <string name="choose_cover">Bild auswählen</string>

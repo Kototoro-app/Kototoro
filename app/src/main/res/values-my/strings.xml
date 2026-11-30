@@ -3972,7 +3972,6 @@
     <string name="mangabaka_token_hint">Create a token in MangaBaka settings and paste it here.</string>
     <string name="mangabaka_auth_failed">Sign-in failed. Check token and connection.</string>
     <string name="favourite_categories_in_space">ဤ Space တွင် ပြသရန် အမျိုးအစားများ</string>
-    <string name="favourite_categories_in_space_hint">Categories are shared across Spaces. This only changes visibility.</string>
     <string name="choose_categories_to_show">ပြသမည့် အမျိုးအစားများ</string>
     <string name="show_all_categories">အမျိုးအစားအားလုံး ပြရန်</string>
     <string name="category_hidden_from_shelf">စင်ပေါ်မှ ဖုံးကွယ်ထားသည်</string>

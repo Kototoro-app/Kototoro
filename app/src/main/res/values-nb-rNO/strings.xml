@@ -3992,7 +3992,6 @@
     <string name="mangabaka_token_hint">Opprett et personlig tilgangstoken i konto-innstillingene på MangaBaka og lim det inn her. Dette tokenet gir full tilgang til MangaBaka-kontoen din.</string>
     <string name="mangabaka_auth_failed">Kunne ikke logge på eller laste inn biblioteket. Sjekk tokenet, tillatelser og tilkobling, og prøv igjen.</string>
     <string name="favourite_categories_in_space">Kategorier i dette området</string>
-    <string name="favourite_categories_in_space_hint">Kategorier deles av alle rom. Dette endrer bare hvilke av dem som vises her, slik at den samme kategorien kan vises i ett rom og skjules i et annet. Et rom som ellers ville ha skjult alle kategorier, fortsetter å vise alle.</string>
     <string name="choose_categories_to_show">Kategorier som vises</string>
     <string name="show_all_categories">Vis alle kategorier</string>
     <string name="category_hidden_from_shelf">Skjult fra bokhylle</string>

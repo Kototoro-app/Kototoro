@@ -3966,7 +3966,6 @@
     <string name="mangabaka_token_hint">Créez un jeton d\'accès personnel dans les paramètres de votre compte MangaBaka et collez-le ici. Ce jeton donne un accès complet à votre compte MangaBaka.</string>
     <string name="mangabaka_auth_failed">Échec de connexion ou de chargement. Vérifiez votre jeton, vos permissions et votre connexion, puis réessayez.</string>
     <string name="favourite_categories_in_space">Catégories à afficher dans cet espace</string>
-    <string name="favourite_categories_in_space_hint">Les catégories sont partagées par tous les espaces. Ceci modifie seulement celles affichées ici, permettant d\'en montrer une dans un espace et de la cacher dans un autre. Un espace qui masquerait toutes les catégories continue de toutes les afficher.</string>
     <string name="choose_categories_to_show">Catégories à afficher</string>
     <string name="show_all_categories">Toutes les catégories</string>
     <string name="category_hidden_from_shelf">Masqué de l\'étagère</string>

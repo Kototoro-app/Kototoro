@@ -3955,7 +3955,6 @@
     <string name="mangabaka_token_hint">Create a personal access token in MangaBaka account settings and paste it here. This token grants full access to your MangaBaka account.</string>
     <string name="mangabaka_auth_failed">登入或載入書庫未遂。請審其權杖、權限與連線，復試之。</string>
     <string name="favourite_categories_in_space">此域所顯之類</string>
-    <string name="favourite_categories_in_space_hint">Categories are shared by every Space. This only changes which of them are listed here, so the same category can be shown in one Space and hidden in another. A Space that would hide every category keeps showing all of them.</string>
     <string name="choose_categories_to_show">欲顯之類</string>
     <string name="show_all_categories">顯諸類</string>
     <string name="category_hidden_from_shelf">隱於架外</string>

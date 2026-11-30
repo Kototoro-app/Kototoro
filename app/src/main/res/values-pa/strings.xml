@@ -3998,7 +3998,6 @@
     <string name="mangabaka_token_hint">MangaBaka ਖਾਤਾ ਸੈਟਿੰਗਾਂ ਵਿੱਚ ਇੱਕ ਨਿੱਜੀ ਐਕਸੈਸ ਟੋਕਨ ਬਣਾਓ ਅਤੇ ਇਸਨੂੰ ਇੱਥੇ ਪੇਸਟ ਕਰੋ। ਇਹ ਟੋਕਨ ਤੁਹਾਡੇ MangaBaka ਖਾਤੇ ਤੱਕ ਪੂਰੀ ਪਹੁੰਚ ਪ੍ਰਦਾਨ ਕਰਦਾ ਹੈ।</string>
     <string name="mangabaka_auth_failed">ਸਾਈਨ ਇਨ ਜਾਂ ਤੁਹਾਡੀ ਲਾਇਬ੍ਰੇਰੀ ਲੋਡ ਨਹੀਂ ਹੋ ਸਕੀ। ਆਪਣਾ ਟੋਕਨ, ਅਨੁਮਤੀਆਂ ਅਤੇ ਕਨੈਕਸ਼ਨ ਦੀ ਜਾਂਚ ਕਰੋ, ਫਿਰ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।</string>
     <string name="favourite_categories_in_space">ਇਸ ਸਪੇਸ ਵਿੱਚ ਦਿਖਾਉਣ ਲਈ ਸ਼੍ਰੇਣੀਆਂ</string>
-    <string name="favourite_categories_in_space_hint">श्रेणीਆ ਹਰ ਸਪੇਸ ਦੁਆرا ਸਾਂਝੀਆਂ ਕੀਤੀਆਂ ਜਾਂਦੀਆਂ ਹਨ। ਇਹ ਸਿਰਫ਼ ਬਦਲਦਾ ਹੈ ਕਿ ਇੱਥੇ ਕਿਹੜੀਆਂ ਸੂਚੀਬੱਧ ਹਨ, ਇਸ ਲਈ ਇੱਕੋ ਸ਼੍ਰੇਣੀ ਨੂੰ ਇੱਕ ਸਪੇਸ ਵਿੱਚ ਦਿਖਾਇਆ ਜਾ ਸਕਦਾ ਹੈ ਅਤੇ ਦੂਜੀ ਵਿੱਚ ਲੁਕਾਇਆ ਜਾ ਸਕਦਾ ਹੈ। ਜਿਹੜੀ ਸਪੇਸ ਹਰ ਸ਼੍ਰੇਣੀ ਨੂੰ ਲੁਕਾਉਂਦੀ ਹੈ, ਉਹ ਸਾਰੀਆਂ ਨੂੰ ਦਿਖਾਉਂਦੀ ਰਹਿੰਦੀ ਹੈ।</string>
     <string name="choose_categories_to_show">ਦਿਖਾਉਣ ਲਈ ਸ਼੍ਰੇਣੀਆਂ</string>
     <string name="show_all_categories">ਸਾਰੀਆਂ ਸ਼੍ਰੇਣੀਆਂ ਦਿਖਾਓ</string>
     <string name="category_hidden_from_shelf">ਸ਼ੈਲਫ ਤੋਂ ਲੁਕਾਇਆ ਗਿਆ</string>

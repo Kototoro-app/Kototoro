@@ -3992,7 +3992,6 @@
     <string name="mangabaka_token_hint">MangaBaka கணக்கு அமைப்புகளில் தனிப்பட்ட அணுகல் டோக்கனை உருவாக்கி இங்கே ஒட்டவும். இந்த டோக்கன் உங்கள் MangaBaka கணக்கிற்கு முழு அணுகலை வழங்கும்.</string>
     <string name="mangabaka_auth_failed">පුنන වීමට හෝ පුස්තකාලය ஏற்ற முடியவில்லை. ටෝකනය, අවසර සහ සම්බන්ධතාව පරීක්ෂා කර නැවත උත්සාහ කරන්න.</string>
     <string name="favourite_categories_in_space">இந்த வெளியில் காட்ட வேண்டிய வகைகள்</string>
-    <string name="favourite_categories_in_space_hint">පmgs සියලුම Space සමඟ බෙදා ගනී. මෙයින් මෙහි ලැයිස්තුගත කර ඇත්තේ කුමන ඒවාද යන්න පමණක් වෙනස් වන බැවින්, එකම කාණ්ඩයක් එක් Space එකක පෙන්වා අනෙකක සැඟවිය හැක. සෑම කාණ්ඩයක්ම සඟවන Space එකක් ඒවා සියල්ලම දිගටම පෙන්වයි.</string>
     <string name="choose_categories_to_show">පෙන්විය යුතු කාණ්ඩ</string>
     <string name="show_all_categories">සියලුම කාණ්ඩ පෙන්වන්න</string>
     <string name="category_hidden_from_shelf">රාක්කයෙන් සඟවා ඇත</string>
