@@ -253,6 +253,7 @@ fun SpacesSettingsScreen(
                                         stringResource(R.string.space_categories_hidden_count, hiddenCount)
                                     },
                                     iconRes = space.iconRes(),
+                                    iconTone = space.iconTone(),
                                     onClick = { editingCategoriesOf = space.id },
                                 )
                             }

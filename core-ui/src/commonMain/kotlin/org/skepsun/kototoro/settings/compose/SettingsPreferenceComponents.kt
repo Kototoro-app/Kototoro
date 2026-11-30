@@ -221,6 +221,7 @@ fun SettingsActionPreference(
     enabled: Boolean = true,
     showChevron: Boolean = true,
     showUpdateBadge: Boolean = false,
+    iconTone: SettingsIconTone = SettingsIconTone.PRIMARY,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
@@ -236,7 +237,7 @@ fun SettingsActionPreference(
             imageVector = SettingsMaterialIcons.Settings,
             iconRes = iconRes,
             icon = icon,
-            tone = SettingsIconTone.PRIMARY,
+            tone = iconTone,
         )
         Column(
             modifier = Modifier.weight(1f),
