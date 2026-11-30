@@ -49,6 +49,7 @@ import org.skepsun.kototoro.explore.ui.model.SourceTag
 import org.skepsun.kototoro.extensions.install.ExtensionInstallPolicy
 import org.skepsun.kototoro.extensions.install.decodeExtensionInstallPolicies
 import org.skepsun.kototoro.extensions.install.encodeExtensionInstallPolicies
+import org.skepsun.kototoro.parsers.model.ContentSource
 import org.skepsun.kototoro.parsers.model.SortOrder
 import org.skepsun.kototoro.parsers.util.find
 import org.skepsun.kototoro.parsers.util.mapNotNullToSet
@@ -206,6 +207,17 @@ private fun HomeHeroStyle.legacyLayout(): HomeHeroContentLayout = when (this) {
 class AppSettings @Inject constructor(@ApplicationContext private val context: Context) {
 
     val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+
+    /**
+     * Per-source sort order stored in the same file as [SourceSettings]. Repositories that are not
+     * backed by a JAR parser keep `defaultSortOrder` in memory only, so the filter UI persists it here.
+     */
+    fun getSourceSortOrder(source: ContentSource): SortOrder? =
+        SourceSettings(context, source).defaultSortOrder
+
+    fun setSourceSortOrder(source: ContentSource, order: SortOrder) {
+        SourceSettings(context, source).defaultSortOrder = order
+    }
     private val connectivityManager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
     private val mangaListBadgesDefault = ArraySet(context.resources.getStringArray(R.array.values_list_badges))
 
