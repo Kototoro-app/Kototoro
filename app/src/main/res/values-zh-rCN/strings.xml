@@ -535,14 +535,14 @@
     <string name="crash_report_copy_failed">无法复制崩溃报告。</string>
     <string name="send">发送</string>
     <string name="disable_all">全部禁用</string>
-    <string name="status_planned">想读</string>
-    <string name="status_on_hold">休刊中</string>
+    <string name="status_planned">想追</string>
+    <string name="status_on_hold">搁置</string>
     <string name="report">报告</string>
     <string name="tracking">进度记录</string>
     <string name="logout">注销</string>
-    <string name="status_reading">在读</string>
-    <string name="status_re_reading">重读</string>
-    <string name="status_completed">已完结</string>
+    <string name="status_reading">在追</string>
+    <string name="status_re_reading">重温</string>
+    <string name="status_completed">已追完</string>
     <string name="use_fingerprint">如果可用，使用生物认证</string>
     <string name="appwidget_shelf_description">收藏的作品</string>
     <string name="appwidget_recent_description">最近阅读的作品</string>
@@ -572,7 +572,7 @@
     <string name="sync">同步</string>
     <string name="sync_title">开始同步网络数据</string>
     <string name="email_enter_hint">输入邮箱地址以继续</string>
-    <string name="status_dropped">已腰斩</string>
+    <string name="status_dropped">弃追</string>
     <string name="select_range">选择范围</string>
     <string name="clear_all_history">清除所有阅读记录</string>
     <string name="last_2_hours">过去2小时</string>
@@ -3470,12 +3470,12 @@
     <string name="filter_group_reading_status">阅读</string>
     <string name="filter_group_publication_status">连载</string>
     <string name="filter_group_content_rating">分级</string>
-    <string name="reading_status_planned">想读</string>
-    <string name="reading_status_reading">在读</string>
-    <string name="reading_status_re_reading">重读</string>
-    <string name="reading_status_completed">已读完</string>
+    <string name="reading_status_planned">想追</string>
+    <string name="reading_status_reading">在追</string>
+    <string name="reading_status_re_reading">重温</string>
+    <string name="reading_status_completed">已追完</string>
     <string name="reading_status_on_hold">搁置</string>
-    <string name="reading_status_dropped">弃读</string>
+    <string name="reading_status_dropped">弃追</string>
     <!-- Source recovery (Tsundoku Phase 5) -->
     <!-- 外观页重构：导航与玻璃质感调节 -->
     <string name="pref_nav_labels_always_visible">始终显示导航标签</string>
