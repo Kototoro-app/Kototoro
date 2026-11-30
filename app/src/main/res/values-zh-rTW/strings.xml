@@ -2223,6 +2223,7 @@
     <string name="sync_auto_backup_enable_summary">按計劃生成本地備份；開啓保留本地副本後，WebDAV 備份也會複用這些文件。</string>
     <string name="sync_complete">已同步 %1$d 項</string>
     <string name="sync_favourites">同步站點收藏</string>
+    <string name="site_favourites">站點收藏</string>
     <string name="sync_favourites_done">同步完成</string>
     <string name="sync_favourites_none_selected">未選擇站點</string>
     <string name="sync_favourites_progress">正在同步 %1$s…</string>

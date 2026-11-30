@@ -2443,6 +2443,7 @@
     <string name="sync_auto_backup_enable_summary">按计划生成本地备份；开启保留本地副本后，WebDAV 备份也会复用这些文件。</string>
     <string name="sync_complete">已同步 %1$d 项</string>
     <string name="sync_favourites">同步站点收藏</string>
+    <string name="site_favourites">站点收藏</string>
     <string name="sync_favourites_done">同步完成</string>
     <string name="sync_favourites_none_selected">未选择站点</string>
     <string name="sync_favourites_progress">正在同步 %1$s…</string>

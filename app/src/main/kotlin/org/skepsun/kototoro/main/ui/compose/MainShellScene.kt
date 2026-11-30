@@ -2249,8 +2249,7 @@ internal fun FavoritesTopLevelRouteContent(
     var nextFavoritesDialogId by remember { mutableLongStateOf(0L) }
     var pendingFavoritesDialog by remember { mutableStateOf<PendingFavoritesDialog?>(null) }
     var favoritesSelectionDialog by remember { mutableStateOf<FavoritesSelectionDialogState?>(null) }
-    var activeReorderItems by remember { mutableStateOf<List<org.skepsun.kototoro.core.ui.compose.ReorderItem>?>(null) }
-    var activeReorderCategoryHost by remember { mutableStateOf<FavouritesListHost?>(null) }
+    var showSiteFavouritesChooser by remember { mutableStateOf(false) }
     // Per-Space category visibility is display state: null outside a Space, where every
     // category is listed anyway.
     val categoryVisibility by viewModel.categoryVisibility.collectAsStateWithLifecycle()
@@ -2397,22 +2396,37 @@ internal fun FavoritesTopLevelRouteContent(
         )
     }
 
-    activeReorderItems?.let { items ->
-        val host = activeReorderCategoryHost
-        if (host != null) {
-            org.skepsun.kototoro.core.ui.compose.ReorderDialog(
-                items = items,
-                onDismissRequest = {
-                    activeReorderItems = null
-                    activeReorderCategoryHost = null
-                },
-                onSave = { ids ->
-                    host.saveOrder(ids)
-                    activeReorderItems = null
-                    activeReorderCategoryHost = null
-                },
-            )
-        }
+    if (showSiteFavouritesChooser) {
+        AlertDialog(
+            onDismissRequest = { showSiteFavouritesChooser = false },
+            title = { Text(text = stringResource(org.skepsun.kototoro.R.string.site_favourites)) },
+            text = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    listOf(
+                        org.skepsun.kototoro.R.string.import_favourites to ::showImportDialog,
+                        org.skepsun.kototoro.R.string.sync_favourites to ::showSyncDialog,
+                    ).forEach { (titleRes, action) ->
+                        Text(
+                            text = stringResource(titleRes),
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    showSiteFavouritesChooser = false
+                                    action()
+                                }
+                                .padding(vertical = 12.dp),
+                        )
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TvTextButton(onClick = { showSiteFavouritesChooser = false }) {
+                    Text(text = stringResource(android.R.string.cancel))
+                }
+            },
+        )
     }
 
     val visibility = categoryVisibility
@@ -2443,40 +2457,16 @@ internal fun FavoritesTopLevelRouteContent(
                     addAll(
                         listOf(
                             KototoroTopBarMenuAction(
-                                org.skepsun.kototoro.R.string.reorder,
-                                org.skepsun.kototoro.R.drawable.ic_reorder_handle,
-                            ) {
-                                val activeHost = activeFavouritesHostRef.value
-                                if (activeHost == null || activeHost.categoryId == org.skepsun.kototoro.core.model.FavouriteCategory.NO_ID) {
-                                    showToast(org.skepsun.kototoro.R.string.reorder_select_category_hint)
-                                } else {
-                                    activeReorderCategoryHost = activeHost
-                                    activeReorderItems = activeHost.orderItems()
-                                }
-                            },
-                            KototoroTopBarMenuAction(
-                                org.skepsun.kototoro.R.string.reset_filter,
-                                org.skepsun.kototoro.R.drawable.ic_revert,
-                            ) {
-                                viewModel.resetFilters()
-                            },
-                            KototoroTopBarMenuAction(
                                 org.skepsun.kototoro.R.string.favourites_categories,
                                 org.skepsun.kototoro.R.drawable.ic_tag,
                             ) {
                                 appRouter.openFavoriteCategories()
                             },
                             KototoroTopBarMenuAction(
-                                org.skepsun.kototoro.R.string.import_favourites,
-                                org.skepsun.kototoro.R.drawable.ic_import,
-                            ) {
-                                showImportDialog()
-                            },
-                            KototoroTopBarMenuAction(
-                                org.skepsun.kototoro.R.string.sync_favourites,
+                                org.skepsun.kototoro.R.string.site_favourites,
                                 org.skepsun.kototoro.R.drawable.ic_sync,
                             ) {
-                                showSyncDialog()
+                                showSiteFavouritesChooser = true
                             },
                             KototoroTopBarMenuAction(
                                 org.skepsun.kototoro.R.string.migration_sources_title,

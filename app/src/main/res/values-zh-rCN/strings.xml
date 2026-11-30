@@ -508,6 +508,7 @@
     <string name="import_favourites_auth_expired">登录状态已失效，需要重新登录</string>
     <string name="import_favourites_none_selected">未选择站点</string>
     <string name="sync_favourites">同步站点收藏</string>
+    <string name="site_favourites">站点收藏</string>
     <string name="sync_favourites_title">选择来源进行同步</string>
     <string name="sync_favourites_warning">此操作会覆盖远程收藏，请保证您已经导入过站点收藏。</string>
     <string name="sync_favourites_done">同步完成</string>

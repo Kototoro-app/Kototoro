@@ -1527,6 +1527,7 @@
     <string name="import_favourites_auth_expired">Login status has expired, please re-login</string>
     <string name="import_favourites_none_selected">No source selected</string>
     <string name="sync_favourites">Sync site favourites</string>
+    <string name="site_favourites">Site favourites</string>
     <string name="sync_favourites_title">Select sources to sync</string>
     <string name="sync_favourites_warning">This will overwrite remote favourites. Make sure you have imported site favourites before syncing.</string>
     <string name="sync_favourites_done">Sync completed</string>
