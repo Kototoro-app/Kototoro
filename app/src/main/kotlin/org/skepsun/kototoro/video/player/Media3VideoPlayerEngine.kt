@@ -40,6 +40,12 @@ import androidx.media3.extractor.text.DefaultSubtitleParserFactory
 import androidx.media3.extractor.text.SubtitleExtractor
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.SubtitleView
+import io.github.peerless2012.ass.media.AssHandler
+import io.github.peerless2012.ass.media.kt.withAssMkvSupport
+import io.github.peerless2012.ass.media.kt.withAssSupport
+import io.github.peerless2012.ass.media.parser.AssSubtitleParserFactory
+import io.github.peerless2012.ass.media.type.AssRenderType
 import org.skepsun.kototoro.core.prefs.VideoDecoderMode
 import org.skepsun.kototoro.video.domain.PlaybackSubtitle
 import org.skepsun.kototoro.video.domain.SubtitleOrigin
@@ -70,14 +76,17 @@ class Media3VideoPlayerEngine(
     private val listeners = CopyOnWriteArraySet<VideoPlayerEngine.Listener>()
     private val handler = Handler(Looper.getMainLooper())
     private val trackSelector = DefaultTrackSelector(context)
-    private val subtitleParserFactory = DefaultSubtitleParserFactory()
-    private val renderersFactory = createRenderersFactory(context, decoderMode)
+    // libass renders ASS/SSA (embedded and external) as an overlay; other formats keep the Media3 text path.
+    private val assHandler = AssHandler(AssRenderType.OVERLAY_OPEN_GL)
+    private val subtitleParserFactory = AssSubtitleParserFactory(assHandler)
+    private val renderersFactory = createRenderersFactory(context, decoderMode).withAssSupport(assHandler)
     private val exoPlayer = ExoPlayer.Builder(context, renderersFactory)
         .setTrackSelector(trackSelector)
         .setSeekParameters(Media3PlaybackConfig.seekParameters())
         .setLoadControl(Media3PlaybackConfig.loadControl())
         .setLivePlaybackSpeedControl(Media3PlaybackConfig.livePlaybackSpeedControl())
         .build()
+        .also(assHandler::init)
     private val trackTargets = LinkedHashMap<String, TrackTarget>()
     private var currentRequest: PlaybackRequest? = null
     private var lastDuration = C.TIME_UNSET
@@ -91,7 +100,6 @@ class Media3VideoPlayerEngine(
     private var videoDecoderName: String? = null
     private var droppedVideoFrameCount = 0
     private var pendingSeekDiagnostic: PendingSeekDiagnostic? = null
-    private var renderStyledSubtitles = false
 
     private fun createRenderersFactory(context: Context, mode: VideoDecoderMode): RenderersFactory = when (mode) {
         VideoDecoderMode.HARDWARE_ONLY -> DefaultRenderersFactory(context)
@@ -153,13 +161,13 @@ class Media3VideoPlayerEngine(
         playerView?.takeIf { it !== view }?.player = null
         playerView = view
         view.useController = false
-        updateStyledSubtitleView()
+        view.subtitleView?.visibility = View.GONE
         view.player = null
         view.player = exoPlayer
     }
 
-    private fun updateStyledSubtitleView() {
-        playerView?.subtitleView?.visibility = if (renderStyledSubtitles) View.VISIBLE else View.GONE
+    override fun attachAssSubtitleView(view: SubtitleView) {
+        view.withAssSupport(assHandler)
     }
 
     override fun setVideoSurface(surface: Surface?) {
@@ -183,8 +191,6 @@ class Media3VideoPlayerEngine(
         videoDecoderName = null
         droppedVideoFrameCount = 0
         pendingSeekDiagnostic = null
-        renderStyledSubtitles = false
-        updateStyledSubtitleView()
         listeners.forEach { it.onSubtitleChanged(null) }
         val mediaSource = createMediaSource(request)
         exoPlayer.setMediaSource(mediaSource, request.startPositionMs.coerceAtLeast(0L))
@@ -214,6 +220,7 @@ class Media3VideoPlayerEngine(
         }
         val extractorsFactory = DefaultExtractorsFactory()
             .setFragmentedMp4ExtractorFlags(FragmentedMp4Extractor.FLAG_MERGE_FRAGMENTED_SIDX)
+            .withAssMkvSupport(subtitleParserFactory, assHandler)
         val sourceFactory = DefaultMediaSourceFactory(dataSourceFactory, extractorsFactory)
             .setLiveTargetOffsetMs(Media3PlaybackConfig.PREFERRED_LIVE_OFFSET_MS)
         val item = MediaItem.Builder()
@@ -432,19 +439,6 @@ class Media3VideoPlayerEngine(
 
     override fun onTracksChanged(tracks: Tracks) {
         if (!isCurrentRequestEvent()) return
-        val styled = tracks.groups.any { group ->
-            group.type == C.TRACK_TYPE_TEXT && (0 until group.length).any { index ->
-                group.isTrackSelected(index) && group.getTrackFormat(index).let { format ->
-                    // After extraction, Media3 exposes the original subtitle MIME type in codecs.
-                    format.sampleMimeType == MimeTypes.TEXT_SSA || format.codecs == MimeTypes.TEXT_SSA
-                }
-            }
-        }
-        if (renderStyledSubtitles != styled || !tracks.isTypeSelected(C.TRACK_TYPE_TEXT)) {
-            renderStyledSubtitles = styled
-            updateStyledSubtitleView()
-            listeners.forEach { it.onSubtitleChanged(null, if (styled) emptyList() else null) }
-        }
         listeners.forEach { it.onSubtitleTracksChanged(getSubtitleTracks()) }
     }
 
@@ -466,12 +460,17 @@ class Media3VideoPlayerEngine(
 
     override fun onCues(cueGroup: CueGroup) {
         if (!isCurrentRequestEvent()) return
-        if (renderStyledSubtitles) {
-            listeners.forEach { it.onSubtitleChanged(null, cueGroup.cues) }
-            return
-        }
         val text = cueGroup.cues.mapNotNull { it.text?.toString() }.joinToString("\n").takeIf(String::isNotBlank)
         listeners.forEach { it.onSubtitleChanged(text) }
+    }
+
+    override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
+        val aspect = if (videoSize.width > 0 && videoSize.height > 0) {
+            videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
+        } else {
+            0f
+        }
+        listeners.forEach { it.onVideoAspectChanged(aspect) }
     }
 
     override fun onRenderedFirstFrame() {
