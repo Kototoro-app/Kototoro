@@ -1140,6 +1140,12 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                 hideSeekFeedback()
                 videoPlayer?.seekTo(action.positionMs)
             }
+            is VideoPlayerAction.SkipForward -> videoPlayer?.let { player ->
+                hideSeekFeedback()
+                val duration = player.durationMs
+                val target = player.positionMs + action.deltaMs
+                player.seekTo(if (duration > 0L) target.coerceAtMost(duration) else target)
+            }
             VideoPlayerAction.PreviousChapter -> navigateChapter(-1)
             VideoPlayerAction.NextChapter -> navigateChapter(1)
             VideoPlayerAction.CycleAspectRatio -> cycleAspectRatio()
