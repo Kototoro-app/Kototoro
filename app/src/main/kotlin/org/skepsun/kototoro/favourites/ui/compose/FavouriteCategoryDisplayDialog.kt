@@ -2,6 +2,8 @@ package org.skepsun.kototoro.favourites.ui.compose
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,7 +13,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -46,31 +49,68 @@ internal fun FavouriteCategoryDisplayDialog(
     onShownChanged: (categoryId: Long, isShown: Boolean) -> Unit,
     onShowAll: () -> Unit,
     onDismissRequest: () -> Unit,
+    spaceTitle: String? = null,
 ) {
     val orderedCategories = remember(state.categories, state.favouriteCounts) {
         orderCategoriesForPicker(state.categories, state.favouriteCounts)
     }
+    // Counts are known: split the list so the useful rows are not buried under empty ones.
+    val splitBySections = state.favouriteCounts.isNotEmpty()
+    val (inUse, empty) = remember(orderedCategories, state.favouriteCounts, splitBySections) {
+        if (splitBySections) {
+            orderedCategories.partition { state.favouriteCounts.getOrDefault(it.id, 0) > 0 }
+        } else {
+            orderedCategories to emptyList()
+        }
+    }
+    val shownCount = state.categories.count { it.id !in state.hiddenCategoryIds }
     AlertDialog(
         onDismissRequest = onDismissRequest,
-        title = { Text(stringResource(R.string.favourite_categories_in_space)) },
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(stringResource(R.string.favourite_categories_in_space))
+                val subtitle = stringResource(
+                    R.string.space_categories_shown_summary,
+                    shownCount,
+                    state.categories.size,
+                )
+                Text(
+                    text = if (spaceTitle.isNullOrBlank()) subtitle else "$spaceTitle · $subtitle",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
         text = {
-            LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
+            LazyColumn(modifier = Modifier.heightIn(max = 440.dp)) {
                 item {
-                    Text(
-                        text = stringResource(R.string.favourite_categories_in_space_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = 12.dp),
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.favourite_categories_in_space_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        )
+                    }
                 }
-                items(orderedCategories, key = { it.id }) { category ->
-                    CategoryShownRow(
-                        category = category,
-                        favouriteCount = state.favouriteCounts.getOrDefault(category.id, 0),
-                        isShown = category.id !in state.hiddenCategoryIds,
-                        onShownChanged = { onShownChanged(category.id, it) },
-                    )
-                }
+                categorySection(
+                    titleRes = if (splitBySections) R.string.space_categories_in_use else null,
+                    categories = inUse,
+                    state = state,
+                    onShownChanged = onShownChanged,
+                )
+                categorySection(
+                    titleRes = if (splitBySections) R.string.space_categories_empty else null,
+                    categories = empty,
+                    state = state,
+                    onShownChanged = onShownChanged,
+                )
             }
         },
         confirmButton = {
@@ -90,6 +130,33 @@ internal fun FavouriteCategoryDisplayDialog(
     )
 }
 
+private fun androidx.compose.foundation.lazy.LazyListScope.categorySection(
+    titleRes: Int?,
+    categories: List<FavouriteCategory>,
+    state: CategoryVisibilityState,
+    onShownChanged: (Long, Boolean) -> Unit,
+) {
+    if (categories.isEmpty()) return
+    if (titleRes != null) {
+        item(key = "section-$titleRes") {
+            Text(
+                text = stringResource(titleRes),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+            )
+        }
+    }
+    items(categories, key = { it.id }) { category ->
+        CategoryShownRow(
+            category = category,
+            favouriteCount = state.favouriteCounts.getOrDefault(category.id, 0),
+            isShown = category.id !in state.hiddenCategoryIds,
+            onShownChanged = { onShownChanged(category.id, it) },
+        )
+    }
+}
+
 @Composable
 private fun CategoryShownRow(
     category: FavouriteCategory,
@@ -101,32 +168,42 @@ private fun CategoryShownRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onShownChanged(!isShown) }
-            .padding(vertical = 4.dp),
+            .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(
             text = category.title,
             style = MaterialTheme.typography.bodyLarge,
+            color = if (isShown) {
+                MaterialTheme.colorScheme.onSurface
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
             modifier = Modifier.weight(1f, fill = false),
         )
         if (!category.isVisibleInLibrary) {
-            Spacer(modifier = Modifier.width(4.dp))
+            Spacer(modifier = Modifier.width(6.dp))
             Icon(
                 painter = painterResource(R.drawable.ic_eye_off),
                 contentDescription = stringResource(R.string.category_hidden_from_shelf),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        Spacer(modifier = Modifier.weight(1f))
         if (favouriteCount > 0) {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            ) {
+                Text(
+                    text = favouriteCount.toString(),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                )
+            }
             Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = favouriteCount.toString(),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
-        Spacer(modifier = Modifier.width(8.dp))
-        Checkbox(checked = isShown, onCheckedChange = onShownChanged)
+        Switch(checked = isShown, onCheckedChange = onShownChanged)
     }
 }

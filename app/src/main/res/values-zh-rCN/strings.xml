@@ -4051,6 +4051,12 @@
     <string name="favourite_categories_in_space_hint">分类由所有 Space 共用，这里只决定此 Space 列出哪些分类，因此同一个分类可以在一个 Space 显示、在另一个 Space 隐藏。若勾选结果会隐藏全部分类，此 Space 仍会显示全部分类。</string>
     <string name="choose_categories_to_show">要显示的分类</string>
     <string name="show_all_categories">显示全部分类</string>
+    <string name="space_categories_group">各空间显示的收藏分类</string>
+    <string name="space_categories_all_shown">显示全部分类</string>
+    <string name="space_categories_hidden_count">已隐藏 %d 个</string>
+    <string name="space_categories_shown_summary">显示 %1$d / %2$d 个</string>
+    <string name="space_categories_in_use">此空间中有收藏</string>
+    <string name="space_categories_empty">此空间中为空</string>
     <string name="category_hidden_from_shelf">已从收藏中隐藏</string>
     <string name="custom_cover">自定义封面</string>
     <string name="custom_cover_summary">替换此分类自动生成的成员封面叠图</string>

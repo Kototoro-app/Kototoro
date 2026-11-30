@@ -4311,6 +4311,12 @@
     <string name="favourite_categories_in_space_hint">Categories are shared by every Space. This only changes which of them are listed here, so the same category can be shown in one Space and hidden in another. A Space that would hide every category keeps showing all of them.</string>
     <string name="choose_categories_to_show">Categories to show</string>
     <string name="show_all_categories">Show all categories</string>
+    <string name="space_categories_group">Favourite categories per Space</string>
+    <string name="space_categories_all_shown">All categories shown</string>
+    <string name="space_categories_hidden_count">%d hidden</string>
+    <string name="space_categories_shown_summary">%1$d of %2$d shown</string>
+    <string name="space_categories_in_use">With favourites in this Space</string>
+    <string name="space_categories_empty">Empty in this Space</string>
     <string name="category_hidden_from_shelf">Hidden from the shelf</string>
     <string name="custom_cover">Custom cover</string>
     <string name="custom_cover_summary">Replaces the automatic stack of member covers for this category</string>

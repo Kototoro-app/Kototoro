@@ -4008,6 +4008,12 @@
     <string name="favourite_categories_in_space_hint">Категории общие для каждого Пространства. Это настраивает только то, какие из них отображаются здесь, поэтому одна и та же категория может показываться в одном Пространстве и быть скрыта в другом. Пространство, в котором скрыты все категории, продолжает отображать их все.</string>
     <string name="choose_categories_to_show">Категории для показа</string>
     <string name="show_all_categories">Показать все категории</string>
+    <string name="space_categories_group">Категории избранного по пространствам</string>
+    <string name="space_categories_all_shown">Показаны все категории</string>
+    <string name="space_categories_hidden_count">Скрыто: %d</string>
+    <string name="space_categories_shown_summary">Показано %1$d из %2$d</string>
+    <string name="space_categories_in_use">С избранным в этом пространстве</string>
+    <string name="space_categories_empty">Пусто в этом пространстве</string>
     <string name="category_hidden_from_shelf">Скрыто с полки</string>
     <string name="custom_cover">Своя обложка</string>
     <string name="custom_cover_summary">Заменяет автоматическую стопку обложек элементов этой категории</string>
