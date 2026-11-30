@@ -92,7 +92,10 @@ class WebViewClearanceSolver @Inject constructor(
             settings.domStorageEnabled = true
             settings.cacheMode = WebSettings.LOAD_NO_CACHE
             // 沿用请求的 UA，保证 WebView 与 OkHttp 指纹一致（Cloudflare 按 UA 绑定 cookie）。
-            request.header("User-Agent")?.let { settings.userAgentString = it }
+            // CloudFlareInterceptor 先于 CommonHeadersInterceptor 运行，请求此时往往还没有 UA；
+            // 重试时实际发出的是 UserAgentProvider 的 UA，所以这里也用它，而不是 WebView 自带的（含 "; wv"）。
+            settings.userAgentString = request.header("User-Agent")
+                ?: org.skepsun.kototoro.core.network.UserAgentProvider.get(context)
         }
     }
 
