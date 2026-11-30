@@ -840,10 +840,10 @@
     <string name="filter_group_publication_status">Izlaidums</string>
     <string name="filter_group_content_rating">Reitings</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>
-    <string name="reading_status_planned">Plāno lasīt</string>
-    <string name="reading_status_reading">Lasa</string>
-    <string name="reading_status_re_reading">Pārlasa</string>
-    <string name="reading_status_completed">Izlasīts</string>
+    <string name="reading_status_planned">Plānots</string>
+    <string name="reading_status_reading">Seko</string>
+    <string name="reading_status_re_reading">Atkal seko</string>
+    <string name="reading_status_completed">Pabeigts</string>
     <string name="reading_status_on_hold">Apturēts</string>
     <string name="reading_status_dropped">Mesta</string>
     <string name="badge_source_icon">Avota ikona</string>
@@ -913,8 +913,8 @@
     <string name="crash_report_copy_failed">Neizdevās kopēt avārijas pārskatu.</string>
     <string name="send">Sūtīt</string>
     <string name="status_planned">Plānots</string>
-    <string name="status_reading">Lasa</string>
-    <string name="status_re_reading">Pārlasa</string>
+    <string name="status_reading">Seko</string>
+    <string name="status_re_reading">Atkal seko</string>
     <string name="status_completed">Pabeigts</string>
     <string name="status_on_hold">Apturēts</string>
     <string name="status_dropped">Pārtraukts</string>

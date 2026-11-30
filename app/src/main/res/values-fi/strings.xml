@@ -253,8 +253,8 @@
     <string name="appwidget_recent_description">Äskettäin lukemasi manga</string>
     <string name="tracking">Seuranta</string>
     <string name="logout">Kirjaudu ulos</string>
-    <string name="status_reading">Lukemassa</string>
-    <string name="status_re_reading">Lukemassa uudelleen</string>
+    <string name="status_reading">Seurannassa</string>
+    <string name="status_re_reading">Seurannassa uudelleen</string>
     <string name="data_deletion">Tietojen poistaminen</string>
     <string name="show_all">Näytä kaikki</string>
     <string name="select_range">Valitse alue</string>
@@ -882,9 +882,9 @@
     <string name="filter_group_content_rating">Ikäraja</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>
     <string name="reading_status_planned">Suunnitteilla</string>
-    <string name="reading_status_reading">Luetaan</string>
-    <string name="reading_status_re_reading">Luetaan uudelleen</string>
-    <string name="reading_status_completed">Luettu loppuun</string>
+    <string name="reading_status_reading">Seurannassa</string>
+    <string name="reading_status_re_reading">Seurannassa uudelleen</string>
+    <string name="reading_status_completed">Valmis</string>
     <string name="reading_status_on_hold">Tauolla</string>
     <string name="reading_status_dropped">Keskeytetty</string>
     <string name="badge_source_icon">Lähteen kuvake</string>

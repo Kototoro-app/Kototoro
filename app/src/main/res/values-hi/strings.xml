@@ -213,8 +213,8 @@
     <string name="appwidget_recent_description">आपके हालिया पढ़ें मंगा</string>
     <string name="report">रिपोर्ट</string>
     <string name="status_planned">योजना बनाई</string>
-    <string name="status_reading">पढ़ रहा हूँ</string>
-    <string name="status_re_reading">दोबारा पढ़ना</string>
+    <string name="status_reading">फ़ॉलो कर रहे हैं</string>
+    <string name="status_re_reading">फिर से फ़ॉलो</string>
     <string name="status_completed">पूरा किया हुआ</string>
     <string name="status_on_hold">होल्ड पर</string>
     <string name="status_dropped">गिरा दिया गया</string>
@@ -1281,10 +1281,10 @@
     <string name="filter_group_publication_status">रिलीज़</string>
     <string name="filter_group_content_rating">रेटिंग</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>
-    <string name="reading_status_planned">पढ़ने की योजना है</string>
-    <string name="reading_status_reading">पढ़ रहे हैं</string>
-    <string name="reading_status_re_reading">पुनः पढ़ रहे हैं</string>
-    <string name="reading_status_completed">पढ़ना समाप्त हुआ</string>
+    <string name="reading_status_planned">योजना बनाई</string>
+    <string name="reading_status_reading">फ़ॉलो कर रहे हैं</string>
+    <string name="reading_status_re_reading">फिर से फ़ॉलो</string>
+    <string name="reading_status_completed">पूरा किया हुआ</string>
     <string name="reading_status_on_hold">होल्ड पर</string>
     <string name="reading_status_dropped">छोड़ दिया</string>
     <string name="badge_source_icon">स्रोत चिह्न</string>

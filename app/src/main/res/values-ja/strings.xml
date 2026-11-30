@@ -252,8 +252,8 @@
     <string name="use_fingerprint">利用可能な場合、指紋認証を使用する</string>
     <string name="appwidget_shelf_description">お気に入りの漫画</string>
     <string name="report">報告</string>
-    <string name="status_reading">読書</string>
-    <string name="status_re_reading">再読込</string>
+    <string name="status_reading">追っている</string>
+    <string name="status_re_reading">見返し中</string>
     <string name="status_completed">完了</string>
     <string name="status_on_hold">保留中</string>
     <string name="tracking">追跡</string>
@@ -2756,10 +2756,10 @@
     <string name="filter_group_publication_status">出版状況</string>
     <string name="filter_group_content_rating">レーティング</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>
-    <string name="reading_status_planned">読書予定</string>
-    <string name="reading_status_reading">読書中</string>
-    <string name="reading_status_re_reading">再読中</string>
-    <string name="reading_status_completed">読破済み</string>
+    <string name="reading_status_planned">予定</string>
+    <string name="reading_status_reading">追っている</string>
+    <string name="reading_status_re_reading">見返し中</string>
+    <string name="reading_status_completed">完了</string>
     <string name="reading_status_on_hold">保留中</string>
     <string name="reading_status_dropped">中断</string>
     <string name="notes">メモ</string>

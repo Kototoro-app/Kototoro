@@ -226,7 +226,7 @@
     <string name="detect_reader_mode">Automatikong matukoy ang reader mode</string>
     <string name="crash_text">May nangyaring mali. Mangyaring magsumite ng isang bug report sa mga developer upang matulungan kaming ayusin ito.</string>
     <string name="send">Ipadala</string>
-    <string name="status_re_reading">Muling pagbabasa</string>
+    <string name="status_re_reading">Muling sinusubaybayan</string>
     <string name="status_dropped">Itinigil</string>
     <string name="appwidget_shelf_description">Manga mula sa iyong mga paborito</string>
     <string name="appwidget_recent_description">Ang iyong kamakailang nabasa na manga</string>
@@ -314,7 +314,7 @@
     <string name="bookmark_remove">Tanggalin ang bookmark</string>
     <string name="show_notification_new_chapters_on">Makakatanggap ka ng mga abiso tungkol sa mga update ng manga na iyong binabasa</string>
     <string name="undo">I-undo</string>
-    <string name="status_reading">Nagbabasa</string>
+    <string name="status_reading">Sinusubaybayan</string>
     <string name="pages_cache">Cache ng mga pahina</string>
     <string name="bookmarks">Mga bookmark</string>
     <string name="categories_delete_confirm">Sigurado ka bang gusto mong tanggalin ang mga napiling paboritong kategorya? \nAng lahat ng manga sa loob nito ay mawawala at hindi na ito mababawi.</string>
@@ -1475,10 +1475,10 @@
     <string name="filter_group_publication_status">Palabas</string>
     <string name="filter_group_content_rating">Rating</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>
-    <string name="reading_status_planned">Balak basahin</string>
-    <string name="reading_status_reading">Binabasa</string>
-    <string name="reading_status_re_reading">Binabasang muli</string>
-    <string name="reading_status_completed">Tapos nang basahin</string>
+    <string name="reading_status_planned">Nakaplano</string>
+    <string name="reading_status_reading">Sinusubaybayan</string>
+    <string name="reading_status_re_reading">Muling sinusubaybayan</string>
+    <string name="reading_status_completed">Nakumpleto na</string>
     <string name="reading_status_on_hold">Naka-hold</string>
     <string name="reading_status_dropped">Itinigil</string>
     <string name="badge_source_icon">Icon ng pinagmulan</string>

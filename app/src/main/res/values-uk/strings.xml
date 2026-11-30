@@ -256,8 +256,8 @@
     <string name="tracking">Відстеження</string>
     <string name="logout">Вийти</string>
     <string name="status_planned">Заплановано</string>
-    <string name="status_reading">Читаю</string>
-    <string name="status_re_reading">Перечитую</string>
+    <string name="status_reading">Відстежую</string>
+    <string name="status_re_reading">Повертаюся</string>
     <string name="status_completed">Завершено</string>
     <string name="status_on_hold">Відкладено</string>
     <string name="status_dropped">Занедбано</string>
@@ -1498,9 +1498,9 @@
     <string name="filter_group_content_rating">Рейтинг</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>
     <string name="reading_status_planned">У планах</string>
-    <string name="reading_status_reading">Читаю</string>
-    <string name="reading_status_re_reading">Перечитую</string>
-    <string name="reading_status_completed">Прочитано</string>
+    <string name="reading_status_reading">Відстежую</string>
+    <string name="reading_status_re_reading">Повертаюся</string>
+    <string name="reading_status_completed">Завершено</string>
     <string name="reading_status_on_hold">Призупинено</string>
     <string name="reading_status_dropped">Кинуто</string>
     <string name="badge_source_icon">Значок джерела</string>

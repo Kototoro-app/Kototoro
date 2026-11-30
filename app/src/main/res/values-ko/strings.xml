@@ -251,8 +251,8 @@
     <string name="detect_reader_mode_summary">왭툰 자동 감지</string>
     <string name="crash_text">오류. 저희가 고칠 수 있게 버그 정보를 보내주세요.</string>
     <string name="status_planned">계획됨</string>
-    <string name="status_reading">읽는 중</string>
-    <string name="status_re_reading">다시 읽는 중</string>
+    <string name="status_reading">추적 중</string>
+    <string name="status_re_reading">다시 추적 중</string>
     <string name="status_completed">완료됨</string>
     <string name="disable_all">모두 비활성화</string>
     <string name="appwidget_shelf_description">선호작 목록에 존재하는 만화</string>
@@ -956,10 +956,10 @@
     <string name="filter_group_publication_status">발행</string>
     <string name="filter_group_content_rating">연령 등급</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>
-    <string name="reading_status_planned">읽을 예정</string>
-    <string name="reading_status_reading">읽는 중</string>
-    <string name="reading_status_re_reading">재독 중</string>
-    <string name="reading_status_completed">읽기 완료</string>
+    <string name="reading_status_planned">예정</string>
+    <string name="reading_status_reading">추적 중</string>
+    <string name="reading_status_re_reading">다시 추적 중</string>
+    <string name="reading_status_completed">완료</string>
     <string name="reading_status_on_hold">보류 중</string>
     <string name="reading_status_dropped">하차</string>
     <string name="badge_source_icon">소스 아이콘</string>

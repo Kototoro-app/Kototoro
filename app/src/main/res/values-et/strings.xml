@@ -2,7 +2,7 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="updates">Uuendused</string>
     <string name="languages">Keel</string>
-    <string name="status_re_reading">Uuesti loen</string>
+    <string name="status_re_reading">Naasen</string>
     <string name="add_to_favourites">Lisa lemmikuks</string>
     <string name="detect_reader_mode">Automaatne lugeja mood</string>
     <string name="manga_shelf">Riiul</string>
@@ -103,7 +103,7 @@
     <string name="nothing_here">Midagi pole siin</string>
     <string name="remove_completed">Eemalda loetud mangad</string>
     <string name="manga_save_location">Allalaadimiste kaust</string>
-    <string name="status_reading">Loen</string>
+    <string name="status_reading">Jälgin</string>
     <string name="auth_complete">Lubatud</string>
     <string name="loading_">Laadimine…</string>
     <string name="suggestions_notifications_summary">Vahepeal näita teateid koos soovitatud mangaga</string>
@@ -308,7 +308,7 @@
     <string name="manage">Halda</string>
     <string name="logout">Logi välja</string>
     <string name="text_file_sizes">B|kB|MB|GB|TB</string>
-    <string name="status_completed">Loetud</string>
+    <string name="status_completed">Lõpetatud</string>
     <string name="_continue">Jätka</string>
     <string name="grid">Ruudustik</string>
     <string name="recent_manga">Hiljutised</string>
@@ -1153,10 +1153,10 @@
     <string name="filter_group_publication_status">Väljalase</string>
     <string name="filter_group_content_rating">Hinnang</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>
-    <string name="reading_status_planned">Plaanin lugeda</string>
-    <string name="reading_status_reading">Lugemisel</string>
-    <string name="reading_status_re_reading">Loen uuesti</string>
-    <string name="reading_status_completed">Loetud</string>
+    <string name="reading_status_planned">Planeeritud</string>
+    <string name="reading_status_reading">Jälgin</string>
+    <string name="reading_status_re_reading">Naasen</string>
+    <string name="reading_status_completed">Lõpetatud</string>
     <string name="reading_status_on_hold">Ootel</string>
     <string name="reading_status_dropped">Katkestatud</string>
     <string name="badge_source_icon">Allika ikoon</string>

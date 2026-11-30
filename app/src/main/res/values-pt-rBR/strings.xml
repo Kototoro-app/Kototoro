@@ -263,8 +263,8 @@
     <string name="crash_text">Vixe, algo deu errado. Por favor, envie um relatório de erro para os desenvolvedores para nos ajudar a corrigir o problema.</string>
     <string name="send">Enviar</string>
     <string name="status_planned">Planejado</string>
-    <string name="status_reading">Lendo</string>
-    <string name="status_re_reading">Relendo</string>
+    <string name="status_reading">Acompanhando</string>
+    <string name="status_re_reading">Retomando</string>
     <string name="report">Reportar</string>
     <string name="clear_cookies_summary">Pode ajudar em caso de problemas. Todas as autorizações serão invalidadas</string>
     <string name="show_reading_indicators">Mostrar indicadores de progresso de leitura</string>
@@ -1494,10 +1494,10 @@
     <string name="filter_group_publication_status">Lançamento</string>
     <string name="filter_group_content_rating">Classificação</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>
-    <string name="reading_status_planned">Planejo ler</string>
-    <string name="reading_status_reading">Lendo</string>
-    <string name="reading_status_re_reading">Relendo</string>
-    <string name="reading_status_completed">Terminado</string>
+    <string name="reading_status_planned">Planejado</string>
+    <string name="reading_status_reading">Acompanhando</string>
+    <string name="reading_status_re_reading">Retomando</string>
+    <string name="reading_status_completed">Concluída</string>
     <string name="reading_status_on_hold">Em pausa</string>
     <string name="reading_status_dropped">Abandonado</string>
     <string name="badge_source_icon">Ícone da fonte</string>

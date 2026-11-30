@@ -257,9 +257,9 @@
     <string name="disable_all">غیرفعال کردن کل</string>
     <string name="use_fingerprint">استفاده از اثر انگشت در صورت امکان</string>
     <string name="detect_reader_mode_summary">تشخیص خودکار وب‌تون بودن مانگا</string>
-    <string name="status_reading">خواندن</string>
+    <string name="status_reading">در حال پیگیری</string>
     <string name="status_completed">تکمیل شده</string>
-    <string name="status_re_reading">خواندن مجدد</string>
+    <string name="status_re_reading">پیگیری مجدد</string>
     <string name="manga_with_downloaded_chapters">مانگاهای دارای چپتر دانلود شده</string>
     <string name="download_new_chapters">دانلود چپتر های جدید</string>
     <string name="downloads_background">دانلودهای پس‌زمینه‌ای</string>
@@ -1223,10 +1223,10 @@
     <string name="filter_group_publication_status">انتشار</string>
     <string name="filter_group_content_rating">رده‌بندی</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>
-    <string name="reading_status_planned">قصه‌ خواندن دارم</string>
-    <string name="reading_status_reading">در حال خواندن</string>
-    <string name="reading_status_re_reading">بازخوانی</string>
-    <string name="reading_status_completed">پایان‌یافته</string>
+    <string name="reading_status_planned">برنامه‌ریزی شده</string>
+    <string name="reading_status_reading">در حال پیگیری</string>
+    <string name="reading_status_re_reading">پیگیری مجدد</string>
+    <string name="reading_status_completed">تکمیل شده</string>
     <string name="reading_status_on_hold">متوقف‌شده</string>
     <string name="reading_status_dropped">رهاشده</string>
     <string name="badge_source_icon">آیکون منبع</string>

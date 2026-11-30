@@ -2407,8 +2407,8 @@
     <string name="status_dropped">已腰斩</string>
     <string name="status_on_hold">休刊中</string>
     <string name="status_planned">想读</string>
-    <string name="status_re_reading">重读</string>
-    <string name="status_reading">在读</string>
+    <string name="status_re_reading">重温</string>
+    <string name="status_reading">在追</string>
     <string name="storage_and_network">存储与网络</string>
     <string name="storage_usage">存储占用</string>
     <string name="stuck">受限</string>
@@ -3056,10 +3056,10 @@
     <string name="filter_group_reading_status">阅读</string>
     <string name="filter_group_publication_status">连载</string>
     <string name="filter_group_content_rating">分级</string>
-    <string name="reading_status_planned">想读</string>
-    <string name="reading_status_reading">在读</string>
-    <string name="reading_status_re_reading">重读</string>
-    <string name="reading_status_completed">已读完</string>
+    <string name="reading_status_planned">想追</string>
+    <string name="reading_status_reading">在追</string>
+    <string name="reading_status_re_reading">重温</string>
+    <string name="reading_status_completed">已追完</string>
     <string name="reading_status_on_hold">搁置</string>
     <string name="reading_status_dropped">弃读</string>
     <!-- 外观页重构：导航与玻璃质感调节 -->

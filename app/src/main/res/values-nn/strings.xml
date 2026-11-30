@@ -184,10 +184,10 @@
     <string name="detect_reader_mode_summary">Finn sjølvverkande ut av om mangaen er ein nettserie</string>
     <string name="disable_battery_optimization">Slå av batterilenging</string>
     <string name="send">Send</string>
-    <string name="status_reading">Les</string>
-    <string name="status_planned">Skal lesa</string>
-    <string name="status_re_reading">Les att</string>
-    <string name="status_completed">Lesen</string>
+    <string name="status_reading">Følgjer</string>
+    <string name="status_planned">Planlagt</string>
+    <string name="status_re_reading">Følgjer på nytt</string>
+    <string name="status_completed">Fullført</string>
     <string name="status_on_hold">På vent</string>
     <string name="status_dropped">Gjeven opp</string>
     <string name="disable_all">Slå av alle</string>
@@ -1010,9 +1010,9 @@
     <string name="filter_group_publication_status">Utgjeving</string>
     <string name="filter_group_content_rating">Aldersgrense</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>
-    <string name="reading_status_planned">Planlegg å lese</string>
-    <string name="reading_status_reading">Les</string>
-    <string name="reading_status_re_reading">Les om att</string>
+    <string name="reading_status_planned">Planlagt</string>
+    <string name="reading_status_reading">Følgjer</string>
+    <string name="reading_status_re_reading">Følgjer på nytt</string>
     <string name="reading_status_completed">Fullført</string>
     <string name="reading_status_on_hold">På vent</string>
     <string name="reading_status_dropped">Droppa</string>

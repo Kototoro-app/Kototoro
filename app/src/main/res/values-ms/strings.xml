@@ -190,8 +190,8 @@
     <string name="disable_battery_optimization_summary">Membantu penyemakan kemas kini dalam latar belakang</string>
     <string name="send">Hantar</string>
     <string name="status_planned">Dirancang</string>
-    <string name="status_reading">Dibaca</string>
-    <string name="status_re_reading">Dibaca semula</string>
+    <string name="status_reading">Diikuti</string>
+    <string name="status_re_reading">Diikuti semula</string>
     <string name="status_completed">Selesai</string>
     <string name="status_on_hold">Dijeda</string>
     <string name="status_dropped">Dihentikan</string>
@@ -1474,10 +1474,10 @@
     <string name="filter_group_publication_status">Keluaran</string>
     <string name="filter_group_content_rating">Penilaian</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>
-    <string name="reading_status_planned">Rancang baca</string>
-    <string name="reading_status_reading">Sedang dibaca</string>
-    <string name="reading_status_re_reading">Baca semula</string>
-    <string name="reading_status_completed">Selesai dibaca</string>
+    <string name="reading_status_planned">Dirancang</string>
+    <string name="reading_status_reading">Diikuti</string>
+    <string name="reading_status_re_reading">Diikuti semula</string>
+    <string name="reading_status_completed">Selesai</string>
     <string name="reading_status_on_hold">Ditangguhkan</string>
     <string name="reading_status_dropped">Ditinggalkan</string>
     <string name="badge_source_icon">Ikon sumber</string>

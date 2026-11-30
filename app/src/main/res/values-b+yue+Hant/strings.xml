@@ -842,10 +842,10 @@
     <string name="filter_group_publication_status">發行</string>
     <string name="filter_group_content_rating">分級</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>
-    <string name="reading_status_planned">計劃閱讀</string>
-    <string name="reading_status_reading">閱讀中</string>
-    <string name="reading_status_re_reading">重讀中</string>
-    <string name="reading_status_completed">已讀完</string>
+    <string name="reading_status_planned">想追</string>
+    <string name="reading_status_reading">追緊</string>
+    <string name="reading_status_re_reading">重溫</string>
+    <string name="reading_status_completed">追完</string>
     <string name="reading_status_on_hold">暫停</string>
     <string name="reading_status_dropped">棄坑</string>
     <string name="badge_source_icon">來源圖示</string>
@@ -915,8 +915,8 @@
     <string name="crash_report_copy_failed">無法複製當機報告。</string>
     <string name="send">傳送</string>
     <string name="status_planned">計劃中</string>
-    <string name="status_reading">閱讀中</string>
-    <string name="status_re_reading">重讀中</string>
+    <string name="status_reading">追緊</string>
+    <string name="status_re_reading">重溫</string>
     <string name="status_completed">已完成</string>
     <string name="status_on_hold">暫停中</string>
     <string name="status_dropped">已棄坑</string>

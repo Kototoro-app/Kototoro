@@ -240,7 +240,7 @@
     <string name="auth_complete">Resmi</string>
     <string name="text_local_holder_secondary">Simpan dari sumber daring atau berkas impor.</string>
     <string name="email_enter_hint">Masukkan surel Anda untuk melanjutkan</string>
-    <string name="status_re_reading">Dibaca ulang</string>
+    <string name="status_re_reading">Diikuti lagi</string>
     <string name="explore">Jelajah</string>
     <string name="status_planned">Direncanakan</string>
     <string name="status_completed">Selesai</string>
@@ -250,7 +250,7 @@
     <string name="logout">Keluar</string>
     <string name="sync">Sinkronisasi</string>
     <string name="send">Kirim</string>
-    <string name="status_reading">Dibaca</string>
+    <string name="status_reading">Diikuti</string>
     <string name="status_on_hold">Ditunda</string>
     <string name="invalid_domain_message">Domain tak sah</string>
     <string name="no_bookmarks_yet">Belum ada markah</string>
@@ -1491,10 +1491,10 @@
     <string name="filter_group_publication_status">Rilis</string>
     <string name="filter_group_content_rating">Peringkat</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>
-    <string name="reading_status_planned">Rencana dibaca</string>
-    <string name="reading_status_reading">Dibaca</string>
-    <string name="reading_status_re_reading">Baca ulang</string>
-    <string name="reading_status_completed">Selesai dibaca</string>
+    <string name="reading_status_planned">Direncanakan</string>
+    <string name="reading_status_reading">Diikuti</string>
+    <string name="reading_status_re_reading">Diikuti lagi</string>
+    <string name="reading_status_completed">Selesai</string>
     <string name="reading_status_on_hold">Ditangguhkan</string>
     <string name="reading_status_dropped">Dihentikan</string>
     <string name="badge_source_icon">Ikon sumber</string>

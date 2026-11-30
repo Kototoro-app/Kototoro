@@ -197,8 +197,8 @@
     <string name="disable_battery_optimization_summary">Pomáhá s kontrolou nových kapitol</string>
     <string name="send">Odeslat</string>
     <string name="status_planned">Plánované</string>
-    <string name="status_reading">Čtení</string>
-    <string name="status_re_reading">Znovu-čtení</string>
+    <string name="status_reading">Sleduji</string>
+    <string name="status_re_reading">Vracím se</string>
     <string name="status_completed">Dokončeno</string>
     <string name="status_on_hold">Pozastaveno</string>
     <string name="status_dropped">Zahozeno</string>
@@ -1495,10 +1495,10 @@
     <string name="filter_group_publication_status">Vydávání</string>
     <string name="filter_group_content_rating">Věk</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>
-    <string name="reading_status_planned">V plánu</string>
-    <string name="reading_status_reading">Čtené</string>
-    <string name="reading_status_re_reading">Znovu čtené</string>
-    <string name="reading_status_completed">Přečteno</string>
+    <string name="reading_status_planned">Plánované</string>
+    <string name="reading_status_reading">Sleduji</string>
+    <string name="reading_status_re_reading">Vracím se</string>
+    <string name="reading_status_completed">Dokončeno</string>
     <string name="reading_status_on_hold">Pozastaveno</string>
     <string name="reading_status_dropped">Odloženo</string>
     <string name="badge_source_icon">Ikona zdroje</string>

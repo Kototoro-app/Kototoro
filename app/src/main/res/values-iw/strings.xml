@@ -842,10 +842,10 @@
     <string name="filter_group_publication_status">הוצאה לאור</string>
     <string name="filter_group_content_rating">דירוג</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>
-    <string name="reading_status_planned">מתוכנן לקריאה</string>
-    <string name="reading_status_reading">קורא</string>
-    <string name="reading_status_re_reading">קריאה חוזרת</string>
-    <string name="reading_status_completed">הסתיימה הקריאה</string>
+    <string name="reading_status_planned">מתוכנן</string>
+    <string name="reading_status_reading">במעקב</string>
+    <string name="reading_status_re_reading">מעקב חוזר</string>
+    <string name="reading_status_completed">הושלם</string>
     <string name="reading_status_on_hold">מושהה</string>
     <string name="reading_status_dropped">נטוש</string>
     <string name="badge_source_icon">סמל מקור</string>
@@ -915,8 +915,8 @@
     <string name="crash_report_copy_failed">לא ניתן להעתיק את דוח הקריסה.</string>
     <string name="send">שליחה</string>
     <string name="status_planned">מתוכנן</string>
-    <string name="status_reading">נקרא</string>
-    <string name="status_re_reading">נקרא שוב</string>
+    <string name="status_reading">במעקב</string>
+    <string name="status_re_reading">מעקב חוזר</string>
     <string name="status_completed">הושלם</string>
     <string name="status_on_hold">מושהה</string>
     <string name="status_dropped">נטוש</string>

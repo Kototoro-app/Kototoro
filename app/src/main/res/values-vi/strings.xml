@@ -146,7 +146,7 @@
     <string name="removed_from_history">Đã xoá khỏi lịch sử</string>
     <string name="dns_over_https">DNS trên HTTPS</string>
     <string name="send">Gửi</string>
-    <string name="status_reading">Đang đọc</string>
+    <string name="status_reading">Đang theo dõi</string>
     <string name="appwidget_recent_description">Truyện bạn đã đọc gần đây</string>
     <string name="report">Báo cáo</string>
     <string name="show_reading_indicators">Hiển thị thanh tiến độ đọc</string>
@@ -286,7 +286,7 @@
     <string name="no_bookmarks_summary">Bạn có thể tạo đánh dấu khi đang đọc truyện</string>
     <string name="no_manga_sources_text">Bật các nguồn truyện để đọc truyện trực tuyến</string>
     <string name="random">Ngẫu nhiên</string>
-    <string name="status_re_reading">Đọc lại</string>
+    <string name="status_re_reading">Theo dõi lại</string>
     <string name="no_chapters">Không có chương nào</string>
     <string name="crash_text">Có gì đó không đúng. Vui lòng gửi một báo cáo lỗi cho các nhà phát triển để giúp chúng tôi sửa nó.</string>
     <string name="status_on_hold">Tạm ngưng</string>
@@ -1494,10 +1494,10 @@
     <string name="filter_group_publication_status">Phát hành</string>
     <string name="filter_group_content_rating">Độ tuổi</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>
-    <string name="reading_status_planned">Dự định đọc</string>
-    <string name="reading_status_reading">Đang đọc</string>
-    <string name="reading_status_re_reading">Đọc lại</string>
-    <string name="reading_status_completed">Đã đọc xong</string>
+    <string name="reading_status_planned">Dự định</string>
+    <string name="reading_status_reading">Đang theo dõi</string>
+    <string name="reading_status_re_reading">Theo dõi lại</string>
+    <string name="reading_status_completed">Đã xong</string>
     <string name="reading_status_on_hold">Tạm dừng</string>
     <string name="reading_status_dropped">Đã bỏ</string>
     <string name="badge_source_icon">Biểu tượng nguồn</string>

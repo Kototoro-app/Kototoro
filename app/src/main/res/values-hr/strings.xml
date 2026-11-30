@@ -207,8 +207,8 @@
     <string name="crash_text">Nešto je pošlo po zlu. Pošaljite izvješće o pogrešci razvojnim programerima kako biste nam pomogli da je popravimo.</string>
     <string name="send">Pošalji</string>
     <string name="status_planned">Planirano</string>
-    <string name="status_reading">Čitam</string>
-    <string name="status_re_reading">Ponovo čitam</string>
+    <string name="status_reading">Pratim</string>
+    <string name="status_re_reading">Ponovno pratim</string>
     <string name="status_completed">Dovršeno</string>
     <string name="status_on_hold">Na čekanju</string>
     <string name="report">Prijavi</string>
@@ -1491,10 +1491,10 @@
     <string name="filter_group_publication_status">Izdanje</string>
     <string name="filter_group_content_rating">Ocjena</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>
-    <string name="reading_status_planned">Planiram čitati</string>
-    <string name="reading_status_reading">Čitanje</string>
-    <string name="reading_status_re_reading">Ponovno čitanje</string>
-    <string name="reading_status_completed">Završeno čitanje</string>
+    <string name="reading_status_planned">Planirano</string>
+    <string name="reading_status_reading">Pratim</string>
+    <string name="reading_status_re_reading">Ponovno pratim</string>
+    <string name="reading_status_completed">Dovršeno</string>
     <string name="reading_status_on_hold">Na čekanju</string>
     <string name="reading_status_dropped">Napušteno</string>
     <string name="badge_source_icon">Ikona izvora</string>

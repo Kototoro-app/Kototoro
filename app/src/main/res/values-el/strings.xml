@@ -502,8 +502,8 @@
     <string name="removed_from_history">Αφαιρέθηκε από το ιστορικό</string>
     <string name="detect_reader_mode_summary">Αυτόματη ανίχνευση αν το manga είναι webtoon</string>
     <string name="status_planned">Προγραμματισμένο</string>
-    <string name="status_reading">Ανάγνωση</string>
-    <string name="status_re_reading">Επανάναγνωση</string>
+    <string name="status_reading">Παρακολουθώ</string>
+    <string name="status_re_reading">Επαναπαρακολούθηση</string>
     <string name="status_completed">Ολοκληρώθηκε</string>
     <string name="status_on_hold">Σε αναμονή</string>
     <string name="status_dropped">Διακόπηκε</string>
@@ -1152,10 +1152,10 @@
     <string name="filter_group_publication_status">Κυκλοφορία</string>
     <string name="filter_group_content_rating">Αξιολόγηση</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>
-    <string name="reading_status_planned">Προς ανάγνωση</string>
-    <string name="reading_status_reading">Σε ανάγνωση</string>
-    <string name="reading_status_re_reading">Επανανάγνωση</string>
-    <string name="reading_status_completed">Ολοκληρωμένα</string>
+    <string name="reading_status_planned">Προγραμματισμένο</string>
+    <string name="reading_status_reading">Παρακολουθώ</string>
+    <string name="reading_status_re_reading">Επαναπαρακολούθηση</string>
+    <string name="reading_status_completed">Ολοκληρώθηκε</string>
     <string name="reading_status_on_hold">Σε αναμονή</string>
     <string name="reading_status_dropped">Παρατημένα</string>
     <string name="badge_source_icon">Εικονίδιο πηγής</string>

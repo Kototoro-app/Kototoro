@@ -909,9 +909,9 @@
     <string name="filter_group_publication_status">Utgivelse</string>
     <string name="filter_group_content_rating">Aldersgrense</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>
-    <string name="reading_status_planned">Planlegger å lese</string>
-    <string name="reading_status_reading">Leser</string>
-    <string name="reading_status_re_reading">Leser om igjen</string>
+    <string name="reading_status_planned">Planlagt</string>
+    <string name="reading_status_reading">Følger</string>
+    <string name="reading_status_re_reading">Følger på nytt</string>
     <string name="reading_status_completed">Fullført</string>
     <string name="reading_status_on_hold">På vent</string>
     <string name="reading_status_dropped">Avuttatt</string>
@@ -960,8 +960,8 @@
     <string name="crash_report_copied">Krasjrapport kopiert til utklippstavlen.</string>
     <string name="crash_report_copy_failed">Kunne ikke kopiere krasjrapporten.</string>
     <string name="status_planned">Planlagt</string>
-    <string name="status_reading">Leser</string>
-    <string name="status_re_reading">Leser om igjen</string>
+    <string name="status_reading">Følger</string>
+    <string name="status_re_reading">Følger på nytt</string>
     <string name="status_dropped">Droppet</string>
     <string name="report">Rapporter</string>
     <string name="show_reading_indicators_summary">Vis lest prosentandel i historikk og favoritter</string>

@@ -843,9 +843,9 @@
     <string name="filter_group_content_rating">Clasificare</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>
     <string name="reading_status_planned">Planificat</string>
-    <string name="reading_status_reading">Citesc</string>
-    <string name="reading_status_re_reading">Recitesc</string>
-    <string name="reading_status_completed">Terminat</string>
+    <string name="reading_status_reading">Urmăresc</string>
+    <string name="reading_status_re_reading">Reurmăresc</string>
+    <string name="reading_status_completed">Finalizat</string>
     <string name="reading_status_on_hold">În așteptare</string>
     <string name="reading_status_dropped">Abandonat</string>
     <string name="badge_source_icon">Pictogramă sursă</string>
@@ -915,8 +915,8 @@
     <string name="crash_report_copy_failed">Nu s-a putut copia raportul de eroare.</string>
     <string name="send">Trimite</string>
     <string name="status_planned">Planificat</string>
-    <string name="status_reading">În citire</string>
-    <string name="status_re_reading">Recitire</string>
+    <string name="status_reading">Urmăresc</string>
+    <string name="status_re_reading">Reurmăresc</string>
     <string name="status_completed">Finalizat</string>
     <string name="status_on_hold">În așteptare</string>
     <string name="status_dropped">Abandonat</string>

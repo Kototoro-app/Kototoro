@@ -173,7 +173,7 @@
     <string name="text_history_holder_primary">كل ما تقرأه سيعرض هنا</string>
     <string name="text_search_holder_secondary">حاول إعادة صياغة الكلمات.</string>
     <string name="text_empty_holder_primary">يبدو أنه فارغ…</string>
-    <string name="status_re_reading">إعادة القراءة</string>
+    <string name="status_re_reading">إعادة متابعة</string>
     <string name="detect_reader_mode">وضع القارئ التلقائي</string>
     <string name="manga_shelf">رف</string>
     <string name="tracking">تتبع</string>
@@ -190,7 +190,7 @@
     <string name="favourites_category_empty">قائمة فارغة</string>
     <string name="show_notification_new_chapters_on">ستتلقى إشعارات حول تحديثات المانجا التي تقرأها</string>
     <string name="manga_save_location">مجلد التحميلات</string>
-    <string name="status_reading">أقرأها</string>
+    <string name="status_reading">قيد المتابعة</string>
     <string name="auth_complete">مصرح له</string>
     <string name="various_languages">لغات مختلفة</string>
     <string name="removal_completed">اكتملت عملية الإزالة</string>
@@ -2749,10 +2749,10 @@
     <string name="filter_group_publication_status">الإصدار</string>
     <string name="filter_group_content_rating">التقييم</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>
-    <string name="reading_status_planned">أخطط لقراءته</string>
-    <string name="reading_status_reading">قيد القراءة</string>
-    <string name="reading_status_re_reading">إعادة قراءة</string>
-    <string name="reading_status_completed">انتهت القراءة</string>
+    <string name="reading_status_planned">مخطط له</string>
+    <string name="reading_status_reading">قيد المتابعة</string>
+    <string name="reading_status_re_reading">إعادة متابعة</string>
+    <string name="reading_status_completed">مكتمل</string>
     <string name="reading_status_on_hold">متوقف مؤقتاً</string>
     <string name="reading_status_dropped">تم الإفلات</string>
     <string name="notes">ملاحظات</string>

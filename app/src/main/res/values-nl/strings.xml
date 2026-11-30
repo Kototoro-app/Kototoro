@@ -841,10 +841,10 @@
     <string name="filter_group_publication_status">Publicatie</string>
     <string name="filter_group_content_rating">Leeftijd</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>
-    <string name="reading_status_planned">Plan te lezen</string>
-    <string name="reading_status_reading">Lezen</string>
-    <string name="reading_status_re_reading">Herlezen</string>
-    <string name="reading_status_completed">Uitgelezen</string>
+    <string name="reading_status_planned">Gepland</string>
+    <string name="reading_status_reading">Volgen</string>
+    <string name="reading_status_re_reading">Opnieuw volgen</string>
+    <string name="reading_status_completed">Voltooid</string>
     <string name="reading_status_on_hold">In de wacht</string>
     <string name="reading_status_dropped">Gestopt</string>
     <string name="badge_source_icon">Bronpictogram</string>
@@ -914,8 +914,8 @@
     <string name="crash_report_copy_failed">Kon het crashrapport niet kopiëren.</string>
     <string name="send">Verzenden</string>
     <string name="status_planned">Gepland</string>
-    <string name="status_reading">Lezen</string>
-    <string name="status_re_reading">Herlezen</string>
+    <string name="status_reading">Volgen</string>
+    <string name="status_re_reading">Opnieuw volgen</string>
     <string name="status_completed">Voltooid</string>
     <string name="status_on_hold">In de wacht</string>
     <string name="status_dropped">Gestopt</string>

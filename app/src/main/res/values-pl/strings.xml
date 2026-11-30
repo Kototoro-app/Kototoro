@@ -86,8 +86,8 @@
     <string name="undo">Cofnij</string>
     <string name="send">Wyślij</string>
     <string name="status_planned">Planowane</string>
-    <string name="status_reading">Czytane</string>
-    <string name="status_re_reading">Czytane ponownie</string>
+    <string name="status_reading">Śledzone</string>
+    <string name="status_re_reading">Śledzone ponownie</string>
     <string name="status_completed">Skończone</string>
     <string name="show_all">Pokaż wszystkie</string>
     <string name="select_range">Wybierz zakres</string>
@@ -1455,9 +1455,9 @@
     <string name="filter_group_content_rating">Ostrzeżenia</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>
     <string name="reading_status_planned">Planowane</string>
-    <string name="reading_status_reading">Czytane</string>
-    <string name="reading_status_re_reading">Ponowne czytanie</string>
-    <string name="reading_status_completed">Przeczytane</string>
+    <string name="reading_status_reading">Śledzone</string>
+    <string name="reading_status_re_reading">Śledzone ponownie</string>
+    <string name="reading_status_completed">Ukończone</string>
     <string name="reading_status_on_hold">Wstrzymane</string>
     <string name="reading_status_dropped">Porzucone</string>
     <string name="badge_source_icon">Ikona źródła</string>

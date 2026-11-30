@@ -841,10 +841,10 @@
     <string name="filter_group_publication_status">Argitalpena</string>
     <string name="filter_group_content_rating">Balorazioa</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>
-    <string name="reading_status_planned">Irakurtzeko asmoa</string>
-    <string name="reading_status_reading">Irakurtzen</string>
-    <string name="reading_status_re_reading">Berriz irakurtzen</string>
-    <string name="reading_status_completed">Irakurtzen amaituta</string>
+    <string name="reading_status_planned">Egiteke</string>
+    <string name="reading_status_reading">Jarraitzen</string>
+    <string name="reading_status_re_reading">Berriro jarraitzen</string>
+    <string name="reading_status_completed">Osatuta</string>
     <string name="reading_status_on_hold">Geldituta</string>
     <string name="reading_status_dropped">Bertan behera</string>
     <string name="badge_source_icon">Iturriaren ikonoa</string>
@@ -914,8 +914,8 @@
     <string name="crash_report_copy_failed">Ezin izan da akatsaren txostena kopiatu.</string>
     <string name="send">Bidali</string>
     <string name="status_planned">Egiteke</string>
-    <string name="status_reading">Irakurtzen</string>
-    <string name="status_re_reading">Berriro irakurt.</string>
+    <string name="status_reading">Jarraitzen</string>
+    <string name="status_re_reading">Berriro jarraitzen</string>
     <string name="status_completed">Osatuta</string>
     <string name="status_on_hold">Etenda</string>
     <string name="status_dropped">Bertan behera</string>

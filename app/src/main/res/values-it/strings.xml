@@ -253,8 +253,8 @@
     <string name="appwidget_recent_description">I manga letti di recente</string>
     <string name="report">Segnala</string>
     <string name="tracking">Monitoraggio</string>
-    <string name="status_reading">Lettura</string>
-    <string name="status_re_reading">Rilettura</string>
+    <string name="status_reading">Seguendo</string>
+    <string name="status_re_reading">Rivisitando</string>
     <string name="status_on_hold">In attesa</string>
     <string name="show_reading_indicators">Mostrare gli indicatori di progresso della lettura</string>
     <string name="data_deletion">Eliminazione dei dati</string>
@@ -1496,10 +1496,10 @@
     <string name="filter_group_publication_status">Uscita</string>
     <string name="filter_group_content_rating">Valutazione</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>
-    <string name="reading_status_planned">In programma</string>
-    <string name="reading_status_reading">In lettura</string>
-    <string name="reading_status_re_reading">Rilettura</string>
-    <string name="reading_status_completed">Completati</string>
+    <string name="reading_status_planned">Pianificato</string>
+    <string name="reading_status_reading">Seguendo</string>
+    <string name="reading_status_re_reading">Rivisitando</string>
+    <string name="reading_status_completed">Finito</string>
     <string name="reading_status_on_hold">In pausa</string>
     <string name="reading_status_dropped">Interrotti</string>
     <string name="badge_source_icon">Icona della fonte</string>

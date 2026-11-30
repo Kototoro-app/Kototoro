@@ -259,7 +259,7 @@
     <string name="status_dropped">Кінута</string>
     <string name="show_reading_indicators">Паказваць індыкатары прагрэсу чытання</string>
     <string name="status_planned">Запланавана</string>
-    <string name="status_reading">Чытаю</string>
+    <string name="status_reading">Адсочваю</string>
     <string name="logout">Выйсці</string>
     <string name="show_reading_indicators_summary">Паказаць працэнт прачытаных у гісторыі і абраным</string>
     <string name="data_deletion">Выдаленне даных</string>
@@ -267,7 +267,7 @@
     <string name="exclude_nsfw_from_history_summary">Манга, пазначаная як NSFW, не будзе дададзеная ў гісторыю і ваш прагрэс не будзе захаваны</string>
     <string name="clear_cookies_summary">Можа дапамагчы з некаторымі праблемам. Усе аўтарызацыі будуць ануляваныя</string>
     <string name="not_found_404">Змесціва не знойдзена ці выдалена</string>
-    <string name="status_re_reading">Перачытваю</string>
+    <string name="status_re_reading">Вяртаюся</string>
     <string name="select_range">Выберыце дыяпазон</string>
     <string name="nothing_here">Тут нічога няма</string>
     <string name="services">Службы</string>
@@ -1478,10 +1478,10 @@
     <string name="filter_group_publication_status">Выпуск</string>
     <string name="filter_group_content_rating">Рэкамендацыя</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>
-    <string name="reading_status_planned">Планую чытаць</string>
-    <string name="reading_status_reading">Чытаю</string>
-    <string name="reading_status_re_reading">Перачытваю</string>
-    <string name="reading_status_completed">Прачытана</string>
+    <string name="reading_status_planned">Запланавана</string>
+    <string name="reading_status_reading">Адсочваю</string>
+    <string name="reading_status_re_reading">Вяртаюся</string>
+    <string name="reading_status_completed">Завершана</string>
     <string name="reading_status_on_hold">Паўза</string>
     <string name="reading_status_dropped">Кінута</string>
     <string name="badge_source_icon">Значок крыніцы</string>

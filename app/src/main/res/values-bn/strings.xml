@@ -919,10 +919,10 @@
     <string name="filter_group_publication_status">রিলিজ</string>
     <string name="filter_group_content_rating">রেটিং</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>
-    <string name="reading_status_planned">পড়ার পরিকল্পনা</string>
-    <string name="reading_status_reading">পড়ছি</string>
-    <string name="reading_status_re_reading">পুনরায় পড়ছি</string>
-    <string name="reading_status_completed">পড়া শেষ</string>
+    <string name="reading_status_planned">পরিকল্পিত</string>
+    <string name="reading_status_reading">অনুসরণ করছি</string>
+    <string name="reading_status_re_reading">পুনরায় অনুসরণ করছি</string>
+    <string name="reading_status_completed">সম্পন্ন</string>
     <string name="reading_status_on_hold">স্থগিত</string>
     <string name="reading_status_dropped">ছেড়ে দিয়েছি</string>
     <string name="badge_source_icon">সোর্স আইকন</string>
@@ -992,8 +992,8 @@
     <string name="crash_report_copy_failed">ক্র্যাশ রিপোর্ট কপি করা যায়নি।</string>
     <string name="send">পাঠান</string>
     <string name="status_planned">পরিকল্পিত</string>
-    <string name="status_reading">পড়ছি</string>
-    <string name="status_re_reading">পুনরায় পড়ছি</string>
+    <string name="status_reading">অনুসরণ করছি</string>
+    <string name="status_re_reading">পুনরায় অনুসরণ করছি</string>
     <string name="status_completed">সম্পন্ন</string>
     <string name="status_on_hold">স্থগিত</string>
     <string name="status_dropped">ড্রপ করা</string>

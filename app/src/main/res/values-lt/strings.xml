@@ -842,10 +842,10 @@
     <string name="filter_group_publication_status">Išleidimas</string>
     <string name="filter_group_content_rating">Amžius</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>
-    <string name="reading_status_planned">Planuoju skaityti</string>
-    <string name="reading_status_reading">Skaitoma</string>
-    <string name="reading_status_re_reading">Skaitoma iš naujo</string>
-    <string name="reading_status_completed">Baigta skaityti</string>
+    <string name="reading_status_planned">Planuojama</string>
+    <string name="reading_status_reading">Stebima</string>
+    <string name="reading_status_re_reading">Stebima iš naujo</string>
+    <string name="reading_status_completed">Baigta</string>
     <string name="reading_status_on_hold">Sustabdyta</string>
     <string name="reading_status_dropped">Mesta</string>
     <string name="badge_source_icon">Šaltinio piktograma</string>
@@ -915,8 +915,8 @@
     <string name="crash_report_copy_failed">Nepavyko nukopijuoti klaidos ataskaitos.</string>
     <string name="send">Siųsti</string>
     <string name="status_planned">Planuojama</string>
-    <string name="status_reading">Skaitoma</string>
-    <string name="status_re_reading">Skaitoma iš naujo</string>
+    <string name="status_reading">Stebima</string>
+    <string name="status_re_reading">Stebima iš naujo</string>
     <string name="status_completed">Baigta</string>
     <string name="status_on_hold">Sustabdyta</string>
     <string name="status_dropped">Mestas</string>

@@ -252,13 +252,13 @@
     <string name="appwidget_recent_description">Sus mangas recientemente leídos</string>
     <string name="logout">Cerrar sesión</string>
     <string name="status_planned">Planeado</string>
-    <string name="status_reading">Lectura</string>
+    <string name="status_reading">Siguiendo</string>
     <string name="status_dropped">Abandonado</string>
     <string name="status_on_hold">En espera</string>
     <string name="report">Informar</string>
     <string name="tracking">Seguimiento</string>
     <string name="disable_battery_optimization_summary">Ayuda con las comprobaciones de las actualizaciones en segundo plano</string>
-    <string name="status_re_reading">Relectura</string>
+    <string name="status_re_reading">Retomando</string>
     <string name="status_completed">Completado</string>
     <string name="show_reading_indicators">Mostrar indicadores de progreso en la lectura</string>
     <string name="data_deletion">Eliminación de datos</string>
@@ -1479,8 +1479,8 @@
     <string name="filter_group_content_rating">Clasificación</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>
     <string name="reading_status_planned">Planeado</string>
-    <string name="reading_status_reading">Leyendo</string>
-    <string name="reading_status_re_reading">Releyendo</string>
+    <string name="reading_status_reading">Siguiendo</string>
+    <string name="reading_status_re_reading">Retomando</string>
     <string name="reading_status_completed">Completado</string>
     <string name="reading_status_on_hold">En pausa</string>
     <string name="reading_status_dropped">Abandonado</string>
