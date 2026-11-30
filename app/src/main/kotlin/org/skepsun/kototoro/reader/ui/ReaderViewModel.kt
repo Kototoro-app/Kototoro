@@ -17,6 +17,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -1128,8 +1129,7 @@ class ReaderViewModel @Inject constructor(
             var exception: Exception? = null
             var loadedDetails: ContentDetails? = null
             try {
-                detailsLoadUseCase(intent, force = false)
-                    .collect { details ->
+                val collector = FlowCollector<ContentDetails> { details ->
                         loadedDetails = details
                         val manga = details.toContent()
                         val bookKey = "${manga.source.name}:${manga.id}"
@@ -1158,13 +1158,13 @@ class ReaderViewModel @Inject constructor(
                             contentType == ContentType.VIDEO || contentType == ContentType.HENTAI_VIDEO
                         ) {
                             onRedirectToReader.call(manga)
-                            return@collect
+                            return@FlowCollector
                         }
                         // obtain state
                         if (readingState.value == null) {
                             val newState = getStateFromIntent(manga)
                             if (newState == null) {
-                                return@collect // manga not loaded yet if cannot get state
+                                return@FlowCollector // manga not loaded yet if cannot get state
                             }
                             readingState.value = newState
                             val mode = runCatchingCancellable {
@@ -1184,12 +1184,12 @@ class ReaderViewModel @Inject constructor(
                             } catch (e: Exception) {
                                 readingState.value = null // try next time
                                 exception = e.mergeWith(exception)
-                                return@collect
+                                return@FlowCollector
                             }
                             val initialPages = chaptersLoader.getPages(newState.chapterId)
                             if (initialPages.isNotEmpty() && initialPages.all { it.url.looksLikeNovelUrl() }) {
                                 onRedirectToReader.call(manga.copy(source = LocalNovelSource))
-                                return@collect
+                                return@FlowCollector
                             }
                         } else {
                             val state = readingState.value!!
@@ -1224,7 +1224,15 @@ class ReaderViewModel @Inject constructor(
                         notifyStateChanged()
                         skipBoundaryLoadOnce.set(true)
                         content.value = ReaderContent(getSplitPagesSnapshot(), readingState.value)
-                    }
+                }
+                detailsLoadUseCase(intent, force = false).collect(collector)
+                // A chapter opened from the subscriptions feed may be newer than the cached snapshot: refresh once.
+                val requestedChapterId = savedStateHandle.get<ReaderState>(ReaderIntent.EXTRA_STATE)?.chapterId
+                if (readingState.value == null && exception == null && requestedChapterId != null &&
+                    loadedDetails?.toContent()?.findChapterById(requestedChapterId) == null
+                ) {
+                    detailsLoadUseCase(intent, force = true).collect(collector)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
