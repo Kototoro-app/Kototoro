@@ -1,6 +1,7 @@
 package org.skepsun.kototoro.backups.external
 
 import org.skepsun.kototoro.core.db.MangaDatabase
+import org.skepsun.kototoro.core.db.entity.MangaTagsEntity
 import org.skepsun.kototoro.core.db.entity.SourceOriginEntity
 import org.skepsun.kototoro.core.db.entity.TagEntity
 import org.skepsun.kototoro.favourites.data.FavouriteCategoryEntity
@@ -50,6 +51,12 @@ class ExternalLibraryImport(
     private val defaultCategoryTitle: String,
     private val isNsfwSource: (String) -> Boolean = { false },
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    /**
+     * Stored rows a backup record could already correspond to, by source, for the identity reconciliation of #789.
+     * Resolved once per import, inside the transaction. Returns an empty list by default (the pre-#789 behaviour:
+     * every record is written under its computed id).
+     */
+    private val storedWorksBySource: suspend (source: String) -> List<ExternalImportIdentity.StoredWork> = { emptyList() },
 ) {
 
     suspend fun import(payload: ExternalBackupPayload): ExternalBackupImportSummary {
@@ -59,6 +66,7 @@ class ExternalLibraryImport(
             val externalCategories = ensureImportedCategories(payload.favoriteCategories)
             val defaultCategoryId = ensureDefaultCategoryId(externalCategories.values)
             val now = now()
+            val storedWorks = StoredWorkIndex(storedWorksBySource)
 
             // Pass 1 (memory only): resolve sources and merge duplicate manga ids.
             val pendingById = LinkedHashMap<Long, BulkImportEntry>()
@@ -96,7 +104,7 @@ class ExternalLibraryImport(
                         result.record
                     }
                 }
-                val mangaId = generateContentId(resolvedRecord)
+                val mangaId = storedWorks.resolveId(resolvedRecord)
                 val existing = pendingById[mangaId]
                 if (existing == null) {
                     pendingById[mangaId] = BulkImportEntry(resolvedRecord, mangaId, isNsfwSource)
@@ -115,7 +123,20 @@ class ExternalLibraryImport(
                 entry.tags.forEach { tag -> tagsById.getOrPut(tag.id) { tag } }
             }
             database.getTagsDao().upsert(tagsById.values.toList())
+            // A reconciled entry is written under an id that is not the one its own hash produces because the row
+            // already exists: its library metadata is kept and only the backup's own data (tags, favourites,
+            // history) is applied. Inserting the backup's title or cover over the live row would overwrite what the
+            // installed source is showing. See #789.
             for (entry in pending) {
+                if (storedWorks.isReconciled(entry) && database.getMangaDao().contains(entry.mangaId)) {
+                    if (entry.tags.isNotEmpty()) {
+                        database.getTagsDao().upsert(entry.tags.toList())
+                        entry.tags.forEach { tag ->
+                            database.getMangaDao().insertTagRelation(MangaTagsEntity(entry.mangaId, tag.id))
+                        }
+                    }
+                    continue
+                }
                 database.getMangaDao().upsert(entry.mangaEntity, entry.tags)
             }
             for (entry in pending) {
@@ -188,6 +209,35 @@ class ExternalLibraryImport(
         var displayName: String? = null,
         var recordCount: Int = 0,
     )
+
+    /**
+     * Lazily built [ExternalImportIdentity.Index] for one import: asks the platform for a source's stored rows only
+     * the first time a record from that source needs to be resolved, and only once per source.
+     */
+    private class StoredWorkIndex(
+        private val storedWorksBySource: suspend (source: String) -> List<ExternalImportIdentity.StoredWork>,
+    ) {
+        private val bySource = HashMap<String, ExternalImportIdentity.Index>()
+        private val loaded = HashSet<String>()
+        private val reconciled = HashSet<Long>()
+
+        /** True when this entry's id came from an existing row instead of from the record's own hash. */
+        fun isReconciled(entry: BulkImportEntry): Boolean = reconciled.contains(entry.mangaId)
+
+        suspend fun resolveId(record: ExternalBackupContentRecord): Long {
+            val source = record.sourceName
+            if (loaded.add(source)) {
+                bySource[source] = ExternalImportIdentity.Index.of(storedWorksBySource(source))
+            }
+            val index = bySource[source] ?: ExternalImportIdentity.Index.EMPTY
+            val resolved = ExternalImportIdentity.resolveId(record, index)
+            // Reconciled exactly when the record matched a stored row whose id its own hash would not have produced.
+            if (resolved != ExternalLibraryImport.generateContentId(record)) {
+                reconciled += resolved
+            }
+            return resolved
+        }
+    }
 
     /**
      * Persists a `source_origins` row for every imported source whose extension is not
