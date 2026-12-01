@@ -140,6 +140,62 @@ class LNReaderPluginBridge(
         }
     }
 
+    /**
+     * The plugin's `pluginSettings` declaration (user-editable options such as host, e-mail or password).
+     * Plugins read the values back through `@libs/storage`, so only the declaration is extracted here.
+     */
+    suspend fun getPluginSettings(): List<LNReaderPluginSetting> {
+        val script = """
+			(function() {
+				try {
+					var plugin = globalThis.__plugin_${sanitizedId};
+					if (!plugin || !plugin.pluginSettings || typeof plugin.pluginSettings !== 'object') {
+						return JSON.stringify([]);
+					}
+					var result = [];
+					for (var key in plugin.pluginSettings) {
+						var s = plugin.pluginSettings[key];
+						if (!s || typeof s !== 'object') continue;
+						result.push({
+							key: String(key),
+							label: String(s.label || key),
+							type: String(s.type || 'Text'),
+							value: s.value === undefined ? null : s.value,
+							options: Array.isArray(s.options) ? s.options.map(function(o) {
+								return { label: String(o.label || ''), value: String(o.value || '') };
+							}) : []
+						});
+					}
+					return JSON.stringify(result);
+				} catch (e) {
+					return JSON.stringify([]);
+				}
+			})();
+        """.trimIndent()
+        val resultJson = runCatching { qjs.evaluate<String>(script, "<getPluginSettings>") }.getOrNull()
+            ?: return emptyList()
+        return runCatching {
+            json.parseToJsonElement(resultJson).jsonArray.mapNotNull { element ->
+                val obj = element.jsonObject
+                val key = obj["key"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                LNReaderPluginSetting(
+                    key = key,
+                    label = obj["label"]?.jsonPrimitive?.contentOrNull ?: key,
+                    type = obj["type"]?.jsonPrimitive?.contentOrNull ?: "Text",
+                    defaultValue = obj["value"] ?: kotlinx.serialization.json.JsonNull,
+                    options = (obj["options"] as? JsonArray)?.mapNotNull { o ->
+                        val oo = o.jsonObject
+                        val label = oo["label"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                        LNReaderFilterOption(label, oo["value"]?.jsonPrimitive?.contentOrNull.orEmpty())
+                    }.orEmpty(),
+                )
+            }
+        }.getOrElse {
+            Log.e(TAG, "Failed to parse pluginSettings: ${it.message}")
+            emptyList()
+        }
+    }
+
     // ==================== Content Methods ====================
 
     /**
@@ -589,4 +645,13 @@ data class LNReaderFilter(
 data class LNReaderFilterOption(
     val label: String,
     val value: String
+)
+
+/** One entry of a plugin's `pluginSettings`; [type] is `Text`, `Switch`, `Select` or `CheckboxGroup`. */
+data class LNReaderPluginSetting(
+    val key: String,
+    val label: String,
+    val type: String,
+    val defaultValue: kotlinx.serialization.json.JsonElement,
+    val options: List<LNReaderFilterOption> = emptyList(),
 )

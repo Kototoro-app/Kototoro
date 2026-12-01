@@ -35,6 +35,7 @@ class LNReaderEngine(
     }
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true; encodeDefaults = true }
+    private val pluginStorage: LNReaderPluginStorage? = context?.let(::LNReaderPluginStorage)
 
     /**
      * Load a LNReader plugin and set up its execution environment.
@@ -65,6 +66,9 @@ class LNReaderEngine(
 
             // 5. Register native crypto helpers
             registerCryptoBridge(qjs)
+
+            // 5b. Persistent @libs/storage backing
+            registerStorageBridge(qjs, pluginId)
 
             // 6. Setup module system for plugins
             setupModuleSystem(qjs)
@@ -618,6 +622,32 @@ class LNReaderEngine(
     """.trimIndent()
 
     /**
+     * Native side of `@libs/storage`: raw JSON items keyed per plugin, persisted in [LNReaderPluginStorage].
+     * Expiry and (de)serialisation stay in JS, which is where LNReader implements them.
+     */
+    private fun registerStorageBridge(qjs: QuickJs, pluginId: String) {
+        val store = pluginStorage
+        qjs.defineBinding("__lnStorageGet", FunctionBinding<String?> { args ->
+            val key = args.getOrNull(0) as? String ?: return@FunctionBinding null
+            store?.getRaw(pluginId, key)
+        })
+        qjs.defineBinding("__lnStorageSet", FunctionBinding<String?> { args ->
+            val key = args.getOrNull(0) as? String ?: return@FunctionBinding null
+            val item = args.getOrNull(1) as? String ?: return@FunctionBinding null
+            store?.setRaw(pluginId, key, item)
+            null
+        })
+        qjs.defineBinding("__lnStorageDelete", FunctionBinding<String?> { args ->
+            val key = args.getOrNull(0) as? String ?: return@FunctionBinding null
+            store?.delete(pluginId, key)
+            null
+        })
+        qjs.defineBinding("__lnStorageKeys", FunctionBinding<String?> { _ ->
+            org.json.JSONArray(store?.keys(pluginId).orEmpty()).toString()
+        })
+    }
+
+    /**
      * Setup module stubs for common LNReader require imports.
      */
     private suspend fun setupModuleSystem(qjs: QuickJs) {
@@ -635,6 +665,36 @@ class LNReaderEngine(
 			globalThis.__libs_dayjs = ${getDayjsLibrary()};
 			globalThis.__libs_aes = ${getAesLibrary()};
 			globalThis.__libs_pluginError = ${getPluginErrorLibrary()};
+			globalThis.__libs_storage = (function() {
+				function read(key, raw) {
+					var s = __lnStorageGet(String(key));
+					if (!s) return undefined;
+					var item;
+					try { item = JSON.parse(s); } catch (e) { return undefined; }
+					if (item.expires && Date.now() > item.expires) {
+						__lnStorageDelete(String(key));
+						return undefined;
+					}
+					return raw ? item : item.value;
+				}
+				var storage = {
+					set: function(key, value, expires) {
+						var item = {
+							created: new Date().toISOString(),
+							value: value,
+							expires: expires instanceof Date ? expires.getTime() : expires
+						};
+						__lnStorageSet(String(key), JSON.stringify(item));
+					},
+					get: read,
+					delete: function(key) { __lnStorageDelete(String(key)); },
+					getAllKeys: function() { return JSON.parse(__lnStorageKeys() || '[]'); },
+					clearAll: function() { this.getAllKeys().forEach(function(k) { __lnStorageDelete(k); }); }
+				};
+				// WebView-captured storage has no equivalent here; same "nothing captured" answer LNReader gives.
+				var web = { get: function() { return undefined; } };
+				return { storage: storage, localStorage: web, sessionStorage: web };
+			})();
 			
 			// Module stubs for LNReader plugin imports
 			if (typeof globalThis.require === 'undefined') {
@@ -660,12 +720,7 @@ class LNReaderEngine(
 					if (name === '@libs/filterInputs') return globalThis.__libs_filterInputs;
 					if (name === '@libs/aes') return globalThis.__libs_aes;
 					
-					if (name === '@libs/storage') return {
-						storage: { get: function(key) { return null; }, set: function(key, value) {}, delete: function(key) {} },
-						get: function(key) { return null; },
-						set: function(key, value) {},
-						delete: function(key) {}
-					};
+					if (name === '@libs/storage') return globalThis.__libs_storage;
 					if (name === '@libs/defaultCover') return {
 						defaultCover: 'https://github.com/lnreader/lnreader-plugins/blob/master/public/static/coverNotAvailable.webp?raw=true'
 					};

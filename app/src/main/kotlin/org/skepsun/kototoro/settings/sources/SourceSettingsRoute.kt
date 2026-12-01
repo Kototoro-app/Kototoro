@@ -58,6 +58,8 @@ import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.SourceSettings
 import org.skepsun.kototoro.core.source.SourcePreferenceKind
 import org.skepsun.kototoro.core.source.SourcePreferenceNode
+import org.skepsun.kototoro.core.lnreader.LNReaderContentRepository
+import org.skepsun.kototoro.core.lnreader.LNReaderPluginSetting
 import org.skepsun.kototoro.core.source.SourcePreferenceValue
 import org.skepsun.kototoro.core.source.sourcePreferenceSections
 import org.skepsun.kototoro.core.ui.BaseActivityEntryPoint
@@ -110,6 +112,7 @@ fun SourceSettingsRoute(
     val configKeysFlow = remember { MutableStateFlow<List<ConfigKey<*>>>(emptyList()) }
     val jsSettingsSchemaFlow = remember { MutableStateFlow<List<JsContentRepository.JsSettingItem>>(emptyList()) }
     val externalPreferenceScreenFlow = remember { MutableStateFlow<PreferenceScreen?>(null) }
+    val lnreaderSettingsFlow = remember { MutableStateFlow<List<LNReaderPluginSetting>>(emptyList()) }
     val repositorySettingsLoadingFlow = remember(viewModel.repository) {
         MutableStateFlow(viewModel.repository.hasDynamicSettings())
     }
@@ -148,6 +151,12 @@ fun SourceSettingsRoute(
                     configKeysFlow.value = emptyList()
                     jsSettingsSchemaFlow.value = emptyList()
                     externalPreferenceScreenFlow.value = controller.buildExternalPreferenceScreen(repository)
+                }
+                is LNReaderContentRepository -> {
+                    configKeysFlow.value = emptyList()
+                    jsSettingsSchemaFlow.value = emptyList()
+                    externalPreferenceScreenFlow.value = null
+                    lnreaderSettingsFlow.value = repository.getPluginSettings()
                 }
                 else -> {
                     configKeysFlow.value = emptyList()
@@ -190,6 +199,9 @@ fun SourceSettingsRoute(
     val configKeys = configKeysFlow.asStateFlow().collectAsStateWithLifecycle().value
     val jsSettingsSchema = jsSettingsSchemaFlow.asStateFlow().collectAsStateWithLifecycle().value
     val externalPreferenceScreen = externalPreferenceScreenFlow.asStateFlow().collectAsStateWithLifecycle().value
+    val lnreaderSettings = lnreaderSettingsFlow.asStateFlow().collectAsStateWithLifecycle().value
+    // Re-read the stored values after a write so the rows show what the plugin will see.
+    controller.lnreaderRevision.collectAsStateWithLifecycle().value
     val isRepositorySettingsLoading = repositorySettingsLoadingFlow.collectAsStateWithLifecycle().value
     val isEnabled = viewModel.isEnabled.collectAsStateWithLifecycle().value
     val lock = viewModel.lock.collectAsStateWithLifecycle().value
@@ -203,6 +215,7 @@ fun SourceSettingsRoute(
             configKeys = configKeys,
             jsSettingsSchema = jsSettingsSchema,
             externalPreferenceScreen = externalPreferenceScreen,
+            lnreaderSettings = lnreaderSettings,
             isRepositorySettingsLoading = isRepositorySettingsLoading,
             isEnabled = isEnabled,
             lock = lock,
@@ -224,6 +237,11 @@ private class SourceSettingsRouteController(
     private val sourcePreferencesName: String by lazy { resolveSourcePreferencesName() }
     /** One bridge per page: the nodes a row was built from are the preferences its dialog writes back to. */
     private val preferenceNodes: PreferenceScreenNodes by lazy { PreferenceScreenNodes(context) }
+    /** Bumped after each LNReader setting write so the page re-reads the stored values. */
+    val lnreaderRevision = MutableStateFlow(0)
+    private val lnreaderNodes: LNReaderSettingsNodes? by lazy {
+        (viewModel.repository as? LNReaderContentRepository)?.let { LNReaderSettingsNodes(context, it.storageId) }
+    }
     val sourcePrefs: SharedPreferences by lazy {
         context.getSharedPreferences(sourcePreferencesName, Context.MODE_PRIVATE)
     }
@@ -244,6 +262,7 @@ private class SourceSettingsRouteController(
         configKeys: List<ConfigKey<*>>,
         jsSettingsSchema: List<JsContentRepository.JsSettingItem>,
         externalPreferenceScreen: PreferenceScreen?,
+        lnreaderSettings: List<LNReaderPluginSetting>,
         isRepositorySettingsLoading: Boolean,
         isEnabled: Boolean?,
         lock: Boolean?,
@@ -290,6 +309,7 @@ private class SourceSettingsRouteController(
         }
 
         buildExternalPreferenceSection(externalPreferenceScreen)?.let(sections::add)
+        buildLNReaderSettingsSection(lnreaderSettings)?.let(sections::add)
 
         if (viewModel.hasCloudstreamPluginSettings) {
             sections += SourceSettingsSectionUiState(
@@ -423,6 +443,26 @@ private class SourceSettingsRouteController(
                 unsupportedText = context.getString(R.string.settings_source_compat_title),
                 onWrite = preferenceNodes::write,
                 onAction = preferenceNodes::action,
+            ),
+        )
+    }
+
+    /** The plugin's `pluginSettings`, written to its `@libs/storage` so the plugin reads them on the next call. */
+    private fun buildLNReaderSettingsSection(settings: List<LNReaderPluginSetting>): SourceSettingsSectionUiState? {
+        val bridge = lnreaderNodes ?: return null
+        if (settings.isEmpty()) return null
+        val sections = sourcePreferenceSections(bridge.nodes(settings), context.getString(R.string.settings))
+        if (sections.isEmpty()) return null
+        return SourceSettingsSectionUiState(
+            id = "lnreader_plugin_settings",
+            title = "",
+            rows = emptyList(),
+            preferences = SourcePreferencesSectionUiState(
+                sections = sections,
+                active = true,
+                unsupportedText = context.getString(R.string.settings_source_compat_title),
+                onWrite = { node, value -> bridge.write(node, value).also { lnreaderRevision.value += 1 } },
+                onAction = {},
             ),
         )
     }
@@ -1444,4 +1484,5 @@ private fun ContentRepository.hasDynamicSettings(): Boolean =
         this is JsContentRepository ||
         this is MihonMangaRepository ||
         this is AniyomiAnimeRepository ||
-        this is TsundokuNovelRepository
+        this is TsundokuNovelRepository ||
+        this is LNReaderContentRepository

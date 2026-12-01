@@ -64,6 +64,13 @@ class LNReaderContentRepository(
     private val pluginId: String
         get() = (source as? JsonContentSource)?.entity?.id ?: source.name
 
+    /** Key under which this plugin's `@libs/storage` values (and its settings) are persisted. */
+    val storageId: String get() = pluginId
+
+    /** The plugin's declared `pluginSettings`, empty when it has none or cannot be loaded. */
+    suspend fun getPluginSettings(): List<LNReaderPluginSetting> =
+        runCatching { executeInPluginContext { it.getPluginSettings() } }.getOrDefault(emptyList())
+
     /** The plugin's own `site` (e.g. `https://sakuranovel.id/`), read from its source; blank if it declares none. */
     private val siteUrl: String by lazy {
         runCatching { LNReaderPluginMetadata.extractFromCode(jsContent, pluginId)?.site }
