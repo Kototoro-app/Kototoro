@@ -86,9 +86,32 @@ class EnhancedVideoSurfaceView(context: Context) : GLSurfaceView(context) {
         onPause()
     }
 
+    private val stallWatchdog = object : Runnable {
+        override fun run() {
+            if (videoRenderer.isStalled(STALL_THRESHOLD_NS)) {
+                Log.w(VIEW_TAG, "Enhanced frame pending for >1s, forcing a redraw")
+                requestRender()
+            }
+            postDelayed(this, STALL_CHECK_MS)
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        removeCallbacks(stallWatchdog)
+        postDelayed(stallWatchdog, STALL_CHECK_MS)
+    }
+
     override fun onDetachedFromWindow() {
+        removeCallbacks(stallWatchdog)
         queueEvent { videoRenderer.release() }
         super.onDetachedFromWindow()
+    }
+
+    private companion object {
+        const val VIEW_TAG = "VideoEnhancementGL"
+        const val STALL_THRESHOLD_NS = 1_000_000_000L
+        const val STALL_CHECK_MS = 1_000L
     }
 }
 
@@ -113,7 +136,9 @@ private class VideoEnhancementRenderer(
     private var displayProgram = 0
     private var fsrEasuProgram = 0
     private var fsrRcasProgram = 0
-    private var framePending = false
+    // Written by the decoder callback thread, read by the GL thread.
+    @Volatile private var framePending = false
+    @Volatile private var lastDrawNs = 0L
     private var hasLatchedFrame = false
     private var firstFrameSent = false
     private var outputWidth = 1
@@ -194,7 +219,12 @@ private class VideoEnhancementRenderer(
         releaseRenderTargets()
     }
 
+    /** True when a decoded frame has been announced but not yet latched/drawn for a while. */
+    fun isStalled(thresholdNs: Long): Boolean =
+        framePending && System.nanoTime() - lastDrawNs > thresholdNs
+
     override fun onDrawFrame(gl: GL10?) {
+        lastDrawNs = System.nanoTime()
         runCatching {
             applyPendingConfigChanges()
             val input = surfaceTexture ?: return
@@ -227,6 +257,8 @@ private class VideoEnhancementRenderer(
                 onFirstFrame()
             }
         }.onFailure(onError)
+        // A frame announced while this draw was running would otherwise wait for the next callback.
+        if (framePending) onFrameAvailable()
     }
 
     private fun applyPendingConfigChanges() {
