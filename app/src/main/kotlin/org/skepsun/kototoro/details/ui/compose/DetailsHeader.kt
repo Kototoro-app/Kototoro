@@ -241,8 +241,11 @@ fun DetailsHeader(
         ?.getDisplayName(defaultLocale)
         ?.replaceFirstChar { if (it.isLowerCase()) it.titlecase(defaultLocale) else it.toString() }
         .orEmpty()
+    // Chapters read to the end, like the update tracker counts them. The chapter being read is not included; the
+    // progress bar and the continue button say where the reader is.
+    val readProgress = historyInfo.readProgress
     val chapterProgressLabel = when {
-        historyInfo.totalChapters > 0 && historyInfo.currentChapter >= 0 -> "${historyInfo.currentChapter + 1}/${historyInfo.totalChapters}"
+        readProgress != null -> "${readProgress.finished}/${historyInfo.totalChapters}"
         historyInfo.totalChapters > 0 -> "0/${historyInfo.totalChapters}"
         else -> "-"
     }
