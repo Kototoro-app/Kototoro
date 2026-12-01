@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import org.skepsun.kototoro.core.ui.adaptive.TabletLayoutTokens
 import org.skepsun.kototoro.core.ui.adaptive.tabletOverlaysFitTogether
@@ -59,15 +60,17 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.window.Dialog
@@ -95,10 +98,12 @@ import org.skepsun.kototoro.core.ui.compose.contentCoverSharedKey
 import org.skepsun.kototoro.core.ui.compose.clearFailedContentSourceIcon
 import org.skepsun.kototoro.core.ui.compose.rememberResolvedSourceTitle
 import org.skepsun.kototoro.core.ui.compose.SheetDragHandle
-import org.skepsun.kototoro.core.ui.compose.StableAnchoredBottomSheet
-import org.skepsun.kototoro.core.ui.compose.KototoroSheetSurface
+import org.skepsun.kototoro.core.ui.compose.StableAnchoredSheetLayout
 import org.skepsun.kototoro.core.ui.compose.LocalArtworkBackdrop
 import org.skepsun.kototoro.core.ui.glass.LocalGlassPrefs
+import org.skepsun.kototoro.core.ui.glass.LocalGlassTuning
+import org.skepsun.kototoro.core.ui.glass.emptyGlassTuningState
+import org.skepsun.kototoro.core.ui.glass.rememberGlassPrefsOrFallback
 import org.skepsun.kototoro.core.ui.compose.LocalLiquidGlassBackdrop
 import org.skepsun.kototoro.core.ui.compose.immersiveEdgeBlurRadius
 import org.skepsun.kototoro.core.ui.compose.LocalLiquidGlassLayerBackdrop
@@ -137,10 +142,6 @@ import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 
 internal val SearchPinnedChipHeight = 32.dp
 private val SearchPinnedRowVisualHeight = SearchPinnedChipHeight + 8.dp
-private val SearchFilterSheetLightMinAlpha = 0.88f
-private val SearchFilterSheetLightMaxAlpha = 0.92f
-private val SearchFilterSheetDarkMinAlpha = 0.82f
-private val SearchFilterSheetDarkMaxAlpha = 0.88f
 
 
 private data class SearchContentPreparedItems(
@@ -180,14 +181,23 @@ internal fun lerpFloat(
 private fun SearchFilterSheetSurface(
     modifier: Modifier = Modifier,
     dragModifier: Modifier,
+    contentTopPadding: Dp = 0.dp,
+    contentBottomPadding: Dp = 0.dp,
+    visibleHeightPxProvider: (() -> Float)? = null,
     content: @Composable () -> Unit,
 ) {
-    KototoroSheetSurface(
+    SearchFilterDrawerGlassSurface(
         modifier = modifier,
+        cornerRadius = 28.dp,
+        visibleHeightPxProvider = visibleHeightPxProvider,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .padding(
+                    top = contentTopPadding,
+                    bottom = contentBottomPadding,
+                )
                 .navigationBarsPadding(),
         ) {
             SheetDragHandle(
@@ -531,31 +541,40 @@ fun AppSearchContentListRoute(
     val wideDetailedListState = remember { LazyListState() }
     val providedLayerBackdrop = LocalLiquidGlassLayerBackdrop.current
     val backdropBackground = MaterialTheme.colorScheme.background
+    val artworkBackdrop = LocalArtworkBackdrop.current
+    val opaqueFallbackBackground = resolveOpaqueFilterBackdropBaseColor(
+        background = backdropBackground,
+        surface = MaterialTheme.colorScheme.surface,
+    )
     val isIosStyle = LocalInterfaceStyle.current == InterfaceStyle.IOS
     val fallbackLayerBackdrop = if (isIosStyle && providedLayerBackdrop == null) {
         rememberLayerBackdrop {
-            drawRect(backdropBackground)
+            drawRect(if (artworkBackdrop != null) backdropBackground else opaqueFallbackBackground)
             drawContent()
         }
     } else {
         null
     }
     val listLayerBackdrop = providedLayerBackdrop ?: fallbackLayerBackdrop
+    val resolvedGlassBackdrop = when {
+        !isIosStyle || listLayerBackdrop == null -> null
+        artworkBackdrop != null -> rememberCombinedBackdrop(artworkBackdrop, listLayerBackdrop)
+        else -> listLayerBackdrop
+    }
     // Like the main shell: iOS blurs the list it already records for glass; Material records the list only while
     // the edge blur is on, and never exposes that layer to glass components.
     val isTopEdgeBlurred = immersiveEdgeBlurRadius() > 0.dp &&
         LocalGlassPrefs.current?.isTopImmersiveEdgeEnabled != false
     val materialEdgeLayer = if (!isIosStyle && isTopEdgeBlurred) {
         rememberLayerBackdrop {
-            drawRect(backdropBackground)
+            drawRect(if (artworkBackdrop != null) backdropBackground else opaqueFallbackBackground)
             drawContent()
         }
     } else {
         null
     }
-    val artworkBackdrop = LocalArtworkBackdrop.current
     val topEdgeBackdrop = when {
-        isIosStyle -> listLayerBackdrop
+        isIosStyle -> resolvedGlassBackdrop
         materialEdgeLayer == null -> null
         artworkBackdrop != null -> rememberCombinedBackdrop(artworkBackdrop, materialEdgeLayer)
         else -> materialEdgeLayer
@@ -715,7 +734,7 @@ fun AppSearchContentListRoute(
     }
 
     CompositionLocalProvider(
-        LocalLiquidGlassBackdrop provides listLayerBackdrop,
+        LocalLiquidGlassBackdrop provides resolvedGlassBackdrop,
         LocalLiquidGlassLayerBackdrop provides listLayerBackdrop,
     ) {
         androidx.compose.material3.Scaffold(contentWindowInsets = WindowInsets.navigationBars) { paddingValues ->
@@ -904,21 +923,23 @@ fun AppSearchContentListRoute(
                         }
                     }
                 }
-            }
-
-            if (!isWideAdaptiveLayout && showFilterSheet) {
-                StableAnchoredBottomSheet(
-                    onDismissRequest = { showFilterSheet = false },
-                    shape = RectangleShape,
-                    containerColor = Color.Transparent,
-                    dragHandle = null,
-                ) { sheetDragModifier ->
-                    SearchFilterSheetSurface(
-                        modifier = Modifier
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
-                            .fillMaxSize(),
-                        dragModifier = sheetDragModifier,
-                    ) {
+                if (!isWideAdaptiveLayout && showFilterSheet) {
+                    val density = LocalDensity.current
+                    val filterSheetUseFrosted = shouldUseFrostedFilterDrawerBackdrop(
+                        interfaceStyle = LocalInterfaceStyle.current,
+                        prefs = rememberGlassPrefsOrFallback(),
+                        hasBackdrop = LocalLiquidGlassBackdrop.current != null,
+                        tuning = LocalGlassTuning.current ?: remember { emptyGlassTuningState() },
+                    )
+                    var sheetHostHeightPx by remember { mutableFloatStateOf(0f) }
+                    val sheetVisibleHeightPx = remember { mutableFloatStateOf(0f) }
+                    val visibleHeightPxProvider = remember(sheetVisibleHeightPx) {
+                        { sheetVisibleHeightPx.floatValue }
+                    }
+                    // Hoisted outside StableAnchoredSheetLayout's per-frame `sheet(scope)` lambda
+                    // with `fillAvailableHeight = false` so dragging the sheet never recomposes
+                    // or re-measures the panel's tag/library FlowRows.
+                    val compactFilterPanelContent: @Composable () -> Unit = {
                         SearchFilterPanel(
                             sourceName = viewModel.source.name,
                             sortOrders = sortOrderProperty.availableItems,
@@ -954,13 +975,38 @@ fun AppSearchContentListRoute(
                             textInputLabel = viewModel.filterCoordinator::getTextInputLabel,
                             onSetTextInputValue = viewModel.filterCoordinator::setTextInputValue,
                             modifier = Modifier.fillMaxWidth(),
-                            fillAvailableHeight = true,
+                            fillAvailableHeight = false,
                             savedFilters = savedFiltersProperty,
                             isSaveEnabled = isFilterSaveEnabled,
                             onToggleSavedFilter = viewModel.filterCoordinator::toggleSavedFilter,
                             onSaveFilter = viewModel.filterCoordinator::saveCurrentFilter,
                             onRenameSavedFilter = viewModel.filterCoordinator::renameSavedFilter,
                             onDeleteSavedFilter = viewModel.filterCoordinator::deleteSavedFilter,
+                            onSetSavedFilterAutoEnabled = viewModel.filterCoordinator::setSavedFilterAutoEnabled,
+                        )
+                    }
+                    StableAnchoredSheetLayout(
+                        onDismissRequest = { showFilterSheet = false },
+                        scrimColor = Color.Black.copy(
+                            alpha = resolveFilterSheetScrimAlpha(filterSheetUseFrosted),
+                        ),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .onSizeChanged { sheetHostHeightPx = it.height.toFloat() },
+                    ) { scope ->
+                        sheetVisibleHeightPx.floatValue =
+                            (sheetHostHeightPx - with(density) { scope.contentBottomPadding.toPx() })
+                                .coerceAtLeast(0f)
+                        SearchFilterSheetSurface(
+                            modifier = Modifier
+                                .padding(start = 12.dp, end = 12.dp, top = 8.dp)
+                                .fillMaxSize(),
+                            dragModifier = scope.dragModifier,
+                            contentTopPadding = (statusBarTopPadding - scope.contentBottomPadding)
+                                .coerceAtLeast(0.dp),
+                            contentBottomPadding = scope.contentBottomPadding,
+                            visibleHeightPxProvider = visibleHeightPxProvider,
+                            content = compactFilterPanelContent,
                         )
                     }
                 }
