@@ -41,6 +41,9 @@ class LNReaderContentRepository(
         private const val TAG = "LNReaderContentRepo"
         private const val CHAPTER_SEPARATOR = "|||"
 
+        /** `imageRequestInit.headers` per plugin, learnt the first time its context is created. */
+        private val imageHeadersCache = java.util.concurrent.ConcurrentHashMap<String, Map<String, String>>()
+
         /**
          * The web page of a chapter. LNReader chapter urls are `novelPath|||chapterPath` (both relative to the
          * plugin's site), so the site is whatever [publicUrl] has in front of the novel path.
@@ -64,6 +67,13 @@ class LNReaderContentRepository(
     private val pluginId: String
         get() = (source as? JsonContentSource)?.entity?.id ?: source.name
 
+    /**
+     * Headers the plugin asks for when its images are loaded (`imageRequestInit.headers`, typically a `Referer`).
+     * They are known once the plugin has been loaded, which every list/search/details call does first, so covers and
+     * chapter images requested afterwards carry them.
+     */
+    override fun getRequestHeaders(): Map<String, String> = imageHeadersCache[pluginId].orEmpty()
+
     /** Key under which this plugin's `@libs/storage` values (and its settings) are persisted. */
     val storageId: String get() = pluginId
 
@@ -77,6 +87,13 @@ class LNReaderContentRepository(
             .getOrNull()
             .orEmpty()
             .trim()
+    }
+
+    /** Summary followed by the plugin's extra stats (`info`), one `Label: value` per line. */
+    private fun describe(details: LNReaderNovelDetails): String {
+        if (details.info.isEmpty()) return details.summary
+        val stats = details.info.joinToString("\n") { (label, value) -> "$label: $value" }
+        return if (details.summary.isBlank()) stats else details.summary + "\n\n" + stats
     }
 
     /** Plugins hand back site-relative paths; the details page can only offer "open in browser" for http URLs. */
@@ -205,13 +222,15 @@ class LNReaderContentRepository(
                             title = details.name.ifBlank { manga.title },
                             coverUrl = details.cover.ifBlank { manga.coverUrl },
                             largeCoverUrl = details.cover.ifBlank { manga.largeCoverUrl },
-                            description = details.summary.ifBlank { manga.description },
+                            description = describe(details).ifBlank { manga.description },
                             tags = if (details.genres.isNotEmpty()) {
                                 details.genres.map { org.skepsun.kototoro.parsers.model.ContentTag(it, it, source) }.toSet()
                             } else manga.tags,
-                            authors = if (details.author.isNotBlank()) setOf(details.author) else manga.authors,
+                            authors = setOfNotNull(details.author.takeIf { it.isNotBlank() }, details.artist.takeIf { it.isNotBlank() })
+                                .ifEmpty { manga.authors },
                             url = details.path.ifBlank { novelPath },
-                            publicUrl = publicUrlFor(details.path.ifBlank { novelPath }),
+                            publicUrl = details.publicUrl ?: publicUrlFor(details.path.ifBlank { novelPath }),
+                            rating = details.rating ?: manga.rating,
                             chapters = finalizedChapters.mapIndexed { index, ch ->
                                 ContentChapter(
                                     id = (ch.path.hashCode().toLong() and 0x7FFFFFFF) + index,
@@ -364,6 +383,9 @@ class LNReaderContentRepository(
 
             try {
                 val bridge = LNReaderPluginBridge(qjs, pluginId)
+                if (!imageHeadersCache.containsKey(pluginId)) {
+                    imageHeadersCache[pluginId] = bridge.getImageRequestHeaders()
+                }
                 block(bridge).also {
                     // Re-throw any fatal interactive exceptions that were tunneled out of QuickJS fetch
                     // even if Javascript swallowed the error and resolved the promise
@@ -415,7 +437,7 @@ class LNReaderContentRepository(
             title = name,
             altTitles = emptySet(),
             url = path,
-            publicUrl = publicUrlFor(path),
+            publicUrl = publicUrl?.takeIf { it.isNotBlank() } ?: publicUrlFor(path),
             rating = 0f,
             contentRating = null,
             coverUrl = cover.ifBlank { null },

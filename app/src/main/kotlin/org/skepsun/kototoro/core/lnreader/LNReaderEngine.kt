@@ -660,6 +660,37 @@ class LNReaderEngine(
 			globalThis.cheerio = ${getNativeCheerioBridge()};
 			globalThis.htmlparser2 = ${getHtmlParser2Library()};
 			
+			// publicUrl via the plugin's own resolveUrl(path, isNovel), when it declares one.
+			globalThis.__lnPublicUrl = function(plugin, path, isNovel) {
+				try {
+					if (plugin && typeof plugin.resolveUrl === 'function' && path) {
+						var r = plugin.resolveUrl(String(path), isNovel);
+						if (typeof r === 'string' && r) return r;
+					}
+				} catch (e) {}
+				return undefined;
+			};
+			globalThis.__lnWithPublicUrl = function(plugin, items) {
+				if (!Array.isArray(items)) return items;
+				return items.map(function(item) {
+					if (!item || typeof item !== 'object') return item;
+					var u = globalThis.__lnPublicUrl(plugin, item.path, true);
+					return u ? Object.assign({}, item, { publicUrl: u }) : item;
+				});
+			};
+			// The plugin's declared imageRequestInit.headers as a flat string map ('referrer' is treated as Referer).
+			globalThis.__lnImageHeaders = function(plugin) {
+				var out = {};
+				try {
+					var h = plugin && plugin.imageRequestInit && plugin.imageRequestInit.headers;
+					if (h && typeof h.forEach === 'function' && typeof h.get === 'function') {
+						h.forEach(function(v, k) { out[String(k)] = String(v); });
+					} else if (h && typeof h === 'object') {
+						Object.keys(h).forEach(function(k) { if (h[k] != null) out[k] = String(h[k]); });
+					}
+				} catch (e) {}
+				return out;
+			};
 			globalThis.__libs_novelStatus = ${getNovelStatusLibrary()};
 			globalThis.__libs_filterInputs = ${getFilterInputsLibrary()};
 			globalThis.__libs_dayjs = ${getDayjsLibrary()};
