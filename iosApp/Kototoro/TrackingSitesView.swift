@@ -342,6 +342,20 @@ struct TrackingSitesView: View {
     }
 }
 
+/// A star hugging its score; `Label` puts a wide gap between icon and title, which reads as two separate items.
+struct StarScore: View {
+    let value: String
+    var spacing: CGFloat = 3
+    var body: some View {
+        HStack(spacing: spacing) {
+            Image(systemName: "star.fill").foregroundStyle(.yellow).imageScale(.small)
+            Text(verbatim: value).monospacedDigit()
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("评分 \(value)")
+    }
+}
+
 enum TrackingBindNotice {
     static func text(_ outcome: TrackingAccountsModel.BindOutcome, site: String, usedMetadata: Bool) -> String {
         let shown = usedMetadata ? String(localized: "，并使用其资料展示") : ""
@@ -371,7 +385,7 @@ struct TrackingItemRow: View {
                 HStack(spacing: 6) {
                     if let year = item.year { Text(String(year.intValue)) }
                     if let score = item.score, item.scoreMax > 0 {
-                        Label(String(format: "%.1f", score.floatValue / item.scoreMax * 10), systemImage: "star.fill")
+                        StarScore(value: String(format: "%.1f", score.floatValue / item.scoreMax * 10), spacing: 2)
                     }
                 }.font(.caption2).foregroundStyle(.secondary)
             }
@@ -391,7 +405,7 @@ struct TrackingItemRow: View {
                 Text("\(item.siteTitle) · #\(item.remoteId)").font(.caption).foregroundStyle(.secondary)
                 HStack {
                     if let year = item.year { Text(String(year.intValue)) }
-                    if let score = item.score { Label(String(format: "%.1f", score.floatValue / item.scoreMax * 10), systemImage: "star.fill") }
+                    if let score = item.score { StarScore(value: String(format: "%.1f", score.floatValue / item.scoreMax * 10), spacing: 2) }
                     if item.mediaKind == "NOVEL" { Text("小说") }
                 }.font(.caption).foregroundStyle(.secondary)
             }

@@ -916,12 +916,8 @@ struct SourceDetailsView: View {
         if let score = communityScore ?? (shown.rating > 0 ? Double(shown.rating) * 10 : nil) {
             let value = score.formatted(.number.precision(.fractionLength(1)))
             Button { ratingScrollRequest = UUID() } label: {
-                Label {
-                    Text(verbatim: value).monospacedDigit()
-                } icon: {
-                    Image(systemName: "star.fill").foregroundStyle(.yellow)
-                }
-                .font(.subheadline.weight(.semibold))
+                StarScore(value: value)
+                    .font(.subheadline.weight(.semibold))
             }
             .buttonStyle(.glass)
             .buttonBorderShape(.capsule)
