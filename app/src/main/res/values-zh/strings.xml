@@ -2769,6 +2769,9 @@
     <string name="video_info_effective_super_res">实际超分模式: %s</string>
     <string name="video_info_fallback_count">回退次数: %d</string>
     <string name="video_info_fps">帧率: %s</string>
+    <string name="video_info_video_profile">视频规格: %s</string>
+    <string name="video_info_dropped_frames">丢帧数: %s</string>
+    <string name="video_info_playback_state">播放状态: %s</string>
     <string name="video_info_hits">命中: %d</string>
     <string name="video_info_hw_decoding">硬件解码</string>
     <string name="video_info_last_failure_category">最近失败分类: %s</string>

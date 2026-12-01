@@ -1114,6 +1114,9 @@
     <string name="video_info_audio_codec">音频编码: %s</string>
     <string name="video_info_resolution">分辨率: %s</string>
     <string name="video_info_fps">帧率: %s</string>
+    <string name="video_info_video_profile">视频规格: %s</string>
+    <string name="video_info_dropped_frames">丢帧数: %s</string>
+    <string name="video_info_playback_state">播放状态: %s</string>
     <string name="video_info_proxy_stats">本地代理缓存统计:</string>
     <string name="video_info_hits">命中: %d</string>
     <string name="video_info_misses">回源: %d</string>

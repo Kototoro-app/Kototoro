@@ -723,6 +723,9 @@
     <string name="video_info_audio_codec">Audio Codec: %s</string>
     <string name="video_info_resolution">Resolution: %s</string>
     <string name="video_info_fps">FPS: %s</string>
+    <string name="video_info_video_profile">Video Profile: %s</string>
+    <string name="video_info_dropped_frames">Dropped Frames: %s</string>
+    <string name="video_info_playback_state">Playback State: %s</string>
     <string name="video_info_proxy_stats">Local Proxy Cache Stats:</string>
     <string name="video_info_hits">Hits: %d</string>
     <string name="video_info_misses">Misses: %d</string>

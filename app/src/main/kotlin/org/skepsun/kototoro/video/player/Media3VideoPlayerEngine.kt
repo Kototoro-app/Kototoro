@@ -401,6 +401,14 @@ class Media3VideoPlayerEngine(
             "audio-codec-name" -> audio?.codecs ?: audio?.sampleMimeType
             "video-params/w" -> video?.width?.takeIf { it > 0 }?.toString()
             "video-params/h" -> video?.height?.takeIf { it > 0 }?.toString()
+            "video-profile" -> video?.let { format ->
+                val depth = format.colorInfo?.lumaBitdepth?.takeIf { it > 0 }?.let { "${it}-bit" }
+                val bitrate = format.bitrate.takeIf { it > 0 }?.let { "${it / 1000} kbps" }
+                listOfNotNull(format.codecs, depth, bitrate).joinToString(" · ").ifBlank { null }
+            }
+            "dropped-frames" -> droppedVideoFrameCount.toString()
+            "playback-state" -> "$currentStatus (playWhenReady=${exoPlayer.playWhenReady}, " +
+                "buffered=${(exoPlayer.bufferedPosition - exoPlayer.currentPosition).coerceAtLeast(0L)}ms)"
             "estimated-vf-fps", "video-params/fps", "container-fps" ->
                 video?.frameRate?.takeIf { it > 0f }?.toString()
             else -> null
