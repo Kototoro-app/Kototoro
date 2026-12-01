@@ -1,3 +1,11 @@
+/*
+ * Two ids, two scopes (#789).
+ *
+ * `generateContentId` is the *persisted* id — Android's backup compatibility, kept bit for bit — while
+ * `MihonModelRules.contentId` is the id *derived from a source* when a work is loaded. They diverge by design, so
+ * deciding which stored row an imported record belongs to needs a third notion: the remote identity, `source` plus
+ * url. That decision lives here instead of growing another branch in the importer.
+ */
 package org.skepsun.kototoro.backups.external
 
 /**
@@ -13,7 +21,7 @@ package org.skepsun.kototoro.backups.external
  * reused and the backup data is written onto it; when it does not, the computed id stays, so backups imported before
  * this change keep resolving to the same rows. No schema change, no migration, and the identity formula is untouched.
  */
-internal object ExternalImportIdentity {
+object ExternalImportIdentity {
 
     /** The columns of an already stored work that identify it remotely. */
     data class StoredWork(val id: Long, val source: String, val url: String?, val publicUrl: String?)
