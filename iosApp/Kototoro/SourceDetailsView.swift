@@ -408,13 +408,9 @@ struct SourceDetailsView: View {
             header
             if let recordError { Text(recordError).foregroundStyle(.red) }
             if model.isLoading && model.details == nil {
-                ProgressView("正在读取详情…").frame(maxWidth: .infinity).listRowBackground(Color.clear)
+                ProgressView("正在读取详情…").frame(maxWidth: .infinity)
+                    .listRowBackground(Color.clear).listRowSeparator(.hidden)
                     .accessibilityIdentifier("details.loading")
-            } else if model.isLoading {
-                // A cached or saved list is already shown and usable; the source is being asked again.
-                Label { Text("正在更新章节…") } icon: { ProgressView() }
-                    .font(.footnote).foregroundStyle(.secondary)
-                    .accessibilityIdentifier("details.updating")
             }
             if let error = model.error {
                 Section {
@@ -1322,6 +1318,10 @@ struct SourceDetailsView: View {
         let content = VStack(alignment: .leading, spacing: model.isVideo ? 10 : 12) {
             HStack(spacing: 12) {
                 Text(model.isVideo ? "剧集" : "章节").font(.title3.weight(.bold))
+                // A cached or saved list is already shown; refreshing it is signalled beside the section title.
+                if model.isLoading {
+                    ProgressView().controlSize(.small).accessibilityIdentifier("details.updating")
+                }
                 if model.isVideo && model.lines.count > 1 {
                     Picker("线路", selection: $model.selectedLine) {
                         ForEach(model.lines, id: \.self) { Text($0 ?? String(localized: "默认")).tag($0) }
