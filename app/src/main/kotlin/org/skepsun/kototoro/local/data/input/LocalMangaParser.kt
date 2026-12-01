@@ -25,6 +25,7 @@ import org.jetbrains.annotations.Blocking
 import java.util.zip.ZipInputStream
 import org.skepsun.kototoro.core.model.LocalMangaSource
 import org.skepsun.kototoro.core.model.LocalNovelSource
+import org.skepsun.kototoro.core.image.VideoFrameFetcher.Companion.toVideoFrameUrl
 import org.skepsun.kototoro.core.model.LocalVideoSource
 import org.skepsun.kototoro.core.model.isLocal
 import org.skepsun.kototoro.parsers.model.ContentType
@@ -405,7 +406,21 @@ class LocalContentParser {
                     url = rootFile.toUri().toString(),
                     publicUrl = rootFile.toUri().toString(),
                     source = inferedSource,
-                        coverUrl = fileSystem.findFirstImageUrl(rootPath),
+                    coverUrl = fileSystem.findFirstImageUrl(rootPath)
+                        ?: if (inferedSource == org.skepsun.kototoro.core.model.LocalVideoSource &&
+                            fileSystem == okio.FileSystem.SYSTEM
+                        ) {
+                            // Listed paths go to buildChildUriString as they are, like findFirstImageUrl does; a cover
+                            // fallback must never fail the whole detail load.
+                            runCatching {
+                                flatFiles.filter { it.isVideoFile() }
+                                    .sortedWith(compareBy(org.skepsun.kototoro.core.util.AlphanumComparator()) { x -> x.toString() })
+                                    .firstOrNull()
+                                    ?.let { buildChildUriString(it, resolve = true).toVideoFrameUrl() }
+                            }.getOrNull()
+                        } else {
+                            null
+                        },
                     chapters = if (withDetails) detectedChapters?.map { it.first } else null,
                     altTitles = emptySet(),
                     rating = -1f,
@@ -749,7 +764,11 @@ class LocalContentParser {
         }
 
         check(chapters.isNotEmpty()) { "No supported local content in ${root.uri}" }
-        val coverUrl = imageEntries.firstOrNull()?.second?.uri?.toString() ?: epubCoverUrl.orEmpty()
+        val coverUrl = imageEntries.firstOrNull()?.second?.uri?.toString()
+            ?: epubCoverUrl
+            // No cover image anywhere: a local video series borrows a frame of its first episode.
+            ?: videoEntries.firstOrNull()?.second?.uri?.toString()?.toVideoFrameUrl()
+            ?: ""
         val content = createUniFileContentInfo(root, source).copy(
             coverUrl = coverUrl,
             authors = authors,
@@ -915,6 +934,8 @@ class LocalContentParser {
 
     private fun String.isImageName(): Boolean =
         MimeTypes.getMimeTypeFromExtension(this)?.isImage == true
+
+    private fun Path.isVideoFile(): Boolean = name.isVideoName()
 
     private fun String.isVideoName(): Boolean = endsWith(".mp4", true) ||
         endsWith(".mkv", true) ||

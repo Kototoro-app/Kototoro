@@ -186,7 +186,8 @@ private fun chapterThumbnailAspectRatio(item: ChapterListItem): Float {
     val hasArtwork = remember(item.chapter.sourceData) {
         ChapterArtworkCodec.decode(item.chapter.sourceData) != null
     }
-    return if (hasArtwork) EPISODE_THUMBNAIL_ASPECT_RATIO else PAGE_THUMBNAIL_ASPECT_RATIO
+    val isLocalVideo = item.chapter.source == org.skepsun.kototoro.core.model.LocalVideoSource
+    return if (hasArtwork || isLocalVideo) EPISODE_THUMBNAIL_ASPECT_RATIO else PAGE_THUMBNAIL_ASPECT_RATIO
 }
 
 @EntryPoint
