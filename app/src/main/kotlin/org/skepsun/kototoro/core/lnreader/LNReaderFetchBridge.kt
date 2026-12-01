@@ -60,6 +60,9 @@ class LNReaderFetchBridge(
             val method = (init?.optString("method"))?.ifEmpty { "GET" }?.uppercase() ?: "GET"
             val headersMap = extractRequestHeaders(init, includeOrigin = method != "GET" && method != "HEAD")
             val body = extractBody(init)
+            val responseCharset = init?.optString("__responseCharset")
+                ?.takeIf { it.isNotBlank() }
+                ?.let { runCatching { java.nio.charset.Charset.forName(it) }.getOrNull() }
 
             // Build OkHttp request
             val requestBuilder = Request.Builder()
@@ -95,7 +98,12 @@ class LNReaderFetchBridge(
             // Execute request
             val builtRequest = requestBuilder.build()
             httpClient.newCall(builtRequest).await().use { response ->
-                val responseBody = response.body?.string() ?: ""
+                val responseBodyRaw = response.body
+                val bytes = responseBodyRaw?.bytes() ?: ByteArray(0)
+                val charset = responseCharset
+                    ?: responseBodyRaw?.contentType()?.charset(Charsets.UTF_8)
+                    ?: Charsets.UTF_8
+                val responseBody = String(bytes, charset)
                 // A 403 served by Cloudflare that the interceptor could not classify as a challenge
                 // (e.g. a plain "Forbidden" page on a POST) would otherwise reach the plugin as a
                 // generic failure; treat it as a challenge so the user is sent to solve it.
@@ -109,22 +117,28 @@ class LNReaderFetchBridge(
                         originalUrl = url,
                     )
                 }
-                val responseHeaders = mutableMapOf<String, String>()
-                response.headers.forEach { (name, value) ->
-                    responseHeaders[name] = value
-                }
+                val finalUrl = response.request.url.toString()
 
-                Log.d(TAG, "[$pluginId] Success: ${response.code} (${responseBody.length} bytes)")
+                Log.d(TAG, "[$pluginId] Success: ${response.code} (${bytes.size} bytes)")
 
                 val responseJson = org.json.JSONObject()
                 responseJson.put("ok", response.isSuccessful)
                 responseJson.put("status", response.code)
                 responseJson.put("statusText", response.message.ifEmpty { "OK" })
-                responseJson.put("url", url)
+                // Final URL after redirects, like the real fetch Response.url.
+                responseJson.put("url", finalUrl)
+                responseJson.put("redirected", finalUrl != url)
                 responseJson.put("text", responseBody)
+                // Keep the raw bytes for non-text payloads so arrayBuffer()/blob() are lossless.
+                if (!isTextContentType(response.header("Content-Type"))) {
+                    responseJson.put("bodyBase64", Base64.getEncoder().encodeToString(bytes))
+                }
 
+                // Repeated headers (e.g. Set-Cookie) are joined, not overwritten.
                 val jsHeaders = org.json.JSONObject()
-                responseHeaders.forEach { (k, v) -> jsHeaders.put(k, v) }
+                response.headers.names().forEach { name ->
+                    jsHeaders.put(name, response.headers.values(name).joinToString(", "))
+                }
                 responseJson.put("headers", jsHeaders)
 
                 responseJson.toString()
@@ -216,6 +230,12 @@ class LNReaderFetchBridge(
         }
     }
 
+    private fun isTextContentType(contentType: String?): Boolean {
+        val type = contentType?.substringBefore(';')?.trim()?.lowercase() ?: return true
+        return type.startsWith("text/") || type.contains("json") || type.contains("xml") ||
+            type.contains("javascript") || type.contains("x-www-form-urlencoded") || type.contains("html")
+    }
+
     private fun Exception.findInteractiveException(): Exception? {
         return generateSequence(this as Throwable) { it.cause }
             .firstOrNull {
@@ -304,26 +324,53 @@ class LNReaderFetchBridge(
 					return Promise.reject(new Error(response.error));
 				}
 				
+				return Promise.resolve(globalThis.__makeResponse(response));
+			};
+
+			globalThis.__makeResponse = function(response) {
 				var resObj = {
 					ok: response.ok,
 					status: response.status,
 					statusText: response.statusText,
 					url: response.url,
-					headers: new Headers(response.headers || {})
+					redirected: !!response.redirected,
+					headers: new Headers(response.headers || {}),
+					bodyUsed: false
 				};
-				
-				// Standard fetch methods
+				function bytes() {
+					if (response.bodyBase64) {
+						var bin = atob(response.bodyBase64);
+						var arr = new Uint8Array(bin.length);
+						for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i) & 255;
+						return arr;
+					}
+					return new TextEncoder().encode(response.text || '');
+				}
 				resObj.text = function() { return Promise.resolve(response.text || ''); };
-				resObj.json = function() { 
+				resObj.json = function() {
 					try {
 						return Promise.resolve(JSON.parse(response.text || '{}'));
 					} catch(e) {
 						return Promise.reject(e);
 					}
 				};
-				return Promise.resolve(resObj);
+				resObj.arrayBuffer = function() {
+					var u8 = bytes();
+					return Promise.resolve(u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength));
+				};
+				resObj.blob = function() {
+					var u8 = bytes();
+					return Promise.resolve({
+						size: u8.length,
+						type: (response.headers && (response.headers['content-type'] || response.headers['Content-Type'])) || '',
+						arrayBuffer: function() { return Promise.resolve(u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength)); },
+						text: function() { return Promise.resolve(response.text || ''); }
+					});
+				};
+				resObj.clone = function() { return globalThis.__makeResponse(response); };
+				return resObj;
 			};
-			
+
 			globalThis.fetch = function(url, init) {
 				return globalThis.fetchApi(url, init);
 			};

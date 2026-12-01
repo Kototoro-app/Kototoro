@@ -538,6 +538,86 @@ class LNReaderEngine(
     }
 
     /**
+     * Port of LNReader's `@libs/pluginError` so plugins can classify blocked / missing responses.
+     */
+    private fun getPluginErrorLibrary(): String = """
+(function() {
+	var PluginError = {
+		Captcha: 'Captcha error, please open in webview',
+		Cloudflare: 'Cloudflare is blocking requests. Try again later.',
+		RateLimited: 'Too many requests (429). Please try again later.',
+		NotFound: 'Content not found (404), it may have been removed from this source.',
+		NovelNotFound: 'Novel not found (404), it may have been removed from this source.',
+		ChapterNotFound: 'Chapter not found (404), it may have been removed from this source.',
+		AuthRequired: 'Authentication required. Please log in via WebView.',
+		EmptyContent: 'No readable content was found.',
+		InvalidResponse: 'Invalid response from source.',
+		NetworkError: 'Could not reach site, please try to open in webview.'
+	};
+	var STATUS_TO_CODE = {
+		401: PluginError.AuthRequired, 403: PluginError.Cloudflare, 404: PluginError.NotFound,
+		429: PluginError.RateLimited, 503: PluginError.Cloudflare
+	};
+	var CHALLENGE_TITLES = ['bot verification', 'you are being redirected...', 'un instant...', 'one moment...',
+		'just a moment...', 'redirecting...', 'attention required! | cloudflare'];
+	function hostBase(url) {
+		var m = String(url || '').match(/^https?:\/\/([^/?#]+)/i);
+		var host = (m ? m[1] : '').toLowerCase().replace(/^www\./, '');
+		if (!host) return '';
+		var parts = host.split('.');
+		if (parts.length > 1) parts.pop();
+		return parts.join('.');
+	}
+	function createPluginError(code, options) {
+		var error = new Error((options && options.message) || code);
+		error.name = 'PluginError';
+		error.code = code;
+		if (options && options.status !== undefined) error.status = options.status;
+		if (options && options.url) error.url = options.url;
+		return error;
+	}
+	function httpError(status, message, url) {
+		var code = STATUS_TO_CODE[status] || PluginError.NetworkError;
+		var fallback = code === PluginError.NetworkError && status
+			? 'Could not reach site (' + status + '), please try to open in webview.' : code;
+		return createPluginError(code, { status: status, message: message || fallback, url: url });
+	}
+	function checkResponse(response, options) {
+		if (response.ok || (options && options.search && response.status === 404)) return response;
+		if (response.status === 404 && options && options.notFoundCode) {
+			throw createPluginError(options.notFoundCode, {
+				status: response.status, message: options.message, url: response.url || undefined
+			});
+		}
+		throw httpError(response.status, options && options.message, response.url || undefined);
+	}
+	function isChallengeHtml(html, requestUrl, responseUrl) {
+		if (requestUrl && responseUrl) {
+			var a = hostBase(requestUrl), b = hostBase(responseUrl);
+			if (a && b && a !== b) return true;
+		}
+		var t = String(html || '').match(/<title[^>]*>([^<]*)<\/title>/i);
+		var title = t ? t[1].trim().toLowerCase() : '';
+		if (!title) return false;
+		return CHALLENGE_TITLES.indexOf(title) !== -1 || /\bcloudflare\b/i.test(title);
+	}
+	function assertNoChallenge(html, requestUrl, responseUrl, message) {
+		if (isChallengeHtml(html, requestUrl, responseUrl)) {
+			throw createPluginError(PluginError.Captcha, { status: 403, message: message, url: responseUrl || requestUrl });
+		}
+	}
+	function isPluginError(error) {
+		if (!(error instanceof Error)) return false;
+		var code = error.code;
+		return typeof code === 'string' && Object.keys(PluginError).some(function(k) { return PluginError[k] === code; });
+	}
+	return { PluginError: PluginError, createPluginError: createPluginError, httpError: httpError,
+		checkResponse: checkResponse, isChallengeHtml: isChallengeHtml, assertNoChallenge: assertNoChallenge,
+		isPluginError: isPluginError };
+})()
+    """.trimIndent()
+
+    /**
      * Setup module stubs for common LNReader require imports.
      */
     private suspend fun setupModuleSystem(qjs: QuickJs) {
@@ -554,6 +634,7 @@ class LNReaderEngine(
 			globalThis.__libs_filterInputs = ${getFilterInputsLibrary()};
 			globalThis.__libs_dayjs = ${getDayjsLibrary()};
 			globalThis.__libs_aes = ${getAesLibrary()};
+			globalThis.__libs_pluginError = ${getPluginErrorLibrary()};
 			
 			// Module stubs for LNReader plugin imports
 			if (typeof globalThis.require === 'undefined') {
@@ -561,8 +642,18 @@ class LNReaderEngine(
 					console.log('REQUIRE:', name);
 					if (name === '@libs/fetch') return {
 						fetchApi: function(url, options) { return globalThis.fetch(url, options); },
-						fetchText: function(url, options) { return globalThis.fetch(url, options).then(function(res) { return res.text(); }); },
+						// Mirrors LNReader: '' on any failure / non-2xx, optional charset for legacy sites.
+						fetchText: function(url, options, encoding) {
+							var init = Object.assign({}, options || {});
+							if (encoding) init.__responseCharset = encoding;
+							return globalThis.fetch(url, init).then(function(res) {
+								return res.ok ? res.text() : '';
+							}).catch(function() { return ''; });
+						},
 						fetchProto: function(protoInit, url, options) { return globalThis.fetchProto(protoInit, url, options); },
+						fetchViaWebview: function() {
+							return Promise.reject(new Error('fetchViaWebview is not supported in Kototoro. Open the source in the in-app browser instead.'));
+						},
 						fetchFile: function(url) { return globalThis.fetch(url).then(function(res) { return res.text(); }); }
 					};
 					if (name === '@libs/novelStatus') return globalThis.__libs_novelStatus;
@@ -575,20 +666,32 @@ class LNReaderEngine(
 						set: function(key, value) {},
 						delete: function(key) {}
 					};
-					if (name === '@libs/defaultCover') return { defaultCover: '' };
-					if (name === '@libs/isAbsoluteUrl') return {
+					if (name === '@libs/defaultCover') return {
+						defaultCover: 'https://github.com/lnreader/lnreader-plugins/blob/master/public/static/coverNotAvailable.webp?raw=true'
+					};
+					if (name === '@libs/isAbsoluteUrl' || name === '@libs/isUrlAbsolute') return {
 						isUrlAbsolute: function(url) {
-							if (!url) return false;
-							return /^https?:\/\//i.test(url);
+							if (url) {
+								if (url.indexOf('//') === 0) return true;
+								if (url.indexOf('://') === -1) return false;
+								if (url.indexOf('.') === -1) return false;
+								if (url.indexOf('/') === -1) return false;
+								if (url.indexOf(':') > url.indexOf('/')) return false;
+								if (url.indexOf('://') < url.indexOf('.')) return true;
+							}
+							return false;
 						}
 					};
-					if (name === '@libs/isUrlAbsolute') return {
-						isUrlAbsolute: function(url) {
-							if (!url) return false;
-							return /^https?:\/\//i.test(url);
-						}
+					if (name === 'urlencode') return {
+						encode: function(str) { return encodeURIComponent(String(str)); },
+						decode: function(str) { try { return decodeURIComponent(String(str)); } catch (e) { return String(str); } }
 					};
-					
+					if (name === '@libs/utils') return {
+						utf8ToBytes: function(str) { return new TextEncoder().encode(String(str)); },
+						bytesToUtf8: function(bytes) { return new TextDecoder().decode(bytes); }
+					};
+					if (name === '@libs/pluginError') return globalThis.__libs_pluginError;
+
 					if (name === 'htmlparser2') return globalThis.htmlparser2;
 					if (name === 'cheerio') return globalThis.cheerio;
 					if (name === 'dayjs') return globalThis.__libs_dayjs;
