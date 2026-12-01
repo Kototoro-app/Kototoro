@@ -116,6 +116,27 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
         IosTrackingProgress(updated, true)
     }
 
+    /**
+     * One-step binding: when the account is connected, attach its list entry to this work so reading syncs from
+     * now on. An existing entry keeps its status, score and progress; a missing one is created as planned (or
+     * reading when the work has local progress). Returns false, changing nothing, without a connected account.
+     */
+    @Throws(Exception::class)
+    suspend fun link(content: IosSourceContent, item: IosTrackingItem): Boolean {
+        if (mutex.withLock { sessions[item.service] } == null) return false
+        authenticated(item.service) { session ->
+            require(item.mediaKind == content.mediaKind) { localized("作品类型不匹配") }
+            val kind = accountKind(content.mediaKind, item.remoteType)
+            val entry = api.entry(session, item.value.remoteId, kind) ?: run {
+                val local = if (kind == "VIDEO_MOVIE") 0 else localProgress(content)
+                api.update(session, kind, TrackingEntry(item.value.remoteId)
+                    .copy(status = if (local > 0) "READING" else "PLANNED", progress = local), false)
+            }
+            save(content, item.service, entry)
+        }
+        return true
+    }
+
     /** The trackers this work is bound to on an account the reader has connected, with the score last saved (0–10). */
     @Throws(Exception::class)
     suspend fun ratingTargets(content: IosSourceContent): List<IosTrackingRatingTarget> {

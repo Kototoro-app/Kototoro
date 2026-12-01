@@ -87,13 +87,41 @@ final class TrackingAccountsModel: NSObject, ObservableObject, ASWebAuthenticati
 
     func automatic(_ service: Int32) -> Bool {
         guard let userID = accountIdentities[service] else { return false }
-        return UserDefaults.standard.bool(forKey: "tracking.auto.\(service).\(userID)")
+        // Connected accounts sync by default; the switch only exists to opt a site out.
+        let key = "tracking.auto.\(service).\(userID)"
+        return UserDefaults.standard.object(forKey: key) == nil ? true : UserDefaults.standard.bool(forKey: key)
     }
 
     func setAutomatic(_ value: Bool, service: Int32) {
         guard let userID = accountIdentities[service] else { return }
         UserDefaults.standard.set(value, forKey: "tracking.auto.\(service).\(userID)")
         revision += 1
+    }
+
+    /// What one binding action achieved, so the UI can say it plainly.
+    enum BindOutcome { case linkedAccount, noAccount, accountFailed(String) }
+
+    /// One step: bind the work, optionally show the site's data, and, when that site's account is connected,
+    /// attach the account's list entry so reading keeps it in sync. A site failure never undoes the binding.
+    func bind(content: IosSourceContent, item: IosTrackingItem, useMetadata: Bool, tracking: IosTracking) async throws -> BindOutcome {
+        try await tracking.bind(content: content, item: item, useMetadata: useMetadata)
+        await prepare(tracking)
+        guard let api, accounts[item.service] != nil else { return .noAccount }
+        do {
+            let linked = try await api.link(content: content, item: item).boolValue
+            try await persist(item.service)
+            revision += 1
+            if linked {
+                syncMessages[content.id] = String(localized: "已关联并同步到 \(item.siteTitle)")
+                syncFailures.remove(content.id); saveSyncState()
+            }
+            return linked ? .linkedAccount : .noAccount
+        } catch {
+            try? await persist(item.service)
+            syncMessages[content.id] = String(localized: "已关联，但未能同步到 \(item.siteTitle)：\(error.localizedDescription)")
+            syncFailures.insert(content.id); saveSyncState()
+            return .accountFailed(error.localizedDescription)
+        }
     }
 
     func progress(content: IosSourceContent, item: IosTrackingItem) async throws -> IosTrackingProgress {

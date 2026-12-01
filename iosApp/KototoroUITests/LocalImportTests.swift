@@ -1732,6 +1732,7 @@ final class LocalImportTests: XCTestCase {
         let restore = app.buttons["tracking.useSource"]
         if restore.waitForExistence(timeout: 2) {
             restore.tap()
+            app.buttons["完成"].tap()
             XCTAssertTrue(app.navigationBars["追踪与资料"].waitForNonExistence(timeout: 30))
             XCTAssertTrue(app.buttons["details.metadata"].waitForExistence(timeout: 10))
             app.buttons["details.metadata"].tap()
@@ -1747,6 +1748,8 @@ final class LocalImportTests: XCTestCase {
         let use = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "tracking.use.")).firstMatch
         XCTAssertTrue(use.waitForExistence(timeout: 60), app.debugDescription)
         use.tap()
+        XCTAssertTrue(app.staticTexts["tracking.notice"].waitForExistence(timeout: 60), app.debugDescription)
+        app.buttons["完成"].tap()
         XCTAssertTrue(app.navigationBars["追踪与资料"].waitForNonExistence(timeout: 60), app.debugDescription)
         let metadata = app.buttons["details.metadata"]
         XCTAssertTrue(metadata.waitForExistence(timeout: 60), app.debugDescription)
@@ -1764,6 +1767,7 @@ final class LocalImportTests: XCTestCase {
         XCTAssertTrue(restore.waitForExistence(timeout: 10))
         XCTAssertEqual(app.textFields["tracking.query"].value as? String, restoredTitle)
         restore.tap()
+        app.buttons["完成"].tap()
         XCTAssertTrue(app.navigationBars["追踪与资料"].waitForNonExistence(timeout: 30), app.debugDescription)
         XCTAssertTrue(metadata.waitForExistence(timeout: 10))
         XCTAssertTrue(metadata.label.contains("追踪与资料"))

@@ -486,6 +486,8 @@ struct CoverImage: View {
     var plain = false
     var contentMode: ContentMode = .fill
     @State private var image: UIImage?
+    /// Which cover `image` belongs to: the same view is reused when a work's cover changes (tracker data chosen).
+    @State private var imageKey: String?
     @State private var failed = false
 
     init(runtime: IosSources, content: IosSourceContent, plain: Bool = false, contentMode: ContentMode = .fill) {
@@ -495,10 +497,11 @@ struct CoverImage: View {
         self.contentMode = contentMode
         // Scrolling back re-creates lazy cells; start from the decoded cover instead of loading again.
         _image = State(initialValue: CoverCache.shared.image(for: content))
+        _imageKey = State(initialValue: CoverCache.identity(content))
     }
 
     private var currentImage: UIImage? {
-        image ?? CoverCache.shared.image(for: content)
+        (imageKey == CoverCache.identity(content) ? image : nil) ?? CoverCache.shared.image(for: content)
     }
 
     var body: some View {
@@ -517,10 +520,10 @@ struct CoverImage: View {
             .task(id: CoverCache.identity(content)) {
                 if currentImage != nil { return }
                 if let cached = CoverCache.shared.image(for: content) {
-                    self.image = cached
+                    self.image = cached; imageKey = CoverCache.identity(content)
                     return
                 }
-                failed = false
+                failed = false; image = nil
                 let fetches = runtime.fetchesCovers(content: content)
                 guard fetches ? content.hasCover : content.coverUrl.flatMap(URL.init(string:)) != nil else {
                     failed = true; return
@@ -601,7 +604,7 @@ struct CoverImage: View {
 
     private func store(_ decoded: UIImage) {
         CoverCache.shared.store(decoded, for: content)
-        image = decoded
+        image = decoded; imageKey = CoverCache.identity(content)
     }
 
     private var placeholder: some View {

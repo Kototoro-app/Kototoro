@@ -427,6 +427,16 @@ struct SourceDetailsView: View {
                 }
             }
             if let details = model.details {
+                if !boundBindings.isEmpty {
+                    Section {
+                        TrackingBindingsPanel(content: model.details ?? model.content, bindings: boundBindings,
+                                              selectedKey: boundSelectedKey, onAdd: { managingTracking = true }) {
+                            Task { await refreshMetadata() }
+                        }
+                    }
+                    .listRowSeparator(.hidden).listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
+                }
                 chapterPreview(details)
                 if !model.isVideo && !bookmarks.isEmpty { bookmarkPreview(details) }
                 // After the chapters, as on Android: the community's view of the work, then what is related to it.
@@ -549,11 +559,8 @@ struct SourceDetailsView: View {
         .sheet(isPresented: $managingTracking) {
             NavigationStack {
                 TrackingSitesView(content: model.details ?? model.content) {
-                    Task {
-                        await refreshMetadata()
-                        managingTracking = false
-                        toastMessage = shownContent.metadataSiteTitle.map { String(localized: "已使用 \($0) 资料") } ?? String(localized: "已恢复内容源资料")
-                    }
+                    // The sheet stays open so more sites can be bound; the page behind updates live.
+                    Task { await refreshMetadata() }
                 }
             }
         }
@@ -624,6 +631,11 @@ struct SourceDetailsView: View {
         } catch { recordError = error.localizedDescription }
     }
 
+    /// Every tracker the work is bound to, so the entry chip reflects more than the one shown.
+    @State private var boundBindings: [IosTrackingItem] = []
+    @State private var boundSelectedKey: String?
+    private var boundSiteTitles: [String] { boundBindings.map(\.siteTitle) }
+
     private func refreshMetadata() async {
         guard let tracking = library.library?.tracking else { return }
         let request = UUID()
@@ -633,6 +645,8 @@ struct SourceDetailsView: View {
             let result = try await tracking.decorate(content: original)
             guard original.id == model.content.id, metadataRequest == request else { return }
             metadataContent = result
+            boundBindings = (try? await tracking.bindings(content: original)) ?? []
+            boundSelectedKey = try? await tracking.selected(content: original)?.key
         } catch { recordError = error.localizedDescription }
     }
 
@@ -857,12 +871,20 @@ struct SourceDetailsView: View {
         }
     }
 
+    private func trackingChipTitle(_ shown: IosSourceContent) -> String {
+        let extra = boundSiteTitles.count - (shown.metadataSiteTitle == nil ? 0 : 1)
+        if let site = shown.metadataSiteTitle {
+            return extra > 0 ? String(localized: "追踪 · \(site) 等 \(boundSiteTitles.count) 个") : String(localized: "追踪 · \(site)")
+        }
+        return boundSiteTitles.isEmpty ? String(localized: "追踪与资料")
+            : String(localized: "已关联 \(boundSiteTitles.count) 个追踪网站")
+    }
+
     private func trackingChip(_ shown: IosSourceContent) -> some View {
         Button { managingTracking = true } label: {
             HStack(spacing: 5) {
                 Image(systemName: "text.book.closed").font(.caption2)
-                Text(shown.metadataSiteTitle.map { String(localized: "追踪 · \($0)") }
-                     ?? String(localized: "追踪与资料")).font(.caption.weight(.medium))
+                Text(trackingChipTitle(shown)).font(.caption.weight(.medium))
                 Image(systemName: "chevron.right").font(.caption2.weight(.bold)).imageScale(.small)
             }
             .padding(.horizontal, 9).padding(.vertical, 4)

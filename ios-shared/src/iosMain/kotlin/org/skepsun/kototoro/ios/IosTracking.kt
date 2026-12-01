@@ -157,14 +157,18 @@ class IosTracking internal constructor(
         IosSourceContent(content.value, store.selected(content.value.id))
 
     @Throws(Exception::class)
-    suspend fun bind(content: IosSourceContent, item: IosTrackingItem) {
+    suspend fun bind(content: IosSourceContent, item: IosTrackingItem) = bind(content, item, useMetadata = true)
+
+    /** [useMetadata] decides whether the site's work also becomes the details page's display data. */
+    @Throws(Exception::class)
+    suspend fun bind(content: IosSourceContent, item: IosTrackingItem, useMetadata: Boolean) {
         // Search results must resolve before changing display authority; previews already hold complete details.
         val details = if (item.detailed) item.value else {
             request { resolveDetails(item, content.mediaKind) }
         }
         require(details.mediaKind == content.mediaKind) { localized("作品类型不匹配，请选择相同类型的作品资料") }
         library.saveDetails(content)
-        store.bind(content.value, details.toEntity())
+        store.bind(content.value, details.toEntity(), useMetadata)
     }
 
     @Throws(Exception::class)
