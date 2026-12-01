@@ -4254,4 +4254,8 @@
     </plurals>
     <string name="missing_chapter_indicators">缺少章節提示</string>
     <string name="missing_chapter_indicators_summary">在章節列表中標出章節編號的跳號</string>
+    <string name="crop_and_save_page">裁切後儲存</string>
+    <string name="crop_and_save_page_message">裁切會將頁面重新編碼為靜態圖片：JPEG 與 WebP 維持原格式，其他格式（GIF、AVIF、JXL 等）將儲存為 PNG，動圖會失去動畫。直接點「儲存」則原樣儲存原檔案。</string>
+    <string name="crop_and_replace_page">裁切並取代</string>
+    <string name="crop_and_replace_page_message">裁切結果會取代剛儲存的那份檔案。裁切會將頁面重新編碼為靜態圖片：JPEG 與 WebP 維持原格式，其他格式（GIF、AVIF、JXL 等）將儲存為 PNG，動圖會失去動畫。取消則保留已儲存的檔案。</string>
 </resources>

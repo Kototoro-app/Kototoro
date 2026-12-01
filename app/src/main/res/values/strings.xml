@@ -4595,4 +4595,8 @@
     </plurals>
     <string name="missing_chapter_indicators">Missing chapter indicators</string>
     <string name="missing_chapter_indicators_summary">Mark gaps in chapter numbering in chapter lists</string>
+    <string name="crop_and_save_page">Crop and save</string>
+    <string name="crop_and_save_page_message">Cropping re-encodes the page as a still image. JPEG and WebP keep their format; anything else (GIF, AVIF, JXL, …) is saved as PNG, and animations are lost. Tap Save to keep the original file instead.</string>
+    <string name="crop_and_replace_page">Crop &amp; replace</string>
+    <string name="crop_and_replace_page_message">The page you just saved will be replaced by the cropped result. Cropping re-encodes it as a still image: JPEG and WebP keep their format; anything else (GIF, AVIF, JXL, …) becomes PNG and animations are lost. If you cancel, the saved file stays.</string>
 </resources>

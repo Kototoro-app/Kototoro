@@ -722,8 +722,40 @@ class ReaderViewModel @Inject constructor(
         val prevJob = pageSaveJob
         pageSaveJob = launchLoadingJob(Dispatchers.Default) {
             prevJob?.cancelAndJoin()
-            val dest = pageSaveHelper.save(setOf(createPageSaveTask(page)))
+            val task = createPageSaveTask(page)
+            val dest = pageSaveHelper.save(setOf(task))
+            lastCopiedPageTask = task to dest.single()
             onPageSaved.call(dest)
+        }
+    }
+
+    /** The page the last plain save copied as is, so the save message can offer to crop it instead. */
+    @Volatile
+    var lastCopiedPageTask: Pair<PageSaveHelper.Task, Uri>? = null
+        private set
+
+    /** Crops the page of a save that just copied it as is, and replaces that copy with the result. */
+    fun cropAndSavePage(pageSaveHelper: PageSaveHelper, task: PageSaveHelper.Task, replacing: Uri) {
+        val prevJob = pageSaveJob
+        pageSaveJob = launchLoadingJob(Dispatchers.Default) {
+            prevJob?.cancelAndJoin()
+            val dest = pageSaveHelper.cropAndSave(task, replacing)
+            lastCopiedPageTask = null
+            onPageSaved.call(setOf(dest))
+        }
+    }
+
+    /** Like [saveCurrentPage], but through the crop editor: the result is re-encoded as a still image. */
+    fun cropAndSaveCurrentPage(
+        pageSaveHelper: PageSaveHelper,
+        page: ReaderPage? = null,
+    ) {
+        val prevJob = pageSaveJob
+        pageSaveJob = launchLoadingJob(Dispatchers.Default) {
+            prevJob?.cancelAndJoin()
+            val dest = pageSaveHelper.cropAndSave(createPageSaveTask(page))
+            lastCopiedPageTask = null
+            onPageSaved.call(setOf(dest))
         }
     }
 

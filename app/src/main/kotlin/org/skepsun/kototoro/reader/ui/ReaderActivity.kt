@@ -48,6 +48,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.exceptions.CloudFlareProtectedException
 import org.skepsun.kototoro.core.exceptions.resolve.ExceptionResolver
@@ -337,6 +338,7 @@ class ReaderActivity :
                     onPreviousChapter = { switchChapterBy(-1) },
                     onNextChapter = { switchChapterBy(1) },
                     onSavePage = ::onSavePageClick,
+                    onSavePageLongClick = ::onSavePageLongClick,
                     onCropNote = ::onCropNoteClick,
                     onTimer = ::onScrollTimerClick,
                     onPages = {
@@ -766,10 +768,20 @@ class ReaderActivity :
                 else -> R.string.pages_saved
             }
             val page = pages.singleOrNull()
+            val copied = viewModel.lastCopiedPageTask
             composeReaderController.showMessage(
                 text = getString(message),
                 actionLabel = page?.let { getString(R.string.share) },
                 onAction = page?.let { uri -> { ShareHelper(this).shareImage(uri) } },
+                // A page copied as is can still be cropped and saved again.
+                secondaryActionLabel = copied?.let { getString(R.string.crop_and_replace_page) },
+                onSecondaryAction = copied?.let { (task, saved) ->
+                    {
+                        confirmCropAndSave(R.string.crop_and_replace_page, R.string.crop_and_replace_page_message) {
+                            viewModel.cropAndSavePage(pageSaveHelper, task, saved)
+                        }
+                    }
+                },
             )
         }
         viewModel.uiState.zipWithPrevious().observe(this, this::onUiStateChanged)
@@ -1344,6 +1356,26 @@ class ReaderActivity :
 
     override fun onSavePageClick() {
         withSpreadPageChoice { page -> viewModel.saveCurrentPage(pageSaveHelper, page) }
+    }
+
+    /** Long press on save: crop (and stitch) first, after warning that the result is a re-encoded still. */
+    private fun onSavePageLongClick() {
+        confirmCropAndSave {
+            withSpreadPageChoice { page -> viewModel.cropAndSaveCurrentPage(pageSaveHelper, page) }
+        }
+    }
+
+    private fun confirmCropAndSave(
+        title: Int = R.string.crop_and_save_page,
+        message: Int = R.string.crop_and_save_page_message,
+        onConfirm: () -> Unit,
+    ) {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(title)
+            .setMessage(message)
+            .setPositiveButton(R.string.crop_pages) { _, _ -> onConfirm() }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     override fun onCropNoteClick() {
