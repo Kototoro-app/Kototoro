@@ -206,4 +206,27 @@ class DesktopSourceSwitchTest {
         assertEquals(true, sourceDeletePlan(setOf("gamma"), entries).isEmpty)
         assertEquals(true, sourceDeletePlan(emptySet(), entries).isEmpty)
     }
+
+    @Test
+    fun `facets narrow by source type, content type and language, and combine with and`() {
+        val aniyomi = SourceListing(SourceRef("ani", "ja", "VIDEO"), "ANI", SourceEcosystem.ANIYOMI, true)
+        val sources = listOf(alpha, hentai, aniyomi)
+        val none = DesktopSourceFacets()
+        assertSame(sources, filterSourceSwitchEntries(sources, "", DesktopSourceEnabledFilter.ALL, emptySet(), none))
+        assertEquals(listOf(aniyomi), filterSourceSwitchEntries(sources, "", DesktopSourceEnabledFilter.ALL, emptySet(),
+            DesktopSourceFacets(ecosystems = setOf(SourceEcosystem.ANIYOMI))))
+        assertEquals(listOf(alpha, hentai), filterSourceSwitchEntries(sources, "", DesktopSourceEnabledFilter.ALL, emptySet(),
+            DesktopSourceFacets(locales = setOf("zh"))))
+        assertEquals(listOf(hentai), filterSourceSwitchEntries(sources, "", DesktopSourceEnabledFilter.ALL, emptySet(),
+            DesktopSourceFacets(ecosystems = setOf(SourceEcosystem.MIHON), contentTypes = setOf("HENTAI_MANGA", "VIDEO"))))
+        assertEquals(emptyList<SourceListing>(), filterSourceSwitchEntries(sources, "", DesktopSourceEnabledFilter.ALL,
+            emptySet(), DesktopSourceFacets(ecosystems = setOf(SourceEcosystem.ANIYOMI), locales = setOf("zh"))))
+    }
+
+    @Test
+    fun `a facet value whose last source is gone is dropped instead of hiding everything`() {
+        val options = sourceFacetOptions(listOf(alpha))
+        val stale = DesktopSourceFacets(ecosystems = setOf(SourceEcosystem.ANIYOMI), locales = setOf("zh"))
+        assertEquals(DesktopSourceFacets(locales = setOf("zh")), stale.retainedIn(options))
+    }
 }

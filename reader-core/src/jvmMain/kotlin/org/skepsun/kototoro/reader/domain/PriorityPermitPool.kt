@@ -6,7 +6,7 @@ import java.util.IdentityHashMap
 import java.util.PriorityQueue
 import java.util.concurrent.atomic.AtomicLong
 
-internal class PriorityPermitPool(permits: Int) {
+class PriorityPermitPool(permits: Int) {
 
     init {
         require(permits > 0) { "Permits must be positive" }
@@ -88,7 +88,7 @@ internal class PriorityPermitPool(permits: Int) {
         }
     }
 
-    internal class Ticket internal constructor(
+    class Ticket internal constructor(
         internal var priority: Int,
     )
 

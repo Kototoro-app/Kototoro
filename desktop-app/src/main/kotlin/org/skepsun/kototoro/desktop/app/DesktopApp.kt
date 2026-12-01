@@ -105,7 +105,10 @@ fun DesktopApp(controller: DesktopController, closing: Boolean = false, fullscre
         val backdrop = rememberLayerBackdrop()
         // Record the canvas before controls draw, so a glass surface never samples itself.
         Box(Modifier.matchParentSize().layerBackdrop(backdrop).background(Canvas).background(desktopCanvasBrush()))
-        CompositionLocalProvider(LocalDesktopWindowWidth provides maxWidth, LocalDesktopBackdrop provides backdrop) {
+        val glassModel by controller.glass.model.collectAsState()
+        CompositionLocalProvider(LocalDesktopWindowWidth provides maxWidth, LocalDesktopBackdrop provides backdrop,
+            org.skepsun.kototoro.core.ui.glass.LocalGlassTuning provides glassModel.tuning,
+            LocalDesktopGlassEnabled provides glassModel.enabled) {
             Row(Modifier.fillMaxSize()) {
                 // Android's floating top chrome: the page draws under it and scrolls beneath it; the bar (the generic
                 // header, the challenge and failure notices, the progress line) floats over the page.
@@ -205,6 +208,7 @@ fun DesktopApp(controller: DesktopController, closing: Boolean = false, fullscre
                             DesktopScreen.DICTIONARY_RULES -> DesktopDictionaryRulesPage(controller, state)
                             DesktopScreen.DOWNLOAD_SETTINGS -> DesktopDownloadSettingsPage(controller, state)
                             DesktopScreen.NAV_CONFIG -> DesktopNavigationConfigPage(controller, state)
+                            DesktopScreen.GLASS_SETTINGS -> DesktopGlassSettingsPage(controller, state)
                             DesktopScreen.MORE -> DesktopMorePanel(controller, !closing, onExitRequest)
                         }
                         if (state.screen == DesktopScreen.DETAILS && state.detailsOrigin != null) {
@@ -309,7 +313,7 @@ private val OwnChromeScreens = setOf(DesktopScreen.LIBRARY, DesktopScreen.HISTOR
  */
 private val ScrollUnderScreens = setOf(DesktopScreen.MORE, DesktopScreen.SERVICES, DesktopScreen.READER_SETTINGS,
     DesktopScreen.SOURCE_SETTINGS, DesktopScreen.STORAGE, DesktopScreen.DATA_CLEANUP, DesktopScreen.PLAYBACK_SETTINGS,
-    DesktopScreen.PROXY_SETTINGS, DesktopScreen.DOWNLOAD_SETTINGS, DesktopScreen.NAV_CONFIG, DesktopScreen.READING_STATS,
+    DesktopScreen.PROXY_SETTINGS, DesktopScreen.DOWNLOAD_SETTINGS, DesktopScreen.NAV_CONFIG, DesktopScreen.GLASS_SETTINGS, DesktopScreen.READING_STATS,
     DesktopScreen.REPLACE_RULES, DesktopScreen.SOURCE_TEST, DesktopScreen.EXTENSION_SETTINGS, DesktopScreen.SETUP_WIZARD, DesktopScreen.RECOMMENDATIONS,
     DesktopScreen.PREFERENCES, DesktopScreen.BACKUPS, DesktopScreen.UPDATED, DesktopScreen.SUGGESTIONS,
     DesktopScreen.BOOKMARKS, DesktopScreen.DOWNLOADS, DesktopScreen.CHANGELOG, DesktopScreen.CRASH_LOGS,
@@ -369,6 +373,7 @@ private fun Header(state: DesktopAppState, controller: DesktopController, enable
         DesktopScreen.BOOKMARKS -> AndroidStrings["bookmarks"]
         DesktopScreen.DUPLICATES -> AndroidStrings["library_duplicates_title"]
         DesktopScreen.NAV_CONFIG -> AndroidStrings["main_screen_sections"]
+        DesktopScreen.GLASS_SETTINGS -> desktopText("glass.title")
         DesktopScreen.EXTENSIONS -> desktopText("screens.extensions")
         DesktopScreen.DETAILS -> desktopText("screens.details")
         DesktopScreen.READER, DesktopScreen.NOVEL, DesktopScreen.VIDEO -> state.chapter?.title ?: desktopText("screens.reader")
@@ -595,7 +600,7 @@ private fun SourceResults(controller: DesktopController, state: DesktopAppState,
             ),
             moreIcon = painterResource("icons/ic_more_vert.svg"),
             moreLabel = desktopText("common.more"),
-            surface = { modifier, content -> DesktopControlSurface(modifier, RoundedCornerShape(percent = 50), content) },
+            surface = { modifier, content -> DesktopControlSurface(modifier, RoundedCornerShape(percent = 50), content = content) },
             menuHost = { expanded, onDismiss, _, content -> DropdownMenu(expanded, onDismiss, content = content) },
             backModifier = Modifier.testTag("source-back"),
         )

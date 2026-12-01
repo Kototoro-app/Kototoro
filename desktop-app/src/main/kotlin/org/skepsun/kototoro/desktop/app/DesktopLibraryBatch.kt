@@ -92,7 +92,7 @@ internal fun DesktopLibrarySelectionBar(
         enabled = enabled,
         tagPrefix = "library-selection",
         surface = { _, body -> DesktopControlSurface(Modifier,
-            androidx.compose.foundation.shape.RoundedCornerShape(50), body) },
+            androidx.compose.foundation.shape.RoundedCornerShape(50), content = body) },
     )
 }
 

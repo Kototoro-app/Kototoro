@@ -170,7 +170,7 @@ enum class DesktopScreen {
     RECOMMENDATIONS, EXTENSIONS, READER_SETTINGS, SOURCE_SETTINGS, TAG_BLACKLIST, READING_STATS, MORE, STORAGE,
     PLAYBACK_SETTINGS, PROXY_SETTINGS, CHANGELOG, CRASH_LOGS, REPLACE_RULES, DICTIONARY_RULES,
     DOWNLOAD_SETTINGS, NAV_CONFIG, DATA_CLEANUP, SERVICES, SETUP_WIZARD, SOURCE_TEST, EXTENSION_SETTINGS, BOOKMARKS, UPDATED, SUGGESTIONS,
-    SEARCH, DUPLICATES,
+    SEARCH, DUPLICATES, GLASS_SETTINGS,
 }
 
 /**
@@ -186,6 +186,7 @@ internal val DesktopScreen.settingsBackTag: String?
         DesktopScreen.PLAYBACK_SETTINGS -> "playback-settings-back"
         DesktopScreen.DOWNLOAD_SETTINGS -> "downloads-settings-back"
         DesktopScreen.NAV_CONFIG -> "nav-config-back"
+        DesktopScreen.GLASS_SETTINGS -> "glass-settings-back"
         DesktopScreen.CHANGELOG -> "changelog-back"
         DesktopScreen.CRASH_LOGS -> "crash-logs-back"
         DesktopScreen.PROXY_SETTINGS -> "proxy-settings-back"
@@ -470,6 +471,8 @@ class DesktopController(
     /** Background and manual runs of the same work never overlap. */
     private val backgroundMutex = Mutex()
     private val appearancePreferences = session.storage.preferences.open("desktop_appearance")
+    /** Android's glass finish tuner, persisted in its own document so the theme keys stay small. */
+    internal val glass = DesktopGlassSettings(session.storage.preferences.open("desktop_glass"))
     private val mutableState = MutableStateFlow(DesktopAppState(readerSettings = restoredReaderSettings(),
         novelSettings = restoredNovelSettings(), videoEnhancement = restoredVideoEnhancement(),
         videoSettings = restoredVideoSettings(),
@@ -3190,6 +3193,8 @@ class DesktopController(
     /** Android's nav configuration screen: the rail reads [navSettings] and always appends 更多 after it. */
     internal val navSettings = session.navigationPreferences.settings
 
+    fun showGlassSettings() = navigate { mutableState.update { it.copy(screen = DesktopScreen.GLASS_SETTINGS) } }
+
     fun showNavigationConfig() = navigate { mutableState.update { it.copy(screen = DesktopScreen.NAV_CONFIG) } }
 
     fun saveNavigationSettings(settings: DesktopNavigationSettings) = action {
@@ -4046,7 +4051,8 @@ class DesktopController(
         }
     }
 
-    fun changeChapter(forward: Boolean) = action {
+    /** A navigation, so leaving the reader (or picking another chapter) cancels a chapter that is still loading. */
+    fun changeChapter(forward: Boolean) = navigate {
         state.value.adjacentChapter(forward)?.let { readOnIo(it) }
     }
 
@@ -4272,28 +4278,25 @@ class DesktopController(
         prefetchAroundSlot(state.value)
     }
 
-    // The prefetcher is one long-lived worker with a queue instead of a job that is cancelled and restarted per turn:
-    // a turn only re-plans the queue, so a page already being decoded finishes and is kept, and nothing is asked for
-    // twice. All four fields are guarded by [prefetchLock].
+    // Android's PageLoader scheduling: every prefetched page is its own job at PRIORITY_PREFETCH in the shared download
+    // pool, so the page the reader needs jumps ahead of queued prefetches (and promotes one already queued), and a
+    // newer plan ([prefetchSequence]) cancels the requests that fell out of its window instead of queueing behind them.
+    // The fields are guarded by [prefetchLock].
     private val prefetchLock = Any()
-    private val prefetchPending = LinkedHashSet<Long>()
-    private val prefetchInFlight = HashSet<Long>()
+    private val prefetchJobs = HashMap<Long, Job>()
+    private val prefetchSequence = org.skepsun.kototoro.reader.domain.PrefetchSequence()
     private var prefetchLoaded: Pair<Long, MutableSet<Long>> = 0L to HashSet()
-    private var prefetchWorker: Job? = null
     private var prefetchFailures: Pair<Long, MutableSet<Long>> = 0L to java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     /** Whether background page prefetching is still running (tests wait for it before counting requests). */
-    internal val isPrefetching: Boolean get() = synchronized(prefetchLock) {
-        prefetchWorker?.isActive == true || prefetchPending.isNotEmpty()
-    }
+    internal val isPrefetching: Boolean get() = synchronized(prefetchLock) { prefetchJobs.values.any { it.isActive } }
 
-    /** Drops queued work and stops the worker; the reader reloads its own pages (new upscale or crop choice). */
+    /** Drops queued work and stops it; the reader reloads its own pages (new upscale or crop choice). */
     private fun cancelPrefetch() = synchronized(prefetchLock) {
-        prefetchPending.clear()
-        prefetchInFlight.clear()
+        prefetchSequence.invalidate()
         prefetchLoaded = prefetchLoaded.first to HashSet()
-        prefetchWorker?.cancel()
-        prefetchWorker = null
+        prefetchJobs.values.forEach { it.cancel() }
+        prefetchJobs.clear()
     }
 
     /**
@@ -4323,68 +4326,50 @@ class DesktopController(
             if (prefetchFailures.first != chapterId) {
                 prefetchFailures = chapterId to java.util.concurrent.ConcurrentHashMap.newKeySet()
                 prefetchLoaded = chapterId to HashSet()
-                prefetchPending.clear()
+                prefetchJobs.values.forEach { it.cancel() }
+                prefetchJobs.clear()
             }
+            prefetchSequence.next()
             val failed = prefetchFailures.second
             val loaded = prefetchLoaded.second
             // A page whose background load failed is left to the reader: showing it loads (and reports) it again.
             val pages = indices.distinct().mapNotNull { snapshot.pages.getOrNull(it) }
                 .filter { it.id !in snapshot.readerImages && it.id !in snapshot.readerFailedPages && it.id !in failed }
-            // Nearest first: this plan replaces the queue order but keeps pages another turn already asked for.
-            prefetchPending.clear()
-            pages.forEach { page ->
-                if (page.id !in loaded && page.id !in prefetchInFlight) prefetchPending.add(page.id)
+            val wanted = pages.mapTo(HashSet()) { it.id }
+            // Requests the new window no longer wants are overtaken: cancelled before they take a download slot.
+            prefetchJobs.entries.removeAll { (id, job) ->
+                (id !in wanted).also { if (it) job.cancel() } || !job.isActive
             }
-            if (prefetchPending.isNotEmpty()) ensurePrefetchWorkerLocked(chapterId)
+            // Launch order is nearest first, which is the queue order at equal priority.
+            pages.forEach { page ->
+                if (page.id in loaded || prefetchJobs.containsKey(page.id)) return@forEach
+                prefetchJobs[page.id] = launchPrefetch(chapterId, page)
+            }
         }
     }
 
-    /** Starts the worker if it is idle; the caller holds [prefetchLock]. */
-    private fun ensurePrefetchWorkerLocked(chapterId: Long) {
-        if (prefetchWorker?.isActive == true) return
-        prefetchWorker = scope.launch(DesktopDispatchers.decode) {
-            try {
-                while (true) {
-                    val id = synchronized(prefetchLock) {
-                        val next = prefetchPending.firstOrNull() ?: return@launch
-                        prefetchPending.remove(next)
-                        prefetchInFlight.add(next)
-                        next
-                    }
-                    try {
-                        val page = state.value.pages.firstOrNull { it.id == id } ?: continue
-                        // Another path (the reader itself) may have loaded it while it waited in the queue.
-                        if (page.id !in state.value.readerImages) {
-                            val image = try {
-                                session.readerImage(page)
-                            } catch (error: CancellationException) {
-                                throw error
-                            } catch (_: Exception) {
-                                prefetchFailures.second.add(page.id)
-                                continue
-                            }
-                            mutableState.update { current ->
-                                if (current.screen == DesktopScreen.READER && current.chapter?.id == chapterId &&
-                                    current.pages.any { it.id == page.id }) {
-                                    current.copy(readerImages = current.readerImages + (page.id to image))
-                                } else current
-                            }
-                        }
-                    } finally {
-                        synchronized(prefetchLock) {
-                            prefetchInFlight.remove(id)
-                            // Switching chapter replaces the records; an id of the old chapter is not carried over.
-                            if (prefetchLoaded.first == chapterId) prefetchLoaded.second.add(id)
-                        }
-                    }
-                }
-            } finally {
-                synchronized(prefetchLock) {
-                    prefetchWorker = null
-                    // A plan may have arrived while the loop was deciding to stop.
-                    if (prefetchPending.isNotEmpty()) ensurePrefetchWorkerLocked(chapterId)
-                }
+    private fun launchPrefetch(chapterId: Long, page: SourcePage): Job = scope.launch(DesktopDispatchers.decode) {
+        try {
+            if (page.id in state.value.readerImages) return@launch
+            val image = try {
+                session.readerImage(page, priority = PRIORITY_PREFETCH)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                synchronized(prefetchLock) { if (prefetchFailures.first == chapterId) prefetchFailures.second.add(page.id) }
+                return@launch
             }
+            // Decoded here, off the UI, so the page is on screen the frame it enters the scene.
+            DesktopDecodedPages.warm(image)
+            mutableState.update { current ->
+                if (current.screen == DesktopScreen.READER && current.chapter?.id == chapterId &&
+                    current.pages.any { it.id == page.id }) {
+                    current.copy(readerImages = current.readerImages + (page.id to image))
+                } else current
+            }
+            synchronized(prefetchLock) { if (prefetchLoaded.first == chapterId) prefetchLoaded.second.add(page.id) }
+        } finally {
+            synchronized(prefetchLock) { if (prefetchJobs[page.id]?.isActive != true) prefetchJobs.remove(page.id) }
         }
     }
 
@@ -4404,6 +4389,8 @@ class DesktopController(
             }
         }
         val anchor = layout.anchorIndex
+        // The visible pages are decoded before they are published: the first frame shows them, not a placeholder.
+        layout.indices.forEach { position -> images[snapshot.pages[position].id]?.let { DesktopDecodedPages.warm(it) } }
         // Android's incognito session keeps the position on screen only.
         if (snapshot.savesProgress) {
             session.library.recordPage(requireNotNull(snapshot.content), requireNotNull(snapshot.chapter),
@@ -4475,7 +4462,15 @@ class DesktopController(
         mutableState.update { it.copy(screen = DesktopScreen.MORE, contentStats = null) }
     }
 
-    fun backToDetails() = action {
+    fun backToDetails() = synchronized(actionState) {
+        // Leaving must not wait for a chapter that is still loading.
+        navigation?.cancel()
+        action {
+            backToDetailsOnIo()
+        }
+    }
+
+    private suspend fun backToDetailsOnIo() {
         closeCast(resume = false)
         mutableState.update { it.copy(screen = DesktopScreen.DETAILS,
             // A detected or remembered mode belongs to the work that was open; the next one starts from the preference.

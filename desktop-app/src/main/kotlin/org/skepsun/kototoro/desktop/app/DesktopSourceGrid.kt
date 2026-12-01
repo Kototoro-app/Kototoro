@@ -64,7 +64,7 @@ internal fun DesktopSourceGrid(controller: DesktopController, state: DesktopAppS
             DesktopSourceFilterControls(
                 state.exploreFilter, state.enabledSources, controller::exploreFilter, enabled, "explore",
             )
-            OutlinedButton({ controller.showExtensions() }, enabled = enabled,
+            DesktopTopBarButton({ controller.showExtensions() }, enabled = enabled,
                 modifier = Modifier.testTag("source-grid-extensions")) { Text(desktopText("sourceGrid.extensions")) }
         }
         Text(desktopText("sourceGrid.sources", sources.size), fontWeight = FontWeight.SemiBold)

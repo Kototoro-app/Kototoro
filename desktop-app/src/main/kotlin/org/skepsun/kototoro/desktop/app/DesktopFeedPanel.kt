@@ -103,7 +103,7 @@ internal fun DesktopFeedPanel(controller: DesktopController, state: DesktopAppSt
                     TopBarTitleBlock(AndroidStrings["feed"])
                     Spacer(Modifier.weight(1f))
                     DesktopSourceFilterControls(filter, state.sources, controller::feedFilter, enabled, "feed")
-                    Button({ controller.checkUpdates() }, enabled = enabled, modifier = Modifier.testTag("feed-check")) {
+                    DesktopTopBarButton({ controller.checkUpdates() }, enabled = enabled, modifier = Modifier.testTag("feed-check")) {
                         Text(desktopText("feed.checkUpdates"))
                     }
                     // Android's feed menu (R.menu.opt_feed): its "update" item is the visible button above, the other two
@@ -191,7 +191,7 @@ private fun FeedOverflowMenu(controller: DesktopController, state: DesktopAppSta
     var open by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
     Box {
-        IconButton({ open = true }, enabled = enabled, modifier = Modifier.testTag("feed-menu")) {
+        DesktopTopBarIconButton({ open = true }, enabled = enabled, modifier = Modifier.testTag("feed-menu")) {
             Icon(painterResource("icons/ic_more_vert.svg"), contentDescription = null)
         }
         DropdownMenu(open, { open = false }) {

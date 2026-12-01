@@ -3,6 +3,8 @@ package org.skepsun.kototoro.desktop.app
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -15,14 +17,18 @@ import org.skepsun.kototoro.core.ui.glass.*
 
 internal val LocalDesktopBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 
+/** Android's `glass_effect_enabled` master switch: off keeps the flat Material surface under every glass control. */
+internal val LocalDesktopGlassEnabled = staticCompositionLocalOf { true }
+
 /** Resolves host style/window availability; both platforms call the Android glass draw implementation in core-ui. */
 @Composable
-internal fun DesktopControlSurface(modifier: Modifier, shape: Shape, content: @Composable BoxScope.() -> Unit) {
+internal fun DesktopControlSurface(modifier: Modifier, shape: Shape,
+    role: GlassComponentRole = GlassComponentRole.PillControl, content: @Composable BoxScope.() -> Unit) {
     // The page under a floating bar first (FloatingTopBarScaffold), so the glass refracts what scrolls beneath it.
     val backdrop = org.skepsun.kototoro.core.ui.compose.LocalLiquidGlassBackdrop.current ?: LocalDesktopBackdrop.current
-    if (LocalDesktopInterfaceStyle.current == DesktopInterfaceStyle.IOS && backdrop != null) {
-        SharedLiquidGlassSurface(backdrop, emptyGlassTuningState(), GlassStyle(.82f, .24f, 0.dp, 4.dp), shape,
-            GlassComponentRole.PillControl, modifier = modifier, content = content)
+    if (LocalDesktopInterfaceStyle.current == DesktopInterfaceStyle.IOS && backdrop != null && LocalDesktopGlassEnabled.current) {
+        SharedLiquidGlassSurface(backdrop, LocalGlassTuning.current ?: emptyGlassTuningState(),
+            GlassStyle(.82f, .24f, 0.dp, 4.dp), shape, role, modifier = modifier, content = content)
     } else {
         Surface(modifier, shape = shape, color = MaterialTheme.colorScheme.surfaceContainer,
             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -40,14 +46,52 @@ internal fun DesktopControlSurface(modifier: Modifier, shape: Shape, content: @C
 internal fun DesktopOutlinedControlSurface(modifier: Modifier, shape: Shape,
     content: @Composable BoxScope.() -> Unit) {
     val backdrop = org.skepsun.kototoro.core.ui.compose.LocalLiquidGlassBackdrop.current ?: LocalDesktopBackdrop.current
-    if (LocalDesktopInterfaceStyle.current == DesktopInterfaceStyle.IOS && backdrop != null) {
-        SharedLiquidGlassSurface(backdrop, emptyGlassTuningState(), GlassStyle(.82f, .24f, 0.dp, 4.dp), shape,
-            GlassComponentRole.PillControl, modifier = modifier, content = content)
+    if (LocalDesktopInterfaceStyle.current == DesktopInterfaceStyle.IOS && backdrop != null && LocalDesktopGlassEnabled.current) {
+        SharedLiquidGlassSurface(backdrop, LocalGlassTuning.current ?: emptyGlassTuningState(),
+            GlassStyle(.82f, .24f, 0.dp, 4.dp), shape, GlassComponentRole.PillControl, modifier = modifier, content = content)
     } else {
         Surface(modifier, shape = shape, color = androidx.compose.ui.graphics.Color.Transparent,
             contentColor = MaterialTheme.colorScheme.onSurface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .38f))) {
             Box(content = content)
         }
+    }
+}
+
+/**
+ * A text button for a floating top bar. In the iOS style it sits on the same glass capsule as the search field and the
+ * filter pill beside it (the Material style keeps its outlined button), so the rightmost action no longer reads as a
+ * flat button next to glass controls.
+ */
+@Composable
+internal fun DesktopTopBarButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
+    content: @Composable () -> Unit) {
+    val glass = LocalDesktopInterfaceStyle.current == DesktopInterfaceStyle.IOS &&
+        (org.skepsun.kototoro.core.ui.compose.LocalLiquidGlassBackdrop.current ?: LocalDesktopBackdrop.current) != null
+    if (glass) {
+        val height = org.skepsun.kototoro.core.ui.theme.LocalInterfaceStyleTokens.current.topBarButtonSize
+        DesktopControlSurface(Modifier.height(height), androidx.compose.foundation.shape.RoundedCornerShape(percent = 50)) {
+            androidx.compose.material3.TextButton(onClick, modifier = modifier.height(height), enabled = enabled,
+                colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+                    contentColor = MaterialTheme.colorScheme.onSurface)) { content() }
+        }
+    } else {
+        androidx.compose.material3.OutlinedButton(onClick, modifier = modifier, enabled = enabled) { content() }
+    }
+}
+
+/** An icon button for a floating top bar: a glass circle in the iOS style, the plain icon button otherwise. */
+@Composable
+internal fun DesktopTopBarIconButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
+    content: @Composable () -> Unit) {
+    val glass = LocalDesktopInterfaceStyle.current == DesktopInterfaceStyle.IOS &&
+        (org.skepsun.kototoro.core.ui.compose.LocalLiquidGlassBackdrop.current ?: LocalDesktopBackdrop.current) != null
+    if (glass) {
+        val size = org.skepsun.kototoro.core.ui.theme.LocalInterfaceStyleTokens.current.topBarButtonSize
+        DesktopControlSurface(Modifier.size(size), androidx.compose.foundation.shape.CircleShape) {
+            androidx.compose.material3.IconButton(onClick, modifier = modifier.size(size), enabled = enabled) { content() }
+        }
+    } else {
+        androidx.compose.material3.IconButton(onClick, modifier = modifier, enabled = enabled) { content() }
     }
 }

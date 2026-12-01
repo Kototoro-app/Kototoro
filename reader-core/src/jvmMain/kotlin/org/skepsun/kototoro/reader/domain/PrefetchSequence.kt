@@ -3,7 +3,7 @@ package org.skepsun.kototoro.reader.domain
 import java.util.concurrent.atomic.AtomicLong
 
 /** Tracks which prefetch call is the latest so that older, overtaken calls can skip their work. */
-internal class PrefetchSequence {
+class PrefetchSequence {
 
     private val value = AtomicLong(0)
 

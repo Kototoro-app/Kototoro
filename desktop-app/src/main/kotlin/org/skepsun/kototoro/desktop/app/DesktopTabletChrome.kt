@@ -112,7 +112,8 @@ internal fun DesktopNavigationRail(controller: DesktopController, state: Desktop
                 }
             },
             capsule = { capsuleModifier, content ->
-                DesktopControlSurface(capsuleModifier, RoundedCornerShape(percent = 50), content)
+                DesktopControlSurface(capsuleModifier, RoundedCornerShape(percent = 50),
+                    org.skepsun.kototoro.core.ui.glass.GlassComponentRole.BottomBar, content)
             },
             modifier = Modifier.padding(horizontal = DesktopVerticalBarEdgeGap, vertical = DesktopVerticalBarEdgeGap),
             showLabels = true, enabled = enabled,
@@ -255,6 +256,9 @@ internal fun DesktopMorePanel(controller: DesktopController, enabled: Boolean, o
             SettingsRowDivider()
             SettingsValueRow(desktopText("more.interfaceStyle"), null, state.interfaceStyle.title, enabled,
                 { dialog = DesktopMoreDialog.INTERFACE_STYLE }, testTag = "interface-style")
+            SettingsRowDivider()
+            SettingsValueRow(desktopText("glass.title"), desktopText("glass.moreSummary"), null, enabled,
+                { controller.showGlassSettings() }, testTag = "glass-settings-open")
             SettingsRowDivider()
             SettingsValueRow(desktopText("more.language"), desktopText("more.languageDetail"),
                 state.language?.let { tag -> DesktopLanguages.bundled.firstOrNull { it.tag == tag }?.nativeName ?: tag }

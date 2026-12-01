@@ -236,19 +236,13 @@ private fun ReaderTheme(content: @Composable () -> Unit) {
 internal fun ReaderImage(page: DesktopReaderImage?, pageIndex: Int, modifier: Modifier) {
     val path = page?.path
     var failure by remember(path) { mutableStateOf<String?>(null) }
-    val bitmap by produceState<ImageBitmap?>(null, path) {
-        value = null
-        var unpublished: Bitmap? = null
-        if (path != null) try {
-            val decoded = withContext(DesktopDispatchers.decode) {
-                DesktopImageDecoder.decode(path).also { unpublished = it }
-            }
-            // Compose adopts this bounded bitmap. Close only unpublished results on cancellation/failure.
-            value = decoded.asComposeImageBitmap()
-            unpublished = null
-        } catch (error: CancellationException) { throw error }
+    // A page decoded ahead of time is there on the very first frame, so a turn never flashes the placeholder.
+    var bitmap by remember(path) { mutableStateOf(path?.let(DesktopDecodedPages::peek)) }
+    LaunchedEffect(path) {
+        if (path == null || bitmap != null) return@LaunchedEffect
+        try { bitmap = DesktopDecodedPages.load(path) }
+        catch (error: CancellationException) { throw error }
         catch (_: Exception) { failure = desktopText("reader.decodeFailed") }
-        finally { unpublished?.close() }
     }
     val style = LocalDesktopReaderPageStyle.current
     Box(modifier, contentAlignment = Alignment.Center) {
