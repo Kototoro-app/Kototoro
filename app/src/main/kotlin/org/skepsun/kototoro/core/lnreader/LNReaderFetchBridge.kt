@@ -8,7 +8,9 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.skepsun.kototoro.core.exceptions.CloudFlareProtectedException
 import org.skepsun.kototoro.parsers.model.ContentSource
+import org.skepsun.kototoro.parsers.network.CloudFlareHelper
 import java.io.IOException
 import java.net.URI
 import java.util.Base64
@@ -91,8 +93,22 @@ class LNReaderFetchBridge(
             }
 
             // Execute request
-            httpClient.newCall(requestBuilder.build()).await().use { response ->
+            val builtRequest = requestBuilder.build()
+            httpClient.newCall(builtRequest).await().use { response ->
                 val responseBody = response.body?.string() ?: ""
+                // A 403 served by Cloudflare that the interceptor could not classify as a challenge
+                // (e.g. a plain "Forbidden" page on a POST) would otherwise reach the plugin as a
+                // generic failure; treat it as a challenge so the user is sent to solve it.
+                if (response.code == 403 && response.header("cf-ray") != null) {
+                    throw CloudFlareProtectedException(
+                        url = CloudFlareHelper.getBrowserChallengeUrl(url),
+                        source = source,
+                        headers = builtRequest.headers,
+                        method = method,
+                        body = body,
+                        originalUrl = url,
+                    )
+                }
                 val responseHeaders = mutableMapOf<String, String>()
                 response.headers.forEach { (name, value) ->
                     responseHeaders[name] = value
@@ -259,6 +275,27 @@ class LNReaderFetchBridge(
 			globalThis.Headers = Headers;
 			
 			globalThis.fetchApi = async function(url, init) {
+				if (init && init.body && typeof init.body === 'object') {
+					var b = init.body;
+					var pairs = null;
+					if (typeof b.entries === 'function' && b.data && typeof b.append === 'function') {
+						// FormData polyfill: JSON.stringify would emit its internal {data:{...}} map.
+						pairs = b.entries();
+					} else if (typeof b.toString === 'function' && typeof b.append === 'function') {
+						// URLSearchParams
+						pairs = null;
+						init = Object.assign({}, init, { body: b.toString() });
+					}
+					if (pairs) {
+						var encoded = pairs.map(function(kv) {
+							return encodeURIComponent(kv[0]) + '=' + encodeURIComponent(String(kv[1]));
+						}).join('&');
+						var h = Object.assign({}, init.headers && typeof init.headers.toJSON === 'function' ? init.headers.toJSON() : (init.headers || {}));
+						var hasCt = Object.keys(h).some(function(k) { return k.toLowerCase() === 'content-type'; });
+						if (!hasCt) h['Content-Type'] = 'application/x-www-form-urlencoded; charset=UTF-8';
+						init = Object.assign({}, init, { body: encoded, headers: h });
+					}
+				}
 				var initStr = init ? JSON.stringify(init) : "{}";
 				var responseStr = await __nativeFetch(url, initStr);
 				var response = responseStr ? JSON.parse(responseStr) : {};
