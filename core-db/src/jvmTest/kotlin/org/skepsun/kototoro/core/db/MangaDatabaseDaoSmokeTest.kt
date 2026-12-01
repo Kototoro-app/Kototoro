@@ -195,13 +195,28 @@ class MangaDatabaseDaoSmokeTest {
             db.getChaptersDao().replaceAll(1, chapters)
             assertEquals(3, favourites.first().single().unreadChapterCount)
 
+            // Back on chapter 1 after reaching chapter 2: that one is known to be opened, not finished, so it and
+            // the chapter after it are unread.
             db.getHistoryDao().upsert(HistoryEntity(1, 1, 1, 1, 0, 0f, 0.2f, 0, 3, furthestChapterId = 2))
-            assertEquals(1, favourites.first().single().unreadChapterCount)
-            assertEquals(1, history.first().single().unreadChapterCount)
-
-            db.getChaptersDao().replaceAll(1, chapters + chapter(6, 2f, 2, null))
             assertEquals(2, favourites.first().single().unreadChapterCount)
             assertEquals(2, history.first().single().unreadChapterCount)
+
+            db.getChaptersDao().replaceAll(1, chapters + chapter(6, 2f, 2, null))
+            assertEquals(3, favourites.first().single().unreadChapterCount)
+            assertEquals(3, history.first().single().unreadChapterCount)
+
+            // On the second of four chapters: still reading it, so it counts as unread; at its last page it does not.
+            db.getHistoryDao().upsert(HistoryEntity(1, 1, 1, 2, 0, 0f, 0.3f, 0, 4, furthestChapterId = 2))
+            assertEquals(3, favourites.first().single().unreadChapterCount)
+            db.getHistoryDao().upsert(HistoryEntity(1, 1, 1, 2, 0, 0f, 0.5f, 0, 4, furthestChapterId = 2))
+            assertEquals(2, favourites.first().single().unreadChapterCount)
+            assertEquals(2, history.first().single().unreadChapterCount)
+
+            // The last chapter finished leaves nothing unread; just opened it leaves one.
+            db.getHistoryDao().upsert(HistoryEntity(1, 1, 1, 6, 0, 0f, 1f, 0, 4, furthestChapterId = 6))
+            assertEquals(0, favourites.first().single().unreadChapterCount)
+            db.getHistoryDao().upsert(HistoryEntity(1, 1, 1, 6, 0, 0f, 0.76f, 0, 4, furthestChapterId = 6))
+            assertEquals(1, favourites.first().single().unreadChapterCount)
         } finally {
             db.close()
         }

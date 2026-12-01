@@ -19,11 +19,31 @@ class ReadingProgressTest {
     }
 
     @Test
-    fun `chapter progress rounds partially read chapters up`() {
+    fun `chapter progress counts only chapters read to the end`() {
         val progress = ReadingProgress(0.26f, 10, ProgressIndicatorMode.CHAPTERS_READ)
-        assertEquals(3, progress.chapters)
-        assertEquals(7, progress.chaptersLeft)
+        assertEquals(2, progress.chapters)
+        assertEquals(8, progress.chaptersLeft)
         assertEquals(0.74f, progress.percentLeft)
+    }
+
+    @Test
+    fun `the last page of a chapter finishes it despite float rounding`() {
+        for (total in listOf(7, 299, 1234)) {
+            for (index in listOf(0, total / 2, total - 1)) {
+                val perChapter = 1f / total
+                val percent = perChapter * index + perChapter * 1f
+                val progress = ReadingProgress(percent, total, ProgressIndicatorMode.CHAPTERS_READ)
+                assertEquals(index + 1, progress.chapters, "total=$total index=$index")
+            }
+        }
+    }
+
+    @Test
+    fun `a work whose last chapter was just opened has one chapter left`() {
+        val percent = (298f + 1f / 20f) / 299f
+        val progress = ReadingProgress(percent, 299, ProgressIndicatorMode.CHAPTERS_LEFT)
+        assertEquals(298, progress.chapters)
+        assertEquals(1, progress.chaptersLeft)
     }
 
     @Test

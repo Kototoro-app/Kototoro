@@ -6,7 +6,7 @@ import org.skepsun.kototoro.core.prefs.ProgressIndicatorMode.CHAPTERS_READ
 import org.skepsun.kototoro.core.prefs.ProgressIndicatorMode.NONE
 import org.skepsun.kototoro.core.prefs.ProgressIndicatorMode.PERCENT_LEFT
 import org.skepsun.kototoro.core.prefs.ProgressIndicatorMode.PERCENT_READ
-import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 data class ReadingProgress(
@@ -18,8 +18,13 @@ data class ReadingProgress(
     val percentLeft: Float
         get() = 1f - percent
 
+    /**
+     * Chapters read to the end. The chapter being read is not included, so a work with 298 of 299 chapters finished
+     * and the last one just opened is at 298, which is how the update tracker counts it too. The small tolerance keeps
+     * float rounding from turning the last page of a chapter into "not finished".
+     */
     val chapters: Int
-        get() = ceil(totalChapters * percent).toInt()
+        get() = floor(totalChapters * percent + FINISHED_TOLERANCE).toInt().coerceIn(0, totalChapters)
 
     val chaptersLeft: Int
         get() = totalChapters - chapters
@@ -41,6 +46,8 @@ data class ReadingProgress(
 
         const val PROGRESS_NONE = -1f
         const val PROGRESS_COMPLETED = 1f
+
+        private const val FINISHED_TOLERANCE = 0.0001f
 
         /** Repository/card progress snaps completed histories to one before validation. */
         fun fromHistory(percent: Float, totalChapters: Int, mode: ProgressIndicatorMode): ReadingProgress? =
