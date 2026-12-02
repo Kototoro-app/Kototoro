@@ -737,11 +737,16 @@ private fun ContentCardBadgeItem(
 }
 
 /**
- * The marks the hero/feed carousels keep at a poster's bottom end: those posters show their own
- * counter on top, so only the NSFW mark and the reading status carry over from [badges].
+ * The one capsule a hero/feed carousel poster shows, at its top end like the grid's state group:
+ * the unread counter, the reading status when selected in [cardBadges], and the NSFW mark, which
+ * the carousels have always shown whether selected or not. [withScore] adds the score item.
  */
-fun carouselCornerBadges(badges: Set<String>): Set<String> =
-    badges.filterTo(LinkedHashSet()) { it == "nsfw" || it == "reading_status" }
+fun carouselEndBadges(cardBadges: Set<String>, withScore: Boolean = false): Set<String> = buildSet {
+    add("counter")
+    if ("reading_status" in cardBadges) add("reading_status")
+    if (withScore) add("score")
+    add("nsfw")
+}
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalSharedTransitionApi::class)
 @Composable

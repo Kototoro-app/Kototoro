@@ -148,7 +148,7 @@ fun FeedScreen(
     ) {
         UpdatedContentCarouselPrefs(
             gridScale = gridSizeOf(org.skepsun.kototoro.list.ui.ListDisplaySection.FEED) / 100f,
-            badgesBottomRight = org.skepsun.kototoro.list.ui.compose.carouselCornerBadges(cardBadges),
+            cardBadges = cardBadges,
         )
     }
 

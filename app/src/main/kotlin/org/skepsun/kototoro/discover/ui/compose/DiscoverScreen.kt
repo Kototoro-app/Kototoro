@@ -50,7 +50,6 @@ import org.skepsun.kototoro.core.ui.compose.rememberSafePainter
 import org.skepsun.kototoro.main.ui.compose.GlassDropdownMenu
 import org.skepsun.kototoro.discover.ui.model.DiscoverCarouselRow
 import org.skepsun.kototoro.list.ui.compose.ContentCardUiPrefs
-import org.skepsun.kototoro.list.ui.compose.carouselCornerBadges
 import org.skepsun.kototoro.list.ui.compose.KototoroContentCard
 import org.skepsun.kototoro.list.ui.model.ContentListModel
 import org.skepsun.kototoro.list.ui.model.EmptyState
@@ -217,7 +216,7 @@ fun DiscoverScreen(
                     DiscoverCarousel(
                         row = row,
                         gridScale = gridScale,
-                        badgesBottomRight = carouselCornerBadges(cardUiPrefs.badges),
+                        cardBadges = cardUiPrefs.badges,
                         onItemClick = onItemClick,
                         onMoreClick = onCategoryMoreClick
                     )
