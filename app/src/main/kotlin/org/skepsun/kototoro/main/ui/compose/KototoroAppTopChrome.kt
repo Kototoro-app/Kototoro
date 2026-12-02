@@ -353,6 +353,7 @@ private fun MainSelectionTopChrome(
                 removeActionTitleRes = effectiveTopBarOverrideState.removeActionTitleRes,
                 fixActionTitleRes = effectiveTopBarOverrideState.fixActionTitleRes,
                 includeContextualActions = effectiveTopBarOverrideState.includeContextualActions,
+                loadedSelectionCount = effectiveTopBarOverrideState.loadedSelectionCount,
                 onClearSelection = effectiveTopBarOverrideState.onClearSelection,
                 onActionClick = effectiveTopBarOverrideState.onActionClick,
                 modifier = modifier,

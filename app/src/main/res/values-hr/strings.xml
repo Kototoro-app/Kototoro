@@ -1742,7 +1742,6 @@
     <string name="external_import_result_uninstalled_header">Izvori nisu instalirani — favoriti su uvezeni u izvornom obliku. Instalirajte odgovarajuću ekstenziju za ponovno povezivanje:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d stavki</string>
     <string name="external_import_result_failed">%1$d unosa nije moglo biti povezano s izvorom i preskočeno je.</string>
-    <string name="external_import_result_consolidation_pending">Neki se duplicirani radovi još nisu mogli spojiti; mogu se pojaviti nekoliko puta u kategorijama. Ponovni pokušaj izvršit će se automatski pri sljedećem pokretanju aplikacije.</string>
     <string name="packages_recommended_header">Preporučeno</string>
     <string name="packages_recommended_count">%1$d paketa</string>
     <string name="packages_recommended_missing_count">%1$d nedostajućih izvora</string>

@@ -1279,7 +1279,6 @@
     <string name="external_import_result_uninstalled_header">מקורות නොමැත — ප්‍රියතමයන් පවතින පරිදි ආනයනය කරන ලදී. ඒවා නැවත සම්බන්ධ කිරීමට ගැළපෙන දිගුව ස්ථාපනය කරන්න:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — ඇතුළත් කිරීම් %2$dයි</string>
     <string name="external_import_result_failed">ඇතුළත් කිරීම් %1$dක් කිසිදු මූලාශ්‍රයකට ගැළපිය නොහැකි වූ අතර මඟ හරින ලදී.</string>
-    <string name="external_import_result_consolidation_pending">සමහර අනුප්‍රකාර කෘති තවමත් ඒකාබද්ධ කළ නොහැකි විය; ඒවා ප්‍රවර්ගවල කිහිප වතාවක් දිස්විය හැක. ඊළඟ යෙදුම් ආරම්භයේදී නැවත උත්සාහයක් ස්වයංක්‍රීයව ක්‍රියාත්මක වේ.</string>
     <string name="packages_recommended_header">సిਫਾਰసు කර ඇත</string>
     <string name="packages_recommended_count">חביලාවන් %1$d</string>
     <string name="packages_recommended_missing_count">නැතිවූ මූලාශ්‍ර %1$dයි</string>

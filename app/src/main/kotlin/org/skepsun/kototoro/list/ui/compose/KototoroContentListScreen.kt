@@ -174,6 +174,7 @@ fun KototoroContentListScreen(
     onRetry: () -> Unit = {},
     onSecondaryAction: ((Throwable) -> Unit)? = null,
     showInlineSelectionTopBar: Boolean = true,
+    loadedSelectionCount: Int? = null,
     inlineSelectionBarAnimated: Boolean = true,
     inlineSelectionSupportedActions: Set<SelectionAction>? = null,
     inlineSelectionIncludeContextualActions: Boolean = true,
@@ -617,6 +618,7 @@ fun KototoroContentListScreen(
 
             KototoroSelectionTopBar(
                 selectedCount = selectedItemsIds.size,
+                loadedSelectionCount = loadedSelectionCount,
                 isAllNonLocal = isAllNonLocal,
                 isSingleSelection = selectedItemsIds.size == 1,
                 showRemoveOption = showRemoveOption,

@@ -1745,7 +1745,6 @@
     <string name="external_import_result_uninstalled_header">Источники не установлены — избранное импортировано как есть. Установите соответствующее расширение для повторного связывания:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d записей</string>
     <string name="external_import_result_failed">Не удалось сопоставить %1$d записей с источниками, они пропущены.</string>
-    <string name="external_import_result_consolidation_pending">Некоторые дубликаты пока не удалось объединить; они могут встречаться в категориях несколько раз. Повторная попытка будет выполнена при следующем запуске.</string>
     <string name="packages_recommended_header">Рекомендуемые</string>
     <string name="packages_recommended_count">Пакетов: %1$d</string>
     <string name="packages_recommended_missing_count">Отсутствует источников: %1$d</string>

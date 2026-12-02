@@ -1279,7 +1279,6 @@
     <string name="external_import_result_uninstalled_header">來源未安裝 — 加入最愛已依原樣匯入。請安裝對應的擴充功能以重新連結：</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d 個項目</string>
     <string name="external_import_result_failed">有 %1$d 個項目無法對應至任何來源並已被略過。</string>
-    <string name="external_import_result_consolidation_pending">部分重複的作品暫時無法合併；它們可能會在分類中出現多次。下次啟動應用程式時將會自動重試。</string>
     <string name="packages_recommended_header">建議</string>
     <string name="packages_recommended_count">%1$d 個套件</string>
     <string name="packages_recommended_missing_count">%1$d 個遺失的來源</string>

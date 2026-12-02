@@ -1279,7 +1279,6 @@
     <string name="external_import_result_uninstalled_header">Fonts no instal·lades — els preferits s\'han importat tal qual. Instal·leu l\'extensió corresponent per tornar a enllaçar-los:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d entrades</string>
     <string name="external_import_result_failed">No s\'ha pogut fer coincidir %1$d entrades amb cap font i s\'han omès.</string>
-    <string name="external_import_result_consolidation_pending">Algunes obres duplicades encara no s\'han pogut fusionar; poden aparèixer diverses vegades a les categories. Es tornarà a intentar automàticament en iniciar l\'aplicació.</string>
     <string name="packages_recommended_header">Recomanats</string>
     <string name="packages_recommended_count">%1$d paquets</string>
     <string name="packages_recommended_missing_count">%1$d fonts faltants</string>

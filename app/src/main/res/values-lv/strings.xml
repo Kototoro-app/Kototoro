@@ -1279,7 +1279,6 @@
     <string name="external_import_result_uninstalled_header">Avoti nav instalēti — izlase tika importēta tāpat, kā ir. Instalējiet atbilstošo paplašinājumu, lai tos savienotu:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d ieraksti</string>
     <string name="external_import_result_failed">Neizdevās saskaņot %1$d ierakstus ne ar vienu avotu, tāpēc tie tika izlaisti.</string>
-    <string name="external_import_result_consolidation_pending">Dažus dublētos darbus pagaidām nevarēja sapludināt; tie var vairākkārt parādīties kategorijās. Automātiska atkārtota mēģinājuma izpilde notiks nākamajā lietotnes palaišanas reizē.</string>
     <string name="packages_recommended_header">Ieteicamie</string>
     <string name="packages_recommended_count">%1$d pakotnes</string>
     <string name="packages_recommended_missing_count">Trūkst %1$d avotu</string>

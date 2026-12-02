@@ -1278,7 +1278,6 @@
     <string name="external_import_result_uninstalled_header">Sôrses pas instalèes — los favorits ont étè importès tel quèl. Instalè la lo pouarna corespondent por los revalentar :</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d entrèes</string>
     <string name="external_import_result_failed">%1$d entrèes ont pas pos étre revalantâs a una sôrse et ont étè saltès.</string>
-    <string name="external_import_result_consolidation_pending">Quârques ôvres doblers ont pas possu étre fusionâs oncora ; ils porront parètre plus de fês dedens les catègories. Una novèla tempâta sè fèt otonomicament a lo comencement après.</string>
     <string name="packages_recommended_header">Recommandès</string>
     <string name="packages_recommended_count">%1$d pacâges</string>
     <string name="packages_recommended_missing_count">%1$d sôrses manquentes</string>

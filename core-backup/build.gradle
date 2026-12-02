@@ -47,6 +47,7 @@ kotlin {
 		getByName('jvmTest') {
 			dependencies {
 				implementation 'org.junit.jupiter:junit-jupiter:5.8.2'
+				implementation 'androidx.sqlite:sqlite-bundled:2.6.2'
 				implementation libs.kotest.runner.junit5
 			}
 		}

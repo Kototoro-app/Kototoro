@@ -1281,7 +1281,6 @@
     <string name="external_import_result_uninstalled_header">स्रोतहरू स्थापना गरिएका छैनन् — मनपर्नेहरू जستको तस्तै आयात गरिए। तिनीहरूलाई पुन: लिङ्क गर्न मिल्दो विस्तार स्थापना गर्नुहोस्:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d प्रविष्टिहरू</string>
     <string name="external_import_result_failed">%1$d प्रविष्टिहरू कुनै पनि स्रोतसँग मिलाउन सकिएन र छोडिए।</string>
-    <string name="external_import_result_consolidation_pending">केही डुप्लिकेट कार्यहरू अहिलेसम्म गाभ्न सकिएन; तिनीहरू श्रेणीहरूमा धेरै पटक देखा पर्न सक्छन्। एपको अर्को सुरुमा पुन: प्रयास स्वचालित रूपमा हुन्छ।</string>
     <string name="packages_recommended_header">सिफारिस गरिएको</string>
     <string name="packages_recommended_count">%1$d प्याकेजहरू</string>
     <string name="packages_recommended_missing_count">%1$d छुटेका स्रोतहरू</string>

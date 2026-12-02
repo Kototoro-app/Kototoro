@@ -1744,7 +1744,6 @@
     <string name="external_import_result_uninstalled_header">Chưa cài đặt nguồn — mục yêu thích được nhập nguyên trạng. Cài đặt tiện ích mở rộng tương ứng để liên kết lại:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d mục</string>
     <string name="external_import_result_failed">Không thể khớp %1$d mục với bất kỳ nguồn nào nên đã bỏ qua.</string>
-    <string name="external_import_result_consolidation_pending">Một số tác phẩm trùng lặp chưa thể hợp nhất; chúng có thể xuất hiện nhiều lần trong danh mục. Quá trình thử lại sẽ tự động chạy khi khởi động ứng dụng tiếp theo.</string>
     <string name="packages_recommended_header">Đề xuất</string>
     <string name="packages_recommended_count">%1$d gói</string>
     <string name="packages_recommended_missing_count">%1$d nguồn thiếu</string>

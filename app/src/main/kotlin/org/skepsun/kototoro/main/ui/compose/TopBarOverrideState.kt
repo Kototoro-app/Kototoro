@@ -232,6 +232,7 @@ data class ContentSelectionTopBarOverrideState(
     val removeActionTitleRes: Int? = null,
     val fixActionTitleRes: Int? = null,
     val includeContextualActions: Boolean = true,
+    val loadedSelectionCount: Int? = null,
     val onClearSelection: () -> Unit,
     val onActionClick: (SelectionAction) -> Unit,
 ) : TopBarOverrideState

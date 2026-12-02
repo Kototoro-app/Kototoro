@@ -1279,7 +1279,6 @@
     <string name="external_import_result_uninstalled_header">Fontes não instaladas — os favoritos foram importados como estavam. Instale a extensão correspondente para vinculá-los novamente:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d entradas</string>
     <string name="external_import_result_failed">%1$d entradas não puderam ser associadas a nenhuma fonte e foram ignoradas.</string>
-    <string name="external_import_result_consolidation_pending">Algumas obras duplicadas ainda não puderam ser mescladas; elas podem aparecer várias vezes nas categorias. Uma nova tentativa ocorrerá automaticamente na próxima inicialização do aplicativo.</string>
     <string name="packages_recommended_header">Recomendados</string>
     <string name="packages_recommended_count">%1$d pacotes</string>
     <string name="packages_recommended_missing_count">%1$d fontes ausentes</string>

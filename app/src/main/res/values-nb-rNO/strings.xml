@@ -1281,7 +1281,6 @@
     <string name="external_import_result_uninstalled_header">Kilder ikke installert – favoritter ble importert som de er. Installer den matchende utvidelsen for å knytte dem sammen igjen:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d oppføringer</string>
     <string name="external_import_result_failed">%1$d oppføringer kunne ikke tilpasses noen kilde og ble hoppet over.</string>
-    <string name="external_import_result_consolidation_pending">Noen dupliserte verk kunne ikke slås sammen ennå; de kan vises flere ganger i kategorier. Et nytt forsøk kjøres automatisk ved neste appstart.</string>
     <string name="packages_recommended_header">Anbefalt</string>
     <string name="packages_recommended_count">%1$d pakker</string>
     <string name="packages_recommended_missing_count">%1$d manglende kilder</string>

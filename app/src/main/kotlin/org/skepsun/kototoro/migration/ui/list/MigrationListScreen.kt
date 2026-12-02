@@ -81,6 +81,7 @@ fun MigrationListScreen(
     onRequestMigrate: (MigrationMode) -> Unit,
     onConfirmMigrate: (MigrationMode) -> Unit,
     onCancelMigrate: () -> Unit,
+    onHideBatchProgress: () -> Unit,
     onDismissDialog: () -> Unit,
     onAbandon: () -> Unit,
 ) {
@@ -135,7 +136,7 @@ fun MigrationListScreen(
                     HorizontalDivider()
                 }
             }
-            BottomBar(state.readyCount, onRequestMigrate)
+            BottomBar(state.readyCount.takeUnless { state.isBatchRunning } ?: 0, onRequestMigrate)
         }
     }
 
@@ -158,7 +159,7 @@ fun MigrationListScreen(
         }
     }
 
-    MigrationDialogs(state.dialog, onConfirmMigrate, onCancelMigrate, onDismissDialog, onAbandon)
+    MigrationDialogs(state.dialog, onConfirmMigrate, onCancelMigrate, onHideBatchProgress, onDismissDialog, onAbandon)
 }
 
 @Composable
@@ -358,6 +359,7 @@ private fun MigrationDialogs(
     dialog: MigrationDialog?,
     onConfirmMigrate: (MigrationMode) -> Unit,
     onCancelMigrate: () -> Unit,
+    onHideBatchProgress: () -> Unit,
     onDismissDialog: () -> Unit,
     onAbandon: () -> Unit,
 ) {
@@ -391,7 +393,7 @@ private fun MigrationDialogs(
             },
         )
         is MigrationDialog.Progress -> AlertDialog(
-            onDismissRequest = {},
+            onDismissRequest = onHideBatchProgress,
             title = { Text(stringResource(R.string.migration_migrating)) },
             text = {
                 LinearProgressIndicator(
@@ -399,9 +401,13 @@ private fun MigrationDialogs(
                     modifier = Modifier.fillMaxWidth(),
                 )
             },
-            confirmButton = {},
+            confirmButton = {
+                TvTextButton(onClick = onHideBatchProgress) { Text(stringResource(R.string.migration_run_in_background)) }
+            },
             dismissButton = {
-                TvTextButton(onClick = onCancelMigrate) { Text(stringResource(android.R.string.cancel)) }
+                TvTextButton(onClick = onCancelMigrate, enabled = dialog.canCancel) {
+                    Text(stringResource(android.R.string.cancel))
+                }
             },
         )
         is MigrationDialog.Result -> AlertDialog(

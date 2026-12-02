@@ -1279,7 +1279,6 @@
     <string name="external_import_result_uninstalled_header">ਸਰੋਤ ਇੰਸਟਾਲ ਨਹੀਂ ਹਨ — ਪਸੰਦੀਦਾ ਉਸੇ ਤਰ੍ਹਾਂ ਆਯਾਤ ਕੀਤੇ ਗਏ ਸਨ। ਉਹਨਾਂ ਨੂੰ ਦੁਬਾਰਾ ਲਿੰਕ ਕਰਨ ਲਈ ਮੇਲ ਖਾਂਦੀ ਐਕਸਟੈൻਸ਼ਨ ਇੰਸਟਾਲ ਕਰੋ:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d ਐਂਟਰੀਆਂ</string>
     <string name="external_import_result_failed">%1$d ਐਂਟਰੀਆਂ ਕਿਸੇ ਵੀ ਸਰੋਤ ਨਾਲ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀਆਂ ਸਨ ਅਤੇ ਛੱਡ ਦਿੱਤੀਆਂ ਗਈਆਂ ਸਨ।</string>
-    <string name="external_import_result_consolidation_pending">ਕੁਝ ਡੁਪਲੀਕੇਟ ਰਚਨਾਵਾਂ ਨੂੰ ਹਾਲੇ ਮਿਲਾਇਆ ਨਹੀਂ ਜਾ ਸਕਿਆ; ਉਹ ਸ਼੍ਰੇਣੀਆਂ ਵਿੱਚ ਕਈ ਵਾਰ ਦਿਖਾਈ ਦੇ ਸਕਦੀਆਂ ਹਨ। ਅਗਲੀ ਐਪ ਸ਼ੁਰੂਆਤ \'ਤੇ ਆਪਣੇ ਆਪ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕੀਤੀ ਜਾਂਦੀ ਹੈ।</string>
     <string name="packages_recommended_header">ਸਿਫ਼ਾਰਸ਼ੀ</string>
     <string name="packages_recommended_count">%1$d ਪੈਕੇਜ</string>
     <string name="packages_recommended_missing_count">%1$d ਗਾਇਬ ਸਰੋਤ</string>

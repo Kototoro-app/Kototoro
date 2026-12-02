@@ -1320,7 +1320,6 @@
     <string name="external_import_result_uninstalled_header">Sources not installed — favorites were imported as-is. Install the matching extension to re-link them:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d entries</string>
     <string name="external_import_result_failed">%1$d entries could not be matched to any source and were skipped.</string>
-    <string name="external_import_result_consolidation_pending">Some duplicated works could not be merged yet; they may appear several times in categories. A retry runs automatically on the next app start.</string>
     <string name="external_import_result_review_duplicates">Review duplicates</string>
     <string name="packages_recommended_header">Recommended</string>
     <string name="packages_recommended_count">%1$d packages</string>
@@ -3005,6 +3004,7 @@
     </plurals>
     <string name="built_in_sources">Built-in</string>
     <string name="select_all">Select all</string>
+    <string name="select_loaded_entries">Select %1$d loaded entries</string>
     <string name="deselect_all">Deselect all</string>
     <string name="selected_count">%d selected</string>
 
@@ -4184,6 +4184,7 @@
     <string name="migration_confirm_replace">Old entries will be removed from favourites and history.</string>
     <string name="migration_confirm_copy">Old entries stay in your library.</string>
     <string name="migration_migrating">Migrating…</string>
+    <string name="migration_run_in_background">Continue in background</string>
     <string name="migration_result">Done: %1$d succeeded, %2$d failed</string>
     <string name="migration_exit_title">Abandon this migration?</string>
     <string name="migration_exit_message">Matching results will be lost.</string>

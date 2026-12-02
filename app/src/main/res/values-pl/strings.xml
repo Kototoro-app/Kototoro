@@ -1704,7 +1704,6 @@
     <string name="external_import_result_uninstalled_header">Nie zainstalowano źródeł — ulubione zaimportowano w obecnym stanie. Zainstaluj odpowiednie rozszerzenie, aby je powiązać:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d poz.</string>
     <string name="external_import_result_failed">Nie dopasowano %1$d poz. do żadnego źródła i je pominięto.</string>
-    <string name="external_import_result_consolidation_pending">Niektórych duplikatów nie udało się jeszcze połączyć; mogą pojawiać się wielokrotnie w kategoriach. Kolejna próba nastąpi automatycznie przy uruchomieniu aplikacji.</string>
     <string name="packages_recommended_header">Polecane</string>
     <string name="packages_recommended_count">Pakietów: %1$d</string>
     <string name="packages_recommended_missing_count">Brakujące źródła: %1$d</string>

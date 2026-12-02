@@ -2956,7 +2956,6 @@
     <string name="restore_mode_merge_with_existing_summary">Mevcut verileri koru ve yedekten ekle; hiçbir şey silinmez</string>
     <string name="external_import_result_title">Harici yedek aktarıldı</string>
     <string name="external_import_result_uninstalled_header">Kurulu olmayan kaynaklar — favoriler içe aktarıldı. Yeniden bağlamak için yükleyin:</string>
-    <string name="external_import_result_consolidation_pending">Bazı yinelenen eserler birleştirilemedi. Sonraki uygulamayı açışınızda tekrar denenecek.</string>
     <string name="packages_recommended_caption">Favorileriniz veya geçmişiniz tarafından kullanılan ve kurulu olmayan eklentiler</string>
     <string name="packages_missing_sources_add_repo">Bulmak için bir repo ekleyin, örneğin:</string>
     <string name="about_donate_afdian">Afdian ile destekle</string>

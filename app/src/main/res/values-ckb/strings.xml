@@ -1280,7 +1280,6 @@
     <string name="external_import_result_uninstalled_header">سووچەکان نەستێنراون — دڵخوازەکان وەک خۆیان هاوردەکران. پاشکۆی گونجاو دابمەزرێنە بۆ گرێدانەوەیان:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d تۆمار</string>
     <string name="external_import_result_failed">%1$d تۆمار ناتوانرێت لەگەڵ هیچ سووچێک بگونجێنرێن و پشتگوێ خران.</string>
-    <string name="external_import_result_consolidation_pending">هەندێک کارە دووبارەبووەکان هێشتا ناتوانرێت تێکەڵ بکرێن؛ ڕەنگە چەند جارێک لە پۆلەکاندا دەركەون. دووبارە هەوڵدانەوە لە دەستپێکردنی داهاتووی ئەپلیکەیشنەکەدا بەخۆکار کارا دەبێت.</string>
     <string name="packages_recommended_header">پێشنیارکراو</string>
     <string name="packages_recommended_count">%1$d پاکەت</string>
     <string name="packages_recommended_missing_count">%1$d سووچی ونبوو</string>

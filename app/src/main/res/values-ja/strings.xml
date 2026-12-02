@@ -2896,7 +2896,6 @@
     <string name="external_import_result_uninstalled_header">ソースがインストールされていません。お気に入りはそのままインポートされました。リンクし直すには一致する拡張機能をインストールしてください：</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d件</string>
     <string name="external_import_result_failed">%1$d件のエントリがどのソースとも一致せず、スキップされました。</string>
-    <string name="external_import_result_consolidation_pending">一部の重複した作品をまだ統合できませんでした。カテゴリに複数表示される場合があります。次回のアプリ起動時に自動で再試行されます。</string>
     <string name="packages_recommended_header">おすすめ</string>
     <string name="packages_recommended_count">%1$d個のパッケージ</string>
     <string name="packages_recommended_missing_count">未導入のソース %1$d件</string>

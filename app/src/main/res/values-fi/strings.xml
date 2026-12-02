@@ -1281,7 +1281,6 @@
     <string name="external_import_result_uninstalled_header">Lähteitä ei ole asennettu – suosikit tuotiin sellaisenaan. Linkitä ne uudelleen asentamalla vastaava lisäosa:</string>
     <string name="external_import_result_uninstalled_item">• %1$s – %2$d merkintää</string>
     <string name="external_import_result_failed">Kohteita (%1$d kpl) ei voitu yhdistää mihinkään lähteeseen, joten ne ohitettiin.</string>
-    <string name="external_import_result_consolidation_pending">Joitakin kaksoiskappaleita ei voitu vielä yhdistää; ne saattavat näkyä luokissa useaan kertaan. Uusi yritys suoritetaan automaattisesti seuraavan sovelluskäynnistyksen yhteydessä.</string>
     <string name="packages_recommended_header">Suositellut</string>
     <string name="packages_recommended_count">%1$d pakettia</string>
     <string name="packages_recommended_missing_count">%1$d puuttuvaa lähdettä</string>

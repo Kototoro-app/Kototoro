@@ -1279,7 +1279,6 @@
     <string name="external_import_result_uninstalled_header">Bronnen niet geïnstalleerd — favorieten zijn as-is geïmporteerd. Installeer de bijbehorende extensie om ze te koppelen:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d items</string>
     <string name="external_import_result_failed">%1$d items konden niet aan een bron worden gekoppeld en zijn overgeslagen.</string>
-    <string name="external_import_result_consolidation_pending">Sommige dubbele werken konden nog niet worden samengevoegd; ze kunnen meerdere keren voorkomen in categorieën. Een nieuwe poging wordt automatisch gestart bij de volgende appstart.</string>
     <string name="packages_recommended_header">Aanbevolen</string>
     <string name="packages_recommended_count">%1$d pakketten</string>
     <string name="packages_recommended_missing_count">%1$d ontbrekende bronnen</string>

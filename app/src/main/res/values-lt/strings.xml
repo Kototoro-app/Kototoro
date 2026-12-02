@@ -1279,7 +1279,6 @@
     <string name="external_import_result_uninstalled_header">Šaltiniai neįdiegti – mėgstamiausi buvo importuoti tokie, kokie yra. Norėdami juos susieti iš naujo, įdiekite atitinkamą plėtinį:</string>
     <string name="external_import_result_uninstalled_item">• %1$s – %2$d įrašų</string>
     <string name="external_import_result_failed">Nepavyko priskirti %1$d įrašų jokiems šaltiniams, todėl jie buvo praleisti.</string>
-    <string name="external_import_result_consolidation_pending">Kai kurių pasikartojančių kūrinių dar nepavyko sujungti; kategorijose jie gali rodomi kelis kartus. Pakartotinis bandymas bus atliktas automatiškai paleidus programą iš naujo.</string>
     <string name="packages_recommended_header">Rekomenduojami</string>
     <string name="packages_recommended_count">Paketai: %1$d</string>
     <string name="packages_recommended_missing_count">Trūkstami šaltiniai: %1$d</string>

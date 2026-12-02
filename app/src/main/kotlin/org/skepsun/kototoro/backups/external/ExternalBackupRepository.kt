@@ -35,6 +35,18 @@ class ExternalBackupRepository @Inject constructor(
         },
         defaultCategoryTitle = context.getString(R.string.favourites),
         isNsfwSource = { ContentSource(it).isNsfw() },
+        // #789: a work already in the library keeps its row instead of gaining a second one with the
+        // importer's hash id. One query per source in the backup, inside the import transaction.
+        storedWorksBySource = { source ->
+            database.getMangaDao().findAllBySource(source).map { row ->
+                ExternalImportIdentity.StoredWork(
+                    id = row.manga.id,
+                    source = row.manga.source,
+                    url = row.manga.url,
+                    publicUrl = row.manga.publicUrl,
+                )
+            }
+        },
     ).import(payload)
 
     private suspend fun candidates(): List<ExternalSourceCandidate> = buildList {

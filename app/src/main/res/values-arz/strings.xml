@@ -1279,7 +1279,6 @@
     <string name="external_import_result_uninstalled_header">المصادر مش مثبتة — المفضلة اتبعتت زي ما هي. ثبت الإضافة المناسبة عشان تربطهم تاني:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d عناصر</string>
     <string name="external_import_result_failed">مش قدرنا نطابق %1$d عناصر مع أي مصدر واتعقبوا.</string>
-    <string name="external_import_result_consolidation_pending">بعض الأعمال المكررة مش اتدمجت دلوقتي؛ ممكن تظهر كذا مرة في التصنيفات. المحاولة هتتعاد لوحدها أول ما التطبيق يفتح تاني.</string>
     <string name="packages_recommended_header">مُقترح ليك</string>
     <string name="packages_recommended_count">%1$d حزم</string>
     <string name="packages_recommended_missing_count">%1$d مصادر ناقصة</string>

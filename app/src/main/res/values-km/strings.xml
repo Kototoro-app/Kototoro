@@ -1294,7 +1294,6 @@
     <string name="external_import_result_uninstalled_header">ប្រភពមិនទាន់បានដំឡើងទេ — ចំណូលចិត្តត្រូវបាននាំចូលដូចដើម។ ដំឡើងផ្នែកបន្លែមា្ដងទៀតដើម្បីតភ្ជាប់:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d ធាតុ</string>
     <string name="external_import_result_failed">មិនអាចផ្គូផ្គងធាតុ %1$d ទៅនឹងប្រភពណាមួយបានទេ ដូច្នេះត្រូវបានរំលង។</string>
-    <string name="external_import_result_consolidation_pending">ស្នាដៃស្ទួនមួយចំនួនមិនទាន់អាចបញ្ចូលគ្នាបានទេ ពួកវាអាចនឹងបង្ហាញខ្លួនច្រើនដងក្នុងប្រភេទ។ វានឹងព្យាយាមម្តងទៀតដោយស្វ័យប្រវត្តិនៅពេលបើកកម្មវិធីលើកក្រោយ។</string>
     <string name="packages_recommended_header">បានស្នើ</string>
     <string name="packages_recommended_count">កញ្ចប់ %1$d</string>
     <string name="packages_recommended_missing_count">ប្រភពខ្វះខាត %1$d</string>

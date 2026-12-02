@@ -1279,7 +1279,6 @@
     <string name="external_import_result_uninstalled_header">Surse neinstalate — favoritele au fost importate ca atare. Instalați extensia corespunzătoare pentru a le reconecta:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d elemente</string>
     <string name="external_import_result_failed">%1$d elemente nu au putut fi asociate cu nicio sursă și au fost omise.</string>
-    <string name="external_import_result_consolidation_pending">Unele lucrări duplicate nu au putut fi unite încă; ele pot apărea de mai multe ori în categorii. O nouă încercare va rula automat la următoarea pornire a aplicației.</string>
     <string name="packages_recommended_header">Recomandate</string>
     <string name="packages_recommended_count">%1$d pachete</string>
     <string name="packages_recommended_missing_count">%1$d surse lipsă</string>

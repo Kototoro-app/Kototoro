@@ -1724,7 +1724,6 @@
     <string name="external_import_result_uninstalled_header">Sumber tidak dipasang — kegemaran diimport seperti sedia ada. Pasang sambungan yang sepadan untuk memautkan semula:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d entri</string>
     <string name="external_import_result_failed">%1$d entri tidak dapat dipadankan dengan mana-mana sumber dan dilepaskan.</string>
-    <string name="external_import_result_consolidation_pending">Beberapa karya bertindih tidak dapat digabungkan lagi; ia mungkin muncul beberapa kali dalam kategori. Percubaan semula berjalan automatik pada permulaan apl seterusnya.</string>
     <string name="packages_recommended_header">Disyorkan</string>
     <string name="packages_recommended_count">%1$d pakej</string>
     <string name="packages_recommended_missing_count">%1$d sumber hilang</string>

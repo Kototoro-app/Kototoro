@@ -1,0 +1,156 @@
+package org.skepsun.kototoro.migration.work
+
+import android.content.Context
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.SystemClock
+import androidx.core.app.NotificationChannelCompat
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.hilt.work.HiltWorker
+import androidx.work.CoroutineWorker
+import androidx.work.ForegroundInfo
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedInject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.skepsun.kototoro.R
+import org.skepsun.kototoro.alternatives.domain.MigrateUseCase
+import org.skepsun.kototoro.core.parser.ContentDataRepository
+import org.skepsun.kototoro.core.util.ext.printStackTraceDebug
+import org.skepsun.kototoro.migration.domain.MergeDuplicatesUseCase
+import org.skepsun.kototoro.migration.domain.MigrationDataFlag
+import org.skepsun.kototoro.migration.domain.MigrationMode
+import org.skepsun.kototoro.migration.work.MigrationBatchRepository.Companion.ITEM_FINISHED
+import org.skepsun.kototoro.migration.work.MigrationBatchRepository.Companion.KEY_DONE
+import org.skepsun.kototoro.migration.work.MigrationBatchRepository.Companion.KEY_FAILED
+import org.skepsun.kototoro.migration.work.MigrationBatchRepository.Companion.KEY_FLAGS
+import org.skepsun.kototoro.migration.work.MigrationBatchRepository.Companion.KEY_KIND
+import org.skepsun.kototoro.migration.work.MigrationBatchRepository.Companion.KEY_MODE
+import org.skepsun.kototoro.migration.work.MigrationBatchRepository.Companion.KEY_TOTAL
+import org.skepsun.kototoro.parsers.util.runCatchingCancellable
+
+@HiltWorker
+class MigrationBatchWorker @AssistedInject constructor(
+    @Assisted context: Context,
+    @Assisted params: WorkerParameters,
+    private val batches: MigrationBatchRepository,
+    private val contentRepository: ContentDataRepository,
+    private val migrate: MigrateUseCase,
+    private val mergeDuplicates: MergeDuplicatesUseCase,
+) : CoroutineWorker(context, params) {
+
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        batches.executionMutex.withLock {
+            val mode = MigrationMode.valueOf(checkNotNull(inputData.getString(KEY_MODE)))
+            val flags = MigrationDataFlag.fromBits(inputData.getInt(KEY_FLAGS, 0))
+            val items = batches.outcomes(id)
+            if (items.isEmpty()) return@withLock Result.failure()
+
+            var done = items.count { it.done.toInt() == ITEM_FINISHED }
+            var failed = items.count { it.error != null }
+            val notificationManager = NotificationManagerCompat.from(applicationContext)
+            val inForeground = runCatchingCancellable {
+                setForeground(foregroundInfo(done + failed, items.size))
+            }.onFailure { it.printStackTraceDebug() }.isSuccess
+            var lastUpdate = SystemClock.elapsedRealtime() - PROGRESS_INTERVAL_MS
+            for (entry in items) {
+                currentCoroutineContext().ensureActive()
+                val completed = entry.done.toInt()
+                if (completed == ITEM_FINISHED || entry.error != null) continue
+                runCatchingCancellable {
+                    when (val item = batches.loadItem(entry.id)) {
+                        is MigrationBatchItem.Migrate -> {
+                            val origin = checkNotNull(contentRepository.findContentById(item.originId, withChapters = false))
+                            migrate(
+                                origin,
+                                item.target.toContent(),
+                                mode,
+                                flags,
+                                onLocalCommit = { batches.checkpoint(entry.id, ITEM_FINISHED) },
+                                onPostCommitError = { it.printStackTraceDebug() },
+                            )
+                        }
+
+                        is MigrationBatchItem.Merge -> {
+                            mergeDuplicates.merge(
+                                item.keepId,
+                                item.steps.drop(completed),
+                                onPostCommitError = { it.printStackTraceDebug() },
+                            ) { advanced ->
+                                val next = completed + advanced
+                                batches.checkpoint(entry.id, if (next == item.steps.size) ITEM_FINISHED else next)
+                            }
+                        }
+                    }
+                }.onSuccess {
+                    done++
+                }.onFailure { error ->
+                    error.printStackTraceDebug()
+                    batches.checkpoint(entry.id, error = error.localizedMessage ?: error.javaClass.simpleName)
+                    failed++
+                }
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastUpdate >= PROGRESS_INTERVAL_MS) {
+                    setProgress(workDataOf(KEY_DONE to done, KEY_FAILED to failed, KEY_TOTAL to items.size))
+                    if (inForeground) {
+                        val info = foregroundInfo(done + failed, items.size)
+                        try {
+                            notificationManager.notify(info.notificationId, info.notification)
+                        } catch (_: SecurityException) {
+                            // The batch can continue when notification permission changes.
+                        }
+                    }
+                    lastUpdate = now
+                }
+            }
+            Result.success(workDataOf(KEY_DONE to done, KEY_FAILED to failed, KEY_TOTAL to items.size))
+        }
+    }
+
+    override suspend fun getForegroundInfo(): ForegroundInfo = foregroundInfo(0, 0)
+
+    private fun foregroundInfo(completed: Int, total: Int): ForegroundInfo {
+        val context = applicationContext
+        val title = context.getString(
+            if (inputData.getString(KEY_KIND) == MigrationBatchKind.DUPLICATES.name) {
+                R.string.library_duplicates_merge
+            } else {
+                R.string.migration_migrating
+            },
+        )
+        val channel = NotificationChannelCompat.Builder(CHANNEL, NotificationManagerCompat.IMPORTANCE_LOW)
+            .setName(context.getString(R.string.migration_title))
+            .build()
+        NotificationManagerCompat.from(context).createNotificationChannel(channel)
+        val notification = NotificationCompat.Builder(context, CHANNEL)
+            .setContentTitle(title)
+            .setSmallIcon(android.R.drawable.stat_notify_sync)
+            .setOnlyAlertOnce(true)
+            .setOngoing(true)
+            .setProgress(total, completed, total == 0)
+            .addAction(
+                0,
+                context.getString(android.R.string.cancel),
+                WorkManager.getInstance(context).createCancelPendingIntent(id),
+            )
+            .build()
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ForegroundInfo(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else {
+            ForegroundInfo(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private companion object {
+        const val CHANNEL = "library_migration_batch"
+        const val NOTIFICATION_ID = 73
+        const val PROGRESS_INTERVAL_MS = 750L
+    }
+}

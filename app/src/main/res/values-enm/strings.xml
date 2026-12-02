@@ -1243,7 +1243,6 @@
     <string name="external_import_result_uninstalled_header">Sprynges noght set — leefs ybroght as they weren. Set the right spryng to knitten hem:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d thynges</string>
     <string name="external_import_result_failed">%1$d thynges coude nat be met with spryng and weren left.</string>
-    <string name="external_import_result_consolidation_pending">Som double workes coude nat be knyt yit; they may seme ofte in kyndes. It shal be assayed eft anoon at gynnyng.</string>
     <string name="packages_recommended_header">Rad</string>
     <string name="packages_recommended_count">%1$d fardels</string>
     <string name="packages_recommended_missing_count">%1$d lacking sprynges</string>
