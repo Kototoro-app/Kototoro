@@ -460,10 +460,10 @@ class PageLoader @Inject constructor(
         pageUrlOverride: String?,
         ticket: PriorityPermitPool.Ticket,
     ): Uri {
-        val sourceUri = ReaderPhaseTrace.sectionSuspend(ReaderPhaseTrace.DOWNLOAD) {
+        val sourceUri = ReaderPhaseTrace.section(ReaderPhaseTrace.DOWNLOAD) {
             loadOriginalPageImpl(page, progress, isPrefetch, skipCache, pageUrlOverride, ticket)
         }
-        val preparedPage = ReaderPhaseTrace.sectionSuspend(ReaderPhaseTrace.PREPARE) {
+        val preparedPage = ReaderPhaseTrace.section(ReaderPhaseTrace.PREPARE) {
             enhancementController.preparePage(
                 page = page,
                 sourceUri = sourceUri,
@@ -484,7 +484,7 @@ class PageLoader @Inject constructor(
             // An untranslated archive page is upscaled from the archive entry itself: the decoded copy that
             // translation makes is rewritten under a new name each time, so it would never hit the SR cache.
             val srInput = if (displayUri == preparedPage.translationSourceUri) sourceUri else displayUri
-            val srUri = ReaderPhaseTrace.sectionSuspend(ReaderPhaseTrace.SUPERRESOLUTION) {
+            val srUri = ReaderPhaseTrace.section(ReaderPhaseTrace.SUPERRESOLUTION) {
                 srManager.processImage(
                     originalUri = srInput,
                     modelId = modelId,
@@ -530,10 +530,13 @@ class PageLoader @Inject constructor(
             downloadSlowdownDispatcher.delay(page.source)
         }
         // Waiting for a permit is time the reader is alive and invisible to the user: traced separately so a
-        // slow chapter can be told apart from a slow source.
-        val permitTrace = ReaderPhaseTrace.begin(ReaderPhaseTrace.ACQUIRE_PERMIT)
+        // slow chapter can be told apart from a slow source. The section ends once the permit is held; the
+        // download itself is `Reader.Download`.
+        var permitWait = ReaderPhaseTrace.begin(ReaderPhaseTrace.ACQUIRE_PERMIT)
         return try {
             downloadPermits.withPermit(ticket) {
+                ReaderPhaseTrace.end(ReaderPhaseTrace.ACQUIRE_PERMIT, permitWait)
+                permitWait = ReaderPhaseTrace.NO_SECTION
                 val pageUrl = pageUrlOverride ?: getPageUrl(page)
                 check(pageUrl.isNotBlank()) { "Cannot obtain full image url for $page" }
                 val uri = pageUrl.toUri()
@@ -625,7 +628,8 @@ class PageLoader @Inject constructor(
                 sourceUri
             }
         } finally {
-            ReaderPhaseTrace.end(permitTrace)
+            // Cancelled or failed while still waiting.
+            ReaderPhaseTrace.end(ReaderPhaseTrace.ACQUIRE_PERMIT, permitWait)
         }
     }
 

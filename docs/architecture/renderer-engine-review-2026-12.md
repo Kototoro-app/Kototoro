@@ -79,6 +79,10 @@ the path a page takes, so a slow chapter could not be attributed to the network 
 Sections are no-ops unless tracing is enabled and the device is Q+ (`Trace.isEnabled()`), matching the pattern
 `ReaderTileManager` already used. `TraceSectionMetric` in `:macrobenchmark` reads them directly.
 
+Every phase suspends and can resume on another thread, so they are async sections (`Trace.beginAsyncSection`
+with a cookie per call), not `beginSection`/`endSection`, which must pair on one thread. The permit section ends
+as soon as the permit is held, so it is the wait alone and does not overlap `Reader.Download`.
+
 ### H3 · Size the tile cap to the device — *attempted, withdrawn; the constant stands*
 
 The cap is 256 MB on every device (`TileMemoryBudget.DEFAULT_MAX_BYTES`). The tempting change is to derive it

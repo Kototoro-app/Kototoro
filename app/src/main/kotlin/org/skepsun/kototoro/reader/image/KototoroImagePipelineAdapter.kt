@@ -50,6 +50,7 @@ import org.skepsun.kototoro.reader.core.PrefetchReadiness
 import org.skepsun.kototoro.reader.core.ReaderCameraSnapshot
 import org.skepsun.kototoro.reader.core.ReaderResourceWindow
 import org.skepsun.kototoro.reader.core.ReaderScene
+import org.skepsun.kototoro.reader.domain.ReaderPhaseTrace
 import org.skepsun.kototoro.reader.ui.compose.ComposeReaderImagePipeline
 import org.skepsun.kototoro.reader.ui.compose.ComposeReaderImageState
 import org.skepsun.kototoro.reader.ui.compose.ComposeReaderPageTransformation
@@ -361,8 +362,8 @@ class KototoroImagePipelineAdapter(
             scope.async(ioDispatcher, start = CoroutineStart.LAZY) {
                 // H0: one section around the whole decode/publish of a page, so the load can be attributed to
                 // the pipeline instead of the download or the renderer.
-                val trace = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && Trace.isEnabled()
-                if (trace) Trace.beginSection("Reader.DecodeAsset")
+                // An async section: the decode suspends and can resume on another IO thread.
+                val trace = ReaderPhaseTrace.begin(ReaderPhaseTrace.DECODE_ASSET)
                 // A decode that hits the memory cache finishes in a few milliseconds, so publishing a
                 // loading state up front made every warm page turn flash the "加载中…" overlay over a
                 // page that was already decoded (the paged window only prefetches neighbours as
@@ -630,7 +631,7 @@ class KototoroImagePipelineAdapter(
                     setLoadState(pageId, ReaderImageLoadState.Failed(error))
                     null
                 } finally {
-                    if (trace) Trace.endSection()
+                    ReaderPhaseTrace.end(ReaderPhaseTrace.DECODE_ASSET, trace)
                     // A pending "loading" must never land after the page resolved, failed, or was
                     // cancelled - including the early returns above.
                     loadingPublish.cancel()
