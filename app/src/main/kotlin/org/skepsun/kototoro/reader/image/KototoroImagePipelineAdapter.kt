@@ -94,6 +94,9 @@ class KototoroImagePipelineAdapter(
 
     val actualTileManager: ReaderTileManager by lazy {
         tileManager ?: ReaderTileManager(
+            // TileMemoryBudget.DEFAULT_MAX_BYTES is the default on purpose: see the sizing note in
+            // docs/architecture/renderer-engine-review-2026-12.md (H3) for why a heap-derived cap was
+            // written and then withdrawn instead of shipped.
             scope = scope,
             decodeDispatcher = ioDispatcher,
             sourceFactory = { id -> regionSources[id] },
@@ -356,6 +359,10 @@ class KototoroImagePipelineAdapter(
             }
             val page = pageLookup(pageId) ?: return null
             scope.async(ioDispatcher, start = CoroutineStart.LAZY) {
+                // H0: one section around the whole decode/publish of a page, so the load can be attributed to
+                // the pipeline instead of the download or the renderer.
+                val trace = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && Trace.isEnabled()
+                if (trace) Trace.beginSection("Reader.DecodeAsset")
                 // A decode that hits the memory cache finishes in a few milliseconds, so publishing a
                 // loading state up front made every warm page turn flash the "加载中…" overlay over a
                 // page that was already decoded (the paged window only prefetches neighbours as
@@ -414,6 +421,9 @@ class KototoroImagePipelineAdapter(
                     // decodes the original resolution, which turns a 6000x9000 page into a ~216MB
                     // bitmap even though the planner resolved a ~13.5MB sampled decode for it.
                     var plannedDecodeSize: IntSize? = null
+                    // null = the plan said nothing (tiled/animated, or the renderer never reported its
+                    // limits); leave Coil's own choice alone. Only an explicit SOFTWARE verdict disables it.
+                    var planAllowsHardware: Boolean? = null
                     val tiledAsset: ReaderImageAsset.Tiled? = if (factory != null && !isAnimatedHint) {
                         runCatching {
                             val cropBounds = if (isCropEnabled) composePipeline.getTrimmedBounds(uri) else null
@@ -432,7 +442,7 @@ class KototoroImagePipelineAdapter(
                                     orientationDegrees = initialSource.geometry.orientationDegrees,
                                 )
                                 val vpSize = viewportSizeProvider()
-                                val plan = decodePlanner.plan(
+                                val plan: DecodePlan = decodePlanner.plan(
                                     pageId = pageId,
                                     metadata = initialSource.metadata,
                                     geometry = geometry,
@@ -442,6 +452,33 @@ class KototoroImagePipelineAdapter(
                                     capabilities = rendererCapabilities,
                                     format = if (bitmapConfig == Bitmap.Config.RGB_565) RasterFormat.RGB_565 else RasterFormat.ARGB_8888,
                                 )
+                                // H2: recorded here, where the plan is in scope, and applied to the Coil request
+                                // below. The plan is modelled already - display-only pixels may be HARDWARE,
+                                // anything the CPU will read must be SOFTWARE - but nothing consumed the verdict,
+                                // so a page bound for OCR was also uploaded as a texture and then had to be
+                                // copied back to the heap.
+                                //
+                                // HARDWARE only when the renderer actually reported its limits: the planner
+                                // resolves capabilities to allowHardware = true *only* in that case. When it has
+                                // not, the verdict is SOFTWARE on every device, and acting on it here would take
+                                // working pages out of GPU memory (Coil's default is hardware on API 26+) and put
+                                // them in the Java heap. So an unresolved renderer means "no opinion", not "no
+                                // hardware": three states, and the null one preserves today's behaviour.
+                                planAllowsHardware = when (plan) {
+                                    is DecodePlan.Single ->
+                                        if (rendererCapabilities is RendererCapabilities.Resolved) {
+                                            plan.allocatorPolicy == DecodeAllocatorPolicy.HARDWARE
+                                        } else {
+                                            null
+                                        }
+                                    is DecodePlan.SampledSingle ->
+                                        if (rendererCapabilities is RendererCapabilities.Resolved) {
+                                            plan.allocatorPolicy == DecodeAllocatorPolicy.HARDWARE
+                                        } else {
+                                            null
+                                        }
+                                    else -> null
+                                }
                                 if (plan is DecodePlan.Tiled) {
                                     regionSources[pageId] = initialSource
                                     val split = page.split.toTileSplit()
@@ -510,8 +547,15 @@ class KototoroImagePipelineAdapter(
                         .allowConversionToBitmap(false)
                         .apply {
                             plannedDecodeSize?.let { size(it.width, it.height) }
+                            // H2: the decode plan already decides the allocation (DecodeAllocatorPolicy.HARDWARE
+                            // for display-only pixels when the renderer reported its limits, SOFTWARE when the
+                            // page will be read on the CPU). That decision was being computed and then ignored
+                            // here, so every page was uploaded to the GPU as a texture on first draw. Honour it,
+                            // and keep the RGB_565 exception (Coil cannot produce a hardware bitmap with it).
                             if (bitmapConfig == Bitmap.Config.RGB_565) {
                                 allowHardware(false)
+                            } else {
+                                planAllowsHardware?.let { allowHardware(it) }
                             }
                             if (isReaderOptimizationEnabled) {
                                 memoryCachePolicy(CachePolicy.DISABLED)
@@ -586,6 +630,7 @@ class KototoroImagePipelineAdapter(
                     setLoadState(pageId, ReaderImageLoadState.Failed(error))
                     null
                 } finally {
+                    if (trace) Trace.endSection()
                     // A pending "loading" must never land after the page resolved, failed, or was
                     // cancelled - including the early returns above.
                     loadingPublish.cancel()
