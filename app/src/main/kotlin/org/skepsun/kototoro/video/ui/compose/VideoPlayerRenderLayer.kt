@@ -1,14 +1,13 @@
 package org.skepsun.kototoro.video.ui.compose
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
@@ -25,7 +24,7 @@ internal fun VideoPlayerRenderLayer(
     assVideoGeometry: AssVideoGeometry,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier = modifier) {
+    BoxWithConstraints(modifier = modifier) {
         AndroidView(
             factory = { context ->
                 PlayerView(context).apply {
@@ -52,26 +51,24 @@ internal fun VideoPlayerRenderLayer(
             },
             modifier = Modifier.fillMaxSize(),
         )
-        // libass overlay host. libass lays subtitles out against its frame size, so the view must have the
-        // video's own aspect ratio and mirror the video surface's fit and zoom, not the whole screen.
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val containerWidth = constraints.maxWidth.toFloat()
-            val containerHeight = constraints.maxHeight.toFloat()
-            val size = assVideoGeometry.displaySize(containerWidth, containerHeight)
-            val density = LocalDensity.current
-            AndroidView(
-                factory = { context -> SubtitleView(context).also(onAssSubtitleViewCreated) },
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .size(with(density) { size.first.toDp() }, with(density) { size.second.toDp() })
-                    .graphicsLayer {
-                        scaleX = assVideoGeometry.scale
-                        scaleY = assVideoGeometry.scale
-                        translationX = assVideoGeometry.translationX
-                        translationY = assVideoGeometry.translationY
-                    },
-            )
-        }
+        // Keep the subtitle host alongside the video views so AndroidView can share touch hits with them.
+        val (subtitleWidth, subtitleHeight) = assVideoGeometry.displaySize(
+            constraints.maxWidth.toFloat(),
+            constraints.maxHeight.toFloat(),
+        )
+        val density = LocalDensity.current
+        AndroidView(
+            factory = { context -> SubtitleView(context).also(onAssSubtitleViewCreated) },
+            modifier = Modifier
+                .align(Alignment.Center)
+                .size(with(density) { subtitleWidth.toDp() }, with(density) { subtitleHeight.toDp() })
+                .graphicsLayer {
+                    scaleX = assVideoGeometry.scale
+                    scaleY = assVideoGeometry.scale
+                    translationX = assVideoGeometry.translationX
+                    translationY = assVideoGeometry.translationY
+                },
+        )
     }
 }
 
