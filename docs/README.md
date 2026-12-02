@@ -51,6 +51,7 @@ This directory is organized by task, not by internal implementation. Start with 
 - [Novel Reader Immersive Refinement (2026-05)](./architecture/novel-reader-immersive-refinement-2026-05.md)
 - [Tracking Site Support Plan (2026-04)](./architecture/tracking-site-support-plan-2026-04.md)
 - [UI Improvement](./architecture/ui_improvement.md)
+- [Renderer Engine Review (2026-12)](./architecture/renderer-engine-review-2026-12.md)
 - [Mihon Integration Reference](./reference/mihon-integration.md)
 - [TVBox Runtime Compatibility](./reference/tvbox-runtime.md)
 - [Kotatsu-Redo Integration Reference](./KotatsuRedoIntegration.md)
