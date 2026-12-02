@@ -952,8 +952,10 @@ struct TrackingBindingsPanel: View {
     private func tileLabel<Cover: View>(selected: Bool, caption: String, title: String, sync: Bool?,
                                         rating: String?, @ViewBuilder cover: () -> Cover) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            cover()
-                .frame(maxWidth: .infinity).aspectRatio(2 / 3, contentMode: .fit).clipped()
+            Color.clear
+                .aspectRatio(2 / 3, contentMode: .fit)
+                .overlay { cover() }
+                .clipped()
                 .clipShape(.rect(cornerRadius: 8))
                 .overlay { RoundedRectangle(cornerRadius: 8).stroke(selected ? Color.accentColor : .clear, lineWidth: 2.5) }
                 .overlay(alignment: .topTrailing) {
@@ -980,6 +982,7 @@ struct TrackingBindingsPanel: View {
             Text(caption).font(.system(size: 10, weight: .semibold)).foregroundStyle(selected ? Color.accentColor : .secondary).lineLimit(1)
             Text(title).font(.caption2).lineLimit(2).multilineTextAlignment(.leading)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
