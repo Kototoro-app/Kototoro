@@ -14,6 +14,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -34,6 +35,7 @@ import org.skepsun.kototoro.parsers.model.ContentSource
 import org.skepsun.kototoro.parsers.model.ContentTag
 import org.skepsun.kototoro.parsers.util.mapToSet
 import org.skepsun.kototoro.search.ui.ContentSuggestionsProvider
+import org.skepsun.kototoro.suggestions.domain.SuggestionRepository
 import javax.inject.Inject
 import kotlin.math.abs
 
@@ -50,21 +52,23 @@ class ContentSearchRepository @Inject constructor(
     private val recentSuggestions: SearchRecentSuggestions,
     private val settings: AppSettings,
     private val dataRepository: ContentDataRepository,
+    private val suggestionRepository: SuggestionRepository,
 ) {
 
     suspend fun getContentSuggestion(query: String, limit: Int, source: ContentSource?): List<LocalEntitySuggestion> {
         val fetchLimit = limit * LOCAL_SUGGESTION_OVERFETCH
-        return when {
-            query.isEmpty() -> db.getSuggestionDao().getTopContent(fetchLimit)
-            source != null -> db.getMangaDao().searchByTitle("%$query%", "$query%", source.name, fetchLimit)
-            else -> db.getMangaDao().searchByTitle("%$query%", "$query%", fetchLimit)
-        }.let {
-            if (settings.isNsfwContentDisabled) it.filterNot { x -> x.manga.isNsfw } else it
-        }.map {
-            it.toContent()
-        }.let { contents ->
-            GlobalTagBlacklist(settings.globalTagBlacklist).filter(contents)
-        }.toLocalSuggestions(query, limit).map { content ->
+        val contents = if (query.isEmpty()) {
+            suggestionRepository.observeAll().first()
+        } else {
+            val matches = if (source != null) {
+                db.getMangaDao().searchByTitle("%$query%", "$query%", source.name, fetchLimit)
+            } else {
+                db.getMangaDao().searchByTitle("%$query%", "$query%", fetchLimit)
+            }
+            val visible = if (settings.isNsfwContentDisabled) matches.filterNot { it.manga.isNsfw } else matches
+            GlobalTagBlacklist(settings.globalTagBlacklist).filter(visible.map { it.toContent() })
+        }
+        return contents.toLocalSuggestions(query, limit).map { content ->
             // Stored works are independent rows with no cross-source identity to resolve.
             LocalEntitySuggestion(entityId = null, representative = content)
         }
@@ -136,11 +140,12 @@ class ContentSearchRepository @Inject constructor(
         if (query.isEmpty()) {
             return emptyList()
         }
-        val titles = db.getSuggestionDao().getTitles("$query%")
-        if (titles.isEmpty()) {
-            return emptyList()
-        }
-        return titles.take(limit)
+        return suggestionRepository.observeAll().first().asSequence()
+            .map { it.title }
+            .filter { it.startsWith(query, ignoreCase = true) }
+            .distinct()
+            .take(limit)
+            .toList()
     }
 
     suspend fun getAuthorsSuggestion(

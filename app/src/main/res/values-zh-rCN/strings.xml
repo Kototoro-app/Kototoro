@@ -4545,4 +4545,8 @@
     <string name="crop_and_save_page_message">裁剪会把页面重新编码为静态图片：JPEG 和 WebP 保持原格式，其他格式（GIF、AVIF、JXL 等）将保存为 PNG，动图会丢失动画。直接点「保存」则原样保存原文件。</string>
     <string name="crop_and_replace_page">裁剪并替换</string>
     <string name="crop_and_replace_page_message">裁剪结果会替换刚保存的那份文件。裁剪会把页面重新编码为静态图片：JPEG 和 WebP 保持原格式，其他格式（GIF、AVIF、JXL 等）将保存为 PNG，动图会丢失动画。取消则保留已保存的文件。</string>
+    <string name="suggestion_source_picker_count">%1$d 个结果 · 已选 %2$d 个</string>
+    <string name="suggestion_source_picker_reset_filters">重置筛选</string>
+    <string name="suggestion_source_picker_clear_selection">清空选择</string>
+    <string name="suggestion_source_picker_filter_value">%1$s · %2$s</string>
 </resources>
