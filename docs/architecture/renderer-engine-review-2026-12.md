@@ -137,9 +137,18 @@ The trap when wiring it up: the planner resolves `allowHardware = true` *only* w
 `SOFTWARE` for every page, and honouring that would move working bitmaps out of GPU memory (Coil's default on
 API 26+) into the Java heap — the opposite of the goal. So the request applies a tri-state: `null` when the
 renderer has not reported its limits (leave Coil alone), and only an explicit `SOFTWARE` verdict disables
-hardware bitmaps. The remaining honest gap is that the *capability report* is host-specific, not the policy;
-filling it in for the other readers is what would turn this from "respects a correct decision" into "makes a
-better one".
+hardware bitmaps.
+
+The gap that followed was not in the policy but in the *capability report*: only `ComposeScenePagedReader` ever
+called `setRendererCapabilities`, so on the horizontal and webtoon hosts the planner answered `SOFTWARE` for every
+page and the tri-state correctly declined to act — the verdict existed and was a permanent no-op there. Both hosts
+now report `Canvas.maximumBitmapWidth/Height` from the same `drawWithContent` layer, once per composition, behind a
+flag, and before the existing `graphicsLayer` (a `drawWithContent` after a layer that draws nothing would never
+run). That is the last piece the policy needed to be able to say `HARDWARE` where the device allows it.
+
+Honest limit: this cannot be unit-tested — constructing a Compose draw scope and asserting what a canvas reports is
+not something the test suite can do, which is why the paged host carried it unreported for so long. CI proves it
+compiles and that the 811 reader tests still pass; only a device capture proves the values arrive.
 
 ### H4 · Keep optional costs opt-in
 
