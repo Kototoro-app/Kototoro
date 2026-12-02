@@ -66,7 +66,7 @@ final class LibraryPersistenceTests: XCTestCase {
     @MainActor
     func testCategoryOrderAndVisibilitySurviveRestartAndCancelDoesNotWrite() {
         continueAfterFailure = false
-        let app = XCUIApplication(); app.launch()
+        let app = launchLibraryWithEveryCategory()
         let suffix = UUID().uuidString.prefix(6)
         let first = "待读 \(suffix)", second = "在读 \(suffix)"
         for title in [first, second] {
@@ -141,7 +141,7 @@ final class LibraryPersistenceTests: XCTestCase {
     @MainActor
     func testCategoriesScrollWithWorksAndSwipeBetweenCategories() {
         continueAfterFailure = false
-        let app = XCUIApplication(); app.launch()
+        let app = launchLibraryWithEveryCategory()
         XCTAssertTrue(app.buttons["library.more"].waitForExistence(timeout: 30))
         XCTAssertFalse(app.searchFields["搜索全部来源中的作品"].exists, "Global search leaked into the library")
         let title = "滑动 \(UUID().uuidString.prefix(6))"
@@ -178,8 +178,7 @@ final class LibraryPersistenceTests: XCTestCase {
 
     @MainActor
     func testCategorySurvivesAppRestart() {
-        let app = XCUIApplication()
-        app.launch()
+        let app = launchLibraryWithEveryCategory()
         app.openLibraryMenuItem("category.add")
         let field = app.textFields["category.title"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
@@ -194,6 +193,15 @@ final class LibraryPersistenceTests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["library.more"].waitForExistence(timeout: 30))
         XCTAssertTrue(reveal(chip(title, in: app), in: app), app.debugDescription)
+    }
+
+    /// The library hides categories with no works of the current content space or kind, so a fresh category
+    /// would depend on whatever space an earlier test left behind. Spaces off and no kind filter list them all.
+    private func launchLibraryWithEveryCategory() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments += ["-space.enabled", "NO", "-library.kind", ""]
+        app.launch()
+        return app
     }
 
     /// Category chips are labelled "title count".
