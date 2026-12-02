@@ -82,6 +82,7 @@ import org.skepsun.kototoro.suggestions.domain.SuggestionQuality
 import org.skepsun.kototoro.suggestions.domain.TagsBlacklist
 import org.skepsun.kototoro.suggestions.domain.SuggestionTagMatcher
 import org.skepsun.kototoro.suggestions.domain.cleanSuggestionList
+import org.skepsun.kototoro.suggestions.domain.isAllowedSuggestion
 import org.skepsun.kototoro.suggestions.domain.collectSourceResults
 import org.skepsun.kototoro.suggestions.domain.SuggestionCandidate
 import org.skepsun.kototoro.suggestions.domain.SuggestionDirection
@@ -233,10 +234,12 @@ class SuggestionsWorker @AssistedInject constructor(
         // Keep the last usable cache and retry when every source failed.
         if (answered.get() == 0) return if (append) 0 else -1
         val candidates = rawResults.filterNot { it.item in globalTagBlacklist || it.item.id in stored }
-        val preferredSources = appSettings.suggestionsPreferredSources - appSettings.suggestionsExcludedSources
+        val excludedSources = appSettings.suggestionsExcludedSources
+        val preferredSources = appSettings.suggestionsPreferredSources - excludedSources
         val community = if (!append && appSettings.isCommunityEnabled) {
             communityCandidates(library, sources, preferredSources, candidates.map { it.item }) { item ->
-                !item.isNsfw() && item !in tagsBlacklist && item !in globalTagBlacklist &&
+                item.isAllowedSuggestion(excludedSources, excludeNsfw = true) &&
+                    item !in tagsBlacklist && item !in globalTagBlacklist &&
                     !profile.knows(item.id, listOf(item.title) + item.altTitles)
             }
         } else emptyList()
@@ -287,7 +290,11 @@ class SuggestionsWorker @AssistedInject constructor(
                     if (details.rating > 0 && details.rating < RATING_MIN) {
                         continue
                     }
-                    if (details.isNsfw() && (appSettings.isSuggestionsExcludeNsfw || appSettings.isNsfwContentDisabled)) {
+                    if (!details.isAllowedSuggestion(
+                            appSettings.suggestionsExcludedSources,
+                            appSettings.isSuggestionsExcludeNsfw || appSettings.isNsfwContentDisabled,
+                        )
+                    ) {
                         continue
                     }
                     if (details in tagsBlacklist) {
@@ -381,10 +388,11 @@ class SuggestionsWorker @AssistedInject constructor(
         )
         val globalTagBlacklist = GlobalTagBlacklist(appSettings.globalTagBlacklist)
         val excludeNsfw = appSettings.isSuggestionsExcludeNsfw || appSettings.isNsfwContentDisabled
+        val excludedSources = appSettings.suggestionsExcludedSources
         val limit = SuggestionLimits().maxSourceResults
         fun Content.isKnown() = id in stored || profile.knows(id, listOf(title) + altTitles)
         // Works the run would drop anyway: they must not count as what a page still offers.
-        fun Content.isExcluded() = (excludeNsfw && isNsfw()) ||
+        fun Content.isExcluded() = !isAllowedSuggestion(excludedSources, excludeNsfw) ||
             (blacklist.isNotEmpty() && this in blacklist) ||
             (!globalTagBlacklist.isEmpty && this in globalTagBlacklist)
         // A full refresh reads the top of each list; incremental loading continues [cursor] pages further.

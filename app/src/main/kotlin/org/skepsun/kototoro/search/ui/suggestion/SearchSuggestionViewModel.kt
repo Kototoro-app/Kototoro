@@ -15,7 +15,6 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
@@ -269,7 +268,7 @@ class SearchSuggestionViewModel @Inject constructor(
     private suspend fun loadLibrary(scope: LibrarySearchScope): List<Content> = when (scope) {
         LibrarySearchScope.HISTORY -> historyRepository.getAllForLibrarySearch()
         LibrarySearchScope.FAVOURITES -> favouritesRepository.getAllContent()
-        LibrarySearchScope.SUGGESTIONS -> suggestionRepository.observeAll().first()
+        LibrarySearchScope.SUGGESTIONS,
         LibrarySearchScope.LOCAL,
         LibrarySearchScope.UPDATES,
         LibrarySearchScope.FEED,
@@ -279,8 +278,7 @@ class SearchSuggestionViewModel @Inject constructor(
     /** Pages whose suggestions are matched against a loaded list (the others query their own source). */
     private val LibrarySearchScope.matchesInMemory: Boolean
         get() = this == LibrarySearchScope.HISTORY ||
-            this == LibrarySearchScope.FAVOURITES ||
-            this == LibrarySearchScope.SUGGESTIONS
+            this == LibrarySearchScope.FAVOURITES
 
     fun saveQuery(query: String) {
         if (!settings.isIncognitoModeEnabled) {
@@ -453,6 +451,15 @@ class SearchSuggestionViewModel @Inject constructor(
     ): Flow<SearchSuggestionState> = flow {
         emit(SearchSuggestionState(query = searchQuery, isLoading = true, libraryScope = scope))
         if (searchQuery.isNotEmpty()) delay(DEBOUNCE_TIMEOUT)
+        if (scope == LibrarySearchScope.SUGGESTIONS && searchQuery.isNotEmpty()) {
+            val recent = if (SearchSuggestionType.QUERIES_RECENT in types) getRecentQueries(searchQuery) else emptyList()
+            emitAll(suggestionRepository.observeAll().map { recommendations ->
+                val matches = recommendations.matchLibrarySuggestions(searchQuery, MAX_LIBRARY_ITEMS)
+                    .map { SearchSuggestionItem.LibraryMatch(scope, it) }
+                SearchSuggestionState(query = searchQuery, items = matches + recent, libraryScope = scope)
+            })
+            return@flow
+        }
         val items = coroutineScope {
             val matches = async { getLibraryMatches(searchQuery, scope) }
             val recent = async {
@@ -469,14 +476,14 @@ class SearchSuggestionViewModel @Inject constructor(
     ): List<SearchSuggestionItem> = runCatchingCancellable {
         when (scope) {
             LibrarySearchScope.HISTORY,
-            LibrarySearchScope.FAVOURITES,
-            LibrarySearchScope.SUGGESTIONS -> if (searchQuery.isEmpty()) emptyList() else {
+            LibrarySearchScope.FAVOURITES -> if (searchQuery.isEmpty()) emptyList() else {
                 libraryContents(scope).await().matchLibrarySuggestions(searchQuery, MAX_LIBRARY_ITEMS)
             }
             // The local page filters through the repository's own query, so preview the same way.
             LibrarySearchScope.LOCAL -> if (searchQuery.isEmpty()) emptyList() else {
                 localMangaRepository.getAll(filter = ContentListFilter(query = searchQuery)).take(MAX_LIBRARY_ITEMS)
             }
+            LibrarySearchScope.SUGGESTIONS,
             LibrarySearchScope.UPDATES,
             LibrarySearchScope.FEED,
             LibrarySearchScope.BOOKMARKS -> emptyList()

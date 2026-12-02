@@ -4600,4 +4600,8 @@
     <string name="crop_and_save_page_message">Cropping re-encodes the page as a still image. JPEG and WebP keep their format; anything else (GIF, AVIF, JXL, …) is saved as PNG, and animations are lost. Tap Save to keep the original file instead.</string>
     <string name="crop_and_replace_page">Crop &amp; replace</string>
     <string name="crop_and_replace_page_message">The page you just saved will be replaced by the cropped result. Cropping re-encodes it as a still image: JPEG and WebP keep their format; anything else (GIF, AVIF, JXL, …) becomes PNG and animations are lost. If you cancel, the saved file stays.</string>
+    <string name="suggestion_source_picker_count">Showing %1$d · %2$d selected</string>
+    <string name="suggestion_source_picker_reset_filters">Reset filters</string>
+    <string name="suggestion_source_picker_clear_selection">Clear selection</string>
+    <string name="suggestion_source_picker_filter_value">%1$s · %2$s</string>
 </resources>

@@ -4187,4 +4187,8 @@
     <string name="kitsu_dub_it">意大利语配音</string>
     <string name="migration_health_banner_disable">不再显示</string>
     <string name="migration_health_banner_setting">失效源警告</string>
+    <string name="suggestion_source_picker_count">%1$d 个结果 · 已选 %2$d 个</string>
+    <string name="suggestion_source_picker_reset_filters">重置筛选</string>
+    <string name="suggestion_source_picker_clear_selection">清空选择</string>
+    <string name="suggestion_source_picker_filter_value">%1$s · %2$s</string>
 </resources>
