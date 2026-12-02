@@ -1257,10 +1257,6 @@
     <string name="suggestions_preferred_sources_summary">Vorschläge von ausgewählten Quellen priorisieren</string>
     <string name="suggestions_excluded_sources">Ausgeschlossene Quellen</string>
     <string name="suggestions_excluded_sources_summary">Keine Vorschläge von ausgewählten Quellen abrufen</string>
-    <string name="badge_top_left">Obere linke Abzeichen</string>
-    <string name="badge_top_right">Obere rechte Abzeichen</string>
-    <string name="badge_bottom_left">Untere linke Abzeichen</string>
-    <string name="badge_bottom_right">Untere rechte Abzeichen</string>
     <string name="badge_tracker">Tracking-Site-Symbole</string>
     <string name="badge_score">Bewertung (vom Tracker)</string>
     <string name="filter_group_reading_status">Status</string>

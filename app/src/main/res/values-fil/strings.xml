@@ -1465,10 +1465,6 @@
     <string name="suggestions_preferred_sources_summary">Unahing isama ang mga mungkahi mula sa mga napiling pinagmulan</string>
     <string name="suggestions_excluded_sources">Mga hinanyong pinagmulan</string>
     <string name="suggestions_excluded_sources_summary">Huwag kumuha ng mga mungkahi mula sa mga napiling pinagmulan</string>
-    <string name="badge_top_left">Mga badge sa itaas-kaliwa</string>
-    <string name="badge_top_right">Mga badge sa itaas-kanan</string>
-    <string name="badge_bottom_left">Mga badge sa ibaba-kaliwa</string>
-    <string name="badge_bottom_right">Mga badge sa ibaba-kanan</string>
     <string name="badge_tracker">Mga icon ng tracker</string>
     <string name="badge_score">Marka (mula sa tracker)</string>
     <string name="filter_group_reading_status">Binabasa</string>

@@ -870,8 +870,6 @@
     <string name="backup_tg_check">檢查 API 是否可用</string>
     <string name="backup_tg_echo">測試消息</string>
     <string name="backup_tg_id_not_set">未設置聊天ID</string>
-    <string name="badge_bottom_left">左下角標記</string>
-    <string name="badge_bottom_right">右下角標記</string>
     <string name="badge_favorite">收藏</string>
     <string name="badge_language">語言</string>
     <string name="badge_nsfw">18+</string>
@@ -879,8 +877,6 @@
     <string name="badge_saved">已保存內容</string>
     <string name="badge_score">打分</string>
     <string name="badge_source_icon">內容源圖標</string>
-    <string name="badge_top_left">左上角標記</string>
-    <string name="badge_top_right">右上角標記</string>
     <string name="badge_tracker">追蹤網站圖標</string>
     <string name="badges_in_lists">顯示漫畫標記</string>
     <string name="bangumi">Bangumi</string>

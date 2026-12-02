@@ -48,6 +48,9 @@ import org.skepsun.kototoro.core.source.*
 import org.skepsun.kototoro.desktop.runtime.DesktopNsfwTarget
 import org.skepsun.kototoro.desktop.runtime.isNsfwSource
 import org.skepsun.kototoro.core.ui.compose.CompactPosterCardStyle
+import org.skepsun.kototoro.core.ui.compose.posterGridRowSpacing
+import org.skepsun.kototoro.list.ui.compose.ContentCardBadgeGroups
+import org.skepsun.kototoro.list.ui.compose.ContentCardBottomProgressBarHeight
 import org.skepsun.kototoro.list.domain.ReadingProgress
 import org.skepsun.kototoro.list.ui.compose.ContentCardBadgePill
 import org.skepsun.kototoro.list.ui.compose.ContentCardBadgeText
@@ -701,7 +704,8 @@ internal fun ContentGrid(contents: List<SourceContent>, enabled: Boolean, covers
     ContentCollectionGrid(count = rows.size, key = { rows[it].key(contents) },
         fullSpan = { rows[it] is ContentRow.Header }, contentType = { rows[it].javaClass },
         columns = GridCells.Adaptive((112 * gridScale).dp), state = collectionState?.grid ?: rememberLazyGridState(),
-        verticalArrangement = Arrangement.spacedBy(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(posterGridRowSpacing(titleOverlay)),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxSize().testTag("content-grid"),
         contentPadding = contentPadding, header = header,
         canLoadMore = onReachEnd != null && !endReached,
@@ -725,48 +729,49 @@ internal fun ContentGrid(contents: List<SourceContent>, enabled: Boolean, covers
             val style = CompactPosterCardStyle(maxWidth, maxWidth * (136f / 96f), 12.dp)
             val metrics = remember(maxWidth) { contentCardBadgeMetricsFor(maxWidth) }
             val percent = progressOf(content)?.takeIf { ReadingProgress.isValid(it) }
-            // Android's compact grid lifts the bottom badges clear of the title on the scrim.
-            val bottomLift = if (titleOverlay) (style.posterHeight.value * 0.28f).dp.coerceIn(32.dp, 44.dp) else 0.dp
+            val hasProgressBar = percent != null && percent > 0f
             ContentPosterCard(ContentCardPresentation(content.id, content.title), style,
                 caption = captionOf(content),
                 rimBorderBrush = rimBorderBrush,
                 onClick = { if (selecting) onToggleSelection(content) else onOpen(content) },
                 onLongClick = { onToggleSelection(content) },
-                enabled = enabled, isSelected = isSelected, compactOverlay = titleOverlay, gridScale = gridScale,
+                enabled = enabled, isSelected = isSelected, compactOverlay = titleOverlay,
                 cellContentPadding = PaddingValues(0.dp),
+                // Android keeps the cover title clear of the progress bar the same way.
+                titleBottomInset = if (titleOverlay && hasProgressBar) ContentCardBottomProgressBarHeight else 0.dp,
                 modifier = Modifier.testTag("content:${content.id}"),
                 cover = { DesktopCover(content, covers, Modifier.matchParentSize()) },
                 overlays = {
-                    // Android pins the unread counter to the top-right corner, a lone number in the
-                    // accent pill (KototoroContentCard), and the language pill to the bottom-left.
+                    // The shared two-group layout Android's cards use: each badge is placed by its kind
+                    // (the language with where the work comes from, the pin with its state) and the
+                    // new-chapter counter leads the end capsule; only drawing the items is desktop's.
                     val newChapters = newChaptersOf(content)
-                    if (newChapters > 0) {
-                        ContentCardBadgePill(ContentCardBadgeTone.COUNTER, isIosStyle, metrics,
-                            Modifier.align(Alignment.TopEnd).padding(end = 5.dp, top = 5.dp)
-                                .testTag("content-new-chapters:${content.id}")
-                                .semantics {
-                                    contentDescription = desktopText("library.newChapters", newChapters)
-                                }) { colors ->
-                            ContentCardBadgeText(newChapters.toString(), colors.content, metrics)
+                    val locale = content.source.locale.substringBefore('-').substringBefore('_').uppercase()
+                    val shown = buildSet {
+                        if (locale.isNotBlank()) add("language")
+                        if (pinnedOf(content)) add("pin")
+                    }
+                    ContentCardBadgeGroups(
+                        shown = shown,
+                        counter = newChapters.takeIf { it > 0 }?.toString(),
+                        isIosStyle = isIosStyle,
+                        metrics = metrics,
+                        edgePadding = 5.dp,
+                        counterModifier = Modifier.testTag("content-new-chapters:${content.id}")
+                            .semantics { contentDescription = desktopText("library.newChapters", newChapters) },
+                    ) { key, color ->
+                        when (key) {
+                            "language" -> Box(Modifier.testTag("content-language:${content.id}")) {
+                                ContentCardBadgeText(locale, color, metrics)
+                            }
+                            "pin" -> Icon(painterResource("icons/ic_pin.svg"), desktopText("library.pinned"),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(metrics.iconSize).testTag("content-pinned:${content.id}"))
                         }
                     }
-                    val locale = content.source.locale.substringBefore('-').substringBefore('_').uppercase()
-                    if (locale.isNotBlank()) ContentCardBadgePill(ContentCardBadgeTone.NEUTRAL, isIosStyle, metrics,
-                        Modifier.align(Alignment.BottomStart).padding(start = 5.dp, bottom = bottomLift + 5.dp)
-                            .testTag("content-language:${content.id}")) { colors ->
-                        ContentCardBadgeText(locale, colors.content, metrics)
-                    }
-                    // Android draws a pin icon among the card badges (KototoroContentCard's "pin" badge);
-                    // the bottom-right corner is the only slot the other pills leave free.
-                    if (pinnedOf(content)) Icon(painterResource("icons/ic_pin.svg"),
-                        desktopText("library.pinned"),
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.align(Alignment.BottomEnd)
-                            .padding(end = 5.dp, bottom = bottomLift + 5.dp).size(18.dp)
-                            .testTag("content-pinned:${content.id}"))
                 },
                 progress = {
-                    if (percent != null) ContentCardBottomProgressBar(percent, ReadingProgress.isCompleted(percent),
+                    if (percent != null) ContentCardBottomProgressBar(percent,
                         Modifier.align(Alignment.BottomCenter).testTag("content-progress:${content.id}"))
                 },
             )
@@ -855,7 +860,7 @@ private fun ContentRowList(contents: List<SourceContent>, rows: List<ContentRow>
                 if (newChapters > 0) Text(desktopText("library.newChapters", newChapters),
                     fontSize = 12.sp, color = Accent,
                     modifier = Modifier.padding(top = 5.dp).testTag("content-new-chapters:${content.id}"))
-                if (percent != null) ContentCardBottomProgressBar(percent, ReadingProgress.isCompleted(percent),
+                if (percent != null) ContentCardBottomProgressBar(percent,
                     Modifier.fillMaxWidth().padding(top = 5.dp).testTag("content-progress:${content.id}"))
             },
         )

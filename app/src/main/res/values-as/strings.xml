@@ -832,10 +832,6 @@
     <string name="canceled">বাতিল কৰা হ\'ল</string>
     <string name="account_already_exists">একাউণ্ট ইতিমধ্যে υআছে</string>
     <string name="back">পিছুৱাও</string>
-    <string name="badge_top_left">ওপৰৰ-বাওঁহাতে বেজসমূহ</string>
-    <string name="badge_top_right">ওপৰৰ-সোঁহাতে বেজসমূহ</string>
-    <string name="badge_bottom_left">তলৰ-বাওঁহাতে বেজসমূহ</string>
-    <string name="badge_bottom_right">তলৰ-সোঁহাতে বেজসমূহ</string>
     <string name="badge_tracker">ট্ৰেকাৰ ছাইট আইকনসমূহ</string>
     <string name="badge_score">স্ক’ৰ (ট্ৰেকাৰৰ পৰা)</string>
     <string name="filter_group_reading_status">পঢ়ি থকা</string>

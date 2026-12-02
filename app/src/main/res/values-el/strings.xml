@@ -1142,10 +1142,6 @@
     <string name="suggestions_preferred_sources_summary">Ιεράρχηση προτάσεων από επιλεγμένες πηγές</string>
     <string name="suggestions_excluded_sources">Εξαιρούμενες πηγές</string>
     <string name="suggestions_excluded_sources_summary">Να μη λαμβάνονται προτάσεις από επιλεγμένες πηγές</string>
-    <string name="badge_top_left">Επάνω αριστερά σήματα</string>
-    <string name="badge_top_right">Επάνω δεξιά σήματα</string>
-    <string name="badge_bottom_left">Κάτω αριστερά σήματα</string>
-    <string name="badge_bottom_right">Κάτω δεξιά σήματα</string>
     <string name="badge_tracker">Εικονίδια παρακολούθησης</string>
     <string name="badge_score">Βαθμολογία (από παρακολούθηση)</string>
     <string name="filter_group_reading_status">Ανάγνωση</string>

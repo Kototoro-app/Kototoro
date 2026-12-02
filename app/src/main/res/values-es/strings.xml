@@ -1468,10 +1468,6 @@
     <string name="suggestions_preferred_sources_summary">Priorizar sugerencias de las fuentes seleccionadas</string>
     <string name="suggestions_excluded_sources">Fuentes excluidas</string>
     <string name="suggestions_excluded_sources_summary">No obtener sugerencias de las fuentes seleccionadas</string>
-    <string name="badge_top_left">Insignia sup. izq.</string>
-    <string name="badge_top_right">Insignia sup. der.</string>
-    <string name="badge_bottom_left">Insignia inf. izq.</string>
-    <string name="badge_bottom_right">Insignias inferiores derechas</string>
     <string name="badge_tracker">Iconos de sitios de seguimiento</string>
     <string name="badge_score">Puntuación (del rastreador)</string>
     <string name="filter_group_reading_status">Estado</string>

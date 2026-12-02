@@ -1000,10 +1000,6 @@
     <string name="suggestions_preferred_sources_summary">Prioriter framhald frå valde kjelder</string>
     <string name="suggestions_excluded_sources">Utestengde kjelder</string>
     <string name="suggestions_excluded_sources_summary">Ikkje hent framhald frå valde kjelder</string>
-    <string name="badge_top_left">Merke oppe til venstre</string>
-    <string name="badge_top_right">Merke oppe til høgre</string>
-    <string name="badge_bottom_left">Merke nede til venstre</string>
-    <string name="badge_bottom_right">Merke nede til høgre</string>
     <string name="badge_tracker">Sporingsstad-ikon</string>
     <string name="badge_score">Poengsum (frå sporar)</string>
     <string name="filter_group_reading_status">Lesing</string>

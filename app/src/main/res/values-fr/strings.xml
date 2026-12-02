@@ -960,8 +960,6 @@
     <string name="available_sources_count">%1$d disponible(s)</string>
     <string name="backup_periodic_explain_keep_local_copy_off">Quand la copie locale est désactivée, la tâche périodique ne télécharge que vers le serveur distant ; la dernière heure de sauvegarde locale peut être vide</string>
     <string name="backup_periodic_last_local_empty">Copie locale désactivée ; pas d\'heure de sauvegarde locale</string>
-    <string name="badge_bottom_left">Badges en bas à gauche</string>
-    <string name="badge_bottom_right">Badges en bas à droite</string>
     <string name="badge_favorite">Favori</string>
     <string name="badge_invalid">Invalide</string>
     <string name="badge_language">Langue</string>
@@ -971,8 +969,6 @@
     <string name="badge_score">Score (depuis le suivi)</string>
     <string name="badge_search_only">Recherche uniquement</string>
     <string name="badge_source_icon">Icône de source</string>
-    <string name="badge_top_left">Badges en haut à gauche</string>
-    <string name="badge_top_right">Badges en haut à droite</string>
     <string name="badge_tracker">Icônes des sites de suivi</string>
     <string name="badge_valid">Valide</string>
     <string name="bangumi">Bangumi</string>

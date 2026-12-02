@@ -1462,10 +1462,6 @@
     <string name="suggestions_preferred_sources_summary">தேர்ந்த மூலங்களிலிருந்து பரிந்துரை</string>
     <string name="suggestions_excluded_sources">தவிர்க்கப்பட்ட மூலங்கள்</string>
     <string name="suggestions_excluded_sources_summary">தேர்ந்தெடுக்கப்பட்ட மூலங்களிலிருந்து பரிந்துரைகளைப் பெற வேண்டாம்</string>
-    <string name="badge_top_left">மேல்-இடது வில்லைகள்</string>
-    <string name="badge_top_right">மேல்-வலது வில்லைகள்</string>
-    <string name="badge_bottom_left">கீழ்-இடது வில்லைகள்</string>
-    <string name="badge_bottom_right">கீழ்-வலது வில்லைகள்</string>
     <string name="badge_tracker">கண்காணிப்புத் தள ஐகான்கள்</string>
     <string name="badge_score">மதிப்பெண்</string>
     <string name="filter_group_reading_status">படிக்கிறது</string>

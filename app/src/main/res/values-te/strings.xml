@@ -832,10 +832,6 @@
     <string name="canceled">రద్దు అయింది</string>
     <string name="account_already_exists">ఖాతా ఇప్పటికే ఉంది</string>
     <string name="back">వెనుకకు</string>
-    <string name="badge_top_left">ఎడమ-ఎగువ బ్యాడ్జ్‌లు</string>
-    <string name="badge_top_right">కుడి-ఎగువ బ్యాడ్జ్‌లు</string>
-    <string name="badge_bottom_left">ఎడమ-దిగువ బ్యాడ్జ్‌లు</string>
-    <string name="badge_bottom_right">కుడి-దిగువ బ్యాడ్జ్‌లు</string>
     <string name="badge_tracker">ట్రాకింగ్ సైట్ ఐకాన్‌లు</string>
     <string name="badge_score">స్కోర్ (ట్రాకర్ నుండి)</string>
     <string name="filter_group_reading_status">చదువుతున్నది</string>

@@ -559,10 +559,6 @@
     <string name="canceled">已取消</string>
     <string name="account_already_exists">账号已存在</string>
     <string name="back">返回</string>
-    <string name="badge_top_left">左上角标记</string>
-    <string name="badge_top_right">右上角标记</string>
-    <string name="badge_bottom_left">左下角标记</string>
-    <string name="badge_bottom_right">右下角标记</string>
     <string name="badge_tracker">追踪网站图标</string>
     <string name="badge_score">打分</string>
     <string name="badge_source_icon">内容源图标</string>

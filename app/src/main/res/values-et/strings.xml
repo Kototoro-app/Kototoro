@@ -1143,10 +1143,6 @@
     <string name="suggestions_preferred_sources_summary">Eelista soovitusi valitud allikatest</string>
     <string name="suggestions_excluded_sources">Välistatud allikad</string>
     <string name="suggestions_excluded_sources_summary">Ära otsi soovitusi valitud allikatest</string>
-    <string name="badge_top_left">Üleval vasakul</string>
-    <string name="badge_top_right">Üleval paremal</string>
-    <string name="badge_bottom_left">All vasakul</string>
-    <string name="badge_bottom_right">All paremal</string>
     <string name="badge_tracker">Jälgimisteenuse ikoonid</string>
     <string name="badge_score">Hinne (jälgijalt)</string>
     <string name="filter_group_reading_status">Lugemisel</string>

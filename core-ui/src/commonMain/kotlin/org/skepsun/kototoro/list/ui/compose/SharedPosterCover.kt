@@ -11,7 +11,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -36,21 +35,19 @@ fun TabletPosterCover(
     cover: @Composable BoxScope.() -> Unit,
     modifier: Modifier = Modifier,
     compactOverlay: Boolean = true,
-    gridScale: Float = 1f,
     titleBottomInset: Dp = 0.dp,
     overlays: @Composable BoxScope.() -> Unit = {},
     progress: @Composable BoxScope.() -> Unit = {},
 ) {
     val shape = RoundedCornerShape(style.cornerRadius)
-    Box(modifier.shadow(2.dp, shape, clip = false).clip(shape)
+    // Only the rim on top of the art: no drop shadow or book-spine gradient, so the badges and the
+    // title scrim are the only layers drawn over a cover.
+    Box(modifier.clip(shape)
         .background(MaterialTheme.colorScheme.surfaceVariant).border(0.5.dp, rimBorderBrush, shape)) {
         cover()
-        if (style.posterHeight > style.itemWidth) {
-            ContentCardBookSpine(Modifier.align(Alignment.CenterStart), width = 3.5.dp)
-        }
         overlays()
         if (compactOverlay) CompactGridTitleOverlay(title, compactGridTitleOverlayHeight(style.posterHeight),
-            resolveCompactGridTitleFontSize(gridScale), Modifier.align(Alignment.BottomCenter),
+            compactPosterTitleFontSize(style), Modifier.align(Alignment.BottomCenter),
             bottomInset = titleBottomInset)
         progress()
     }
@@ -112,35 +109,19 @@ fun CompactGridTitleOverlay(
     }
 }
 
-private val BookSpineBrush = Brush.horizontalGradient(
-    0.00f to Color.White.copy(alpha = 0.14f),
-    0.28f to Color.Black.copy(alpha = 0.18f),
-    0.70f to Color.Black.copy(alpha = 0.06f),
-    1.00f to Color.Transparent,
-)
+/**
+ * The title under a cover, sized from the card actually drawn rather than the grid-size setting:
+ * grids stretch their cells to fill a row, so the same setting can give very different widths.
+ * About 13sp in a three-column phone grid; the height term keeps wide, short movie cards from
+ * getting a title as large as their poster.
+ */
+fun posterTitleFontSize(style: CompactPosterCardStyle): TextUnit =
+    minOf(style.itemWidth.value / 9f, style.posterHeight.value / 6.5f).coerceIn(12f, 16f).sp
 
-@Composable
-fun ContentCardBookSpine(
-    modifier: Modifier = Modifier,
-    width: androidx.compose.ui.unit.Dp = 3.5.dp,
-) {
-    Box(
-        modifier = modifier
-            .fillMaxHeight()
-            .width(width)
-            .background(BookSpineBrush),
-    )
-}
-
-fun resolveCompactGridTitleFontSize(gridScale: Float): TextUnit =
-    (resolveGridTitleFontSize(gridScale).value - 1.5f).sp
+/** The title on the cover: 1sp under [posterTitleFontSize], as white SemiBold over the scrim reads larger. */
+fun compactPosterTitleFontSize(style: CompactPosterCardStyle): TextUnit =
+    (posterTitleFontSize(style).value - 1f).sp
 
 /** Scrim height of the compact grid title: room for two title lines on any cover size. */
 fun compactGridTitleOverlayHeight(posterHeight: androidx.compose.ui.unit.Dp): androidx.compose.ui.unit.Dp =
     (posterHeight.value * 0.42f).dp.coerceIn(54.dp, 72.dp)
-
-fun resolveGridTitleFontSize(gridScale: Float): TextUnit {
-    // 12sp at 50%, 16sp at 150%, 18sp at 200%.
-    val normalized = gridScale.coerceIn(0.5f, 2f) - 0.5f
-    return (12f + 4f * normalized).sp
-}

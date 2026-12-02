@@ -1049,10 +1049,6 @@
     <string name="suggestions_excluded_sources">แหล่งที่มาที่ยกเว้น</string>
     <string name="suggestions_excluded_sources_summary">ไม่ดึงคำแนะนำจากแหล่งที่มาที่เลือก</string>
     <string name="chapters_will_removed_background">จะทำการลบตอนในเบื้องหลัง</string>
-    <string name="badge_top_left">ป้ายกำกับมุมซ้ายบน</string>
-    <string name="badge_top_right">ป้ายกำกับมุมขวาบน</string>
-    <string name="badge_bottom_left">ป้ายกำกับมุมซ้ายล่าง</string>
-    <string name="badge_bottom_right">ป้ายกำกับมุมขวาล่าง</string>
     <string name="badge_tracker">ไอคอนเว็บไซต์ติดตาม</string>
     <string name="badge_score">คะแนน (จากระบบติดตาม)</string>
     <string name="filter_group_reading_status">กำลังอ่าน</string>

@@ -874,10 +874,6 @@
     <string name="canceled">Canceled</string>
     <string name="account_already_exists">Account already exists</string>
     <string name="back">Back</string>
-    <string name="badge_top_left">Top-left badges</string>
-    <string name="badge_top_right">Top-right badges</string>
-    <string name="badge_bottom_left">Bottom-left badges</string>
-    <string name="badge_bottom_right">Bottom-right badges</string>
     <string name="badge_tracker">Tracking site icons</string>
     <string name="badge_score">Score (from tracker)</string>
     <string name="filter_group_reading_status">Status</string>

@@ -906,8 +906,6 @@
     <string name="available_sources_count">%1$d متاح</string>
     <string name="backup_periodic_explain_keep_local_copy_off">عند تعطيل النسخة المحلية، تقوم المهمة الدورية بالرفع إلى الخادم البعيد فقط؛ قد يكون وقت آخر نسخة احتياطية محلية فارغاً</string>
     <string name="backup_periodic_last_local_empty">النسخة المحلية معطلة؛ لا يوجد وقت نسخ احتياطي محلي</string>
-    <string name="badge_bottom_left">شارات أسفل اليسار</string>
-    <string name="badge_bottom_right">شارات أسفل اليمين</string>
     <string name="badge_favorite">مفضل</string>
     <string name="badge_invalid">غير صالح</string>
     <string name="badge_language">اللغة</string>
@@ -917,8 +915,6 @@
     <string name="badge_score">التقييم (من المتتبع)</string>
     <string name="badge_search_only">بحث فقط</string>
     <string name="badge_source_icon">أيقونة المصدر</string>
-    <string name="badge_top_left">شارات أعلى اليسار</string>
-    <string name="badge_top_right">شارات أعلى اليمين</string>
     <string name="badge_tracker">أيقونات مواقع التتبع</string>
     <string name="badge_valid">صالح</string>
     <string name="bangumi">بانغومي</string>

@@ -832,10 +832,6 @@
     <string name="canceled">בוטל</string>
     <string name="account_already_exists">החשבון כבר קיים</string>
     <string name="back">חזרה</string>
-    <string name="badge_top_left">תגים בשמאל למעלה</string>
-    <string name="badge_top_right">תגים בימין למעלה</string>
-    <string name="badge_bottom_left">תגים בשמאל למטה</string>
-    <string name="badge_bottom_right">תגים בימין למטה</string>
     <string name="badge_tracker">סמלי אתרי מעקב</string>
     <string name="badge_score">ציון (מהמעקב)</string>
     <string name="filter_group_reading_status">קריאה</string>

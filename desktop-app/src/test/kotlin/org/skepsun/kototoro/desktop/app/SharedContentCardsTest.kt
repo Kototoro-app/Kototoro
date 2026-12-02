@@ -93,7 +93,7 @@ class SharedContentCardsTest {
                             ContentCompactCard(ContentCardPresentation(9, "很长的标题".repeat(20), "作者", "来源"), {}, {},
                                 cover = { Box(Modifier.size(48.dp, 72.dp).background(Color.Blue)) },
                                 isSelected = true,
-                                status = { ContentCardBottomProgressBar(.4f, false, Modifier.testTag("progress")) })
+                                status = { ContentCardBottomProgressBar(.4f, Modifier.testTag("progress")) })
                         }
                     }
                 }

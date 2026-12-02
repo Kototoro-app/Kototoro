@@ -490,8 +490,6 @@
     <string name="backup_tg_check">检查 API 是否可用</string>
     <string name="backup_tg_echo">测试消息</string>
     <string name="backup_tg_id_not_set">未设置聊天ID</string>
-    <string name="badge_bottom_left">左下角标记</string>
-    <string name="badge_bottom_right">右下角标记</string>
     <string name="badge_favorite">收藏</string>
     <string name="badge_invalid">无效</string>
     <string name="badge_language">语言</string>
@@ -501,8 +499,6 @@
     <string name="badge_score">打分</string>
     <string name="badge_search_only">仅搜索</string>
     <string name="badge_source_icon">内容源图标</string>
-    <string name="badge_top_left">左上角标记</string>
-    <string name="badge_top_right">右上角标记</string>
     <string name="badge_tracker">追踪网站图标</string>
     <string name="badge_valid">有效</string>
     <string name="badges_in_lists">显示漫画标记</string>

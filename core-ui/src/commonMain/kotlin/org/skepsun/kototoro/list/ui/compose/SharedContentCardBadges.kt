@@ -6,7 +6,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -24,6 +27,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -150,6 +154,163 @@ fun ContentCardBadgeText(text: String, color: Color, metrics: ContentCardBadgeMe
     )
 }
 
+/**
+ * All badges of one top corner as a single capsule, after komikku's badge group: one clip, one
+ * plate, no gaps. [counter] is a solid accent segment at the leading end, everything in [neutral]
+ * shares the neutral plate (an NSFW label inside it keeps its warning colour through
+ * [contentCardNsfwLabelColor]). A capsule holding only the counter is the accent pill of old.
+ * Pass null for a part that has nothing to show; with both null nothing is drawn.
+ */
+@Composable
+fun ContentCardBadgeGroup(
+    isIosStyle: Boolean,
+    metrics: ContentCardBadgeMetrics,
+    modifier: Modifier = Modifier,
+    counter: String? = null,
+    counterModifier: Modifier = Modifier,
+    neutral: (@Composable RowScope.(contentColor: Color) -> Unit)? = null,
+) {
+    if (counter == null && neutral == null) return
+    val neutralColors = contentCardBadgeColors(ContentCardBadgeTone.NEUTRAL, isIosStyle)
+    val accentColors = contentCardBadgeColors(ContentCardBadgeTone.COUNTER, isIosStyle)
+    val shape = RoundedCornerShape(percent = 50)
+    Row(
+        modifier = modifier
+            .height(IntrinsicSize.Min)
+            .clip(shape)
+            .then(if (neutral != null) Modifier.background(neutralColors.container) else Modifier)
+            .then(neutralColors.border?.takeIf { neutral != null }?.let { Modifier.border(0.5.dp, it, shape) }
+                ?: Modifier),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (counter != null) {
+            Box(
+                modifier = counterModifier
+                    .fillMaxHeight()
+                    .background(accentColors.container)
+                    .padding(horizontal = metrics.containerHorizontalPadding, vertical = metrics.containerVerticalPadding),
+                contentAlignment = Alignment.Center,
+            ) {
+                ContentCardBadgeText(counter, accentColors.content, metrics)
+            }
+        }
+        if (neutral != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .padding(horizontal = metrics.containerHorizontalPadding, vertical = metrics.containerVerticalPadding),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(metrics.itemSpacing),
+            ) {
+                neutral(neutralColors.content)
+            }
+        }
+    }
+}
+
+/**
+ * Card badge keys whose place is the top-start group: where the work comes from. Every other key
+ * describes the work's state and sits in the top-end group. The user only picks which badges show;
+ * like komikku, the place follows from the kind, so a badge is always found in the same spot.
+ */
+val ContentCardStartGroupBadges: Set<String> = setOf("source", "language", "tracker")
+
+/**
+ * Badges drawn bare, without the capsule's plate: source and tracker icons are app icons with
+ * their own background, so a plate behind them only adds a grey frame (komikku draws them bare).
+ * They stand in front of their group's capsule at the capsule's height.
+ */
+val ContentCardBareBadges: Set<String> = setOf("source", "tracker")
+
+/** Height of a badge capsule, which a bare icon matches: one line of badge text plus its padding. */
+@Composable
+fun contentCardBadgeHeight(metrics: ContentCardBadgeMetrics): Dp =
+    with(LocalDensity.current) { metrics.textSize.toDp() } + metrics.containerVerticalPadding * 2
+
+/** Order of the items inside a group; the unread counter is the end group's own leading segment. */
+val ContentCardBadgeOrder: List<String> =
+    listOf("source", "language", "tracker", "reading_status", "favorite", "saved", "pin", "score", "nsfw")
+
+/** The keys of [badges] that go in the top-start group, in [ContentCardBadgeOrder]. */
+fun contentCardStartBadges(badges: Set<String>): List<String> =
+    ContentCardBadgeOrder.filter { it in badges && it in ContentCardStartGroupBadges }
+
+/** The keys of [badges] that go in the top-end group, in [ContentCardBadgeOrder]. */
+fun contentCardEndBadges(badges: Set<String>): List<String> =
+    ContentCardBadgeOrder.filter { it in badges && it !in ContentCardStartGroupBadges }
+
+/**
+ * A cover's badges: [shown] (keys that have something to draw for this work) split into the
+ * top-start and top-end capsules, [counter] leading the end one. Nothing goes to the bottom
+ * corners, which belong to the title and the progress bar; [endFooter] stacks under the end
+ * capsule (the circular progress ring when the title is on the cover). [item] draws one key.
+ */
+@Composable
+fun BoxScope.ContentCardBadgeGroups(
+    shown: Set<String>,
+    counter: String?,
+    isIosStyle: Boolean,
+    metrics: ContentCardBadgeMetrics,
+    edgePadding: Dp,
+    startModifier: Modifier = Modifier,
+    endModifier: Modifier = Modifier,
+    counterModifier: Modifier = Modifier,
+    endFooter: (@Composable () -> Unit)? = null,
+    item: @Composable RowScope.(key: String, contentColor: Color) -> Unit,
+) {
+    val start = contentCardStartBadges(shown)
+    val end = contentCardEndBadges(shown)
+    Box(Modifier.align(Alignment.TopStart).padding(start = edgePadding, top = edgePadding).then(startModifier)) {
+        ContentCardBadgeRow(start, null, Modifier, isIosStyle, metrics, item)
+    }
+    Column(
+        modifier = Modifier.align(Alignment.TopEnd).padding(end = edgePadding, top = edgePadding).then(endModifier),
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(metrics.itemSpacing),
+    ) {
+        ContentCardBadgeRow(end, counter, counterModifier, isIosStyle, metrics, item)
+        endFooter?.invoke()
+    }
+}
+
+/** One group: its bare icons first, then the capsule holding the counter and the plated items. */
+@Composable
+private fun ContentCardBadgeRow(
+    keys: List<String>,
+    counter: String?,
+    counterModifier: Modifier,
+    isIosStyle: Boolean,
+    metrics: ContentCardBadgeMetrics,
+    item: @Composable RowScope.(key: String, contentColor: Color) -> Unit,
+) {
+    val bare = keys.filter { it in ContentCardBareBadges }
+    val plated = keys.filter { it !in ContentCardBareBadges }
+    val height = contentCardBadgeHeight(metrics)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(metrics.itemSpacing),
+    ) {
+        bare.forEach { key ->
+            // The icon fills the slot; nothing is drawn behind it.
+            Row(Modifier.height(height), verticalAlignment = Alignment.CenterVertically) {
+                item(key, Color.Unspecified)
+            }
+        }
+        ContentCardBadgeGroup(
+            isIosStyle = isIosStyle,
+            metrics = metrics,
+            counter = counter,
+            counterModifier = counterModifier,
+            neutral = if (plated.isEmpty()) null else { color -> plated.forEach { item(it, color) } },
+        )
+    }
+}
+
+/** The colour of the NSFW label, also when it sits on a shared neutral plate. */
+@Composable
+fun contentCardNsfwLabelColor(isIosStyle: Boolean): Color =
+    contentCardBadgeColors(ContentCardBadgeTone.NSFW, isIosStyle).content
+
 /** The standalone NSFW pill, styled like an NSFW-only corner pill. */
 @Composable
 fun ContentCardNsfwBadge(
@@ -188,21 +349,24 @@ fun ContentCardReadingStatusBadge(
 /** Height of [ContentCardBottomProgressBar]; a title drawn on the cover keeps this much clear of it. */
 val ContentCardBottomProgressBarHeight: Dp = 4.dp
 
-/** The 4dp bar along the cover's bottom edge; green once the work is completed. */
+/**
+ * The 4dp bar along the cover's bottom edge, in the theme accent; a full bar already says the
+ * work is completed, so it does not switch to a colour of its own.
+ */
 @Composable
 fun ContentCardBottomProgressBar(
     percent: Float,
-    completed: Boolean,
     modifier: Modifier = Modifier,
 ) {
     if (percent !in 0f..1f || percent <= 0f) return
-    val strokeColor = if (completed) Color(0xFF34C759) else MaterialTheme.colorScheme.primary
+    val strokeColor = MaterialTheme.colorScheme.primary
     val displayPercent = percent.coerceIn(0.04f, 1f)
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(ContentCardBottomProgressBarHeight)
-            .background(Color.Black.copy(alpha = 0.45f)),
+            // A light track: under a barely started work it is nearly the whole bar.
+            .background(Color.Black.copy(alpha = 0.22f)),
     ) {
         val fillShape = if (displayPercent < 0.98f) {
             RoundedCornerShape(topEnd = 2.dp, bottomEnd = 2.dp)

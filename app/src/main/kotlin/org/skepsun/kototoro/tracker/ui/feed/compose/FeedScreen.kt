@@ -144,11 +144,11 @@ fun FeedScreen(
     val carouselPrefs by settings.observeAsState(
         AppSettings.KEY_GRID_SIZE,
         AppSettings.gridSizeKeyOf(org.skepsun.kototoro.list.ui.ListDisplaySection.FEED),
-        AppSettings.KEY_BADGES_BOTTOM_RIGHT,
+        AppSettings.KEY_CARD_BADGES,
     ) {
         UpdatedContentCarouselPrefs(
             gridScale = gridSizeOf(org.skepsun.kototoro.list.ui.ListDisplaySection.FEED) / 100f,
-            badgesBottomRight = badgesBottomRight,
+            badgesBottomRight = org.skepsun.kototoro.list.ui.compose.carouselCornerBadges(cardBadges),
         )
     }
 

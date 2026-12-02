@@ -838,10 +838,6 @@
     <string name="canceled">ରଦ୍ଦ କରାଗଲା</string>
     <string name="account_already_exists">ଆକାଉଣ୍ଟ୍ ପୂର୍ବରୁ ରହିଛି</string>
     <string name="back">ପଛକୁ</string>
-    <string name="badge_top_left">ଉପର-ବାମ ବ୍ୟାଜ୍</string>
-    <string name="badge_top_right">ଉପର-ଡାହାଣ ବ୍ୟାଜ୍</string>
-    <string name="badge_bottom_left">ତଳ-ବାମ ବ୍ୟାଜ୍</string>
-    <string name="badge_bottom_right">ତଳ-ଡାହାଣ ବ୍ୟାଜ୍</string>
     <string name="badge_tracker">ଟ୍ରାକିଂ ସାଇଟ୍ ଆଇକନ୍</string>
     <string name="badge_score">ସ୍କୋର୍ (ଟ୍ରାକର୍‌ରୁ)</string>
     <string name="filter_group_reading_status">ପଢ଼ୁଛି</string>

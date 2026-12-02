@@ -1484,10 +1484,6 @@
     <string name="suggestions_preferred_sources_summary">Ưu tiên gợi ý từ nguồn đã chọn</string>
     <string name="suggestions_excluded_sources">Nguồn đã loại trừ</string>
     <string name="suggestions_excluded_sources_summary">Không lấy gợi ý từ các nguồn đã chọn</string>
-    <string name="badge_top_left">Huy hiệu trên trái</string>
-    <string name="badge_top_right">Huy hiệu góc trên bên phải</string>
-    <string name="badge_bottom_left">Huy hiệu góc dưới bên trái</string>
-    <string name="badge_bottom_right">Huy hiệu góc dưới bên phải</string>
     <string name="badge_tracker">Biểu tượng trang theo dõi</string>
     <string name="badge_score">Điểm (từ trang theo dõi)</string>
     <string name="filter_group_reading_status">Trạng thái</string>

@@ -832,10 +832,6 @@
     <string name="canceled">Kpo</string>
     <string name="account_already_exists">Kɔlɔ ma nyï tɔ</string>
     <string name="back">Bä</string>
-    <string name="badge_top_left">Kpa ma tɔ</string>
-    <string name="badge_top_right">Kpa ma kɔlɔ</string>
-    <string name="badge_bottom_left">Kpa ma dɛlɛ</string>
-    <string name="badge_bottom_right">Kpa ma kpɛ</string>
     <string name="badge_tracker">Kpa ma kïri</string>
     <string name="badge_score">Kɔlɔ ma sɔ</string>
     <string name="filter_group_reading_status">Yɛla</string>

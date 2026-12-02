@@ -1240,10 +1240,6 @@
     <string name="suggestions_preferred_sources_summary">Javaslatok előnyben részesítése a kiválasztott forrásokból</string>
     <string name="suggestions_excluded_sources">Kizárt források</string>
     <string name="suggestions_excluded_sources_summary">Ne kérjen javaslatokat a kiválasztott forrásokból</string>
-    <string name="badge_top_left">Bal felső jelvények</string>
-    <string name="badge_top_right">Jobb felső jelvények</string>
-    <string name="badge_bottom_left">Bal alsó jelvények</string>
-    <string name="badge_bottom_right">Jobb alsó jelvények</string>
     <string name="badge_tracker">Követési oldal ikonjai</string>
     <string name="badge_score">Pontszám (követőtől)</string>
     <string name="filter_group_reading_status">Olvasás</string>

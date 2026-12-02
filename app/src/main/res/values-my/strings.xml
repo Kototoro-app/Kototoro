@@ -832,10 +832,6 @@
     <string name="canceled">Canceled</string>
     <string name="account_already_exists">အကောင့် ရှိနှင့်ပြီးသား ဖြစ်သည်</string>
     <string name="back">Back</string>
-    <string name="badge_top_left">ဘယ်ဘက်အပေါ် တံဆိပ်များ</string>
-    <string name="badge_top_right">ညာဘက်အပေါ် တံဆိပ်များ</string>
-    <string name="badge_bottom_left">ဘယ်ဘက်အောက် တံဆိပ်များ</string>
-    <string name="badge_bottom_right">ညာဘက်အောက် တံဆိပ်များ</string>
     <string name="badge_tracker">ခြေရာခံဆိုက် အိုင်ကွန်များ</string>
     <string name="badge_score">ရမှတ် (ခြေရာခံဆိုက်မှ)</string>
     <string name="filter_group_reading_status">ဖတ်နေဆဲ</string>

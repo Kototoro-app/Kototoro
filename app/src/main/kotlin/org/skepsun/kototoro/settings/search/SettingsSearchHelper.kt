@@ -59,10 +59,7 @@ class SettingsSearchHelper @Inject constructor(
             "progress_indicators" to R.string.show_reading_indicators,
         ), SettingsDestination.AppearanceListSettings, R.string.appearance_group_lists)
         addAppearanceItems(listOf(
-            "badges_top_left" to R.string.badge_top_left,
-            "badges_top_right" to R.string.badge_top_right,
-            "badges_bottom_left" to R.string.badge_bottom_left,
-            "badges_bottom_right" to R.string.badge_bottom_right,
+            AppSettings.KEY_CARD_BADGES to R.string.badges_in_lists,
         ), SettingsDestination.AppearanceBadgesSettings, R.string.badges_in_lists)
         addAppearanceItems(listOf(
             "description_collapse" to R.string.collapse_long_description,

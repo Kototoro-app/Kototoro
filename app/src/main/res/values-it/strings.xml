@@ -1486,10 +1486,6 @@
     <string name="suggestions_preferred_sources_summary">Dai priorità ai suggerimenti dalle fonti selezionate</string>
     <string name="suggestions_excluded_sources">Fonti escluse</string>
     <string name="suggestions_excluded_sources_summary">Non recuperare suggerimenti dalle fonti selezionate</string>
-    <string name="badge_top_left">Badge in alto a sinistra</string>
-    <string name="badge_top_right">Badge in alto a destra</string>
-    <string name="badge_bottom_left">Badge in basso a sinistra</string>
-    <string name="badge_bottom_right">Badge in basso a destra</string>
     <string name="badge_tracker">Icone siti di tracciamento</string>
     <string name="badge_score">Punteggio (dal tracker)</string>
     <string name="filter_group_reading_status">Stato</string>

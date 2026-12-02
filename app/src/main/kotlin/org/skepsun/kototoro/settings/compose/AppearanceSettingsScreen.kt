@@ -98,10 +98,7 @@ data class AppearanceSettingsUiState(
     val cardProgressStyle: CardProgressStyle,
     val topBarStyle: TopBarStyle,
     val favoritesTabsPosition: FavoritesTabsPosition,
-    val badgesTopLeft: Set<String>,
-    val badgesTopRight: Set<String>,
-    val badgesBottomLeft: Set<String>,
-    val badgesBottomRight: Set<String>,
+    val cardBadges: Set<String>,
     val mangaListBadges: Set<String>, // Keep for compatibility if needed, but we will use the others
     val isDescriptionExpanded: Boolean,
     val isDetailsSummaryCardsEnabled: Boolean,
@@ -170,8 +167,7 @@ data class AppearanceSettingsOptions(
     val cardProgressStyles: List<SettingsChoiceOption<CardProgressStyle>>,
     val topBarStyles: List<SettingsChoiceOption<TopBarStyle>>,
     val favoritesTabsPositions: List<SettingsChoiceOption<FavoritesTabsPosition>>,
-    val badgeOptions: List<SettingsChoiceOption<String>>,
-    val bottomRightBadgeOptions: List<SettingsChoiceOption<String>>,
+    val cardBadgeOptions: List<SettingsChoiceOption<String>>,
     val mangaListBadges: List<SettingsChoiceOption<String>>,
     val detailsTabs: List<SettingsChoiceOption<Int>>,
     val searchSuggestionTypes: List<SettingsChoiceOption<SearchSuggestionType>>,
@@ -236,10 +232,7 @@ fun AppearanceSettingsScreen(
     onCardProgressStyleChange: (CardProgressStyle) -> Unit,
     onTopBarStyleChange: (TopBarStyle) -> Unit,
     onFavoritesTabsPositionChange: (FavoritesTabsPosition) -> Unit,
-    onBadgesTopLeftChange: (Set<String>) -> Unit,
-    onBadgesTopRightChange: (Set<String>) -> Unit,
-    onBadgesBottomLeftChange: (Set<String>) -> Unit,
-    onBadgesBottomRightChange: (Set<String>) -> Unit,
+    onCardBadgesChange: (Set<String>) -> Unit,
     onMangaListBadgesChange: (Set<String>) -> Unit,
     onDescriptionExpandedChange: (Boolean) -> Unit,
     onDetailsSummaryCardsEnabledChange: (Boolean) -> Unit,
@@ -339,10 +332,7 @@ fun AppearanceSettingsScreen(
                 state = state,
                 options = options,
                 emptySelectionText = emptySelectionText,
-                onBadgesTopLeftChange = onBadgesTopLeftChange,
-                onBadgesTopRightChange = onBadgesTopRightChange,
-                onBadgesBottomLeftChange = onBadgesBottomLeftChange,
-                onBadgesBottomRightChange = onBadgesBottomRightChange,
+                onCardBadgesChange = onCardBadgesChange,
             )
             return
         }
@@ -1261,49 +1251,17 @@ private fun AppearanceBadgesSettingsScreen(
     state: AppearanceSettingsUiState,
     options: AppearanceSettingsOptions,
     emptySelectionText: String,
-    onBadgesTopLeftChange: (Set<String>) -> Unit,
-    onBadgesTopRightChange: (Set<String>) -> Unit,
-    onBadgesBottomLeftChange: (Set<String>) -> Unit,
-    onBadgesBottomRightChange: (Set<String>) -> Unit,
+    onCardBadgesChange: (Set<String>) -> Unit,
 ) = AppearanceSubpage {
+    // Only which badges show: their place is fixed by kind (origin top-start, state top-end).
     item {
         SettingsMultiChoicePreference(
-            title = stringResource(R.string.badge_top_left),
+            title = stringResource(R.string.badges_in_lists),
             iconRes = R.drawable.ic_bookmark,
-            values = state.badgesTopLeft,
-            options = options.badgeOptions,
+            values = state.cardBadges,
+            options = options.cardBadgeOptions,
             emptySelectionText = emptySelectionText,
-            onValueChange = onBadgesTopLeftChange,
-        )
-    }
-    item {
-        SettingsMultiChoicePreference(
-            title = stringResource(R.string.badge_top_right),
-            iconRes = R.drawable.ic_star_small,
-            values = state.badgesTopRight,
-            options = options.badgeOptions,
-            emptySelectionText = emptySelectionText,
-            onValueChange = onBadgesTopRightChange,
-        )
-    }
-    item {
-        SettingsMultiChoicePreference(
-            title = stringResource(R.string.badge_bottom_left),
-            iconRes = R.drawable.ic_new,
-            values = state.badgesBottomLeft,
-            options = options.badgeOptions,
-            emptySelectionText = emptySelectionText,
-            onValueChange = onBadgesBottomLeftChange,
-        )
-    }
-    item {
-        SettingsMultiChoicePreference(
-            title = stringResource(R.string.badge_bottom_right),
-            iconRes = R.drawable.ic_progress_marker,
-            values = state.badgesBottomRight,
-            options = options.bottomRightBadgeOptions,
-            emptySelectionText = emptySelectionText,
-            onValueChange = onBadgesBottomRightChange,
+            onValueChange = onCardBadgesChange,
         )
     }
 }

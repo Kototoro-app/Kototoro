@@ -830,10 +830,6 @@
     <string name="canceled">අවලංගු කරන ලදී</string>
     <string name="account_already_exists">ගිණුම දැනටමත් පවතී</string>
     <string name="back">ආපසු</string>
-    <string name="badge_top_left">ඉහළ-වම ලාංඡන</string>
-    <string name="badge_top_right">ඉහළ-දකුණු ලාංඡන</string>
-    <string name="badge_bottom_left">පහළ-වම ලාංඡන</string>
-    <string name="badge_bottom_right">පහළ-දකුණු ලාංඡන</string>
     <string name="badge_tracker">ලුහුබැඳීමේ අඩවි නිරූපක</string>
     <string name="badge_score">ලකුණු (ලුහුබැඳීමෙන්)</string>
     <string name="filter_group_reading_status">කියවමින්</string>

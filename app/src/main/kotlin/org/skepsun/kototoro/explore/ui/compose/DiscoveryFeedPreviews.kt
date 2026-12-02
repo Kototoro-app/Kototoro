@@ -87,10 +87,7 @@ private fun previewContent(
 )
 
 private val previewCardUiPrefs = ContentCardUiPrefs(
-    badgesTopLeft = setOf("favorite", "saved"),
-    badgesTopRight = setOf("counter", "score"),
-    badgesBottomLeft = setOf("reading_status"),
-    badgesBottomRight = setOf("nsfw"),
+    badges = setOf("favorite", "saved", "reading_status", "counter", "score", "nsfw"),
 )
 
 private val previewLightColorScheme = lightColorScheme(
