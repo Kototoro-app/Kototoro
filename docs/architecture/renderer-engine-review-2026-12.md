@@ -81,7 +81,12 @@ Sections are no-ops unless tracing is enabled and the device is Q+ (`Trace.isEna
 
 Every phase suspends and can resume on another thread, so they are async sections (`Trace.beginAsyncSection`
 with a cookie per call), not `beginSection`/`endSection`, which must pair on one thread. The permit section ends
-as soon as the permit is held, so it is the wait alone and does not overlap `Reader.Download`.
+as soon as the permit is held, so it is the wait alone; `Reader.Download` contains it (wait + fetch), and the
+fetch is the download minus the permit.
+
+Checked on a device (2026-12-02, 90 s of paging): every section closed, up to nine `Reader.Download` sections ran
+at once without closing each other, and `Reader.AcquirePermit` read 0–0.1 ms with a free permit and 1.07–1.38 s
+while queued.
 
 ### H3 · Size the tile cap to the device — *attempted, withdrawn; the constant stands*
 
