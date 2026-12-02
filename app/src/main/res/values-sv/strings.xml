@@ -1601,7 +1601,6 @@
     <string name="external_import_result_uninstalled_header">Källor inte installerade – favoriter importerades som de är. Installera motsvarande tillägg för att länka om dem:</string>
     <string name="external_import_result_uninstalled_item">• %1$s – %2$d poster</string>
     <string name="external_import_result_failed">%1$d poster kunde inte matchas till någon källa och hoppades över.</string>
-    <string name="external_import_result_consolidation_pending">Vissa dubbletter kunde inte slås ihop ännu; de kan visas flera gånger i kategorier. Ett nytt försök görs automatiskt nästa gång appen startas.</string>
     <string name="packages_recommended_header">Rekommenderade</string>
     <string name="packages_recommended_count">%1$d paket</string>
     <string name="packages_recommended_missing_count">%1$d saknade källor</string>

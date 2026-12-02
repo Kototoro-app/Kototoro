@@ -91,6 +91,17 @@ class SharedListDerivationTest {
     }
 
     @Test
+    fun `feed keeps only the configured window from a large library`() {
+        val snapshot = FeedSnapshot((1L..4_000L).map { feedRow(it) }, emptyMap())
+        val defaultWindow = FeedDeriver.derive(FeedDeriver.Input(snapshot)).visibleRows
+        val largerWindow = FeedDeriver.derive(FeedDeriver.Input(snapshot, feedLimit = 500)).visibleRows
+
+        assertEquals(200, defaultWindow.size)
+        assertEquals(500, largerWindow.size)
+        assertEquals(defaultWindow, largerWindow.take(200))
+    }
+
+    @Test
     fun `all three lists consume a platform supplied blacklist matcher`() {
         val blacklist = TagBlacklist { it == "Blocked" }
         val history = HistoryLibraryDeriver.derive(HistoryLibraryDeriver.Input(

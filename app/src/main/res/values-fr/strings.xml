@@ -2887,7 +2887,6 @@
     <string name="external_import_result_uninstalled_header">Sources non installées — les favoris ont été importés tels quels. Installez l\'extension correspondante pour les relier :</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d éléments</string>
     <string name="external_import_result_failed">Impossible de faire correspondre %1$d éléments à une source. Ils ont été ignorés.</string>
-    <string name="external_import_result_consolidation_pending">Certaines œuvres en double n\'ont pas pu être fusionnées ; elles peuvent apparaître plusieurs fois dans les catégories. Une nouvelle tentative aura lieu au prochain démarrage.</string>
     <string name="packages_recommended_header">Recommandés</string>
     <string name="packages_recommended_count">%1$d paquets</string>
     <string name="packages_recommended_missing_count">%1$d sources manquantes</string>

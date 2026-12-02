@@ -77,10 +77,6 @@ class ExternalImportResultActivity : AppCompatActivity() {
                     append(preview)
                 }
             }
-            if (summary.consolidationPending) {
-                append("\n\n")
-                append(getString(R.string.external_import_result_consolidation_pending))
-            }
             if (duplicateKeys.isNotEmpty()) {
                 append("\n\n")
                 append(externalImportDuplicatesText(duplicateKeys.size))

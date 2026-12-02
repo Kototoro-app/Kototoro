@@ -1504,7 +1504,6 @@
     <string name="external_import_result_uninstalled_header">A források nincsenek telepítve – a kedvencek importálása megtörtént. Telepítsd a megfelelő kiterjesztést az újracsatoláshoz:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d bejegyzés</string>
     <string name="external_import_result_failed">%1$d bejegyzést nem sikerült egyeztetni egyetlen forrással sem, így ki lettek hagyva.</string>
-    <string name="external_import_result_consolidation_pending">Néhány duplikált művet még nem sikerült egyesíteni; előfordulhat, hogy többször is megjelennek a kategóriákban. Az újbóli próbálkozás az alkalmazás következő indításakor automatikusan megtörténik.</string>
     <string name="packages_recommended_header">Ajánlott</string>
     <string name="packages_recommended_count">%1$d csomag</string>
     <string name="packages_recommended_missing_count">%1$d hiányzó forrás</string>

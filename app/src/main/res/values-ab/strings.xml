@@ -1279,7 +1279,6 @@
     <string name="external_import_result_uninstalled_header">Алаҵарақәа ықәым — акатегориатәқәа иҭагалаан.</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d аҵыҵрақәа</string>
     <string name="external_import_result_failed">%1$d аҵыҵрақәа рыӡхра ықәым.</string>
-    <string name="external_import_result_consolidation_pending">Акатегориатәқәа ықәым; аиҭахра ҟалоит.</string>
     <string name="packages_recommended_header">Иалкаоу</string>
     <string name="packages_recommended_count">%1$d апакетқәа</string>
     <string name="packages_recommended_missing_count">%1$d аҟазҵаны аиҭахра</string>

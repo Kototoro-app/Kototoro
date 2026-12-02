@@ -1289,7 +1289,6 @@
     <string name="external_import_result_uninstalled_header">설치되지 않은 소스 — 즐겨찾기가 그대로 가져와졌습니다. 다시 연결하려면 일치하는 확장 프로그램을 설치하세요:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d개 항목</string>
     <string name="external_import_result_failed">소스와 일치시킬 수 없는 항목 %1$d개가 건너뛰어졌습니다.</string>
-    <string name="external_import_result_consolidation_pending">일부 중복 작품을 아직 병합할 수 없습니다. 카테고리에 여러 번 나타날 수 있습니다. 다음 앱 시작 시 자동으로 다시 시도됩니다.</string>
     <string name="packages_recommended_header">추천</string>
     <string name="packages_recommended_count">패키지 %1$d개</string>
     <string name="packages_recommended_missing_count">누락된 소스 %1$d개</string>

@@ -1279,7 +1279,6 @@
     <string name="external_import_result_uninstalled_header">L-masadir machi msbtīn — l-mufaddalat t-thmlat kif ma hiya. Sbt l-imtidad l-munasib bach trjjeɛ trbithum:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d d l-mudakhalat</string>
     <string name="external_import_result_failed">Ma qdrnash nmatchiw %1$d d l-mudakhalat mɛa ay masdar w t-thwlu.</string>
-    <string name="external_import_result_consolidation_pending">Baɛd l-aɛmal l-mutakarrira ma tqdrush ytmdmju daba; ymken ybanu bzzaf d l-marrat f l-fiat. WaHd iɛadat l-muhawala katwqiɛ otomatik f l-bdaia d l-app l-jayya.</string>
     <string name="packages_recommended_header">Muqtarah</string>
     <string name="packages_recommended_count">%1$d d l-pakiyat</string>
     <string name="packages_recommended_missing_count">%1$d d l-masadir naqsa</string>

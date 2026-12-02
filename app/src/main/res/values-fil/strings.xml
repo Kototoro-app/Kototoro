@@ -1726,7 +1726,6 @@
     <string name="external_import_result_uninstalled_header">Hindi nakakabit ang mga pinagmulan — na-import ang mga paborito nang ganoon lang. Ikabit ang kaukulang ekstensiyon para i-link muli ang mga ito:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d na entry</string>
     <string name="external_import_result_failed">Hindi tumugma ang %1$d na entry sa anumang pinagmulan at nilaktawan ang mga ito.</string>
-    <string name="external_import_result_consolidation_pending">Ang ilang dobleng gawa ay hindi pa mapagsama; maaaring lumitaw ang mga ito nang ilang beses sa mga kategorya. Awtomatikong uulitin ito sa susunod na simula ng app.</string>
     <string name="packages_recommended_header">Inirerekomenda</string>
     <string name="packages_recommended_count">%1$d na pakete</string>
     <string name="packages_recommended_missing_count">%1$d na nawawalang pinagmulan</string>

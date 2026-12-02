@@ -1405,7 +1405,6 @@
     <string name="external_import_result_uninstalled_header">Allikaid pole installitud — lemmikud imporditi sellistena, nagu nad olid. Nende uuesti sidumiseks installige sobiv laiendus:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d kirjet</string>
     <string name="external_import_result_failed">%1$d kirjele ei leitud vastavat allikat ja see jäeti vahele.</string>
-    <string name="external_import_result_consolidation_pending">Mõningaid dubleeritud teoseid ei saanud veel ühendada; need võivad kategooriates mitu korda kuvatud olla. Järgmisel rakenduse käivitamisel tehakse automaatne katsumine.</string>
     <string name="packages_recommended_header">Soovitatud</string>
     <string name="packages_recommended_count">%1$d paketti</string>
     <string name="packages_recommended_missing_count">%1$d puuduvat allikat</string>

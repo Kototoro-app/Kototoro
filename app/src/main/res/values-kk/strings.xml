@@ -1406,7 +1406,6 @@
     <string name="external_import_result_uninstalled_header">Көздер орнатылмаған — таңдаулылар сол күйінде импортталды. Оларды қайта байланыстыру үшін сәйкес кеңейтімді орнатыңыз:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d жазба</string>
     <string name="external_import_result_failed">%1$d жазба ешбір көзбен сәйкестендірілмеді және өткізіп жіберілді.</string>
-    <string name="external_import_result_consolidation_pending">Кейбір телденген жұмыстар әлі біріктірілмеді; олар санаттарда бірнеше рет көрсетілуі мүмкін. Қолданбаның келесі іске қосылуында қайта әрекет автоматты түрде орындалады.</string>
     <string name="packages_recommended_header">Ұсынылатын</string>
     <string name="packages_recommended_count">%1$d пакет</string>
     <string name="packages_recommended_missing_count">%1$d жоғалған көз</string>

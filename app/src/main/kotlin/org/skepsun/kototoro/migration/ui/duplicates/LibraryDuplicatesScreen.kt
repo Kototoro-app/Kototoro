@@ -61,6 +61,7 @@ fun LibraryDuplicatesScreen(
     onRequestMergeAll: () -> Unit,
     onConfirmMergeAll: () -> Unit,
     onDismissMergeAll: () -> Unit,
+    onCancelMergeAll: () -> Unit = {},
     onFuzzyChange: (Boolean) -> Unit = {},
     onThresholdChange: (Float, Boolean) -> Unit = { _, _ -> },
 ) {
@@ -103,7 +104,7 @@ fun LibraryDuplicatesScreen(
                         items(state.groups, key = { it.group.key }) { ui ->
                             GroupCard(
                                 ui = ui,
-                                enabled = !state.isMergingAll,
+                                enabled = !state.batchBlocked,
                                 onOpen = onOpen,
                                 onSelectKeep = { onSelectKeep(ui.group.key, it) },
                                 onMerge = { onMerge(ui.group.key) },
@@ -111,19 +112,26 @@ fun LibraryDuplicatesScreen(
                             )
                         }
                     }
-                    Surface(tonalElevation = 3.dp) {
-                        Button(
-                            onClick = onRequestMergeAll,
-                            enabled = !state.isMergingAll,
-                            modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp),
-                        ) {
-                            if (state.isMergingAll) {
-                                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                            } else {
+                    if (!state.isMergingAll) {
+                        Surface(tonalElevation = 3.dp) {
+                            Button(
+                                onClick = onRequestMergeAll,
+                                enabled = !state.batchBlocked,
+                                modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp),
+                            ) {
                                 Text(pluralStringResource(R.plurals.library_duplicates_merge_all, state.groups.size, state.groups.size))
                             }
                         }
                     }
+                }
+            }
+            if (state.isMergingAll) {
+                val (done, total) = state.batchProgress ?: (0 to 0)
+                if (total > 0) {
+                    LinearProgressIndicator(progress = { done.toFloat() / total }, modifier = Modifier.fillMaxWidth())
+                }
+                TvTextButton(onClick = onCancelMergeAll, modifier = Modifier.align(Alignment.End)) {
+                    Text(stringResource(android.R.string.cancel))
                 }
             }
         }
@@ -150,7 +158,7 @@ private fun MatchingSection(
     onFuzzyChange: (Boolean) -> Unit,
     onThresholdChange: (Float, Boolean) -> Unit,
 ) {
-    val enabled = !state.isMergingAll
+    val enabled = !state.batchBlocked
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(

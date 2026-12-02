@@ -1745,7 +1745,6 @@
     <string name="external_import_result_uninstalled_header">Sumber tidak terpasang — favorit diimpor apa adanya. Pasang ekstensi yang cocok untuk menautkannya kembali:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d entri</string>
     <string name="external_import_result_failed">%1$d entri tidak dapat dicocokkan dengan sumber mana pun dan dilewati.</string>
-    <string name="external_import_result_consolidation_pending">Beberapa karya duplikat belum dapat digabung; karya tersebut mungkin muncul beberapa kali dalam kategori. Percobaan ulang berjalan otomatis saat aplikasi dimulai.</string>
     <string name="packages_recommended_header">Disarankan</string>
     <string name="packages_recommended_count">%1$d paket</string>
     <string name="packages_recommended_missing_count">%1$d sumber hilang</string>

@@ -1279,7 +1279,6 @@
     <string name="external_import_result_uninstalled_header">উৎস ইনষ্টল কৰা হোৱা নাই — পচন্দৰবোৰ থিক-ঠাকভাৱে ইম্প’ৰ্ট কৰা হৈছে। সিহঁতক পুনৰ সংযোগ কৰিবলৈ মিল থকা এক্সটেনচন ইনষ্টল কৰক:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d টা এন্ট্ৰী</string>
     <string name="external_import_result_failed">%1$d টা এন্ট্ৰী কোনো উৎসৰ সৈতে মিলাব পৰা নগ’ল আৰু বাদ দিয়া হ’ল।</string>
-    <string name="external_import_result_consolidation_pending">কিছুমান ডুপ্লিকেট কাম এতিয়াও একত্ৰিত কৰিব পৰা হোৱা নাই; সেইবোৰ শ্ৰেণীত কেইবাবাৰো দেখা দিব পাৰে। পৰৱৰ্তী এপ আৰম্ভণিতে স্বয়ংক্ৰিয়ভাৱে পুনৰ চেষ্টা চলাৱা হ’ব।</string>
     <string name="packages_recommended_header">পামৰ্শ দিয়া</string>
     <string name="packages_recommended_count">%1$d টা পেকেজ</string>
     <string name="packages_recommended_missing_count">%1$d টা অনুত্তীর্ণ উৎস</string>

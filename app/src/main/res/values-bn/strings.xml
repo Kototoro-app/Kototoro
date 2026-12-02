@@ -1325,7 +1325,6 @@
     <string name="external_import_result_uninstalled_header">সোর্স ইনস্টল করা নেই — ফেভারিটগুলো যেমন ছিল তেমনই ইম্পোর্ট করা হয়েছে। সেগুলোকে পুনরায় লিঙ্ক করতে মিল থাকা এক্সটেনশনটি ইনস্টল করুন:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$dটি এন্ট্রি</string>
     <string name="external_import_result_failed">%1$dটি এন্ট্রি কোনো উৎসের সাথে মেলানো যায়নি এবং বাদ দেওয়া হয়েছে।</string>
-    <string name="external_import_result_consolidation_pending">কিছু দ্বিরুক্ত কাজ এখনও একত্রিত করা যায়নি; এগুলো ক্যাটাগরিতে একাধিকবার দেখা যেতে পারে। পরবর্তী অ্যাপ স্টার্টে স্বয়ংক্রিয়ভাবে পুনরায় চেষ্টা করা হবে।</string>
     <string name="packages_recommended_header">প্রস্তাবিত</string>
     <string name="packages_recommended_count">%1$dটি প্যাকেজ</string>
     <string name="packages_recommended_missing_count">%1$dটি অনুপস্থিত উৎস</string>

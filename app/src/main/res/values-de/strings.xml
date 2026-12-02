@@ -1518,7 +1518,6 @@
     <string name="external_import_result_uninstalled_header">Quellen nicht installiert – Favoriten wurden so wie sie sind importiert. Installiere die passende Erweiterung, um sie neu zu verknüpfen:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d Einträge</string>
     <string name="external_import_result_failed">%1$d Einträge konnten keiner Quelle zugeordnet werden und wurden übersprungen.</string>
-    <string name="external_import_result_consolidation_pending">Einige doppelte Werke konnten noch nicht zusammengeführt werden; sie erscheinen möglicherweise mehrfach in Kategorien. Ein erneuter Versuch wird beim nächsten App-Start automatisch ausgeführt.</string>
     <string name="packages_recommended_header">Empfohlen</string>
     <string name="packages_recommended_count">%1$d Pakete</string>
     <string name="packages_recommended_missing_count">%1$d fehlende Quellen</string>

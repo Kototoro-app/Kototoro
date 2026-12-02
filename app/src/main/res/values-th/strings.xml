@@ -1355,7 +1355,6 @@
     <string name="external_import_result_uninstalled_header">แหล่งที่มาไม่ได้ติดตั้ง — นำเข้ารายการโปรดตามสภาพเดิม ติดตั้งส่วนขยายที่ตรงกันเพื่อเชื่อมโยงใหม่:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d รายการ</string>
     <string name="external_import_result_failed">ไม่สามารถจับคู่รายการ %1$d รายการกับแหล่งที่มาใดๆ จึงข้ามไป</string>
-    <string name="external_import_result_consolidation_pending">ยังไม่สามารถผสานผลงานที่ซ้ำกันบางรายการได้ อาจปรากฏหลายครั้งในหมวดหมู่ ระบบจะลองใหม่อีกครั้งโดยอัตโนมัติเมื่อเริ่มแอปครั้งถัดไป</string>
     <string name="packages_recommended_header">แนะนำ</string>
     <string name="packages_recommended_count">%1$d แพ็กเกจ</string>
     <string name="packages_recommended_missing_count">ขาดแหล่งที่มา %1$d แหล่ง</string>

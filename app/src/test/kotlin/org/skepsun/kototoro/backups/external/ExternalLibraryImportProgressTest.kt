@@ -76,6 +76,7 @@ class ExternalLibraryImportProgressTest {
         val histories = slot<Iterable<HistoryEntity>>()
         coEvery { database.getFavouriteCategoriesDao().findAll() } returns emptyList()
         coEvery { database.getFavouriteCategoriesDao().insert(any()) } returns 1L
+        coEvery { database.getHistoryDao().findAllByMangaIdsIncludingDeleted(any()) } returns emptyList()
         coEvery { database.getHistoryDao().upsert(capture(histories)) } returns Unit
         val importer = ExternalLibraryImport(
             database = database,

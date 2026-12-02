@@ -1279,7 +1279,6 @@
     <string name="external_import_result_uninstalled_header">מקורות לא מותקנים — מועדפים יובאו כמו שהם. התקן את ההרחבה התואמת כדי לקשר אותם מחדש:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d רשומות</string>
     <string name="external_import_result_failed">לא ניתן היה להתאים %1$d רשומות לאף מקור והן הושמטו.</string>
-    <string name="external_import_result_consolidation_pending">לא ניתן היה למזג עבודות כפולות מסוימות עדיין; הן עשויות להופיע מספר פעמים בקטגוריות. ניסיון חוזר ירוץ אוטומטית בהפעלת האפליקציה הבאה.</string>
     <string name="packages_recommended_header">מומלץ</string>
     <string name="packages_recommended_count">‎%1$d חבילות</string>
     <string name="packages_recommended_missing_count">‎%1$d מקורות חסרים</string>

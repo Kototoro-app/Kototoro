@@ -1192,7 +1192,8 @@ internal fun FeedTopLevelRouteContent(
     // The feed renders statically from the snapshot-derived content (Phase F4).
     val fallbackItems by viewModel.content.collectAsStateWithLifecycle()
     val feedPagingItems = viewModel.pagingContent?.collectAsLazyPagingItems()
-    val loadedFeedItems = fallbackItems.filterIsInstance<FeedItem>()
+    val loadedFeedItems = remember(fallbackItems) { fallbackItems.filterIsInstance<FeedItem>() }
+    val loadedFeedIds = remember(loadedFeedItems) { loadedFeedItems.mapTo(linkedSetOf()) { it.id } }
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
     val categories by viewModel.categories.collectAsStateWithLifecycle()
 
@@ -1257,6 +1258,11 @@ internal fun FeedTopLevelRouteContent(
     }
 
     var selectedFeedItemIds by rememberSaveable { mutableStateOf(emptySet<Long>()) }
+    LaunchedEffect(fallbackItems, loadedFeedIds) {
+        if (fallbackItems.none { it is org.skepsun.kototoro.list.ui.model.LoadingState }) {
+            selectedFeedItemIds = selectedFeedItemIds intersect loadedFeedIds
+        }
+    }
     val selectedFeedItems = remember(loadedFeedItems, selectedFeedItemIds) {
         loadedFeedItems.filter { it.id in selectedFeedItemIds }
     }
@@ -1266,14 +1272,14 @@ internal fun FeedTopLevelRouteContent(
     }
 
     SideEffect {
-        if (selectedFeedItemIds.isNotEmpty()) {
+        if (selectedFeedItems.isNotEmpty()) {
             onExploreSourceSelectionTopBarChanged(
                 RouteScopedTopBarOverrideState(
                     TOP_BAR_OWNER_FEED,
                     ContentSelectionTopBarOverrideState(
-                        selectedCount = selectedFeedItemIds.size,
+                        selectedCount = selectedFeedItems.size,
                         isAllNonLocal = selectedFeedItems.none { it.manga.isLocal },
-                        isSingleSelection = selectedFeedItemIds.size == 1,
+                        isSingleSelection = selectedFeedItems.size == 1,
                         showRemoveOption = true,
                         supportedActions = setOf(
                             SelectionAction.SELECT_ALL,
@@ -1282,15 +1288,15 @@ internal fun FeedTopLevelRouteContent(
                             SelectionAction.FAVOURITE,
                         ),
                         includeContextualActions = false,
+                        loadedSelectionCount = loadedFeedIds.size,
                         onClearSelection = { selectedFeedItemIds = emptySet() },
                         onActionClick = { action ->
                             when (action) {
                                 SelectionAction.SELECT_ALL -> {
-                                    selectedFeedItemIds = loadedFeedItems
-                                        .mapTo(linkedSetOf()) { it.id }
+                                    selectedFeedItemIds = loadedFeedIds
                                 }
                                 SelectionAction.REMOVE -> {
-                                    viewModel.markAsRead(selectedFeedItemIds)
+                                    viewModel.markSelectedAsRead(selectedFeedItems)
                                     selectedFeedItemIds = emptySet()
                                 }
                                 SelectionAction.SHARE -> {

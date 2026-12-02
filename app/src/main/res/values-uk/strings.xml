@@ -1747,7 +1747,6 @@
     <string name="external_import_result_uninstalled_header">Джерела не встановлено — вибране імпортовано як є. Встановіть відповідне розширення, щоб повторно зв\'язати їх:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d записів</string>
     <string name="external_import_result_failed">Не вдалося зіставити %1$d записів із жодним джерелом, їх пропущено.</string>
-    <string name="external_import_result_consolidation_pending">Деякі дубльовані твори ще не вдалося об\'єднати; вони можуть з\'являтися в категоріях кілька разів. Повторна спроба відбудеться автоматично під час наступного запуск</string>
     <string name="packages_recommended_header">Рекомендовані</string>
     <string name="packages_recommended_count">Пакетів: %1$d</string>
     <string name="packages_recommended_missing_count">Відсутніх джерел: %1$d</string>

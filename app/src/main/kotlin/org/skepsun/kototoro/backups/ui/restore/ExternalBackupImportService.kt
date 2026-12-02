@@ -77,7 +77,7 @@ class ExternalBackupImportService : BaseBackupRestoreService() {
                 if (keysBefore != null) {
                     duplicateKeys = duplicateGroupKeys()?.filterNot { it in keysBefore }.orEmpty()
                 }
-                summary.copy(consolidationPending = false)
+                summary
             }
             result.fold(
                 onSuccess = { summary ->
@@ -145,9 +145,6 @@ class ExternalBackupImportService : BaseBackupRestoreService() {
             if (summary.missingSourceNames.isNotEmpty()) {
                 append(". Install kototoro-parsers or kotatsu-parsers-redo")
             }
-            if (summary.consolidationPending) {
-                append(". ").append(getString(R.string.external_import_result_consolidation_pending))
-            }
         }
         Toast.makeText(this, text, Toast.LENGTH_LONG).show()
     }
@@ -157,7 +154,7 @@ class ExternalBackupImportService : BaseBackupRestoreService() {
         summary: ExternalBackupImportSummary,
         duplicateKeys: List<String>,
     ) {
-        if (summary.failedCount == 0 && !summary.consolidationPending && duplicateKeys.isEmpty()) {
+        if (summary.failedCount == 0 && duplicateKeys.isEmpty()) {
             showResultNotification(source, CompositeResult.success())
             return
         }
@@ -188,11 +185,6 @@ class ExternalBackupImportService : BaseBackupRestoreService() {
         } else {
             ""
         }
-        val consolidationText = if (summary.consolidationPending) {
-            "\n" + getString(R.string.external_import_result_consolidation_pending)
-        } else {
-            ""
-        }
         val duplicatesText = if (duplicateKeys.isNotEmpty()) {
             "\n" + externalImportDuplicatesText(duplicateKeys.size)
         } else {
@@ -204,13 +196,12 @@ class ExternalBackupImportService : BaseBackupRestoreService() {
             ""
         }
         val message = "Imported ${summary.favoritesImported} favorites and ${summary.historyImported} history. " +
-            "$failedHeadline$missingSourceText$uninstalledText$consolidationText$duplicatesText\n$failedText"
+            "$failedHeadline$missingSourceText$uninstalledText$duplicatesText\n$failedText"
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
             .setContentTitle(getString(R.string.import_backup_from_other_apps))
             .setContentText(
                 when {
                     summary.failedCount > 0 -> "Imported with ${summary.failedCount} unmatched titles"
-                    summary.consolidationPending -> getString(R.string.external_import_result_consolidation_pending)
                     else -> externalImportDuplicatesText(duplicateKeys.size)
                 },
             )

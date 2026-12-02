@@ -30,30 +30,41 @@ object ExternalImportIdentity {
      * The stored works a backup could collide with, keyed by remote identity. Built from one query per source
      * involved in the backup instead of one lookup per exported record.
      */
-    class Index private constructor(private val byKey: Map<String, Long>) {
+    class Index private constructor(
+        private val byUrl: Map<Pair<String, String>, Long>,
+        private val byPublicUrl: Map<Pair<String, String>, Long>,
+    ) {
 
-        /** The stored row for this remote identity, or `null` when the library does not have it. */
-        fun find(source: String, url: String?): Long? {
-            if (url.isNullOrBlank()) return null
-            return byKey[key(source, url)]
+        fun find(source: String, url: String?, publicUrl: String? = null): Long? {
+            return url?.takeIf { it.isNotBlank() }?.let { remoteUrl ->
+                byUrl[source to remoteUrl] ?: byPublicUrl[source to remoteUrl]
+            } ?: publicUrl?.takeIf { it.isNotBlank() }?.let { fallback ->
+                byPublicUrl[source to fallback] ?: byUrl[source to fallback]
+            }
         }
 
         companion object {
-            val EMPTY = Index(emptyMap())
+            val EMPTY = Index(emptyMap(), emptyMap())
 
             fun of(rows: Iterable<StoredWork>): Index {
-                val map = LinkedHashMap<String, Long>()
+                val urls = HashMap<Pair<String, String>, Long>()
+                val publicUrls = HashMap<Pair<String, String>, Long>()
                 for (row in rows) {
-                    // Lowest id wins, so the result never depends on query order.
-                    putKeepLowest(map, key(row.source, row.url), row.id)
-                    putKeepLowest(map, key(row.source, row.publicUrl), row.id)
+                    putKeepLowest(urls, row.source, row.url, row.id)
+                    putKeepLowest(publicUrls, row.source, row.publicUrl, row.id)
                 }
-                return Index(map)
+                return Index(urls, publicUrls)
             }
 
-            private fun putKeepLowest(map: MutableMap<String, Long>, key: String, id: Long) {
-                val current = map[key]
-                if (current == null || id < current) map[key] = id
+            private fun putKeepLowest(
+                map: MutableMap<Pair<String, String>, Long>,
+                source: String,
+                url: String?,
+                id: Long,
+            ) {
+                if (url.isNullOrBlank()) return
+                val key = source to url
+                map[key] = minOf(map[key] ?: id, id)
             }
         }
     }
@@ -63,7 +74,5 @@ object ExternalImportIdentity {
      * id otherwise.
      */
     fun resolveId(record: ExternalBackupContentRecord, index: Index): Long =
-        index.find(record.sourceName, record.url) ?: ExternalLibraryImport.generateContentId(record)
-
-    private fun key(source: String, url: String?): String = "$source\u0000${url.orEmpty()}"
+        index.find(record.sourceName, record.url, record.publicUrl) ?: ExternalLibraryImport.generateContentId(record)
 }

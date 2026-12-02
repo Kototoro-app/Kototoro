@@ -7,6 +7,7 @@ import org.skepsun.kototoro.core.parser.ContentRepository
 import org.skepsun.kototoro.details.domain.ProgressUpdateUseCase
 import org.skepsun.kototoro.migration.domain.MigrationDataFlag
 import org.skepsun.kototoro.migration.domain.MigrationMode
+import org.skepsun.kototoro.migration.domain.MigrationPlan
 import org.skepsun.kototoro.migration.domain.MigrationPlanner
 import org.skepsun.kototoro.migration.domain.MigrationSnapshot
 import org.skepsun.kototoro.parsers.model.Content
@@ -39,6 +40,8 @@ class MigrateUseCase @Inject constructor(
          * without refetching details or rewriting its row, so a dead target source is fine.
          */
         targetInLibrary: Boolean = false,
+        onLocalCommit: (suspend () -> Unit)? = null,
+        onPostCommitError: ((Throwable) -> Unit)? = null,
     ) {
         val oldDetails = if (oldContent.chapters.isNullOrEmpty()) {
             mangaDataRepository.findContentById(oldContent.id, withChapters = true)
@@ -49,19 +52,19 @@ class MigrateUseCase @Inject constructor(
         } else {
             oldContent
         }
-        val stored = if (targetInLibrary) {
+        val targetDetails = if (targetInLibrary || !newContent.chapters.isNullOrEmpty()) {
             newContent
         } else {
-            val newDetails = if (newContent.chapters.isNullOrEmpty()) {
-                mangaRepositoryFactory.create(newContent.source).getDetails(newContent)
-            } else {
-                newContent
-            }
-            mangaDataRepository.storeContentAndReturn(newDetails, replaceExisting = true)
+            mangaRepositoryFactory.create(newContent.source).getDetails(newContent)
         }
         val migrationDao = database.getMigrationDao()
         val oldId = oldDetails.id
-        val plan = database.withTransaction {
+        val (stored, plan) = database.withTransaction {
+            val stored = if (targetInLibrary) {
+                targetDetails
+            } else {
+                mangaDataRepository.storeContentAndReturn(targetDetails, replaceExisting = true)
+            }
             val snapshot = MigrationSnapshot(
                 favourites = database.getFavouritesDao().findActiveByMangaId(oldId),
                 history = database.getHistoryDao().find(oldId),
@@ -97,8 +100,23 @@ class MigrateUseCase @Inject constructor(
             if (plan.moveStats) migrationDao.moveStats(oldId, stored.id)
             if (plan.sessionsToUpdate.isNotEmpty()) migrationDao.updateSessions(plan.sessionsToUpdate)
             if (plan.jumpPointsToUpdate.isNotEmpty()) migrationDao.updateJumpPoints(plan.jumpPointsToUpdate)
-            plan
+            onLocalCommit?.invoke()
+            stored to plan
         }
+        runCatchingCancellable { updateAfterCommit(oldId, stored, mode, flags, plan) }
+            .onFailure { error ->
+                if (onPostCommitError == null) throw error
+                onPostCommitError(error)
+            }
+    }
+
+    private suspend fun updateAfterCommit(
+        oldId: Long,
+        stored: Content,
+        mode: MigrationMode,
+        flags: Set<MigrationDataFlag>,
+        plan: MigrationPlan,
+    ) {
         if (MigrationDataFlag.TRACKING in flags) {
             migrateScrobbling(oldId, stored, mode, plan.historyToUpsert?.chapterId, plan.historyToUpsert?.percent)
         }

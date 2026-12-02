@@ -1785,6 +1785,7 @@
     <string name="filter_disabled">已禁用</string>
     <string name="filter_all">全部</string>
     <string name="select_all">全选</string>
+    <string name="select_loaded_entries">选择已加载的 %1$d 项</string>
     <string name="deselect_all">取消全选</string>
     <string name="filter_invalid">失效</string>
     <string name="export_sources">导出源</string>
@@ -3925,6 +3926,7 @@
     <string name="migration_confirm_replace">旧条目会从收藏和历史中移除。</string>
     <string name="migration_confirm_copy">旧条目会保留在书架中。</string>
     <string name="migration_migrating">正在换源…</string>
+    <string name="migration_run_in_background">在后台继续</string>
     <string name="migration_result">完成：成功 %1$d，失败 %2$d</string>
     <string name="migration_exit_title">放弃这次换源？</string>
     <string name="migration_exit_message">匹配结果将会丢失。</string>
@@ -4102,7 +4104,6 @@
     <string name="external_import_result_uninstalled_header">以下源未安装，收藏已按原样导入。安装对应扩展后即可重新关联：</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d 条</string>
     <string name="external_import_result_failed">有 %1$d 条记录无法匹配到任何源，已跳过。</string>
-    <string name="external_import_result_consolidation_pending">部分重复作品暂未能合并，可能在分类中多次出现。下次启动应用时会自动重试。</string>
     <string name="external_import_result_review_duplicates">查看重复项</string>
     <string name="duplicates_finder">重复项查找</string>
     <string name="quick_duplicates_fix">快速去重</string>

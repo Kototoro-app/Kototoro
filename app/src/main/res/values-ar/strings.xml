@@ -2889,7 +2889,6 @@
     <string name="external_import_result_uninstalled_header">المصادر غير مثبتة — تم استيراد المفضلة كما هي. ثبت الإضافة المطابقة لإعادة ربطها:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d عنصر</string>
     <string name="external_import_result_failed">تعذر مطابقة %1$d عنصر مع أي مصدر وتم تخطيها.</string>
-    <string name="external_import_result_consolidation_pending">تعذر دمج بعض الأعمال المكررة بعد؛ قد تظهر عدة مرات في التصنيفات. ستتم إعادة المحاولة تلقائياً عند بدء تشغيل التطبيق التالي.</string>
     <string name="packages_recommended_header">الموصى بها</string>
     <string name="packages_recommended_count">%1$d حزمة</string>
     <string name="packages_recommended_missing_count">%1$d مصدر مفقود</string>

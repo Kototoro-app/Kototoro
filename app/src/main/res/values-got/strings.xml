@@ -1243,7 +1243,6 @@
     <string name="external_import_result_uninstalled_header">Fruman ni gasatids — liubons innatauhans swa. Gasatja þana galaikiuki du aftra gabandnans:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d mela</string>
     <string name="external_import_result_failed">%1$d mela ni mahtedun galaiknan anamahtai ni ainai fruman jah fraitida sint.</string>
-    <string name="external_import_result_consolidation_pending">Sumai twai waurstwa ni mahtedun gainan nauh; mahtedun ataugjan managfalþo in flokkam. Aftrausni gaggiþ silbin bi niujata app urrinu.</string>
     <string name="packages_recommended_header">Gagodeins</string>
     <string name="packages_recommended_count">%1$d pakos</string>
     <string name="packages_recommended_missing_count">%1$d wanans frumans</string>

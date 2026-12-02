@@ -1279,7 +1279,6 @@
     <string name="external_import_result_uninstalled_header">ရင်းမြစ်များကို မထည့်သွင်းရသေးပါ — အကြိုက်ဆုံးများကို ရှိရင်းအတိုင်း တင်သွင်းခဲ့သည်။ ပြန်လည်ချိတ်ဆက်ရန် ကိုက်ညီသော တိုးချဲ့မှုကို ထည့်သွင်းပါ -</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d ခု</string>
     <string name="external_import_result_failed">ရင်းမြစ်တစ်ခုခုနှင့် မကိုက်ညီသောကြောင့် %1$d ခုကို ကျော်သွားခဲ့သည်။</string>
-    <string name="external_import_result_consolidation_pending">ထပ်နေသော လက်ရာအချို့ကို မပေါင်းရသေးပါ၊ ၎င်းတို့သည် အမျိုးအစားများတွင် အကြိမ်များစွာ ပေါ်လာနိုင်သည်။ အက်ပ်ကို နောက်တစ်ကြိမ် ဖွင့်သည့်အခါ အလိုအလျောက် ထပ်မံကြိုးစားမည်။</string>
     <string name="packages_recommended_header">အကြံပြုထားသော</string>
     <string name="packages_recommended_count">ပက်ကေ့ဂျ် %1$d ခု</string>
     <string name="packages_recommended_missing_count">ပျောက်နေသော ရင်းမြစ် %1$d ခု</string>

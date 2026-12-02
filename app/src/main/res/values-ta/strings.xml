@@ -1723,7 +1723,6 @@
     <string name="external_import_result_uninstalled_header">மூலங்கள் நிறுவப்படவில்லை — பிடித்தமானவை அப்படியே இறக்குமதி செய்யப்பட்டன. அவற்றை மீண்டும் இணைக்க பொருத்தமான நீட்சியை நிறுவவும்:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d உள்ளீடுகள்</string>
     <string name="external_import_result_failed">%1$d உள்ளீடுகளை எந்த மூலத்துடனும் பொருத்த முடியவில்லை மற்றும் தவிர்க்கப்பட்டன.</string>
-    <string name="external_import_result_consolidation_pending">நகலெடுக்கப்பட்ட சில படைப்புகளை இப்போதைக்கு இணைக்க முடியாது; அவை வகைகளில் பலமுறை தோன்றலாம். அடுத்த முறை ஆப் தொடங்கும்போது தானாகவே மீண்டும் முயலும்.</string>
     <string name="packages_recommended_header">பரிந்துரை</string>
     <string name="packages_recommended_count">%1$d தொகுப்புகள்</string>
     <string name="packages_recommended_missing_count">%1$d விடுபட்ட மூலங்கள்</string>

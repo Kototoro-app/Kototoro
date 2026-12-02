@@ -1728,7 +1728,6 @@
     <string name="external_import_result_uninstalled_header">Крыніцы не ўсталяваныя — абранае імпартавана як ёсць. Каб зноў звязаць іх, усталюйце адпаведнае пашырэнне:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d запісаў</string>
     <string name="external_import_result_failed">Не ўдалося супастаўліць %1$d запісаў з крыніцамі, яны былі прапушчаны.</string>
-    <string name="external_import_result_consolidation_pending">Некаторыя дублікаты работ пакуль не ўдалося аб\'яднаць; яны могуць некалькі разоў з\'яўляцца ў катэгорыях. Паўторнае спроба пройдзе аўтаматычна пры наступным запуску праграмы.</string>
     <string name="packages_recommended_header">Рэкамендаваныя</string>
     <string name="packages_recommended_count">Пакетвы: %1$d</string>
     <string name="packages_recommended_missing_count">Адсутнічае крыніц: %1$d</string>

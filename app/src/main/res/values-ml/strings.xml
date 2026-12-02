@@ -1278,7 +1278,6 @@
     <string name="external_import_result_uninstalled_header">ഉറവിടങ്ങൾ ഇൻസ്റ്റാൾ ചെയ്തിട്ടില്ല — പ്രിയപ്പെട്ടവ ഉള്ളതുപോലെ ഇറക്കുമതി ചെയ്തു. അവ വീണ്ടും ലിങ്ക് ചെയ്യാൻ അനുയോജ്യമായ എക്സ്റ്റൻഷൻ ഇൻസ്റ്റാൾ ചെയ്യുക:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d എൻട്രികൾ</string>
     <string name="external_import_result_failed">%1$d എൻട്രികൾ ഒരു ഉറവിടവുമായി പൊരുത്തപ്പെടുത്താൻ കഴിഞ്ഞില്ല, അവ ഒഴിവാക്കി.</string>
-    <string name="external_import_result_consolidation_pending">തനിയേ ആവർത്തിച്ച ചില കൃതികൾ ഇതുവരെ ലയിപ്പിക്കാൻ കഴിഞ്ഞിട്ടില്ല; വിഭാഗങ്ങളിൽ അവ പലതവണ ദൃശ്യമായേക്കാം. ആപ്പ് അടുത്ത തവണ തുറക്കുമ്പോൾ വീണ്ടും ശ്രമിക്കുന്നത് സ്വയം പ്രവർത്തിക്കും.</string>
     <string name="packages_recommended_header">ശുപാർശ ചെയ്യുന്നത്</string>
     <string name="packages_recommended_count">%1$d പാക്കേജുകൾ</string>
     <string name="packages_recommended_missing_count">%1$d ഉറവിടങ്ങൾ ലഭ്യമല്ല</string>

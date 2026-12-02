@@ -1745,7 +1745,6 @@
     <string name="external_import_result_uninstalled_header">Zdroje nejsou nainstalovány – oblíbené položky byly importovány tak, jak jsou. Pro jejich propojení nainstalujte odpovídající rozšíření:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d položek</string>
     <string name="external_import_result_failed">%1$d položek se nepodařilo spárovat se zdrojem a byly přeskočeny.</string>
-    <string name="external_import_result_consolidation_pending">Některá duplicitní díla se zatím nepodařilo sloučit; v kategoriích se mohou zobrazit vícekrát. Opakování proběhne automaticky při příštím spuštění aplikace.</string>
     <string name="packages_recommended_header">Doporučené</string>
     <string name="packages_recommended_count">%1$d balíčků</string>
     <string name="packages_recommended_missing_count">%1$d chybějících zdrojů</string>

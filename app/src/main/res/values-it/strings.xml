@@ -1746,7 +1746,6 @@
     <string name="external_import_result_uninstalled_header">Fonti non installate — i preferiti sono stati importati così come sono. Installa l\'estensione corrispondente per ricollegarli:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d elementi</string>
     <string name="external_import_result_failed">Impossibile abbinare %1$d elementi ad alcuna fonte; sono stati saltati.</string>
-    <string name="external_import_result_consolidation_pending">Alcune opere duplicate non possono ancora essere unite; potrebbero apparire più volte nelle categorie. Un nuovo tentativo verrà eseguito automaticamente all\'avvio dell\'app.</string>
     <string name="packages_recommended_header">Consigliati</string>
     <string name="packages_recommended_count">%1$d pacchetti</string>
     <string name="packages_recommended_missing_count">%1$d fonti mancanti</string>

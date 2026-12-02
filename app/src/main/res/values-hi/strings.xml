@@ -1533,7 +1533,6 @@
     <string name="external_import_result_uninstalled_header">सोर्स इंस्टॉल नहीं हैं — पसंदीदा वैसे ही इम्पोर्ट कर लिए गए। उन्हें फिर से जोड़ने के लिए मिलान करने वाला एक्सटेंशन इंस्टॉल करें:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d प्रविष्टियाँ</string>
     <string name="external_import_result_failed">%1$d प्रविष्टियों का किसी भी सोर्स से मिलान नहीं हो सका और छोड़ दिया गया।</string>
-    <string name="external_import_result_consolidation_pending">कुछ डुप्लीकेट कृतियों को अभी मिलाया नहीं जा सका; वे श्रेणियों में कई बार दिखाई दे सकती हैं। अगली बार ऐप शुरू होने पर स्वतः रीप्रयास किया जाता है।</string>
     <string name="packages_recommended_header">सुझाए गए</string>
     <string name="packages_recommended_count">%1$d पैकेज</string>
     <string name="packages_recommended_missing_count">%1$d गायब सोर्स</string>

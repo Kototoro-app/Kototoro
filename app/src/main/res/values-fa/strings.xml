@@ -1476,7 +1476,6 @@
     <string name="external_import_result_uninstalled_header">افزونه‌ها نصب نشده‌اند — علاقه‌مندی‌ها همان‌طور که هستند وارد شدند. برای اتصال مجدد، افزونه مطابقت‌دار را نصب کنید:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d مورد</string>
     <string name="external_import_result_failed">%1$d مورد با هیچ منبعی مطابقت نیافت و رد شد.</string>
-    <string name="external_import_result_consolidation_pending">برخی آثار تکراری هنوز ادغام نشدند؛ ممکن است چندین بار در دسته‌بندی‌ها ظاهر شوند. تلاش مجدد به‌طور خودکار در شروع بعدی برنامه انجام می‌شود.</string>
     <string name="packages_recommended_header">پیش‌نهادشده</string>
     <string name="packages_recommended_count">%1$d بسته</string>
     <string name="packages_recommended_missing_count">%1$d منبع مفقود</string>

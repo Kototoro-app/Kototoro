@@ -115,10 +115,10 @@ class ExternalLibraryImport(
             val pending = pendingById.values.toList()
 
             var favorites = 0
-            var historyRows = 0
             val tagsById = LinkedHashMap<Long, TagEntity>()
             val favourites = ArrayList<FavouriteEntity>()
             val histories = ArrayList<HistoryEntity>()
+            val historyDao = database.getHistoryDao()
             for (entry in pending) {
                 entry.tags.forEach { tag -> tagsById.getOrPut(tag.id) { tag } }
             }
@@ -177,17 +177,23 @@ class ExternalLibraryImport(
                         chaptersCount = resolved.chaptersCount.coerceAtLeast(0),
                         parentChapterId = null,
                     )
-                    historyRows++
                 }
             }
             database.getFavouritesDao().upsert(favourites)
-            database.getHistoryDao().upsert(histories)
+            val newerHistories = histories.chunked(500).flatMap { batch ->
+                val existing = historyDao.findAllByMangaIdsIncludingDeleted(batch.map { it.mangaId })
+                    .associateBy { it.mangaId }
+                batch.filter { history ->
+                    existing[history.mangaId]?.let { it.updatedAt < history.updatedAt } ?: true
+                }
+            }
+            historyDao.upsert(newerHistories)
 
             registerUninstalledSourceOrigins(uninstalledSources, now)
 
             ExternalBackupImportSummary(
                 favoritesImported = favorites,
-                historyImported = historyRows,
+                historyImported = newerHistories.size,
                 failedCount = failedRecords.size,
                 failedTitles = failedRecords.map { it.title }.distinct(),
                 failedRecords = failedRecords.distinctBy { Triple(it.title, it.sourceCandidates, it.expectedSourceNames) },

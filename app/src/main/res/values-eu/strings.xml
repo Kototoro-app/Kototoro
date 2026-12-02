@@ -1279,7 +1279,6 @@
     <string name="external_import_result_uninstalled_header">Iturriak instalatu gabe daude — gogokoak bere horretan inportatu dira. Instalatu dagokion hedapena berriro estekatzeko:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d sarrera</string>
     <string name="external_import_result_failed">%1$d sarrera ezin izan dira iturri batekin parekatri eta baztertu egin dira.</string>
-    <string name="external_import_result_consolidation_pending">Zenbait lan bikoiztu ezin izan dira oraindik batu; hainbat aldiz ager daitezke kategorietan. Saiakera bat automatikoki exekutatuko da aplikazioa berriro abiaraztean.</string>
     <string name="packages_recommended_header">Gomendatuta</string>
     <string name="packages_recommended_count">%1$d pakete</string>
     <string name="packages_recommended_missing_count">Galdutako %1$d iturri</string>

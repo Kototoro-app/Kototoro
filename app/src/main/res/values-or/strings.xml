@@ -1279,7 +1279,6 @@
     <string name="external_import_result_uninstalled_header">ସ୍ରୋତଗୁଡ଼ିକ ଇନଷ୍ଟଲ୍ ହୋଇନାହିଁ — ପସନ୍ଦଗୁଡ଼ିକ ଯେପରି ଥିଲା ସେହିପରି ଆମদানি ହୋଇଥିଲା। ସେଗୁଡ଼ିକୁ ପୁନଃ-ସଂଯୋଗ କରିବା ପାଇଁ ମେଳାଉଥିବା ଏକ୍ସଟେନସନ୍ ଇନଷ୍ଟଲ୍ କରନ୍ତୁ:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d ଏଣ୍ଟ୍ରି</string>
     <string name="external_import_result_failed">%1$d ଟି ଏଣ୍ଟ୍ରି କୌଣସି ସ୍ରୋତ ସହିତ ମେଳ ହୋଇପାରିଲା ନାହିଁ ଏବଂ ବାଦ ଦିଆଗଲା।</string>
-    <string name="external_import_result_consolidation_pending">କିଛି ନକଲି କାମ ଏଯାଏଁ ମିଶ୍ରଣ ହୋଇପାରି ନାହିଁ; ସେଗୁଡ଼ିକ ବର୍ଗରେ କିଛି ଥର ଦୃଶ୍ମାନ ହୋଇପାରେ। ପରବର୍ତ୍ତୀ ଆପ୍ ଆରମ୍ଭରେ ଏକ ପୁନଃଚେଷ୍ଟା ସ୍ୱୟଂଚାଳିତ ଭାବରେ ଚାଲେ।</string>
     <string name="packages_recommended_header">ପରାମର୍ଶିତ</string>
     <string name="packages_recommended_count">%1$d ଟି ପ୍ୟାକେଜ୍</string>
     <string name="packages_recommended_missing_count">%1$d ଟି ଅନୁପସ୍ଥିତ ସ୍ରୋତ</string>

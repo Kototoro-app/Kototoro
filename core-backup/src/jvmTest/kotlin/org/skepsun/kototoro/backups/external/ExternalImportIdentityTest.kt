@@ -74,6 +74,19 @@ class ExternalImportIdentityTest {
     }
 
     @Test
+    fun `exact url wins over another work's public url`() {
+        val imported = record()
+        val index = ExternalImportIdentity.Index.of(
+            listOf(
+                ExternalImportIdentity.StoredWork(900L, imported.sourceName, imported.url, imported.publicUrl),
+                ExternalImportIdentity.StoredWork(300L, imported.sourceName, "/another-work", imported.url),
+            ),
+        )
+
+        assertEquals(900L, ExternalImportIdentity.resolveId(imported, index))
+    }
+
+    @Test
     fun `a different source with the same url is not the same work`() {
         val imported = record()
         val index = ExternalImportIdentity.Index.of(

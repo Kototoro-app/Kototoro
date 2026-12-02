@@ -1283,7 +1283,6 @@
     <string name="external_import_result_uninstalled_header">Kjelder ikkje installerte – favoritsar vart importerte som dei er. Installer den tilhøyrande utvidinga for å kopla dei saman att:</string>
     <string name="external_import_result_uninstalled_item">• %1$s – %2$d oppføringar</string>
     <string name="external_import_result_failed">%1$d oppføringar kunne ikkje matchast med nokon kjelde og vart hoppa over.</string>
-    <string name="external_import_result_consolidation_pending">Nokre dupliserte verk kunne ikkje slåast saman enno; dei kan dukka opp fleire gongar i kategoriar. Eit nytt forsøk vert køyrd automatisk ved neste appstart.</string>
     <string name="packages_recommended_header">Anbefalt</string>
     <string name="packages_recommended_count">%1$d pakkar</string>
     <string name="packages_recommended_missing_count">%1$d manglande kjelder</string>

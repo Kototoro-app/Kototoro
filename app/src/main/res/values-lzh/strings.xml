@@ -1243,7 +1243,6 @@
     <string name="external_import_result_uninstalled_header">源未安裝 — 收藏已如實匯入。請安裝相應之外掛以重連之：</string>
     <string name="external_import_result_uninstalled_item">• %1$s — 條目 %2$d</string>
     <string name="external_import_result_failed">條目 %1$d 無法匹配任何源，已略過。</string>
-    <string name="external_import_result_consolidation_pending">有重複之作尚不能合併；其或於分類中數見。下次啟動應用時將自動重試。</string>
     <string name="packages_recommended_header">推薦</string>
     <string name="packages_recommended_count">套件 %1$d</string>
     <string name="packages_recommended_missing_count">缺源 %1$d</string>

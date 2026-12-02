@@ -41,6 +41,7 @@ class MigrationListActivity : BaseComposeActivity() {
                 onRequestMigrate = viewModel::requestMigrate,
                 onConfirmMigrate = viewModel::confirmMigrate,
                 onCancelMigrate = viewModel::cancelMigrate,
+                onHideBatchProgress = viewModel::hideBatchProgress,
                 onDismissDialog = viewModel::dismissDialog,
                 onAbandon = ::finish,
             )
