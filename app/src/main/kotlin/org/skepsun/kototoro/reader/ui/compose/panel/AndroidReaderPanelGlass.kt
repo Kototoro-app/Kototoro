@@ -24,6 +24,13 @@ internal fun rememberReaderPanelSurfaceMode(eInk: Boolean): ReaderPanelSurfaceMo
     isTv = LocalUiPresentationConfig.current.isTv,
 )
 
+/**
+ * Passive reader sheets (options / navigation / chapters) sit over the live manga backdrop and host
+ * interactive controls inside them; sheet-wide press feedback causes blank-glass touches and child
+ * taps to flash the entire panel edge and lens. Individual child controls retain their own feedback.
+ */
+internal const val READER_PANEL_SHEET_PRESS_FEEDBACK_ENABLED = false
+
 /** Android's liquid glass sheet, provided to the shared reader panels by `KototoroTheme`. */
 object AndroidReaderPanelGlass : ReaderPanelGlass {
     @Composable
@@ -33,6 +40,7 @@ object AndroidReaderPanelGlass : ReaderPanelGlass {
             style = GlassDefaults.prominentStyle(),
             shape = shape,
             componentRole = GlassComponentRole.Sheet,
+            pressFeedbackEnabled = READER_PANEL_SHEET_PRESS_FEEDBACK_ENABLED,
         ) {
             content()
         }
