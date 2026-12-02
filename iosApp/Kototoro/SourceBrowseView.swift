@@ -327,19 +327,17 @@ struct SourceBrowseView: View {
                     }
                     .disabled(selectedKeys.isEmpty)
                     .labelStyle(.titleAndIcon)
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .accessibilityIdentifier("browse.selection.favourite")
                 }
             } else {
-                ToolbarItem(placement: .topBarTrailing) { ContentListModeMenu(mode: $mode, gridSize: $gridSize) }
-                if model.source.name == "LOCAL_VIDEO" {
-                    ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    ContentListModeMenu(mode: $mode, gridSize: $gridSize)
+                    if model.source.name == "LOCAL_VIDEO" {
                         Button("导入视频文件夹", systemImage: "folder.badge.plus") { importingFolder = true }
                             .accessibilityIdentifier("browse.importFolder")
                     }
-                }
-                // Filtering stays on the chip at the start of the category row; the toolbar opens the source's settings.
-                ToolbarItem(placement: .topBarTrailing) {
+                    // Filtering stays on the chip at the start of the category row; the toolbar opens the source's settings.
                     if isLocal {
                         Button("导入文件", systemImage: "plus") { importingFiles = true }
                             .accessibilityIdentifier("browse.importLocal")
@@ -350,6 +348,7 @@ struct SourceBrowseView: View {
                 }
             }
         }
+        .sensoryFeedback(.selection, trigger: selecting)
         .sheet(item: $favouriteRequest) { request in
             FavouriteCategoriesView(contents: request.contents, onSaved: { clearSelection() })
         }

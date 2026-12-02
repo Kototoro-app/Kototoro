@@ -779,16 +779,20 @@ struct ReaderCropView: View {
                         }
                     }.onEnded { _ in start = nil })
                     .toolbar {
-                        Toggle("批注", isOn: $annotate)
-                        Button("重置") { rect = .zero; strokes = [] }
-                        Button("导出") { onSave(render(fit: fit).image); dismiss() }
-                    }
-                    .safeAreaInset(edge: .bottom) {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("取消") { dismiss() }
+                        }
+                        ToolbarItemGroup(placement: .topBarTrailing) {
+                            Toggle("批注", isOn: $annotate)
+                            Button("重置") { rect = .zero; strokes = [] }
+                            Button("导出") { onSave(render(fit: fit).image); dismiss() }
+                        }
                         if let onNote {
-                            HStack {
+                            ToolbarItem(placement: .bottomBar) {
                                 TextField("写下想法（可选）", text: $note)
-                                    .textFieldStyle(.roundedBorder)
                                     .accessibilityIdentifier("crop.note")
+                            }
+                            ToolbarItem(placement: .bottomBar) {
                                 Button("存为笔记") {
                                     let result = render(fit: fit)
                                     let unit = CGRect(x: result.rect.minX / size.width, y: result.rect.minY / size.height,
@@ -799,12 +803,12 @@ struct ReaderCropView: View {
                                 .buttonStyle(.glassProminent)
                                 .accessibilityIdentifier("crop.saveNote")
                             }
-                            .padding(.vertical, 8)
                         }
                     }
             }.padding()
                 .navigationTitle("裁切与批注")
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar(onNote != nil ? .visible : .hidden, for: .bottomBar)
         }
     }
     /// The marked page cut to the selection (the whole page without one) and the selection in view points.

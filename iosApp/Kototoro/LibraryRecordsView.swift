@@ -44,6 +44,8 @@ private struct RecordsPage: View {
     @State private var selectedDay: String?
     @State private var lastStatsRequest: String?
     @State private var bookmarkGroups: [IosBookmarkGroup] = []
+    @State private var showingDownloads = false
+    @State private var showingNotes = false
 
     private var filterKind: String? {
         if spacesEnabled { return ContentSpace.kind(space) }
@@ -132,6 +134,16 @@ private struct RecordsPage: View {
                 if !spacesEnabled && ContentKindPicker.isShown(availableKinds) {
                     ContentKindPicker(selection: $pageKind, available: availableKinds).padding(.horizontal)
                 }
+                HStack {
+                    Picker("统计周期", selection: $range) {
+                        ForEach(ReadingStatsRange.allCases) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.menu)
+                    .accessibilityIdentifier("stats.period")
+                    Spacer()
+                    if stats.loading { ProgressView().controlSize(.small) }
+                }
+                .padding(.horizontal)
                 if let snapshot = stats.snapshot {
                     if timelineFilter == .reading {
                         ReadingStatsOverview(snapshot: snapshot, selectedDay: $selectedDay, runtime: sources.runtime, compact: true)
@@ -144,43 +156,21 @@ private struct RecordsPage: View {
                             .padding(.horizontal)
                     }
                 }
-                Group {
-                    HStack {
-                        Picker("统计周期", selection: $range) {
-                            ForEach(ReadingStatsRange.allCases) { Text($0.title).tag($0) }
-                        }
-                        .pickerStyle(.menu)
-                        .accessibilityIdentifier("stats.period")
-                        Spacer()
-                        Group {
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 6) {
-                                    ForEach(TimelineFilter.allCases, id: \.self) { filter in
-                                        Button { timelineFilter = filter } label: {
-                                            Text(filter.title)
-                                                .font(.subheadline.weight(.medium))
-                                                .padding(.horizontal, 10)
-                                                .frame(minHeight: 44)
-                                                .background(timelineFilter == filter
-                                                    ? Color.accentColor.opacity(0.15)
-                                                    : Color(uiColor: .secondarySystemGroupedBackground),
-                                                    in: Capsule())
-                                        }
-                                        .buttonStyle(.plain)
-                                        .foregroundStyle(timelineFilter == filter ? Color.accentColor : .secondary)
-                                        .accessibilityAddTraits(timelineFilter == filter ? .isSelected : [])
-                                        .accessibilityIdentifier("timeline.filter.\(filter.rawValue)")
-                                    }
-                                }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    GlassEffectContainer(spacing: 8) {
+                        HStack(spacing: 8) {
+                            ForEach(TimelineFilter.allCases, id: \.self) { filter in
+                                filterChip(filter)
                             }
-                            .fixedSize(horizontal: false, vertical: true)
-                            // VoiceOver hears the chips as one group of record types, each marked when selected.
-                            .accessibilityElement(children: .contain)
-                            .accessibilityLabel("记录类型")
                         }
-                        if stats.loading { ProgressView().controlSize(.small) }
-                    }.padding(.horizontal)
+                        .padding(.horizontal)
+                        .padding(.vertical, 2)
+                    }
                 }
+                .scrollClipDisabled()
+                // VoiceOver hears the chips as one group of record types, each marked when selected.
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("记录类型")
                 if timelineFilter == .downloads {
                     NavigationLink { ReaderDownloadsView() } label: {
                         entryCard("下载列表", symbol: "list.bullet", detail: "所有内容空间的下载任务")
@@ -216,8 +206,13 @@ private struct RecordsPage: View {
         }
         .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle("记录")
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(.large)
+        .incognitoNavigationSubtitle()
         .pageSearch(text: $query, prompt: String(localized: "搜索记录"))
+        .navigationDestination(isPresented: $showingDownloads) { ReaderDownloadsView() }
+        .navigationDestination(isPresented: $showingNotes) {
+            if let notes = library.library?.notes { NotesOverviewView(notes: notes) }
+        }
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 if spacesEnabled { SpaceMenu() }
@@ -228,9 +223,16 @@ private struct RecordsPage: View {
                         .disabled(library.isCheckingUpdates)
                         .accessibilityIdentifier("updates.check")
                 }
-                Menu("更多", systemImage: "ellipsis.circle") {
+                Menu("更多", systemImage: "ellipsis") {
                     Button("全部已读", systemImage: "checkmark.circle") { Task { await library.markAllUpdatesRead() } }
                         .accessibilityIdentifier("records.markAllRead")
+                    Divider()
+                    Button("下载列表", systemImage: "arrow.down.circle") { showingDownloads = true }
+                        .accessibilityIdentifier("records.menu.downloads")
+                    if library.library?.notes != nil {
+                        Button("书签与笔记", systemImage: "note.text") { showingNotes = true }
+                            .accessibilityIdentifier("records.menu.notes")
+                    }
                 }
                 .accessibilityIdentifier("records.more")
             }
@@ -260,6 +262,23 @@ private struct RecordsPage: View {
         .onChange(of: range) { _, _ in selectedDay = nil }
         .onChange(of: effectiveKind) { _, _ in selectedDay = nil }
         .onChange(of: timelineFilter) { _, _ in selectedDay = nil }
+        .sensoryFeedback(.selection, trigger: timelineFilter)
+        .sensoryFeedback(.selection, trigger: range)
+    }
+
+    @ViewBuilder
+    private func filterChip(_ filter: TimelineFilter) -> some View {
+        let selected = timelineFilter == filter
+        let button = Button { withAnimation(.snappy) { timelineFilter = filter } } label: {
+            Text(filter.title).lineLimit(1)
+        }
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("timeline.filter.\(filter.rawValue)")
+        if selected {
+            button.buttonStyle(.glassProminent)
+        } else {
+            button.buttonStyle(.glass)
+        }
     }
 
     /// A page this filter leads to, shown above its timeline.
@@ -274,7 +293,7 @@ private struct RecordsPage: View {
         }
         .font(.subheadline)
         .padding(14)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     @ViewBuilder
@@ -978,7 +997,7 @@ private struct UpdateCheckStatus: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("updates.status")
     }

@@ -145,6 +145,8 @@ struct GlobalSearchView: View {
     @AppStorage("search.kinds") private var hiddenKinds = ""
     @AppStorage("search.pinnedOnly") private var pinnedOnly = false
     @AppStorage("sources.showAdult") private var showAdult = false
+    @AppStorage(ContentSpace.key) private var space = ""
+    @ObservedObject private var customSpaces = CustomSpaceStore.shared
 
     private var recent: [String] { storedRecent.split(separator: "\n").map(String.init) }
 
@@ -200,8 +202,8 @@ struct GlobalSearchView: View {
             }
         }
         .navigationTitle(onSelect == nil ? "搜索" : "搜索并选择作品")
-        .navigationSubtitle(selectionMediaKind.map(ContentSpace.title) ?? "")
-        .navigationBarTitleDisplayMode(.inline)
+        .incognitoNavigationSubtitle(searchSubtitle)
+        .navigationBarTitleDisplayMode(onSelect == nil && !autoSubmit ? .large : .inline)
         .toolbar {
             if onSelect != nil {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
@@ -212,10 +214,20 @@ struct GlobalSearchView: View {
         }
     }
 
+    private var activeCustomSpace: IosCustomSpace? {
+        ContentSpace.activeCustom()
+    }
+
+    private var searchSubtitle: String {
+        if let selectionMediaKind { return ContentSpace.title(selectionMediaKind) }
+        if let custom = activeCustomSpace { return custom.title }
+        return ""
+    }
+
     /// Enabled sources in browse order (pinned first, then manual order), after the search filters.
     private var targets: [IosSource] {
         let kinds = SourceFilterOption.decode(hiddenKinds)
-        let custom = ContentSpace.activeCustom()
+        let custom = activeCustomSpace
         let enabled = sources.sources.filter { source in
             sources.isEnabled(source) && (showAdult || !source.isAdult) &&
                 (selectionMediaKind.map { source.mediaKind == $0 } ?? !kinds.contains(source.mediaKind)) &&
@@ -289,7 +301,8 @@ struct GlobalSearchView: View {
         if let runtime = sources.runtime, !featured.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 sectionTitle(String(localized: "浏览来源")) { EmptyView() }
-                Text("搜索会同时查找作品库、历史和 \(targets.count) 个已启用的来源。")
+                Text(activeCustomSpace.map { "当前空间「\($0.title)」：搜索会同时查找作品库、历史和 \(targets.count) 个已启用的来源。" }
+                     ?? "搜索会同时查找作品库、历史和 \(targets.count) 个已启用的来源。")
                     .font(.footnote).foregroundStyle(.secondary)
                     .padding(.horizontal, 20)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 12)], spacing: 12) {
@@ -645,7 +658,7 @@ struct GlobalSearchView: View {
             Toggle("仅搜索置顶来源", systemImage: "pin", isOn: $pinnedOnly)
             Toggle("包含成人内容源", isOn: $showAdult)
         } label: {
-            Label("筛选", systemImage: hiddenKinds.isEmpty && !pinnedOnly
+            Label("筛选", systemImage: hiddenKinds.isEmpty && !pinnedOnly && activeCustomSpace == nil
                   ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
         }
         .menuActionDismissBehavior(.disabled)

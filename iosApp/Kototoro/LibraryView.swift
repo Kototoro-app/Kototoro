@@ -111,7 +111,8 @@ struct LibraryView: View {
             .batchSelectionChrome(selecting)
             .background(Color(uiColor: .systemGroupedBackground))
             .navigationTitle(selecting ? String(localized: "已选择 \(selected.count) 部") : String(localized: "作品库"))
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarTitleDisplayMode(selecting ? .inline : .large)
+            .incognitoNavigationSubtitle()
             // The system search field under the title; the search tab stays the app-wide search.
             .pageSearch(text: $query, prompt: String(localized: "搜索作品库"))
             .refreshable { await library.refresh() }
@@ -139,13 +140,33 @@ struct LibraryView: View {
                             }
                         }
                         Menu {
-                            Button("换源 / 迁移", systemImage: "arrow.triangle.swap") {
-                                migrationSubset = nil
-                                migrating = true
+                            Section("分类") {
+                                Button("新建分类", systemImage: "folder.badge.plus") {
+                                    editor = CategoryEditor(title: "")
+                                }
+                                .disabled(library.isLoading)
+                                .accessibilityIdentifier("category.add")
+                                Button("管理分类", systemImage: "slider.horizontal.3") {
+                                    managingCategories = true
+                                }
+                                .disabled(library.isLoading)
+                                .accessibilityIdentifier("category.manage")
                             }
-                            .accessibilityIdentifier("library.migrate")
-                            Button("查找重复", systemImage: "square.on.square") { findingDuplicates = true }
-                                .accessibilityIdentifier("library.duplicates")
+                            Section("整理") {
+                                Button("选择", systemImage: "checkmark.circle") {
+                                    selected.removeAll()
+                                    selecting = true
+                                }
+                                .disabled(items.isEmpty)
+                                .accessibilityIdentifier("library.select")
+                                Button("换源 / 迁移", systemImage: "arrow.triangle.swap") {
+                                    migrationSubset = nil
+                                    migrating = true
+                                }
+                                .accessibilityIdentifier("library.migrate")
+                                Button("查找重复", systemImage: "square.on.square") { findingDuplicates = true }
+                                    .accessibilityIdentifier("library.duplicates")
+                            }
                         } label: {
                             Label("更多", systemImage: "ellipsis")
                         }
@@ -167,6 +188,8 @@ struct LibraryView: View {
                 }
             }
             .onChange(of: selectedKind) { _, _ in selectedCategory = nil }
+            .sensoryFeedback(.selection, trigger: selectedCategory)
+            .sensoryFeedback(.selection, trigger: selecting)
             .confirmationDialog("删除分类？", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                                 titleVisibility: .visible, presenting: deleting) { category in
                 Button("仅删除分类", role: .destructive) {
@@ -284,10 +307,7 @@ struct LibraryView: View {
 
     /// Visible categories in one scrollable row with counts; long-press a chip to rename or delete it.
     private var categoryBar: some View {
-        HStack(spacing: 8) {
-            // Each glass container stays inside its own bounds: one spanning the scroll view would draw the chips'
-            // glass past the scroll edge and merge it with the actions.
-            ScrollViewReader { chips in
+        ScrollViewReader { chips in
             ScrollView(.horizontal, showsIndicators: false) {
                 GlassEffectContainer(spacing: 8) {
                     HStack(spacing: 8) {
@@ -306,30 +326,15 @@ struct LibraryView: View {
                             }
                         }
                     }
-                    .padding(.leading)
+                    .padding(.horizontal)
                     .padding(.vertical, 4)
                 }
             }
             .onChange(of: selectedCategory) { _, selected in
                 withAnimation(.snappy) { chips.scrollTo(selected, anchor: .center) }
             }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            // Category actions stay at the trailing end, beside the categories rather than in the toolbar.
-            GlassEffectContainer(spacing: 8) {
-                HStack(spacing: 8) {
-                    Button("添加分类", systemImage: "plus") { editor = CategoryEditor(title: "") }
-                        .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle)
-                        .disabled(library.isLoading)
-                        .accessibilityIdentifier("category.add")
-                    Button("管理分类", systemImage: "slider.horizontal.3") { managingCategories = true }
-                        .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle)
-                        .disabled(library.isLoading)
-                        .accessibilityIdentifier("category.manage")
-                }
-            }
-            .padding(.trailing)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder
@@ -337,7 +342,7 @@ struct LibraryView: View {
         let button = Button(action: { withAnimation(.snappy) { action() } }) {
             HStack(spacing: 5) {
                 Text(title).lineLimit(1)
-                Text("\(count)").font(.caption.monospacedDigit()).foregroundStyle(selected ? .white.opacity(0.8) : .secondary)
+                Text("\(count)").font(.caption.monospacedDigit()).opacity(selected ? 0.8 : 0.65)
             }
         }
         if selected {
@@ -406,7 +411,7 @@ struct LibraryView: View {
             }
         } else if library.favourites.isEmpty {
             ContentUnavailableView("作品库是空的", systemImage: "books.vertical",
-                                   description: Text("在作品详情页点击收藏，作品会出现在这里；可以用右上角按钮新建分类来整理。"))
+                                   description: Text("在作品详情页点击收藏，作品会出现在这里；可以在右上角菜单中新建分类来整理。"))
                 .padding(.top, 60)
                 .accessibilityIdentifier("library.empty")
         } else if let runtime = sources.runtime {

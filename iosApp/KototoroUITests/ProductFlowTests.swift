@@ -264,11 +264,7 @@ final class ProductFlowTests: XCTestCase {
         let firstSource = "使用排序\(tag)甲"
         let secondSource = "使用排序\(tag)乙"
         app.mainTab("作品库").tap()
-        let add = app.buttons["category.add"]
-        XCTAssertTrue(add.waitForExistence(timeout: 30))
-        expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: add)
-        waitForExpectations(timeout: 30)
-        add.tap()
+        app.openLibraryMenuItem("category.add")
         let field = app.textFields["category.title"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap(); field.typeText(categoryName)
@@ -521,11 +517,7 @@ final class ProductFlowTests: XCTestCase {
         let names = ["待读 \(run)", "在读 \(run)", "合集 \(run)"]
         app.mainTab("作品库").tap()
         for name in names {
-            let addCategory = app.buttons["category.add"]
-            XCTAssertTrue(addCategory.waitForExistence(timeout: 30))
-            expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: addCategory)
-            waitForExpectations(timeout: 30)
-            addCategory.tap()
+            app.openLibraryMenuItem("category.add")
             let field = app.textFields["category.title"]
             XCTAssertTrue(field.waitForExistence(timeout: 5))
             field.tap(); field.typeText(name)

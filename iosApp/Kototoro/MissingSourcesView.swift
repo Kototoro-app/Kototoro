@@ -118,7 +118,7 @@ struct MissingSourcesView: View {
                     }.pickerStyle(.segmented).accessibilityIdentifier("recovery.scope")
                 }
                 if !visiblePackages.isEmpty {
-                    Section("可补齐的扩展（\(visiblePackages.count)）") {
+                    Section {
                         HStack {
                             let keys = Set(visiblePackages.map(\.id))
                             Button(keys.isSubset(of: selected) ? "取消选择当前结果" : "全选当前结果") {
@@ -147,6 +147,10 @@ struct MissingSourcesView: View {
                                 .accessibilityIdentifier("recovery.package.\(row.id)")
                                 .accessibilityAddTraits(selected.contains(row.id) ? .isSelected : [])
                         }
+                    } header: {
+                        Text("可补齐的扩展（\(visiblePackages.count)）")
+                    } footer: {
+                        Text("已选 \(selectedPackages.count) 个扩展，涉及 \(selectedCoverage.count) 个来源、\(selectedCoverage.reduce(0) { $0 + Int($1.works) }) 部作品。安装包含其他搜索和筛选下保留的选择。")
                     }
                 }
                 if visibleMissing.isEmpty && visiblePackages.isEmpty {
@@ -217,11 +221,49 @@ struct MissingSourcesView: View {
         }
         .navigationTitle("补齐缺失来源")
         .navigationBarTitleDisplayMode(.inline)
+        .detailsPresence()
         .searchable(text: $query, prompt: "搜索来源、扩展或来源 ID")
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !packages.isEmpty || repositories.batchProgress != nil { installationBar }
-        }
         .navigationBarBackButtonHidden(repositories.batchProgress != nil)
+        .toolbar(.hidden, for: .tabBar)
+        .toolbar(!packages.isEmpty || repositories.batchProgress != nil ? .visible : .hidden, for: .bottomBar)
+        .toolbar {
+            if let progress = repositories.batchProgress {
+                ToolbarItem(placement: .bottomBar) {
+                    HStack(spacing: 8) {
+                        ProgressView(value: Double(progress.completed), total: Double(max(1, progress.total)))
+                            .frame(width: 56)
+                        Text("\(progress.currentTitle) · \(progress.completed)/\(progress.total)")
+                            .font(.footnote.monospacedDigit())
+                            .lineLimit(1)
+                    }
+                }
+                ToolbarSpacer(.flexible, placement: .bottomBar)
+                ToolbarItem(placement: .bottomBar) {
+                    Button("停止后续安装", role: .cancel) { repositories.cancelBatchUpdate() }
+                }
+            } else if !packages.isEmpty {
+                ToolbarItem(placement: .bottomBar) {
+                    Text("已选 \(selectedPackages.count) 项 · \(selectedCoverage.count) 来源")
+                        .font(.footnote.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                ToolbarSpacer(.flexible, placement: .bottomBar)
+                ToolbarItem(placement: .bottomBar) {
+                    Button("安装所选（\(selectedPackages.count)）") {
+                        let requested = selectedPackages
+                        Task {
+                            await repositories.installMissing(requested)
+                            await library.refreshMissingSources(installed: sources.sources.map(\.name))
+                        }
+                    }
+                    .buttonStyle(.glassProminent)
+                    .disabled(repositories.busy || repositories.isRefreshing || !NativeSourceTransport.isAvailable ||
+                              selectedPackages.isEmpty)
+                    .accessibilityIdentifier("recovery.install")
+                }
+            }
+        }
         .interactiveDismissDisabled(repositories.batchProgress != nil)
         .onChange(of: scenePhase) { _, phase in if phase == .background { repositories.cancelBatchUpdate() } }
         .task {
@@ -247,32 +289,6 @@ struct MissingSourcesView: View {
         guard let database = database ?? library.library else { return }
         selected = Set(database.recovery.recommended(missing: library.missingSources,
             packages: packages.map { IosRecoveryPackage(key: $0.id, sourceKeys: affectedSources($0).map(\.key)) }))
-    }
-
-    private var installationBar: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if let progress = repositories.batchProgress {
-                ProgressView(value: Double(progress.completed), total: Double(max(1, progress.total)))
-                Text("正在处理 \(progress.currentTitle) · \(progress.completed)/\(progress.total)").font(.footnote)
-                Button("停止后续安装", role: .cancel) { repositories.cancelBatchUpdate() }
-            } else {
-                Text("已选 \(selectedPackages.count) 个扩展 · 涉及 \(selectedCoverage.count) 个来源、\(selectedCoverage.reduce(0) { $0 + Int($1.works) }) 部作品")
-                    .font(.caption).foregroundStyle(.secondary)
-                Text("安装包含其他搜索和筛选下保留的选择。")
-                    .font(.caption2).foregroundStyle(.secondary)
-                Button("一键安装全部所选 \(selectedPackages.count) 个扩展") {
-                    let requested = selectedPackages
-                    Task {
-                        await repositories.installMissing(requested)
-                        await library.refreshMissingSources(installed: sources.sources.map(\.name))
-                    }
-                }
-                .buttonStyle(.borderedProminent).frame(maxWidth: .infinity, alignment: .trailing)
-                .disabled(repositories.busy || repositories.isRefreshing || !NativeSourceTransport.isAvailable ||
-                          selectedPackages.isEmpty)
-                .accessibilityIdentifier("recovery.install")
-            }
-        }.padding().frame(maxWidth: .infinity, alignment: .leading).background(.bar)
     }
 
     private func works(for key: String) -> [IosSourceContent] {

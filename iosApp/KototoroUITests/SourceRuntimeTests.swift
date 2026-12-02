@@ -52,6 +52,7 @@ final class SourceRuntimeTests: XCTestCase {
     func testPackagedExtensionRuntimeStartsWithoutLinkageErrors() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
+        app.launchEnvironment["KOTOTORO_SOURCE_DIAGNOSTICS"] = "1"
         app.launchArguments += ["-space.enabled", "YES", "-space.kind", "MANGA"]
         app.launch()
         app.mainTab("浏览").tap()
