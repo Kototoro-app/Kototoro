@@ -3,7 +3,9 @@ package org.skepsun.kototoro.reader.ui.compose
 import android.util.Log
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
@@ -12,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.skepsun.kototoro.core.prefs.ReaderMode
@@ -44,7 +47,7 @@ internal class ComposeReaderController(
     ) -> Unit = { _, _, _, _ -> },
 ) : ReaderNavigator {
 
-    private var currentPageKey: Long? = null
+    private var currentPageKey: Long? by mutableStateOf(null)
     private var currentInternalScroll by mutableIntStateOf(viewModel.getCurrentState()?.scroll ?: 0)
     private var requestedPageKey by mutableStateOf<Long?>(null)
     private var requestedPositionSmooth by mutableStateOf(false)
@@ -67,6 +70,16 @@ internal class ComposeReaderController(
         ),
     )
     private var chaptersTabId by mutableIntStateOf(DETAILS_TAB_CHAPTERS)
+    var activeOptionsDestination: ReaderMenuDestination = ReaderMenuDestination.PAGE
+        private set
+    var activeOptionsSettingsTab: ReaderSettingsTab = ReaderSettingsTab.LAYOUT
+        private set
+    val activeChaptersTabId: Int
+        get() = chaptersTabId
+    val isOptionsVisible: Boolean
+        get() = chromeState.options.visible
+    val isChaptersVisible: Boolean
+        get() = chromeState.chaptersVisible
     private var selectionDialog by mutableStateOf<ReaderSelectionDialogState?>(null)
     private var isChromeEnabled = false
     private var areControlsVisible = true
@@ -76,11 +89,26 @@ internal class ComposeReaderController(
     private var messageAction: (() -> Unit)? = null
     private var messageSecondaryAction: (() -> Unit)? = null
     private var lastLayoutAnchor: ReaderState? = null
+    private var appearanceRefreshJob: Job? = null
+    private var appearancePreviewOwnerPageKey: Long? = null
+    private var appearancePreviewRequestId: Long = 0L
+    private var failedPreviewPageKey by mutableStateOf<Long?>(null)
 
     @Composable
     fun Content(showFloatingControlLabels: Boolean) {
         val infoBarEmbedded = !readerMode.isContinuous
         val systemStatus = if (infoBarEmbedded) rememberReaderSystemStatus() else null
+        val optionsVisible = chromeState.options.visible
+        val contentPages = if (optionsVisible) {
+            viewModel.content.collectAsState().value.pages
+        } else {
+            emptyList()
+        }
+        val activePageKey = if (optionsVisible) resolveActivePageKey(contentPages) else null
+        LaunchedEffect(optionsVisible, activePageKey, contentPages.size) {
+            if (!optionsVisible) return@LaunchedEffect
+            syncAppearancePreview(activePageKey, contentPages)
+        }
         ComposeReaderActivityScaffold(
                     state = chromeState,
                     showFloatingControlLabels = showFloatingControlLabels,
@@ -105,6 +133,8 @@ internal class ComposeReaderController(
                         onMessageAction = ::performMessageAction,
                         onMessageSecondaryAction = ::performMessageSecondaryAction,
                         options = chromeCallbacks.options.copy(onDismiss = ::hideOptions),
+                        onOptionsDestinationChanged = { activeOptionsDestination = it },
+                        onOptionsSettingsTabChanged = { activeOptionsSettingsTab = it },
                         onPrimaryDestination = { destination ->
                             when {
                                 destination == org.skepsun.kototoro.reader.ui.compose.design.ReaderControlDestination.DISPLAY &&
@@ -201,7 +231,7 @@ internal class ComposeReaderController(
         selectionDialog?.let { state ->
             ComposeReaderSelectionDialog(state = state, onDismiss = ::hideSelectionDialog)
         }
-        }
+    }
 
     fun updateConfiguration(mode: ReaderMode, doublePage: Boolean) {
         applyReaderLayout(mode, doublePage)
@@ -339,6 +369,7 @@ internal class ComposeReaderController(
     }
 
     fun showAutoScroll() {
+        cancelAppearancePreviewWork()
         chromeState = chromeState.copy(
             autoScroll = chromeState.autoScroll.copy(visible = true),
             options = chromeState.options.copy(visible = false),
@@ -390,12 +421,21 @@ internal class ComposeReaderController(
     }
 
     fun showOptions(state: ComposeReaderOptionsState) {
-        val cachedPreview = imagePipeline.cachedDisplay(currentPageKey)?.toString()
+        activeOptionsDestination = state.initialDestination
+        activeOptionsSettingsTab = state.initialSettingsTab
+        appearanceRefreshJob?.cancel()
+        appearancePreviewRequestId++
+        failedPreviewPageKey = null
+        val pages = viewModel.content.value.pages
+        val activeKey = resolveActivePageKey(pages)
+        appearancePreviewOwnerPageKey = activeKey
+        val previewUri = imagePipeline.cachedDisplay(activeKey)?.toString()
         chromeState = chromeState.copy(
             options = state.copy(
                 visible = true,
-                appearancePreviewOriginalUri = cachedPreview,
-                appearancePreviewProcessedUri = cachedPreview,
+                appearancePreviewOriginalUri = previewUri,
+                appearancePreviewProcessedUri = previewUri,
+                appearancePreviewLoading = activeKey != null && previewUri == null,
             ),
             autoScroll = chromeState.autoScroll.copy(visible = false),
             toolsVisible = false,
@@ -403,29 +443,164 @@ internal class ComposeReaderController(
         )
     }
 
-    fun refreshAppearancePreview() {
-        val page = viewModel.content.value.pages.firstOrNull { it.readerKey == currentPageKey } ?: return
-        updateOptions { copy(appearancePreviewLoading = true) }
-        lifecycleOwner.lifecycleScope.launch {
-            val result = imagePipeline.observe(page, force = true).first {
-                it is ComposeReaderImageState.OriginalReady || it is ComposeReaderImageState.Failed
-            }
-            updateOptions {
-                val resultUri = when (result) {
-                    is ComposeReaderImageState.OriginalReady -> result.original.toString()
-                    is ComposeReaderImageState.Failed -> result.original?.toString()
-                    else -> null
+    internal suspend fun syncAppearancePreview(
+        activePageKey: Long?,
+        contentPages: List<org.skepsun.kototoro.reader.ui.pager.ReaderPage> = viewModel.content.value.pages,
+    ) {
+        if (!chromeState.options.visible) return
+        if (activePageKey == null) {
+            if (appearancePreviewOwnerPageKey != null ||
+                chromeState.options.appearancePreviewOriginalUri != null ||
+                chromeState.options.appearancePreviewProcessedUri != null ||
+                chromeState.options.appearancePreviewLoading
+            ) {
+                appearanceRefreshJob?.cancel()
+                appearancePreviewRequestId++
+                appearancePreviewOwnerPageKey = null
+                failedPreviewPageKey = null
+                updateOptions {
+                    copy(
+                        appearancePreviewOriginalUri = null,
+                        appearancePreviewProcessedUri = null,
+                        appearancePreviewLoading = false,
+                    )
                 }
+            }
+            return
+        }
+        val pageChanged = appearancePreviewOwnerPageKey != activePageKey
+        if (pageChanged) {
+            appearanceRefreshJob?.cancel()
+            appearancePreviewRequestId++
+            appearancePreviewOwnerPageKey = activePageKey
+            failedPreviewPageKey = null
+        }
+        val cached = imagePipeline.cachedDisplay(activePageKey)?.toString()
+        if (cached != null) {
+            val preservedOriginal = if (pageChanged) null else chromeState.options.appearancePreviewOriginalUri
+            val nextOriginal = preservedOriginal ?: cached
+            if (
+                chromeState.options.appearancePreviewOriginalUri != nextOriginal ||
+                chromeState.options.appearancePreviewProcessedUri != cached ||
+                chromeState.options.appearancePreviewLoading
+            ) {
+                updateOptions {
+                    copy(
+                        appearancePreviewOriginalUri = nextOriginal,
+                        appearancePreviewProcessedUri = cached,
+                        appearancePreviewLoading = false,
+                    )
+                }
+            }
+            return
+        }
+        if (pageChanged) {
+            updateOptions {
                 copy(
-                    appearancePreviewOriginalUri = appearancePreviewOriginalUri ?: resultUri,
-                    appearancePreviewProcessedUri = resultUri ?: appearancePreviewProcessedUri,
-                    appearancePreviewLoading = false,
+                    appearancePreviewOriginalUri = null,
+                    appearancePreviewProcessedUri = null,
+                    appearancePreviewLoading = true,
                 )
             }
+        }
+        if (failedPreviewPageKey == activePageKey) {
+            updateOptions { copy(appearancePreviewLoading = false) }
+            return
+        }
+        val activePage = contentPages.firstOrNull { it.readerKey == activePageKey } ?: run {
+            updateOptions { copy(appearancePreviewLoading = false) }
+            return
+        }
+        val requestId = ++appearancePreviewRequestId
+        updateOptions { copy(appearancePreviewLoading = true) }
+        val terminal = imagePipeline.observe(activePage, force = false).first {
+            it is ComposeReaderImageState.OriginalReady ||
+                it is ComposeReaderImageState.EnhancedReady ||
+                it is ComposeReaderImageState.Failed
+        }
+        if (
+            !chromeState.options.visible ||
+            requestId != appearancePreviewRequestId ||
+            appearancePreviewOwnerPageKey != activePageKey ||
+            resolveActivePageKey() != activePageKey
+        ) {
+            return
+        }
+        applyTerminalAppearancePreview(activePageKey, terminal)
+    }
+
+    private fun applyTerminalAppearancePreview(
+        pageKey: Long,
+        terminal: ComposeReaderImageState,
+    ) {
+        if (terminal is ComposeReaderImageState.Failed) {
+            failedPreviewPageKey = pageKey
+        } else {
+            failedPreviewPageKey = null
+        }
+        val terminalOriginal = when (terminal) {
+            is ComposeReaderImageState.EnhancedReady -> terminal.original.toString()
+            is ComposeReaderImageState.OriginalReady -> terminal.original.toString()
+            is ComposeReaderImageState.Failed -> terminal.original?.toString()
+            else -> null
+        }
+        val terminalProcessed = when (terminal) {
+            is ComposeReaderImageState.EnhancedReady -> terminal.enhanced.toString()
+            is ComposeReaderImageState.OriginalReady -> terminal.original.toString()
+            is ComposeReaderImageState.Failed -> terminal.original?.toString()
+            else -> null
+        }
+        val samePage = appearancePreviewOwnerPageKey == pageKey
+        updateOptions {
+            val preservedOriginal = if (samePage) appearancePreviewOriginalUri else null
+            val preservedProcessed = if (samePage) appearancePreviewProcessedUri else null
+            copy(
+                appearancePreviewOriginalUri = preservedOriginal ?: terminalOriginal,
+                appearancePreviewProcessedUri = terminalProcessed ?: preservedProcessed,
+                appearancePreviewLoading = false,
+            )
+        }
+    }
+
+    private fun resolveActivePageKey(pages: List<org.skepsun.kototoro.reader.ui.pager.ReaderPage> = viewModel.content.value.pages): Long? {
+        return currentPageKey ?: pages.getOrNull(resolveCurrentPosition())?.readerKey
+    }
+
+    fun refreshAppearancePreview() {
+        val activeKey = resolveActivePageKey() ?: return
+        val page = viewModel.content.value.pages.firstOrNull { it.readerKey == activeKey } ?: return
+        appearanceRefreshJob?.cancel()
+        val pageChanged = appearancePreviewOwnerPageKey != activeKey
+        appearancePreviewOwnerPageKey = activeKey
+        val requestId = ++appearancePreviewRequestId
+        failedPreviewPageKey = null
+        updateOptions {
+            copy(
+                appearancePreviewOriginalUri = if (pageChanged) null else appearancePreviewOriginalUri,
+                appearancePreviewProcessedUri = if (pageChanged) null else appearancePreviewProcessedUri,
+                appearancePreviewLoading = true,
+            )
+        }
+        appearanceRefreshJob = lifecycleOwner.lifecycleScope.launch {
+            val result = imagePipeline.observe(page, force = true).first {
+                it is ComposeReaderImageState.OriginalReady ||
+                    it is ComposeReaderImageState.EnhancedReady ||
+                    it is ComposeReaderImageState.Failed
+            }
+            if (
+                !chromeState.options.visible ||
+                requestId != appearancePreviewRequestId ||
+                appearancePreviewOwnerPageKey != page.readerKey ||
+                resolveActivePageKey() != page.readerKey
+            ) {
+                return@launch
+            }
+            applyTerminalAppearancePreview(page.readerKey, result)
         }
     }
 
     fun showTools() {
+        cancelAppearancePreviewWork()
         chromeState = chromeState.copy(
             options = chromeState.options.copy(visible = false),
             autoScroll = chromeState.autoScroll.copy(visible = false),
@@ -484,6 +659,7 @@ internal class ComposeReaderController(
             chromeState.chaptersVisible ||
             chromeState.autoScroll.visible
         if (!isVisible) return false
+        cancelAppearancePreviewWork()
         areControlsVisible = false
         chromeState = chromeState.copy(
             controlsVisible = false,
@@ -506,6 +682,7 @@ internal class ComposeReaderController(
         chromeState = if (chromeState.chaptersVisible) {
             chromeState.copy(chaptersVisible = false)
         } else {
+            cancelAppearancePreviewWork()
             chaptersTabId = defaultTab
             chromeState.copy(
                 chaptersVisible = true,
@@ -516,7 +693,15 @@ internal class ComposeReaderController(
         }
     }
 
+    private fun resetChapterSearch() {
+        if (chromeState.chapterPanel.searchVisible) {
+            updateChapterPanel { copy(searchVisible = false) }
+            viewModel.performChapterSearch(null)
+        }
+    }
+
     fun hideChapters() {
+        resetChapterSearch()
         chromeState = chromeState.copy(chaptersVisible = false)
     }
 
@@ -528,7 +713,16 @@ internal class ComposeReaderController(
         chromeState = chromeState.copy(options = chromeState.options.transform())
     }
 
+    private fun cancelAppearancePreviewWork() {
+        appearanceRefreshJob?.cancel()
+        appearanceRefreshJob = null
+        appearancePreviewRequestId++
+        appearancePreviewOwnerPageKey = null
+    }
+
     private fun hideOptions() {
+        cancelAppearancePreviewWork()
+        resetChapterSearch()
         chromeState = chromeState.copy(options = chromeState.options.copy(visible = false))
     }
 

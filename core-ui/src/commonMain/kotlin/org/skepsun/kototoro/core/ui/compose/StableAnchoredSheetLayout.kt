@@ -254,6 +254,18 @@ private class StableSheetState(
      */
     suspend fun expandOne(): StableSheetAnchor? = stepAnchor(-1)
 
+    /** Moves at least up to [target] (e.g. Middle -> ThreeQuarter) without shrinking an already-taller sheet. */
+    suspend fun expandToAtLeast(target: StableSheetAnchor): StableSheetAnchor? {
+        if (!anchoredState.anchors.positionOf(target).isFinite()) return null
+        val visible = StableSheetAnchor.entries.filter { anchoredState.anchors.positionOf(it).isFinite() }
+        val currentIdx = visible.indexOf(anchoredState.targetValue)
+        val targetIdx = visible.indexOf(target)
+        if (targetIdx < 0) return null
+        if (currentIdx in 0..targetIdx) return anchoredState.targetValue
+        anchoredState.animateTo(target, animationSpec = StableSheetAnimationSpec)
+        return target
+    }
+
     /** Moves one anchor towards the bottom but never to [StableSheetAnchor.Hidden]. */
     suspend fun collapseOne(): StableSheetAnchor? = stepAnchor(1, allowHidden = false)
 
@@ -369,6 +381,8 @@ class StableSheetSlotScope internal constructor(
     val dismiss: () -> Unit,
     /** One anchor up: a wider sheet, for a device that cannot drag it. */
     val expand: () -> Unit,
+    /** Expands the sheet at least to ThreeQuarter if it is currently shorter, without shrinking Full. */
+    val expandToThreeQuarter: () -> Unit = expand,
     /** One anchor down, stopping at the peek; a no-op when there is nothing to collapse. */
     val collapse: () -> Unit,
     /** Expanded beyond an available peek anchor, which can restore the header when dragged down. */
@@ -394,11 +408,15 @@ fun StableAnchoredSheetLayout(
      * Without it, a peek too tall for a stop (a phone in landscape) collapses the header at full height.
      */
     openExpanded: Boolean = false,
+    /** Optional initial anchor override (e.g. opening a sheet at ThreeQuarter while still keeping the Middle anchor). */
+    initialAnchor: StableSheetAnchor? = null,
     /**
      * Back moves one anchor down before it dismisses: with a remote there is no drag gesture, so
      * without this an expanded sheet could only be left by closing it.
      */
     collapseBeforeDismiss: Boolean = false,
+    /** Optional Back interceptor run before sheet collapse/dismissal; return true when handled. */
+    onBackOverride: (() -> Boolean)? = null,
     sheet: @Composable (StableSheetSlotScope) -> Unit,
 ) {
     val density = LocalDensity.current
@@ -409,7 +427,7 @@ fun StableAnchoredSheetLayout(
     val state = remember(density) {
         StableSheetState(
             density,
-            if (openExpanded) StableSheetAnchor.ThreeQuarter else stableSheetInitialAnchor(usePeekAnchor),
+            initialAnchor ?: if (openExpanded) StableSheetAnchor.ThreeQuarter else stableSheetInitialAnchor(usePeekAnchor),
             waitForPeek = usePeekAnchor,
             middleAnchor = !openExpanded,
         )
@@ -451,8 +469,12 @@ fun StableAnchoredSheetLayout(
         snapshotFlow { state.hasAnchors }.first { it }
         state.open()
     }
+    val currentOnBackOverride = rememberUpdatedState(onBackOverride)
     PlatformBackHandler(
         onBack = {
+            if (currentOnBackOverride.value?.invoke() == true) {
+                return@PlatformBackHandler
+            }
             if (collapseBeforeDismiss && state.canCollapse()) {
                 coroutineScope.launch { state.collapseOne() }
             } else {
@@ -512,6 +534,10 @@ fun StableAnchoredSheetLayout(
                     dismiss = dismissWithAnimation,
                     expand = {
                         coroutineScope.launch { state.expandOne() }
+                        Unit
+                    },
+                    expandToThreeQuarter = {
+                        coroutineScope.launch { state.expandToAtLeast(StableSheetAnchor.ThreeQuarter) }
                         Unit
                     },
                     collapse = {

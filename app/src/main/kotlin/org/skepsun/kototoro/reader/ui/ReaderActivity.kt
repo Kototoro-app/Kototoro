@@ -94,6 +94,7 @@ import org.skepsun.kototoro.core.util.ext.toUriOrNull
 import org.skepsun.kototoro.core.util.ext.zipWithPrevious
 import org.skepsun.kototoro.details.ui.compose.ChaptersPagesTabsContent
 import org.skepsun.kototoro.details.ui.compose.DETAILS_TAB_BOOKMARKS
+import org.skepsun.kototoro.details.ui.compose.DETAILS_TAB_CHAPTERS
 import org.skepsun.kototoro.details.ui.compose.DETAILS_TAB_PAGES
 import org.skepsun.kototoro.details.ui.pager.bookmarks.BookmarksViewModel
 import org.skepsun.kototoro.details.ui.pager.pages.PagesViewModel
@@ -108,6 +109,8 @@ import org.skepsun.kototoro.reader.ui.compose.ComposeReaderOptionsCallbacks
 import org.skepsun.kototoro.reader.ui.compose.ReaderChapterPanelCallbacks
 import org.skepsun.kototoro.reader.ui.compose.ComposeReaderOptionsState
 import org.skepsun.kototoro.reader.ui.compose.ReaderAutoScrollCallbacks
+import org.skepsun.kototoro.reader.ui.compose.ReaderMenuDestination
+import org.skepsun.kototoro.reader.ui.compose.ReaderSettingsTab
 import org.skepsun.kototoro.reader.ui.compose.DefaultComposeReaderImagePipeline
 import org.skepsun.kototoro.reader.domain.TranslationLayerState
 import org.skepsun.kototoro.reader.translate.compose.RemoteTranslationConsentDialog
@@ -196,7 +199,13 @@ class ReaderActivity :
     private lateinit var controlDelegate: ReaderControlDelegate
     private lateinit var composeReaderController: ComposeReaderController
     private lateinit var systemUiController: SystemUiController
-    private val hideUiRunnable = Runnable { setUiIsVisible(false) }
+    private val hideUiRunnable = Runnable {
+        if (!::composeReaderController.isInitialized ||
+            (!composeReaderController.isOptionsVisible && !composeReaderController.isChaptersVisible)
+        ) {
+            setUiIsVisible(false)
+        }
+    }
     private val eInkRefreshPolicy = EInkRefreshPolicy()
     private var currentTranslationLayerState: TranslationLayerState = TranslationLayerState.IDLE
     private var lastMangaTranslationProgress: ReaderViewModel.ChapterTranslationProgress? = null
@@ -922,6 +931,27 @@ class ReaderActivity :
         window.decorView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             applyDoubleModeAuto()
         }
+
+        // Restore open sheet state across configuration / foldable display recreation without
+        // reopening a sheet the user deliberately dismissed before folding.
+        if (savedInstanceState != null) {
+            val restoredChaptersTab = savedInstanceState.getInt(STATE_CHAPTERS_TAB_ID, DETAILS_TAB_CHAPTERS)
+            if (restoredChaptersTab != DETAILS_TAB_CHAPTERS) {
+                composeReaderController.selectChaptersTab(restoredChaptersTab)
+            }
+            if (savedInstanceState.getBoolean(STATE_OPTIONS_VISIBLE, false)) {
+                val restoredDest = savedInstanceState.getString(STATE_OPTIONS_DESTINATION)
+                    ?.let { name -> ReaderMenuDestination.entries.firstOrNull { it.name == name } }
+                    ?: ReaderMenuDestination.PAGE
+                val restoredTab = savedInstanceState.getString(STATE_OPTIONS_SETTINGS_TAB)
+                    ?.let { name -> ReaderSettingsTab.entries.firstOrNull { it.name == name } }
+                    ?: ReaderSettingsTab.LAYOUT
+                openMenu(initialDestination = restoredDest, initialSettingsTab = restoredTab)
+            } else if (savedInstanceState.getBoolean(STATE_CHAPTERS_VISIBLE, false)) {
+                setUiIsVisible(true)
+                composeReaderController.toggleChapters(defaultTab = restoredChaptersTab)
+            }
+        }
     }
 
     override fun onResume() {
@@ -951,6 +981,11 @@ class ReaderActivity :
             val currentState = composeReaderController.getCurrentState()
             viewModel.beginTransientStateSuppression(currentState)
             viewModel.saveCurrentState(currentState)
+            outState.putBoolean(STATE_OPTIONS_VISIBLE, composeReaderController.isOptionsVisible)
+            outState.putString(STATE_OPTIONS_DESTINATION, composeReaderController.activeOptionsDestination.name)
+            outState.putString(STATE_OPTIONS_SETTINGS_TAB, composeReaderController.activeOptionsSettingsTab.name)
+            outState.putBoolean(STATE_CHAPTERS_VISIBLE, composeReaderController.isChaptersVisible)
+            outState.putInt(STATE_CHAPTERS_TAB_ID, composeReaderController.activeChaptersTabId)
         }
         outState.putBoolean(STATE_TRANSLATION_SHORTCUT_VISIBLE, translationShortcutVisibleForSession)
         outState.putBoolean(STATE_ENABLE_TRANSLATION_AFTER_SETUP, enableTranslationAfterSetup)
@@ -1007,7 +1042,10 @@ class ReaderActivity :
         if (composeReaderController.readerMode != mode) {
             composeReaderController.updateConfiguration(mode, isDoubleReaderMode)
         }
-        if (areControlsVisible) {
+        if (areControlsVisible &&
+            !composeReaderController.isOptionsVisible &&
+            !composeReaderController.isChaptersVisible
+        ) {
             lifecycle.postDelayed(TimeUnit.SECONDS.toMillis(1), hideUiRunnable)
         }
         composeReaderController.updateActions { copy(sliderReversed = mode == ReaderMode.REVERSED) }
@@ -1146,6 +1184,7 @@ class ReaderActivity :
 
     private fun dismissChapterPagesSheet() {
         composeReaderController.hideChapters()
+        composeReaderController.closeOptions()
     }
 
     fun onReaderModeChanged(mode: ReaderMode) {
@@ -1249,6 +1288,16 @@ class ReaderActivity :
     }
 
     override fun openMenu() {
+        openMenu(
+            initialDestination = ReaderMenuDestination.PAGE,
+            initialSettingsTab = ReaderSettingsTab.LAYOUT,
+        )
+    }
+
+    private fun openMenu(
+        initialDestination: ReaderMenuDestination,
+        initialSettingsTab: ReaderSettingsTab,
+    ) {
         setUiIsVisible(true)
         viewModel.saveCurrentState(composeReaderController.getCurrentState())
         composeReaderController.showOptions(
@@ -1277,6 +1326,9 @@ class ReaderActivity :
                 superResolution = settings.isReaderSuperResolutionEnabled,
                 background = settings.readerBackground,
                 colorFilter = viewModel.readerSettingsProducer.value.colorFilter,
+                initialDestination = initialDestination,
+                initialSettingsTab = initialSettingsTab,
+                isBookmarked = viewModel.isBookmarkAdded.value,
                 translationEnabled = settings.isReaderTranslationEnabled,
                 translationShowTranslated = settings.isReaderTranslationShowTranslated,
                 translationSourceLanguage = settings.readerTranslationSourceLanguage,
@@ -1824,6 +1876,11 @@ class ReaderActivity :
         private const val TRANSLATION_PROGRESS_MIN_INTERVAL_MS = 800L
         private const val STATE_TRANSLATION_SHORTCUT_VISIBLE = "translation_shortcut_visible"
         private const val STATE_ENABLE_TRANSLATION_AFTER_SETUP = "enable_translation_after_setup"
+        private const val STATE_OPTIONS_VISIBLE = "reader_options_visible"
+        private const val STATE_OPTIONS_DESTINATION = "reader_options_destination"
+        private const val STATE_OPTIONS_SETTINGS_TAB = "reader_options_settings_tab"
+        private const val STATE_CHAPTERS_VISIBLE = "reader_chapters_visible"
+        private const val STATE_CHAPTERS_TAB_ID = "reader_chapters_tab_id"
     }
 }
 
