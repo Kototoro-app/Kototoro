@@ -234,7 +234,8 @@ final class LocalImportTests: XCTestCase {
             .firstMatch
         XCTAssertTrue(episodes.waitForExistence(timeout: 20),
                       "Video details keep the episode progress row above the summary")
-        XCTAssertTrue(app.staticTexts["佚名"].exists, "Video details keep the unknown-author placeholder")
+        // The video hero's metadata line drops the author when the source has none, instead of a "佚名" placeholder.
+        XCTAssertFalse(app.staticTexts["佚名"].exists, "Video details omit an unknown author")
         XCTAssertTrue(app.staticTexts["状态未知"].exists, "Video details keep the unknown-state placeholder")
         attach("视频资料卡")
         let read = app.detailsReadButton()
