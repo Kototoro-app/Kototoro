@@ -35,6 +35,21 @@ extension XCUIApplication {
         buttons["timeline.filter.\(filter)"].tap()
     }
 
+    /// Opens an action nested inside the library's top-right More menu (e.g. category.add / category.manage).
+    func openLibraryMenuItem(_ identifier: String, file: StaticString = #filePath, line: UInt = #line) {
+        let more = buttons["library.more"]
+        XCTAssertTrue(more.waitForExistence(timeout: 30), debugDescription, file: file, line: line)
+        more.tap()
+        let item = buttons[identifier]
+        XCTAssertTrue(item.waitForExistence(timeout: 10), debugDescription, file: file, line: line)
+        let deadline = Date().addingTimeInterval(30)
+        while !item.isEnabled && Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        XCTAssertTrue(item.isEnabled, debugDescription, file: file, line: line)
+        item.tap()
+    }
+
     /// Reading stays in the header until it scrolls away, then moves to the native toolbar.
     func detailsReadButton() -> XCUIElement {
         let toolbar = buttons["details.read"]

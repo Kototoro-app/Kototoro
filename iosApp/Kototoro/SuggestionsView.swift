@@ -102,6 +102,7 @@ struct SuggestionsView: View {
         page
             .task(id: taskIdentity) { await load(force: false) }
             .onChange(of: communityEnabled) { if !communityEnabled && direction == "COMMUNITY" { direction = "ALL" } }
+            .sensoryFeedback(.selection, trigger: direction)
             .onDisappear { cancellation?.cancel(); request = nil; loading = false }
             .sheet(isPresented: $editing) { SuggestionPreferencesView() }
             .sheet(item: $favouriteRequest) { request in FavouriteCategoriesView(contents: request.contents) }
@@ -112,19 +113,24 @@ struct SuggestionsView: View {
         let settings = self.settings
         return ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                ScrollView(.horizontal) {
-                    HStack {
-                        directionButton("ALL", title: "为你推荐")
-                        directionButton("TASTE", title: "常读题材")
-                        directionButton("POPULAR", title: "热门榜")
-                        directionButton("NEW", title: "新作与更新")
-                        directionButton("EXPLORE", title: "换换口味")
-                        // Offered whenever the community is on; the tab explains itself while it has no picks yet.
-                        if communityEnabled {
-                            directionButton("COMMUNITY", title: "社区")
+                ScrollView(.horizontal, showsIndicators: false) {
+                    GlassEffectContainer(spacing: 8) {
+                        HStack(spacing: 8) {
+                            directionButton("ALL", title: "为你推荐")
+                            directionButton("TASTE", title: "常读题材")
+                            directionButton("POPULAR", title: "热门榜")
+                            directionButton("NEW", title: "新作与更新")
+                            directionButton("EXPLORE", title: "换换口味")
+                            // Offered whenever the community is on; the tab explains itself while it has no picks yet.
+                            if communityEnabled {
+                                directionButton("COMMUNITY", title: "社区")
+                            }
                         }
-                    }.padding(.horizontal)
-                }.scrollIndicators(.hidden)
+                        .padding(.horizontal)
+                        .padding(.vertical, 2)
+                    }
+                }
+                .scrollClipDisabled()
                 if !spacesEnabled && ContentKindPicker.isShown(availableKinds) {
                     ContentKindPicker(selection: $pageKind, available: availableKinds).padding(.horizontal)
                 }
@@ -134,7 +140,7 @@ struct SuggestionsView: View {
                     } description: {
                         Text("根据收藏、阅读记录和偏好标签，从已启用的来源寻找作品。")
                     } actions: {
-                        Button("开启推荐") { enabled = true }.buttonStyle(.borderedProminent)
+                        Button("开启推荐") { enabled = true }.buttonStyle(.glassProminent)
                             .accessibilityIdentifier("suggestions.enable")
                     }
                 } else if candidates.filter({ !settings.excludedSources.contains($0.name) &&
@@ -240,12 +246,19 @@ struct SuggestionsView: View {
         }
     }
 
+    @ViewBuilder
     private func directionButton(_ value: String, title: LocalizedStringKey) -> some View {
-        Button { direction = value } label: { Text(title) }
-            .buttonStyle(.bordered)
-            .tint(direction == value ? .accentColor : .secondary)
-            .accessibilityAddTraits(direction == value ? .isSelected : [])
-            .accessibilityIdentifier("suggestion-direction:\(value)")
+        let selected = direction == value
+        let button = Button { withAnimation(.snappy) { direction = value } } label: {
+            Text(title).lineLimit(1)
+        }
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("suggestion-direction:\(value)")
+        if selected {
+            button.buttonStyle(.glassProminent)
+        } else {
+            button.buttonStyle(.glass)
+        }
     }
 }
 

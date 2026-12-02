@@ -15,18 +15,17 @@ final class LocalImportTests: XCTestCase {
         app.terminate()
         app.launch()
         app.mainTab("作品库").tap()
-        let space = app.buttons["continueReading.space"]
+        let space = app.buttons["space.menu"]
         XCTAssertTrue(space.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(space.label.contains("漫画"))
         let reading = app.buttons["continueReading"]
         XCTAssertTrue(reading.exists)
-        attach("底部空间与续读栏")
+        attach("顶栏空间与底部续读栏")
         space.tap()
         XCTAssertTrue(app.buttons["space.select.NOVEL"].waitForExistence(timeout: 5))
         app.buttons["space.select.NOVEL"].tap()
         XCTAssertTrue(app.buttons["space.close"].waitForNonExistence(timeout: 5))
         XCTAssertTrue(space.label.contains("小说"))
-        XCTAssertTrue(app.buttons["space.menu"].label.contains("小说"))
         // The shared sheet must finish dismissing before it opens a reader and hides the accessory.
         space.tap()
         let resume = app.buttons["space.resume.MANGA"]
@@ -53,7 +52,7 @@ final class LocalImportTests: XCTestCase {
         app.terminate()
         app.launch()
         app.mainTab("记录").tap()
-        let space = app.buttons["continueReading.space"]
+        let space = app.buttons["space.menu"]
         XCTAssertTrue(space.waitForExistence(timeout: 10), app.debugDescription)
         // Use the full timeline so a previously selected space cannot leave too little content to scroll.
         space.tap()
@@ -70,7 +69,6 @@ final class LocalImportTests: XCTestCase {
         XCTAssertTrue(space.isHittable)
         let resume = app.buttons["continueReading"]
         XCTAssertTrue(resume.isHittable)
-        XCTAssertLessThan(space.frame.maxX, resume.frame.midX)
         attach("滚动后常驻的主导航与续读入口")
         space.tap()
         XCTAssertTrue(app.buttons["space.select.VIDEO"].waitForExistence(timeout: 5))

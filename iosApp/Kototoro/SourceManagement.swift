@@ -214,6 +214,7 @@ private struct ContentSpacePanel: View {
             }
         }
         .accessibilityIdentifier("space.panel")
+        .sensoryFeedback(.selection, trigger: selection)
     }
 
     private func card(_ kind: String) -> some View {
@@ -430,8 +431,10 @@ struct SourceTile: View {
     }
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         VStack(spacing: 4) {
             SourceIcon(runtime: runtime, source: source, size: 40)
+                .shadow(color: .black.opacity(0.12), radius: 2.5, y: 1)
                 .padding(.top, 2)
 
             Text(source.title)
@@ -451,8 +454,9 @@ struct SourceTile: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 8).padding(.horizontal, 6)
         .frame(height: Self.height(dynamicTypeSize))
-        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(.background.secondary, in: shape)
+        .overlay { shape.strokeBorder(.primary.opacity(0.06), lineWidth: 0.5) }
+        .contentShape(shape)
     }
 }
 

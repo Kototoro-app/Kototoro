@@ -327,7 +327,6 @@ struct SourcesView: View {
     /// The grid page's content width, measured once at the page rather than by every grid or tile.
     @State private var contentWidth: CGFloat = 0
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.openGlobalSearch) private var openGlobalSearch
 
     private struct DisplaySources {
         let sections: [(id: String, title: String, sources: [IosSource])]
@@ -444,11 +443,11 @@ struct SourcesView: View {
                 }
                 .pickerStyle(.segmented)
                 .padding(.horizontal).padding(.vertical, 6)
-                .background(.bar)
                 .accessibilityIdentifier("browse.page")
             }
             .navigationTitle("浏览")
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarTitleDisplayMode(.large)
+            .incognitoNavigationSubtitle()
             .navigationDestination(for: SourceRoute.self) { route in
                 if let runtime = model.runtime {
                     SourceBrowseView(runtime: runtime, source: route.source)
@@ -468,6 +467,7 @@ struct SourcesView: View {
                 }
             }
             .onAppear(perform: migrateHiddenKinds)
+            .sensoryFeedback(.selection, trigger: page)
             .sheet(isPresented: $reordering) { SourceOrderSheet() }
             .sheet(item: $migration) { request in
                 NavigationStack { BatchMigrationView(contents: request.contents) }
@@ -570,7 +570,9 @@ struct SourcesView: View {
                     if let error = model.extensionError {
                         Text(error).foregroundStyle(.red).padding(.horizontal).accessibilityIdentifier("sources.extensionError")
                     }
-                    runtimeLabel.padding(.horizontal, 20)
+                    if showsRuntimeBanner {
+                        runtimeLabel.padding(.horizontal, 20)
+                    }
                 }
                 if display.newSourceCount > 0 { newSourcesNotice(count: display.newSourceCount).padding(.horizontal, 20) }
                 ForEach(display.sections, id: \.id) { section in
@@ -641,15 +643,21 @@ struct SourcesView: View {
                 Button("重试") { Task { await model.load() } }.disabled(model.isLoading)
             }
         }
-        if NativeSourceTransport.isAvailable {
+        if NativeSourceTransport.isAvailable, model.extensionError != nil || showsRuntimeBanner {
             Section {
                 if let error = model.extensionError {
                     Text(error).foregroundStyle(.red).accessibilityIdentifier("sources.extensionError")
                 }
             } footer: {
-                runtimeLabel
+                if showsRuntimeBanner {
+                    runtimeLabel
+                }
             }
         }
+    }
+
+    private var showsRuntimeBanner: Bool {
+        model.previewLabel != nil || ProcessInfo.processInfo.environment["KOTOTORO_SOURCE_DIAGNOSTICS"] == "1"
     }
 
     /// Shown only with the embedded extension runtime (preview builds name their profile here).

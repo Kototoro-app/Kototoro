@@ -40,18 +40,14 @@ final class GoogleDriveSyncTests: XCTestCase {
     @MainActor
     func testDeleteButtonRemovesCategory() {
         let app = XCUIApplication(); app.launch()
-        let add = app.buttons["category.add"]
-        XCTAssertTrue(add.waitForExistence(timeout: 30))
-        expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: add)
-        waitForExpectations(timeout: 30)
-        add.tap()
+        app.openLibraryMenuItem("category.add")
         let field = app.textFields["category.title"]
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         let name = "删除\(UUID().uuidString.prefix(6))"
         field.tap(); field.typeText(name)
         app.buttons["category.save"].tap()
         XCTAssertTrue(field.waitForNonExistence(timeout: 10))
-        app.buttons["category.manage"].tap()
+        app.openLibraryMenuItem("category.manage")
         let row = app.switches.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
         XCTAssertTrue(app.navigationBars["管理分类"].waitForExistence(timeout: 10))
         for _ in 0..<20 { if row.exists && row.isHittable { break }; app.collectionViews.firstMatch.swipeUp() }

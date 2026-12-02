@@ -1,7 +1,7 @@
 import KototoroShared
 import SwiftUI
 
-/// Current space and ongoing reading share the tab accessory, with separate, stable tap targets.
+/// Ongoing reading in the tab bar bottom accessory; hidden when there is nothing to resume.
 struct ContinueReadingAccessory: View {
     @EnvironmentObject private var library: LibraryModel
     @EnvironmentObject private var sources: SourcesModel
@@ -14,30 +14,13 @@ struct ContinueReadingAccessory: View {
         ContentSpace.latest(in: library.history, enabled: spacesEnabled, space: space)
     }
 
-    private var compact: Bool { placement == .inline && spacesEnabled }
+    private var compact: Bool { placement == .inline }
     var body: some View {
-        HStack(spacing: 0) {
-            if spacesEnabled {
-                SpaceMenu(accessibilityID: "continueReading.space", compact: true)
-                    .fixedSize(horizontal: true, vertical: false)
-                if latest != nil || !compact {
-                    Divider().frame(height: compact ? 18 : 28).accessibilityHidden(true)
-                }
-            }
-            if let latest {
-                resumeButton(latest)
-            } else {
-                Text("开始阅读后可在这里继续")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .padding(.horizontal, 12)
-                    .accessibilityIdentifier("continueReading.empty")
-            }
+        if let latest {
+            resumeButton(latest)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .buttonStyle(.plain)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .buttonStyle(.plain)
     }
 
     private func resumeButton(_ latest: IosLibraryEntry) -> some View {
@@ -293,18 +276,6 @@ extension EnvironmentValues {
     var openContinueReading: (CategoryContent) -> Void {
         get { self[OpenContinueReadingKey.self] }
         set { self[OpenContinueReadingKey.self] = newValue }
-    }
-}
-
-/// Opens the app-wide search (the search tab) from a page's toolbar.
-private struct OpenGlobalSearchKey: EnvironmentKey {
-    static let defaultValue: () -> Void = {}
-}
-
-extension EnvironmentValues {
-    var openGlobalSearch: () -> Void {
-        get { self[OpenGlobalSearchKey.self] }
-        set { self[OpenGlobalSearchKey.self] = newValue }
     }
 }
 

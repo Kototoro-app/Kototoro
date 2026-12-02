@@ -70,11 +70,7 @@ final class LibraryPersistenceTests: XCTestCase {
         let suffix = UUID().uuidString.prefix(6)
         let first = "待读 \(suffix)", second = "在读 \(suffix)"
         for title in [first, second] {
-            let add = app.buttons["category.add"]
-            XCTAssertTrue(add.waitForExistence(timeout: 30))
-            expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: add)
-            waitForExpectations(timeout: 30)
-            add.tap()
+            app.openLibraryMenuItem("category.add")
             let field = app.textFields["category.title"]
             XCTAssertTrue(field.waitForExistence(timeout: 10))
             field.tap(); field.typeText(title)
@@ -87,7 +83,7 @@ final class LibraryPersistenceTests: XCTestCase {
                                               "category.visibility.", title)).firstMatch
         }
         func openManager() {
-            app.buttons["category.manage"].tap()
+            app.openLibraryMenuItem("category.manage")
             XCTAssertTrue(app.navigationBars["管理分类"].waitForExistence(timeout: 10))
             for _ in 0..<20 {
                 if visibility(second).isHittable { break }
@@ -127,7 +123,7 @@ final class LibraryPersistenceTests: XCTestCase {
         XCTAssertTrue(chip(second, in: app).exists)
 
         app.terminate(); app.launch()
-        XCTAssertTrue(app.buttons["category.manage"].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.buttons["library.more"].waitForExistence(timeout: 30))
         XCTAssertFalse(chip(first, in: app).exists)
         openManager()
         XCTAssertLessThan(visibility(second).frame.minY, visibility(first).frame.minY)
@@ -146,13 +142,10 @@ final class LibraryPersistenceTests: XCTestCase {
     func testCategoriesScrollWithWorksAndSwipeBetweenCategories() {
         continueAfterFailure = false
         let app = XCUIApplication(); app.launch()
-        let addButton = app.buttons["category.add"]
-        XCTAssertTrue(addButton.waitForExistence(timeout: 30))
-        expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: addButton)
-        waitForExpectations(timeout: 30)
+        XCTAssertTrue(app.buttons["library.more"].waitForExistence(timeout: 30))
         XCTAssertFalse(app.searchFields["搜索全部来源中的作品"].exists, "Global search leaked into the library")
         let title = "滑动 \(UUID().uuidString.prefix(6))"
-        addButton.tap()
+        app.openLibraryMenuItem("category.add")
         let field = app.textFields["category.title"]
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.tap(); field.typeText(title)
@@ -187,12 +180,7 @@ final class LibraryPersistenceTests: XCTestCase {
     func testCategorySurvivesAppRestart() {
         let app = XCUIApplication()
         app.launch()
-        let add = app.buttons["category.add"]
-        XCTAssertTrue(add.waitForExistence(timeout: 30))
-        let ready = NSPredicate(format: "enabled == true")
-        expectation(for: ready, evaluatedWith: add)
-        waitForExpectations(timeout: 30)
-        add.tap()
+        app.openLibraryMenuItem("category.add")
         let field = app.textFields["category.title"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["category.save"].isEnabled)
@@ -204,7 +192,7 @@ final class LibraryPersistenceTests: XCTestCase {
         XCTAssertTrue(reveal(chip(title, in: app), in: app), app.debugDescription)
         app.terminate()
         app.launch()
-        XCTAssertTrue(app.buttons["category.add"].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.buttons["library.more"].waitForExistence(timeout: 30))
         XCTAssertTrue(reveal(chip(title, in: app), in: app), app.debugDescription)
     }
 
