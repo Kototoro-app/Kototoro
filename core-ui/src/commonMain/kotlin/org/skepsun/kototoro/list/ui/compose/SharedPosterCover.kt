@@ -18,12 +18,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.skepsun.kototoro.core.ui.compose.CompactPosterCardStyle
 
-/** The Android poster's draw order, rim, spine and title scrim; hosts supply image and badge content. */
+/**
+ * The Android poster's draw order, rim, spine and title scrim; hosts supply image and badge content.
+ * [titleBottomInset] keeps the cover title clear of a bottom progress bar drawn by [progress].
+ */
 @Composable
 fun TabletPosterCover(
     title: String,
@@ -33,6 +37,7 @@ fun TabletPosterCover(
     modifier: Modifier = Modifier,
     compactOverlay: Boolean = true,
     gridScale: Float = 1f,
+    titleBottomInset: Dp = 0.dp,
     overlays: @Composable BoxScope.() -> Unit = {},
     progress: @Composable BoxScope.() -> Unit = {},
 ) {
@@ -45,26 +50,31 @@ fun TabletPosterCover(
         }
         overlays()
         if (compactOverlay) CompactGridTitleOverlay(title, compactGridTitleOverlayHeight(style.posterHeight),
-            resolveCompactGridTitleFontSize(gridScale), Modifier.align(Alignment.BottomCenter))
+            resolveCompactGridTitleFontSize(gridScale), Modifier.align(Alignment.BottomCenter),
+            bottomInset = titleBottomInset)
         progress()
     }
 }
 
+// The first line of a two-line title sits around the 40-60% stops; they carry enough black for it
+// to stay legible over lettering printed on the cover itself.
 private val CompactGridScrimStops = arrayOf(
     0.0f to Color.Transparent,
-    0.20f to Color.Black.copy(alpha = 0.05f),
-    0.40f to Color.Black.copy(alpha = 0.16f),
-    0.60f to Color.Black.copy(alpha = 0.34f),
-    0.80f to Color.Black.copy(alpha = 0.54f),
-    1.0f to Color.Black.copy(alpha = 0.72f),
+    0.20f to Color.Black.copy(alpha = 0.08f),
+    0.40f to Color.Black.copy(alpha = 0.26f),
+    0.60f to Color.Black.copy(alpha = 0.46f),
+    0.80f to Color.Black.copy(alpha = 0.62f),
+    1.0f to Color.Black.copy(alpha = 0.74f),
 )
 
+/** The title scrim at the bottom of a cover; [bottomInset] adds room below the title for a progress bar. */
 @Composable
 fun CompactGridTitleOverlay(
     title: String,
-    height: androidx.compose.ui.unit.Dp,
+    height: Dp,
     fontSize: TextUnit,
     modifier: Modifier = Modifier,
+    bottomInset: Dp = 0.dp,
 ) {
     val overlayBrush = remember {
         Brush.verticalGradient(colorStops = CompactGridScrimStops)
@@ -74,7 +84,7 @@ fun CompactGridTitleOverlay(
             .fillMaxWidth()
             .height(height)
             .background(overlayBrush)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 6.dp + bottomInset),
         contentAlignment = Alignment.BottomStart,
     ) {
         Text(

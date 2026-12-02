@@ -260,7 +260,6 @@ fun KototoroContentCardGrid(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val density = androidx.compose.ui.platform.LocalDensity.current
     val resolvedUiPrefs = uiPrefs ?: run {
         val settings = remember(context.applicationContext) { AppSettings(context.applicationContext) }
         rememberContentCardUiPrefs(settings)
@@ -284,11 +283,6 @@ fun KototoroContentCardGrid(
     val badgeMetrics = remember(posterStyle.itemWidth, posterStyle.posterHeight) {
         contentCardBadgeMetricsFor(posterStyle.itemWidth, posterStyle.posterHeight)
     }
-    val compactTitleTextClearance = remember(gridScale, density) {
-        val titleLineHeight = (resolveCompactGridTitleFontSize(gridScale).value + 3.5f).sp
-        with(density) { titleLineHeight.toDp() * 2 } + 6.dp
-    }
-    val bottomBadgeLift = if (compactOverlay) compactTitleTextClearance else 0.dp
     val sharedTransitionScope = LocalSharedTransitionScope.current
     val animatedVisibilityScope = LocalNavAnimatedVisibilityScope.current
     val sharedKey = remember(item.id, sharedElementInstanceKey) {
@@ -321,6 +315,8 @@ fun KototoroContentCardGrid(
     val hasProgressBar = resolvedUiPrefs.cardProgressStyle == CardProgressStyle.BOTTOM_BAR &&
         (renderModel.progress?.let { it.isValid() && it.percent > 0f } == true)
     val bottomBadgeOffset = if (!compactOverlay && hasProgressBar) 3.dp else 0.dp
+    // On the cover title the bar would touch the last line; lift the title by the bar's height.
+    val titleBottomInset = if (compactOverlay && hasProgressBar) ContentCardBottomProgressBarHeight else 0.dp
 
     ContentPosterCard(
         model = ContentCardPresentation(renderModel.id, renderModel.title, supportingText = metadataText),
@@ -336,6 +332,7 @@ fun KototoroContentCardGrid(
         rimBorderBrush = rimBorderBrush,
         compactOverlay = compactOverlay,
         gridScale = gridScale,
+        titleBottomInset = titleBottomInset,
         coverModifier = Modifier
             .then(
                 if (sharedTransitionEnabled) {
@@ -367,19 +364,23 @@ fun KototoroContentCardGrid(
         },
         overlays = {
             val badgeCornerPadding = 5.dp
-            // Top Left Badges
-            ContentCardCornerBadges(
-                badges = resolvedUiPrefs.badgesTopLeft,
-                item = renderModel,
-                sourceMetadata = sourceMetadata,
-                corner = Alignment.TopStart,
-                cardRadius = cardRadius,
-                metrics = badgeMetrics,
-                progressStyle = resolvedUiPrefs.cardProgressStyle,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(start = badgeCornerPadding, top = badgeCornerPadding),
-            )
+            // With the title on the cover the bottom edge belongs to the title, and badges above a
+            // one- or two-line title would sit at a different height on each card of a row. Their
+            // badges stack under the top corners instead, where every card keeps the same layout.
+            val stackBottomBadgesOnTop = compactOverlay
+
+            @Composable
+            fun CornerBadges(badges: Set<String>, corner: Alignment, modifier: Modifier = Modifier) =
+                ContentCardCornerBadges(
+                    badges = badges,
+                    item = renderModel,
+                    sourceMetadata = sourceMetadata,
+                    corner = corner,
+                    cardRadius = cardRadius,
+                    metrics = badgeMetrics,
+                    progressStyle = resolvedUiPrefs.cardProgressStyle,
+                    modifier = modifier,
+                )
 
             // Top Right Badges (includes counter if not handled by badges)
             val effectiveTopRightBadges = remember(
@@ -397,54 +398,50 @@ fun KototoroContentCardGrid(
                     }
                 }
             }
-            ContentCardCornerBadges(
-                badges = effectiveTopRightBadges,
-                item = renderModel,
-                sourceMetadata = sourceMetadata,
-                corner = Alignment.TopEnd,
-                cardRadius = cardRadius,
-                metrics = badgeMetrics,
-                progressStyle = resolvedUiPrefs.cardProgressStyle,
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = badgeCornerPadding, top = badgeCornerPadding),
+                verticalArrangement = Arrangement.spacedBy(badgeMetrics.itemSpacing),
+            ) {
+                CornerBadges(resolvedUiPrefs.badgesTopLeft, Alignment.TopStart)
+                if (stackBottomBadgesOnTop) CornerBadges(resolvedUiPrefs.badgesBottomLeft, Alignment.BottomStart)
+            }
+            Column(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(end = badgeCornerPadding, top = badgeCornerPadding),
-            )
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(badgeMetrics.itemSpacing),
+            ) {
+                CornerBadges(effectiveTopRightBadges, Alignment.TopEnd)
+                if (stackBottomBadgesOnTop) {
+                    if (showBottomRightBadge) CornerBadges(resolvedUiPrefs.badgesBottomRight, Alignment.BottomEnd)
+                    if (resolvedUiPrefs.cardProgressStyle == CardProgressStyle.CIRCULAR_BADGE) {
+                        renderModel.progress?.let { progress ->
+                            ContentCardReadingProgressIndicator(progress, Modifier.size(badgeMetrics.progressSize))
+                        }
+                    }
+                }
+            }
 
-            // Bottom Left Badges
-            ContentCardCornerBadges(
-                badges = resolvedUiPrefs.badgesBottomLeft,
-                item = renderModel,
-                sourceMetadata = sourceMetadata,
-                corner = Alignment.BottomStart,
-                cardRadius = cardRadius,
-                metrics = badgeMetrics,
-                progressStyle = resolvedUiPrefs.cardProgressStyle,
-                attachedToTitleEdge = compactOverlay,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(
-                        start = badgeCornerPadding,
-                        bottom = bottomBadgeLift + badgeCornerPadding + bottomBadgeOffset,
-                    ),
-            )
-
-            if (showBottomRightBadge) {
-                ContentCardCornerBadges(
-                    badges = resolvedUiPrefs.badgesBottomRight,
-                    item = renderModel,
-                    sourceMetadata = sourceMetadata,
-                    corner = Alignment.BottomEnd,
-                    cardRadius = cardRadius,
-                    metrics = badgeMetrics,
-                    progressStyle = resolvedUiPrefs.cardProgressStyle,
-                    attachedToTitleEdge = compactOverlay,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(
-                            end = badgeCornerPadding,
-                            bottom = bottomBadgeLift + badgeCornerPadding + bottomBadgeOffset,
-                        ),
+            if (!stackBottomBadgesOnTop) {
+                CornerBadges(
+                    resolvedUiPrefs.badgesBottomLeft,
+                    Alignment.BottomStart,
+                    Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = badgeCornerPadding, bottom = badgeCornerPadding + bottomBadgeOffset),
                 )
+                if (showBottomRightBadge) {
+                    CornerBadges(
+                        resolvedUiPrefs.badgesBottomRight,
+                        Alignment.BottomEnd,
+                        Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = badgeCornerPadding, bottom = badgeCornerPadding + bottomBadgeOffset),
+                    )
+                }
             }
         },
         progress = {
@@ -458,14 +455,15 @@ fun KototoroContentCardGrid(
                     }
                 }
                 CardProgressStyle.CIRCULAR_BADGE -> {
-                    ContentCardCoverProgressIndicator(
-                        progress = renderModel.progress,
-                        hasBottomRightBadge = showBottomRightBadge,
-                        metrics = badgeMetrics,
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .then(if (bottomBadgeLift > 0.dp) Modifier.padding(bottom = bottomBadgeLift) else Modifier),
-                    )
+                    // On a cover title the ring is stacked with the top-end badges above.
+                    if (!compactOverlay) {
+                        ContentCardCoverProgressIndicator(
+                            progress = renderModel.progress,
+                            hasBottomRightBadge = showBottomRightBadge,
+                            metrics = badgeMetrics,
+                            modifier = Modifier.align(Alignment.BottomEnd),
+                        )
+                    }
                 }
             }
         },
@@ -814,6 +812,8 @@ private fun ContentCardCornerBadges(
         else -> ContentCardBadgeTone.NEUTRAL
     }
 
+    // The NSFW label keeps its warning colour inside a mixed neutral pill too.
+    val nsfwLabelColor = contentCardBadgeColors(ContentCardBadgeTone.NSFW, isIosStyle).content
     ContentCardBadgePill(tone, isIosStyle, metrics, modifier) { colors ->
         val badgeTextColor = colors.content
         badges.forEach { badge ->
@@ -877,7 +877,7 @@ private fun ContentCardCornerBadges(
                     if (item.isNsfw) {
                         ContentCardBadgeText(
                             text = stringResource(R.string.badge_nsfw),
-                            color = if (isIosStyle) Color.White else if (showOnlyNsfw) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onError,
+                            color = nsfwLabelColor,
                             metrics = metrics,
                         )
                     }

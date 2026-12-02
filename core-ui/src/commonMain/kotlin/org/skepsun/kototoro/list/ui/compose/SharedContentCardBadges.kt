@@ -81,6 +81,9 @@ fun contentCardBadgeMetricsFor(coverWidth: Dp, coverHeight: Dp? = null): Content
     )
 }
 
+/** iOS systemRed lightened so the label stays legible on the dark translucent plate. */
+private val ContentCardNsfwLabelIos = Color(0xFFFF6961)
+
 /** A pill holding only the unread counter or only the NSFW mark gets its own accent; anything else is neutral. */
 enum class ContentCardBadgeTone { NEUTRAL, COUNTER, NSFW }
 
@@ -95,10 +98,12 @@ data class ContentCardBadgeColors(
 fun contentCardBadgeColors(tone: ContentCardBadgeTone, isIosStyle: Boolean): ContentCardBadgeColors {
     val scheme = MaterialTheme.colorScheme
     return when (tone) {
+        // The neutral plate with only the label in the warning colour: in a library of adult works
+        // a filled red pill on every cover drowns out the unread counter, the one alert that matters.
         ContentCardBadgeTone.NSFW -> if (isIosStyle) {
-            ContentCardBadgeColors(scheme.error.copy(alpha = 0.90f), Color.White, null)
+            ContentCardBadgeColors(Color.Black.copy(alpha = 0.60f), ContentCardNsfwLabelIos, Color.White.copy(alpha = 0.18f))
         } else {
-            ContentCardBadgeColors(scheme.errorContainer.copy(alpha = 0.95f), scheme.onErrorContainer, null)
+            ContentCardBadgeColors(scheme.surfaceContainerHigh.copy(alpha = 0.88f), scheme.error, null)
         }
         ContentCardBadgeTone.COUNTER -> if (isIosStyle) {
             ContentCardBadgeColors(Color(0xFFFF3B30).copy(alpha = 0.92f), Color.White, null)
@@ -145,7 +150,7 @@ fun ContentCardBadgeText(text: String, color: Color, metrics: ContentCardBadgeMe
     )
 }
 
-/** The standalone NSFW pill; unlike an NSFW-only corner pill it keeps the iOS rim. */
+/** The standalone NSFW pill, styled like an NSFW-only corner pill. */
 @Composable
 fun ContentCardNsfwBadge(
     label: String,
@@ -156,11 +161,7 @@ fun ContentCardNsfwBadge(
     tone = ContentCardBadgeTone.NSFW,
     isIosStyle = isIosStyle,
     metrics = metrics,
-    modifier = if (isIosStyle) {
-        modifier.border(0.5.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(percent = 50))
-    } else {
-        modifier
-    },
+    modifier = modifier,
 ) { colors ->
     ContentCardBadgeText(label, colors.content, metrics)
 }
@@ -184,6 +185,9 @@ fun ContentCardReadingStatusBadge(
     )
 }
 
+/** Height of [ContentCardBottomProgressBar]; a title drawn on the cover keeps this much clear of it. */
+val ContentCardBottomProgressBarHeight: Dp = 4.dp
+
 /** The 4dp bar along the cover's bottom edge; green once the work is completed. */
 @Composable
 fun ContentCardBottomProgressBar(
@@ -197,7 +201,7 @@ fun ContentCardBottomProgressBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(4.dp)
+            .height(ContentCardBottomProgressBarHeight)
             .background(Color.Black.copy(alpha = 0.45f)),
     ) {
         val fillShape = if (displayPercent < 0.98f) {
