@@ -3,6 +3,7 @@ package org.skepsun.kototoro.reader.image
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.drawable.Animatable
+import android.app.ActivityManager
 import android.os.Build
 import android.os.Trace
 import androidx.compose.ui.graphics.asImageBitmap
@@ -81,6 +82,11 @@ class KototoroImagePipelineAdapter(
     private val pageLookup: (PageId) -> ReaderPage? = { null },
 ) : ReaderImagePipeline {
 
+    /** Null when the host has no ActivityManager (tests, headless); [TileBudgetSizing] then falls back. */
+    private val activityManager: ActivityManager? by lazy {
+        context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+    }
+
     private val cachedAssets = ConcurrentHashMap<PageId, ReaderImageAsset>()
     private val inFlightLoads = ConcurrentHashMap<PageId, Deferred<ReaderImageAsset?>>()
     private val inFlightSourceLoads = ConcurrentHashMap<PageId, Job>()
@@ -94,6 +100,13 @@ class KototoroImagePipelineAdapter(
 
     val actualTileManager: ReaderTileManager by lazy {
         tileManager ?: ReaderTileManager(
+            // H3: the cap follows the heap this device actually grants, floored at the measured working set
+            // and never above the historical 256 MB ceiling. See TileBudgetSizing.
+            budget = TileMemoryBudget(
+                maxBytes = TileBudgetSizing.capFor(
+                    javaHeapLimitBytes = activityManager?.memoryClass?.toLong()?.times(1024L * 1024L) ?: 0L,
+                ),
+            ),
             scope = scope,
             decodeDispatcher = ioDispatcher,
             sourceFactory = { id -> regionSources[id] },
@@ -356,6 +369,10 @@ class KototoroImagePipelineAdapter(
             }
             val page = pageLookup(pageId) ?: return null
             scope.async(ioDispatcher, start = CoroutineStart.LAZY) {
+                // H0: one section around the whole decode/publish of a page, so the load can be attributed to
+                // the pipeline instead of the download or the renderer.
+                val trace = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && Trace.isEnabled()
+                if (trace) Trace.beginSection("Reader.DecodeAsset")
                 // A decode that hits the memory cache finishes in a few milliseconds, so publishing a
                 // loading state up front made every warm page turn flash the "加载中…" overlay over a
                 // page that was already decoded (the paged window only prefetches neighbours as
@@ -586,6 +603,7 @@ class KototoroImagePipelineAdapter(
                     setLoadState(pageId, ReaderImageLoadState.Failed(error))
                     null
                 } finally {
+                    if (trace) Trace.endSection()
                     // A pending "loading" must never land after the page resolved, failed, or was
                     // cancelled - including the early returns above.
                     loadingPublish.cancel()
