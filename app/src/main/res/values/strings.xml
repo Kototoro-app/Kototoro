@@ -179,6 +179,13 @@
     <string name="reader_comparison_divider_a11y">Original and result divider</string>
     <string name="reader_comparison_unavailable">Preview unavailable</string>
     <string name="reader_comparison_original_unavailable">Original unavailable</string>
+    <string name="reader_page_info_title">Page information</string>
+    <string name="reader_page_info_original">Original</string>
+    <string name="reader_page_info_displayed">Displayed</string>
+    <string name="reader_page_info_cropped_region">Cropped region</string>
+    <string name="reader_page_info_split_region">Split page</string>
+    <string name="reader_page_info_pending">Pending…</string>
+    <string name="reader_page_info_unavailable">Unavailable</string>
     <string name="reader_more_tab_translation">Translation</string>
     <string name="reader_more_tab_tools">Tools</string>
     <string name="double_page_mode">Two-page mode</string>

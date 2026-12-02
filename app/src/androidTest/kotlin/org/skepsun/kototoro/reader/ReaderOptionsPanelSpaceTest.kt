@@ -14,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import androidx.core.net.toUri
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -25,6 +26,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.dev.IdleProbeActivity
 import org.skepsun.kototoro.core.prefs.ReaderMode
 import org.skepsun.kototoro.details.ui.pager.chapters.compose.ChapterSelectionUiState
@@ -34,6 +36,8 @@ import org.skepsun.kototoro.reader.ui.compose.ComposeReaderOptionsState
 import org.skepsun.kototoro.reader.ui.compose.ReaderChapterPanelCallbacks
 import org.skepsun.kototoro.reader.ui.compose.ReaderChapterPanelUiState
 import org.skepsun.kototoro.reader.ui.compose.ReaderMenuDestination
+import org.skepsun.kototoro.reader.ui.compose.ReaderPageResolutionInfo
+import org.skepsun.kototoro.reader.ui.compose.ReaderSettingsTab
 
 /**
  * Verifies the tap-first Page / Navigate / Settings destination sheet:
@@ -199,6 +203,98 @@ class ReaderOptionsPanelSpaceTest {
                 "Subtitle bottom (${subtitleBounds.bottom}) must sit above Chapters tab (${chaptersTabBounds.top}) at 1.4x fontScale",
                 subtitleBounds.bottom <= chaptersTabBounds.top,
             )
+        }
+    }
+
+    @Test
+    fun delayedResolutionAndDisplayPreviewRecoverReactivelyWithoutReopeningSheet() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val previewFile = File(context.cacheDir, "reactive_preview_fixture.png")
+        val bmp = Bitmap.createBitmap(200, 300, Bitmap.Config.ARGB_8888)
+        bmp.eraseColor(android.graphics.Color.LTGRAY)
+        previewFile.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        bmp.recycle()
+        val previewUri = previewFile.toUri().toString()
+
+        var resolvePageMetrics: (() -> Unit)? = null
+        var resolveDisplayPreview: (() -> Unit)? = null
+
+        try {
+            ActivityScenario.launch<IdleProbeActivity>(
+                Intent(context, IdleProbeActivity::class.java).putExtra("scene_recovery", true),
+            ).use { scenario ->
+                scenario.onActivity { activity ->
+                    activity.setContent {
+                        MaterialTheme {
+                            var resolution by remember {
+                                mutableStateOf(
+                                    ReaderPageResolutionInfo(
+                                        pageKey = 1L,
+                                        originalWidthPx = null,
+                                        originalHeightPx = null,
+                                        displayedWidthPx = 1080,
+                                        displayedHeightPx = 1550,
+                                    ),
+                                )
+                            }
+                            var previewOriginal by remember { mutableStateOf<String?>(null) }
+                            var previewLoading by remember { mutableStateOf(true) }
+                            resolvePageMetrics = {
+                                resolution = resolution.copy(
+                                    originalWidthPx = 1725,
+                                    originalHeightPx = 2475,
+                                )
+                            }
+                            resolveDisplayPreview = {
+                                previewOriginal = previewUri
+                                previewLoading = false
+                            }
+
+                            ComposeReaderOptionsPanel(
+                                state = ComposeReaderOptionsState(
+                                    visible = true,
+                                    mode = ReaderMode.CONTINUOUS_HORIZONTAL,
+                                    initialDestination = ReaderMenuDestination.PAGE,
+                                    initialSettingsTab = ReaderSettingsTab.DISPLAY,
+                                    pageResolution = resolution,
+                                    appearancePreviewOriginalUri = previewOriginal,
+                                    appearancePreviewProcessedUri = previewOriginal,
+                                    appearancePreviewLoading = previewLoading,
+                                ),
+                                callbacks = ComposeReaderOptionsCallbacks(),
+                                title = "Reactive Recovery Fixture",
+                                subtitle = "Page 1/3",
+                                translationAvailable = false,
+                                translationActive = false,
+                                eInkMode = false,
+                            )
+                        }
+                    }
+                }
+
+                // 1. Before source dimensions arrive (e.g. cold renderer switch), Page tab shows Pending…
+                waitForBounds("Pending…")
+                waitForBounds("1080 × 1550 px")
+
+                // 2. When source dimensions arrive reactively, Original and % populate WITHOUT reopening sheet.
+                scenario.onActivity { resolvePageMetrics?.invoke() }
+                waitForBounds("1725 × 2475 px")
+                waitForBounds("1080 × 1550 px (63%)")
+
+                // 3. Switch to Options (initialSettingsTab = DISPLAY): preview starts loading (post-recreation),
+                // then populates live when the preview URI arrives WITHOUT dismissing or reopening the sheet.
+                val optionsTab = waitForBounds(context.getString(R.string.options))
+                instrumentation.uiAutomation.executeShellCommand(
+                    "input tap ${optionsTab.centerX()} ${optionsTab.centerY()}",
+                ).use { it.close() }
+                waitForBounds("Display")
+
+                scenario.onActivity { resolveDisplayPreview?.invoke() }
+                waitForStableBounds("Inspect")
+            }
+        } finally {
+            previewFile.delete()
         }
     }
 

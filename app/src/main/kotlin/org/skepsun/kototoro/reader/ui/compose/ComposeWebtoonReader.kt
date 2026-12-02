@@ -35,9 +35,11 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -72,6 +74,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -828,14 +831,15 @@ fun ComposeWebtoonReader(
                     transformOrigin = TransformOrigin.Center
                 },
         ) {
-            LazyColumn(
-                state = listState,
-                contentPadding = PaddingValues(horizontal = horizontalContentPadding),
-                verticalArrangement = Arrangement.spacedBy(pageGap),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .nestedScroll(nestedScrollConnection),
-            ) {
+            CompositionLocalProvider(LocalReaderExternalScale provides canvasScale) {
+                LazyColumn(
+                    state = listState,
+                    contentPadding = PaddingValues(horizontal = horizontalContentPadding),
+                    verticalArrangement = Arrangement.spacedBy(pageGap),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .nestedScroll(nestedScrollConnection),
+                ) {
                 items(
                     count = pages.size,
                     key = { pages[it].readerKey },
@@ -903,6 +907,7 @@ fun ComposeWebtoonReader(
                         }
                     }
                 }
+            }
             }
         }
         WebtoonPullFeedback(
@@ -1023,12 +1028,14 @@ private fun ComposeWebtoonPage(
                     if (binding.useSubsampling) {
                         ComposeWebtoonStaticSubsamplingImage(
                             uri = binding.uri,
+                            pageKey = page.readerKey,
                             split = page.split,
                             cropBounds = cropBounds,
                             bitmapConfig = bitmapConfig,
                             colorFilter = imageColorFilter,
                             onImageSizeResolved = binding.onImageSizeResolved,
                             onImageError = { forceCoil = true },
+                            isEnhanced = binding.isEnhanced,
                             placeholder = {
                                 if (isPageVisible && page.split == ReaderPageSplit.NONE) {
                                     WebtoonTelephotoPlaceholder(
@@ -1076,6 +1083,7 @@ internal data class WebtoonReadyRenderBinding(
     val uri: Uri,
     val useSubsampling: Boolean,
     val isAnimated: Boolean,
+    val isEnhanced: Boolean,
     val onImageSizeResolved: (Int, Int) -> Unit,
 )
 
@@ -1090,6 +1098,7 @@ internal fun resolveWebtoonReadyRenderBinding(
         uri = state.original,
         useSubsampling = canUseSubsampling && !state.isAnimated,
         isAnimated = state.isAnimated,
+        isEnhanced = false,
         onImageSizeResolved = { width, height ->
             dispatchResolvedPageImageSize(imagePipeline, page, width, height, onImageSizeResolved)
         },
@@ -1098,6 +1107,7 @@ internal fun resolveWebtoonReadyRenderBinding(
         uri = state.original,
         useSubsampling = canUseSubsampling,
         isAnimated = false,
+        isEnhanced = false,
         onImageSizeResolved = { width, height ->
             dispatchResolvedPageImageSize(imagePipeline, page, width, height, onImageSizeResolved)
         },
@@ -1106,6 +1116,7 @@ internal fun resolveWebtoonReadyRenderBinding(
         uri = state.enhanced,
         useSubsampling = canUseSubsampling && !state.isAnimated,
         isAnimated = state.isAnimated,
+        isEnhanced = true,
         onImageSizeResolved = { width, height ->
             dispatchResolvedPageImageSize(imagePipeline, page, width, height, onImageSizeResolved)
         },
@@ -1148,8 +1159,48 @@ private fun WebtoonImage(
         return
     }
     val context = LocalContext.current
+    val metricsStore = LocalReaderPageMetricsStore.current
+    val externalScale = LocalReaderExternalScale.current
     var animatable by remember(uri) { mutableStateOf<Animatable?>(null) }
+    var decodedSize by remember(uri, pageKey) { mutableStateOf(IntSize.Zero) }
+    var layoutSize by remember(uri, pageKey) { mutableStateOf(IntSize.Zero) }
     AnimatedDrawableLifecycle(animatable, isPageVisible)
+    val metricsObserved = metricsStore?.isObserved?.collectAsState()?.value == true
+    if (metricsObserved && metricsStore != null) {
+        LaunchedEffect(
+            metricsStore,
+            pageKey,
+            uri,
+            layoutSize,
+            decodedSize,
+            externalScale,
+            isCropEnabled,
+            split,
+        ) {
+            if (layoutSize.width > 0 && layoutSize.height > 0 && decodedSize.width > 0 && decodedSize.height > 0) {
+                val isSplit = split != ReaderPageSplit.NONE
+                metricsStore.report(
+                    ReaderPageResolutionInfo(
+                        pageKey = pageKey,
+                        // Coil may sample large strips or render an enhanced output; never overwrite Original.
+                        originalWidthPx = null,
+                        originalHeightPx = null,
+                        regionWidthPx = if (isCropEnabled || isSplit) decodedSize.width else null,
+                        regionHeightPx = if (isCropEnabled || isSplit) decodedSize.height else null,
+                        displayedWidthPx = kotlin.math.round(layoutSize.width * externalScale).toInt().coerceAtLeast(1),
+                        displayedHeightPx = kotlin.math.round(layoutSize.height * externalScale).toInt().coerceAtLeast(1),
+                        isCropped = isCropEnabled,
+                        isSplit = isSplit,
+                        decodedWidthPx = decodedSize.width,
+                        decodedHeightPx = decodedSize.height,
+                        rendererName = "WebtoonCoil",
+                    ),
+                )
+            } else {
+                metricsStore.clearPageGeometry(pageKey)
+            }
+        }
+    }
     val useSampledDecode = !isAnimated && !isCropEnabled && split == ReaderPageSplit.NONE &&
         decodeWidthPx > 0 && decodeHeightPx > 0
     AsyncImage(
@@ -1188,12 +1239,18 @@ private fun WebtoonImage(
         colorFilter = colorFilter,
         onSuccess = { result ->
             animatable = (result.result.image as? DrawableImage)?.drawable as? Animatable
+            decodedSize = IntSize(result.result.image.width, result.result.image.height)
             onImageSizeResolved(result.result.image.width, result.result.image.height)
         },
-        onError = { result -> onImageError(result.result.throwable) },
+        onError = { result ->
+            decodedSize = IntSize.Zero
+            metricsStore?.clearPageGeometry(pageKey)
+            onImageError(result.result.throwable)
+        },
         modifier = Modifier
             .fillMaxWidth()
             .wrapContentHeight(unbounded = true)
+            .onSizeChanged { layoutSize = it },
     )
 }
 

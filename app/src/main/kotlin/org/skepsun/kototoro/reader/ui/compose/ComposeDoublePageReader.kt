@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -734,35 +735,45 @@ fun ComposeDoublePageReader(
                         if (page == null) {
                             Box(modifier = Modifier.weight(1f).fillMaxSize())
                         } else {
-                            ComposeReaderPage(
-                                pageAlignment = spreadFoldAlignment(spread, index, reverseLayout),
-                                page = page,
-                                imageLoader = imageLoader,
-                                imagePipeline = imagePipeline,
-                                zoomCommand = null,
-                                isZoomEnabled = false,
-                                onShowErrorDetails = onShowErrorDetails,
-                                onRetryError = onRetryError,
-                                resolveErrorStringId = resolveErrorStringId,
-                                isAnimationEnabled = isAnimationEnabled,
-                                readerBackground = readerBackground,
-                                readerBackgroundColor = readerBackgroundColor,
-                                bookBackgroundTint = bookBackgroundTint,
-                                imageColorFilter = imageColorFilter,
-                                bitmapConfig = bitmapConfig,
-                                isReaderOptimizationEnabled = isReaderOptimizationEnabled,
-                                zoomMode = zoomMode,
-                                isCropEnabled = isCropEnabled,
-                                isPageVisible = pagerState.settledPage == spreadIndex,
-                                applyPageBackground = false,
-                                pageBackgroundColorOverride = spreadBackground,
-                                onAutoBackgroundResolved = { color ->
-                                    autoBackgroundColors[page.readerKey] = color
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxSize(),
-                            )
+                            val slotLabel = if (orderedPositions.size > 1) {
+                                if (index == 0) "Left" else "Right"
+                            } else {
+                                null
+                            }
+                            CompositionLocalProvider(
+                                LocalReaderExternalScale provides currentTransform.scale,
+                                LocalReaderPageSlotLabel provides slotLabel,
+                            ) {
+                                ComposeReaderPage(
+                                    pageAlignment = spreadFoldAlignment(spread, index, reverseLayout),
+                                    page = page,
+                                    imageLoader = imageLoader,
+                                    imagePipeline = imagePipeline,
+                                    zoomCommand = null,
+                                    isZoomEnabled = false,
+                                    onShowErrorDetails = onShowErrorDetails,
+                                    onRetryError = onRetryError,
+                                    resolveErrorStringId = resolveErrorStringId,
+                                    isAnimationEnabled = isAnimationEnabled,
+                                    readerBackground = readerBackground,
+                                    readerBackgroundColor = readerBackgroundColor,
+                                    bookBackgroundTint = bookBackgroundTint,
+                                    imageColorFilter = imageColorFilter,
+                                    bitmapConfig = bitmapConfig,
+                                    isReaderOptimizationEnabled = isReaderOptimizationEnabled,
+                                    zoomMode = zoomMode,
+                                    isCropEnabled = isCropEnabled,
+                                    isPageVisible = pagerState.settledPage == spreadIndex,
+                                    applyPageBackground = false,
+                                    pageBackgroundColorOverride = spreadBackground,
+                                    onAutoBackgroundResolved = { color ->
+                                        autoBackgroundColors[page.readerKey] = color
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxSize(),
+                                )
+                            }
                         }
                     }
                     if (spread.lowerPosition == spread.upperPosition &&

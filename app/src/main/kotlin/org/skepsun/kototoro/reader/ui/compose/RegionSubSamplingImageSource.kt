@@ -1,17 +1,20 @@
 package org.skepsun.kototoro.reader.ui.compose
 
+import android.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import me.saket.telephoto.subsamplingimage.SubSamplingImageSource
 import me.saket.telephoto.subsamplingimage.internal.ImageRegionDecoder
+import org.skepsun.kototoro.BuildConfig
 import org.skepsun.kototoro.reader.ui.pager.ReaderPageSplit
 import java.io.IOException
 
 /** Exposes a logical subsection while keeping tile decoding backed by the original image. */
 internal class RegionSubSamplingImageSource(
     private val delegate: SubSamplingImageSource,
+    private val onOriginalSizeResolved: ((IntSize) -> Unit)? = null,
     private val resolveRegion: (IntSize) -> IntRect,
 ) : SubSamplingImageSource {
 
@@ -22,6 +25,7 @@ internal class RegionSubSamplingImageSource(
         return ImageRegionDecoder.Factory { params ->
             val decoder = delegateFactory.create(params)
             try {
+                onOriginalSizeResolved?.invoke(decoder.imageSize)
                 RegionImageRegionDecoder(decoder, resolveRegion(decoder.imageSize))
             } catch (error: Throwable) {
                 decoder.close()
@@ -53,6 +57,12 @@ private class RegionImageRegionDecoder(
         region: IntRect,
         sampleSize: Int,
     ): ImageRegionDecoder.DecodeResult {
+        if (BuildConfig.DEBUG && Log.isLoggable("ReaderLodDiag", Log.DEBUG)) {
+            Log.d(
+                "ReaderLodDiag",
+                "telephoto_decode region=${region.width}x${region.height} sampleSize=$sampleSize full=${delegate.imageSize.width}x${delegate.imageSize.height}",
+            )
+        }
         return delegate.decodeRegion(region.translate(this.region.topLeft), sampleSize)
     }
 
@@ -62,9 +72,16 @@ private class RegionImageRegionDecoder(
 internal fun SubSamplingImageSource.withRegion(
     cropBounds: IntRect?,
     split: ReaderPageSplit,
+    onOriginalSizeResolved: ((IntSize) -> Unit)? = null,
 ): SubSamplingImageSource {
-    if (cropBounds == null && split == ReaderPageSplit.NONE) return this
-    return RegionSubSamplingImageSource(this) { imageSize -> imageRegion(imageSize, cropBounds, split) }
+    val lodDiagEnabled = BuildConfig.DEBUG && Log.isLoggable("ReaderLodDiag", Log.DEBUG)
+    if (cropBounds == null && split == ReaderPageSplit.NONE && onOriginalSizeResolved == null && !lodDiagEnabled) {
+        return this
+    }
+    return RegionSubSamplingImageSource(
+        delegate = this,
+        onOriginalSizeResolved = onOriginalSizeResolved,
+    ) { imageSize -> imageRegion(imageSize, cropBounds, split) }
 }
 
 internal fun pageSplitRegion(imageSize: IntSize, split: ReaderPageSplit): IntRect {

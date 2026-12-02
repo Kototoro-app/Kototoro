@@ -227,6 +227,13 @@
     <string name="reader_comparison_divider_a11y">原图与效果分隔线</string>
     <string name="reader_comparison_unavailable">预览不可用</string>
     <string name="reader_comparison_original_unavailable">原图不可用</string>
+    <string name="reader_page_info_title">页面信息</string>
+    <string name="reader_page_info_original">原图</string>
+    <string name="reader_page_info_displayed">当前显示</string>
+    <string name="reader_page_info_cropped_region">裁剪区域</string>
+    <string name="reader_page_info_split_region">分页区域</string>
+    <string name="reader_page_info_pending">计算中…</string>
+    <string name="reader_page_info_unavailable">不可用</string>
     <string name="reader_more_tab_translation">翻译</string>
     <string name="reader_more_tab_tools">工具</string>
     <string name="double_page_mode">双页模式</string>
