@@ -78,19 +78,36 @@ the path a page takes, so a slow chapter could not be attributed to the network 
 Sections are no-ops unless tracing is enabled and the device is Q+ (`Trace.isEnabled()`), matching the pattern
 `ReaderTileManager` already used. `TraceSectionMetric` in `:macrobenchmark` reads them directly.
 
-### H3 · Size the tile cap to the device — *done in this change*
+### H3 · Size the tile cap to the device — *attempted, withdrawn; the constant stands*
 
-`TileMemoryBudget.DEFAULT_MAX_BYTES` was 256 MB on every device, and its doc explains why it must stay *above*
-the working set (below it, VISIBLE tiles are pinned anyway and the ledger only churns halo tiles — measured at
-P99 +0.8 → +95 ms). `TileBudgetSizing.capFor` derives the cap from the per-app heap
-(`ActivityManager.memoryClass`), floored at a 96 MB working set and capped at the 256 MB ceiling:
+The cap is 256 MB on every device (`TileMemoryBudget.DEFAULT_MAX_BYTES`). The tempting change is to derive it
+from the heap the platform grants. **It was written, and it does not survive its own reasoning — it is withdrawn
+here rather than shipped.**
 
-```text
-cap = clamp(0.12 × javaHeapLimit, 96 MB, 256 MB)
-```
+What was implemented: `cap = clamp(0.12 × javaHeapLimit, 96 MB, 256 MB)`, wired to `ActivityManager.memoryClass`,
+plus a test. Two defects, both fatal:
 
-A 4 GB phone (heap often 256 MB) gets ~30 MB instead of 256; a large phone keeps the ceiling. Pure function,
-with tests, so no device is needed to check the arithmetic.
+1. **It cannot act on the devices it was meant to help.** 0.12 × a 256 MB heap is 30.7 MB, which is *below* the
+   96 MB floor, so the floor wins: a 4 GB phone gets 96 MB, an 8 GB phone (512 MB heap, 61 MB) also gets 96 MB.
+   The heap figure starts to matter only around a 1 GB heap, i.e. large devices, which are exactly the ones that
+   did not need shrinking. The claimed outcome ("~30 MB instead of 256") is arithmetically impossible under the
+   clamp that contains it, and the test asserted that impossible value — so it would have failed on a real runner.
+   **It was never green; it was never run.**
+2. **It moves against the measurement it was quoting.** `TileMemoryBudget` records that the pinned working set
+   at 2× is **~207 MB**, and that dropping the cap under it made the ledger churn halo tiles: evictions 50 → 140,
+   decode launches 239 → 624, frame-overrun P99 from −0.8 ms to **+95 ms**. So the real choice is not "256 MB or
+   a device-sized cap"; it is "≥ 207 MB, or a frame-time regression". A 96 MB cap is below the working set on
+   every device, and on any device whose heap does grant more than 207 MB the 0.12 rule lowers the cap toward it.
+
+The honest conclusion is that the working set, not the heap, is the number that governs, and it is already above
+the default on the largest pages. That is why the constant stays. **What would make this item real** is not a
+formula but a measurement: `TileMemoryBudget` already reports the resident set, so a capture of pinned bytes vs
+cap during a zoomed chapter says whether 256 MB is over-provisioned on 4 GB phones in practice. Until that capture
+exists, changing the cap is guesswork dressed as arithmetic.
+
+The lesson is worth more than the patch: a constant that a code comment justifies with a measured regression is
+not "hardcoded default to be improved", it is a **recorded decision**. The only way to overturn it is a
+measurement that beats its measurement.
 
 ### H1 · Decode-at-target — *already done, no work left*
 

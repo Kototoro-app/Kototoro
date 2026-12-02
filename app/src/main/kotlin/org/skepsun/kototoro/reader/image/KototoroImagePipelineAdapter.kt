@@ -3,7 +3,6 @@ package org.skepsun.kototoro.reader.image
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.drawable.Animatable
-import android.app.ActivityManager
 import android.os.Build
 import android.os.Trace
 import androidx.compose.ui.graphics.asImageBitmap
@@ -82,11 +81,6 @@ class KototoroImagePipelineAdapter(
     private val pageLookup: (PageId) -> ReaderPage? = { null },
 ) : ReaderImagePipeline {
 
-    /** Null when the host has no ActivityManager (tests, headless); [TileBudgetSizing] then falls back. */
-    private val activityManager: ActivityManager? by lazy {
-        context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-    }
-
     private val cachedAssets = ConcurrentHashMap<PageId, ReaderImageAsset>()
     private val inFlightLoads = ConcurrentHashMap<PageId, Deferred<ReaderImageAsset?>>()
     private val inFlightSourceLoads = ConcurrentHashMap<PageId, Job>()
@@ -100,13 +94,9 @@ class KototoroImagePipelineAdapter(
 
     val actualTileManager: ReaderTileManager by lazy {
         tileManager ?: ReaderTileManager(
-            // H3: the cap follows the heap this device actually grants, floored at the measured working set
-            // and never above the historical 256 MB ceiling. See TileBudgetSizing.
-            budget = TileMemoryBudget(
-                maxBytes = TileBudgetSizing.capFor(
-                    javaHeapLimitBytes = activityManager?.memoryClass?.toLong()?.times(1024L * 1024L) ?: 0L,
-                ),
-            ),
+            // TileMemoryBudget.DEFAULT_MAX_BYTES is the default on purpose: see the sizing note in
+            // docs/architecture/renderer-engine-review-2026-12.md (H3) for why a heap-derived cap was
+            // written and then withdrawn instead of shipped.
             scope = scope,
             decodeDispatcher = ioDispatcher,
             sourceFactory = { id -> regionSources[id] },
