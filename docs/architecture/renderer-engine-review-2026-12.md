@@ -92,17 +92,36 @@ cap = clamp(0.12 × javaHeapLimit, 96 MB, 256 MB)
 A 4 GB phone (heap often 256 MB) gets ~30 MB instead of 256; a large phone keeps the ceiling. Pure function,
 with tests, so no device is needed to check the arithmetic.
 
-### H1 · Confirm decode-at-target on every path — *next*
+### H1 · Decode-at-target — *already done, no work left*
 
-With H0 in place, compare `Reader.DecodeAsset` against `Reader.Download` on the same chapter before and after
-forcing `ImageDecodeSize` on any path that misses it. Expected ×2-×4.7 on the paths that decode full size.
+Checked rather than assumed. `DecodePlanner.plan` resolves `SampledSingle` with a `targetSize` whenever the page
+does not fit the renderer at native scale, and `KototoroImagePipelineAdapter` passes it through
+`DecodePlan.requestedDecodeSize()` into `ImageRequest.size(...)`, with a comment on that helper recording the
+original bug it fixed (a 6000×9000 page becoming a ~216 MB bitmap). `Single` is only chosen when
+`sampleSize == 1`, i.e. when native resolution *is* the target, so there is no path left that decodes full size
+for a smaller viewport. The ×2.15-×4.68 table above is therefore an argument for *keeping* this invariant, not
+for adding it; `KototoroImagePipelineAdapterDecodeSizeTest` pins the mapping.
 
-### H2 · `Bitmap.Config.HARDWARE` on the presentation path
+What is missing is not the constraint but the **evidence that it holds on device**: with H0's sections in place,
+`Reader.DecodeAsset` ÷ `Reader.Download` per page shows it directly, and that comparison cannot be made from
+source. This is now a measurement task, not a code task.
 
-`ComposeSceneRenderer` draws through the native canvas; an `ARGB_8888` bitmap is copied to GPU memory on first
-use as a texture. `HARDWARE` uploads once and never copies. Limit: a `HARDWARE` bitmap cannot be read on the
-CPU, so it must not be used for pages that go to OCR or translation — a per-page decision, not a global one.
-ShinKu already does this (`TachiyomiImageDecoder`), so the approach is proven in this lineage.
+### H2 · Honour the decode plan's allocation verdict — *in this PR, with a three-state guard*
+
+`DecodeAllocatorPolicy.resolve(usage, allowHardware)` maps `DISPLAY_ONLY` → `HARDWARE` and `CPU_READ_REQUIRED`
+→ `SOFTWARE`; `DecodePlan` carries the verdict on every plan; and nothing consumed it. The Coil request set
+`allowHardware(false)` only for `RGB_565`, so the one decision about where the pixels should live was computed
+per page and discarded. `PixelUsage.CPU_READ_REQUIRED` is not referenced anywhere in production code, which is
+the same fact seen from the other side.
+
+The trap when wiring it up: the planner resolves `allowHardware = true` *only* when `RendererCapabilities` is
+`Resolved`, and only `ComposeScenePagedReader` reports it. On the other hosts the planner therefore answers
+`SOFTWARE` for every page, and honouring that would move working bitmaps out of GPU memory (Coil's default on
+API 26+) into the Java heap — the opposite of the goal. So the request applies a tri-state: `null` when the
+renderer has not reported its limits (leave Coil alone), and only an explicit `SOFTWARE` verdict disables
+hardware bitmaps. The remaining honest gap is that the *capability report* is host-specific, not the policy;
+filling it in for the other readers is what would turn this from "respects a correct decision" into "makes a
+better one".
 
 ### H4 · Keep optional costs opt-in
 
