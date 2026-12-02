@@ -6,8 +6,9 @@ tree or a measurement reproduced by the scripts named at the end.
 
 **Short answer:** the renderer is not where the remaining time is. The frame budget is already met (ADR 0002
 measured P99 overrun going from +0.3 ms to −5.2 ms when `LazyColumn` was replaced by `ComposeSceneRenderer`,
-and per-frame CPU P99 −39 %). What is left is **waste in the page-loading path** and **one figure that should not
-be the same on every phone**.
+and per-frame CPU P99 −39 %). What is left is **waste in the page-loading path** — and, as H3 records, one
+figure that *looks* like it should not be the same on every phone but cannot be changed on reasoning alone,
+because the code already carries the measurement that fixes it.
 
 ---
 
