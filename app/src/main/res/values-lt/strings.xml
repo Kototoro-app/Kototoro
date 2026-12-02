@@ -832,10 +832,6 @@
     <string name="canceled">Atšaukta</string>
     <string name="account_already_exists">Paskyra jau egzistuoja</string>
     <string name="back">Atgal</string>
-    <string name="badge_top_left">Viršut. kair. ženkliukai</string>
-    <string name="badge_top_right">Viršut. deš. ženkliukai</string>
-    <string name="badge_bottom_left">Apatinis kairysis ženkliukas</string>
-    <string name="badge_bottom_right">Apatinis dešinysis ženkliukas</string>
     <string name="badge_tracker">Sekimo svetainių piktogramos</string>
     <string name="badge_score">Įvertinimas (iš sekiklio)</string>
     <string name="filter_group_reading_status">Skaitoma</string>

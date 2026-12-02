@@ -1271,10 +1271,6 @@
     <string name="suggestions_preferred_sources_summary">चयनित स्रोतों के सुझावों को प्राथमिकता दें</string>
     <string name="suggestions_excluded_sources">वर्जित स्रोत</string>
     <string name="suggestions_excluded_sources_summary">चयनित स्रोतों से सुझाव प्राप्त न करें</string>
-    <string name="badge_top_left">शीर्ष-बाएँ चिह्न</string>
-    <string name="badge_top_right">शीर्ष-दाएँ चिह्न</string>
-    <string name="badge_bottom_left">तल-बाएँ चिह्न</string>
-    <string name="badge_bottom_right">तल-दाएँ चिह्न</string>
     <string name="badge_tracker">ट्रैकिंग साइट चिह्न</string>
     <string name="badge_score">स्कोर (ट्रैकर से)</string>
     <string name="filter_group_reading_status">पढ़ रहे हैं</string>

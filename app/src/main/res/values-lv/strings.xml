@@ -830,10 +830,6 @@
     <string name="canceled">Atcelts</string>
     <string name="account_already_exists">Konts jau pastāv</string>
     <string name="back">Atpakaļ</string>
-    <string name="badge_top_left">Augšējā kreisajā stūrī</string>
-    <string name="badge_top_right">Augšējā labajā stūrī</string>
-    <string name="badge_bottom_left">Apakšējā kreisajā stūrī</string>
-    <string name="badge_bottom_right">Apakšējā labajā stūrī</string>
     <string name="badge_tracker">Uzskaites vietņu ikonas</string>
     <string name="badge_score">Vērtējums (no uzskaites)</string>
     <string name="filter_group_reading_status">Lasa</string>

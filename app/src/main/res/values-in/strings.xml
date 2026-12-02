@@ -1481,10 +1481,6 @@
     <string name="suggestions_preferred_sources_summary">Prioritaskan saran dari sumber yang dipilih</string>
     <string name="suggestions_excluded_sources">Sumber yang dikecualikan</string>
     <string name="suggestions_excluded_sources_summary">Jangan ambil saran dari sumber yang dipilih</string>
-    <string name="badge_top_left">Lencana kiri atas</string>
-    <string name="badge_top_right">Lencana kanan atas</string>
-    <string name="badge_bottom_left">Lencana kiri bawah</string>
-    <string name="badge_bottom_right">Lencana kanan bawah</string>
     <string name="badge_tracker">Ikon situs pelacakan</string>
     <string name="badge_score">Skor (dari pelacak)</string>
     <string name="filter_group_reading_status">Dibaca</string>

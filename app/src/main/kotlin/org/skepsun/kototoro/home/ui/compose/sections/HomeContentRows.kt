@@ -69,7 +69,8 @@ import org.skepsun.kototoro.core.ui.compose.ContentCoverShape
 import org.skepsun.kototoro.core.ui.compose.rememberResolvedSourceTitle
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.ListMode
-import org.skepsun.kototoro.list.ui.compose.ContentCardBookSpine
+import org.skepsun.kototoro.list.ui.compose.ContentCardCoverBadges
+import org.skepsun.kototoro.list.ui.compose.toContentCardRenderModel
 import org.skepsun.kototoro.list.ui.compose.ContentCardBottomProgressBar
 import org.skepsun.kototoro.list.ui.compose.rememberCoverRimBorderBrush
 import org.skepsun.kototoro.core.ui.compose.CompactTopBarHorizontalPadding
@@ -86,12 +87,9 @@ import org.skepsun.kototoro.core.ui.compose.rememberDeferredContentCoverBounds
 import org.skepsun.kototoro.list.ui.compose.contentListSharedElementKey
 import org.skepsun.kototoro.list.domain.ReadingProgress
 import org.skepsun.kototoro.list.domain.deriveReadingStatus
-import org.skepsun.kototoro.list.ui.compose.ContentCardCorner
-import org.skepsun.kototoro.list.ui.compose.ContentCardCornerBadges
 import org.skepsun.kototoro.list.ui.compose.ContentCardCoverProgressIndicator
 import org.skepsun.kototoro.list.ui.compose.KototoroContentCardGrid
 import org.skepsun.kototoro.list.ui.compose.contentCardBadgeMetricsFor
-import org.skepsun.kototoro.list.ui.compose.hasVisibleCardBadges
 import org.skepsun.kototoro.list.ui.compose.rememberContentCardUiPrefs
 import org.skepsun.kototoro.list.ui.model.ContentGridModel
 import org.skepsun.kototoro.parsers.model.Content
@@ -379,9 +377,6 @@ private fun HomeListRailRowItem(
     val coverShape = if (listMode == ListMode.DETAILED_LIST) ContentCoverShape else CompactContentCoverShape
     val coverRadius = if (listMode == ListMode.DETAILED_LIST) ContentCoverCornerRadius else CompactContentCoverCornerRadius
     val rimBorderBrush = rememberCoverRimBorderBrush(isIosStyle)
-    val hasProgressBar = cardUiPrefs.cardProgressStyle == CardProgressStyle.BOTTOM_BAR &&
-        (item.progress?.let { it.isValid() && it.percent > 0f } == true)
-    val bottomBadgeOffset = if (hasProgressBar) 2.dp else 0.dp
     val badgePadding = 3.dp
     val detailText = remember(content.altTitles, content.tags) {
         content.altTitles.firstOrNull()?.takeIf { it.isNotBlank() }
@@ -432,10 +427,6 @@ private fun HomeListRailRowItem(
                     onSuccess = onImageSuccess,
                 )
             }
-            ContentCardBookSpine(
-                modifier = Modifier.align(Alignment.CenterStart),
-                width = if (listMode == ListMode.DETAILED_LIST) 3.5.dp else 2.5.dp,
-            )
             val badgeModel = remember(content, item.counter, item.progress) {
                 ContentGridModel(
                     manga = content,
@@ -448,60 +439,13 @@ private fun HomeListRailRowItem(
                     readingStatus = deriveReadingStatus(null, item.progress),
                 )
             }
-            val effectiveTopRightBadges = remember(cardUiPrefs.badgesTopRight, item.counter, badgeModel.scoreText) {
-                buildSet {
-                    addAll(cardUiPrefs.badgesTopRight)
-                    if (item.counter > 0) {
-                        add("counter")
-                    }
-                    if (!badgeModel.scoreText.isNullOrBlank()) {
-                        add("score")
-                    }
-                }
-            }
-            ContentCardCornerBadges(
-                badges = cardUiPrefs.badgesTopLeft,
-                item = badgeModel,
-                corner = Alignment.TopStart,
-                cardRadius = coverRadius,
+            val renderModel = remember(badgeModel) { badgeModel.toContentCardRenderModel() }
+            ContentCardCoverBadges(
+                prefs = cardUiPrefs,
+                item = renderModel,
+                sourceMetadata = null,
                 metrics = badgeMetrics,
-                progressStyle = cardUiPrefs.cardProgressStyle,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(start = badgePadding, top = badgePadding),
-            )
-            ContentCardCornerBadges(
-                badges = effectiveTopRightBadges,
-                item = badgeModel,
-                corner = Alignment.TopEnd,
-                cardRadius = coverRadius,
-                metrics = badgeMetrics,
-                progressStyle = cardUiPrefs.cardProgressStyle,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(end = badgePadding, top = badgePadding),
-            )
-            ContentCardCornerBadges(
-                badges = cardUiPrefs.badgesBottomLeft,
-                item = badgeModel,
-                corner = Alignment.BottomStart,
-                cardRadius = coverRadius,
-                metrics = badgeMetrics,
-                progressStyle = cardUiPrefs.cardProgressStyle,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = badgePadding, bottom = badgePadding + bottomBadgeOffset),
-            )
-            ContentCardCornerBadges(
-                badges = cardUiPrefs.badgesBottomRight,
-                item = badgeModel,
-                corner = Alignment.BottomEnd,
-                cardRadius = coverRadius,
-                metrics = badgeMetrics,
-                progressStyle = cardUiPrefs.cardProgressStyle,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = badgePadding, bottom = badgePadding + bottomBadgeOffset),
+                edgePadding = badgePadding,
             )
             when (cardUiPrefs.cardProgressStyle) {
                 CardProgressStyle.BOTTOM_BAR -> {
@@ -513,18 +457,9 @@ private fun HomeListRailRowItem(
                     }
                 }
                 CardProgressStyle.CIRCULAR_BADGE -> {
-                    val hasBottomRightBadge = remember(cardUiPrefs.badgesBottomRight, badgeModel) {
-                        hasVisibleCardBadges(
-                            badges = cardUiPrefs.badgesBottomRight,
-                            item = badgeModel,
-                            sourceMetadata = null,
-                            progressStyle = cardUiPrefs.cardProgressStyle,
-                            corner = ContentCardCorner.BOTTOM_END,
-                        )
-                    }
                     ContentCardCoverProgressIndicator(
                         progress = item.progress,
-                        hasBottomRightBadge = hasBottomRightBadge,
+                        hasBottomRightBadge = false,
                         metrics = badgeMetrics,
                         modifier = Modifier.align(Alignment.BottomEnd),
                     )

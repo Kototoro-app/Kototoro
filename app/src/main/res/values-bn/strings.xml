@@ -909,10 +909,6 @@
     <string name="canceled">বাতিল</string>
     <string name="account_already_exists">অ্যাকাউন্ট ইতিমধ্যে বিদ্যমান</string>
     <string name="back">পেছনে</string>
-    <string name="badge_top_left">উপরের-বাম ব্যাজ</string>
-    <string name="badge_top_right">উপরের-ডান ব্যাজ</string>
-    <string name="badge_bottom_left">নিচের-বাম ব্যাজ</string>
-    <string name="badge_bottom_right">নিচের-ডান ব্যাজ</string>
     <string name="badge_tracker">ট্র্যাকিং সাইটের আইকন</string>
     <string name="badge_score">স্কোর (ট্র্যাকার থেকে)</string>
     <string name="filter_group_reading_status">পড়া হচ্ছে</string>

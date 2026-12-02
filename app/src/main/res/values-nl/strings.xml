@@ -831,10 +831,6 @@
     <string name="canceled">Geannuleerd</string>
     <string name="account_already_exists">Account bestaat al</string>
     <string name="back">Terug</string>
-    <string name="badge_top_left">Linksboven badges</string>
-    <string name="badge_top_right">Rechtsboven badges</string>
-    <string name="badge_bottom_left">Linksonder badges</string>
-    <string name="badge_bottom_right">Rechtsonder badges</string>
     <string name="badge_tracker">Volgwebsite-iconen</string>
     <string name="badge_score">Score (van tracker)</string>
     <string name="filter_group_reading_status">Lezen</string>

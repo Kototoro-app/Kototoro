@@ -847,10 +847,6 @@
     <string name="canceled">បានលុបចោល</string>
     <string name="account_already_exists">មានគណនីនេះរួចហើយ</string>
     <string name="back">ត្រឡប់ក្រោយ</string>
-    <string name="badge_top_left">ផ្លាកខាងឆ្វេងផ្នែកខាងលើ</string>
-    <string name="badge_top_right">ផ្លាកខាងស្តាំផ្នែកខាងលើ</string>
-    <string name="badge_bottom_left">ផ្លាកខាងឆ្វេងផ្នែកខាងក្រោម</string>
-    <string name="badge_bottom_right">ផ្លាកខាងស្តាំផ្នែកខាងក្រោម</string>
     <string name="badge_tracker">រូបតំណាងគេហទំព័រតាមដាន</string>
     <string name="badge_score">ពិន្ទុ (ពីកម្មវិធីតាមដាន)</string>
     <string name="filter_group_reading_status">កំពុងអាន</string>

@@ -946,10 +946,6 @@
     <string name="suggestions_preferred_sources_summary">선택한 소스의 추천을 우선시합니다.</string>
     <string name="suggestions_excluded_sources">제외된 소스</string>
     <string name="suggestions_excluded_sources_summary">선택한 소스에서 추천을 가져오지 않습니다.</string>
-    <string name="badge_top_left">좌측 상단 배지</string>
-    <string name="badge_top_right">우측 상단 배지</string>
-    <string name="badge_bottom_left">좌측 하단 배지</string>
-    <string name="badge_bottom_right">우측 하단 배지</string>
     <string name="badge_tracker">트래킹 사이트 아이콘</string>
     <string name="badge_score">점수(트래커)</string>
     <string name="filter_group_reading_status">상태</string>

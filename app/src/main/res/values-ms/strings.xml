@@ -1464,10 +1464,6 @@
     <string name="suggestions_preferred_sources_summary">Utamakan cadangan daripada sumber yang dipilih</string>
     <string name="suggestions_excluded_sources">Sumber dikecualikan</string>
     <string name="suggestions_excluded_sources_summary">Jangan ambil cadangan daripada sumber yang dipilih</string>
-    <string name="badge_top_left">Lencana atas kiri</string>
-    <string name="badge_top_right">Lencana atas kanan</string>
-    <string name="badge_bottom_left">Lencana bawah kiri</string>
-    <string name="badge_bottom_right">Lencana bawah kanan</string>
     <string name="badge_tracker">Ikon tapak penjejak</string>
     <string name="badge_score">Skor (daripada penjejak)</string>
     <string name="filter_group_reading_status">Dibaca</string>

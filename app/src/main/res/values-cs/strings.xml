@@ -1485,10 +1485,6 @@
     <string name="suggestions_preferred_sources_summary">Upřednostnit návrhy z vybraných zdrojů</string>
     <string name="suggestions_excluded_sources">Vyloučené zdroje</string>
     <string name="suggestions_excluded_sources_summary">Nenačítat návrhy z vybraných zdrojů</string>
-    <string name="badge_top_left">Odznaky vlevo nahoře</string>
-    <string name="badge_top_right">Odznaky vpravo nahoře</string>
-    <string name="badge_bottom_left">Odznaky vlevo dole</string>
-    <string name="badge_bottom_right">Odznaky vpravo dole</string>
     <string name="badge_tracker">Ikony sledovací služby</string>
     <string name="badge_score">Hodnocení (ze sledování)</string>
     <string name="filter_group_reading_status">Čtené</string>

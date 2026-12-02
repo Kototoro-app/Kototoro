@@ -1444,10 +1444,6 @@
     <string name="suggestions_preferred_sources_summary">Traktuj priorytetowo sugestie z wybranych źródeł</string>
     <string name="suggestions_excluded_sources">Wykluczone źródła</string>
     <string name="suggestions_excluded_sources_summary">Nie pobieraj sugestii z wybranych źródeł</string>
-    <string name="badge_top_left">Lewa górna etykieta</string>
-    <string name="badge_top_right">Prawa górna etykieta</string>
-    <string name="badge_bottom_left">Lewa dolna etykieta</string>
-    <string name="badge_bottom_right">Prawa dolna etykieta</string>
     <string name="badge_tracker">Ikony serwisów śledzących</string>
     <string name="badge_score">Ocena (z trackera)</string>
     <string name="filter_group_reading_status">Status</string>

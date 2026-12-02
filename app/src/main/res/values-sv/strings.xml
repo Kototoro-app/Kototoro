@@ -1339,10 +1339,6 @@
     <string name="suggestions_preferred_sources_summary">Prioritera förslag från valda källor</string>
     <string name="suggestions_excluded_sources">Exkluderade källor</string>
     <string name="suggestions_excluded_sources_summary">Hämta inte förslag från valda källor</string>
-    <string name="badge_top_left">Övre vänstra märkken</string>
-    <string name="badge_top_right">Övre högra märken</string>
-    <string name="badge_bottom_left">Nedre vänstra märken</string>
-    <string name="badge_bottom_right">Nedre högra märken</string>
     <string name="badge_tracker">Spårningssajt-ikoner</string>
     <string name="badge_score">Betyg (från spårare)</string>
     <string name="filter_group_reading_status">Läser</string>

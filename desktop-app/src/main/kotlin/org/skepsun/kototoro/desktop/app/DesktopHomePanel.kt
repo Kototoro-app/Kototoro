@@ -33,7 +33,6 @@ import org.skepsun.kototoro.core.ui.gestures.mouseDragScroll
 import org.skepsun.kototoro.core.ui.topbar.TopBarTitleBlock
 import org.skepsun.kototoro.core.ui.topbar.FloatingTopBarScaffold
 import org.skepsun.kototoro.list.domain.ReadingProgress
-import org.skepsun.kototoro.list.ui.compose.ContentCardBookSpine
 import org.skepsun.kototoro.list.ui.compose.ContentCardBottomProgressBar
 import org.skepsun.kototoro.list.ui.compose.TabletPosterCover
 import org.skepsun.kototoro.list.ui.compose.rememberCoverRimBorderBrush
@@ -216,7 +215,7 @@ private fun HistoryRail(controller: DesktopController, works: List<HomeWork>, op
                     cover = { DesktopCover(work.content, controller.session.covers, Modifier.matchParentSize()) },
                     progress = {
                         work.progress?.takeIf { ReadingProgress.isValid(it) }?.let {
-                            ContentCardBottomProgressBar(it, ReadingProgress.isCompleted(it), Modifier.align(Alignment.BottomCenter))
+                            ContentCardBottomProgressBar(it, Modifier.align(Alignment.BottomCenter))
                         }
                     })
             }
@@ -262,7 +261,6 @@ private fun UpdatesRail(controller: DesktopController, works: List<HomeWork>) {
                                 modifier = Modifier.fillMaxWidth().testTag("home-update:${work.content.id}"),
                                 cover = {
                                     DesktopCover(work.content, controller.session.covers, Modifier.matchParentSize())
-                                    ContentCardBookSpine(Modifier.align(Alignment.CenterStart), width = 2.5.dp)
                                 },
                             )
                         }

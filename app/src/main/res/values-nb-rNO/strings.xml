@@ -899,10 +899,6 @@
     <string name="suggestions_excluded_sources_summary">Ikke hent forslag fra utvalgte kilder</string>
     <string name="local_manga_processing">Behandling av lagret manga</string>
     <string name="chapters_will_removed_background">Kapitler vil bli fjernet i bakgrunnen</string>
-    <string name="badge_top_left">Øverst til venstre</string>
-    <string name="badge_top_right">Øverst til høyre</string>
-    <string name="badge_bottom_left">Nederst til venstre</string>
-    <string name="badge_bottom_right">Nederst til høyre</string>
     <string name="badge_tracker">Sporingsside-ikoner</string>
     <string name="badge_score">Poengsum (fra sporing)</string>
     <string name="filter_group_reading_status">Leser</string>

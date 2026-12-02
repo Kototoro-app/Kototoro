@@ -1487,10 +1487,6 @@
     <string name="suggestions_preferred_sources_summary">Пріоритет рекомендацій із вибраних джерел</string>
     <string name="suggestions_excluded_sources">Виключені джерела</string>
     <string name="suggestions_excluded_sources_summary">Не завантажувати поради з вибраних джерел</string>
-    <string name="badge_top_left">Значки зліва зверху</string>
-    <string name="badge_top_right">Значки справа зверху</string>
-    <string name="badge_bottom_left">Значки зліва знизу</string>
-    <string name="badge_bottom_right">Значки справа знизу</string>
     <string name="badge_tracker">Значки сайтів стеження</string>
     <string name="badge_score">Оцінка (з трекера)</string>
     <string name="filter_group_reading_status">Статус</string>

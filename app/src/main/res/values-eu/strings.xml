@@ -831,10 +831,6 @@
     <string name="canceled">Ezeztatuta</string>
     <string name="account_already_exists">Kontua badago lehendik ere</string>
     <string name="back">Atzera</string>
-    <string name="badge_top_left">Goiko ezkerreko ikonoak</string>
-    <string name="badge_top_right">Goiko eskuineko ikonoak</string>
-    <string name="badge_bottom_left">Beheko ezkerreko ikonoak</string>
-    <string name="badge_bottom_right">Beheko eskuineko ikonoak</string>
     <string name="badge_tracker">Jarraipen-guneen ikonoak</string>
     <string name="badge_score">Puntuazioa (jarraitzailetik)</string>
     <string name="filter_group_reading_status">Irakurtzen</string>

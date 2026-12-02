@@ -831,10 +831,6 @@
     <string name="canceled">Cancel·lat</string>
     <string name="account_already_exists">El compte ja existeix</string>
     <string name="back">Enrere</string>
-    <string name="badge_top_left">Insignies dalt-esquerra</string>
-    <string name="badge_top_right">Insignies superior dreta</string>
-    <string name="badge_bottom_left">Insignies inferior esquerra</string>
-    <string name="badge_bottom_right">Insignies inferior dreta</string>
     <string name="badge_tracker">Icones de seguiment</string>
     <string name="badge_score">Puntuació (del seguidor)</string>
     <string name="filter_group_reading_status">Llegint</string>

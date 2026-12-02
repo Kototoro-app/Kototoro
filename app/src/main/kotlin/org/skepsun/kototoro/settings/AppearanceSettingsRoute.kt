@@ -385,8 +385,7 @@ fun AppearanceSettingsRoute(
         cardProgressStyles = coordinator.buildCardProgressStyleOptions(),
         topBarStyles = coordinator.buildTopBarStyleOptions(),
         favoritesTabsPositions = coordinator.buildFavoritesTabsPositionOptions(),
-        badgeOptions = coordinator.buildBadgeOptions(),
-        bottomRightBadgeOptions = coordinator.buildBottomRightBadgeOptions(),
+        cardBadgeOptions = coordinator.buildCardBadgeOptions(),
         mangaListBadges = coordinator.buildMangaListBadgeOptions(),
         detailsTabs = coordinator.buildDetailsTabOptions(),
         searchSuggestionTypes = coordinator.buildSearchSuggestionTypeOptions(),
@@ -443,10 +442,7 @@ fun AppearanceSettingsRoute(
         cardProgressStyle = cardProgressStyle,
         topBarStyle = topBarStyle,
         favoritesTabsPosition = favoritesTabsPosition,
-        badgesTopLeft = settings.observeAsState(AppSettings.KEY_BADGES_TOP_LEFT) { badgesTopLeft }.value,
-        badgesTopRight = settings.observeAsState(AppSettings.KEY_BADGES_TOP_RIGHT) { badgesTopRight }.value,
-        badgesBottomLeft = settings.observeAsState(AppSettings.KEY_BADGES_BOTTOM_LEFT) { badgesBottomLeft }.value,
-        badgesBottomRight = settings.observeAsState(AppSettings.KEY_BADGES_BOTTOM_RIGHT) { badgesBottomRight }.value,
+        cardBadges = settings.observeAsState(AppSettings.KEY_CARD_BADGES) { cardBadges }.value,
         mangaListBadges = mangaListBadges,
         isDescriptionExpanded = isDescriptionExpanded,
         isDetailsSummaryCardsEnabled = isDetailsSummaryCardsEnabled,
@@ -547,10 +543,7 @@ fun AppearanceSettingsRoute(
         onCardProgressStyleChange = { settings.cardProgressStyle = it },
         onTopBarStyleChange = { settings.topBarStyle = it },
         onFavoritesTabsPositionChange = { settings.favoritesTabsPosition = it },
-        onBadgesTopLeftChange = { settings.badgesTopLeft = it },
-        onBadgesTopRightChange = { settings.badgesTopRight = it },
-        onBadgesBottomLeftChange = { settings.badgesBottomLeft = it },
-        onBadgesBottomRightChange = { settings.badgesBottomRight = it },
+        onCardBadgesChange = { settings.cardBadges = it },
         onMangaListBadgesChange = { settings.mangaListBadges = it },
         onDescriptionExpandedChange = { settings.isDescriptionExpanded = it },
         onDetailsSummaryCardsEnabledChange = { settings.isDetailsSummaryCardsEnabled = it },
@@ -961,16 +954,12 @@ private class AppearanceSettingsCoordinator(
         }
     }
 
-    fun buildBadgeOptions(): List<SettingsChoiceOption<String>> {
+    /** Every card badge; where each one sits is fixed by its kind, so the user only picks which show. */
+    fun buildCardBadgeOptions(): List<SettingsChoiceOption<String>> {
         val labels = context.resources.getStringArray(R.array.badge_options)
         val values = context.resources.getStringArray(R.array.values_badge_options)
-        return labels.zip(values).map { (label, value) -> SettingsChoiceOption(value, label) }
-    }
-
-    fun buildBottomRightBadgeOptions(): List<SettingsChoiceOption<String>> {
-        val labels = context.resources.getStringArray(R.array.bottom_right_badge_options)
-        val values = context.resources.getStringArray(R.array.values_bottom_right_badge_options)
-        return labels.zip(values).map { (label, value) -> SettingsChoiceOption(value, label) }
+        return labels.zip(values).map { (label, value) -> SettingsChoiceOption(value, label) } +
+            SettingsChoiceOption("nsfw", context.getString(R.string.badge_nsfw))
     }
 
     fun buildMangaListBadgeOptions(): List<SettingsChoiceOption<String>> {

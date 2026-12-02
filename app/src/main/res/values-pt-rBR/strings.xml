@@ -1484,10 +1484,6 @@
     <string name="suggestions_preferred_sources_summary">Priorizar sugestões das fontes selecionadas</string>
     <string name="suggestions_excluded_sources">Fontes excluídas</string>
     <string name="suggestions_excluded_sources_summary">Não buscar sugestões de fontes selecionadas</string>
-    <string name="badge_top_left">Selos sup. esq.</string>
-    <string name="badge_top_right">Selos sup. dir.</string>
-    <string name="badge_bottom_left">Selos no canto inferior esq.</string>
-    <string name="badge_bottom_right">Selos no canto inferior dir.</string>
     <string name="badge_tracker">Ícones de sites de rastreio</string>
     <string name="badge_score">Pontuação (do rastreador)</string>
     <string name="filter_group_reading_status">Status</string>

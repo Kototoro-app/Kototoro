@@ -1470,10 +1470,6 @@
     <string name="suggestions_preferred_sources_summary">Daj prednost preporukama sa izabranih izvora</string>
     <string name="suggestions_excluded_sources">Izuzeti izvori</string>
     <string name="suggestions_excluded_sources_summary">Ne preuzimaj preporuke sa izabranih izvora</string>
-    <string name="badge_top_left">Gornje leve oznake</string>
-    <string name="badge_top_right">Gornje desne oznake</string>
-    <string name="badge_bottom_left">Donje leve oznake</string>
-    <string name="badge_bottom_right">Donje desne oznake</string>
     <string name="badge_tracker">Ikone sajtova za praćenje</string>
     <string name="badge_score">Ocena (sa praćenja)</string>
     <string name="filter_group_reading_status">Čitanje</string>

@@ -832,10 +832,6 @@
     <string name="canceled">Anulat</string>
     <string name="account_already_exists">Contul există deja</string>
     <string name="back">Înapoi</string>
-    <string name="badge_top_left">Insigne stânga sus</string>
-    <string name="badge_top_right">Insigne dreapta sus</string>
-    <string name="badge_bottom_left">Insigne stânga jos</string>
-    <string name="badge_bottom_right">Insigne dreapta jos</string>
     <string name="badge_tracker">Pictograme servicii de urmărire</string>
     <string name="badge_score">Scor (de la tracker)</string>
     <string name="filter_group_reading_status">Lectură</string>

@@ -841,10 +841,6 @@
     <string name="suggestions_preferred_sources_summary">चयन गरिएका स्रोतहरूबाट सुझावहरूलाई प्राथमिकता दिनुहोस्</string>
     <string name="suggestions_excluded_sources">बहिष्कृत स्रोतहरू</string>
     <string name="suggestions_excluded_sources_summary">चयन गरिएका स्रोतहरूबाट सुझावहरू नल्याउनुहोस्</string>
-    <string name="badge_top_left">माथिल्लो-बायाँ ब्याचहरू</string>
-    <string name="badge_top_right">माथिल्लो-दायाँ ब्याचहरू</string>
-    <string name="badge_bottom_left">तल्लो-बायाँ ब्याचहरू</string>
-    <string name="badge_bottom_right">तल्लो-दायाँ ब्याचहरू</string>
     <string name="badge_tracker">ट्र्याकिङ साइट आइकनहरू</string>
     <string name="badge_score">स्कोर (ट्र्याकरबाट)</string>
     <string name="filter_group_reading_status">पढ्दै</string>

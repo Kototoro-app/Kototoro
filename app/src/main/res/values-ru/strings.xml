@@ -1485,10 +1485,6 @@
     <string name="suggestions_preferred_sources_summary">Приоритет рекомендаций из выбранных источников</string>
     <string name="suggestions_excluded_sources">Исключенные источники</string>
     <string name="suggestions_excluded_sources_summary">Не получать рекомендации из выбранных источников</string>
-    <string name="badge_top_left">Метка слева сверху</string>
-    <string name="badge_top_right">Метка справа сверху</string>
-    <string name="badge_bottom_left">Метка слева снизу</string>
-    <string name="badge_bottom_right">Метка справа снизу</string>
     <string name="badge_tracker">Значки трекеров</string>
     <string name="badge_score">Оценка (из трекера)</string>
     <string name="filter_group_reading_status">Статус</string>

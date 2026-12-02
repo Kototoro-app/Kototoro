@@ -925,8 +925,6 @@
     <string name="backup_tg_check">APIが動作するか確認</string>
     <string name="backup_tg_echo">テストメッセージ</string>
     <string name="backup_tg_id_not_set">チャットIDが設定されていません</string>
-    <string name="badge_bottom_left">左下バッジ</string>
-    <string name="badge_bottom_right">右下バッジ</string>
     <string name="badge_favorite">お気に入り</string>
     <string name="badge_invalid">無効</string>
     <string name="badge_language">言語</string>
@@ -936,8 +934,6 @@
     <string name="badge_score">スコア（トラッカーから）</string>
     <string name="badge_search_only">検索のみ</string>
     <string name="badge_source_icon">ソースアイコン</string>
-    <string name="badge_top_left">左上バッジ</string>
-    <string name="badge_top_right">右上バッジ</string>
     <string name="badge_tracker">トラッキングサイトアイコン</string>
     <string name="badge_valid">有効</string>
     <string name="badges_in_lists">リスト内バッジ</string>

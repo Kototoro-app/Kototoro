@@ -1145,10 +1145,6 @@
     <string name="suggestions_preferred_sources_summary">Таңдалған дереккөздерден ұсыныстарға басымдық беру</string>
     <string name="suggestions_excluded_sources">Алынған дереккөздер</string>
     <string name="suggestions_excluded_sources_summary">Таңдалған дереккөздерден ұсыныстарды алмау</string>
-    <string name="badge_top_left">Жоғарғы сол жақ белгілер</string>
-    <string name="badge_top_right">Жоғарғы оң жақ белгілер</string>
-    <string name="badge_bottom_left">Төменгі сол жақ белгілер</string>
-    <string name="badge_bottom_right">Төменгі оң жақ белгілер</string>
     <string name="badge_tracker">Трекер сайттарының белгішелері</string>
     <string name="badge_score">Бағалау (трекерден)</string>
     <string name="filter_group_reading_status">Оқылуда</string>

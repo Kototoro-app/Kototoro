@@ -832,10 +832,6 @@
     <string name="canceled">ਰੱਦ ਕੀਤਾ ਗਿਆ</string>
     <string name="account_already_exists">اکاؤنٹ پہلے سے موجود ہے</string>
     <string name="back">پیچھے</string>
-    <string name="badge_top_left">اوپر بائیں بیجز</string>
-    <string name="badge_top_right">اوپر دائیں بیجز</string>
-    <string name="badge_bottom_left">نیچے بائیں بیجز</string>
-    <string name="badge_bottom_right">نیچے دائیں بیجز</string>
     <string name="badge_tracker">ٹریکنگ سائیٹ کے آئیکنز</string>
     <string name="badge_score">اسکور (ٹریکر سے)</string>
     <string name="filter_group_reading_status">پڑھ رہا ہے</string>

@@ -832,10 +832,6 @@
     <string name="canceled">Anulâ</string>
     <string name="account_already_exists">Lo compto ègziste ja</string>
     <string name="back">Retôrn</string>
-    <string name="badge_top_left">Bâdges d\'amont a gôch·e</string>
-    <string name="badge_top_right">Bâdges d\'amont a drêta</string>
-    <string name="badge_bottom_left">Bâdges d\'aval a gôch·e</string>
-    <string name="badge_bottom_right">Bâdges d\'aval a drêta</string>
     <string name="badge_tracker"> Icônes du set de suivi</string>
     <string name="badge_score">Nôta (du set de suivi)</string>
     <string name="filter_group_reading_status">En liisiôna</string>

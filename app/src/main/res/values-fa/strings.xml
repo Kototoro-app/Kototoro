@@ -1213,10 +1213,6 @@
     <string name="suggestions_preferred_sources_summary">اولویت‌بندی پیشنهادها از منابع انتخاب‌شده</string>
     <string name="suggestions_excluded_sources">منابع مستثنی‌شده</string>
     <string name="suggestions_excluded_sources_summary">عدم دریافت پیشنهاد از منابع انتخاب‌شده</string>
-    <string name="badge_top_left">نشان‌های بالا-چپ</string>
-    <string name="badge_top_right">نشان‌های بالا-راست</string>
-    <string name="badge_bottom_left">نشان‌های پایین-چپ</string>
-    <string name="badge_bottom_right">نشان‌های پایین-راست</string>
     <string name="badge_tracker">آیکون‌های سایت ردیابی</string>
     <string name="badge_score">امتیاز (از ردیاب)</string>
     <string name="filter_group_reading_status">در حال خواندن</string>

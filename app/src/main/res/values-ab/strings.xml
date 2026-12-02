@@ -832,10 +832,6 @@
     <string name="canceled">Иҟәыҵит</string>
     <string name="account_already_exists">Апрофил ыҟоуп ари</string>
     <string name="back">Шьҭахь</string>
-    <string name="badge_top_left">Аладатәи акамард акәыԥқәа</string>
-    <string name="badge_top_right">Аиҳабыра акамард акәыԥқәа</string>
-    <string name="badge_bottom_left">Уадаҟатәи акамард акәыԥқәа</string>
-    <string name="badge_bottom_right">Уадаҟатәи аиҳабыра акамардқәа</string>
     <string name="badge_tracker">Аҭырҟәаҩтә аҽаҟәыршәарҭақәа</string>
     <string name="badge_score">Абалл (аҭырҟәаҩ аҟынтә)</string>
     <string name="filter_group_reading_status">Иԥхьоит</string>

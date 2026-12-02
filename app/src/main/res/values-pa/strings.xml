@@ -832,10 +832,6 @@
     <string name="canceled">ਰੱਦ ਕੀਤਾ ਗਿਆ</string>
     <string name="account_already_exists">ਖਾਤਾ ਪਹਿਲਾਂ ਹੀ ਮੌਜੂਦ ਹੈ</string>
     <string name="back">ਪਿੱਛੇ</string>
-    <string name="badge_top_left">ਉੱਪਰ-ਖੱਬੇ ਬੈਜ</string>
-    <string name="badge_top_right">ਉੱਪਰ-ਸੱਜੇ ਬੈਜ</string>
-    <string name="badge_bottom_left">ਹੇਠਾਂ-ਖੱਬੇ ਬੈਜ</string>
-    <string name="badge_bottom_right">ਹੇਠਾਂ-ਸੱਜੇ ਬੈਜ</string>
     <string name="badge_tracker">ਟ੍ਰੈਕਿੰਗ ਸਾਈਟ ਆਈਕਨ</string>
     <string name="badge_score">ਸਕੋਰ (ਟ੍ਰੈਕਰ ਤੋਂ)</string>
     <string name="filter_group_reading_status">ਪੜ੍ਹਨਾ</string>
