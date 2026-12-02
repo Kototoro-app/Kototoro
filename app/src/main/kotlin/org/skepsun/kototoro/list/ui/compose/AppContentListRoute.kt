@@ -368,10 +368,19 @@ fun AppContentListRoute(
                                 SelectionAction.EDIT_OVERRIDE -> {
                                     val ids = actionableSelectionIds
                                     coroutineScope.launch {
-                                        resolveContents(ids).singleOrNull()
-                                            ?.let(appRouter::openContentOverrideConfig)
+                                        val content = resolveContents(ids).singleOrNull()
+                                        if (composeSelectionIds != ids) return@launch
+                                        if (content != null) {
+                                            appRouter.openContentOverrideConfig(content)
+                                            updateSelection(emptySet())
+                                        } else {
+                                            Toast.makeText(
+                                                context,
+                                                org.skepsun.kototoro.R.string.not_found_404,
+                                                Toast.LENGTH_SHORT,
+                                            ).show()
+                                        }
                                     }
-                                    updateSelection(emptySet())
                                 }
 
                                 SelectionAction.MIGRATE -> {
