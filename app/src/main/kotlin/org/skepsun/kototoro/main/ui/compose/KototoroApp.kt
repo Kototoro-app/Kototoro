@@ -1537,7 +1537,6 @@ fun KototoroApp(
                                         isLandscapeNavigation = isLandscapeNavigation,
                                         navigationInsetEdge = navigationInsetEdge,
                                         contentPadding = contentPadding,
-                                        bottomBarOffsetPx = effectiveBottomNavOffsetState.value,
                                         bottomBarHeightPx = bottomNavHeightPx,
                                         pageSaveHelper = pageSaveHelper,
                                         onDetailsTransitionRequested = {
