@@ -133,7 +133,9 @@ internal fun BoxScope.MainBottomChrome(
     chromeSharedTransitionScope: SharedTransitionScope?,
     heroTransitionInProgress: Boolean,
     isDetailsChromeTransitionPending: Boolean,
-    effectiveBottomNavOffset: Float,
+    // Lambda, not a Float: chatty scroll offsets must be read in the layout phase below, never in
+    // composition of the caller (which wraps the whole shell).
+    effectiveBottomNavOffset: () -> Float,
     onLandscapeRailInteractingChange: (Boolean) -> Unit,
     onBottomNavHeightMeasured: (Int) -> Unit,
     navStateFlow: StateFlow<BottomNavState>,
@@ -180,11 +182,12 @@ internal fun BoxScope.MainBottomChrome(
                 }
             )
             .offset {
+                val offsetPx = effectiveBottomNavOffset()
                 if (isLandscapeNavigation) {
                     val towardsEdge = if (isTvPresentation || isNavBarOnLeft) -1 else 1
-                    androidx.compose.ui.unit.IntOffset((towardsEdge * effectiveBottomNavOffset).toInt(), 0)
+                    androidx.compose.ui.unit.IntOffset((towardsEdge * offsetPx).toInt(), 0)
                 } else {
-                    androidx.compose.ui.unit.IntOffset(0, effectiveBottomNavOffset.toInt())
+                    androidx.compose.ui.unit.IntOffset(0, offsetPx.toInt())
                 }
             }
             .onGloballyPositioned { coords ->
