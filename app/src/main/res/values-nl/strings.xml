@@ -4245,7 +4245,7 @@
     <string name="details_view_catalog">Catalogus bekijken</string>
     <string name="discord">Discord</string>
     <string name="discord_rpc_novel_description">Romans lezen op Kototoro</string>
-    <string name="discord_rpc_video_description">Video's kijken op Kototoro</string>
+    <string name="discord_rpc_video_description">Video\'s kijken op Kototoro</string>
     <string name="discovery_feed_add_first_row">Eerste rij toevoegen</string>
     <string name="discovery_feed_add_row">Rij toevoegen</string>
     <string name="discovery_feed_all_hidden_message">Toon een bestaande rij of voeg een nieuwe toe om je ontdekkingsfeed te vullen.</string>
@@ -4349,8 +4349,8 @@
     <string name="reader_options_scope_note">Wijzigingen gelden meteen. Leesmodus en hoofdstukvolgorde worden per titel onthouden; de andere opties worden als jouw standaard opgeslagen, en het kleurenfilter kan ook voor deze titel worden bewaard.</string>
     <string name="reader_settings_group_reading_progress">Leesvoortgang</string>
     <string name="reader_settings_scope_summary">Deze rijen zijn de standaardervaring voor nieuwe leessessies. Aanpassingen in de lezer worden hier teruggeschreven, behalve de delen die per titel worden onthouden.</string>
-    <string name="reader_super_resolution_skip_sharp">Scherpe pagina's overslaan</string>
-    <string name="reader_super_resolution_skip_sharp_summary">Pagina's die al zo breed als het scherm zijn, worden tijdens het lezen niet opgeschaald. Hoofdstukken die vooraf zijn voorbereid, gebruiken nog steeds hun opgeschaalde pagina's</string>
+    <string name="reader_super_resolution_skip_sharp">Scherpe pagina\'s overslaan</string>
+    <string name="reader_super_resolution_skip_sharp_summary">Pagina\'s die al zo breed als het scherm zijn, worden tijdens het lezen niet opgeschaald. Hoofdstukken die vooraf zijn voorbereid, gebruiken nog steeds hun opgeschaalde pagina\'s</string>
     <string name="reader_translation_bubble_failed">Kan deze ballon niet opnieuw vertalen.</string>
     <string name="reader_translation_bubble_unavailable">Ballonnen bewerken vereist tekst uit de OCR-pijplijn. Probeer deze pagina opnieuw als hij is vertaald voordat ballonnen bewerken beschikbaar was.</string>
     <string name="reader_translation_edit_bubble">Herkende ballontekst bewerken</string>
@@ -4360,7 +4360,7 @@
     <string name="remote_translation_consent_confirm">Doorgaan &amp; verzenden</string>
     <string name="remote_translation_consent_data_e2e_image">Volledige pagina-afbeelding en woordenlijsttermen per serie</string>
     <string name="remote_translation_consent_data_label">Verzonden gegevens</string>
-    <string name="remote_translation_consent_data_novel_text">Alinea's van de hoofdstuktekst en woordenlijsttermen per serie</string>
+    <string name="remote_translation_consent_data_novel_text">Alinea\'s van de hoofdstuktekst en woordenlijsttermen per serie</string>
     <string name="remote_translation_consent_data_ocr_text">Herkende OCR-tekst en woordenlijsttermen per serie</string>
     <string name="remote_translation_consent_host_invalid">Ongeldige of niet-geconfigureerde host</string>
     <string name="remote_translation_consent_host_label">Endpoint-host</string>
