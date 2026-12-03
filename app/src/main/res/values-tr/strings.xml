@@ -394,8 +394,8 @@
     <string name="suggestions_enable_prompt">Kişiselleştirilmiş manga önerileri alınsın mı?</string>
     <string name="address">Adres</string>
     <string name="type">Tür</string>
-    <string name="port">Port</string>
-    <string name="proxy">Proxy</string>
+    <string name="port">Bağlantı noktası</string>
+    <string name="proxy">Vekil sunucu</string>
     <string name="invalid_value_message">Geçersiz değer</string>
     <string name="invalid_port_number">Geçersiz port</string>
     <string name="invert_colors">Renkleri tersle</string>
@@ -759,7 +759,7 @@
     <string name="incognito">Gizli Mod</string>
     <string name="error_connection_reset">Bağlantı sıfırlandı</string>
     <string name="backup_tg_echo">Mesaj testi</string>
-    <string name="telegram_chat_id">Telegram Chat ID</string>
+    <string name="telegram_chat_id">Telegram Sohbet Kimliği</string>
     <string name="open_telegram_bot">Telegram botunu aç</string>
     <string name="clear_database">Veritabanı sil</string>
     <string name="clear_database_summary">Kullanılmayan mangalar hakkındaki bilgileri sil</string>
@@ -996,7 +996,7 @@
     <string name="replace_rule_order">Sıra</string>
     <string name="replace_rule_timeout">Zaman aşımı</string>
     <string name="replace_rule_regex">Düzenli ifade</string>
-    <string name="replace_rule_mode_regex">Regex</string>
+    <string name="replace_rule_mode_regex">Düzenli ifade</string>
     <string name="replace_rule_mode_text">Düz metin</string>
     <string name="replace_rule_scope_content">İçeriğe uygula</string>
     <string name="replace_rule_invalid">Desen boş veya geçerli bir düzenli ifade değil</string>
@@ -1795,10 +1795,10 @@
     <string name="source_type_aniyomi">Aniyomi</string>
     <string name="source_type_legado">Legado</string>
     <string name="source_type_tvbox">TVBox</string>
-    <string name="tvbox_site_api_title">Site API</string>
+    <string name="tvbox_site_api_title">Site API\'si</string>
     <string name="tvbox_site_type_title">Site türü</string>
     <string name="tvbox_root_spider_title">Kök spider</string>
-    <string name="tvbox_site_jar_title">Site jar</string>
+    <string name="tvbox_site_jar_title">Site JAR\'ı</string>
     <string name="tvbox_support_status_title">Destek durumu</string>
     <string name="not_specified">Belirtilmemiş</string>
     <string name="source_type_js">JavaScript (Venera)</string>
@@ -1865,7 +1865,7 @@
     <string name="refresh_packages">Paketleri yenile</string>
     <string name="extension_install_mode_system">Yükleme modu: sistem</string>
     <string name="extension_install_mode_local_apk">Yükleme modu: yerel APK</string>
-    <string name="sideload_extension">Sideload</string>
+    <string name="sideload_extension">Yandan yükleme</string>
     <string name="search_sources_packages_repositories">Kaynak, paket, depo ara</string>
     <string name="repositories_tab_title">Depolar (%1$d)</string>
     <string name="packages_tab_title">Paketler (%1$d)</string>
@@ -2785,8 +2785,8 @@
     <string name="background_artwork_opacity_summary">Görsel görünürlüğünü ayarla</string>
     <string name="background_artwork_blur">Arka plan bulanıklığı</string>
     <string name="details_open_comments_site">Site yorumları</string>
-    <string name="details_character_voice_actors">CV: %1$s</string>
-    <string name="details_character_voice_actors_more">CV: %1$s +%2$d</string>
+    <string name="details_character_voice_actors">Seslendirme: %1$s</string>
+    <string name="details_character_voice_actors_more">Seslendirme: %1$s +%2$d</string>
     <string name="details_character_voice_actors_label">Seslendirenler</string>
     <string name="details_open_character_site">Karakteri aç</string>
     <string name="bypass_cloudflare">Cloudflare atla</string>
