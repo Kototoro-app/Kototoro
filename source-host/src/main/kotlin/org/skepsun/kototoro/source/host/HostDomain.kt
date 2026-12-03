@@ -44,7 +44,7 @@ internal object HostDomain {
     const val KEY = "domain_override"
     private val stateOwner = Any()
 
-    private class Applied(val baseField: Field?, val original: String?) {
+    private class Applied(var baseField: Field?, val original: String?) {
         val host: String? = original?.let { runCatching { URI(it).host }.getOrNull() }
         val supported: Boolean
             get() = original != null && host != null && (baseField != null || HostDomainRewrites.installed)
@@ -66,7 +66,18 @@ internal object HostDomain {
         val original = state.original ?: return
         val host = state.host ?: return
         val override = stored(lease, context)?.let { rewrite(original, it) }
-        state.baseField?.let { field -> (override ?: original).let { if (field.get(lease.instance) != it) field.set(lease.instance, it) } }
+        val target = override ?: original
+        state.baseField?.let { field ->
+            if (field.get(lease.instance) != target) field.set(lease.instance, target)
+            // A field that does not drive the getter is not the address: undo and fall back to rewriting requests.
+            val verified = runCatching {
+                lease.instance.javaClass.getMethod("getBaseUrl").invoke(lease.instance) == target
+            }.getOrDefault(false)
+            if (target != original && !verified) {
+                field.set(lease.instance, original)
+                state.baseField = null
+            }
+        }
         HostDomainRewrites.set(host, override?.let { URI(it).let { uri -> "${uri.scheme}://${uri.rawAuthority}" } })
     }
 
@@ -118,43 +129,42 @@ internal object HostDomain {
     }
 
     /**
-     * [original] with its host (and port) replaced by [domain]; a scheme in [domain] replaces the original one.
-     * "mirror.example.org", "https://mirror.example.org/" and "mirror.example.org:8080" are accepted; null otherwise.
+     * [original] with its host (and port) replaced by [domain]; the path and query stay. Only `https`
+     * targets are accepted — a mirror must not move cookies or a session over plaintext. A bare host
+     * (`mirror.example.org`) is upgraded to https; a scheme in [domain] must be https.
      */
     fun rewrite(original: String, domain: String): String? {
         val base = runCatching { URI(original) }.getOrNull() ?: return null
-        val input = domain.trim().let { if ("://" in it) it else "${base.scheme ?: "https"}://$it" }
+        val input = domain.trim().let { if ("://" in it) it else "https://$it" }
         val target = runCatching { URI(input) }.getOrNull() ?: return null
         val host = target.host?.takeIf { it.isNotBlank() && ' ' !in it } ?: return null
-        if (target.scheme !in setOf("http", "https") || !target.rawPath.isNullOrEmpty() && target.rawPath != "/") return null
+        if (target.scheme != "https" || !target.rawPath.isNullOrEmpty() && target.rawPath != "/") return null
         val port = if (target.port >= 0) ":${target.port}" else ""
-        return "${target.scheme}://$host$port${base.rawPath.orEmpty()}" +
+        return "https://$host$port${base.rawPath.orEmpty()}" +
             (base.rawQuery?.let { "?$it" } ?: "")
     }
 
     /**
      * The backing field of `override val baseUrl = …`: named `baseUrl`, or (minified) the String instance field that
-     * holds what `getBaseUrl()` returns. Confirmed by writing a probe value and reading it back through the getter,
-     * so a computed `baseUrl` (which ignores the field) is reported as unsupported.
+     * holds what `getBaseUrl()` returns. The walk stops at the ABI base class, not at the `eu.kanade.tachiyomi.*`
+     * package: published extension classes live in that package too, so the package filter hid every field.
+     * Detection reads the field only; [apply] verifies it against the getter with the real target instead of a probe.
      */
     fun baseUrlField(instance: Any): Field? {
         val current = runCatching { instance.javaClass.getMethod("getBaseUrl").invoke(instance) as? String }.getOrNull()
             ?: return null
-        val candidates = generateSequence<Class<*>>(instance.javaClass) { it.superclass }
-            .takeWhile { it != Any::class.java && !it.name.startsWith("eu.kanade.tachiyomi.") }
+        return generateSequence<Class<*>>(instance.javaClass) { it.superclass }
+            .takeWhile { it != Any::class.java && it.name !in ABI_BASE_CLASSES }
             .flatMap { it.declaredFields.asSequence() }
             .filter { it.type == String::class.java && !java.lang.reflect.Modifier.isStatic(it.modifiers) }
             .sortedByDescending { it.name == "baseUrl" }
-        for (field in candidates) {
-            if (!field.trySetAccessible() || field.get(instance) != current) continue
-            val probe = "$current#probe"
-            val confirmed = runCatching {
-                field.set(instance, probe)
-                instance.javaClass.getMethod("getBaseUrl").invoke(instance) == probe
-            }.getOrDefault(false)
-            runCatching { field.set(instance, current) }
-            if (confirmed) return field
-        }
-        return null
+            .firstOrNull { field ->
+                field.trySetAccessible() && runCatching { field.get(instance) == current }.getOrDefault(false)
+            }
     }
+
+    private val ABI_BASE_CLASSES = setOf(
+        "eu.kanade.tachiyomi.source.online.HttpSource",
+        "eu.kanade.tachiyomi.animesource.online.AnimeHttpSource",
+    )
 }

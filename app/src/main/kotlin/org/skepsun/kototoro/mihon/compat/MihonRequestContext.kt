@@ -30,9 +30,11 @@ object MihonRequestContext {
     fun sourceForHost(host: String): ContentSource? = registeredSources[host.lowercase()]
 
     fun registerSource(source: ContentSource) {
+        // Before the adapter check: Aniyomi's HTTP layer enters with a plain `ANIYOMI_<id>` source,
+        // which the override resolves through its registered extension instance.
+        onSourceRegistered?.let { install -> runCatching { install(source) } }
         val adapter = source as? TachiyomiXSourceAdapter ?: return
         val declaredHost = adapter.baseUrlOrNull?.toHttpUrlOrNull()?.host?.lowercase()
-        onSourceRegistered?.let { install -> runCatching { install(source) } }
         // Keep the declared host mapped as well: an address override changes baseUrl, not the site
         // the extension was written for, and legacy host lookups still expect that host.
         val effectiveHost = adapter.baseUrlOrNull?.toHttpUrlOrNull()?.host?.lowercase()
