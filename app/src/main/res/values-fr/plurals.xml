@@ -73,4 +73,8 @@
         <item quantity="one">%1$d titre a échoué à %2$d vérifications ou plus d\'affilée</item>
         <item quantity="other">%1$d titres ont échoué à %2$d vérifications ou plus d\'affilée</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">Cet import a apporté %1$d groupe de doublons possible.</item>
+        <item quantity="other">Cet import a apporté %1$d groupes de doublons possibles.</item>
+    </plurals>
 </resources>

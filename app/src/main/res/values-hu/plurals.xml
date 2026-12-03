@@ -64,4 +64,8 @@
         <item quantity="one">%1$d cím nem ment át legalább %2$d ellenőrzésen egymás után</item>
         <item quantity="other">%1$d cím nem ment át legalább %2$d ellenőrzésen egymás után</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">Ez az importálás %1$d lehetséges duplikált csoportot hozott.</item>
+        <item quantity="other">Ez az importálás %1$d lehetséges duplikált csoportot hozott.</item>
+    </plurals>
 </resources>

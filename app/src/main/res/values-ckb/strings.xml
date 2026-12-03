@@ -4464,4 +4464,20 @@
     <string name="welcome_start_sources">زیادکردنی سەرچاوەکان</string>
     <string name="welcome_start_summary">شێوازی دەستکەوتنی یەکەم پەڕتووک یان ڤیدیۆت هەڵبژێرە. دەتوانیت دەست پێبکەیت بەبێ ڕێکخستنی بەرنامەکە.</string>
     <string name="reader_translation_paddle_model_sha256_default"></string>
+    <plurals name="chapters_missing">
+        <item quantity="one">بەشی %1$d نییە</item>
+        <item quantity="other">%1$d بەش نییە</item>
+    </plurals>
+    <plurals name="chapter_words_count">
+        <item quantity="one">%s وشە</item>
+        <item quantity="other">%s وشە</item>
+    </plurals>
+    <plurals name="chapter_pages_count">
+        <item quantity="one">%d لاپەڕە</item>
+        <item quantity="other">%d لاپەڕە</item>
+    </plurals>
+    <string-array name="pref_huggingface_mirror_values">
+        <item>native</item>
+        <item>hf_mirror</item>
+    </string-array>
 </resources>

@@ -64,4 +64,8 @@
         <item quantity="one">%1$d 个条目连续 %2$d 次或更多检查失败</item>
         <item quantity="other">%1$d 个条目连续 %2$d 次或更多检查失败</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">本次导入包含 %1$d 组可能的重复内容。</item>
+        <item quantity="other">本次导入包含 %1$d 组可能的重复内容。</item>
+    </plurals>
 </resources>

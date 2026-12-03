@@ -82,4 +82,8 @@
         <item quantity="one">%1$d назва не пройшла перевірку %2$d раз поспіль або більше</item>
         <item quantity="other">%1$d назв не пройшли перевірку %2$d раз поспіль або більше</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">Цей імпорт містить %1$d можливу групу дублікатів.</item>
+        <item quantity="other">Цей імпорт містить %1$d можливих груп дублікатів.</item>
+    </plurals>
 </resources>

@@ -4465,4 +4465,20 @@
     <string name="welcome_start_sources">افزودن منابع</string>
     <string name="welcome_start_summary">نحوه دریافت اولین کتاب یا ویدیوی خود را انتخاب کنید. می‌توانید بدون پیکربندی برنامه شروع کنید.</string>
     <string name="reader_translation_paddle_model_sha256_default"></string>
+    <plurals name="chapters_missing">
+        <item quantity="one">فصل %1$d موجود نیست</item>
+        <item quantity="other">%1$d فصل موجود نیست</item>
+    </plurals>
+    <plurals name="chapter_words_count">
+        <item quantity="one">%s واژه</item>
+        <item quantity="other">%s واژه</item>
+    </plurals>
+    <plurals name="chapter_pages_count">
+        <item quantity="one">%d صفحه</item>
+        <item quantity="other">%d صفحه</item>
+    </plurals>
+    <string-array name="pref_huggingface_mirror_values">
+        <item>native</item>
+        <item>hf_mirror</item>
+    </string-array>
 </resources>

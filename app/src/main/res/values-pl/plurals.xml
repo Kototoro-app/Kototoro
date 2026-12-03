@@ -82,4 +82,8 @@
         <item quantity="one">%1$d tytuł nie przeszedł %2$d lub więcej sprawdz. z rzędu</item>
         <item quantity="other">%1$d tytułów nie przeszło %2$d lub więcej sprawdz. z rzędu</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">Ten import zawiera %1$d możliwą grupę duplikatów.</item>
+        <item quantity="other">Ten import zawiera %1$d możliwych grup duplikatów.</item>
+    </plurals>
 </resources>

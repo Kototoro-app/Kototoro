@@ -4494,4 +4494,20 @@
     <string name="welcome_start_local">Nhập tệp cục bộ</string>
     <string name="welcome_start_sources">Thêm nguồn</string>
     <string name="welcome_start_summary">Chọn cách lấy sách hoặc video đầu tiên. Bạn có thể bắt đầu mà không cần cấu hình ứng dụng.</string>
+    <plurals name="chapters_missing">
+        <item quantity="one">Thiếu %1$d chương</item>
+        <item quantity="other">Thiếu %1$d chương</item>
+    </plurals>
+    <plurals name="chapter_words_count">
+        <item quantity="one">%s từ</item>
+        <item quantity="other">%s từ</item>
+    </plurals>
+    <plurals name="chapter_pages_count">
+        <item quantity="one">%d trang</item>
+        <item quantity="other">%d trang</item>
+    </plurals>
+    <string-array name="pref_huggingface_mirror_values">
+        <item>native</item>
+        <item>hf_mirror</item>
+    </string-array>
 </resources>

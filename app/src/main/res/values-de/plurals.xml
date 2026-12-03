@@ -64,4 +64,8 @@
         <item quantity="one">%1$d Titel ist bei %2$d oder mehr Prüfungen in Folge fehlgeschlagen</item>
         <item quantity="other">%1$d Titel sind bei %2$d oder mehr Prüfungen in Folge fehlgeschlagen</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">Mit diesem Import kam %1$d mögliche doppelte Gruppe herein.</item>
+        <item quantity="other">Mit diesem Import kamen %1$d mögliche doppelte Gruppen herein.</item>
+    </plurals>
 </resources>

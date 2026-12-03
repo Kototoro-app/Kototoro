@@ -4543,4 +4543,16 @@
     <string name="welcome_start_sources">添加来源</string>
     <string name="welcome_start_summary">选择获取第一部书或视频的方式。你可以不配置应用直接开始。</string>
     <string name="check_for_new_chapters_alias">检查新章节</string>
+    <plurals name="chapters_missing">
+        <item quantity="one">缺少 %1$d 章</item>
+        <item quantity="other">缺少 %1$d 章</item>
+    </plurals>
+    <plurals name="chapter_words_count">
+        <item quantity="one">%s 词</item>
+        <item quantity="other">%s 词</item>
+    </plurals>
+    <plurals name="chapter_pages_count">
+        <item quantity="one">%d 页</item>
+        <item quantity="other">%d 页</item>
+    </plurals>
 </resources>

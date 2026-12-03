@@ -4496,4 +4496,20 @@
     <string name="welcome_start_local">Helyi fájlok importálása</string>
     <string name="welcome_start_sources">Források hozzáadása</string>
     <string name="welcome_start_summary">Válaszd ki, hogyan szerzed be az első könyvedet vagy videódat. Az alkalmazás beállítása nélkül is kezdheted.</string>
+    <plurals name="chapters_missing">
+        <item quantity="one">%1$d fejezet hiányzik</item>
+        <item quantity="other">%1$d fejezet hiányzik</item>
+    </plurals>
+    <plurals name="chapter_words_count">
+        <item quantity="one">%s szó</item>
+        <item quantity="other">%s szó</item>
+    </plurals>
+    <plurals name="chapter_pages_count">
+        <item quantity="one">%d oldal</item>
+        <item quantity="other">%d oldal</item>
+    </plurals>
+    <string-array name="pref_huggingface_mirror_values">
+        <item>native</item>
+        <item>hf_mirror</item>
+    </string-array>
 </resources>

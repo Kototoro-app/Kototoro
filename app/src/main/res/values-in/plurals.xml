@@ -64,4 +64,8 @@
         <item quantity="one">%1$d judul gagal %2$d pemeriksaan atau lebih berturut-turut</item>
         <item quantity="other">%1$d judul gagal %2$d pemeriksaan atau lebih berturut-turut</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">Impor ini membawa %1$d kemungkinan grup duplikat.</item>
+        <item quantity="other">Impor ini membawa %1$d kemungkinan grup duplikat.</item>
+    </plurals>
 </resources>

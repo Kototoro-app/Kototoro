@@ -64,4 +64,8 @@
         <item quantity="one">合計%1$d件の古いチャプター</item>
         <item quantity="other">合計%1$d件の古いチャプター</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">このインポートで %1$d 件の重複の可能性があるグループが取り込まれました。</item>
+        <item quantity="other">このインポートで %1$d 件の重複の可能性があるグループが取り込まれました。</item>
+    </plurals>
 </resources>

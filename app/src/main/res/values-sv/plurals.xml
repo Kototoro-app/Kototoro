@@ -64,4 +64,8 @@
         <item quantity="one">%1$d titel misslyckades med %2$d kontroller eller fler i rad</item>
         <item quantity="other">%1$d titlar misslyckades med %2$d kontroller eller fler i rad</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">Importen innehöll %1$d möjlig dubblettgrupp.</item>
+        <item quantity="other">Importen innehöll %1$d möjliga dubblettgrupper.</item>
+    </plurals>
 </resources>

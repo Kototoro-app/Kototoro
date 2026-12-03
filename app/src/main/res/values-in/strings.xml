@@ -4496,4 +4496,20 @@
     <string name="discovery_feed_mode_keyword">Kata kunci</string>
     <string name="discovery_feed_saved_filter_badge">Filter tersimpan</string>
     <string name="eighteen_plus">18+</string>
+    <plurals name="chapters_missing">
+        <item quantity="one">%1$d bab hilang</item>
+        <item quantity="other">%1$d bab hilang</item>
+    </plurals>
+    <plurals name="chapter_words_count">
+        <item quantity="one">%s kata</item>
+        <item quantity="other">%s kata</item>
+    </plurals>
+    <plurals name="chapter_pages_count">
+        <item quantity="one">%d halaman</item>
+        <item quantity="other">%d halaman</item>
+    </plurals>
+    <string-array name="pref_huggingface_mirror_values">
+        <item>native</item>
+        <item>hf_mirror</item>
+    </string-array>
 </resources>

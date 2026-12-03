@@ -73,4 +73,8 @@
         <item quantity="one">%1$d titul selhal při %2$d nebo více kontrolách v řadě</item>
         <item quantity="other">%1$d titulů selhalo při %2$d nebo více kontrolách v řadě</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">Tento import přinesl %1$d možnou skupinu duplikátů.</item>
+        <item quantity="other">Tento import přinesl %1$d možných skupin duplikátů.</item>
+    </plurals>
 </resources>

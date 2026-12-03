@@ -73,4 +73,8 @@
         <item quantity="one">כותר %1$d נכשל ב-%2$d בדיקות או יותר ברציפות</item>
         <item quantity="other">%1$d כותרים נכשלו ב-%2$d בדיקות או יותר ברציפות</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">הייבוא הזה הביא %1$d קבוצת כפילויות אפשרית.</item>
+        <item quantity="other">הייבוא הזה הביא %1$d קבוצות כפילויות אפשריות.</item>
+    </plurals>
 </resources>

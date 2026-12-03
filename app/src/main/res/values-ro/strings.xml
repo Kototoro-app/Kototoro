@@ -4464,4 +4464,20 @@
     <string name="suggestion_source_picker_reset_filters">Resetează filtrele</string>
     <string name="suggestion_source_picker_clear_selection">Golește selecția</string>
     <string name="suggestion_source_picker_filter_value">%1$s · %2$s</string>
+    <plurals name="chapters_missing">
+        <item quantity="one">Lipsește %1$d capitol</item>
+        <item quantity="other">Lipsesc %1$d capitole</item>
+    </plurals>
+    <plurals name="chapter_words_count">
+        <item quantity="one">%s cuvânt</item>
+        <item quantity="other">%s cuvinte</item>
+    </plurals>
+    <plurals name="chapter_pages_count">
+        <item quantity="one">%d pagină</item>
+        <item quantity="other">%d pagini</item>
+    </plurals>
+    <string-array name="pref_huggingface_mirror_values">
+        <item>native</item>
+        <item>hf_mirror</item>
+    </string-array>
 </resources>

@@ -4488,4 +4488,20 @@
     <string name="welcome_start_local">ローカルファイルを読み込む</string>
     <string name="welcome_start_sources">出所を追加</string>
     <string name="welcome_start_summary">最初の本や動画の入手方法を選んでください。アプリを設定せずに始めることもできます。</string>
+    <plurals name="chapters_missing">
+        <item quantity="one">%1$d 話がありません</item>
+        <item quantity="other">%1$d 話がありません</item>
+    </plurals>
+    <plurals name="chapter_words_count">
+        <item quantity="one">%s 語</item>
+        <item quantity="other">%s 語</item>
+    </plurals>
+    <plurals name="chapter_pages_count">
+        <item quantity="one">%d ページ</item>
+        <item quantity="other">%d ページ</item>
+    </plurals>
+    <string-array name="pref_huggingface_mirror_values">
+        <item>native</item>
+        <item>hf_mirror</item>
+    </string-array>
 </resources>

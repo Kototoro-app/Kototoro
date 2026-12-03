@@ -4471,4 +4471,20 @@
     <string name="welcome_start_sources">स्रोत जोड़ें</string>
     <string name="welcome_start_summary">अपनी पहली किताब या वीडियो प्राप्त करने का तरीका चुनें। आप ऐप को कॉन्फ़िगर किए बिना शुरू कर सकते हैं।</string>
     <string name="reader_translation_paddle_model_sha256_default"></string>
+    <plurals name="chapters_missing">
+        <item quantity="one">%1$d अध्याय अनुपलब्ध है</item>
+        <item quantity="other">%1$d अध्याय अनुपलब्ध हैं</item>
+    </plurals>
+    <plurals name="chapter_words_count">
+        <item quantity="one">%s शब्द</item>
+        <item quantity="other">%s शब्द</item>
+    </plurals>
+    <plurals name="chapter_pages_count">
+        <item quantity="one">%d पृष्ठ</item>
+        <item quantity="other">%d पृष्ठ</item>
+    </plurals>
+    <string-array name="pref_huggingface_mirror_values">
+        <item>native</item>
+        <item>hf_mirror</item>
+    </string-array>
 </resources>

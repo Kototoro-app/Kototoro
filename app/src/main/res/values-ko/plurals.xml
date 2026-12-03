@@ -64,4 +64,8 @@
         <item quantity="one">%1$d개의 타이틀이 연속으로 %2$d회 이상 확인에 실패했습니다</item>
         <item quantity="other">%1$d개의 타이틀이 연속으로 %2$d회 이상 확인에 실패했습니다</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">이번 가져오기에서 중복 가능성이 있는 그룹 %1$d개가 포함되었습니다.</item>
+        <item quantity="other">이번 가져오기에서 중복 가능성이 있는 그룹 %1$d개가 포함되었습니다.</item>
+    </plurals>
 </resources>

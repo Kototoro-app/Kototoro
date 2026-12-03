@@ -4491,4 +4491,20 @@
     <string name="welcome_start_local">استيراد ملفات محلية</string>
     <string name="welcome_start_sources">إضافة مصادر</string>
     <string name="welcome_start_summary">اختر كيفية الحصول على كتابك أو مقطع الفيديو الأول. يمكنك البدء دون ضبط إعدادات التطبيق.</string>
+    <plurals name="chapters_missing">
+        <item quantity="one">الفصل %1$d مفقود</item>
+        <item quantity="other">%1$d فصول مفقودة</item>
+    </plurals>
+    <plurals name="chapter_words_count">
+        <item quantity="one">%s كلمة</item>
+        <item quantity="other">%s كلمات</item>
+    </plurals>
+    <plurals name="chapter_pages_count">
+        <item quantity="one">%d صفحة</item>
+        <item quantity="other">%d صفحات</item>
+    </plurals>
+    <string-array name="pref_huggingface_mirror_values">
+        <item>native</item>
+        <item>hf_mirror</item>
+    </string-array>
 </resources>

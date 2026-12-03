@@ -4493,4 +4493,20 @@
     <string name="welcome_start_local">นำเข้าไฟล์ในเครื่อง</string>
     <string name="welcome_start_sources">เพิ่มแหล่ง</string>
     <string name="welcome_start_summary">เลือกวิธีรับหนังสือหรือวิดีโอแรกของคุณ เริ่มได้โดยไม่ต้องตั้งค่าแอป</string>
+    <plurals name="chapters_missing">
+        <item quantity="one">ขาดตอนที่ %1$d</item>
+        <item quantity="other">ขาดตอนที่ %1$d</item>
+    </plurals>
+    <plurals name="chapter_words_count">
+        <item quantity="one">%s คำ</item>
+        <item quantity="other">%s คำ</item>
+    </plurals>
+    <plurals name="chapter_pages_count">
+        <item quantity="one">%d หน้า</item>
+        <item quantity="other">%d หน้า</item>
+    </plurals>
+    <string-array name="pref_huggingface_mirror_values">
+        <item>native</item>
+        <item>hf_mirror</item>
+    </string-array>
 </resources>

@@ -64,4 +64,8 @@
         <item quantity="one">%1$d शीर्षक लगातार %2$d या अधिक बार विफल हुआ</item>
         <item quantity="other">%1$d शीर्षक लगातार %2$d या अधिक बार विफल हुए</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">इस आयात में %1$d संभावित डुप्लिकेट समूह आया।</item>
+        <item quantity="other">इस आयात में %1$d संभावित डुप्लिकेट समूह आए।</item>
+    </plurals>
 </resources>

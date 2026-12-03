@@ -64,4 +64,8 @@
         <item quantity="one">%1$d เรื่องล้มเหลวในการตรวจสอบ %2$d ครั้งขึ้นไปติดต่อกัน</item>
         <item quantity="other">%1$d เรื่องล้มเหลวในการตรวจสอบ %2$d ครั้งขึ้นไปติดต่อกัน</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">การนำเข้านี้มีกลุ่มที่อาจซ้ำกัน %1$d กลุ่ม</item>
+        <item quantity="other">การนำเข้านี้มีกลุ่มที่อาจซ้ำกัน %1$d กลุ่ม</item>
+    </plurals>
 </resources>

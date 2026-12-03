@@ -64,4 +64,8 @@
         <item quantity="one">%1$d titel is %2$d of meer keer achter elkaar mislukt</item>
         <item quantity="other">%1$d titels zijn %2$d of meer keer achter elkaar mislukt</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">Deze import bevatte %1$d mogelijke dubbele groep.</item>
+        <item quantity="other">Deze import bevatte %1$d mogelijke dubbele groepen.</item>
+    </plurals>
 </resources>
