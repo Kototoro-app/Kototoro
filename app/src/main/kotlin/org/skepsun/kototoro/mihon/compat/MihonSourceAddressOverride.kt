@@ -184,7 +184,7 @@ internal object MihonSourceAddressOverride {
             .filter { it.type == String::class.java && !Modifier.isStatic(it.modifiers) }
             .sortedByDescending { it.name == "baseUrl" }
             .firstOrNull { field ->
-                field.trySetAccessible() &&
+                runCatching { field.isAccessible = true }.isSuccess &&
                     runCatching { field.get(instance) == current }.getOrDefault(false)
             }
 
