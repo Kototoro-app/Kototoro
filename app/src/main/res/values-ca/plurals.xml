@@ -73,4 +73,8 @@
         <item quantity="one">%1$d títol ha fallat %2$d o més comprovacions seguides</item>
         <item quantity="other">%1$d títols han fallat %2$d o més comprovacions seguides</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">%1$d grup de possibles duplicats ha arribat amb aquesta importació.</item>
+        <item quantity="other">%1$d grups de possibles duplicats han arribat amb aquesta importació.</item>
+    </plurals>
 </resources>

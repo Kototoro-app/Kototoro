@@ -64,4 +64,8 @@
         <item quantity="one">Izenburu %1$d-ek huts egin du jarraian %2$d egiaztapen edo gehiagotan</item>
         <item quantity="other">%1$d izenburuk huts egin dute jarraian %2$d egiaztapen edo gehiagotan</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">Inportazio honekin %1$d bikoizketa-talde posible iritsi da.</item>
+        <item quantity="other">Inportazio honekin %1$d bikoizketa-talde posible iritsi dira.</item>
+    </plurals>
 </resources>

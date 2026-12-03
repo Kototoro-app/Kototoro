@@ -64,4 +64,8 @@
         <item quantity="one">%1$d title failed %2$d checks</item>
         <item quantity="other">%1$d titles failed %2$d checks</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">%1$d lich double group com wiþ þis ynome.</item>
+        <item quantity="other">%1$d liche double groups comen wiþ þis ynome.</item>
+    </plurals>
 </resources>
