@@ -18,14 +18,16 @@ Toplam eklenen çeviri: **2517 string** (hepsi `strings.xml`).
 ## Not: constants.xml
 
 Her dilde eksik listesinin 27 kalemi `constants.xml` içindeki `translatable="false"`
-yapılandırma değerleriydi (istemci kimlikleri, URL'ler, paket adları). Hiçbir dil
-dizininde bu dosya yoktu. Çeviri yapılmadı; `values/constants.xml` altı dil dizinine
-**birebir kopyalandı** (değerler aynı, `translatable="false"` korunur). `comm -23`
-sayacının 0'a inmesi bu kopyalarla sağlandı.
+yapılandırma değerleridir (istemci kimlikleri, URL'ler, sync authority). Bu anahtarlar
+**çevrilmez ve dil dizinine kopyalanmaz**: ilk turda yapılan kopya geri alındı, altı
+dilde de dosya yok. Dil dizini yalnızca çevrilebilir stringleri taşır; sabitler tek
+kaynaktan (`values/constants.xml`) gelir.
 
 ## Doğrulama
 
-- `comm -23` kalan eksik: altı dilde de **0**.
+- `comm -23` kalan eksik: `translatable="false"` hariç altı dilde de **0**.
+  Sabitler dahil sayılırsa dil başına 27 kalır; bu 27 anahtar `values/constants.xml`
+  kümesiyle birebir aynıdır (27 = 27, fark küme boş).
 - Yer tutucular: tüm dillerde 4688 string için `%` biçim belirteçleri (sıra dahil)
   İngilizceyle karşılaştırıldı → **sorun yok**.
   Tek istisna `hu/migration_selected_of` (`%2$d/%1$d`): bu satır bu dalgadan önce
