@@ -832,10 +832,6 @@
     <string name="canceled">বাতিল কৰা হ\'ল</string>
     <string name="account_already_exists">একাউণ্ট ইতিমধ্যে υআছে</string>
     <string name="back">পিছুৱাও</string>
-    <string name="badge_top_left">ওপৰৰ-বাওঁহাতে বেজসমূহ</string>
-    <string name="badge_top_right">ওপৰৰ-সোঁহাতে বেজসমূহ</string>
-    <string name="badge_bottom_left">তলৰ-বাওঁহাতে বেজসমূহ</string>
-    <string name="badge_bottom_right">তলৰ-সোঁহাতে বেজসমূহ</string>
     <string name="badge_tracker">ট্ৰেকাৰ ছাইট আইকনসমূহ</string>
     <string name="badge_score">স্ক’ৰ (ট্ৰেকাৰৰ পৰা)</string>
     <string name="filter_group_reading_status">পঢ়ি থকা</string>
@@ -1279,7 +1275,6 @@
     <string name="external_import_result_uninstalled_header">উৎস ইনষ্টল কৰা হোৱা নাই — পচন্দৰবোৰ থিক-ঠাকভাৱে ইম্প’ৰ্ট কৰা হৈছে। সিহঁতক পুনৰ সংযোগ কৰিবলৈ মিল থকা এক্সটেনচন ইনষ্টল কৰক:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d টা এন্ট্ৰী</string>
     <string name="external_import_result_failed">%1$d টা এন্ট্ৰী কোনো উৎসৰ সৈতে মিলাব পৰা নগ’ল আৰু বাদ দিয়া হ’ল।</string>
-    <string name="external_import_result_consolidation_pending">কিছুমান ডুপ্লিকেট কাম এতিয়াও একত্ৰিত কৰিব পৰা হোৱা নাই; সেইবোৰ শ্ৰেণীত কেইবাবাৰো দেখা দিব পাৰে। পৰৱৰ্তী এপ আৰম্ভণিতে স্বয়ংক্ৰিয়ভাৱে পুনৰ চেষ্টা চলাৱা হ’ব।</string>
     <string name="packages_recommended_header">পামৰ্শ দিয়া</string>
     <string name="packages_recommended_count">%1$d টা পেকেজ</string>
     <string name="packages_recommended_missing_count">%1$d টা অনুত্তীর্ণ উৎস</string>
@@ -3997,7 +3992,6 @@
     <string name="mangabaka_token_hint">MangaBaka একাউণ্ট ছেটিংছত এটা ব্যক্তিগত এক্সেছ ট’কেন সৃষ্টি কৰক আৰু ইয়াক ইয়াত পেষ্ট কৰκ। এই ট’কেনে আপোনাৰ MangaBaka একাউণ্টলৈ সম্পূৰ্ণ এক্সেছ প্ৰদান কৰে।</string>
     <string name="mangabaka_auth_failed">ছাইন ইন বা লাইব্ৰেৰী ল’ড নহ’ল। ট’কেন আৰু সংযোগ পৰীক্ষা কৰি পুনৰ চেষ্টা কৰক।</string>
     <string name="favourite_categories_in_space">এই Space ত দেখুৱাবলগীয়া শ্ৰেণীসমূহ</string>
-    <string name="favourite_categories_in_space_hint">শ্ৰেণীসমূহ প্ৰতিটো স্পেচৰ দ্বাৰা ভাগ কৰা হয়। ই কেৱল ইয়াত কোনবোৰ তালিকাভুক্ত কৰা হৈছে সেয়া সলনি কৰে, যাতে একেটা শ্ৰেণী এটা স্পেচত দেখুৱাব পাৰি আৰু আন এটা স্পেচত লুকুৱাব পাৰি। যিটো স্পেচে প্ৰতিটো শ্ৰেণী লুকুৱাব সি সকলোকে দেখুৱাই যাব।</string>
     <string name="choose_categories_to_show">দেখুৱাবলগীয়া শ্ৰেণী</string>
     <string name="show_all_categories">সকলো শ্ৰেণী দেখুৱাওক</string>
     <string name="category_hidden_from_shelf">শ্বেলফৰ পৰা লুকুৱা</string>

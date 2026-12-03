@@ -34,11 +34,13 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -75,6 +77,7 @@ import org.skepsun.kototoro.reader.core.ReaderViewport
 import org.skepsun.kototoro.reader.core.SceneReadingDirection
 import org.skepsun.kototoro.reader.core.SceneResourceWindowRequest
 import org.skepsun.kototoro.reader.core.ViewportMotion
+import org.skepsun.kototoro.reader.image.RendererCapabilities
 import org.skepsun.kototoro.reader.image.KototoroImagePipelineAdapter
 import org.skepsun.kototoro.reader.image.ReaderImageAsset
 import org.skepsun.kototoro.reader.image.ReaderImageLoadState
@@ -264,6 +267,7 @@ fun ComposeSceneHorizontalReader(
         key = scene,
     )
     var hasAppliedInitialPosition by remember { mutableStateOf(false) }
+    var rendererCapabilitiesReported by remember { mutableStateOf(false) }
     val retainedAssets by adapter.assets.collectAsStateWithLifecycle()
     var currentMotion by remember { mutableStateOf(ViewportMotion.Idle) }
     var lastReportedPages by remember { mutableStateOf<Triple<Long, Long, Long>?>(null) }
@@ -827,6 +831,27 @@ fun ComposeSceneHorizontalReader(
                     width = canvasWidth,
                     height = canvasHeight,
                 )
+                // H2 companion: report the canvas limits once, so DecodePlanner can decide the bitmap
+                // allocation for this host too. Without it the plane answers SOFTWARE on every page and
+                // the verdict can never be HARDWARE, whatever the device can do.
+                .drawWithContent {
+                    // Geometry can change between the first draw and the first asset; same guard as the paged host.
+                    if (!rendererCapabilitiesReported) {
+                        val nativeCanvas = drawContext.canvas.nativeCanvas
+                        val maxWidth = nativeCanvas.maximumBitmapWidth
+                        val maxHeight = nativeCanvas.maximumBitmapHeight
+                        if (maxWidth > 0 && maxHeight > 0) {
+                            rendererCapabilitiesReported = true
+                            adapter.setRendererCapabilities(
+                                RendererCapabilities.Resolved(
+                                    maxDrawableWidthPx = maxWidth,
+                                    maxDrawableHeightPx = maxHeight,
+                                ),
+                            )
+                        }
+                    }
+                    drawContent()
+                }
                 .graphicsLayer {
                     alpha = if (hasAppliedInitialPosition) 1f else 0f
                     scaleX = canvasScale

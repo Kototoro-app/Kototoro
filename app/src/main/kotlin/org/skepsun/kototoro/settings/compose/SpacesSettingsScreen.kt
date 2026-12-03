@@ -58,6 +58,9 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.util.Locale
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.model.FavouriteCategory
+import org.skepsun.kototoro.favourites.ui.compose.FavouriteCategoryDisplayDialog
+import org.skepsun.kototoro.favourites.ui.container.FavouritesContainerViewModel.CategoryVisibilityState
 import org.skepsun.kototoro.core.jsonsource.SourceType
 import org.skepsun.kototoro.core.model.titleResId
 import org.skepsun.kototoro.core.prefs.AppSettings
@@ -91,6 +94,9 @@ fun SpacesSettingsRoute(
     viewModel: SpacesSettingsViewModel = hiltViewModel(),
 ) {
     val definitions by viewModel.uiState.collectAsStateWithLifecycle()
+    val categories by viewModel.categories.collectAsStateWithLifecycle()
+    val hiddenBySpace by viewModel.hiddenCategoriesBySpace.collectAsStateWithLifecycle()
+    val countsBySpace by viewModel.categoryCountsBySpace.collectAsStateWithLifecycle()
     val state = SpacesSettingsUiState(
         spacesEnabled = settings.observeAsState(AppSettings.KEY_ENTITY_SPACE_ENABLED) { isEntitySpaceEnabled }.value,
         switcherPosition = settings.observeAsState(AppSettings.KEY_SPACE_SWITCHER_POSITION) {
@@ -109,6 +115,11 @@ fun SpacesSettingsRoute(
         onSave = viewModel::save,
         onDelete = viewModel::delete,
         onMove = viewModel::move,
+        categories = categories,
+        hiddenCategoriesBySpace = hiddenBySpace,
+        categoryCountsBySpace = countsBySpace,
+        onCategoryShownChange = viewModel::setCategoryShown,
+        onShowAllCategories = viewModel::showAllCategories,
         modifier = modifier,
     )
 }
@@ -124,7 +135,13 @@ fun SpacesSettingsScreen(
     onDelete: (SpaceContext) -> Unit,
     onMove: (SpaceContext, Int) -> Unit,
     modifier: Modifier = Modifier,
+    categories: List<FavouriteCategory> = emptyList(),
+    hiddenCategoriesBySpace: Map<SpaceId, Set<Long>> = emptyMap(),
+    categoryCountsBySpace: Map<SpaceId, Map<Long, Int>> = emptyMap(),
+    onCategoryShownChange: (SpaceId, Long, Boolean) -> Unit = { _, _, _ -> },
+    onShowAllCategories: (SpaceId) -> Unit = {},
 ) {
+    var editingCategoriesOf by remember { mutableStateOf<SpaceId?>(null) }
     var editing by remember { mutableStateOf<SpaceContext?>(null) }
     var creating by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<SpaceContext?>(null) }
@@ -217,7 +234,50 @@ fun SpacesSettingsScreen(
                     }
                 }
             }
+            if (state.spacesEnabled && categories.isNotEmpty()) {
+                item {
+                    SettingsPreferenceGroup(
+                        title = stringResource(R.string.space_categories_group),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        definitions.spaces.forEach { space ->
+                            item {
+                                val hiddenCount = hiddenCategoriesBySpace[space.id].orEmpty()
+                                    .count { id -> categories.any { it.id == id } }
+                                SettingsActionPreference(
+                                    title = space.title?.takeIf { it.isNotBlank() }
+                                        ?: stringResource(space.kind.defaultTitleRes()),
+                                    summary = if (hiddenCount == 0) {
+                                        stringResource(R.string.space_categories_all_shown)
+                                    } else {
+                                        stringResource(R.string.space_categories_hidden_count, hiddenCount)
+                                    },
+                                    iconRes = space.iconRes(),
+                                    iconTone = space.iconTone(),
+                                    onClick = { editingCategoriesOf = space.id },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
+    }
+    editingCategoriesOf?.let { spaceId ->
+        FavouriteCategoryDisplayDialog(
+            state = CategoryVisibilityState(
+                spaceId = spaceId,
+                categories = categories,
+                hiddenCategoryIds = hiddenCategoriesBySpace[spaceId].orEmpty(),
+                favouriteCounts = categoryCountsBySpace[spaceId].orEmpty(),
+            ),
+            spaceTitle = definitions.spaces.firstOrNull { it.id == spaceId }?.let { space ->
+                space.title?.takeIf { it.isNotBlank() } ?: stringResource(space.kind.defaultTitleRes())
+            },
+            onShownChanged = { id, shown -> onCategoryShownChange(spaceId, id, shown) },
+            onShowAll = { onShowAllCategories(spaceId) },
+            onDismissRequest = { editingCategoriesOf = null },
+        )
     }
     val dialogSpace = editing ?: if (creating) emptyCustomSpace() else null
     dialogSpace?.let { space ->

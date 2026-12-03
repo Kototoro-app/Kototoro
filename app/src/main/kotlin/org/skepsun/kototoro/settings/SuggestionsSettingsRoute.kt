@@ -18,14 +18,25 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.jsonsource.SourceType
 import org.skepsun.kototoro.core.jsonsource.SourceTypeIdentifier
+import org.skepsun.kototoro.core.model.ContentSource
 import org.skepsun.kototoro.core.model.getContentType
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.observeAsState
 import org.skepsun.kototoro.core.model.getTitle
+import org.skepsun.kototoro.core.model.isNsfw
+import org.skepsun.kototoro.core.model.unwrap
+import org.skepsun.kototoro.core.model.withNsfwFlag
+import org.skepsun.kototoro.core.parser.external.ExternalContentSource
 import org.skepsun.kototoro.explore.data.ContentSourcesRepository
 import org.skepsun.kototoro.core.ui.theme.KototoroTheme
-import org.skepsun.kototoro.settings.compose.SuggestionSourceOption
+import org.skepsun.kototoro.core.ui.suggestions.SuggestionSourceOption
+import org.skepsun.kototoro.parsers.model.ContentType
+import org.skepsun.kototoro.settings.compose.SuggestionSourceUsage
+import org.skepsun.kototoro.settings.compose.SuggestionSourceUsageRow
+import org.skepsun.kototoro.suggestions.domain.SuggestionLimits
+import org.skepsun.kototoro.suggestions.domain.SuggestionProfile
 import org.skepsun.kototoro.settings.compose.SuggestionsSettingsScreen
 import org.skepsun.kototoro.suggestions.domain.SuggestionRepository
 import org.skepsun.kototoro.suggestions.ui.SuggestionsWorker
@@ -36,6 +47,7 @@ fun SuggestionsSettingsRoute(
     settings: AppSettings,
     suggestionsScheduler: SuggestionsWorker.Scheduler,
     contentSourcesRepository: ContentSourcesRepository,
+    suggestionRepository: SuggestionRepository,
     excludeTagsFlow: MutableStateFlow<String>,
     preferredTagsFlow: MutableStateFlow<String>,
 ) {
@@ -53,6 +65,7 @@ fun SuggestionsSettingsRoute(
                         key == AppSettings.KEY_SUGGESTIONS_PREFERRED_TAGS ||
                         key == AppSettings.KEY_SUGGESTIONS_PREFERRED_SOURCES ||
                         key == AppSettings.KEY_SUGGESTIONS_EXCLUDED_SOURCES ||
+                        key == AppSettings.KEY_SUGGESTIONS_WEIGH_SOURCES ||
                         key == AppSettings.KEY_SUGGESTIONS_EXCLUDE_NSFW
                     )
             ) {
@@ -71,7 +84,7 @@ fun SuggestionsSettingsRoute(
     val excludeTags by excludeTagsFlow.collectAsStateWithLifecycle()
     val preferredTags by preferredTagsFlow.collectAsStateWithLifecycle()
     val sourceTypeIdentifier = remember { SourceTypeIdentifier() }
-    val sourceOptions by produceState<List<SuggestionSourceOption>>(emptyList(), contentSourcesRepository, context) {
+    val sourceOptions by produceState<List<SuggestionSourceOption<ContentType, SourceType>>>(emptyList(), contentSourcesRepository, context) {
         value = kotlinx.coroutines.withContext(Dispatchers.IO) {
             contentSourcesRepository.getAllAvailableSourcesUnfiltered()
                 .distinctBy { it.name }
@@ -79,11 +92,40 @@ fun SuggestionsSettingsRoute(
                     SuggestionSourceOption(
                         id = it.name,
                         title = it.getTitle(context),
-                        contentType = it.getContentType(),
-                        sourceType = sourceTypeIdentifier.getSourceType(it.name),
+                        contentType = it.getContentType().withNsfwFlag(false),
+                        sourceType = if (it.unwrap() is ExternalContentSource) {
+                            SourceType.EXTERNAL
+                        } else {
+                            sourceTypeIdentifier.getSourceType(it.name)
+                        },
+                        isAdult = it.isNsfw(),
                     )
                 }
                 .sortedBy { it.title.lowercase() }
+        }
+    }
+    val sourceUsage by produceState(SuggestionSourceUsage(), suggestionRepository, contentSourcesRepository, context) {
+        value = kotlinx.coroutines.withContext(Dispatchers.IO) {
+            val profile = SuggestionProfile.of(
+                suggestionRepository.getLibraryWorks(SuggestionLimits().libraryHistory),
+                System.currentTimeMillis(),
+            )
+            val usage = profile.sourceUsage()
+            val total = usage.sumOf { it.second }.coerceAtLeast(1)
+            SuggestionSourceUsage(
+                rows = usage.take(30).map { (name, works) ->
+                    SuggestionSourceUsageRow(
+                        source = ContentSource(name),
+                        type = sourceTypeIdentifier.getSourceType(name),
+                        works = works,
+                        share = works.toFloat() / total,
+                        weight = profile.sourceWeight(name),
+                    )
+                },
+                totalWorks = usage.sumOf { it.second },
+                sourceCount = usage.size,
+                equalShares = !profile.weighsSources,
+            )
         }
     }
     val preferredSources by settings.observeAsState(AppSettings.KEY_SUGGESTIONS_PREFERRED_SOURCES) {
@@ -99,6 +141,7 @@ fun SuggestionsSettingsRoute(
         sourceOptions = sourceOptions,
         preferredSources = preferredSources,
         excludedSources = excludedSources,
+        sourceUsage = sourceUsage,
         onExcludeTagsChanged = { value ->
             settings.prefs.edit().putString(AppSettings.KEY_SUGGESTIONS_EXCLUDE_TAGS, value).apply()
         },
@@ -113,3 +156,4 @@ fun SuggestionsSettingsRoute(
         },
     )
 }
+

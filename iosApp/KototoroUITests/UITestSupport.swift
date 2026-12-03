@@ -35,6 +35,43 @@ extension XCUIApplication {
         buttons["timeline.filter.\(filter)"].tap()
     }
 
+    /// Titles of the library More menu's actions. On iOS 27 the items of a SwiftUI `Menu` reach the
+    /// accessibility tree with their label only (the `accessibilityIdentifier` is dropped), so they are
+    /// matched by identifier or by this title.
+    private static let libraryMenuTitles = [
+        "category.add": "新建分类",
+        "category.manage": "管理分类",
+        "library.select": "选择",
+        "library.migrate": "换源 / 迁移",
+        "library.duplicates": "查找重复",
+    ]
+
+    /// An action of the open library More menu, found by identifier or by its title.
+    func libraryMenuItem(_ identifier: String) -> XCUIElement {
+        guard let title = Self.libraryMenuTitles[identifier] else { return buttons[identifier] }
+        return buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", identifier, title)).firstMatch
+    }
+
+    /// Opens an action nested inside the library's top-right More menu (e.g. category.add / category.manage).
+    /// Actions stay disabled while the library loads; the menu shows the state it opened with, so it is
+    /// closed and reopened until the action is enabled.
+    func openLibraryMenuItem(_ identifier: String, file: StaticString = #filePath, line: UInt = #line) {
+        let more = buttons["library.more"]
+        XCTAssertTrue(more.waitForExistence(timeout: 30), debugDescription, file: file, line: line)
+        let item = libraryMenuItem(identifier)
+        let deadline = Date().addingTimeInterval(30)
+        while true {
+            more.tap()
+            XCTAssertTrue(item.waitForExistence(timeout: 10), debugDescription, file: file, line: line)
+            if item.isEnabled || Date() >= deadline { break }
+            more.tap()
+            XCTAssertTrue(item.waitForNonExistence(timeout: 5), debugDescription, file: file, line: line)
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        }
+        XCTAssertTrue(item.isEnabled, debugDescription, file: file, line: line)
+        item.tap()
+    }
+
     /// Reading stays in the header until it scrolls away, then moves to the native toolbar.
     func detailsReadButton() -> XCUIElement {
         let toolbar = buttons["details.read"]

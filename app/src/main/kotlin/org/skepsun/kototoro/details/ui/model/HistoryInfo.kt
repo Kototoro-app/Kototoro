@@ -8,6 +8,8 @@ import org.skepsun.kototoro.core.model.getMergeKey
 import org.skepsun.kototoro.core.model.mergeRepeated
 import org.skepsun.kototoro.core.model.isManga
 import org.skepsun.kototoro.core.model.getContentType
+import org.skepsun.kototoro.history.domain.ChapterReadProgress
+import org.skepsun.kototoro.history.domain.chapterReadProgress
 import org.skepsun.kototoro.list.domain.ReadingProgress
 
 private const val EPUB_HISTORY_MATCH_WINDOW = 1_000_000L
@@ -32,6 +34,18 @@ data class HistoryInfo(
             history.percent.takeIf(ReadingProgress::isValid) ?: 0f
         } else {
             0f
+        }
+
+    /** Chapters read to the end, plus whether the current one is still being read; null before anything is read. */
+    val readProgress: ChapterReadProgress?
+        get() = if (history != null && canContinue && totalChapters > 0) {
+            chapterReadProgress(
+                currentIndex = currentChapter,
+                percent = percent.takeIf(ReadingProgress::isValid) ?: -1f,
+                chaptersCount = history.chaptersCount.takeIf { it > 0 } ?: totalChapters,
+            )
+        } else {
+            null
         }
 }
 

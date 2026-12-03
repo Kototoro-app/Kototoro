@@ -2,6 +2,7 @@ package org.skepsun.kototoro.backups.ui.restore
 
 import android.annotation.SuppressLint
 import android.app.Notification
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -29,6 +30,8 @@ import org.skepsun.kototoro.core.util.ext.powerManager
 import org.skepsun.kototoro.core.util.ext.printStackTraceDebug
 import org.skepsun.kototoro.core.util.ext.toUriOrNull
 import org.skepsun.kototoro.core.util.ext.withPartialWakeLock
+import org.skepsun.kototoro.migration.domain.FindLibraryDuplicateGroupsUseCase
+import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import java.io.FileNotFoundException
 import javax.inject.Inject
 import androidx.appcompat.R as appcompatR
@@ -49,6 +52,9 @@ class ExternalBackupImportService : BaseBackupRestoreService() {
     @Inject
     lateinit var settings: AppSettings
 
+    @Inject
+    lateinit var findDuplicates: FindLibraryDuplicateGroupsUseCase
+
     override suspend fun IntentJobContext.processIntent(intent: Intent) {
         val notification = buildNotification()
         setForeground(
@@ -61,10 +67,17 @@ class ExternalBackupImportService : BaseBackupRestoreService() {
             ?.let(ExternalBackupApp::valueOf)
             ?: throw IllegalArgumentException("Missing external backup app")
         powerManager.withPartialWakeLock(TAG) {
+            var duplicateKeys = emptyList<String>()
             val result = runCatching {
                 val payload = withContext(Dispatchers.IO) { decoder.decode(source, app) }
+                val keysBefore = duplicateGroupKeys()
                 val summary = repository.import(payload)
-                summary.copy(consolidationPending = false)
+                // A group key is its sorted entry ids, so a key that is new after the import is a
+                // group the import created or grew (#779).
+                if (keysBefore != null) {
+                    duplicateKeys = duplicateGroupKeys()?.filterNot { it in keysBefore }.orEmpty()
+                }
+                summary
             }
             result.fold(
                 onSuccess = { summary ->
@@ -73,13 +86,14 @@ class ExternalBackupImportService : BaseBackupRestoreService() {
                     val dialogShown = ExternalImportResultActivity.startIfAppInForeground(
                         this@ExternalBackupImportService,
                         summary,
+                        duplicateKeys,
                     )
                     if (!dialogShown) {
                         withContext(Dispatchers.Main) {
                             showImportSummaryToast(summary)
                         }
                     }
-                    showExternalImportResultNotification(source, summary)
+                    showExternalImportResultNotification(source, summary, duplicateKeys)
                 },
                 onFailure = {
                     showResultNotification(source, CompositeResult.failure(it))
@@ -87,6 +101,11 @@ class ExternalBackupImportService : BaseBackupRestoreService() {
             )
         }
     }
+
+    /** Null when the duplicate scan fails: the import result must not depend on it. */
+    private suspend fun duplicateGroupKeys(): List<String>? = runCatchingCancellable {
+        withContext(Dispatchers.Default) { findDuplicates().map { it.key } }
+    }.onFailure { it.printStackTraceDebug() }.getOrNull()
 
     private fun IntentJobContext.buildNotification(): Notification {
         return NotificationCompat.Builder(applicationContext, CHANNEL_ID)
@@ -126,9 +145,6 @@ class ExternalBackupImportService : BaseBackupRestoreService() {
             if (summary.missingSourceNames.isNotEmpty()) {
                 append(". Install kototoro-parsers or kotatsu-parsers-redo")
             }
-            if (summary.consolidationPending) {
-                append(". ").append(getString(R.string.external_import_result_consolidation_pending))
-            }
         }
         Toast.makeText(this, text, Toast.LENGTH_LONG).show()
     }
@@ -136,8 +152,9 @@ class ExternalBackupImportService : BaseBackupRestoreService() {
     private fun IntentJobContext.showExternalImportResultNotification(
         source: Uri,
         summary: ExternalBackupImportSummary,
+        duplicateKeys: List<String>,
     ) {
-        if (summary.failedCount == 0 && !summary.consolidationPending) {
+        if (summary.failedCount == 0 && duplicateKeys.isEmpty()) {
             showResultNotification(source, CompositeResult.success())
             return
         }
@@ -168,8 +185,8 @@ class ExternalBackupImportService : BaseBackupRestoreService() {
         } else {
             ""
         }
-        val consolidationText = if (summary.consolidationPending) {
-            "\n" + getString(R.string.external_import_result_consolidation_pending)
+        val duplicatesText = if (duplicateKeys.isNotEmpty()) {
+            "\n" + externalImportDuplicatesText(duplicateKeys.size)
         } else {
             ""
         }
@@ -179,14 +196,13 @@ class ExternalBackupImportService : BaseBackupRestoreService() {
             ""
         }
         val message = "Imported ${summary.favoritesImported} favorites and ${summary.historyImported} history. " +
-            "$failedHeadline$missingSourceText$uninstalledText$consolidationText\n$failedText"
+            "$failedHeadline$missingSourceText$uninstalledText$duplicatesText\n$failedText"
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
             .setContentTitle(getString(R.string.import_backup_from_other_apps))
             .setContentText(
-                if (summary.failedCount > 0) {
-                    "Imported with ${summary.failedCount} unmatched titles"
-                } else {
-                    getString(R.string.external_import_result_consolidation_pending)
+                when {
+                    summary.failedCount > 0 -> "Imported with ${summary.failedCount} unmatched titles"
+                    else -> externalImportDuplicatesText(duplicateKeys.size)
                 },
             )
             .setSmallIcon(R.drawable.ic_stat_done)
@@ -198,8 +214,8 @@ class ExternalBackupImportService : BaseBackupRestoreService() {
                 PendingIntentCompat.getActivity(
                     applicationContext,
                     0,
-                    ExternalImportResultActivity.createIntent(applicationContext, summary),
-                    0,
+                    ExternalImportResultActivity.createIntent(applicationContext, summary, duplicateKeys),
+                    PendingIntent.FLAG_UPDATE_CURRENT,
                     false,
                 ),
             )

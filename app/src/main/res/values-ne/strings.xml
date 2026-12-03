@@ -841,10 +841,6 @@
     <string name="suggestions_preferred_sources_summary">चयन गरिएका स्रोतहरूबाट सुझावहरूलाई प्राथमिकता दिनुहोस्</string>
     <string name="suggestions_excluded_sources">बहिष्कृत स्रोतहरू</string>
     <string name="suggestions_excluded_sources_summary">चयन गरिएका स्रोतहरूबाट सुझावहरू नल्याउनुहोस्</string>
-    <string name="badge_top_left">माथिल्लो-बायाँ ब्याचहरू</string>
-    <string name="badge_top_right">माथिल्लो-दायाँ ब्याचहरू</string>
-    <string name="badge_bottom_left">तल्लो-बायाँ ब्याचहरू</string>
-    <string name="badge_bottom_right">तल्लो-दायाँ ब्याचहरू</string>
     <string name="badge_tracker">ट्र्याकिङ साइट आइकनहरू</string>
     <string name="badge_score">स्कोर (ट्र्याकरबाट)</string>
     <string name="filter_group_reading_status">पढ्दै</string>
@@ -1281,7 +1277,6 @@
     <string name="external_import_result_uninstalled_header">स्रोतहरू स्थापना गरिएका छैनन् — मनपर्नेहरू जستको तस्तै आयात गरिए। तिनीहरूलाई पुन: लिङ्क गर्न मिल्दो विस्तार स्थापना गर्नुहोस्:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d प्रविष्टिहरू</string>
     <string name="external_import_result_failed">%1$d प्रविष्टिहरू कुनै पनि स्रोतसँग मिलाउन सकिएन र छोडिए।</string>
-    <string name="external_import_result_consolidation_pending">केही डुप्लिकेट कार्यहरू अहिलेसम्म गाभ्न सकिएन; तिनीहरू श्रेणीहरूमा धेरै पटक देखा पर्न सक्छन्। एपको अर्को सुरुमा पुन: प्रयास स्वचालित रूपमा हुन्छ।</string>
     <string name="packages_recommended_header">सिफारिस गरिएको</string>
     <string name="packages_recommended_count">%1$d प्याकेजहरू</string>
     <string name="packages_recommended_missing_count">%1$d छुटेका स्रोतहरू</string>
@@ -3990,7 +3985,6 @@
     <string name="mangabaka_token_hint">MangaBaka खाता सेटिङहरूमा व्यक्तिगत पहुँच टोकन सिर्जना गर्नुहोस् र यहाँ पेस्ट गर्नुहोस्। यो टोकनले तपाईंको MangaBaka खातामा पूर्ण पहुँच प्रदान गर्दछ।</string>
     <string name="mangabaka_auth_failed">साइन इन वा तपाईंको पुस्तकालय लोड गर्न सकिएन। आफ्नो टोकन, अनुमति र जडान जाँच गर्नुहोस्, त्यसपछि फेरि प्रयास गर्नुहोस्।</string>
     <string name="favourite_categories_in_space">यस Space मा देखाउने श्रेणीहरू</string>
-    <string name="favourite_categories_in_space_hint">श्रेणीहरू प्रत्येक स्पेसद्वारा साझा गरिएका हुन्छन्। यसले यहाँ कुन-कुन सूचीबद्ध छन् भन्ने मात्र परिवर्तन गर्छ, त्यसैले एउटै श्रेणी एउटा स्पेसमा देखाउन र अर्कोमा लुकाउन सकिन्छ। सबै श्रेणी लुकाउने स्पेसले पनि ती सबैलाई देखाइरहन्छ।</string>
     <string name="choose_categories_to_show">देखਾउने श्रेणीहरू</string>
     <string name="show_all_categories">All categories</string>
     <string name="category_hidden_from_shelf">शेल्फबाट लुकाइएको</string>

@@ -552,8 +552,16 @@ fun KototoroApp(
         !spaceUiState.switcherEnabled
     val effectiveSourceTagFilterVisible = isSourceTagFilterVisible && isSourceTagFilterVisibleSetting
 
-    val initialTopLevel = remember(mainNavItems) {
-        topLevelKeyForBottomNavItem(mainNavItems.firstOrNull()?.id ?: org.skepsun.kototoro.R.id.nav_home)
+    val startupPage by prefs.startupPage
+    // A fixed startup page wins over the saved navigation session; it only applies while that page
+    // is still one of the configured main destinations.
+    val fixedStartupItem = remember(startupPage, mainNavItems) {
+        mainNavItems.firstOrNull { it.name == startupPage }
+    }
+    val initialTopLevel = remember(mainNavItems, fixedStartupItem) {
+        topLevelKeyForBottomNavItem(
+            (fixedStartupItem ?: mainNavItems.firstOrNull())?.id ?: org.skepsun.kototoro.R.id.nav_home,
+        )
     }
     val spaceNavigationStates = rememberSpaceNavigationStates(
         initialTopLevel = initialTopLevel,
@@ -678,6 +686,7 @@ fun KototoroApp(
         spaceNavigationStates = spaceNavigationStates,
         navigationSpaceId = navigationSpaceId,
         initialTopLevel = initialTopLevel,
+        restoreSavedSession = fixedStartupItem == null,
         restoredSpaceIds = restoredSpaceIds,
         databaseRestoredSpaceIds = databaseRestoredSpaceIds,
         rootRestoredSpaceIds = rootRestoredSpaceIds,
@@ -893,6 +902,8 @@ fun KototoroApp(
         ?: globalTopBarOverrideState
     val layeredTopBarOverrideState = resolvedTopBarOverrideState as? LayeredTopBarOverrideState
     val topTabsOverrideState = layeredTopBarOverrideState?.tabsState ?: (resolvedTopBarOverrideState as? CompactTabsTopBarOverrideState)
+    val topSegmentedSwitcherState = layeredTopBarOverrideState?.segmentedSwitcherState
+        ?: (resolvedTopBarOverrideState as? TopBarSegmentedSwitcherState)
     val topFilterRailOverrideState = layeredTopBarOverrideState?.filterRailState
     val effectiveTopBarOverrideState = if (layeredTopBarOverrideState != null) {
         layeredTopBarOverrideState.contextualOverrideState
@@ -902,7 +913,9 @@ fun KototoroApp(
     val hasSelectionTopChrome =
         effectiveTopBarOverrideState is ExploreSourceSelectionTopBarState ||
             effectiveTopBarOverrideState is ContentSelectionTopBarOverrideState
-    val shouldUseMaterialTopBarScroll = shouldShowChrome && !hasSelectionTopChrome
+    val shouldKeepTopBarPinned = layeredTopBarOverrideState?.keepTopBarPinned == true ||
+        topSegmentedSwitcherState != null
+    val shouldUseMaterialTopBarScroll = shouldShowChrome && !hasSelectionTopChrome && !shouldKeepTopBarPinned
     val isChromeOffsetFromCurrentDestination =
         offsetDestinationRoute == currentDestinationRoute && offsetDestinationOwnerKey == currentTopBarOwnerKey
     val shouldRevealChromeForFocus = presentationConfig.isTv && isChromeFocused
@@ -1142,7 +1155,13 @@ fun KototoroApp(
                         val isEdgeBlurred = edgeBlurRadius > 0.dp
                         val edgeTintScale = if (isEdgeBlurred) ImmersiveEdgeBlurTintScale else 1f
                         val topEdgeHeight = topImmersiveHeight
-                        val bottomEdgeHeight = bottomImmersiveHeight + ImmersiveEdgeFeatherExtension
+                        // The progressive blur already softens the band's content side; only the plain tint needs the
+                        // extra feather to fade out above the bar.
+                        val bottomEdgeHeight = if (isEdgeBlurred) {
+                            bottomImmersiveHeight
+                        } else {
+                            bottomImmersiveHeight + ImmersiveEdgeFeatherExtension
+                        }
                         // iOS keeps the top edge at alpha 0 until content slides under the chrome; skip the blur
                         // pass entirely there rather than rendering it transparent.
                         val isTopEdgeShown = surfaceStyle != SurfaceStyle.BACKDROP || chromeScrollOverlap > 0f
@@ -1294,6 +1313,7 @@ fun KototoroApp(
                         onManageLanguagePresets = onManageLanguagePresets,
                         reserveCompactTabsRail = isFavoritesRoute && favoritesTabsPosition == FavoritesTabsPosition.BOTTOM_RAIL,
                         topTabsOverrideState = topTabsOverrideState,
+                        topSegmentedSwitcherState = topSegmentedSwitcherState,
                         topFilterRailOverrideState = topFilterRailOverrideState,
                         topBarStyle = topBarStyle,
                         favoritesTabsPosition = favoritesTabsPosition,
@@ -1684,7 +1704,6 @@ fun KototoroApp(
                             chromeState.setSearchOverlayVisible(false)
                         },
                         onDismissRequest = { chromeState.setSearchOverlayVisible(false) },
-                        onLanguagePresetSelected = onLanguagePresetSelected,
                         onManageLanguagePresets = onManageLanguagePresets,
                         onOpenGlobalTagBlacklist = {
                             onGlobalTagBlacklistClick()
@@ -1808,6 +1827,7 @@ private fun KototoroAppSpaceSessionEffects(
     spaceNavigationStates: org.skepsun.kototoro.main.ui.navigation3.SpaceNavigationStates,
     navigationSpaceId: SpaceId,
     initialTopLevel: TopLevelNavKey,
+    restoreSavedSession: Boolean,
     restoredSpaceIds: MutableMap<SpaceId, Boolean>,
     databaseRestoredSpaceIds: MutableMap<SpaceId, Boolean>,
     rootRestoredSpaceIds: MutableMap<SpaceId, Boolean>,
@@ -1842,7 +1862,7 @@ private fun KototoroAppSpaceSessionEffects(
             if (restoredSpaceIds[context.id] == true) return@forEach
             val state = spaceNavigationStates[context.id].mainNavState
             val session = spaceNavigationSessionUiState.sessions[context.id]
-            if (session != null && state.isInitialState(initialTopLevel)) {
+            if (restoreSavedSession && session != null && state.isInitialState(initialTopLevel)) {
                 state.restoreFromSpaceSession(session)
                 databaseRestoredSpaceIds[context.id] = true
             }

@@ -46,11 +46,11 @@ fun ContentPosterCard(
     isSelected: Boolean = false,
     isHighlighted: Boolean = false,
     compactOverlay: Boolean = false,
-    gridScale: Float = 1f,
     cellContentPadding: PaddingValues = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
     focusModifier: Modifier = Modifier,
     coverModifier: Modifier = Modifier,
     caption: String? = null,
+    titleBottomInset: androidx.compose.ui.unit.Dp = 0.dp,
     overlays: @Composable BoxScope.() -> Unit = {},
     progress: @Composable BoxScope.() -> Unit = {},
 ) {
@@ -61,7 +61,7 @@ fun ContentPosterCard(
         TabletPosterCover(model.title, style, rimBorderBrush, cover,
             modifier = Modifier.fillMaxWidth().aspectRatio(style.itemWidth.value / style.posterHeight.value)
                 .then(coverModifier),
-            compactOverlay = compactOverlay, gridScale = gridScale,
+            compactOverlay = compactOverlay, titleBottomInset = titleBottomInset,
             overlays = {
                 if (isSelected) {
                     Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.primary.copy(alpha = .4f)))
@@ -72,11 +72,13 @@ fun ContentPosterCard(
                 overlays()
             }, progress = progress)
         if (!compactOverlay) {
-            val fontSize = resolveGridTitleFontSize(gridScale)
+            // Medium, not SemiBold: under the cover the title is a caption and should not outweigh the art.
+            // The 6dp gap stays well under the grid's row spacing, so the title reads as this cover's.
+            val fontSize = posterTitleFontSize(style)
             Text(model.title, style = MaterialTheme.typography.labelLarge.copy(fontSize = fontSize,
-                lineHeight = (fontSize.value + 4f).sp, fontWeight = FontWeight.SemiBold),
+                lineHeight = (fontSize.value + 4f).sp, fontWeight = FontWeight.Medium),
                 color = MaterialTheme.colorScheme.onSurface, minLines = 2, maxLines = 2,
-                overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
             if (!model.supportingText.isNullOrBlank()) {
                 Text(model.supportingText, style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp,
                     lineHeight = 14.sp), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,

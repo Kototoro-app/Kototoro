@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.desktop.app
 
+import org.skepsun.kototoro.desktop.runtime.DesktopDuplicatePreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.Dispatchers
@@ -256,6 +257,9 @@ class DesktopSession private constructor(
     /** The data cleanup page's own switch; Android keeps `chapters_clear_auto` in its default preferences. */
     private val cleanupPreferences = storage.preferences.open("desktop_cleanup")
 
+    /** The duplicates finder's matching setting and the groups dismissed as "not duplicates". */
+    internal val duplicatePreferences = DesktopDuplicatePreferences(storage.preferences.open("desktop_duplicates"))
+
     /**
      * Android's `AppSettings.KEY_CHAPTERS_CLEAR_AUTO`: drop the downloaded chapters a work has already read whenever the
      * app starts. Off by default, like Android.
@@ -309,12 +313,13 @@ class DesktopSession private constructor(
     private val mutableUpscaleError = MutableStateFlow<String?>(null)
     internal val upscaleError = mutableUpscaleError.asStateFlow()
 
-    internal suspend fun readerImage(page: SourcePage, refresh: Boolean = false): DesktopReaderImage {
+    internal suspend fun readerImage(page: SourcePage, refresh: Boolean = false,
+        priority: Int = if (refresh) PRIORITY_RETRY else PRIORITY_VISIBLE): DesktopReaderImage {
         if (!refresh) downloadStore.page(page)?.artifact?.let { artifact ->
             return cropped(upscaled(readerImages.openArtifact(page, artifact)
                 ?: throw IOException(desktopText("error.localDownloadMissing"))))
         }
-        return cropped(upscaled(readerImages.load(page, readerRevision(page.source.name), refresh)))
+        return cropped(upscaled(readerImages.load(page, readerRevision(page.source.name), refresh, priority)))
     }
 
     /** Plain white margins removed, as Android crops pages; long tiled pages keep their full geometry. */
@@ -502,9 +507,24 @@ class DesktopSession private constructor(
         setSourcesEnabled(names, enableSources)
     }
 
-    internal suspend fun chapterPages(contentId: Long, chapter: SourceChapter): List<SourcePage> =
-        downloadStore.find(contentId, chapter)?.takeIf { it.isComplete }?.pages?.map { it.page }
-            ?: sources.getPages(chapter, null)
+    /**
+     * Page lists of chapters opened lately. Going back to a chapter asked the source for its pages again, which is the
+     * slow part of a chapter switch; page URLs of some sources expire, so an entry only lives for [PAGE_LIST_TTL_MILLIS].
+     */
+    private class CachedPageList(val pages: List<SourcePage>, val at: Long)
+    private val pageLists = object : LinkedHashMap<Pair<Long, Long>, CachedPageList>(16, .75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Pair<Long, Long>, CachedPageList>?) = size > 16
+    }
+
+    internal suspend fun chapterPages(contentId: Long, chapter: SourceChapter): List<SourcePage> {
+        downloadStore.find(contentId, chapter)?.takeIf { it.isComplete }?.pages?.map { it.page }?.let { return it }
+        val key = contentId to chapter.id
+        val now = System.currentTimeMillis()
+        synchronized(pageLists) { pageLists[key] }?.takeIf { now - it.at < PAGE_LIST_TTL_MILLIS }?.let { return it.pages }
+        return sources.getPages(chapter, null).also { pages ->
+            if (pages.isNotEmpty()) synchronized(pageLists) { pageLists[key] = CachedPageList(pages, now) }
+        }
+    }
 
     /** The page a bookmark points at, for its card in the details bookmark list; null when the page is gone. */
     internal suspend fun bookmarkImage(contentId: Long, chapter: SourceChapter,
@@ -839,6 +859,8 @@ class DesktopSession private constructor(
         private suspend fun openOnIo(root: Path): DesktopSession {
             // The runtime reports catalog keys with English fallbacks; from here they follow the interface language.
             org.skepsun.kototoro.desktop.runtime.DesktopRuntimeStrings.install(DesktopStrings::localized)
+            // The browser-verification failures of the compatibility layer follow the interface language too.
+            org.skepsun.kototoro.desktop.compat.DesktopChallengeMessages.install(DesktopStrings::localized)
             val storage = DesktopRuntime.open(root)
             // Android installs its crash writer before the UI starts; here the data root is only known once storage is
             // open, so the reports of a failed source or renderer land in `<root>/logs/crash_logs` from this point on.
@@ -907,6 +929,7 @@ data class DesktopUpdateCheck(val updates: List<DesktopExtensionUpdate>, val fai
 /** What an import or install produced: a label for messages and the sources it added, ready to select. */
 class InstalledExtension(val label: String, val sources: List<SourceListing>)
 
+private const val PAGE_LIST_TTL_MILLIS = 10 * 60 * 1000L
 private const val PARSER_KEY_PREFIX = "parser:"
 private const val CLOUDSTREAM_KEY_PREFIX = "cloudstream:"
 /** The same plain-HTTP target Android's proxy page tests against. */

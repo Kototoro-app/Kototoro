@@ -84,6 +84,7 @@ import org.skepsun.kototoro.core.ui.compose.VerticalScrollbar
 import org.skepsun.kototoro.core.ui.compose.CompactPosterCardStyle
 import org.skepsun.kototoro.core.ui.compose.CompactTopBarHorizontalPadding
 import org.skepsun.kototoro.core.ui.compose.gridPosterCardStyle
+import org.skepsun.kototoro.core.ui.compose.posterGridRowSpacing
 import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
 import org.skepsun.kototoro.core.ui.adaptive.tvFocusable
 import org.skepsun.kototoro.core.ui.compose.resolveSourceTitleForUi
@@ -174,6 +175,7 @@ fun KototoroContentListScreen(
     onRetry: () -> Unit = {},
     onSecondaryAction: ((Throwable) -> Unit)? = null,
     showInlineSelectionTopBar: Boolean = true,
+    loadedSelectionCount: Int? = null,
     inlineSelectionBarAnimated: Boolean = true,
     inlineSelectionSupportedActions: Set<SelectionAction>? = null,
     inlineSelectionIncludeContextualActions: Boolean = true,
@@ -278,20 +280,14 @@ fun KototoroContentListScreen(
     val settings = androidx.compose.runtime.remember(context.applicationContext) { AppSettings(context.applicationContext) }
     val screenPrefs = settings.observeAsState(
         AppSettings.KEY_SHOW_SOURCE_ON_CARDS,
-        AppSettings.KEY_BADGES_TOP_LEFT,
-        AppSettings.KEY_BADGES_TOP_RIGHT,
-        AppSettings.KEY_BADGES_BOTTOM_LEFT,
-        AppSettings.KEY_BADGES_BOTTOM_RIGHT,
+        AppSettings.KEY_CARD_BADGES,
         *AppSettings.extraInfoKeysOf(displaySection).toTypedArray(),
         AppSettings.KEY_CARD_PROGRESS_STYLE,
     ) {
         ContentListScreenPrefs(
             showSourceOnCards = isShowSourceOnCards,
             cardUiPrefs = ContentCardUiPrefs(
-                badgesTopLeft = badgesTopLeft,
-                badgesTopRight = badgesTopRight,
-                badgesBottomLeft = badgesBottomLeft,
-                badgesBottomRight = badgesBottomRight,
+                badges = cardBadges,
                 showExtraInfo = showExtraInfoOf(displaySection),
                 cardProgressStyle = cardProgressStyle,
             ),
@@ -387,7 +383,9 @@ fun KototoroContentListScreen(
                                 state = actualGridState,
                                 contentPadding = gridContentPadding,
                                 horizontalArrangement = Arrangement.spacedBy(gridSpacing),
-                                verticalArrangement = Arrangement.spacedBy(gridSpacing),
+                                verticalArrangement = Arrangement.spacedBy(
+                                    posterGridRowSpacing(titleOnCover = listMode.hasTitleOverlay),
+                                ),
                                 canLoadMore = canLoadMore,
                                 visibleThreshold = loadMoreVisibleThreshold,
                                 onLoadMore = onLoadMore,
@@ -617,6 +615,7 @@ fun KototoroContentListScreen(
 
             KototoroSelectionTopBar(
                 selectedCount = selectedItemsIds.size,
+                loadedSelectionCount = loadedSelectionCount,
                 isAllNonLocal = isAllNonLocal,
                 isSingleSelection = selectedItemsIds.size == 1,
                 showRemoveOption = showRemoveOption,

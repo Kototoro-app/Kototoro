@@ -398,7 +398,7 @@ private fun ReportDialog(onReport: (CommunityReportType) -> Unit, onDismiss: () 
                         modifier = Modifier.fillMaxWidth().selectable(selected == type, role = Role.RadioButton) { selected = type },
                     ) {
                         RadioButton(selected = selected == type, onClick = null)
-                        Text(uiString(reportLabel(type)), modifier = Modifier.padding(start = 8.dp))
+                        Text(uiString(reportLabelKey(type)), modifier = Modifier.padding(start = 8.dp))
                     }
                 }
             }
@@ -412,7 +412,7 @@ private fun ReportDialog(onReport: (CommunityReportType) -> Unit, onDismiss: () 
     )
 }
 
-private fun reportLabel(type: CommunityReportType): String = when (type) {
+private fun reportLabelKey(type: CommunityReportType): String = when (type) {
     CommunityReportType.SPAM -> "community_report_spam"
     CommunityReportType.ILLEGAL -> "community_report_illegal"
     CommunityReportType.NUDITY -> "community_report_nudity"

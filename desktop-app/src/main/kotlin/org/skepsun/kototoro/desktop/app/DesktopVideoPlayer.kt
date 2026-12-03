@@ -429,6 +429,7 @@ private fun PlayerContent(controller: DesktopController, state: DesktopAppState,
                 VideoPlayerAction.NavigateBack -> back()
                 VideoPlayerAction.TogglePlayback -> control { it.togglePause() }
                 is VideoPlayerAction.SeekTo -> control { it.seek(action.positionMs / 1000.0) }
+                is VideoPlayerAction.SkipForward -> control { it.seek(action.deltaMs / 1000.0, relative = true) }
                 VideoPlayerAction.PreviousChapter -> controller.changeVideoEpisode(false)
                 VideoPlayerAction.NextChapter -> controller.changeVideoEpisode(true)
                 is VideoPlayerAction.OpenChapterSelection -> episodesOpen = !episodesOpen

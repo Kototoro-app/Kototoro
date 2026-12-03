@@ -87,6 +87,9 @@ abstract class HistoryDao {
     @Query("SELECT * FROM history WHERE manga_id IN (:mangaIds) AND deleted_at = 0")
     abstract suspend fun findAllByMangaIds(mangaIds: Collection<Long>): List<HistoryEntity>
 
+    @Query("SELECT * FROM history WHERE manga_id IN (:mangaIds)")
+    abstract suspend fun findAllByMangaIdsIncludingDeleted(mangaIds: Collection<Long>): List<HistoryEntity>
+
     @Query("SELECT manga_id, percent, chapters FROM history WHERE manga_id IN (:mangaIds) AND deleted_at = 0")
     abstract suspend fun findProgress(mangaIds: List<Long>): List<HistoryProgressEntry>
 

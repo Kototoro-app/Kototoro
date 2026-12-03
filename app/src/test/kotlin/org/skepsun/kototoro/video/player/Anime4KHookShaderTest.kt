@@ -43,4 +43,14 @@ class Anime4KHookShaderTest {
 		assertTrue(Anime4KHookExpression.evaluate("OUTPUT.w MAIN.w 1.2 * >", textures, output) == 1.0)
 		assertFalse(Anime4KHookExpression.evaluate("OUTPUT.h MAIN.h 4 * >", textures, output) == 1.0)
 	}
+
+	@Test
+	fun `output keeps the video aspect on a non 16 by 9 screen`() {
+		// OnePlus Pad 2: a 1080p episode must letterbox, not stretch to the 3000x2120 window.
+		val output = ShaderTextureSize(1920, 1080).fitInside(ShaderTextureSize(3000, 2120))
+		assertEquals(ShaderTextureSize(3000, 1688), output)
+
+		val pillarbox = ShaderTextureSize(1440, 1080).fitInside(ShaderTextureSize(2400, 1080))
+		assertEquals(ShaderTextureSize(1440, 1080), pillarbox)
+	}
 }

@@ -43,22 +43,22 @@ fun KototoroSelectionTopBar(
     fixActionTitleRes: Int? = null,
     includeContextualActions: Boolean = true,
     includeStatusBarPadding: Boolean = true,
+    loadedSelectionCount: Int? = null,
     onClearSelection: () -> Unit,
     onActionClick: (SelectionAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val allActions = supportedActions?.toList() ?: defaultSelectionActions(showRemoveOption)
-    val inlineActions = preferredInlineActions
+    val inlineActions = (preferredInlineActions
         ?.filter { action -> action in allActions }
         ?: defaultInlineSelectionActions(
             allActions = allActions,
             supportedActions = supportedActions,
             showRemoveOption = showRemoveOption,
-        )
-    val overflowActions = if (supportedActions == null) {
-        mutableListOf()
-    } else {
-        allActions.filterTo(mutableListOf()) { it !in inlineActions }
+        )).filterNot { it == SelectionAction.SELECT_ALL && loadedSelectionCount != null }
+    val overflowActions = allActions.filterTo(mutableListOf()) { action ->
+        action !in inlineActions && (supportedActions != null ||
+            action == SelectionAction.SELECT_ALL && loadedSelectionCount != null)
     }
     if (includeContextualActions) {
         if (isAllNonLocal && SelectionAction.MIGRATE !in inlineActions && SelectionAction.MIGRATE !in overflowActions) {
@@ -78,7 +78,7 @@ fun KototoroSelectionTopBar(
         countLabel = selectedCount.toString(),
         items = availableActions.map { action ->
             SelectionToolbarItem(action,
-                selectionActionTitle(action, allPinned, removeActionTitleRes, fixActionTitleRes),
+                selectionActionTitle(action, allPinned, removeActionTitleRes, fixActionTitleRes, loadedSelectionCount),
                 selectionActionPainter(action, allPinned, removeActionIconRes))
         },
         preferredInline = inlineActions,
@@ -148,10 +148,15 @@ private fun selectionActionTitle(
     action: SelectionAction,
     allPinned: Boolean,
     removeActionTitleRes: Int?,
-    fixActionTitleRes: Int? = null,
+    fixActionTitleRes: Int?,
+    loadedSelectionCount: Int?,
 ): String {
     return when (action) {
-        SelectionAction.SELECT_ALL -> stringResource(R.string.select_all)
+        SelectionAction.SELECT_ALL -> if (loadedSelectionCount == null) {
+            stringResource(R.string.select_all)
+        } else {
+            stringResource(R.string.select_loaded_entries, loadedSelectionCount)
+        }
         SelectionAction.SHARE -> stringResource(R.string.share)
         SelectionAction.FAVOURITE -> stringResource(R.string.categories)
         SelectionAction.SAVE -> stringResource(R.string.download)

@@ -3,6 +3,8 @@ package org.skepsun.kototoro.settings.compose
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.core.jsonsource.SourceType
+import org.skepsun.kototoro.core.ui.suggestions.SuggestionSourceOption
+import org.skepsun.kototoro.core.ui.suggestions.filterSuggestionSourceOptions
 import org.skepsun.kototoro.parsers.model.ContentType
 
 class SuggestionSourceFilterTest {
@@ -11,6 +13,7 @@ class SuggestionSourceFilterTest {
         SuggestionSourceOption("MANGA_NATIVE", "Manga Native", ContentType.MANGA, SourceType.NATIVE),
         SuggestionSourceOption("JSON_LEGADO_BOOK", "Novel Legado", ContentType.NOVEL, SourceType.JSON_LEGADO),
         SuggestionSourceOption("CLOUDSTREAM_VIDEO", "Video Stream", ContentType.VIDEO, SourceType.CLOUDSTREAM),
+        SuggestionSourceOption("ADULT_VIDEO", "Adult Stream", ContentType.VIDEO, SourceType.CLOUDSTREAM, isAdult = true),
     )
 
     @Test
@@ -40,7 +43,20 @@ class SuggestionSourceFilterTest {
                 query = "stream",
                 contentTypes = setOf(ContentType.VIDEO),
                 sourceTypes = emptySet(),
+                adult = false,
             ),
+        )
+    }
+
+    @Test
+    fun `adult flag intersects with the query and both type filters`() {
+        assertEquals(
+            listOf(options[3]),
+            filterSuggestionSourceOptions(options, "STREAM", setOf(ContentType.VIDEO), setOf(SourceType.CLOUDSTREAM), true),
+        )
+        assertEquals(
+            emptyList<SuggestionSourceOption<ContentType, SourceType>>(),
+            filterSuggestionSourceOptions(options, "STREAM", setOf(ContentType.NOVEL), emptySet(), true),
         )
     }
 }

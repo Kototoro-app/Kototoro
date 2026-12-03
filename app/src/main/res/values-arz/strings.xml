@@ -832,10 +832,6 @@
     <string name="canceled">اتلغى</string>
     <string name="account_already_exists">الحساب موجود بالفعل</string>
     <string name="back">رجوع</string>
-    <string name="badge_top_left">شارات أعلى اليسار</string>
-    <string name="badge_top_right">شارات أعلى اليمين</string>
-    <string name="badge_bottom_left">شارات أسفل اليسار</string>
-    <string name="badge_bottom_right">شارات أسفل اليمين</string>
     <string name="badge_tracker">أيقونات مواقع التتبع</string>
     <string name="badge_score">التقييم (من المتتبع)</string>
     <string name="filter_group_reading_status">قراءة</string>
@@ -1279,7 +1275,6 @@
     <string name="external_import_result_uninstalled_header">المصادر مش مثبتة — المفضلة اتبعتت زي ما هي. ثبت الإضافة المناسبة عشان تربطهم تاني:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d عناصر</string>
     <string name="external_import_result_failed">مش قدرنا نطابق %1$d عناصر مع أي مصدر واتعقبوا.</string>
-    <string name="external_import_result_consolidation_pending">بعض الأعمال المكررة مش اتدمجت دلوقتي؛ ممكن تظهر كذا مرة في التصنيفات. المحاولة هتتعاد لوحدها أول ما التطبيق يفتح تاني.</string>
     <string name="packages_recommended_header">مُقترح ليك</string>
     <string name="packages_recommended_count">%1$d حزم</string>
     <string name="packages_recommended_missing_count">%1$d مصادر ناقصة</string>
@@ -3992,7 +3987,6 @@
     <string name="mangabaka_token_hint">أنشئ رمز وصول شخصي في إعدادات حساب MangaBaka والصقه هنا. الرمز ده بيديك وصول كامل لحسابك على MangaBaka.</string>
     <string name="mangabaka_auth_failed">مش قادر أسجل الدخول أو أحمل مكتبتك. اتأكد من الرمز، الأذونات والاتصال، وجرب تاني.</string>
     <string name="favourite_categories_in_space">التصنيفات اللي هتتعرض في المساحة دي</string>
-    <string name="favourite_categories_in_space_hint">التصنيفات مشاركة بين كل مساحة. هذا يغير فقط أي منها يتم عرضه هنا، لذا يمكن إظهار نفس التصنيف في مساحة وإخفاؤه في أخرى. المساحة التي ستخفي كل التصنيفات تستمر في إظهارها كلها.</string>
     <string name="choose_categories_to_show">التصنيفات المعروضة</string>
     <string name="show_all_categories">إظهار كل التصنيفات</string>
     <string name="category_hidden_from_shelf">مخفي من الرف</string>

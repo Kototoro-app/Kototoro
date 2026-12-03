@@ -62,7 +62,7 @@ class FilterCoordinator @Inject constructor(
     mangaRepositoryFactory: ContentRepository.Factory,
     private val searchRepository: ContentSearchRepository,
     private val savedFiltersRepository: SavedFiltersRepository,
-    settings: AppSettings,
+    private val settings: AppSettings,
     lifecycle: ViewModelLifecycle,
 ) {
 
@@ -71,8 +71,17 @@ class FilterCoordinator @Inject constructor(
     private val sourceLocale = repository.source.getLocale()?.language
 
     private val currentListFilter = MutableStateFlow(ContentListFilter.EMPTY)
-    private val currentSortOrder = MutableStateFlow(repository.defaultSortOrder)
+    private val currentSortOrder = MutableStateFlow(restoreSortOrder(settings))
     private val selectedSavedFilterIds = MutableStateFlow<Set<Int>>(emptySet())
+
+    private fun restoreSortOrder(settings: AppSettings): SortOrder {
+        val saved = runCatching { settings.getSourceSortOrder(repository.source) }.getOrNull()
+        if (saved != null && saved in repository.sortOrders) {
+            repository.defaultSortOrder = saved
+            return saved
+        }
+        return repository.defaultSortOrder
+    }
 
     private val availableSortOrders = repository.sortOrders.let { orders ->
         if (repository.source.name.startsWith("TRACKING_BANGUMI_")) {
@@ -328,6 +337,7 @@ class FilterCoordinator @Inject constructor(
     fun setSortOrder(newSortOrder: SortOrder) {
         currentSortOrder.value = newSortOrder
         repository.defaultSortOrder = newSortOrder
+        settings.setSourceSortOrder(repository.source, newSortOrder)
     }
 
     fun set(value: ContentListFilter) {

@@ -93,8 +93,10 @@ struct TrackingRecommendationsView: View {
                     ContentUnavailableView("此分区暂无作品", systemImage: "chart.bar")
                 }
                 if mode.isGrid {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: mode.targetWidth(scale: gridSize / 100)))]) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: mode.targetWidth(scale: gridSize / 100)), spacing: 14, alignment: .top)],
+                              spacing: 16) {
                         ForEach(visible, id: \.key) { item in
+                            let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
                             Button { onPreview(item) } label: {
                                 VStack(alignment: .leading, spacing: 6) {
                                     Color.clear.aspectRatio(mode.isMovie ? 16.0 / 9 : 2.0 / 3, contentMode: .fit)
@@ -104,10 +106,18 @@ struct TrackingRecommendationsView: View {
                                             } placeholder: {
                                                 Rectangle().fill(.quaternary).overlay { Image(systemName: "book.closed") }
                                             }
-                                        }.clipped().clipShape(.rect(cornerRadius: 8))
-                                    Text(item.title).font(.subheadline).lineLimit(2)
+                                        }
+                                        .clipShape(shape)
+                                        .overlay { shape.strokeBorder(.primary.opacity(0.12), lineWidth: 0.5) }
+                                        .background {
+                                            shape.fill(Color(uiColor: .secondarySystemBackground))
+                                                .shadow(color: .black.opacity(0.12), radius: 2.5, y: 1)
+                                        }
+                                    Text(item.title)
+                                        .font(.footnote.weight(.semibold))
+                                        .lineLimit(2, reservesSpace: true)
                                     if !mode.hasTitleOverlay {
-                                        Text(subtitle(item)).font(.caption).foregroundStyle(.secondary)
+                                        Text(subtitle(item)).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                                     }
                                 }.frame(maxWidth: .infinity, alignment: .leading)
                             }.buttonStyle(.plain).accessibilityIdentifier("tracking.preview.\(item.remoteId)")

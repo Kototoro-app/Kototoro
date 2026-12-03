@@ -1,5 +1,11 @@
 package org.skepsun.kototoro.community.ui
 
+import androidx.compose.runtime.Immutable
+import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import org.skepsun.kototoro.core.ui.compose.DetailsSectionHeader
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -21,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +35,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -88,6 +96,8 @@ fun CommunityRatingCard(
     container: @Composable (@Composable () -> Unit) -> Unit,
     modifier: Modifier = Modifier,
     railPadding: Dp = 0.dp,
+    /** Inside [container]; a host that draws no container passes its page padding instead. */
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
     /** A long press on a similar work: where else it can be looked for. */
     onShowSources: ((id: String, title: String) -> Unit)? = null,
 ) {
@@ -98,15 +108,10 @@ fun CommunityRatingCard(
         Column(
             modifier = modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp)
+                .padding(contentPadding)
                 .testTag("community-rating"),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = uiString("community_rating_title"),
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    modifier = Modifier.weight(1f),
-                )
+            DetailsSectionHeader(title = uiString("community_rating_title")) {
                 // The index's count lags by up to a run; the list reads the relays and shows what exists now.
                 CommentsPill(count = state.comments, onClick = onOpenComments)
             }
@@ -184,6 +189,20 @@ fun CommunityRatingCard(
     }
 }
 
+/** The rating section's action button: a compact tonal button, so it does not outweigh the score beside it. */
+@Composable
+private fun RateButton(text: String, onClick: () -> Unit) {
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 32.dp) {
+        FilledTonalButton(
+            onClick = onClick,
+            modifier = Modifier.height(32.dp).testTag("community-rating-rate"),
+            contentPadding = PaddingValues(horizontal = 14.dp),
+        ) {
+            Text(text, style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
 @Composable
 private fun CommentsPill(count: Int, onClick: () -> Unit) {
     Surface(
@@ -194,11 +213,11 @@ private fun CommentsPill(count: Int, onClick: () -> Unit) {
         modifier = Modifier.testTag("community-comments-open"),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Icon(ReaderPanelIcons.Comment, contentDescription = null, modifier = Modifier.size(16.dp))
+            Icon(ReaderPanelIcons.Comment, contentDescription = null, modifier = Modifier.size(14.dp))
             Text(
                 text = if (count > 0) uiString("community_comments_count", count) else uiString("community_comments"),
                 style = MaterialTheme.typography.labelLarge,
@@ -307,7 +326,7 @@ private fun MyRatingRow(myStars: Int?, canRate: Boolean, isPublishing: Boolean, 
                 StarBar(value = (myStars ?: 0) / 2.0, starSize = 20.dp)
                 myStars?.let { stars ->
                     Text(
-                        text = "$stars / 10 · ${uiString(ratingLevel(stars))}",
+                        text = "$stars / 10 · ${uiString(ratingLevelLabelKey((stars + 1) / 2))}",
                         style = MaterialTheme.typography.labelLarge,
                         modifier = Modifier.padding(start = 8.dp),
                     )
@@ -316,9 +335,10 @@ private fun MyRatingRow(myStars: Int?, canRate: Boolean, isPublishing: Boolean, 
         }
         when {
             isPublishing -> CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
-            canRate -> FilledTonalButton(onClick = onRate, modifier = Modifier.testTag("community-rating-rate")) {
-                Text(if (myStars != null) uiString("edit") else uiString("community_rating_rate"))
-            }
+            canRate -> RateButton(
+                text = if (myStars != null) uiString("edit") else uiString("community_rating_rate"),
+                onClick = onRate,
+            )
         }
     }
 }
@@ -381,6 +401,8 @@ private fun CommunityRatingDialog(
     current: Int?,
     onRate: (Int) -> Unit,
     onWithdraw: () -> Unit,
+    /** Off when the rating is not going to the community, whose publicity the note is about. */
+    showPublicNote: Boolean = true,
     onDismiss: () -> Unit,
 ) {
     var selected by remember(current) { mutableStateOf(current) }
@@ -395,16 +417,18 @@ private fun CommunityRatingDialog(
             ) {
                 StarPicker(value = selected, onChange = { selected = it })
                 Text(
-                    text = selected?.let { "$it / 10 · ${uiString(ratingLevel(it))}" } ?: uiString("community_rating_tap_stars"),
+                    text = selected?.let { "$it / 10 · ${uiString(ratingLevelLabelKey((it + 1) / 2))}" } ?: uiString("community_rating_tap_stars"),
                     style = if (selected == null) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium,
                     color = if (selected == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                 )
-                Text(
-                    text = uiString("community_rating_public_note"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
+                if (showPublicNote) {
+                    Text(
+                        text = uiString("community_rating_public_note"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
             }
         },
         confirmButton = {
@@ -436,7 +460,8 @@ private fun freshRatingsText(state: CommunityRatingUiState): String? = when {
     else -> null
 }
 
-private fun ratingLevel(stars: Int): String = when ((stars + 1) / 2) {
+// Named `*LabelKey` with a plain `when (level)` so the generated AndroidUiStringIds keeps these resources.
+private fun ratingLevelLabelKey(level: Int): String = when (level) {
     1 -> "community_rating_level_1"
     2 -> "community_rating_level_2"
     3 -> "community_rating_level_3"
@@ -450,4 +475,216 @@ fun communityRefusalText(refusal: CommunityRatingRefusal?): String? = when (refu
     CommunityRatingRefusal.NO_IDENTITY -> uiString("community_rating_no_identity")
     CommunityRatingRefusal.NO_KEYS -> uiString("community_rating_no_keys")
     CommunityRatingRefusal.DISABLED, null -> null
+}
+
+/** A score the reader does not set: the source's own rating or a tracker's average, shown as a row under the overview. */
+@Composable
+private fun EmptyRatingRow(canRate: Boolean, isPublishing: Boolean, onRate: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = uiString("community_rating_be_first"),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f).testTag("community-rating-empty"),
+        )
+        when {
+            isPublishing -> CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+            canRate -> RateButton(text = uiString("community_rating_rate"), onClick = onRate)
+        }
+    }
+}
+
+@Immutable
+data class DetailsScoreRow(
+    val key: String,
+    val label: String,
+    val value: String,
+    val icon: (@Composable () -> Unit)? = null,
+)
+
+/** Somewhere the reader's one rating is sent: the community or a bound tracker. All are on until the reader says not. */
+@Immutable
+data class RatingSyncTarget(
+    val key: String,
+    val label: String,
+    val selected: Boolean,
+)
+
+/**
+ * The details page's single rating section: the community's score and spread when the community is on ([community]
+ * non-null), the other scores the work has ([scores]), then the reader's own rating, set once and sent to every
+ * selected [syncTargets] entry. The host converts the 1–10 score to each tracker's scale and draws no panel around
+ * it; [onRate] and [onWithdraw] go to the selected targets only.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun DetailsRatingSection(
+    community: CommunityRatingUiState?,
+    scores: List<DetailsScoreRow>,
+    myRating: Int?,
+    isPublishing: Boolean,
+    syncTargets: List<RatingSyncTarget>,
+    onToggleSyncTarget: (String) -> Unit,
+    onRate: (Int) -> Unit,
+    onWithdraw: () -> Unit,
+    onOpenComments: () -> Unit,
+    onOpenWork: (id: String, title: String) -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    railPadding: Dp = 0.dp,
+    onShowSources: ((id: String, title: String) -> Unit)? = null,
+    communityTargetKey: String? = null,
+) {
+    var showDialog by rememberSaveable { mutableStateOf(false) }
+    val anySelected = syncTargets.any { it.selected }
+    val communityBlocked = community != null && (community.refusal != null || community.isLoading)
+    val canRate = syncTargets.isNotEmpty() && anySelected && !(communityBlocked && syncTargets.all { it.key == communityTargetKey })
+    // Nothing to show yet (no ratings anywhere, none from the reader): one line instead of a big empty score block
+    // with a second row of stars, so the chapters stay near the top of the page.
+    val compactEmpty = community != null && community.rating == null && !community.isLoading &&
+        scores.isEmpty() && myRating == null && freshRatingsText(community) == null
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(contentPadding)
+            .testTag("details-rating"),
+    ) {
+        DetailsSectionHeader(title = uiString("rating")) {
+            if (community != null) CommentsPill(count = community.comments, onClick = onOpenComments)
+        }
+        if (community != null && !compactEmpty) {
+            ScoreOverview(
+                rating = community.rating,
+                isLoading = community.isLoading,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            freshRatingsText(community)?.let { text ->
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp).testTag("community-rating-fresh"),
+                )
+            }
+        }
+        if (scores.isNotEmpty()) {
+            Column(modifier = Modifier.padding(top = if (community != null) 8.dp else 0.dp)) {
+                scores.forEach { row ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(40.dp)
+                            .testTag("details-rating-score:${row.key}"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        row.icon?.invoke()
+                        Text(
+                            text = row.label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = row.value,
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+        }
+        if (compactEmpty) {
+            EmptyRatingRow(canRate = canRate, isPublishing = isPublishing, onRate = { showDialog = true })
+        } else {
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 12.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+            )
+            MyRatingRow(
+                myStars = myRating,
+                canRate = canRate,
+                isPublishing = isPublishing,
+                onRate = { showDialog = true },
+            )
+        }
+        if (syncTargets.isEmpty()) {
+            Text(
+                text = uiString("details_rating_unavailable"),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        } else {
+            FlowRow(
+                modifier = Modifier.padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = uiString("details_rating_sync_to"),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                syncTargets.forEach { target ->
+                    FilterChip(
+                        selected = target.selected,
+                        onClick = { onToggleSyncTarget(target.key) },
+                        label = { Text(target.label) },
+                        modifier = Modifier.testTag("details-rating-sync:${target.key}"),
+                    )
+                }
+            }
+        }
+        community?.let { communityRefusalText(it.refusal) }?.let { text ->
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+    }
+
+    val similar = community?.similar.orEmpty().filter { !it.title.isNullOrBlank() }
+    if (similar.isNotEmpty()) {
+        CommunityWorksRail(
+            title = uiString("community_similar_title"),
+            cards = similar.map { work ->
+                CommunityWorkCard(
+                    work.id,
+                    work.title.orEmpty(),
+                    if (work.coRaters > 0) uiString("community_similar_supporting", work.coRaters)
+                    else uiString("community_similar_tags", work.sharedTags),
+                    score = null,
+                )
+            },
+            onOpen = { onOpenWork(it.key, it.title) },
+            onLongOpen = onShowSources?.let { show -> { show(it.key, it.title) } },
+            horizontalPadding = railPadding,
+            modifier = Modifier.padding(vertical = 6.dp),
+            testTag = "community-similar",
+        )
+    }
+
+    if (showDialog) {
+        CommunityRatingDialog(
+            current = myRating,
+            onRate = { stars ->
+                showDialog = false
+                onRate(stars)
+            },
+            onWithdraw = {
+                showDialog = false
+                onWithdraw()
+            },
+            onDismiss = { showDialog = false },
+            showPublicNote = syncTargets.any { it.selected && it.key == communityTargetKey },
+        )
+    }
 }

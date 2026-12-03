@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -69,6 +71,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -77,6 +80,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -107,6 +111,7 @@ import org.skepsun.kototoro.core.ui.compose.KototoroPullToRefreshBox
 import org.skepsun.kototoro.core.ui.compose.KototoroSnackbarHost
 import org.skepsun.kototoro.core.ui.compose.LocalLiquidGlassBackdrop
 import org.skepsun.kototoro.core.ui.compose.LocalLiquidGlassLayerBackdrop
+import org.skepsun.kototoro.core.ui.compose.LocalNavAnimatedVisibilityScope
 import org.skepsun.kototoro.core.ui.compose.sharedCoverMemoryCacheKey
 import org.skepsun.kototoro.core.nav.PendingDetailsNavigation
 import org.skepsun.kototoro.core.ui.compose.rememberSafePainter
@@ -118,7 +123,12 @@ import org.skepsun.kototoro.core.ui.compose.ImmersiveEdge
 import org.skepsun.kototoro.core.ui.compose.ImmersiveEdgeBlur
 import org.skepsun.kototoro.core.ui.compose.ImmersiveEdgeBlurTintScale
 import org.skepsun.kototoro.core.ui.compose.immersiveEdgeBlurRadius
+import org.skepsun.kototoro.core.ui.glass.GlassTuningParam
+import org.skepsun.kototoro.core.ui.glass.GlassTuningScope
 import org.skepsun.kototoro.core.ui.glass.LocalGlassPrefs
+import org.skepsun.kototoro.core.ui.glass.LocalGlassTuning
+import org.skepsun.kototoro.core.ui.glass.currentGlassSurfaceRoute
+import org.skepsun.kototoro.core.ui.glass.emptyGlassTuningState
 import org.skepsun.kototoro.core.ui.glass.rememberGlassPrefsOrFallback
 import org.skepsun.kototoro.core.ui.theme.CoverDominantColor
 import org.skepsun.kototoro.core.ui.theme.LocalInterfaceStyle
@@ -159,6 +169,7 @@ import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.model.ContentSource
 import org.skepsun.kototoro.parsers.model.ContentTag
 import org.skepsun.kototoro.parsers.model.ContentType
+import org.skepsun.kototoro.tracker.domain.canAutoDownloadNovelUpdates
 import org.skepsun.kototoro.space.domain.SpaceId
 import org.skepsun.kototoro.space.ui.SpaceSwitcherIcon
 import org.skepsun.kototoro.reader.ui.PageSaveHelper
@@ -173,6 +184,7 @@ import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collect
+import kotlin.math.roundToInt
 
 internal fun Color.withDetailsMinAlpha(minAlpha: Float): Color {
     return copy(alpha = alpha.coerceAtLeast(minAlpha))
@@ -328,6 +340,7 @@ private fun DetailsScreenContent(
     val isChaptersReversed = chaptersPaneControlsUiState.isChaptersReversed
     val isChaptersInGridView = chaptersPaneControlsUiState.isChaptersInGridView
     val isHideReadChapters = chaptersPaneControlsUiState.isHideReadChapters
+    val isKeepReadChaptersDimmed = chaptersPaneControlsUiState.isKeepReadChaptersDimmed
     val isMergeRepeatedChapters = chaptersPaneControlsUiState.isMergeRepeatedChapters
     val showMergeRepeatedChapters = chaptersPaneControlsUiState.showMergeRepeatedChapters
     val isDownloadedOnly = chaptersPaneControlsUiState.isDownloadedOnly
@@ -379,20 +392,11 @@ private fun DetailsScreenContent(
     val downloadDialogViewModel: DownloadDialogViewModel = hiltViewModel()
     val initialContent = remember { PendingDetailsNavigation.lastContent() }
     val content = mangaDetails?.toContent() ?: initialContent
+    val autoDownloadNovel = mangaDetails?.local?.manga?.takeIf { it.canAutoDownloadNovelUpdates() }
+        ?: content?.takeIf { it.canAutoDownloadNovelUpdates() }
+    val novelAutoDownloadPolicies by viewModel.novelAutoDownloadPolicies.collectAsStateWithLifecycle()
     val contentType = resolvedMetadataContentType
-    val detailsStyleManga by settings.observeAsState(AppSettings.KEY_DETAILS_STYLE_MANGA) { detailsStyleManga }
-    val detailsStyleNovel by settings.observeAsState(AppSettings.KEY_DETAILS_STYLE_NOVEL) { detailsStyleNovel }
-    val detailsStyleVideo by settings.observeAsState(AppSettings.KEY_DETAILS_STYLE_VIDEO) { detailsStyleVideo }
-    val preferredDetailsStyle = remember(contentType, detailsStyleManga, detailsStyleNovel, detailsStyleVideo) {
-        when (contentType) {
-            ContentType.VIDEO, ContentType.HENTAI_VIDEO -> detailsStyleVideo
-            ContentType.NOVEL, ContentType.HENTAI_NOVEL -> detailsStyleNovel
-            else -> detailsStyleManga
-        }
-    }
-    val mediaStylePolicy = remember(contentType, preferredDetailsStyle) {
-        detailsMediaStylePolicy(contentType?.name, preferredDetailsStyle)
-    }
+    val mediaStylePolicy = remember(contentType) { detailsMediaStylePolicy(contentType?.name) }
     val chapters by viewModel.chapters.collectAsStateWithLifecycle(initialValue = emptyList())
     val selectedBranch by viewModel.selectedBranch.collectAsStateWithLifecycle(initialValue = null)
     LaunchedEffect(
@@ -654,6 +658,7 @@ private fun DetailsScreenContent(
         val sourceBindingsObserver = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 viewModel.refreshSourceBindings()
+                viewModel.refreshLocalChapters()
             }
         }
         lifecycleOwner.lifecycle.addObserver(sourceBindingsObserver)
@@ -724,11 +729,14 @@ private fun DetailsScreenContent(
     DisposableEffect(Unit) {
         onDispose { currentBottomPanelStateChanged(0f, 0.dp) }
     }
-    val detailsGradientAlpha = if (scrollState.maxValue > 0) {
-        (scrollState.value.toFloat() / scrollState.maxValue.toFloat()).coerceIn(0f, 1f)
-    } else {
-        0f
+    val edgeProgress = remember(scrollState, isWideAdaptiveLayout, detailsPaneState) {
+        {
+            val scrollFraction = scrollState.value.toFloat() / scrollState.maxValue.coerceAtLeast(1)
+            val exposedFraction = if (isWideAdaptiveLayout) 1f else 1f - detailsPaneState.expansionProgress
+            (scrollFraction * exposedFraction).coerceIn(0f, 1f)
+        }
     }
+    val edgeVisible by remember(edgeProgress) { derivedStateOf { edgeProgress() > 0.01f } }
     val toolbarTitle = translatedTitle ?: content?.title.orEmpty()
     val isCompactPaneFullyExpanded = !isWideAdaptiveLayout && compactPaneAnchor == CompactDetailsPaneAnchor.Full
     val visibleStatusBarTopPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -1030,6 +1038,7 @@ private fun DetailsScreenContent(
         isReducedVisualEffectsEnabled
     }
     val routeLayerBackdrop = LocalLiquidGlassLayerBackdrop.current
+    val routeTransition = LocalNavAnimatedVisibilityScope.current?.transition
     val baseDetailsSurfaceColor = MaterialTheme.colorScheme.surface.copy(alpha = 1f)
     val dominantCoverColor = rememberCoverDominantColor(
         content = content,
@@ -1056,40 +1065,53 @@ private fun DetailsScreenContent(
         animationSpec = tween(durationMillis = 350),
         label = "detailsDominantBackgroundColor",
     )
-    val detailsBackdropBackground = detailsBackgroundColor
     val isIosStyle = LocalInterfaceStyle.current == InterfaceStyle.IOS
-    val detailsBackgroundBackdrop = if (isIosStyle) {
-        rememberLayerBackdrop {
-            drawRect(detailsBackdropBackground)
-            drawContent()
-        }
+    // The captured Box already paints the animated page color beneath the panorama.
+    val detailsBackgroundBackdrop = if (isIosStyle) rememberLayerBackdrop() else null
+    val detailsEdgeBlurRadius = if (effectiveGlassPrefs.isTopImmersiveEdgeEnabled) immersiveEdgeBlurRadius() else 0.dp
+    val captureDetailsEdge = detailsEdgeBlurRadius > 0.dp && edgeVisible
+    val compactGlass = if (!isWideAdaptiveLayout && isIosStyle && effectiveGlassPrefs.isGlassEffectEnabled) {
+        LocalGlassTuning.current ?: remember { emptyGlassTuningState() }
+    } else null
+    // The floating toolbar uses the PillControl material on every Details page, including pages without a chapter dock.
+    val toolbarGlass = compactPaneAnchor != CompactDetailsPaneAnchor.Full &&
+        compactGlass?.isOn(GlassTuningScope.PILL_CONTROL, GlassTuningParam.GLASS_ENABLED) == true
+    val dockGlass = compactGlass.takeIf { isWorkDetails }
+    val bottomBarGlass = dockGlass?.isOn(GlassTuningScope.BOTTOM_BAR, GlassTuningParam.GLASS_ENABLED) == true
+    val bottomPanelGlass = dockGlass?.isOn(GlassTuningScope.BOTTOM_PANEL, GlassTuningParam.GLASS_ENABLED) == true
+    val captureSummary = if (isWideAdaptiveLayout) {
+        isIosStyle
     } else {
-        null
+        toolbarGlass || bottomBarGlass || bottomPanelGlass || captureDetailsEdge
     }
-    val detailsContentBackdrop = if (isIosStyle) rememberLayerBackdrop() else null
+    val showSummaryCards by settings.observeAsState(AppSettings.KEY_DETAILS_SUMMARY_CARDS) {
+        isDetailsSummaryCardsEnabled
+    }
+    val hasPanoramaSource = currentPanoramaCoverUrl != null || sharedElementKey != null
+    val summaryCardBackdrop = detailsBackgroundBackdrop.takeIf { panoramaPrefs.isEnabled && hasPanoramaSource }
+    val detailsContentBackdrop = if (captureSummary) rememberLayerBackdrop() else null
     // The compact dock floats over the scrolling content, so its glass samples that content as well as the background.
     val detailsDockBackdrop = if (detailsBackgroundBackdrop != null && detailsContentBackdrop != null) {
         rememberCombinedBackdrop(detailsBackgroundBackdrop, detailsContentBackdrop)
     } else {
         detailsBackgroundBackdrop
     }
-    // The top edge blur samples the background and the panes beneath it, never the top bar drawn above them.
-    val detailsEdgeBlurRadius = if (effectiveGlassPrefs.isTopImmersiveEdgeEnabled) immersiveEdgeBlurRadius() else 0.dp
-    val detailsEdgeBackgroundLayer = detailsBackgroundBackdrop ?: if (detailsEdgeBlurRadius > 0.dp) {
-        rememberLayerBackdrop {
-            drawRect(detailsBackdropBackground)
-            drawContent()
-        }
+    val detailsEdgeBackgroundLayer = detailsBackgroundBackdrop ?: if (captureDetailsEdge) {
+        rememberLayerBackdrop()
     } else {
         null
     }
-    val detailsEdgePanesLayer = if (detailsEdgeBlurRadius > 0.dp) rememberLayerBackdrop() else null
-    val detailsEdgeBackdrop = if (detailsEdgeBackgroundLayer != null && detailsEdgePanesLayer != null) {
-        rememberCombinedBackdrop(detailsEdgeBackgroundLayer, detailsEdgePanesLayer)
-    } else {
-        null
+    // The moving compact sheet sits in front of the summary. Sampling the pane host here
+    // would replay its full-size refraction just to produce the narrow status-bar blur.
+    val wideEdgePanesLayer = if (isWideAdaptiveLayout && captureDetailsEdge) rememberLayerBackdrop() else null
+    val edgeContentLayer = if (isWideAdaptiveLayout) wideEdgePanesLayer else detailsContentBackdrop
+    val detailsEdgeBackdrop = when {
+        !captureDetailsEdge -> null
+        !isWideAdaptiveLayout && detailsDockBackdrop != null -> detailsDockBackdrop
+        detailsEdgeBackgroundLayer != null && edgeContentLayer != null ->
+            rememberCombinedBackdrop(detailsEdgeBackgroundLayer, edgeContentLayer)
+        else -> null
     }
-    val detailsEdgePanesModifier = detailsEdgePanesLayer?.let { Modifier.layerBackdrop(it) } ?: Modifier
     val routeLiquidGlassSourceModifier = if (
         isIosStyle && routeLayerBackdrop != null
     ) {
@@ -1162,7 +1184,13 @@ private fun DetailsScreenContent(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .then(routeLiquidGlassSourceModifier),
+                .then(routeLiquidGlassSourceModifier)
+                .graphicsLayer {
+                    // The wide panes and shared cover already have their own layers on both legs.
+                    compositingStrategy = if (!isWideAdaptiveLayout && routeTransition != null &&
+                        (routeTransition.currentState != routeTransition.targetState || routeTransition.isRunning)
+                    ) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+                },
         ) {
             Box(
                 modifier = Modifier
@@ -1175,7 +1203,7 @@ private fun DetailsScreenContent(
                         .background(detailsBackgroundColor),
                 )
                 if (panoramaPrefs.isEnabled) {
-                    if (currentPanoramaCoverUrl != null || sharedElementKey != null) {
+                    if (hasPanoramaSource) {
                         val panoramaPlaceholderCacheKey = remember(content?.source?.name, content?.url, normalizedFallbackCoverUrl) {
                             sharedCoverMemoryCacheKey(
                                 sourceName = content?.source?.name,
@@ -1252,6 +1280,8 @@ private fun DetailsScreenContent(
                                     }
                                 },
                                 fadeToBackground = true,
+                                cacheMovingArtwork = isIosStyle && !isWideAdaptiveLayout,
+                                downsampleBlur = isWideAdaptiveLayout || isIosStyle,
                                 maxHeightPx = panoramaMaxHeightPx,
                                 scrollLinkedTranslationYPx = panoramaScrollLinkedTranslationPx,
                                 modifier = Modifier,
@@ -1401,6 +1431,10 @@ private fun DetailsScreenContent(
                                         isEditOverrideAvailable = isWorkActionEnabled && content != null,
                                         isShortcutSupported = isWorkActionEnabled && isShortcutSupported && content != null,
                                         isNsfw = content?.isNsfw() == true,
+                                        novelAutoDownloadEnabled = novelAutoDownloadPolicies[autoDownloadNovel?.id] == true,
+                                        onToggleNovelAutoDownload = autoDownloadNovel?.takeIf { isWorkActionEnabled }?.let { novel ->
+                                            { viewModel.toggleNovelAutoDownload(novel) }
+                                        },
                                         onDeleteLocalRequest = { handleActionClick(DetailsAction.DeleteLocal) },
                                         onActionClick = { action ->
                                             when (action) {
@@ -1443,7 +1477,7 @@ private fun DetailsScreenContent(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .then(detailsEdgePanesModifier),
+                        .then(wideEdgePanesLayer?.let { Modifier.layerBackdrop(it) } ?: Modifier),
                 ) {
                     TabletDetailsPanes(
                         modifier = Modifier
@@ -1460,13 +1494,25 @@ private fun DetailsScreenContent(
                                 snackbarHost = { KototoroSnackbarHost(snackbarHostState) },
                                 topBar = {
                                     CompositionLocalProvider(
-                                        LocalLiquidGlassBackdrop provides detailsContentBackdrop,
+                                        LocalLiquidGlassBackdrop provides detailsDockBackdrop,
                                         LocalLiquidGlassLayerBackdrop provides detailsContentBackdrop,
                                     ) {
                                         commonTopBar()
                                     }
                                 },
                             ) { paddingValues ->
+                                val layoutDirection = LocalLayoutDirection.current
+                                // Let the initial space below the floating toolbar scroll away with the summary.
+                                val summaryPadding = if (isIosStyle) {
+                                    PaddingValues(
+                                        start = paddingValues.calculateStartPadding(layoutDirection),
+                                        end = paddingValues.calculateEndPadding(layoutDirection),
+                                        bottom = paddingValues.calculateBottomPadding(),
+                                    )
+                                } else {
+                                    paddingValues
+                                }
+                                val toolbarSpacing = if (isIosStyle) paddingValues.calculateTopPadding() else 0.dp
                                 KototoroPullToRefreshBox(
                                     isRefreshing = isLoading,
                                     onRefresh = { viewModel.reload() },
@@ -1481,12 +1527,27 @@ private fun DetailsScreenContent(
                                         ),
                                     indicatorTopInset = paddingValues,
                                 ) {
+                                    val cacheSummary = shouldCacheWideSummary(
+                                        hasContentBackdrop = detailsContentBackdrop != null,
+                                        showSummaryCards = showSummaryCards,
+                                        glassRoute = currentGlassSurfaceRoute(summaryCardBackdrop, DetailsSummaryGlassRole),
+                                    )
                                     DetailsScrollableContent(
-                                        modifier = Modifier.fillMaxSize(),
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .then(
+                                                if (cacheSummary) {
+                                                    Modifier.graphicsLayer {
+                                                        compositingStrategy = CompositingStrategy.Offscreen
+                                                    }
+                                                } else {
+                                                    Modifier
+                                                },
+                                            ),
                                         scrollState = landscapeLeftScrollState,
-                                        contentPadding = paddingValues,
+                                        contentPadding = summaryPadding,
                                         outerHorizontalPadding = 0.dp,
-                                        headerTopSpacing = landscapeHeaderTopSpacing,
+                                        headerTopSpacing = landscapeHeaderTopSpacing + toolbarSpacing,
                                         bottomSpacerHeight = 40.dp,
                                         preferLightweightFirstFrame = false,
                                         mangaDetails = mangaDetails,
@@ -1511,6 +1572,9 @@ private fun DetailsScreenContent(
                                         translatedTitle = translatedTitle,
                                         translatedDescription = translatedDescription,
                                         isShowingTranslation = isShowingTranslation,
+                                        panoramaEnabled = panoramaPrefs.isEnabled,
+                                        showSummaryCards = showSummaryCards,
+                                        summaryCardBackdrop = summaryCardBackdrop,
                                         settings = settings,
                                         collapseProgressProvider = remember { { 0f } },
                                         coverVisualAlphaProvider = remember { { 1f } },
@@ -1567,6 +1631,7 @@ private fun DetailsScreenContent(
                                         },
                                         onUpdateReadingStatus = viewModel::updateUnifiedReadingStatus,
                                         onUpdateUnifiedRating = viewModel::updateUnifiedRating,
+                                        onUpdateTrackerRating = viewModel::updateTrackerRating,
                                         onEntityClick = openEntityRelationItem,
                                         onActionClick = handleActionClick,
                                         isWideAdaptiveLayout = true,
@@ -1630,6 +1695,7 @@ private fun DetailsScreenContent(
                                     isChaptersReversed = isChaptersReversed,
                                     isChaptersInGridView = isChaptersInGridView,
                                     isHideReadChapters = isHideReadChapters,
+                                    isKeepReadChaptersDimmed = isKeepReadChaptersDimmed,
                                     isMergeRepeatedChapters = isMergeRepeatedChapters,
                                     showMergeRepeatedChapters = showMergeRepeatedChapters,
                                     isDownloadedOnly = isDownloadedOnly,
@@ -1643,6 +1709,7 @@ private fun DetailsScreenContent(
                                     onToggleChaptersReversed = { viewModel.setChaptersReversed(!isChaptersReversed) },
                                     onToggleChaptersGrid = { viewModel.setChaptersInGridView(!isChaptersInGridView) },
                                     onToggleHideReadChapters = { viewModel.setHideReadChapters(!isHideReadChapters) },
+                                    onToggleKeepReadChaptersDimmed = { viewModel.setKeepReadChaptersDimmed(!isKeepReadChaptersDimmed) },
                                     onToggleMergeRepeatedChapters = { viewModel.setMergeRepeatedChapters(!isMergeRepeatedChapters) },
                                     onToggleDownloadedOnly = { viewModel.isDownloadedOnly.value = !isDownloadedOnly },
                                     onPageGridSizeChange = updatePageGridSize,
@@ -1666,8 +1733,7 @@ private fun DetailsScreenContent(
                     .fillMaxSize()
                     .onSizeChanged { size ->
                         detailsPaneState.onHostHeightChanged(size.height.toFloat())
-                    }
-                    .then(detailsEdgePanesModifier),
+                    },
             ) {
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
@@ -1691,7 +1757,22 @@ private fun DetailsScreenContent(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .graphicsLayer {
-                                        alpha = (1f - compactSheetExpansionProgressProvider()).coerceIn(0f, 1f)
+                                        val expansion = compactSheetExpansionProgressProvider()
+                                        alpha = (1f - expansion).coerceIn(0f, 1f)
+                                        // The collapsed pills and the moving sheet have separate glass settings.
+                                        val cacheSummary = isIosStyle && shouldCacheCompactSummary(
+                                            captureEdge = captureDetailsEdge,
+                                            toolbarGlass = toolbarGlass,
+                                            bottomBarGlass = bottomBarGlass,
+                                            bottomPanelGlass = bottomPanelGlass,
+                                            modernDock = isModernDetailsDockEnabled,
+                                            expansionProgress = expansion,
+                                        )
+                                        compositingStrategy = if (cacheSummary) {
+                                            CompositingStrategy.Offscreen
+                                        } else {
+                                            CompositingStrategy.Auto
+                                        }
                                     },
                                 scrollState = scrollState,
                                 contentPadding = paddingValues,
@@ -1720,6 +1801,9 @@ private fun DetailsScreenContent(
                                 translatedTitle = translatedTitle,
                                 translatedDescription = translatedDescription,
                                 isShowingTranslation = isShowingTranslation,
+                                panoramaEnabled = panoramaPrefs.isEnabled,
+                                showSummaryCards = showSummaryCards,
+                                summaryCardBackdrop = summaryCardBackdrop,
                                 settings = settings,
                                 collapseProgressProvider = compactCollapseProgressProvider,
                                 coverVisualAlphaProvider = headerCoverVisualAlphaProvider,
@@ -1776,6 +1860,7 @@ private fun DetailsScreenContent(
                                 },
                                 onUpdateReadingStatus = viewModel::updateUnifiedReadingStatus,
                                 onUpdateUnifiedRating = viewModel::updateUnifiedRating,
+                                onUpdateTrackerRating = viewModel::updateTrackerRating,
                                 onEntityClick = openEntityRelationItem,
                                 onActionClick = handleActionClick,
                                 isWideAdaptiveLayout = false,
@@ -1850,6 +1935,7 @@ private fun DetailsScreenContent(
                             isChaptersReversed = isChaptersReversed,
                             isChaptersInGridView = isChaptersInGridView,
                             isHideReadChapters = isHideReadChapters,
+                            isKeepReadChaptersDimmed = isKeepReadChaptersDimmed,
                             isMergeRepeatedChapters = isMergeRepeatedChapters,
                             showMergeRepeatedChapters = showMergeRepeatedChapters,
                             isDownloadedOnly = isDownloadedOnly,
@@ -1863,6 +1949,7 @@ private fun DetailsScreenContent(
                             onToggleChaptersReversed = { viewModel.setChaptersReversed(!isChaptersReversed) },
                             onToggleChaptersGrid = { viewModel.setChaptersInGridView(!isChaptersInGridView) },
                             onToggleHideReadChapters = { viewModel.setHideReadChapters(!isHideReadChapters) },
+                            onToggleKeepReadChaptersDimmed = { viewModel.setKeepReadChaptersDimmed(!isKeepReadChaptersDimmed) },
                             onToggleMergeRepeatedChapters = { viewModel.setMergeRepeatedChapters(!isMergeRepeatedChapters) },
                             onToggleDownloadedOnly = { viewModel.isDownloadedOnly.value = !isDownloadedOnly },
                             onPageGridSizeChange = updatePageGridSize,
@@ -1897,36 +1984,23 @@ private fun DetailsScreenContent(
                 val overflowPx = 6.dp.roundToPx()
                 (sbPx + tbPx + overflowPx).coerceAtLeast(sbPx + overflowPx).toDp()
             }
-            if (detailsEdgeBackdrop != null && detailsGradientAlpha > 0.01f) {
+            if (detailsEdgeBackdrop != null) {
                 DetailsTopEdgeBlur(
                     backdrop = detailsEdgeBackdrop,
                     height = detailsTopImmersiveHeight + ImmersiveEdgeFeatherExtension,
-                    radius = {
-                        // Scale the radius, not the opacity, so sharp text never bleeds through the blur.
-                        detailsEdgeBlurRadius * if (isWideAdaptiveLayout) {
-                            detailsGradientAlpha
-                        } else {
-                            detailsGradientAlpha * (1f - compactSheetExpansionProgressProvider()).coerceIn(0f, 1f)
-                        }
-                    },
+                    radius = detailsEdgeBlurRadius,
+                    progress = edgeProgress,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth(),
                 )
             }
-            if (detailsGradientAlpha > 0.01f) {
+            if (edgeVisible) {
                 ImmersiveEdgeGradient(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
-                        .graphicsLayer {
-                            alpha = if (isWideAdaptiveLayout) {
-                                detailsGradientAlpha
-                            } else {
-                                detailsGradientAlpha *
-                                    (1f - compactSheetExpansionProgressProvider()).coerceIn(0f, 1f)
-                            }
-                        },
+                        .graphicsLayer { alpha = edgeProgress() },
                     height = detailsTopImmersiveHeight + ImmersiveEdgeFeatherExtension,
                     color = detailsImmersiveBase.copy(
                         alpha = (0.72f + (0.98f - 0.72f) * detailsImmersiveStrength) * detailsEdgeTintScale,
@@ -1934,19 +2008,19 @@ private fun DetailsScreenContent(
                     edge = ImmersiveEdge.TOP,
                 )
             }
-            if (isWideAdaptiveLayout || compactPaneAnchor != CompactDetailsPaneAnchor.Full) {
+            // This overlay belongs to the compact branch. The wide summary Scaffold owns its toolbar.
+            if (compactPaneAnchor != CompactDetailsPaneAnchor.Full) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .graphicsLayer {
-                            alpha = if (isWideAdaptiveLayout) {
-                                1f
-                            } else {
-                                (1f - compactSheetExpansionProgressProvider()).coerceIn(0f, 1f)
-                            }
+                            alpha = (1f - compactSheetExpansionProgressProvider()).coerceIn(0f, 1f)
                         },
                 ) {
-                    commonTopBar()
+                    // Reuse the dock's combined backdrop so scrolled cards can refract through these controls.
+                    CompositionLocalProvider(LocalLiquidGlassBackdrop provides detailsDockBackdrop) {
+                        commonTopBar()
+                    }
                 }
             }
             }
@@ -2228,15 +2302,21 @@ private fun DetailsScreenContent(
     }
 }
 
-/** Reads [radius] here so dragging the compact sheet recomposes only the blur, not the whole details screen. */
+/** Reuse the progressive effect until the scroll or drag changes its radius by a physical pixel. */
 @Composable
 private fun BoxScope.DetailsTopEdgeBlur(
     backdrop: Backdrop,
     height: Dp,
-    radius: () -> Dp,
+    radius: Dp,
+    progress: () -> Float,
     modifier: Modifier = Modifier,
 ) {
-    val currentRadius = radius()
+    val density = LocalDensity.current
+    val currentRadius by remember(density, radius, progress) {
+        derivedStateOf {
+            with(density) { (radius.toPx() * progress()).roundToInt().toDp().coerceAtMost(radius) }
+        }
+    }
     if (currentRadius > 0.dp) {
         ImmersiveEdgeBlur(
             backdrop = backdrop,

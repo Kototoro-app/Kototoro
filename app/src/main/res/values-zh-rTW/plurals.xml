@@ -64,4 +64,7 @@
         <item quantity="one">連續失敗 %1$d 次</item>
         <item quantity="other">連續失敗 %1$d 次</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="other">本次匯入帶來了 %1$d 組可能重複的作品。</item>
+    </plurals>
 </resources>

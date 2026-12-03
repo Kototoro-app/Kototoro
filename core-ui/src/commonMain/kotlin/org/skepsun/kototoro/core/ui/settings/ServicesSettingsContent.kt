@@ -30,6 +30,8 @@ data class ServicesSettingsUiState(
     val readingTimeEstimation: Boolean,
     val browseTracking: Boolean? = null,
     val browseMoreTracking: Boolean = false,
+    /** Gap dividers in chapter lists; null on hosts whose chapter lists do not draw them, which hides the row. */
+    val missingChapterIndicators: Boolean? = null,
     /** Community ratings and comments; null on hosts that do not have them yet, which hides the rows. */
     val community: CommunityServicesState? = null,
 )
@@ -74,6 +76,7 @@ fun ServicesSettingsContent(
     icons: ServicesSettingsRowIcons = ServicesSettingsRowIcons(),
     onBrowseTrackingChange: (Boolean) -> Unit = {},
     onBrowseMoreTrackingChange: (Boolean) -> Unit = {},
+    onMissingChapterIndicatorsChange: (Boolean) -> Unit = {},
     discordSettings: ServicesSettingsAction? = null,
     onCommunityChange: (Boolean) -> Unit = {},
     onCommunityNsfwChange: (Boolean) -> Unit = {},
@@ -111,6 +114,13 @@ fun ServicesSettingsContent(
             SettingsSwitchRow(uiString("related_manga"), uiString("related_manga_summary"),
                 state.relatedContent, enabled, onRelatedContentChange,
                 testTag = "services-related-manga", leadingIcon = icons.relatedContent)
+            if (state.missingChapterIndicators != null) {
+                SettingsRowDivider()
+                SettingsSwitchRow(uiString("missing_chapter_indicators"),
+                    uiString("missing_chapter_indicators_summary"),
+                    state.missingChapterIndicators, enabled, onMissingChapterIndicatorsChange,
+                    testTag = "services-missing-chapters")
+            }
             SettingsRowDivider()
             // Android's split preference: the label opens the statistics screen, the switch turns recording on or off.
             SettingsSplitSwitchRow(uiString("reading_stats"), onOff(state.statsEnabled),

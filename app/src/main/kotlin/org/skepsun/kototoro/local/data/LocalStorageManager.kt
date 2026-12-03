@@ -54,6 +54,9 @@ class LocalStorageManager @Inject constructor(
     private val settings: AppSettings,
 ) {
 
+    internal val linkedVideoDirectoryUris: Set<Uri>
+        get() = settings.userSpecifiedVideoDirectoryUris
+
     val contentResolver: ContentResolver
         get() = context.contentResolver
 

@@ -365,4 +365,113 @@ class ScrollbarSectionEstimatorTest {
         assertEquals(100, targetOffset)
         assertEquals(21, targetIndex)
     }
+
+    @Test
+    fun `findItemAndOffsetForFraction scrolls smoothly across zero-height headers without jumping back`() {
+        val estimator = ScrollbarSectionEstimator()
+        // Simulate FeedScreen: index 0, 5, 10, 15, 20 are 0px ListHeaders; others are 200px FeedItems.
+        val zeroHeightIndices = setOf(0, 5, 10, 15, 20)
+        estimator.setZeroHeightIndices(zeroHeightIndices)
+
+        val visibleItems = listOf(
+            mockItem(index = 0, offset = 0, size = 0),
+            mockItem(index = 1, offset = 0, size = 200),
+            mockItem(index = 2, offset = 200, size = 200),
+            mockItem(index = 3, offset = 400, size = 200),
+            mockItem(index = 4, offset = 600, size = 200),
+            mockItem(index = 5, offset = 800, size = 0),
+            mockItem(index = 6, offset = 800, size = 200),
+        )
+        val layout = mockLayoutInfo(totalItems = 25, visibleItems = visibleItems, viewportEndOffset = 1000)
+
+        var previousAbsolutePx = -1
+        for (step in 1..99) {
+            val fraction = step / 100f
+            val (targetIndex, targetOffset) = estimator.findItemAndOffsetForFraction(fraction, layout)
+            assertTrue(targetIndex !in zeroHeightIndices, "Should not target 0-height header at $targetIndex")
+            val nonZeroBefore = (0 until targetIndex).count { it !in zeroHeightIndices }
+            val absolutePx = nonZeroBefore * 200 + targetOffset
+            assertTrue(
+                absolutePx >= previousAbsolutePx,
+                "Scroll position jumped backwards at fraction=$fraction: $absolutePx < $previousAbsolutePx",
+            )
+            previousAbsolutePx = absolutePx
+        }
+    }
+
+    @Test
+    fun `ScrollbarTimeline resolves section index and label for item indices`() {
+        val timeline = ScrollbarTimeline(
+            sections = listOf(
+                ScrollbarTimelineSection(label = "Today · 2 updates", firstItemIndex = 3, itemCount = 2),
+                ScrollbarTimelineSection(label = "Yesterday · 3 updates", firstItemIndex = 6, itemCount = 3),
+                ScrollbarTimelineSection(label = "Earlier · 4 updates", firstItemIndex = 10, itemCount = 4),
+            ),
+            zeroHeightIndices = setOf(2, 5, 9),
+        )
+
+        assertEquals(0, timeline.sectionIndexForItem(0))
+        assertEquals("Today · 2 updates", timeline.labelForItem(3))
+        assertEquals("Today · 2 updates", timeline.labelForItem(4))
+        assertEquals("Yesterday · 3 updates", timeline.labelForItem(6))
+        assertEquals("Yesterday · 3 updates", timeline.labelForItem(8))
+        assertEquals("Earlier · 4 updates", timeline.labelForItem(10))
+        assertEquals("Earlier · 4 updates", timeline.labelForItem(13))
+    }
+
+    @Test
+    fun `findItemAndOffsetForFraction never snaps backwards on mixed-height feed timeline`() {
+        val estimator = ScrollbarSectionEstimator()
+        // Realistic FeedScreen item heights:
+        // 0: QuickFilter (120px)
+        // 1: UpdatedContentCarousel (700px)
+        // 2, 7, 13, 20: ListHeader (0px)
+        // 3, 8, 14, 21: first FeedItem of each day with FeedTimelineDateHeader (310px)
+        // others: regular FeedItem (210px)
+        val zeroHeightIndices = setOf(2, 7, 13, 20)
+        val dateHeadedIndices = setOf(3, 8, 14, 21)
+        val totalItems = 30
+        fun actualHeight(index: Int): Int = when {
+            index == 0 -> 120
+            index == 1 -> 700
+            index in zeroHeightIndices -> 0
+            index in dateHeadedIndices -> 310
+            else -> 210
+        }
+        val prefixSum = IntArray(totalItems + 1)
+        for (i in 0 until totalItems) {
+            prefixSum[i + 1] = prefixSum[i] + actualHeight(i)
+        }
+        val viewportHeight = 1000
+        fun layoutAt(firstIndex: Int, firstOffset: Int): LazyListLayoutInfo {
+            val scrollPx = (prefixSum[firstIndex] + firstOffset).coerceIn(0, prefixSum[totalItems] - viewportHeight)
+            val visible = mutableListOf<LazyListItemInfo>()
+            for (i in 0 until totalItems) {
+                val top = prefixSum[i] - scrollPx
+                val h = actualHeight(i)
+                val bottom = top + h
+                if (bottom > 0 && top < viewportHeight) {
+                    visible.add(mockItem(index = i, offset = top, size = h))
+                }
+            }
+            return mockLayoutInfo(totalItems = totalItems, visibleItems = visible, viewportEndOffset = viewportHeight)
+        }
+
+        estimator.setZeroHeightIndices(zeroHeightIndices)
+        var currentLayout = layoutAt(0, 0)
+        estimator.computeFraction(currentLayout)
+
+        var previousAbsolutePx = 0
+        for (step in 1..199) {
+            val fraction = step / 200f
+            val (targetIndex, targetOffset) = estimator.findItemAndOffsetForFraction(fraction, currentLayout)
+            val absolutePx = prefixSum[targetIndex] + targetOffset
+            assertTrue(
+                absolutePx >= previousAbsolutePx,
+                "Backwards snap at step=$step (fraction=$fraction): $absolutePx < $previousAbsolutePx (target=$targetIndex, offset=$targetOffset)",
+            )
+            previousAbsolutePx = absolutePx
+            currentLayout = layoutAt(targetIndex, targetOffset)
+        }
+    }
 }

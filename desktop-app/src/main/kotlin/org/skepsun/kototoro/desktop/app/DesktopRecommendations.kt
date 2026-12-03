@@ -22,28 +22,19 @@ import org.skepsun.kototoro.core.ui.settings.SettingsRowDivider
 import org.skepsun.kototoro.core.ui.settings.SettingsSectionHeader
 import org.skepsun.kototoro.core.ui.settings.SettingsSwitchRow
 import org.skepsun.kototoro.core.ui.settings.SettingsValueRow
+import org.skepsun.kototoro.core.ui.suggestions.SuggestionSourcesDialog
+import org.skepsun.kototoro.core.ui.suggestions.suggestionSourceSummary
 import org.skepsun.kototoro.suggestions.domain.parseSuggestionTags
 
-/**
- * Android's `SuggestionsSettingsScreen`, which the Windows host had squashed into the "more" page: a switch card, two
- * inline tag fields and one filter-chip row per installed source — the flat per-source layout Android deliberately
- * avoids. The rules stay the same and read the same `DesktopSuggestionSettings`, but each group is now its own
- * section, and Android's own source picker (search, content-type and source-type filters, pending selection) is what
- * the two source rows open, so a long source list is no longer a wall of check boxes.
- *
- * The worker's own three switches (Wi-Fi only, include disabled sources, notifications) are the rest of that screen and
- * use Android's strings verbatim: the JVM host enforces the unmetered constraint on its adapters, widens the candidate
- * list past `disabled_sources`, and turns a stored run into the home rail's headline because Windows has no tray.
- */
 @Composable
 internal fun DesktopRecommendations(controller: DesktopController, state: DesktopAppState) {
     val settings = state.suggestionSettings
     val active = !state.busy
     // Android disables the dependent preferences while recommendations are off.
     val enabled = active && settings.enabled
-    // Android builds suggestions from the enabled sources only, so a switched-off source is not offered here either.
-    val sources = state.enabledSources
-    val options = remember(sources) { suggestionSourceOptions(sources) }
+    val options = remember(state.sources, state.sourceNsfwOverrides) {
+        suggestionSourceOptions(state.sources, state.sourceNsfwOverrides)
+    }
     var dialog by remember { mutableStateOf<RecommendationDialog?>(null) }
     Column(
         modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = LocalDesktopTopInset.current),
@@ -98,15 +89,11 @@ internal fun DesktopRecommendations(controller: DesktopController, state: Deskto
         }
         SettingsSectionHeader(desktopText("settings.suggestionsSources"))
         SettingsGroup {
-            SettingsSwitchRow(AndroidStrings["suggestions_favourite_sources"],
-                AndroidStrings["suggestions_favourite_sources_summary"], settings.favouriteSourcesFirst, enabled,
-                { controller.suggestionSettings(settings.copy(favouriteSourcesFirst = it)) },
-                testTag = "settings-suggestions-favourite-sources")
+            SettingsSwitchRow(AndroidStrings["suggestions_weigh_sources"],
+                AndroidStrings["suggestions_weigh_sources_summary"], settings.weighSourcesByUse, enabled,
+                { controller.suggestionSettings(settings.copy(weighSourcesByUse = it)) },
+                testTag = "settings-suggestions-weigh-sources")
             SettingsRowDivider()
-            SettingsSwitchRow(AndroidStrings["suggestions_popular_sources"],
-                AndroidStrings["suggestions_popular_sources_summary"], settings.popularSourcesFirst, enabled,
-                { controller.suggestionSettings(settings.copy(popularSourcesFirst = it)) },
-                testTag = "settings-suggestions-popular-sources")
             SettingsRowDivider()
             // Android shows the chosen names in the preference summary (three, then "+N"), not in a value label.
             val preferredEmpty = AndroidStrings["suggestions_preferred_sources_summary"]
@@ -126,15 +113,19 @@ internal fun DesktopRecommendations(controller: DesktopController, state: Deskto
     when (open) {
         RecommendationDialog.PREFERRED_SOURCES, RecommendationDialog.EXCLUDED_SOURCES -> {
             val preferred = open == RecommendationDialog.PREFERRED_SOURCES
-            DesktopSuggestionSourcesDialog(
+            SuggestionSourcesDialog(
                 title = desktopText(if (preferred) "settings.suggestionsPreferredSources"
                     else "settings.suggestionsExcludedSources"),
                 options = options,
                 selectedIds = if (preferred) settings.preferredSources else settings.excludedSources,
+                contentTypes = remember(options) { availableContentTypes(options) },
+                sourceTypes = remember(options) { availableEcosystems(options) },
+                contentLabel = { DesktopSourceLabels.contentType(it) },
+                sourceLabel = { DesktopSourceLabels.ecosystem(it) },
                 bodyTag = "settings-suggestions-sources-dialog",
                 optionTagPrefix = if (preferred) "settings-suggestions-prefer" else "settings-suggestions-exclude",
                 onConfirm = { picked ->
-                    // Android keeps the two lists disjoint: preferring a source drops it from the excluded one.
+                    // A desktop source belongs to at most one list.
                     controller.suggestionSettings(if (preferred) {
                         settings.copy(preferredSources = picked, excludedSources = settings.excludedSources - picked)
                     } else {

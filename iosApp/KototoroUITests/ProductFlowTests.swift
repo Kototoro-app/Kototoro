@@ -185,8 +185,11 @@ final class ProductFlowTests: XCTestCase {
         XCTAssertTrue(work.waitForExistence(timeout: 30), app.debugDescription)
         XCTAssertFalse(app.buttons["library.select"].exists, "Selection has no toolbar button of its own")
         work.press(forDuration: 0.8)
-        XCTAssertTrue(app.buttons["library.select"].waitForExistence(timeout: 5), app.debugDescription)
-        app.buttons["library.select"].tap()
+        // Context-menu actions keep only their label in the accessibility tree on iOS 27.
+        let selectMany = app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@",
+                                                          "library.select", "选择多个")).firstMatch
+        XCTAssertTrue(selectMany.waitForExistence(timeout: 5), app.debugDescription)
+        selectMany.tap()
         let done = app.navigationBars.buttons["library.selectDone"]
         XCTAssertTrue(done.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertTrue(work.isSelected)
@@ -204,9 +207,9 @@ final class ProductFlowTests: XCTestCase {
         XCTAssertTrue(app.mainTab("浏览").waitForExistence(timeout: 5))
 
         app.buttons["library.more"].tap()
-        XCTAssertTrue(app.buttons["library.migrate"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.libraryMenuItem("library.migrate").waitForExistence(timeout: 5))
         shot("Library more menu")
-        app.buttons["library.duplicates"].tap()
+        app.libraryMenuItem("library.duplicates").tap()
         let empty = app.descendants(matching: .any)["duplicates.empty"]
         let merge = app.buttons["duplicates.merge"].firstMatch
         let found = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in empty.exists || merge.exists }, object: nil)
@@ -264,11 +267,7 @@ final class ProductFlowTests: XCTestCase {
         let firstSource = "使用排序\(tag)甲"
         let secondSource = "使用排序\(tag)乙"
         app.mainTab("作品库").tap()
-        let add = app.buttons["category.add"]
-        XCTAssertTrue(add.waitForExistence(timeout: 30))
-        expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: add)
-        waitForExpectations(timeout: 30)
-        add.tap()
+        app.openLibraryMenuItem("category.add")
         let field = app.textFields["category.title"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap(); field.typeText(categoryName)
@@ -294,8 +293,7 @@ final class ProductFlowTests: XCTestCase {
             XCTAssertTrue(app.buttons["favourite.save"].waitForNonExistence(timeout: 10))
         }
         app.mainTab("作品库").tap()
-        app.buttons["library.more"].tap()
-        app.buttons["library.migrate"].tap()
+        app.openLibraryMenuItem("library.migrate")
         XCTAssertTrue(app.segmentedControls["migration.scope"].waitForExistence(timeout: 10))
         let emptySearch = app.pageSearchField()
         emptySearch.tap(); emptySearch.typeText("no-migration-match-\(tag)")
@@ -521,11 +519,7 @@ final class ProductFlowTests: XCTestCase {
         let names = ["待读 \(run)", "在读 \(run)", "合集 \(run)"]
         app.mainTab("作品库").tap()
         for name in names {
-            let addCategory = app.buttons["category.add"]
-            XCTAssertTrue(addCategory.waitForExistence(timeout: 30))
-            expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: addCategory)
-            waitForExpectations(timeout: 30)
-            addCategory.tap()
+            app.openLibraryMenuItem("category.add")
             let field = app.textFields["category.title"]
             XCTAssertTrue(field.waitForExistence(timeout: 5))
             field.tap(); field.typeText(name)

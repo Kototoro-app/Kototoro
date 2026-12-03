@@ -32,7 +32,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -163,7 +162,6 @@ private fun SourceRow(
     onClick: () -> Unit,
     trailing: @Composable () -> Unit = { Text("${health.favouriteCount}", fontWeight = FontWeight.SemiBold) },
 ) {
-    val context = LocalContext.current
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -173,7 +171,7 @@ private fun SourceRow(
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    health.siteHint ?: health.source.migrationTitle(context),
+                    health.siteHint ?: health.source.migrationTitle(),
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -246,7 +244,6 @@ private fun SourceContentPicker(
     onNext: (LongArray) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val context = LocalContext.current
     val total = source.contentIds.size
     var selected by remember(source.source.name) { mutableStateOf(source.contentIds.toSet()) }
     val allSelected = selected.size == total
@@ -274,7 +271,7 @@ private fun SourceContentPicker(
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                source.siteHint ?: source.source.migrationTitle(context),
+                                source.siteHint ?: source.source.migrationTitle(),
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,

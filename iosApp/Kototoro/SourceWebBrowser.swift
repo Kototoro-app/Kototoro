@@ -39,9 +39,9 @@ struct SourceWebBrowser: View {
                 .overlay(alignment: .top) {
                     if page.isLoading { ProgressView(value: page.progress).progressViewStyle(.linear) }
                 }
-                .safeAreaInset(edge: .bottom) { status }
                 .navigationTitle(page.title.isEmpty ? (target.url.host() ?? String(localized: "浏览器")) : page.title)
                 .navigationBarTitleDisplayMode(.inline)
+                .toolbar(.visible, for: .bottomBar)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("关闭", systemImage: "xmark") { dismiss() }.accessibilityIdentifier("browser.close")
@@ -53,6 +53,9 @@ struct SourceWebBrowser: View {
                         Button("完成") { Task { await finish() } }
                             .disabled(saving || !page.canFinish)
                             .accessibilityIdentifier("browser.done")
+                    }
+                    ToolbarItem(placement: .bottomBar) {
+                        status
                     }
                 }
         }
@@ -66,10 +69,8 @@ struct SourceWebBrowser: View {
         if let text {
             Label(text, systemImage: page.hasClearance ? "checkmark.shield" : "shield.lefthalf.filled")
                 .font(.footnote)
+                .lineLimit(1)
                 .foregroundStyle(error != nil ? .red : page.hasClearance ? .green : .secondary)
-                .padding(.horizontal, 14).padding(.vertical, 8)
-                .glassEffect(in: .capsule)
-                .padding(.bottom, 8)
                 .accessibilityIdentifier("browser.status")
         }
     }

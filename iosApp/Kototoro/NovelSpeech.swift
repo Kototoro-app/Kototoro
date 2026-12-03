@@ -146,22 +146,31 @@ struct NovelSpeechBar: View {
     let onSkip: (Int) -> Void
 
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 4) {
             Button("上一段", systemImage: "backward.fill") { onSkip(-1) }
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
                 .accessibilityIdentifier("novel.speech.previous")
             Button(speech.isPaused ? "继续" : "暂停", systemImage: speech.isPaused ? "play.fill" : "pause.fill") {
                 speech.togglePause()
             }
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
             .accessibilityIdentifier("novel.speech.pause")
             Button("下一段", systemImage: "forward.fill") { onSkip(1) }
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
                 .accessibilityIdentifier("novel.speech.next")
             Button("停止朗读", systemImage: "stop.fill") { speech.stop() }
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
                 .accessibilityIdentifier("novel.speech.stop")
         }
         .labelStyle(.iconOnly)
         .font(.title3)
         .buttonStyle(.plain)
-        .padding(.horizontal, 18).padding(.vertical, 10)
+        .padding(.horizontal, 6)
+        .frame(height: 44)
         .glassEffect(.regular.interactive(), in: .capsule)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("novel.speechBar")
@@ -201,10 +210,19 @@ struct NovelSpeechSettingsSection: View {
 /// The bar while reading aloud, nothing otherwise.
 struct NovelSpeechBarIfActive: View {
     @ObservedObject var speech: NovelSpeech
+    var glassNamespace: Namespace.ID? = nil
     let onSkip: (Int) -> Void
 
     var body: some View {
-        if speech.isActive { NovelSpeechBar(speech: speech, onSkip: onSkip) }
+        if speech.isActive {
+            if let glassNamespace {
+                NovelSpeechBar(speech: speech, onSkip: onSkip)
+                    .glassEffectID("speech", in: glassNamespace)
+                    .glassEffectTransition(.matchedGeometry)
+            } else {
+                NovelSpeechBar(speech: speech, onSkip: onSkip)
+            }
+        }
     }
 }
 

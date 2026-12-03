@@ -87,6 +87,11 @@ internal val LocalRootGlassMenuHost = staticCompositionLocalOf<RootGlassMenuHost
 private const val DefaultMenuSurfaceAlpha = 0.62f
 private val DefaultMenuBlurRadius = 16.dp
 
+/** Shared frosted glass plate parameters used by full-control filter panels (Favourites & Search). */
+internal val FilterPanelGlassBlurRadius = DefaultMenuBlurRadius
+internal const val FilterPanelGlassBaseAlpha = 0.48f
+internal const val FilterPanelGlassSurfaceAlpha = 0.72f
+
 internal data class RootGlassMenuRequest(
     val id: Any,
     val backdrop: Backdrop,
@@ -220,7 +225,10 @@ internal fun RootGlassMenuOverlay(
                     measuredMenuWidthPx = it.size.width
                     measuredMenuHeightPx = it.size.height
                 }
-                .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.48f), request.shape)
+                .background(
+                    MaterialTheme.colorScheme.surfaceContainer.copy(alpha = FilterPanelGlassBaseAlpha),
+                    request.shape,
+                )
                 .drawBackdrop(
                     backdrop = request.backdrop,
                     shape = { request.shape },

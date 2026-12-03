@@ -5,11 +5,16 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import dagger.hilt.android.qualifiers.ApplicationContext
+import okio.BufferedSource
 import okio.buffer
 import okio.source
+import org.skepsun.kototoro.core.util.LibArchiveUtils
+import org.skepsun.kototoro.core.util.readEntryBytes
 import java.io.File
 import java.io.IOException
+import java.util.zip.ZipException
 import java.util.zip.ZipFile
+import java.util.zip.ZipInputStream
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -19,19 +24,56 @@ class ExternalBackupDecoder @Inject constructor(
 ) {
 
     fun decode(uri: Uri, app: ExternalBackupApp): ExternalBackupPayload {
-        val bytes = readBackupBytes(uri)
         return when (app) {
-            ExternalBackupApp.MIHON, ExternalBackupApp.ANIYOMI -> decodeMihonOrAniyomiBackup(bytes, app)
-            ExternalBackupApp.VENERA -> runCatching {
-                decodeVeneraBackup(bytes)
-            }.getOrNull()
+            ExternalBackupApp.MIHON, ExternalBackupApp.ANIYOMI -> openBackupSource(uri) { source ->
+                decodeMihonOrAniyomiBackup(source, app)
+            }
+            ExternalBackupApp.VENERA -> {
+                val bytes = openBackupSource(uri) { source ->
+                    readExternalBackupBytes(source)
+                }
+                runCatching {
+                    decodeVeneraBackup(bytes)
+                }.getOrNull()
+            }
+            ExternalBackupApp.USAGI -> decodeUsagiBackup(uri)
         } ?: throw UnsupportedExternalBackupException("Unsupported ${app.name} backup format")
     }
 
-    private fun readBackupBytes(uri: Uri): ByteArray {
-        return context.contentResolver.openInputStream(uri)?.use { inputStream ->
-            readExternalBackupBytes(inputStream.source().buffer())
-        } ?: throw IOException("Unable to open backup file")
+    /**
+     * Reads only the sections the import needs out of the Usagi ZIP, each one bounded by
+     * [LibArchiveUtils.DEFAULT_MAX_ENTRY_BYTES] (the 64 MiB limit from #747), then hands the JSON
+     * text to the shared [decodeUsagiBackupSections] rules.
+     */
+    private fun decodeUsagiBackup(uri: Uri): ExternalBackupPayload {
+        val inputStream = context.contentResolver.openInputStream(uri)
+            ?: throw IOException("Unable to open backup file")
+        val sections = LinkedHashMap<String, String>()
+        try {
+            ZipInputStream(inputStream.buffered()).use { zip ->
+                while (true) {
+                    val entry = zip.nextEntry ?: break
+                    if (entry.isDirectory) continue
+                    val section = usagiBackupEntryName(entry.name) ?: continue
+                    if (section in sections) continue
+                    sections[section] = zip.readEntryBytes(
+                        path = entry.name,
+                        maxBytes = LibArchiveUtils.DEFAULT_MAX_ENTRY_BYTES,
+                    ).decodeToString()
+                }
+            }
+        } catch (e: ZipException) {
+            throw UnsupportedExternalBackupException("Not a Usagi backup: ${e.message}")
+        } finally {
+            inputStream.close()
+        }
+        return decodeUsagiBackupSections(sections)
+    }
+
+    private inline fun <T> openBackupSource(uri: Uri, block: (BufferedSource) -> T): T {
+        val inputStream = context.contentResolver.openInputStream(uri)
+            ?: throw IOException("Unable to open backup file")
+        return inputStream.source().buffer().use(block)
     }
 
     /** Extracts the SQLite files and hands them to the shared [VeneraBackupDecoding] rules. */

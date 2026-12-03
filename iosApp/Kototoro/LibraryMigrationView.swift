@@ -123,6 +123,9 @@ struct LibraryMigrationView: View {
         .searchable(text: $query, prompt: mode == 0 ? "搜索收藏" : "搜索原来源")
         .navigationTitle("批量换源")
         .navigationBarTitleDisplayMode(.inline)
+        .detailsPresence()
+        .toolbar(.hidden, for: .tabBar)
+        .toolbar(mode == 0 && !selectable.isEmpty ? .visible : .hidden, for: .bottomBar)
         .toolbar {
             if mode == 0 && !selectable.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -135,45 +138,31 @@ struct LibraryMigrationView: View {
                     .disabled(selected.isEmpty)
                     .accessibilityIdentifier("migration.next.top")
                 }
-            }
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if mode == 0 && !selectable.isEmpty {
-                nextBar
+                ToolbarItem(placement: .bottomBar) {
+                    Text(selected.isEmpty ? String(localized: "请勾选要换源的作品") : String(localized: "已选 \(selected.count) 部"))
+                        .font(.footnote.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                ToolbarSpacer(.flexible, placement: .bottomBar)
+                ToolbarItem(placement: .bottomBar) {
+                    NavigationLink {
+                        BatchMigrationView(contents: selectedContents)
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(selected.isEmpty ? "下一步" : "下一步（\(selected.count)）")
+                                .fontWeight(.semibold)
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.bold))
+                        }
+                    }
+                    .buttonStyle(.glassProminent)
+                    .disabled(selected.isEmpty)
+                    .accessibilityIdentifier("migration.next")
+                }
             }
         }
         .onAppear { cachedSourceGroups = sourceGroups }
         .onChange(of: library.recordsRevision) { _, _ in cachedSourceGroups = sourceGroups }
-    }
-
-    private var nextBar: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("已选 \(selected.count) 部作品")
-                    .font(.subheadline.weight(.medium))
-                Text(selected.isEmpty ? "请在上方勾选要换源的作品" : "已准备就绪")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            NavigationLink {
-                BatchMigrationView(contents: selectedContents)
-            } label: {
-                HStack(spacing: 4) {
-                    Text(selected.isEmpty ? "下一步" : "下一步（\(selected.count)）")
-                        .fontWeight(.semibold)
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.bold))
-                }
-            }
-            .buttonStyle(.borderedProminent)
-            .disabled(selected.isEmpty)
-            .accessibilityIdentifier("migration.next")
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity)
-        .background(.bar)
     }
 }
 
@@ -374,6 +363,8 @@ struct BatchMigrationView: View {
                 }
             }
             Section("3 · 执行迁移") {
+                Text("\(model.completedCount) 部成功 · \(model.readyCount) 部待执行 · \(model.unselectedCount) 部待选择 · \(model.skippedCount) 部跳过")
+                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 Toggle("保留原作品", isOn: $keepOriginal).disabled(model.running || model.completedCount > 0)
                     .accessibilityIdentifier("migration.keepOriginal")
                 Text(keepOriginal ? "复制收藏分类和阅读进度，保留原收藏和历史。"
@@ -387,11 +378,62 @@ struct BatchMigrationView: View {
         }
         .navigationTitle("核对与迁移")
         .navigationBarTitleDisplayMode(.inline)
-        .safeAreaInset(edge: .bottom, spacing: 0) { executionBar }
+        .detailsPresence()
         .navigationBarBackButtonHidden(model.running)
+        .toolbar(.hidden, for: .tabBar)
+        .toolbar(.visible, for: .bottomBar)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("完成") { dismiss() }.disabled(model.running).accessibilityIdentifier("migration.done")
+            }
+            if model.running {
+                ToolbarItem(placement: .bottomBar) {
+                    HStack(spacing: 8) {
+                        ProgressView()
+                        if !model.progress.isEmpty {
+                            Text(model.progress)
+                                .font(.footnote)
+                                .lineLimit(1)
+                                .accessibilityIdentifier("migration.progress")
+                        }
+                    }
+                }
+                ToolbarSpacer(.flexible, placement: .bottomBar)
+                ToolbarItem(placement: .bottomBar) {
+                    Button("停止后续任务", role: .cancel) { model.stop() }
+                }
+            } else if model.completedCount == model.rows.count && !model.rows.isEmpty {
+                ToolbarItem(placement: .bottomBar) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                        Text(model.progress.isEmpty ? String(localized: "全部迁移完成") : model.progress)
+                            .font(.footnote)
+                            .lineLimit(1)
+                            .accessibilityIdentifier("migration.progress")
+                    }
+                }
+            } else {
+                ToolbarItem(placement: .bottomBar) {
+                    if !model.progress.isEmpty {
+                        Text(model.progress)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .accessibilityIdentifier("migration.progress")
+                    } else {
+                        Text("\(model.readyCount) 部待执行 · \(model.unselectedCount) 部待选择")
+                            .font(.footnote.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                ToolbarSpacer(.flexible, placement: .bottomBar)
+                ToolbarItem(placement: .bottomBar) {
+                    Button(model.completedCount > 0 ? String(localized: "继续／重试 \(model.readyCount) 部")
+                           : String(localized: "迁移所选 \(model.readyCount) 部")) { confirming = true }
+                        .buttonStyle(.glassProminent)
+                        .disabled(model.readyCount == 0 || library.library == nil || sources.runtime == nil)
+                        .accessibilityIdentifier("migration.execute")
+                }
             }
         }
         .interactiveDismissDisabled(model.running)
@@ -433,30 +475,6 @@ struct BatchMigrationView: View {
             Label(row.message, systemImage: row.completed ? "checkmark.circle.fill" : row.skipped ? "forward.end" : "info.circle")
                 .font(.caption).foregroundStyle(row.completed ? Color.green : Color.secondary)
         }
-    }
-
-    private var executionBar: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("\(model.completedCount) 部成功 · \(model.readyCount) 部待执行 · \(model.unselectedCount) 部待选择 · \(model.skippedCount) 部跳过")
-                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-            if !model.progress.isEmpty {
-                Text(model.progress).font(.footnote).lineLimit(2).accessibilityIdentifier("migration.progress")
-            }
-            if model.running {
-                HStack {
-                    ProgressView().frame(maxWidth: .infinity, alignment: .leading)
-                    Button("停止后续任务", role: .cancel) { model.stop() }
-                }
-            } else if model.completedCount == model.rows.count && !model.rows.isEmpty {
-                Label("全部迁移完成", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-            } else {
-                Button(model.completedCount > 0 ? String(localized: "继续／重试已选择的 \(model.readyCount) 部作品")
-                       : String(localized: "迁移已选择的 \(model.readyCount) 部作品")) { confirming = true }
-                    .buttonStyle(.borderedProminent).frame(maxWidth: .infinity, alignment: .trailing)
-                    .disabled(model.readyCount == 0 || library.library == nil || sources.runtime == nil)
-                    .accessibilityIdentifier("migration.execute")
-            }
-        }.padding().frame(maxWidth: .infinity, alignment: .leading).background(.bar)
     }
 
     private var candidatePicker: some View {

@@ -145,6 +145,7 @@ fun ChapterGridCard(
     focusModifier = Modifier.tvFocusable(shape = RoundedCornerShape(8.dp), borderWidth = 3.dp, addFocusTarget = false),
     thumbnail = chapterThumbnail(item, showFirstPageThumbnail),
     thumbnailAspectRatio = chapterThumbnailAspectRatio(item),
+    highlightCurrent = true,
 )
 
 @Composable
@@ -185,7 +186,8 @@ private fun chapterThumbnailAspectRatio(item: ChapterListItem): Float {
     val hasArtwork = remember(item.chapter.sourceData) {
         ChapterArtworkCodec.decode(item.chapter.sourceData) != null
     }
-    return if (hasArtwork) EPISODE_THUMBNAIL_ASPECT_RATIO else PAGE_THUMBNAIL_ASPECT_RATIO
+    val isLocalVideo = item.chapter.source == org.skepsun.kototoro.core.model.LocalVideoSource
+    return if (hasArtwork || isLocalVideo) EPISODE_THUMBNAIL_ASPECT_RATIO else PAGE_THUMBNAIL_ASPECT_RATIO
 }
 
 @EntryPoint
@@ -240,7 +242,7 @@ private fun ChapterListItem.cardData(): ChapterCardData {
         title = getTitle(context.resources),
         description = listOfNotNull(description, statsText).joinToString(" • ").ifEmpty { null },
         isCurrent = isCurrent,
-        isUnread = isUnread,
+        isUnread = !isDimmed,
         isBookmarked = isBookmarked,
         isDownloaded = isDownloaded,
         isNew = isNew,

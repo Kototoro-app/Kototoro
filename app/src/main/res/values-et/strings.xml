@@ -2,7 +2,7 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="updates">Uuendused</string>
     <string name="languages">Keel</string>
-    <string name="status_re_reading">Uuesti loen</string>
+    <string name="status_re_reading">Naasen</string>
     <string name="add_to_favourites">Lisa lemmikuks</string>
     <string name="detect_reader_mode">Automaatne lugeja mood</string>
     <string name="manga_shelf">Riiul</string>
@@ -103,7 +103,7 @@
     <string name="nothing_here">Midagi pole siin</string>
     <string name="remove_completed">Eemalda loetud mangad</string>
     <string name="manga_save_location">Allalaadimiste kaust</string>
-    <string name="status_reading">Loen</string>
+    <string name="status_reading">Jälgin</string>
     <string name="auth_complete">Lubatud</string>
     <string name="loading_">Laadimine…</string>
     <string name="suggestions_notifications_summary">Vahepeal näita teateid koos soovitatud mangaga</string>
@@ -308,7 +308,7 @@
     <string name="manage">Halda</string>
     <string name="logout">Logi välja</string>
     <string name="text_file_sizes">B|kB|MB|GB|TB</string>
-    <string name="status_completed">Loetud</string>
+    <string name="status_completed">Lõpetatud</string>
     <string name="_continue">Jätka</string>
     <string name="grid">Ruudustik</string>
     <string name="recent_manga">Hiljutised</string>
@@ -1143,20 +1143,16 @@
     <string name="suggestions_preferred_sources_summary">Eelista soovitusi valitud allikatest</string>
     <string name="suggestions_excluded_sources">Välistatud allikad</string>
     <string name="suggestions_excluded_sources_summary">Ära otsi soovitusi valitud allikatest</string>
-    <string name="badge_top_left">Üleval vasakul</string>
-    <string name="badge_top_right">Üleval paremal</string>
-    <string name="badge_bottom_left">All vasakul</string>
-    <string name="badge_bottom_right">All paremal</string>
     <string name="badge_tracker">Jälgimisteenuse ikoonid</string>
     <string name="badge_score">Hinne (jälgijalt)</string>
     <string name="filter_group_reading_status">Lugemisel</string>
     <string name="filter_group_publication_status">Väljalase</string>
     <string name="filter_group_content_rating">Hinnang</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>
-    <string name="reading_status_planned">Plaanin lugeda</string>
-    <string name="reading_status_reading">Lugemisel</string>
-    <string name="reading_status_re_reading">Loen uuesti</string>
-    <string name="reading_status_completed">Loetud</string>
+    <string name="reading_status_planned">Planeeritud</string>
+    <string name="reading_status_reading">Jälgin</string>
+    <string name="reading_status_re_reading">Naasen</string>
+    <string name="reading_status_completed">Lõpetatud</string>
     <string name="reading_status_on_hold">Ootel</string>
     <string name="reading_status_dropped">Katkestatud</string>
     <string name="badge_source_icon">Allika ikoon</string>
@@ -1405,7 +1401,6 @@
     <string name="external_import_result_uninstalled_header">Allikaid pole installitud — lemmikud imporditi sellistena, nagu nad olid. Nende uuesti sidumiseks installige sobiv laiendus:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d kirjet</string>
     <string name="external_import_result_failed">%1$d kirjele ei leitud vastavat allikat ja see jäeti vahele.</string>
-    <string name="external_import_result_consolidation_pending">Mõningaid dubleeritud teoseid ei saanud veel ühendada; need võivad kategooriates mitu korda kuvatud olla. Järgmisel rakenduse käivitamisel tehakse automaatne katsumine.</string>
     <string name="packages_recommended_header">Soovitatud</string>
     <string name="packages_recommended_count">%1$d paketti</string>
     <string name="packages_recommended_missing_count">%1$d puuduvat allikat</string>
@@ -3981,7 +3976,6 @@
     <string name="mangabaka_token_hint">Loo MangaBaka konto sätetes isiklik juurdepääsuluba ja kleebi see siia. See luba annab täieliku juurdepääsu sinu MangaBaka kontole.</string>
     <string name="mangabaka_auth_failed">Sisselogimine või teegi laadimine ebaõnnestus. Kontrolli luba, õigusi ja ühendust ning proovi uuesti.</string>
     <string name="favourite_categories_in_space">Selles ruumis kuvatavad kategooriad</string>
-    <string name="favourite_categories_in_space_hint">Kategooriad on kõigi alade vahel jagatud. See muudab ainult seda, millised neist on siin loetletud, nii et sama kategooriat saab ühel alal kuvada ja teisel peita. Ala, mis peaks peitma iga kategooria, jätkab kõigi kuvamist.</string>
     <string name="choose_categories_to_show">Kuvatavad kategooriad</string>
     <string name="show_all_categories">Kuva kõiki kategooriaid</string>
     <string name="category_hidden_from_shelf">Riiulilt peidetud</string>

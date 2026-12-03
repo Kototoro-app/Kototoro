@@ -37,7 +37,7 @@ data class MigrationItemState(
 
 sealed interface MigrationDialog {
     data class Confirm(val mode: MigrationMode, val readyCount: Int, val skippedCount: Int) : MigrationDialog
-    data class Progress(val done: Int, val total: Int) : MigrationDialog
+    data class Progress(val done: Int, val total: Int, val canCancel: Boolean = true) : MigrationDialog
     data class Result(val succeeded: Int, val failed: Int) : MigrationDialog
     data object Exit : MigrationDialog
 }
@@ -47,6 +47,7 @@ data class MigrationListState(
     val filter: MigrationFilter = MigrationFilter.ALL,
     val dialog: MigrationDialog? = null,
     val isLoading: Boolean = true,
+    val isBatchRunning: Boolean = false,
 ) {
     val visibleItems: List<MigrationItemState>
         get() = items.filter { it.matches(filter) }

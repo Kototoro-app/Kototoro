@@ -25,6 +25,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -434,23 +436,27 @@ private fun ManagedSources(
     // Android's `selectedSourceIds` with its own lifetime: a tap on a source in selection mode joins or leaves the set,
     // an empty set ends the mode, and the rows are switches again — exactly Android's `isSelectionMode`.
     var selected by remember { mutableStateOf(emptySet<String>()) }
-    val selecting = selected.isNotEmpty()
-    val entries = remember(state.sources, state.disabledSources, query, filter) {
-        filterSourceSwitchEntries(state.sources, query, filter, state.disabledSources)
+    var selectMode by remember { mutableStateOf(false) }
+    val selecting = selectMode || selected.isNotEmpty()
+    var facets by remember { mutableStateOf(DesktopSourceFacets()) }
+    val facetOptions = remember(state.sources) { sourceFacetOptions(state.sources) }
+    val activeFacets = remember(facets, facetOptions) { facets.retainedIn(facetOptions) }
+    val entries = remember(state.sources, state.disabledSources, query, filter, activeFacets) {
+        filterSourceSwitchEntries(state.sources, query, filter, state.disabledSources, activeFacets)
     }
     // Android's per-selection bulk primitive: one write for the whole selection and the mode ends with it. The filter
     // follows the side the rows moved to, the same rule the confirmation below follows, so the result stays on screen
     // instead of vanishing right after the user pressed the button.
     fun applySelection(enable: Boolean, names: Set<String>) {
         controller.setSourcesEnabled(names, enable)
-        selected = emptySet()
+        selected = emptySet(); selectMode = false
         filter = if (enable) DesktopSourceEnabledFilter.ENABLED else DesktopSourceEnabledFilter.DISABLED
     }
     // Android's NSFW chip writes the per-source override and ends the mode without touching the enabled filter, because
     // an adult flag does not move a row out of any side of the list.
     fun applyNsfwSelection(isNsfw: Boolean, names: Set<String>) {
         controller.setSourcesNsfw(names, isNsfw)
-        selected = emptySet()
+        selected = emptySet(); selectMode = false
     }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(
@@ -472,6 +478,10 @@ private fun ManagedSources(
                 )
             }
             androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+            if (!selecting) {
+                TextButton({ selectMode = true }, enabled = enabled && entries.isNotEmpty(),
+                    modifier = Modifier.testTag("source-selection-start")) { Text(desktopText("sourceList.select")) }
+            }
             TextButton({ selected = toggleVisibleSourceSelection(selected, entries) },
                 enabled = enabled && entries.isNotEmpty(), modifier = Modifier.testTag("source-selection-all")) {
                 Text(AndroidStrings[if (everyVisibleSourceSelected(selected, entries)) "deselect_all" else "select_all"])
@@ -493,6 +503,7 @@ private fun ManagedSources(
                 }
             }
         }
+        SourceFacetBar(activeFacets, facetOptions, enabled) { facets = it }
         if (selecting) {
             // Android's `onEnableSelectedSources`/`onDisableSelectedSources`/`onToggleSelectedSourcesNsfw`/
             // `onTestSelectedSources`: one write for the whole selection, and the mode ends with it.
@@ -503,12 +514,12 @@ private fun ManagedSources(
             ) {
                 TextButton(
                     onClick = { applySelection(true, selected) },
-                    enabled = enabled,
+                    enabled = enabled && selected.isNotEmpty(),
                     modifier = Modifier.testTag("source-selection-enable"),
                 ) { Text(AndroidStrings["enable"]) }
                 TextButton(
                     onClick = { applySelection(false, selected) },
-                    enabled = enabled,
+                    enabled = enabled && selected.isNotEmpty(),
                     modifier = Modifier.testTag("source-selection-disable"),
                 ) { Text(AndroidStrings["disable"]) }
                 TextButton(
@@ -520,29 +531,29 @@ private fun ManagedSources(
                             SelectedSourcesNsfwAction.NONE -> Unit
                         }
                     },
-                    enabled = enabled && nsfwAction != SelectedSourcesNsfwAction.NONE,
+                    enabled = enabled && selected.isNotEmpty() && nsfwAction != SelectedSourcesNsfwAction.NONE,
                     modifier = Modifier.testTag("source-selection-nsfw"),
                 ) { Text(AndroidStrings[selectedSourcesNsfwLabel(nsfwAction)]) }
                 TextButton(
                     onClick = {
                         val names = selected.toList()
-                        selected = emptySet()
+                        selected = emptySet(); selectMode = false
                         // The tester owns its own page and forgets a stale run on entry, so navigate first
                         // and start the run over the selection (Android's `testSources(ids)`).
                         controller.showSourceTest()
                         controller.startSourceTest(names)
                     },
-                    enabled = enabled,
+                    enabled = enabled && selected.isNotEmpty(),
                     modifier = Modifier.testTag("source-selection-test"),
                 ) { Text(AndroidStrings["source_test_action"]) }
                 // Android's 删除 asks first, with the package count and the JAR packages it refuses to touch.
                 TextButton(
                     onClick = { pendingDelete = sourceDeletePlan(selected, state.installedEntries) },
-                    enabled = enabled,
+                    enabled = enabled && selected.isNotEmpty(),
                     modifier = Modifier.testTag("source-selection-delete"),
                 ) { Text(AndroidStrings["delete"]) }
                 TextButton(
-                    onClick = { selected = emptySet() },
+                    onClick = { selected = emptySet(); selectMode = false },
                     enabled = enabled,
                     modifier = Modifier.testTag("source-selection-close"),
                 ) { Text(desktopText("common.cancel")) }
@@ -684,7 +695,7 @@ private fun ManagedSources(
                     TextButton(
                         onClick = {
                             pendingDelete = null
-                            selected = emptySet()
+                            selected = emptySet(); selectMode = false
                             controller.uninstallPackages(deletePlan.packageIds)
                         },
                         modifier = Modifier.testTag("source-switch-delete-confirm"),
@@ -711,4 +722,71 @@ private fun DesktopSourceEnabledFilter.stringName(): String = when (this) {
     DesktopSourceEnabledFilter.ALL -> "all"
     DesktopSourceEnabledFilter.ENABLED -> "enabled"
     DesktopSourceEnabledFilter.DISABLED -> "disabled"
+}
+
+/**
+ * Source type, content type and language filters of the source list: one menu pill per group, each a multi-select
+ * (nothing ticked means every value). A pill shows how many values it holds so an active filter is visible at a glance.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SourceFacetBar(
+    facets: DesktopSourceFacets,
+    options: DesktopSourceFacetOptions,
+    enabled: Boolean,
+    onChange: (DesktopSourceFacets) -> Unit,
+) {
+    FlowRow(Modifier.fillMaxWidth().testTag("source-facets"), horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        FacetMenu("source-facet-ecosystem", AndroidStrings["source_type_filter"], options.ecosystems, facets.ecosystems,
+            DesktopSourceLabels::ecosystem, enabled) { onChange(facets.copy(ecosystems = it)) }
+        FacetMenu("source-facet-content-type", AndroidStrings["content_type_filter"], options.contentTypes, facets.contentTypes,
+            DesktopSourceLabels::contentType, enabled) { onChange(facets.copy(contentTypes = it)) }
+        FacetMenu("source-facet-language", AndroidStrings["language"], options.locales, facets.locales,
+            ::sourceLocaleLabel, enabled) { onChange(facets.copy(locales = it)) }
+        if (!facets.isEmpty) {
+            TextButton({ onChange(DesktopSourceFacets()) }, enabled = enabled,
+                modifier = Modifier.testTag("source-facet-clear")) { Text(AndroidStrings["clear"]) }
+        }
+    }
+}
+
+@Composable
+private fun <T> FacetMenu(
+    tag: String,
+    title: String,
+    values: List<T>,
+    selected: Set<T>,
+    label: (T) -> String,
+    enabled: Boolean,
+    onChange: (Set<T>) -> Unit,
+) {
+    if (values.size < 2 && selected.isEmpty()) return
+    var open by remember { mutableStateOf(false) }
+    Box {
+        CompactChoicePill(
+            selected = selected.isNotEmpty(),
+            onClick = { open = true },
+            label = { Text(if (selected.isEmpty()) title else "$title · ${selected.size}") },
+            modifier = Modifier.testTag(tag),
+        )
+        DropdownMenu(open && enabled, { open = false }, modifier = Modifier.testTag("$tag-menu")) {
+            values.forEach { value ->
+                val checked = value in selected
+                DropdownMenuItem(
+                    text = { Text(label(value)) },
+                    leadingIcon = { Checkbox(checked = checked, onCheckedChange = null) },
+                    onClick = { onChange(if (checked) selected - value else selected + value) },
+                    modifier = Modifier.testTag("$tag:${label(value)}"),
+                )
+            }
+        }
+    }
+}
+
+/** A source's language as its own tag names it in the app language; sources without one read "Other". */
+private fun sourceLocaleLabel(locale: String): String {
+    if (locale.isBlank()) return AndroidStrings["content_type_other"]
+    val parsed = java.util.Locale.forLanguageTag(locale.replace('_', '-'))
+    return parsed.getDisplayName(DesktopStrings.locale).takeIf { it.isNotBlank() && it != locale } ?: locale
 }

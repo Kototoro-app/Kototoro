@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withContext
 import org.skepsun.kototoro.core.db.MangaDatabase
 import org.skepsun.kototoro.core.db.entity.toContent
 import org.skepsun.kototoro.core.model.LocalMangaSource
@@ -30,11 +31,14 @@ import org.skepsun.kototoro.core.util.ext.toUriOrNull
 import org.skepsun.kototoro.core.util.ext.withChildren
 import org.skepsun.kototoro.local.data.index.LocalContentIndex
 import org.skepsun.kototoro.local.data.input.LocalContentParser
+import org.skepsun.kototoro.local.data.importer.LocalImportKind
 import org.skepsun.kototoro.local.data.importer.LocalImportSupport
 import org.skepsun.kototoro.local.data.output.LocalContentOutput
+import org.skepsun.kototoro.local.data.output.LocalContentOutput.Companion.ENTRY_NAME_INDEX
 import org.skepsun.kototoro.local.data.output.LocalContentUtil
 import org.skepsun.kototoro.local.domain.ContentLock
 import org.skepsun.kototoro.local.domain.model.LocalContent
+import org.skepsun.kototoro.local.domain.model.isLocalChapterUrl
 import org.skepsun.kototoro.parsers.model.ContentRating
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.model.ContentChapter
@@ -181,8 +185,23 @@ class LocalMangaRepository @Inject constructor(
             }
         }
 
-        else -> LocalContentParser(manga.url.toUri()).getContent(withDetails = true).manga.let { parsed ->
+        else -> {
+            val uri = manga.url.toUri()
+            val parsed = getLinkedVideoDirectoryContent(uri, withDetails = true)?.manga
+                ?: LocalContentParser(uri).getContent(withDetails = true).manga
             if (parsed.id != manga.id) parsed.copy(id = manga.id) else parsed
+        }
+    }
+
+    internal suspend fun getLinkedVideoDirectoryContent(uri: Uri, withDetails: Boolean): LocalContent? {
+        if (uri !in storageManager.linkedVideoDirectoryUris) return null
+        return runInterruptible(Dispatchers.IO) {
+            val root = LocalStorageRoot.fromUri(App.getInstance(), uri)?.takeIf(LocalStorageRoot::isReadable)
+                ?: return@runInterruptible null
+            val episodes = root.file.listFiles().orEmpty().asIterable().linkedVideoEpisodes()
+            if (episodes.isEmpty()) return@runInterruptible null
+            LocalContentParser(root.file, App.getInstance().cacheDir)
+                .getLinkedVideoDirectoryContent(episodes, withDetails)
         }
     }
 
@@ -229,6 +248,8 @@ class LocalMangaRepository @Inject constructor(
         } else {
             findSavedContent(manga, withDetails = false)?.toUri() ?: return false
         }
+        // Linked roots contain the user's original files. Unlink them in the directory settings.
+        if (uri in storageManager.linkedVideoDirectoryUris) return false
         val result = if (uri.scheme == "content") {
             UniFile.fromUri(App.getInstance(), uri)?.delete() == true
         } else {
@@ -249,30 +270,44 @@ class LocalMangaRepository @Inject constructor(
 
     suspend fun deleteChapters(manga: Content, ids: Set<Long>) = lock.withLock(manga) {
         val subject = if (manga.isLocal) {
-            org.skepsun.kototoro.local.domain.model.LocalContent(manga)
+            LocalContent(manga)
         } else {
             checkNotNull(findSavedContent(manga, withDetails = false)) {
                 "Content is not stored on local storage"
             }
         }
-        val root = checkNotNull(UniFile.fromUri(App.getInstance(), subject.toUri())) {
-            "Cannot resolve local content URI: ${subject.toUri()}"
+        val uri = subject.toUri()
+        if (uri in storageManager.linkedVideoDirectoryUris) {
+            throw AccessDeniedException(File(uri.toString()), reason = "Linked video directory")
         }
+        val root = checkNotNull(UniFile.fromUri(App.getInstance(), uri)) {
+            "Cannot resolve local content URI: $uri"
+        }
+        var updated: LocalContent? = null
         try {
             LocalContentUtil(subject.manga, root, App.getInstance().cacheDir).deleteChapters(ids)
+            updated = readLocalContent(subject)
+            if (updated == null) {
+                try {
+                    runInterruptible(Dispatchers.IO) { root.deleteEmptyContentRoot() }
+                } finally {
+                    localContentIndex.delete(manga.id)
+                }
+            }
         } finally {
-            // Refresh the cached library entry after a partial failure too, so the details page
-            // stops offering chapters whose files were already removed.
-            val updated = runCatchingCancellable {
-                LocalContentParser(root, App.getInstance().cacheDir).getContent(
-                    withDetails = true,
-                    forceRefresh = true,
-                )
-            }.onFailure {
-                it.printStackTraceDebug()
-            }.getOrNull()
+            // A failed batch can still remove files. Revalidate the current root on invalidation.
             localStorageChanges.emit(updated)
         }
+    }
+
+    /** Re-read the exact storage location, including downloads whose title has since changed. */
+    suspend fun readLocalContent(content: LocalContent): LocalContent? = withContext(Dispatchers.IO) {
+        val uri = content.toUri()
+        val root = checkNotNull(UniFile.fromUri(App.getInstance(), uri)) { "Cannot resolve local content URI: $uri" }
+        if (!root.exists()) return@withContext null
+        val parsed = LocalContentParser(root, App.getInstance().cacheDir)
+            .getContent(withDetails = true, forceRefresh = true)
+        parsed.takeIf { it.manga.hasDownloadedChapters() }?.copy(storageUri = uri)
     }
 
     suspend fun getRemoteContent(localContent: Content): Content? {
@@ -284,9 +319,10 @@ class LocalMangaRepository @Inject constructor(
     }
 
     suspend fun findSavedContent(remoteContent: Content, withDetails: Boolean = true): LocalContent? = runCatchingCancellable {
-        // very fast path
+        // very fast path: already indexed, so nothing is written back. Re-indexing the hit stored it
+        // under the remote row (the File parse keeps the remote url), adding a duplicate library entry.
         localContentIndex.get(remoteContent.id, withDetails)?.let { cached ->
-            return@runCatchingCancellable cached
+            return cached
         }
         // fast path
         findParser(remoteContent)?.let {
@@ -387,17 +423,44 @@ class LocalMangaRepository @Inject constructor(
     }
 
     fun getRawListAsFlow(): Flow<LocalContent> = channelFlow {
-        val files = getAllStorageFiles()
         val dispatcher = Dispatchers.IO.limitedParallelism(MAX_PARALLELISM)
+        val files = getAllStorageFiles { send(it) }
         for (file in files) {
             launch(dispatcher) {
                 runCatchingCancellable {
-                    LocalContentParser.getOrNull(file, App.getInstance().cacheDir)?.getContent(withDetails = false)
+                    val parser = LocalContentParser.getOrNull(file, App.getInstance().cacheDir)
+                    val indexedDirectory = file.isDirectory && file.findFile(ENTRY_NAME_INDEX) != null
+                    parser?.getContent(withDetails = indexedDirectory)?.takeIf {
+                        !indexedDirectory || it.manga.hasDownloadedChapters()
+                    }
                 }.onFailure { e ->
                     e.printStackTraceDebug()
                 }.onSuccess { m ->
                     if (m != null) send(m)
                 }
+            }
+        }
+    }
+
+    private suspend fun getAllStorageFiles(
+        onLinkedVideoDirectory: (suspend (LocalContent) -> Unit)? = null,
+    ): List<UniFile> = withContext(Dispatchers.IO) {
+        val linkedVideoDirs = storageManager.linkedVideoDirectoryUris
+        storageManager.getAllReadableRoots().flatMap { root ->
+            val children = root.file.listFiles().orEmpty().asIterable()
+            val episodes = if (root.uri in linkedVideoDirs) children.linkedVideoEpisodes() else emptyList()
+            val episodeUris = episodes.mapToSet { (_, episode) -> episode.uri }
+            if (episodes.isNotEmpty() && onLinkedVideoDirectory != null) {
+                runCatchingCancellable {
+                    LocalContentParser(root.file, App.getInstance().cacheDir)
+                        .getLinkedVideoDirectoryContent(episodes, withDetails = false)
+                }.onFailure { it.printStackTraceDebug() }.onSuccess { onLinkedVideoDirectory(it) }
+            }
+            children.filterNot { child ->
+                child.uri in episodeUris ||
+                    child.name?.endsWith(BACKUP_SUFFIX, ignoreCase = true) == true ||
+                    child.name?.startsWith(LocalImportSupport.IMPORT_STAGING_PREFIX) == true ||
+                    child.isDirectory && child.findFile(FILENAME_SKIP) != null
             }
         }
     }
@@ -430,14 +493,11 @@ class LocalMangaRepository @Inject constructor(
             .toCollection(ArrayList())
     }
 
-    private suspend fun getAllStorageFiles(): List<UniFile> = storageManager.getAllReadableRoots()
-        .flatMap { root ->
-            root.file.listFiles().orEmpty().filterNot { child ->
-                child.name?.endsWith(BACKUP_SUFFIX, ignoreCase = true) == true ||
-                    child.name?.startsWith(LocalImportSupport.IMPORT_STAGING_PREFIX) == true ||
-                    child.isDirectory && child.findFile(FILENAME_SKIP) != null
-            }
-        }
+    private fun Iterable<UniFile>.linkedVideoEpisodes(): List<Pair<String, UniFile>> = mapNotNull { child ->
+        val name = child.name?.takeUnless { it.startsWith('.') } ?: return@mapNotNull null
+        if (LocalImportSupport.classifyFileName(name) != LocalImportKind.VIDEO || !child.isFile) return@mapNotNull null
+        name to child
+    }.sortedWith(compareBy(AlphanumComparator()) { it.first })
 
     private suspend fun findParser(manga: Content): LocalContentParser? {
         val baseName = manga.title.toFileNameSafe()
@@ -455,4 +515,18 @@ class LocalMangaRepository @Inject constructor(
 
     private fun Collection<LocalContent>.unwrap(): List<Content> = map { it.manga }
 
+}
+
+private fun Content.hasDownloadedChapters(): Boolean = chapters.orEmpty().any { it.url.isLocalChapterUrl() }
+
+private fun UniFile.deleteEmptyContentRoot() {
+    if (!exists()) return
+    if (isDirectory) {
+        val children = listFiles() ?: return
+        val coverEntry = findFile(ENTRY_NAME_INDEX)?.openInputStream()?.bufferedReader()?.use {
+            ContentIndex(it.readText()).getCoverEntry()
+        }
+        if (children.any { !it.isFile || (it.name != ENTRY_NAME_INDEX && it.name != coverEntry) }) return
+    }
+    check(delete()) { "Cannot remove empty local content at $uri" }
 }

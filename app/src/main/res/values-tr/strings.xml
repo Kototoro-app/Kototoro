@@ -254,7 +254,7 @@
     <string name="report">Bildir</string>
     <string name="tracking">İzleme</string>
     <string name="logout">Çıkış yap</string>
-    <string name="status_reading">Okunuyor</string>
+    <string name="status_reading">Takipte</string>
     <string name="status_completed">Bitti</string>
     <string name="show_reading_indicators">Okuma ilerlemesini göster</string>
     <string name="data_deletion">Verileri sil</string>
@@ -264,7 +264,7 @@
     <string name="status_on_hold">Beklemede</string>
     <string name="status_dropped">Bırakıldı</string>
     <string name="status_planned">Planlandı</string>
-    <string name="status_re_reading">Okunuyor</string>
+    <string name="status_re_reading">Yeniden takipte</string>
     <string name="show_all">Tümü</string>
     <string name="invalid_domain_message">Geçersiz alan</string>
     <string name="select_range">Aralık seç</string>
@@ -1278,16 +1278,13 @@
     <string name="suggestions_preferred_genres_summary">Önerilerde önceliklendirilmesini istediğiniz türleri belirtin</string>
     <string name="suggestions_preferred_sources_summary">Seçilen kaynaklardaki önerilere öncelik ver</string>
     <string name="suggestions_excluded_sources_summary">Seçilen kaynaklardan öneri getirme</string>
-    <string name="badge_top_right">Sağ üst rozetler</string>
-    <string name="badge_bottom_left">Sol alt rozetler</string>
-    <string name="badge_bottom_right">Sağ alt rozetler</string>
     <string name="badge_score">Puan (takipçiden)</string>
-    <string name="filter_group_reading_status">Okunuyor</string>
+    <string name="filter_group_reading_status">Durum</string>
     <string name="filter_group_publication_status">Yayın</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>
     <string name="reading_status_planned">Planlanıyor</string>
-    <string name="reading_status_reading">Okunuyor</string>
-    <string name="reading_status_completed">Okuma bitti</string>
+    <string name="reading_status_reading">Takipte</string>
+    <string name="reading_status_completed">Tamamlandı</string>
     <string name="reading_status_on_hold">Beklemede</string>
     <string name="reading_status_dropped">Bırakıldı</string>
     <string name="badge_language">Dil</string>
@@ -2899,7 +2896,6 @@
     <string name="novel_epub_index_invalid">Geçersiz indeks</string>
     <string name="novel_epub_parse_failed">EPUB dosyası okunamadı</string>
     <string name="presentation_mode_restore_standard">Standart arayüze dön</string>
-    <string name="badge_top_left">Sol üst rozet</string>
     <string name="tracking_auto_match_text">Öneri: %1$s (%2$.0f%%)</string>
     <string name="tracking_auto_match_action">Önerilen eşleşmeyi aç</string>
     <string name="tracking_linked_match_text">Eşleşme: %1$s</string>
@@ -2962,7 +2958,6 @@
     <string name="restore_mode_merge_with_existing_summary">Mevcut verileri koru ve yedekten ekle; hiçbir şey silinmez</string>
     <string name="external_import_result_title">Harici yedek aktarıldı</string>
     <string name="external_import_result_uninstalled_header">Kurulu olmayan kaynaklar — favoriler içe aktarıldı. Yeniden bağlamak için yükleyin:</string>
-    <string name="external_import_result_consolidation_pending">Bazı yinelenen eserler birleştirilemedi. Sonraki uygulamayı açışınızda tekrar denenecek.</string>
     <string name="packages_recommended_caption">Favorileriniz veya geçmişiniz tarafından kullanılan ve kurulu olmayan eklentiler</string>
     <string name="packages_missing_sources_add_repo">Bulmak için bir repo ekleyin, örneğin:</string>
     <string name="about_donate_afdian">Afdian ile destekle</string>
@@ -3460,7 +3455,6 @@
     <string name="mangabaka_token_hint">MangaBaka hesap ayarlarından bir kişisel erişim belirteci oluşturun ve buraya yapıştırın.</string>
     <string name="mangabaka_auth_failed">Oturum açılamadı veya kütüphaneniz yüklenemedi. Belirtecinizi kontrol edin.</string>
     <string name="favourite_categories_in_space">Bu Alanda gösterilecekler</string>
-    <string name="favourite_categories_in_space_hint">Kategoriler her Alan tarafından paylaşılır. Bu yalnızca hangilerinin burada listeleneceğini değiştirir.</string>
     <string name="update_chapters_available">Yeni bölümler var</string>
     <string name="update_chapter_details">Bölüm detayları</string>
     <string name="novel_local_chapter_not_found">Dosya yok: %1$s</string>

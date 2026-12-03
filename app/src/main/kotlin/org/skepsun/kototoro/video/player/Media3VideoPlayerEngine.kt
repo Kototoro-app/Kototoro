@@ -7,6 +7,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
+import android.view.View
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.Format
@@ -16,6 +17,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
+import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultDataSource
@@ -38,6 +40,12 @@ import androidx.media3.extractor.text.DefaultSubtitleParserFactory
 import androidx.media3.extractor.text.SubtitleExtractor
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.SubtitleView
+import io.github.peerless2012.ass.media.AssHandler
+import io.github.peerless2012.ass.media.kt.withAssMkvSupport
+import io.github.peerless2012.ass.media.kt.withAssSupport
+import io.github.peerless2012.ass.media.parser.AssSubtitleParserFactory
+import io.github.peerless2012.ass.media.type.AssRenderType
 import org.skepsun.kototoro.core.prefs.VideoDecoderMode
 import org.skepsun.kototoro.video.domain.PlaybackSubtitle
 import org.skepsun.kototoro.video.domain.SubtitleOrigin
@@ -68,14 +76,17 @@ class Media3VideoPlayerEngine(
     private val listeners = CopyOnWriteArraySet<VideoPlayerEngine.Listener>()
     private val handler = Handler(Looper.getMainLooper())
     private val trackSelector = DefaultTrackSelector(context)
-    private val subtitleParserFactory = DefaultSubtitleParserFactory()
-    private val renderersFactory = createRenderersFactory(context, decoderMode)
+    // libass renders ASS/SSA (embedded and external) as an overlay; other formats keep the Media3 text path.
+    private val assHandler = AssHandler(AssRenderType.OVERLAY_OPEN_GL)
+    private val subtitleParserFactory = AssSubtitleParserFactory(assHandler)
+    private val renderersFactory = createRenderersFactory(context, decoderMode).withAssSupport(assHandler)
     private val exoPlayer = ExoPlayer.Builder(context, renderersFactory)
         .setTrackSelector(trackSelector)
         .setSeekParameters(Media3PlaybackConfig.seekParameters())
         .setLoadControl(Media3PlaybackConfig.loadControl())
         .setLivePlaybackSpeedControl(Media3PlaybackConfig.livePlaybackSpeedControl())
         .build()
+        .also(assHandler::init)
     private val trackTargets = LinkedHashMap<String, TrackTarget>()
     private var currentRequest: PlaybackRequest? = null
     private var lastDuration = C.TIME_UNSET
@@ -150,9 +161,13 @@ class Media3VideoPlayerEngine(
         playerView?.takeIf { it !== view }?.player = null
         playerView = view
         view.useController = false
-        view.subtitleView?.visibility = android.view.View.GONE
+        view.subtitleView?.visibility = View.GONE
         view.player = null
         view.player = exoPlayer
+    }
+
+    override fun attachAssSubtitleView(view: SubtitleView) {
+        view.withAssSupport(assHandler)
     }
 
     override fun setVideoSurface(surface: Surface?) {
@@ -176,6 +191,7 @@ class Media3VideoPlayerEngine(
         videoDecoderName = null
         droppedVideoFrameCount = 0
         pendingSeekDiagnostic = null
+        listeners.forEach { it.onSubtitleChanged(null) }
         val mediaSource = createMediaSource(request)
         exoPlayer.setMediaSource(mediaSource, request.startPositionMs.coerceAtLeast(0L))
         exoPlayer.prepare()
@@ -204,6 +220,7 @@ class Media3VideoPlayerEngine(
         }
         val extractorsFactory = DefaultExtractorsFactory()
             .setFragmentedMp4ExtractorFlags(FragmentedMp4Extractor.FLAG_MERGE_FRAGMENTED_SIDX)
+            .withAssMkvSupport(subtitleParserFactory, assHandler)
         val sourceFactory = DefaultMediaSourceFactory(dataSourceFactory, extractorsFactory)
             .setLiveTargetOffsetMs(Media3PlaybackConfig.PREFERRED_LIVE_OFFSET_MS)
         val item = MediaItem.Builder()
@@ -384,6 +401,14 @@ class Media3VideoPlayerEngine(
             "audio-codec-name" -> audio?.codecs ?: audio?.sampleMimeType
             "video-params/w" -> video?.width?.takeIf { it > 0 }?.toString()
             "video-params/h" -> video?.height?.takeIf { it > 0 }?.toString()
+            "video-profile" -> video?.let { format ->
+                val depth = format.colorInfo?.lumaBitdepth?.takeIf { it > 0 }?.let { "${it}-bit" }
+                val bitrate = format.bitrate.takeIf { it > 0 }?.let { "${it / 1000} kbps" }
+                listOfNotNull(format.codecs, depth, bitrate).joinToString(" · ").ifBlank { null }
+            }
+            "dropped-frames" -> droppedVideoFrameCount.toString()
+            "playback-state" -> "$currentStatus (playWhenReady=${exoPlayer.playWhenReady}, " +
+                "buffered=${(exoPlayer.bufferedPosition - exoPlayer.currentPosition).coerceAtLeast(0L)}ms)"
             "estimated-vf-fps", "video-params/fps", "container-fps" ->
                 video?.frameRate?.takeIf { it > 0f }?.toString()
             else -> null
@@ -441,10 +466,19 @@ class Media3VideoPlayerEngine(
         listeners.forEach { it.onPlaybackFailed(currentError) }
     }
 
-    override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) {
+    override fun onCues(cueGroup: CueGroup) {
         if (!isCurrentRequestEvent()) return
         val text = cueGroup.cues.mapNotNull { it.text?.toString() }.joinToString("\n").takeIf(String::isNotBlank)
-        listeners.forEach { it.onSubtitleTextChanged(text) }
+        listeners.forEach { it.onSubtitleChanged(text) }
+    }
+
+    override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
+        val aspect = if (videoSize.width > 0 && videoSize.height > 0) {
+            videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
+        } else {
+            0f
+        }
+        listeners.forEach { it.onVideoAspectChanged(aspect) }
     }
 
     override fun onRenderedFirstFrame() {

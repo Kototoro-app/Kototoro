@@ -830,10 +830,6 @@
     <string name="canceled">අවලංගු කරන ලදී</string>
     <string name="account_already_exists">ගිණුම දැනටමත් පවතී</string>
     <string name="back">ආපසු</string>
-    <string name="badge_top_left">ඉහළ-වම ලාංඡන</string>
-    <string name="badge_top_right">ඉහළ-දකුණු ලාංඡන</string>
-    <string name="badge_bottom_left">පහළ-වම ලාංඡන</string>
-    <string name="badge_bottom_right">පහළ-දකුණු ලාංඡන</string>
     <string name="badge_tracker">ලුහුබැඳීමේ අඩවි නිරූපක</string>
     <string name="badge_score">ලකුණු (ලුහුබැඳීමෙන්)</string>
     <string name="filter_group_reading_status">කියවමින්</string>
@@ -1279,7 +1275,6 @@
     <string name="external_import_result_uninstalled_header">מקורות නොමැත — ප්‍රියතමයන් පවතින පරිදි ආනයනය කරන ලදී. ඒවා නැවත සම්බන්ධ කිරීමට ගැළපෙන දිගුව ස්ථාපනය කරන්න:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — ඇතුළත් කිරීම් %2$dයි</string>
     <string name="external_import_result_failed">ඇතුළත් කිරීම් %1$dක් කිසිදු මූලාශ්‍රයකට ගැළපිය නොහැකි වූ අතර මඟ හරින ලදී.</string>
-    <string name="external_import_result_consolidation_pending">සමහර අනුප්‍රකාර කෘති තවමත් ඒකාබද්ධ කළ නොහැකි විය; ඒවා ප්‍රවර්ගවල කිහිප වතාවක් දිස්විය හැක. ඊළඟ යෙදුම් ආරම්භයේදී නැවත උත්සාහයක් ස්වයංක්‍රීයව ක්‍රියාත්මක වේ.</string>
     <string name="packages_recommended_header">సిਫਾਰసు කර ඇත</string>
     <string name="packages_recommended_count">חביලාවන් %1$d</string>
     <string name="packages_recommended_missing_count">නැතිවූ මූලාශ්‍ර %1$dයි</string>
@@ -3992,7 +3987,6 @@
     <string name="mangabaka_token_hint">MangaBaka கணக்கு அமைப்புகளில் தனிப்பட்ட அணுகல் டோக்கனை உருவாக்கி இங்கே ஒட்டவும். இந்த டோக்கன் உங்கள் MangaBaka கணக்கிற்கு முழு அணுகலை வழங்கும்.</string>
     <string name="mangabaka_auth_failed">පුنන වීමට හෝ පුස්තකාලය ஏற்ற முடியவில்லை. ටෝකනය, අවසර සහ සම්බන්ධතාව පරීක්ෂා කර නැවත උත්සාහ කරන්න.</string>
     <string name="favourite_categories_in_space">இந்த வெளியில் காட்ட வேண்டிய வகைகள்</string>
-    <string name="favourite_categories_in_space_hint">පmgs සියලුම Space සමඟ බෙදා ගනී. මෙයින් මෙහි ලැයිස්තුගත කර ඇත්තේ කුමන ඒවාද යන්න පමණක් වෙනස් වන බැවින්, එකම කාණ්ඩයක් එක් Space එකක පෙන්වා අනෙකක සැඟවිය හැක. සෑම කාණ්ඩයක්ම සඟවන Space එකක් ඒවා සියල්ලම දිගටම පෙන්වයි.</string>
     <string name="choose_categories_to_show">පෙන්විය යුතු කාණ්ඩ</string>
     <string name="show_all_categories">සියලුම කාණ්ඩ පෙන්වන්න</string>
     <string name="category_hidden_from_shelf">රාක්කයෙන් සඟවා ඇත</string>

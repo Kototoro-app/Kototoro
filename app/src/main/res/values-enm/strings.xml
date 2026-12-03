@@ -832,10 +832,6 @@
     <string name="canceled">Canceled</string>
     <string name="account_already_exists">Acounte already existeth</string>
     <string name="back">Azein</string>
-    <string name="badge_top_left">Top-left toknes</string>
-    <string name="badge_top_right">Top-right toknes</string>
-    <string name="badge_bottom_left">Bottom-left toknes</string>
-    <string name="badge_bottom_right">Bottom-right toknes</string>
     <string name="badge_tracker">Tracynge site ycons</string>
     <string name="badge_score">Skor (fro tracker)</string>
     <string name="filter_group_reading_status">Redynge</string>
@@ -1243,7 +1239,6 @@
     <string name="external_import_result_uninstalled_header">Sprynges noght set — leefs ybroght as they weren. Set the right spryng to knitten hem:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d thynges</string>
     <string name="external_import_result_failed">%1$d thynges coude nat be met with spryng and weren left.</string>
-    <string name="external_import_result_consolidation_pending">Som double workes coude nat be knyt yit; they may seme ofte in kyndes. It shal be assayed eft anoon at gynnyng.</string>
     <string name="packages_recommended_header">Rad</string>
     <string name="packages_recommended_count">%1$d fardels</string>
     <string name="packages_recommended_missing_count">%1$d lacking sprynges</string>
@@ -3955,7 +3950,6 @@
     <string name="mangabaka_token_hint">Make a privat token in MangaBaka acount settyngs and sette it here. This token yeveth full comaundement to thi MangaBaka acount.</string>
     <string name="mangabaka_auth_failed">Ne myghte noght sign in or lade thi library. Assaye thi token, power and bounde, and eftssit assaye.</string>
     <string name="favourite_categories_in_space">Departing to shewe in this Space</string>
-    <string name="favourite_categories_in_space_hint">Departing ben departed by ech Space. This onlich chaungeth whiche of hem ben here noted, so the same departyng may be shewed in oon Space and hidd in anothir. A Space that wolde hide ech departyng kepeth shewyng alle of hem.</string>
     <string name="choose_categories_to_show">Departing to shewe</string>
     <string name="show_all_categories">Shewe alle departyng</string>
     <string name="category_hidden_from_shelf">Hidd fro the shelfe</string>

@@ -1,6 +1,7 @@
 package app.cash.quickjs
 
 import com.dokar.quickjs.QuickJs as DokarQuickJs
+import com.dokar.quickjs.QuickJsException as DokarQuickJsException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import java.io.Closeable
@@ -17,8 +18,8 @@ class QuickJs private constructor(
 		}
 	}
 
-	fun evaluate(script: String, fileName: String): Any? {
-		return runBlocking {
+	fun evaluate(script: String, fileName: String): Any? = translating {
+		runBlocking {
 			delegate.evaluate<Any?>(script, fileName, false)
 		}
 	}
@@ -36,14 +37,25 @@ class QuickJs private constructor(
 		return if (type.isInstance(value)) value as T else null
 	}
 
-	fun compile(script: String, fileName: String): ByteArray {
-		return delegate.compile(script, fileName, false)
+	fun compile(script: String, fileName: String): ByteArray = translating {
+		delegate.compile(script, fileName, false)
 	}
 
-	fun execute(bytecode: ByteArray): Any? {
-		return runBlocking {
+	fun execute(bytecode: ByteArray): Any? = translating {
+		runBlocking {
 			delegate.evaluate<Any?>(bytecode)
 		}
+	}
+
+	/**
+	 * Extensions catch `app.cash.quickjs.QuickJsException` around scripts expected to throw (Comix evaluates the
+	 * site's browser bundle, ignores its `window`/timer errors and then reads the key it left on globalThis), so
+	 * quickjs-kt's own exception type must not escape.
+	 */
+	private inline fun <T> translating(block: () -> T): T = try {
+		block()
+	} catch (e: DokarQuickJsException) {
+		throw QuickJsException(e.message, e)
 	}
 
 	override fun close() {

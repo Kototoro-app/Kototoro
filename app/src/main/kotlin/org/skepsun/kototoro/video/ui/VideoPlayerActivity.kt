@@ -7,7 +7,10 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.content.ContentValues
 import android.os.Build
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import org.skepsun.kototoro.core.model.isNsfw
+import org.skepsun.kototoro.scrobbling.discord.ui.VideoRpcState
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import android.view.GestureDetector
 import android.view.MotionEvent
@@ -62,6 +65,7 @@ import org.skepsun.kototoro.core.model.parcelable.ParcelableContent
 import org.skepsun.kototoro.core.nav.ReaderIntent
 import androidx.core.net.toUri
 import androidx.media3.ui.PlayerView
+import org.skepsun.kototoro.video.ui.compose.AssVideoGeometry
 import org.skepsun.kototoro.local.data.ContentIndex
 import org.skepsun.kototoro.reader.ui.ReaderState
 import org.skepsun.kototoro.parsers.model.Content
@@ -328,7 +332,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     private var enhancementVideoSurface: Surface? = null
     private var enhancementSessionEnabled = false
     private var enhancementSurfaceReady = false
-    private var enhancementOutputAttached = false
+    private var enhancementOutputAttached by mutableStateOf(false)
     private var enhancementFallbackGeneration = 0L
     private var enhancementDisplayedFirstFrame = false
     private var currentEnhancementConfig: VideoEnhancementConfig? = null
@@ -343,9 +347,19 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     private var superResolutionDialogVisible by mutableStateOf(false)
     private var superResolutionDialogVersion by mutableStateOf(0)
     private var dlnaDialogState by mutableStateOf<DlnaDeviceDialogState?>(null)
+    private val dlnaLocalNetworkPermissionLauncher = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            startDlnaDiscovery()
+        } else {
+            showPlayerMessage(R.string.local_network_permission_required_message)
+        }
+    }
     private lateinit var videoZoomController: VideoZoomController
     private var gestureOverlayState by mutableStateOf(VideoGestureOverlayState())
     private var subtitleOverlayState by mutableStateOf(VideoSubtitleOverlayState())
+    private var assVideoGeometry by mutableStateOf(AssVideoGeometry())
     private var unlockButtonVisible by mutableStateOf(false)
     private var seekFeedbackState by mutableStateOf<VideoSeekFeedbackState?>(null)
     private var seekFeedbackDismissJob: Job? = null
@@ -429,12 +443,19 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     private var subtitlePollCounter = 0
     // Track user's manual subtitle selection to restore after file reload
     private var userManualSubtitleSelection: ManualSubtitleSelection? = null
+    // Track user's manual audio selection so a reload never swaps it back to the system language
+    private var userManualAudioSelection: ManualSubtitleSelection.Track? = null
     // In-memory selected subtitle-track index (0 = off) for the subtitle panel, refreshed immediately on selection
     private var subtitlePanelSelectedIndex by mutableIntStateOf(0)
     private var subtitleCatalogVersion by mutableIntStateOf(0)
     private val playerListener = object : VideoPlayerEngine.Listener {
         override fun onDurationChanged(durationMs: Long) {
-            runOnUiThread { syncComposeControlState() }
+            runOnUiThread {
+                syncComposeControlState()
+                if (durationMs > 0L) {
+                    updateVideoDiscordRpc()
+                }
+            }
             if (!hasRestoredProgress && durationMs > 0) {
                 runOnUiThread {
                     tryApplyInitialSeek()
@@ -455,6 +476,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                 danmakuController.onPlaybackStateChanged(isPlaying)
                 // Pausing parks the chrome on screen; resuming re-arms the auto-hide timer.
                 restartControlsAutoHide()
+                updateVideoDiscordRpc(isPlayingOverride = isPlaying)
             }
         }
 
@@ -514,6 +536,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                     autoSelectTracksByLanguage()
                 }, 250L)
                 syncComposeControlState()
+                updateVideoDiscordRpc()
                 scheduleCloudstreamPlaybackHealthCheck()
             }
         }
@@ -531,7 +554,11 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             }
         }
 
-        override fun onSubtitleTextChanged(text: String?) {
+        override fun onVideoAspectChanged(aspect: Float) {
+            assVideoGeometry = assVideoGeometry.copy(aspect = aspect)
+        }
+
+        override fun onSubtitleChanged(text: String?) {
             updateSubtitleOverlay(text)
         }
 
@@ -559,6 +586,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
 
         override fun onSeek(positionMs: Long) {
             danmakuController.seekTo(positionMs)
+            runOnUiThread { updateVideoDiscordRpc(positionOverrideMs = positionMs) }
         }
     }
 
@@ -688,6 +716,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         }
     }
     private fun applyVideoZoomTransform(scale: Float, translationX: Float, translationY: Float) {
+        assVideoGeometry = assVideoGeometry.copy(scale = scale, translationX = translationX, translationY = translationY)
         if (::playerView.isInitialized) {
             val target = playerView.videoSurfaceView ?: playerView
             target.pivotX = target.width / 2f
@@ -804,6 +833,8 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                         onPlayerViewCreated = ::onPlayerViewCreated,
                         onEnhancementViewCreated = ::onEnhancementViewCreated,
                         onDanmakuViewCreated = danmakuController::attach,
+                        onAssSubtitleViewCreated = { videoPlayer?.attachAssSubtitleView(it) },
+                        assVideoGeometry = assVideoGeometry,
                         modifier = Modifier.fillMaxSize(),
                     )
                     VideoPlayerControls(
@@ -1114,6 +1145,12 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             is VideoPlayerAction.SeekTo -> {
                 hideSeekFeedback()
                 videoPlayer?.seekTo(action.positionMs)
+            }
+            is VideoPlayerAction.SkipForward -> videoPlayer?.let { player ->
+                hideSeekFeedback()
+                val duration = player.durationMs
+                val target = player.positionMs + action.deltaMs
+                player.seekTo(if (duration > 0L) target.coerceAtMost(duration) else target)
             }
             VideoPlayerAction.PreviousChapter -> navigateChapter(-1)
             VideoPlayerAction.NextChapter -> navigateChapter(1)
@@ -3411,10 +3448,6 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         // Media3 pushes CueGroup updates through VideoPlayerEngine.Listener.
     }
 
-    /**
-     * Update the subtitle overlay TextView with the given text.
-     * Can be called from any thread ?dispatches to UI thread.
-     */
     fun applySubtitleOverlayStyle() {
         val settings = appSettings
         subtitleOverlayState = subtitleOverlayState.copy(
@@ -3438,7 +3471,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     private fun updateSubtitleOverlay(text: String?) {
         runOnUiThread {
             applySubtitleOverlayStyle()
-            subtitleOverlayState = subtitleOverlayState.copy(text = text?.takeIf(String::isNotBlank))
+            subtitleOverlayState = subtitleOverlayState.copy(text = text)
         }
     }
 
@@ -3481,14 +3514,22 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             }
         }
 
-        // Auto-select audio track matching system language (if multiple audio tracks exist)
+        // Audio: restore the user's manual choice; only without one fall back to the system language
         val audioTracks = player.getAudioTracks()
         if (audioTracks.size > 1) {
+            val manualAudio = userManualAudioSelection
+            val manualMatch = manualAudio?.let { selection ->
+                audioTracks.find { track ->
+                    (!selection.language.isNullOrBlank() && track.language?.equals(selection.language, ignoreCase = true) == true) ||
+                    (!selection.title.isNullOrBlank() && track.title?.equals(selection.title, ignoreCase = true) == true)
+                }
+            }
             val systemLang = java.util.Locale.getDefault().language
-            val match = audioTracks.find { it.language?.startsWith(systemLang, ignoreCase = true) == true }
+            val match = manualMatch ?: audioTracks.takeIf { manualAudio == null }
+                ?.find { it.language?.startsWith(systemLang, ignoreCase = true) == true }
             if (match != null && !match.isSelected) {
                 player.setAudioTrack(match.id)
-                Log.d("VideoPlayerActivity", "Auto-selected audio: ${match.displayName()}")
+                Log.d("VideoPlayerActivity", "Auto-selected audio: ${match.displayName()} manual=${manualMatch != null}")
             }
         }
     }
@@ -3899,7 +3940,9 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         val labels = tracks.map { it.displayName() }.toTypedArray()
         val checked = tracks.indexOfFirst { it.isSelected }.coerceAtLeast(0)
         showSelectionDialog(R.string.video_audio_track, labels.asList(), checked) { which ->
-            player.setAudioTrack(tracks[which].id)
+            val track = tracks[which]
+            userManualAudioSelection = ManualSubtitleSelection.Track(language = track.language, title = track.title)
+            player.setAudioTrack(track.id)
         }
     }
 
@@ -4013,6 +4056,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             appSettings.videoPlaybackSpeed = speed
             applyPlaybackSpeed(speed)
             updatePlaybackSpeedButton()
+            updateVideoDiscordRpc()
         }
     }
 
@@ -4212,6 +4256,9 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     override fun onStart() {
         super.onStart()
         torrentStreamService.resume(currentMediaUrl)
+        if (hasCurrentMediaLoaded) {
+            updateVideoDiscordRpc()
+        }
     }
 
     override fun onResume() {
@@ -4242,6 +4289,52 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         torrentStreamService.pause(currentMediaUrl)
         setPlaybackKeepScreenOn(false)
         danmakuController.pause()
+        chaptersViewModel.clearDiscordRpc()
+    }
+
+    private fun updateVideoDiscordRpc(
+        isPlayingOverride: Boolean? = null,
+        positionOverrideMs: Long? = null,
+    ) {
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            return
+        }
+        val content = currentMangaContent()
+        if (appSettings.isIncognitoModeEnabled(content?.isNsfw() == true)) {
+            chaptersViewModel.clearDiscordRpc()
+            return
+        }
+        val (title, episodeTitle) = extractChapterInfo()
+        val resolvedTitle = content?.title?.takeIf { it.isNotBlank() } ?: title
+        if (resolvedTitle.isBlank()) {
+            return
+        }
+        val chapters = chaptersViewModel.chapters.value.map { it.chapter }.ifEmpty {
+            content?.chapters.orEmpty()
+        }
+        val currentId = currentReaderStateOrIntent()?.chapterId
+        val currentIndex = if (currentId != null) {
+            chapters.indexOfFirst { it.id == currentId }
+        } else {
+            -1
+        }
+        val player = videoPlayer
+        val isPlaying = isPlayingOverride ?: (player?.isPlaying == true)
+        val positionMs = (positionOverrideMs ?: player?.positionMs ?: 0L).coerceAtLeast(0L)
+        val durationMs = (player?.durationMs ?: 0L).coerceAtLeast(0L)
+        chaptersViewModel.updateDiscordRpc(
+            content = content,
+            state = VideoRpcState(
+                title = resolvedTitle,
+                episodeTitle = episodeTitle.takeIf { it.isNotBlank() },
+                episodeNumber = if (currentIndex >= 0) currentIndex + 1 else 0,
+                episodesTotal = chapters.size,
+                positionMs = positionMs,
+                durationMs = durationMs,
+                isPlaying = isPlaying,
+                playbackSpeed = appSettings.videoPlaybackSpeed,
+            ),
+        )
     }
 
     override fun onDestroy() {
@@ -4317,6 +4410,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         if (::videoZoomController.isInitialized) {
             videoZoomController.reset()
         }
+        assVideoGeometry = assVideoGeometry.copy(aspectMode = appSettings.videoAspectRatio)
         videoPlayer?.setAspectRatio(appSettings.videoAspectRatio)
     }
 
@@ -4376,6 +4470,9 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                 ?: videoPlayer?.getPropertyString("video-params/fps")
                 ?: videoPlayer?.getPropertyString("container-fps")
             ).orDash()
+        val videoProfile = videoPlayer?.getPropertyString("video-profile").orDash()
+        val droppedFrames = videoPlayer?.getPropertyString("dropped-frames").orDash()
+        val playbackState = videoPlayer?.getPropertyString("playback-state").orDash()
         val sourceName = currentVideoSource?.name.orDash()
         val proxyStats = videoLocalCacheProxy.getSessionStatsSnapshot()
         val diagnostics = playbackDiagnostics.snapshot()
@@ -4404,6 +4501,9 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             appendLine(getString(org.skepsun.kototoro.R.string.video_info_audio_codec, audioCodec))
             appendLine(getString(org.skepsun.kototoro.R.string.video_info_resolution, resolution))
             appendLine(getString(org.skepsun.kototoro.R.string.video_info_fps, fps))
+            appendLine(getString(org.skepsun.kototoro.R.string.video_info_video_profile, videoProfile))
+            appendLine(getString(org.skepsun.kototoro.R.string.video_info_dropped_frames, droppedFrames))
+            appendLine(getString(org.skepsun.kototoro.R.string.video_info_playback_state, playbackState))
             appendLine()
             appendLine(getString(org.skepsun.kototoro.R.string.video_info_proxy_stats))
             appendLine(getString(org.skepsun.kototoro.R.string.video_info_hits, proxyStats.hit))
@@ -5320,6 +5420,16 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             showPlayerMessage(R.string.no_video_loaded)
             return
         }
+        if (org.skepsun.kototoro.core.network.LocalNetworkPermissionHelper.needsPermission(this)) {
+            dlnaLocalNetworkPermissionLauncher.launch(
+                org.skepsun.kototoro.core.network.LocalNetworkPermissionHelper.PERMISSION,
+            )
+            return
+        }
+        startDlnaDiscovery()
+    }
+
+    private fun startDlnaDiscovery() {
         dlnaDialogState = DlnaDeviceDialogState.Loading
         lifecycleScope.launch {
             val devices = SsdpDiscovery.discover(this@VideoPlayerActivity, contentHttpClient)

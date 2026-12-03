@@ -51,7 +51,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -158,7 +157,6 @@ private fun ConfigContent(
     onManageSources: () -> Unit,
     onStart: () -> Unit,
 ) {
-    val context = LocalContext.current
     var showMore by remember { mutableStateOf(false) }
     Column(
         Modifier
@@ -179,7 +177,7 @@ private fun ConfigContent(
             fontWeight = FontWeight.SemiBold,
         )
         if (state.originSources.isNotEmpty()) {
-            val names = state.originSources.map { it.migrationTitle(context) }
+            val names = state.originSources.map { it.migrationTitle() }
             Text(
                 text = if (names.size <= MAX_ORIGIN_NAMES) {
                     names.joinToString("、")
@@ -336,7 +334,6 @@ internal fun FamilySourcesCard(
     onClick: () -> Unit,
     onManageSources: () -> Unit,
 ) {
-    val context = LocalContext.current
     val empty = family.available.isEmpty()
     Surface(
         onClick = if (empty) onManageSources else onClick,
@@ -394,7 +391,7 @@ internal fun FamilySourcesCard(
                     else -> Row(verticalAlignment = Alignment.CenterVertically) {
                         StackedSourceIcons(family.selectedSources.take(MAX_STACKED_ICONS))
                         Spacer(Modifier.width(10.dp))
-                        val names = family.selectedSources.take(MAX_VISIBLE_SOURCES).map { it.migrationTitle(context) }
+                        val names = family.selectedSources.take(MAX_VISIBLE_SOURCES).map { it.migrationTitle() }
                         Text(
                             text = if (family.selected.size <= MAX_VISIBLE_SOURCES) {
                                 names.joinToString("、")

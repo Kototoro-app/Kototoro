@@ -832,10 +832,6 @@
     <string name="canceled">రద్దు అయింది</string>
     <string name="account_already_exists">ఖాతా ఇప్పటికే ఉంది</string>
     <string name="back">వెనుకకు</string>
-    <string name="badge_top_left">ఎడమ-ఎగువ బ్యాడ్జ్‌లు</string>
-    <string name="badge_top_right">కుడి-ఎగువ బ్యాడ్జ్‌లు</string>
-    <string name="badge_bottom_left">ఎడమ-దిగువ బ్యాడ్జ్‌లు</string>
-    <string name="badge_bottom_right">కుడి-దిగువ బ్యాడ్జ్‌లు</string>
     <string name="badge_tracker">ట్రాకింగ్ సైట్ ఐకాన్‌లు</string>
     <string name="badge_score">స్కోర్ (ట్రాకర్ నుండి)</string>
     <string name="filter_group_reading_status">చదువుతున్నది</string>
@@ -1279,7 +1275,6 @@
     <string name="external_import_result_uninstalled_header">మూలాలు ఇన్‌స్టాల్ చేయబడలేదు — ఇష్టమైనవి ఉన్నట్లుగానే దిగుమతి చేయబడ్డాయి. వాటిని మళ్లీ లింక్ చేయడానికి సరిపోలే ఎక్స్‌టెన్షన్‌ను ఇన్‌స్టాల్ చేయండి:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d అంశాలు</string>
     <string name="external_import_result_failed">%1$d అంశాలను ఏ మూలానికి మ్యాప్ చేయలేకపోయాము మరియు దాటవేయబడ్డాయి.</string>
-    <string name="external_import_result_consolidation_pending">కొన్ని నకిలీ రచనలను ఇంకా విలీనం చేయలేకపోయాము; అవి వర్గాలలో అనేకసార్లు కనిపించవచ్చు. తదుపరి యాప్ ప్రారంభంలో పునఃప్రయత్నం స్వయంచాలకంగా రన్ అవుతుంది.</string>
     <string name="packages_recommended_header">సిఫార్సు చేయబడినవి</string>
     <string name="packages_recommended_count">%1$d ప్యాకేజీలు</string>
     <string name="packages_recommended_missing_count">%1$d తప్పిపోయిన మూలాలు</string>
@@ -3961,7 +3956,6 @@
     <string name="mangabaka_token_hint">MangaBaka ఖాతా సెట్టింగ్‌లలో వ్యక్తిగత యాక్సెస్ టోకెన్‌ను సృష్టించి, దాన్ని ఇక్కడ అతికించండి. ఈ టోకెన్ మీ MangaBaka ఖాతాకు పూర్తి యాక్సెస్‌ను మంజూరు చేస్తుంది.</string>
     <string name="mangabaka_auth_failed">సైన్ ఇన్ లేదా లైబ్రరీ లోడ్ విఫలమైంది. టోకెన్, అనుమతులు మరియు కనెక్షన్‌ని తనిఖీ చేసి మళ్లీ ప్రయత్నించండి.</string>
     <string name="favourite_categories_in_space">ఈ స్పేస్‌లో చూపించాల్సిన వర్గాలు</string>
-    <string name="favourite_categories_in_space_hint">ప్రతి స్పేస్ ద్వారా వర్గాలు భాగస్వామ్యం చేయబడతాయి. ఇది ఇక్కడ ఏవి జాబితా చేయబడ్డాయో మాత్రమే మారుస్తుంది.</string>
     <string name="choose_categories_to_show">చూపించవలసిన వర్గాలు</string>
     <string name="show_all_categories">అన్ని వర్గాలను చూపించు</string>
     <string name="category_hidden_from_shelf">షెల్ఫ్ నుండి దాచబడింది</string>

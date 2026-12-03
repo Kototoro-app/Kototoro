@@ -19,18 +19,21 @@ class ContentGridLayoutTest {
     )
 
     @Test
-    fun `two column compact movie badges leave a gap above the title`() {
+    fun `two column compact movie badges stacked under the top corner clear the title`() {
+        // With the title on the cover the bottom-corner pills stack under the top ones, so the
+        // stack of counter and 18+ must still end above a two-line title on a short movie card.
         val width = 156.dp
         val height = width * (9f / 16f)
+        val style = CompactPosterCardStyle(width, height, 12.dp)
         val metrics = contentCardBadgeMetricsFor(width, height)
         val badgeHeight = metrics.textSize.value + 2 * metrics.containerVerticalPadding.value
-        val titleClearance = 2 * (resolveCompactGridTitleFontSize(1f).value + 3.5f) + 6f
-        val topBadgeBottom = 5f + badgeHeight
-        val bottomBadgeTop = height.value - titleClearance - 5f - badgeHeight
+        val titleClearance = 2 * (compactPosterTitleFontSize(style).value + 3.5f) + 6f
+        val stackBottom = 5f + 2 * badgeHeight + metrics.itemSpacing.value
+        val titleTop = height.value - titleClearance
 
         assertTrue(
-            bottomBadgeTop - topBadgeBottom >= 4f,
-            "counter and 18+ pills need a gap: top bottom=$topBadgeBottom, bottom top=$bottomBadgeTop",
+            titleTop - stackBottom >= 4f,
+            "stacked pills need a gap above the title: stack bottom=$stackBottom, title top=$titleTop",
         )
     }
 
@@ -93,13 +96,16 @@ class ContentGridLayoutTest {
     }
 
     @Test
-    fun `title size follows grid scale continuously`() {
-        // 12sp metadata floor + 4sp per grid-scale unit (see resolveGridTitleFontSize)
-        assertEquals(12f, resolveGridTitleFontSize(0.5f).value)
-        assertEquals(14f, resolveGridTitleFontSize(1f).value)
-        assertEquals(16f, resolveGridTitleFontSize(1.5f).value)
-        assertEquals(15f, resolveGridTitleFontSize(1.25f).value)
-        assertEquals(18f, resolveGridTitleFontSize(2f).value)
+    fun `title size follows the card actually drawn`() {
+        fun size(width: Float, height: Float) =
+            posterTitleFontSize(CompactPosterCardStyle(width.dp, height.dp, 12.dp)).value
+        // Three columns on a ~394dp phone stretch to 118dp: about 13sp, whatever the grid-size step.
+        assertEquals(118f / 9f, size(118f, 167f), 0.001f)
+        // Narrow rails and four-column grids keep the 12sp floor; wide cells stop at 16sp.
+        assertEquals(12f, size(86f, 122f))
+        assertEquals(16f, size(192f, 272f))
+        // A wide, short movie card is bounded by its height, not its width.
+        assertEquals(87.75f / 6.5f, size(156f, 87.75f), 0.001f)
     }
 
     @Test
@@ -117,14 +123,18 @@ class ContentGridLayoutTest {
 
     @Test
     fun `compact overlay title fits two lines inside the scrim`() {
-        // The overlay title sits on the cover, 1.5sp under the below-cover title, and its
-        // scrim is tall enough for two lines at every grid scale.
-        assertEquals(12.5f, resolveCompactGridTitleFontSize(1f).value)
-        for (scale in listOf(0.5f, 1f, 1.5f)) {
-            val fontSize = resolveCompactGridTitleFontSize(scale).value
-            val posterHeight = compactPosterCardStyle(scale).posterHeight
-            val textRoom = compactGridTitleOverlayHeight(posterHeight).value - 2 * 6f
-            assertTrue(textRoom >= 2 * (fontSize + 3.5f), "scale=$scale")
+        // The overlay title sits on the cover, 1sp under the below-cover title, and its scrim is
+        // tall enough for two lines at every grid scale, including cells stretched to fill a row.
+        val phone = CompactPosterCardStyle(118.dp, 167.dp, 12.dp)
+        assertEquals(posterTitleFontSize(phone).value - 1f, compactPosterTitleFontSize(phone).value)
+        for (scale in listOf(0.5f, 1f, 1.5f, 2f)) {
+            val base = compactPosterCardStyle(scale)
+            for (stretch in listOf(1f, 1.3f)) {
+                val style = base.copy(itemWidth = base.itemWidth * stretch, posterHeight = base.posterHeight * stretch)
+                val fontSize = compactPosterTitleFontSize(style).value
+                val textRoom = compactGridTitleOverlayHeight(style.posterHeight).value - 2 * 6f
+                assertTrue(textRoom >= 2 * (fontSize + 3.5f), "scale=$scale stretch=$stretch")
+            }
         }
     }
 

@@ -62,6 +62,7 @@ internal data class ReaderActionsCallbacks(
     val onPreviousChapter: () -> Unit = {},
     val onNextChapter: () -> Unit = {},
     val onSavePage: () -> Unit = {},
+    val onSavePageLongClick: () -> Unit = {},
     val onTimer: (Boolean) -> Unit = {},
     val onPages: () -> Unit = {},
     val onPagesLongClick: () -> Unit = {},
@@ -193,6 +194,7 @@ internal fun ReaderActionsContent(
                 contentDescription = stringResource(R.string.save_page),
                 contentColor = normalContentColor,
                 onClick = callbacks.onSavePage,
+                onLongClick = callbacks.onSavePageLongClick,
             )
         }
         if (ReaderControl.TIMER in state.controls) {

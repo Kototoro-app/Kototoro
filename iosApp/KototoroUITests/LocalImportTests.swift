@@ -15,18 +15,17 @@ final class LocalImportTests: XCTestCase {
         app.terminate()
         app.launch()
         app.mainTab("作品库").tap()
-        let space = app.buttons["continueReading.space"]
+        let space = app.buttons["space.menu"]
         XCTAssertTrue(space.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(space.label.contains("漫画"))
         let reading = app.buttons["continueReading"]
         XCTAssertTrue(reading.exists)
-        attach("底部空间与续读栏")
+        attach("顶栏空间与底部续读栏")
         space.tap()
         XCTAssertTrue(app.buttons["space.select.NOVEL"].waitForExistence(timeout: 5))
         app.buttons["space.select.NOVEL"].tap()
         XCTAssertTrue(app.buttons["space.close"].waitForNonExistence(timeout: 5))
         XCTAssertTrue(space.label.contains("小说"))
-        XCTAssertTrue(app.buttons["space.menu"].label.contains("小说"))
         // The shared sheet must finish dismissing before it opens a reader and hides the accessory.
         space.tap()
         let resume = app.buttons["space.resume.MANGA"]
@@ -53,7 +52,7 @@ final class LocalImportTests: XCTestCase {
         app.terminate()
         app.launch()
         app.mainTab("记录").tap()
-        let space = app.buttons["continueReading.space"]
+        let space = app.buttons["space.menu"]
         XCTAssertTrue(space.waitForExistence(timeout: 10), app.debugDescription)
         // Use the full timeline so a previously selected space cannot leave too little content to scroll.
         space.tap()
@@ -70,7 +69,6 @@ final class LocalImportTests: XCTestCase {
         XCTAssertTrue(space.isHittable)
         let resume = app.buttons["continueReading"]
         XCTAssertTrue(resume.isHittable)
-        XCTAssertLessThan(space.frame.maxX, resume.frame.midX)
         attach("滚动后常驻的主导航与续读入口")
         space.tap()
         XCTAssertTrue(app.buttons["space.select.VIDEO"].waitForExistence(timeout: 5))
@@ -236,7 +234,8 @@ final class LocalImportTests: XCTestCase {
             .firstMatch
         XCTAssertTrue(episodes.waitForExistence(timeout: 20),
                       "Video details keep the episode progress row above the summary")
-        XCTAssertTrue(app.staticTexts["佚名"].exists, "Video details keep the unknown-author placeholder")
+        // The video hero's metadata line drops the author when the source has none, instead of a "佚名" placeholder.
+        XCTAssertFalse(app.staticTexts["佚名"].exists, "Video details omit an unknown author")
         XCTAssertTrue(app.staticTexts["状态未知"].exists, "Video details keep the unknown-state placeholder")
         attach("视频资料卡")
         let read = app.detailsReadButton()
@@ -1732,6 +1731,7 @@ final class LocalImportTests: XCTestCase {
         let restore = app.buttons["tracking.useSource"]
         if restore.waitForExistence(timeout: 2) {
             restore.tap()
+            app.buttons["完成"].tap()
             XCTAssertTrue(app.navigationBars["追踪与资料"].waitForNonExistence(timeout: 30))
             XCTAssertTrue(app.buttons["details.metadata"].waitForExistence(timeout: 10))
             app.buttons["details.metadata"].tap()
@@ -1747,6 +1747,8 @@ final class LocalImportTests: XCTestCase {
         let use = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "tracking.use.")).firstMatch
         XCTAssertTrue(use.waitForExistence(timeout: 60), app.debugDescription)
         use.tap()
+        XCTAssertTrue(app.staticTexts["tracking.notice"].waitForExistence(timeout: 60), app.debugDescription)
+        app.buttons["完成"].tap()
         XCTAssertTrue(app.navigationBars["追踪与资料"].waitForNonExistence(timeout: 60), app.debugDescription)
         let metadata = app.buttons["details.metadata"]
         XCTAssertTrue(metadata.waitForExistence(timeout: 60), app.debugDescription)
@@ -1764,6 +1766,7 @@ final class LocalImportTests: XCTestCase {
         XCTAssertTrue(restore.waitForExistence(timeout: 10))
         XCTAssertEqual(app.textFields["tracking.query"].value as? String, restoredTitle)
         restore.tap()
+        app.buttons["完成"].tap()
         XCTAssertTrue(app.navigationBars["追踪与资料"].waitForNonExistence(timeout: 30), app.debugDescription)
         XCTAssertTrue(metadata.waitForExistence(timeout: 10))
         XCTAssertTrue(metadata.label.contains("追踪与资料"))
@@ -2091,7 +2094,10 @@ final class LocalImportTests: XCTestCase {
         attach("横向反向缩放与书签恢复")
         app.buttons["reader.more"].tap()
         app.segmentedControls.buttons["快捷"].tap()
-        app.buttons["切换方向"].tap()
+        // The quick tab's page-turning control carries the strip's direction while the horizontal strip is on.
+        let quickDirection = app.switches["reader.quick.horizontalReversed"]
+        XCTAssertTrue(quickDirection.waitForExistence(timeout: 5), app.debugDescription)
+        quickDirection.switches.firstMatch.tap()
         app.segmentedControls.buttons["布局"].tap()
         let direction = app.switches["reader.option.horizontalReversed"]
         XCTAssertTrue(direction.waitForExistence(timeout: 5), app.debugDescription)
@@ -2461,15 +2467,20 @@ final class LocalImportTests: XCTestCase {
     func testTimeLeftShowsForComicsOnly() throws {
         importFile(source: "LOCAL", file: "fixture_reader_chapters", reuse: true)
         XCTAssertTrue(app.staticTexts["details.title"].waitForExistence(timeout: 30), app.debugDescription)
-        let left = app.staticTexts["details.timeLeft"]
-        XCTAssertTrue(left.waitForExistence(timeout: 15), app.debugDescription)
-        XCTAssertTrue(left.label.hasPrefix("剩余约"), left.label)
+        // The estimate sits under the chapter count, inside the button that opens the list, so it is read from the
+        // button's combined label.
+        let chapters = app.buttons["details.meta.chapters"]
+        XCTAssertTrue(chapters.waitForExistence(timeout: 15), app.debugDescription)
+        let shown = NSPredicate(format: "label CONTAINS %@", "剩余约")
+        expectation(for: shown, evaluatedWith: chapters)
+        waitForExpectations(timeout: 15)
         attach("剩余时间")
         app.terminate()
         app.launch()
         importFile(source: "LOCAL_NOVEL", file: "fixture_novel_controls", reuse: true)
         XCTAssertTrue(app.staticTexts["details.title"].waitForExistence(timeout: 30), app.debugDescription)
-        XCTAssertFalse(left.waitForExistence(timeout: 5), "Novels get no page-based estimate")
+        XCTAssertTrue(chapters.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertFalse(chapters.label.contains("剩余约"), "Novels get no page-based estimate: \(chapters.label)")
     }
 
     /// "划线当前段" highlights the paragraph being read, it shows in the work's notes, and removing it works.
@@ -2831,7 +2842,7 @@ final class LocalImportTests: XCTestCase {
         wait(for: [toggled], timeout: 10)
         attach("小说底部进度与悬浮按钮")
         app.buttons["novel.floating.chapters"].tap()
-        XCTAssertTrue(app.navigationBars["目录与书签"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["novel.chapterPanel"].waitForExistence(timeout: 10))
         app.buttons["关闭"].firstMatch.tap()
         app.buttons["novel.floating.typography"].tap()
         XCTAssertTrue(app.navigationBars["阅读设置"].waitForExistence(timeout: 10))

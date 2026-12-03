@@ -68,6 +68,7 @@ internal class ReaderTranslationCoordinator(
     private val isAcceptableTranslation: (String, String, String, String) -> Boolean,
     private val log: (() -> String) -> Unit,
     private val oneLine: (String, Int) -> String,
+    private val buildTextCacheKeyWithGlossary: ((String, String, String, List<DictPair>) -> String)? = null,
 ) {
 
     private data class ApiBatchResult(
@@ -88,21 +89,24 @@ internal class ReaderTranslationCoordinator(
         onDiscoveredPairs: suspend (List<DictPair>) -> Unit = {},
         batchLimit: Int = maxOpenAiBatchSize,
         charBudgetPerBatch: Int = Int.MAX_VALUE,
+        useCache: Boolean = true,
     ): Map<String, String> {
         if (texts.isEmpty()) return emptyMap()
         val uniqueTexts = texts.distinct()
         val glossarySignature = glossary
+            .filterNot(DictPair::excluded)
             .map { "${it.original.trim()}=${it.translation.trim()}" }
             .filter { it != "=" }
             .joinToString(";")
-        fun cacheKey(text: String): String = buildTextCacheKey(text, sourceLang, targetLang) +
-            glossarySignature.takeIf { it.isNotBlank() }?.let { "|dict=$it" }.orEmpty()
+        fun cacheKey(text: String): String = buildTextCacheKeyWithGlossary?.invoke(text, sourceLang, targetLang, glossary)
+            ?: (buildTextCacheKey(text, sourceLang, targetLang) +
+                glossarySignature.takeIf { it.isNotBlank() }?.let { "|dict=$it" }.orEmpty())
         val translated = LinkedHashMap<String, String>(uniqueTexts.size)
         val misses = ArrayList<String>(uniqueTexts.size)
 
         for (text in uniqueTexts) {
             val key = cacheKey(text)
-            val cached = textCache[key]
+            val cached = if (useCache) textCache[key] else null
             if (!cached.isNullOrBlank()) {
                 val sanitized = sanitizeTranslation(cached)
                 if (sanitized.isNotBlank()) {
@@ -157,7 +161,7 @@ internal class ReaderTranslationCoordinator(
                         val sanitized = sanitizeTranslation(onnxText)
                         if (isAcceptableTranslation(text, sanitized, sourceLang, targetLang)) {
                             translated[text] = sanitized
-                            textCache[cacheKey(text)] = sanitized
+                            if (useCache) textCache[cacheKey(text)] = sanitized
                             log { "translate onnx hit src=${oneLine(text, 140)} out=${oneLine(sanitized, 140)}" }
                             android.util.Log.d("ReaderTranslationCoordinator", "translateBlocksCached: ONNX accepted")
                         } else {
@@ -206,7 +210,7 @@ internal class ReaderTranslationCoordinator(
                         val sanitized = sanitizeTranslation(raw)
                         if (isAcceptableTranslation(text, sanitized, sourceLang, targetLang)) {
                             translated[text] = sanitized
-                            textCache[cacheKey(text)] = sanitized
+                            if (useCache) textCache[cacheKey(text)] = sanitized
                             log { "translate local hit src=${oneLine(text, 140)} out=${oneLine(sanitized, 140)}" }
                         } else {
                             log { "translate local rejected src=${oneLine(text, 140)} out=${oneLine(sanitized, 140)}" }
@@ -229,29 +233,32 @@ internal class ReaderTranslationCoordinator(
         if (mode != ReaderTranslationMode.LOCAL_ONLY) {
             val needApi = misses.filter { translated[it].isNullOrBlank() }
             if (needApi.isNotEmpty()) {
-                val apiResult = translateBatchByApi(
-                    texts = needApi,
-                    sourceLang = resolvedSourceLang,
-                    targetLang = targetLang,
-                    glossary = glossary,
-                    cacheSuffix = glossarySignature,
-                    batchLimit = batchLimit,
-                    charBudgetPerBatch = charBudgetPerBatch,
-                )
-                if (apiResult.discoveredPairs.isNotEmpty()) {
-                    onDiscoveredPairs(apiResult.discoveredPairs)
-                }
-                val apiMap = apiResult.translations
-                for (text in needApi) {
-                    val apiText = apiMap[text]?.trim().orEmpty()
-                    if (apiText.isNotBlank()) {
-                        val sanitized = sanitizeTranslation(apiText)
-                        if (sanitized.isNotBlank()) {
-                            translated[text] = sanitized
-                            textCache[cacheKey(text)] = sanitized
-                            log { "translate api hit src=${oneLine(text, 140)} out=${oneLine(sanitized, 140)}" }
-                        } else {
-                            log { "translate api rejected src=${oneLine(text, 140)} out=${oneLine(sanitized, 140)}" }
+                if (!settings.isRemoteTextApiAllowed()) {
+                    log { "translate api blocked: remote endpoint not consented" }
+                } else {
+                    val apiResult = translateBatchByApi(
+                        texts = needApi,
+                        sourceLang = resolvedSourceLang,
+                        targetLang = targetLang,
+                        glossary = glossary,
+                        batchLimit = batchLimit,
+                        charBudgetPerBatch = charBudgetPerBatch,
+                    )
+                    if (apiResult.discoveredPairs.isNotEmpty()) {
+                        onDiscoveredPairs(apiResult.discoveredPairs)
+                    }
+                    val apiMap = apiResult.translations
+                    for (text in needApi) {
+                        val apiText = apiMap[text]?.trim().orEmpty()
+                        if (apiText.isNotBlank()) {
+                            val sanitized = sanitizeTranslation(apiText)
+                            if (sanitized.isNotBlank()) {
+                                translated[text] = sanitized
+                                if (useCache) textCache[cacheKey(text)] = sanitized
+                                log { "translate api hit src=${oneLine(text, 140)} out=${oneLine(sanitized, 140)}" }
+                            } else {
+                                log { "translate api rejected src=${oneLine(text, 140)} out=${oneLine(sanitized, 140)}" }
+                            }
                         }
                     }
                 }
@@ -274,6 +281,7 @@ internal class ReaderTranslationCoordinator(
     ): String {
         val endpoint = resolveTranslationApiEndpoint()
         check(endpoint.isNotBlank()) { "translation API endpoint is not configured" }
+        check(settings.isRemoteAskBookAllowed()) { "remote translation endpoint consent required" }
         val model = settings.readerTranslationApiModel.trim().ifBlank { defaultOpenAiModel }
         val prompt = buildNovelAiPrompt(
             bookTitle = bookTitle,
@@ -334,7 +342,6 @@ internal class ReaderTranslationCoordinator(
         sourceLang: String,
         targetLang: String,
         glossary: List<DictPair>,
-        cacheSuffix: String,
         batchLimit: Int,
         charBudgetPerBatch: Int,
     ): ApiBatchResult {
@@ -348,7 +355,7 @@ internal class ReaderTranslationCoordinator(
         } else {
             val map = LinkedHashMap<String, String>(texts.size)
             for (text in texts) {
-                map[text] = translateByApi(text, sourceLang, targetLang, cacheSuffix)
+                map[text] = translateByApi(text, sourceLang, targetLang)
             }
             ApiBatchResult(map)
         }
@@ -730,7 +737,6 @@ internal class ReaderTranslationCoordinator(
         text: String,
         sourceLang: String,
         targetLang: String,
-        cacheSuffix: String,
     ): String {
         val endpoint = resolveTranslationApiEndpoint()
         if (endpoint.isBlank()) {
@@ -762,11 +768,6 @@ internal class ReaderTranslationCoordinator(
             val body = resp.body.readJsonTextUtf8()
             val sanitized = sanitizeTranslation(body)
             log { "api raw reply=${oneLine(body, 300)} sanitized=${oneLine(sanitized, 140)} src=${oneLine(text, 140)}" }
-            if (sanitized.isNotBlank()) {
-                val cacheKey = buildTextCacheKey(text, sourceLang, targetLang) +
-                    cacheSuffix.takeIf { it.isNotBlank() }?.let { "|dict=$it" }.orEmpty()
-                textCache[cacheKey] = sanitized
-            }
             return sanitized
         }
     }

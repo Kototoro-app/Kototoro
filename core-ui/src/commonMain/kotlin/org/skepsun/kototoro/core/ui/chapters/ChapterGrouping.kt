@@ -157,3 +157,45 @@ fun allChapterGroupsCollapsed(groups: Collection<String>, collapsed: Set<String>
 /** What the "expand/collapse all" action leaves collapsed: nothing when all were collapsed, otherwise every group. */
 fun toggledChapterGroups(groups: Collection<String>, collapsed: Set<String>): Set<String> =
     if (groups.all { it in collapsed }) collapsed - groups.toSet() else collapsed + groups
+
+/** A gap larger than this is a numbering scheme (dates, ids), not missing chapters. */
+const val MAX_REPORTED_MISSING_CHAPTERS = 500
+
+/**
+ * For each list index, how many whole chapters are missing between the previous chapter and this one, e.g. 5 then 10
+ * misses four. Only steps in the list's overall direction count, and chapters in different or unknown-vs-known
+ * volumes are skipped because numbering may restart per volume. Unnumbered chapters never report a gap.
+ */
+fun <T> missingChapterCounts(
+    chapters: List<T>,
+    number: (T) -> Float,
+    volume: (T) -> Int,
+): Map<Int, Int> {
+    if (chapters.size < 2) return emptyMap()
+    val firstNumber = chapters.map(number).firstOrNull { it > 0f } ?: return emptyMap()
+    val lastNumber = chapters.map(number).lastOrNull { it > 0f } ?: return emptyMap()
+    if (firstNumber == lastNumber) return emptyMap()
+    val ascending = lastNumber > firstNumber
+    val result = HashMap<Int, Int>()
+    val lowestIndex = if (ascending) chapters.indexOfFirst { number(it) > 0f } else chapters.indexOfLast { number(it) > 0f }
+    val lowest = chapters[lowestIndex]
+    val leading = kotlin.math.floor(number(lowest).toDouble()).toInt() - 1
+    val atEnd = lowestIndex == if (ascending) 0 else chapters.lastIndex
+    if (atEnd && volume(lowest) <= 1 && leading in 1..MAX_REPORTED_MISSING_CHAPTERS) {
+        result[if (ascending) 0 else chapters.size] = leading
+    }
+    for (index in 1 until chapters.size) {
+        val previous = chapters[index - 1]
+        val current = chapters[index]
+        val previousNumber = number(previous)
+        val currentNumber = number(current)
+        if (previousNumber <= 0f || currentNumber <= 0f) continue
+        if (volume(previous) != volume(current)) continue
+        val low = if (ascending) previousNumber else currentNumber
+        val high = if (ascending) currentNumber else previousNumber
+        if (low >= high) continue
+        val missing = kotlin.math.floor(high.toDouble()).toInt() - kotlin.math.floor(low.toDouble()).toInt() - 1
+        if (missing in 1..MAX_REPORTED_MISSING_CHAPTERS) result[index] = missing
+    }
+    return result
+}

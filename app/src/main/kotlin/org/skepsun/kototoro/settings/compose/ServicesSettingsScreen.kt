@@ -41,6 +41,7 @@ fun ServicesSettingsScreen(
     onCommunityShareSourcesChange: (Boolean) -> Unit = {},
     onCommunityRecoveryKeyClick: () -> Unit = {},
     onCommunityNicknameClick: (() -> Unit)? = null,
+    onMissingChapterIndicatorsChange: (Boolean) -> Unit = {},
 ) {
     Scaffold(
         modifier = modifier,
@@ -63,6 +64,7 @@ fun ServicesSettingsScreen(
                 .padding(horizontal = SettingsContentHorizontalPadding, vertical = 20.dp),
             onBrowseTrackingChange = onBrowseTrackingRecommendationsChange,
             onBrowseMoreTrackingChange = onBrowseMoreTrackingRecommendationsChange,
+            onMissingChapterIndicatorsChange = onMissingChapterIndicatorsChange,
             icons = ServicesSettingsRowIcons(
                 suggestions = painterResource(R.drawable.ic_suggestion),
                 browseTracking = painterResource(R.drawable.ic_suggestion),

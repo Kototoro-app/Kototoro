@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,10 +30,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.ui.adaptive.TvTextButton
 import org.skepsun.kototoro.core.ui.adaptive.tvChipRing
 import org.skepsun.kototoro.core.util.ext.copyToClipboard
 import org.skepsun.kototoro.reader.domain.TranslationLayerState
+import org.skepsun.kototoro.reader.novel.compose.TranslationTextEditorDialog
+import org.skepsun.kototoro.reader.translate.compose.RemoteTranslationConsentDialog
+import org.skepsun.kototoro.reader.translate.domain.PendingRemoteTranslationConsent
+import org.skepsun.kototoro.reader.translate.domain.RemoteTranslationConsentDecision
+import org.skepsun.kototoro.reader.translate.domain.evaluateRemoteTranslationConsent
 import org.skepsun.kototoro.reader.ui.ReaderViewModel
 import org.skepsun.kototoro.reader.ui.TranslationTaskBenchmarkFormatter
 
@@ -44,11 +51,31 @@ internal fun ComposeTranslationTaskPanelContent(
 ) {
     val version by viewModel.translationTaskPanelVersion.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val settings = remember(context.applicationContext) { AppSettings(context.applicationContext) }
     val snapshots = remember(version) { viewModel.getCurrentChapterTranslationTaskSnapshots() }
     val benchmark = remember(snapshots, context) { TranslationTaskBenchmarkFormatter(context).format(snapshots) }
     var filter by remember { mutableStateOf(TranslationTaskFilter.ALL) }
     var detail by remember { mutableStateOf<ReaderViewModel.TranslationPageTaskSnapshot?>(null) }
     var benchmarkVisible by remember { mutableStateOf(false) }
+    var pendingRemoteTranslationConsent by remember { mutableStateOf<PendingRemoteTranslationConsent?>(null) }
+    val runWithRemoteConsent: (() -> Unit) -> Unit = remember(context, settings) {
+        { onAllowed ->
+            when (
+                val decision = settings.evaluateRemoteTranslationConsent(
+                    isNovel = false,
+                    customProviderLabel = context.getString(R.string.ai_api_provider_custom),
+                )
+            ) {
+                RemoteTranslationConsentDecision.Allowed -> onAllowed()
+                is RemoteTranslationConsentDecision.RequiresConsent -> {
+                    pendingRemoteTranslationConsent = PendingRemoteTranslationConsent(
+                        request = decision.request,
+                        onConfirm = onAllowed,
+                    )
+                }
+            }
+        }
+    }
     val filtered = remember(snapshots, filter) { snapshots.filter(filter::matches) }
     val ready = filtered.count { it.state == TranslationLayerState.READY }
     val generating = filtered.count { it.state == TranslationLayerState.GENERATING }
@@ -97,7 +124,7 @@ internal fun ComposeTranslationTaskPanelContent(
             horizontalArrangement = Arrangement.End,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            TvTextButton(onClick = viewModel::retranslateFailedInCurrentChapter) {
+            TvTextButton(onClick = { runWithRemoteConsent(viewModel::retranslateFailedInCurrentChapter) }) {
                 Text(stringResource(R.string.reader_translation_retry_failed_pages))
             }
         }
@@ -144,12 +171,52 @@ internal fun ComposeTranslationTaskPanelContent(
     }
 
     detail?.let { snapshot ->
-        TranslationTaskDetailDialog(
+        val bubbleTexts by produceState(emptyList(), snapshot.pageId, version) {
+            value = viewModel.editableBubbleTexts(snapshot.pageId)
+        }
+        var bubbleIndex by remember(snapshot.pageId) { mutableStateOf<Int?>(null) }
+        val index = bubbleIndex
+        if (index != null && index in bubbleTexts.indices) {
+            val original = remember(snapshot.pageId, index) { bubbleTexts[index] }
+            var draft by remember(snapshot.pageId, index) { mutableStateOf(original) }
+            TranslationTextEditorDialog(
+                title = stringResource(R.string.reader_translation_edit_bubble),
+                value = draft,
+                onValueChange = { draft = it },
+                saveLabel = stringResource(R.string.reader_translation_retranslate_bubble),
+                dismissLabel = stringResource(R.string.cancel),
+                onSave = {
+                    runWithRemoteConsent {
+                        viewModel.retranslateBubble(snapshot.pageId, index, original, draft)
+                        detail = null
+                    }
+                },
+                onDismiss = { bubbleIndex = null },
+                canSave = draft.isNotBlank(),
+            )
+        } else TranslationTaskDetailDialog(
             snapshot = snapshot,
+            bubbleTexts = bubbleTexts,
+            onBubbleSelected = { bubbleIndex = it },
             onDismiss = { detail = null },
             onRetry = {
-                viewModel.retryTranslationForPage(snapshot.pageId)
-                detail = null
+                runWithRemoteConsent {
+                    viewModel.retryTranslationForPage(snapshot.pageId)
+                    detail = null
+                }
+            },
+        )
+    }
+    pendingRemoteTranslationConsent?.let { pending ->
+        RemoteTranslationConsentDialog(
+            request = pending.request,
+            onConfirm = {
+                settings.recordRemoteTranslationConsent(pending.request.consentKey)
+                pendingRemoteTranslationConsent = null
+                pending.onConfirm()
+            },
+            onDismiss = {
+                pendingRemoteTranslationConsent = null
             },
         )
     }
@@ -242,6 +309,8 @@ private fun TranslationTaskRow(
 @Composable
 private fun TranslationTaskDetailDialog(
     snapshot: ReaderViewModel.TranslationPageTaskSnapshot,
+    bubbleTexts: List<String>,
+    onBubbleSelected: (Int) -> Unit,
     onDismiss: () -> Unit,
     onRetry: () -> Unit,
 ) {
@@ -261,6 +330,16 @@ private fun TranslationTaskDetailDialog(
         title = { Text(title) },
         text = {
             LazyColumn(modifier = Modifier.heightIn(max = 480.dp)) {
+                if (bubbleTexts.isNotEmpty()) {
+                    item { Text(stringResource(R.string.reader_translation_edit_bubble)) }
+                    items(bubbleTexts.size) { index ->
+                        TvTextButton(onClick = { onBubbleSelected(index) }) {
+                            Text("${index + 1}. ${bubbleTexts[index]}")
+                        }
+                    }
+                } else if (snapshot.state == TranslationLayerState.READY) {
+                    item { Text(stringResource(R.string.reader_translation_bubble_unavailable)) }
+                }
                 item { Text(message) }
             }
         },

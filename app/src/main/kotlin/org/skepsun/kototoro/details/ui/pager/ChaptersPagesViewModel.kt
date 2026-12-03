@@ -92,7 +92,7 @@ abstract class ChaptersPagesViewModel(
     val mangaDetails = MutableStateFlow<ContentDetails?>(null)
     val readingState = MutableStateFlow<ReaderState?>(null)
 
-    /** Furthest chapter ever read (0 when not recorded); unlike [readingState] it does not follow reopened chapters. */
+    /** Furthest chapter in saved history, or 0 when unavailable. */
     val furthestReadChapterId = MutableStateFlow(0L)
 
     data class QualityProbeResult(val snapshot: Set<Long>, val qualities: List<String>)
@@ -135,6 +135,12 @@ abstract class ChaptersPagesViewModel(
         scope = viewModelScope + Dispatchers.Default,
         key = AppSettings.KEY_HIDE_READ_CHAPTERS,
         valueProducer = { isHideReadChapters },
+    )
+
+    val isKeepReadChaptersDimmed = settings.observeAsStateFlow(
+        scope = viewModelScope + Dispatchers.Default,
+        key = AppSettings.KEY_KEEP_READ_CHAPTERS_DIMMED,
+        valueProducer = { keepReadChaptersDimmed },
     )
 
     val isMergeRepeatedChapters = settings.observeAsStateFlow(
@@ -297,10 +303,21 @@ abstract class ChaptersPagesViewModel(
 
     private val translatedChapterIdsFlow: Flow<Set<Long>> = translatedChaptersFlow.map { it.ready }
 
+    private val chapterSourceDetails = mangaDetails.distinctUntilChanged { old, new ->
+        old === new || (
+            old != null && new != null &&
+                old.id == new.id &&
+                old.isLocal == new.isLocal &&
+                old.toContent().source.getContentType() == new.toContent().source.getContentType() &&
+                old.allChapters == new.allChapters &&
+                old.local?.manga?.chapters == new.local?.manga?.chapters
+            )
+    }
+
     private val baseChaptersFlow = combine(
-        mangaDetails,
-        combine(readingState, furthestReadChapterId) { state, furthest ->
-            ReadMarks(current = state?.chapterId ?: 0L, furthest = furthest)
+        chapterSourceDetails,
+        combine(readingState, furthestReadChapterId, isKeepReadChaptersDimmed) { state, furthest, keepDimmed ->
+            ReadMarks(current = state?.chapterId ?: 0L, furthest = furthest, keepDimmed = keepDimmed)
         }.distinctUntilChanged(),
         selectedBranch,
         newChaptersCount,
@@ -309,7 +326,10 @@ abstract class ChaptersPagesViewModel(
         isDownloadedOnly,
         isMergeRepeatedChapters,
     ) { manga, marks, branch, news, bookmarks, grid, downloadedOnly, mergeRepeated ->
-        val baseChapters = if (mergeRepeated && manga != null) {
+        if (manga == null || (manga.allChapters.isEmpty() && manga.local?.manga?.chapters.isNullOrEmpty())) {
+            return@combine emptyList()
+        }
+        val baseChapters = if (mergeRepeated) {
             val allBranches = manga.chapters.keys.toList()
             if (allBranches.size > 1) {
                 allBranches.flatMap { b ->
@@ -322,6 +342,7 @@ abstract class ChaptersPagesViewModel(
                         isGrid = grid,
                         isDownloadedOnly = downloadedOnly,
                         shareProgressAcrossBranches = true,
+                        keepReadChaptersDimmed = marks.keepDimmed,
                     )
                 }
             } else {
@@ -333,10 +354,11 @@ abstract class ChaptersPagesViewModel(
                     bookmarks = bookmarks,
                     isGrid = grid,
                     isDownloadedOnly = downloadedOnly,
+                    keepReadChaptersDimmed = marks.keepDimmed,
                 )
             }
         } else {
-            manga?.mapChapters(
+            manga.mapChapters(
                 currentChapterId = marks.current,
                 furthestChapterId = marks.furthest,
                 newCount = news,
@@ -344,7 +366,8 @@ abstract class ChaptersPagesViewModel(
                 bookmarks = bookmarks,
                 isGrid = grid,
                 isDownloadedOnly = downloadedOnly,
-            ).orEmpty()
+                keepReadChaptersDimmed = marks.keepDimmed,
+            )
         }
         expandEpubChaptersIfNeeded(baseChapters)
     }
@@ -454,6 +477,10 @@ abstract class ChaptersPagesViewModel(
 
     fun setHideReadChapters(newValue: Boolean) {
         settings.isHideReadChapters = newValue
+    }
+
+    fun setKeepReadChaptersDimmed(newValue: Boolean) {
+        settings.keepReadChaptersDimmed = newValue
     }
 
     fun setMergeRepeatedChapters(newValue: Boolean) {
@@ -656,8 +683,12 @@ abstract class ChaptersPagesViewModel(
         schedulePreparation(snapshot, DownloadTaskKind.PREPARE_TRANSLATION, isMeteredNetworkAllowed)
     }
 
-    fun prepareSuperResolution(snapshot: Set<Long>) {
-        schedulePreparation(snapshot, DownloadTaskKind.PREPARE_SUPER_RESOLUTION, true)
+    /**
+     * Upscales the selected chapters in the background. Chapters that are not downloaded are downloaded first,
+     * and pages already upscaled with the current model are found in the cache and skipped.
+     */
+    fun prepareSuperResolution(snapshot: Set<Long>, isMeteredNetworkAllowed: Boolean) {
+        schedulePreparation(snapshot, DownloadTaskKind.PREPARE_SUPER_RESOLUTION, isMeteredNetworkAllowed)
     }
 
     private fun schedulePreparation(
@@ -667,7 +698,7 @@ abstract class ChaptersPagesViewModel(
     ) {
         val manga = mangaDetails.value?.toContent() ?: return
         val items = chapters.value.filter { it.chapter.id in snapshot }
-            .filter { it.isDownloaded || it.chapter.source.isLocal }
+            .filter { kind == DownloadTaskKind.PREPARE_SUPER_RESOLUTION || it.isDownloaded || it.chapter.source.isLocal }
         if (items.isEmpty()) {
             return
         }
@@ -721,10 +752,7 @@ abstract class ChaptersPagesViewModel(
 
 
     protected open suspend fun onDownloadComplete(downloadedContent: LocalContent?) {
-        downloadedContent ?: return
-        mangaDetails.update {
-            interactor.updateLocal(it, downloadedContent)
-        }
+        mangaDetails.update { interactor.updateLocal(it, downloadedContent) }
     }
 
     private companion object {
@@ -756,7 +784,7 @@ internal fun List<ChapterListItem>.mergeRepeated(): List<ChapterListItem> {
         if (groupList.size == 1) {
             groupList.first()
         } else {
-            groupList.maxWithOrNull(
+            groupList.firstOrNull { it.isCurrent } ?: groupList.maxWithOrNull(
                 compareBy<ChapterListItem> { it.chapter.uploadDate }
                     .thenBy { it.isDownloaded }
                     .thenBy { it.chapter.scanlator?.isNotBlank() == true }
@@ -766,4 +794,4 @@ internal fun List<ChapterListItem>.mergeRepeated(): List<ChapterListItem> {
     }
 }
 
-private data class ReadMarks(val current: Long, val furthest: Long)
+private data class ReadMarks(val current: Long, val furthest: Long, val keepDimmed: Boolean)

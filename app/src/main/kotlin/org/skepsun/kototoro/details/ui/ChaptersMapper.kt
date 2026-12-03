@@ -7,9 +7,11 @@ import org.skepsun.kototoro.core.ui.chapters.ChapterSection
 import org.skepsun.kototoro.history.domain.ChapterOrder
 import org.skepsun.kototoro.history.domain.chapterIsAfter
 import org.skepsun.kototoro.history.domain.chapterReadThrough
+import org.skepsun.kototoro.core.ui.chapters.missingChapterCounts
 import org.skepsun.kototoro.core.ui.chapters.shouldShowVolumeHeaders
 import org.skepsun.kototoro.core.ui.chapters.withVolumeSections
 import org.skepsun.kototoro.details.data.ContentDetails
+import org.skepsun.kototoro.details.ui.model.ChapterGapItem
 import org.skepsun.kototoro.details.ui.model.ChapterListItem
 import org.skepsun.kototoro.details.ui.model.toListItem
 import org.skepsun.kototoro.list.ui.model.ListModel
@@ -17,17 +19,10 @@ import org.skepsun.kototoro.local.epub.ChapterMetadata
 import org.skepsun.kototoro.local.epub.ChapterType
 import org.skepsun.kototoro.parsers.model.ContentChapter
 import org.skepsun.kototoro.parsers.util.mapToSet
-import org.skepsun.kototoro.core.model.isLocal
+import org.skepsun.kototoro.core.model.getContentType
+import org.skepsun.kototoro.local.domain.model.isLocalChapterUrl
+import org.skepsun.kototoro.parsers.model.ContentType
 import org.skepsun.kototoro.reader.ui.FULLY_READ_CHAPTER_ID
-
-/**
- * Checks if a chapter URL points to a local file (i.e. actually downloaded),
- * as opposed to still being a remote URL in index.json metadata.
- */
-private fun String.isLocalChapterUrl(): Boolean =
-    startsWith("file:") || startsWith("zip:") || startsWith("file+zip:") ||
-        startsWith("content+zip:") || startsWith("file+pdf:") || startsWith("content+pdf:") ||
-        startsWith("content:") || startsWith("epub:") || startsWith("localepub:")
 
 /**
  * Represents a group of chapters for UI display
@@ -51,6 +46,7 @@ fun ContentDetails.mapChapters(
     isDownloadedOnly: Boolean,
     shareProgressAcrossBranches: Boolean = false,
     furthestChapterId: Long = 0L,
+    keepReadChaptersDimmed: Boolean = true,
 ): List<ChapterListItem> {
     val resolvedBranch = when {
         branch == null -> null
@@ -61,6 +57,7 @@ fun ContentDetails.mapChapters(
     }
     val remoteChapters = chapters[resolvedBranch].orEmpty()
     val localChapters = local?.manga?.getChapters(resolvedBranch).orEmpty()
+        .filter { it.url.isLocalChapterUrl() }
     android.util.Log.d(
         "ChaptersMapper",
         "mapChapters: requestedBranch=$branch, resolvedBranch=$resolvedBranch, remoteCount=${remoteChapters.size}, localCount=${localChapters.size}, allBranches=${chapters.mapValues { it.value.size }}",
@@ -92,19 +89,33 @@ fun ContentDetails.mapChapters(
         null
     }
 
+    val contentType = toContent().source.getContentType()
+    val isVideo = contentType == ContentType.VIDEO || contentType == ContentType.HENTAI_VIDEO
     val currentChapter = remoteChapters.find { it.id == currentChapterId }
         ?: localChapters.find { it.id == currentChapterId }
         ?: if (shareProgressAcrossBranches) allChapters.find { it.id == currentChapterId } else null
-    // Reopening an earlier chapter moves the current one back; chapters already read further on stay read.
     val furthestChapter = furthestChapterId.takeIf { it != 0L }?.let { id ->
         remoteChapters.find { it.id == id }
             ?: localChapters.find { it.id == id }
             ?: if (shareProgressAcrossBranches) allChapters.find { it.id == id } else null
     }
-    val readUpTo = chapterReadThrough(currentChapter?.toOrder(), furthestChapter?.toOrder())
+    val currentOrder = currentChapter?.toOrder()
+    val readUpTo = chapterReadThrough(currentOrder, furthestChapter?.toOrder())
+    val dimUpTo = if (keepReadChaptersDimmed) readUpTo else currentOrder
 
-    if (!isDownloadedOnly || local?.manga?.chapters == null) {
-        for ((index, chapter) in remoteChapters.withIndex()) {
+    fun isChapterUnread(chapter: ContentChapter, cutoff: ChapterOrder?, requireKnownOrder: Boolean = false): Boolean {
+        if (currentChapterId == FULLY_READ_CHAPTER_ID) return false
+        if (cutoff == null) return true
+        if (requireKnownOrder && (chapter.number == 0f || cutoff.number == 0f)) {
+            if (chapter.id == currentChapterId || chapter.id == cutoff.id) return false
+            // Imported downloads can lack numbering. Only distinct, known volumes establish order in this case.
+            if (chapter.volume <= 0 || cutoff.volume <= 0 || chapter.volume == cutoff.volume) return true
+        }
+        return chapterIsAfter(chapter.number, chapter.volume, cutoff.number, cutoff.volume)
+    }
+
+    if (!isDownloadedOnly || (isVideo && local?.manga?.chapters == null)) {
+        for (chapter in remoteChapters) {
             val localById = localMapById?.remove(chapter.id)
             val localByUrl = if (localById == null) {
                 localMapByUrl?.remove(chapter.url)?.also {
@@ -115,31 +126,36 @@ fun ContentDetails.mapChapters(
             }
             val local = localById ?: localByUrl
             val finalChapter = local ?: chapter
-            val isUnread = when {
-                currentChapterId == FULLY_READ_CHAPTER_ID -> false
-                readUpTo != null -> chapterIsAfter(chapter.number, chapter.volume, readUpTo.number, readUpTo.volume)
-                else -> true
-            }
+            val isUnread = isChapterUnread(chapter, readUpTo)
+            val isDimmed = if (dimUpTo === readUpTo) !isUnread else !isChapterUnread(chapter, dimUpTo)
 
             result += finalChapter.toListItem(
                 isCurrent = chapter.id == currentChapterId || finalChapter.id == currentChapterId,
                 isUnread = isUnread,
                 isNew = isUnread && result.size >= newFrom,
-                isDownloaded = local != null && local.url.isLocalChapterUrl(),
+                isDownloaded = local != null,
                 isBookmarked = chapter.id in bookmarked || finalChapter.id in bookmarked,
                 isGrid = isGrid,
+                isDimmed = isDimmed,
             )
         }
     }
     if (!localMapById.isNullOrEmpty()) {
         for (chapter in localMapById.values) {
+            val isUnread = isChapterUnread(chapter, readUpTo, requireKnownOrder = true)
+            val isDimmed = if (dimUpTo === readUpTo) {
+                !isUnread
+            } else {
+                !isChapterUnread(chapter, dimUpTo, requireKnownOrder = true)
+            }
             result += chapter.toListItem(
                 isCurrent = chapter.id == currentChapterId,
-                isUnread = true,
+                isUnread = isUnread,
                 isNew = false,
-                isDownloaded = chapter.source.isLocal || chapter.url.isLocalChapterUrl(),
+                isDownloaded = true,
                 isBookmarked = chapter.id in bookmarked,
                 isGrid = isGrid,
+                isDimmed = isDimmed,
             )
         }
     }
@@ -153,15 +169,14 @@ fun ContentDetails.mapChapters(
 
 private fun ContentChapter.toOrder() = ChapterOrder(id, number, volume)
 
-private fun ContentChapter.isAfter(current: ContentChapter): Boolean {
-    return org.skepsun.kototoro.core.ui.chapters.chapterIsAfter(number, volume, current.number, current.volume)
-}
-
 /** A lone "Unknown volume" header says nothing; only group when some chapter has a volume or group name. */
 internal fun shouldShowVolumeHeaders(chapters: List<ContentChapter>): Boolean =
     shouldShowVolumeHeaders(chapters, ContentChapter::volume, ContentChapter::scanlator)
 
-fun List<ChapterListItem>.withVolumeHeaders(context: Context): MutableList<ListModel> {
+fun List<ChapterListItem>.withVolumeHeaders(
+    context: Context,
+    showMissingChapters: Boolean = true,
+): MutableList<ListModel> {
     // 检查是否有EPUB章节（通过URL判断）
     val hasEpubChapters = any { it.chapter.url.startsWith("epub://") || it.chapter.url.contains("#chapter/") }
 
@@ -170,12 +185,17 @@ fun List<ChapterListItem>.withVolumeHeaders(context: Context): MutableList<ListM
         return withEpubVolumeGroups(context)
     } else {
         // 普通章节：共享的 volume 分组逻辑（与 Windows 端一致）
-        return withVolumeSections(this, { it.chapter.volume }, { it.chapter.scanlator }).mapTo(
-            ArrayList<ListModel>((size * 1.4).toInt()),
-        ) { section ->
+        val gaps = if (showMissingChapters) {
+            missingChapterCounts(this, { it.chapter.number }, { it.chapter.volume })
+        } else {
+            emptyMap()
+        }
+        val result = ArrayList<ListModel>((size * 1.4).toInt())
+        var itemIndex = 0
+        for (section in withVolumeSections(this, { it.chapter.volume }, { it.chapter.scanlator })) {
             when (section) {
                 // Volumes fold like EPUB books; a volume that comes back later in the list folds with its first run.
-                is ChapterSection.Header -> org.skepsun.kototoro.list.ui.model.CollapsibleListHeader(
+                is ChapterSection.Header -> result += org.skepsun.kototoro.list.ui.model.CollapsibleListHeader(
                     text = section.customName ?: if (section.volume <= 0) {
                         context.getString(R.string.volume_unknown)
                     } else {
@@ -184,11 +204,21 @@ fun List<ChapterListItem>.withVolumeHeaders(context: Context): MutableList<ListM
                     isCollapsible = true,
                     groupId = "volume_${section.volume}_${section.customName.orEmpty()}",
                 )
-                is ChapterSection.Item -> section.chapter
+                is ChapterSection.Item -> {
+                    gaps[itemIndex]?.let { result += ChapterGapItem(it, section.chapter.chapter.id) }
+                    itemIndex++
+                    result += section.chapter
+                }
             }
         }
+        // Descending lists end with the lowest chapter, so its leading gap comes last.
+        gaps[size]?.let { result += ChapterGapItem(it, -lastOrNull()?.chapter?.id.let { id -> id ?: 0L } - 1) }
+        return result
     }
 }
+
+/** Chapters missing across every gap in a list built by [withVolumeHeaders]. */
+fun List<ListModel>.missingChapterTotal(): Int = sumOf { (it as? ChapterGapItem)?.missingCount ?: 0 }
 
 /**
  * 为EPUB章节添加卷分组（使用CollapsibleListHeader）

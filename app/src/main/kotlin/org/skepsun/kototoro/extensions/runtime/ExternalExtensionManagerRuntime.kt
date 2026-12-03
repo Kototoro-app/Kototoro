@@ -4,6 +4,9 @@ import android.content.Context
 import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -85,8 +88,25 @@ class ExternalExtensionManagerRuntime<ResultT, SuccessT, ErrorT, SourceT, Wrappe
 
     private fun registerPackageObserver(loadAction: suspend () -> Unit) {
         if (isPackageObserverRegistered) return
+        // Broadcasts only request a reload: requests that arrive while one is pending (a burst of
+        // package events, or a batch update holding ExternalExtensionReloadGate) fold into one.
+        val reloadRequests = Channel<Unit>(Channel.CONFLATED)
         registerExternalExtensionPackageObserver(context) {
-            loadAction()
+            reloadRequests.trySend(Unit)
+        }
+        scope.launch {
+            ExternalExtensionReloadGate.forcedReloads.drop(1).collect {
+                reloadRequests.trySend(Unit)
+            }
+        }
+        scope.launch {
+            for (request in reloadRequests) {
+                delay(PACKAGE_RELOAD_DEBOUNCE_MS)
+                ExternalExtensionReloadGate.awaitOpen()
+                reloadRequests.tryReceive()
+                runCatching { loadAction() }
+                    .onFailure { Log.e("ExtensionRuntime", "$ecosystem package reload failed", it) }
+            }
         }
         isPackageObserverRegistered = true
     }
@@ -95,6 +115,10 @@ class ExternalExtensionManagerRuntime<ResultT, SuccessT, ErrorT, SourceT, Wrappe
         launch {
             loadAction()
         }
+    }
+
+    private companion object {
+        const val PACKAGE_RELOAD_DEBOUNCE_MS = 1_000L
     }
 
     private data class SourceSnapshot<SourceT, WrappedSourceT>(

@@ -2,7 +2,6 @@ package org.skepsun.kototoro.tracker.ui.feed.compose
 
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -21,7 +20,6 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import org.skepsun.kototoro.R
-import org.skepsun.kototoro.core.model.isNsfw
 import org.skepsun.kototoro.core.ui.compose.AppLayoutTokens
 import org.skepsun.kototoro.core.ui.compose.HeroCoverSnapshotStore
 import org.skepsun.kototoro.core.ui.compose.HorizontalRailAnimatedVisibility
@@ -35,7 +33,7 @@ import org.skepsun.kototoro.core.ui.compose.rememberRailAnimationFactor
 import org.skepsun.kototoro.core.ui.feed.UpdatedContentCarousel as SharedUpdatedContentCarousel
 import org.skepsun.kototoro.core.util.ext.mangaExtra
 import org.skepsun.kototoro.list.ui.compose.ContentCardCornerBadges
-import org.skepsun.kototoro.list.ui.compose.ContentCardNsfwBadge
+import org.skepsun.kototoro.list.ui.compose.carouselEndBadges
 import org.skepsun.kototoro.list.ui.compose.asBadgeModel
 import org.skepsun.kototoro.list.ui.compose.contentCardBadgeMetricsFor
 import org.skepsun.kototoro.tracker.ui.feed.model.UpdatedContentHeader
@@ -44,7 +42,7 @@ import org.skepsun.kototoro.tracker.ui.feed.model.UpdatedContentHeaderItem
 @Immutable
 data class UpdatedContentCarouselPrefs(
     val gridScale: Float,
-    val badgesBottomRight: Set<String>,
+    val cardBadges: Set<String>,
 )
 
 /** Android's carousel: the shared layout with Coil covers, card badges, rail animation and shared transitions. */
@@ -142,29 +140,16 @@ fun UpdatedContentCarousel(
             val counterBadgeModel = remember(model, item.totalNewChapters) {
                 model.asBadgeModel().copy(counter = item.totalNewChapters)
             }
+            // The counter, reading status and NSFW mark share one capsule at the top end, as on grid cards.
+            val endBadges = remember(prefs.cardBadges) { carouselEndBadges(prefs.cardBadges) }
             ContentCardCornerBadges(
-                badges = if (item.totalNewChapters > 0) setOf("counter") else emptySet(),
+                badges = endBadges,
                 item = counterBadgeModel,
                 corner = Alignment.TopEnd,
                 cardRadius = 12.dp,
                 metrics = badgeMetrics,
                 modifier = Modifier.align(Alignment.TopEnd),
             )
-            if ("nsfw" in prefs.badgesBottomRight) {
-                ContentCardCornerBadges(
-                    badges = prefs.badgesBottomRight,
-                    item = model.asBadgeModel(),
-                    corner = Alignment.BottomEnd,
-                    cardRadius = 12.dp,
-                    metrics = badgeMetrics,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(badgeMetrics.outerPadding),
-                )
-            } else if (model.manga.isNsfw()) {
-                ContentCardNsfwBadge(
-                    metrics = badgeMetrics,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(badgeMetrics.outerPadding),
-                )
-            }
         },
     )
 }

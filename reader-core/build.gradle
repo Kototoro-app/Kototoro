@@ -37,6 +37,12 @@ kotlin {
 	}
 
 	sourceSets {
+		getByName('jvmMain') {
+			dependencies {
+				// The priority permit pool and prefetch sequence are JVM-only (java.util queues, coroutines).
+				api "org.jetbrains.kotlinx:kotlinx-coroutines-core:${libs.versions.coroutines.get()}"
+			}
+		}
 		getByName('jvmTest') {
 			dependencies {
 				// kotest-runner-junit5 provides the JUnit 5 platform + jupiter api but NOT the jupiter
@@ -44,6 +50,7 @@ kotlin {
 				// the platform can discover the module's Jupiter tests; 5.8.2 aligns with kotest's
 				// junit-platform 1.8.2 / jupiter-api 5.8.2 pair.
 				implementation libs.kotest.runner.junit5
+				implementation libs.kotlinx.coroutines.test
 				implementation 'org.junit.jupiter:junit-jupiter:5.8.2'
 			}
 		}

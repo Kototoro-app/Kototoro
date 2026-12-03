@@ -23,8 +23,10 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
@@ -46,6 +48,9 @@ import org.skepsun.kototoro.core.source.*
 import org.skepsun.kototoro.desktop.runtime.DesktopNsfwTarget
 import org.skepsun.kototoro.desktop.runtime.isNsfwSource
 import org.skepsun.kototoro.core.ui.compose.CompactPosterCardStyle
+import org.skepsun.kototoro.core.ui.compose.posterGridRowSpacing
+import org.skepsun.kototoro.list.ui.compose.ContentCardBadgeGroups
+import org.skepsun.kototoro.list.ui.compose.ContentCardBottomProgressBarHeight
 import org.skepsun.kototoro.list.domain.ReadingProgress
 import org.skepsun.kototoro.list.ui.compose.ContentCardBadgePill
 import org.skepsun.kototoro.list.ui.compose.ContentCardBadgeText
@@ -87,11 +92,15 @@ fun DesktopApp(controller: DesktopController, closing: Boolean = false, fullscre
     val challenges = controller.session.browserChallenges
     val challenge = challenges?.pending?.collectAsState()?.value
     val blockedSites = challenges?.blocked?.collectAsState()?.value.orEmpty()
+    var blockedDialogOpen by remember { mutableStateOf(false) }
     val browserScope = rememberCoroutineScope()
     val favouritesCollection = rememberContentCollectionState()
     val historyCollection = rememberContentCollectionState()
     val reading = state.screen == DesktopScreen.READER || state.screen == DesktopScreen.NOVEL ||
         state.screen == DesktopScreen.VIDEO
+    LaunchedEffect(blockedSites.isEmpty(), challenge != null, reading) {
+        if (blockedSites.isEmpty() || challenge != null || reading) blockedDialogOpen = false
+    }
     val listState = if (state.screen == DesktopScreen.DETAILS && state.detailsOrigin != null) {
         state.copy(screen = requireNotNull(state.detailsOrigin))
     } else state
@@ -99,15 +108,17 @@ fun DesktopApp(controller: DesktopController, closing: Boolean = false, fullscre
         val backdrop = rememberLayerBackdrop()
         // Record the canvas before controls draw, so a glass surface never samples itself.
         Box(Modifier.matchParentSize().layerBackdrop(backdrop).background(Canvas).background(desktopCanvasBrush()))
-        CompositionLocalProvider(LocalDesktopWindowWidth provides maxWidth, LocalDesktopBackdrop provides backdrop) {
+        val glassModel by controller.glass.model.collectAsState()
+        CompositionLocalProvider(LocalDesktopWindowWidth provides maxWidth, LocalDesktopBackdrop provides backdrop,
+            org.skepsun.kototoro.core.ui.glass.LocalGlassTuning provides glassModel.tuning,
+            LocalDesktopGlassEnabled provides glassModel.enabled) {
             Row(Modifier.fillMaxSize()) {
                 // Android's floating top chrome: the page draws under it and scrolls beneath it; the bar (the generic
                 // header, the challenge and failure notices, the progress line) floats over the page.
                 val pagePadding = if (reading || listState.screen == DesktopScreen.HOME) 0.dp else 24.dp
                 val headerPage = !reading && listState.screen !in OwnChromeScreens
                 // The progress line is not part of the bar: a load must not move the page's own bar and rows.
-                val rootBar = headerPage || challenge != null || (blockedSites.isNotEmpty() && !reading) ||
-                    state.error != null || state.message != null
+                val rootBar = headerPage || challenge != null || state.error != null || state.message != null
                 Box(Modifier.weight(1f).fillMaxHeight()) {
                 FloatingTopBarScaffold(
                     modifier = Modifier.fillMaxSize(),
@@ -143,11 +154,6 @@ fun DesktopApp(controller: DesktopController, closing: Boolean = false, fullscre
                                 windowNotice?.let { Text(it) }
                             }
                         }
-                    }
-                    // Android's "captcha required" notification: background loads never open the window themselves.
-                    if (blockedSites.isNotEmpty() && challenge == null && !reading) {
-                        BlockedSitesNotice(blockedSites, enabled = !closing && !state.busy,
-                            onVerify = controller::verifyBlockedSite, onDismiss = { challenges?.dismissBlocked(it) })
                     }
                     state.error?.let { Notice(it, true) }
                     state.message?.let { Notice(it, false) }
@@ -200,10 +206,12 @@ fun DesktopApp(controller: DesktopController, closing: Boolean = false, fullscre
                             DesktopScreen.CHANGELOG -> DesktopChangelogPage(controller, state)
                             DesktopScreen.CRASH_LOGS -> DesktopCrashLogsPage(controller, state)
                             DesktopScreen.BOOKMARKS -> DesktopBookmarksPage(controller, listState, !closing)
+                            DesktopScreen.DUPLICATES -> DesktopDuplicatesPage(controller, state)
                             DesktopScreen.REPLACE_RULES -> DesktopReplaceRulesPage(controller, state)
                             DesktopScreen.DICTIONARY_RULES -> DesktopDictionaryRulesPage(controller, state)
                             DesktopScreen.DOWNLOAD_SETTINGS -> DesktopDownloadSettingsPage(controller, state)
                             DesktopScreen.NAV_CONFIG -> DesktopNavigationConfigPage(controller, state)
+                            DesktopScreen.GLASS_SETTINGS -> DesktopGlassSettingsPage(controller, state)
                             DesktopScreen.MORE -> DesktopMorePanel(controller, !closing, onExitRequest)
                         }
                         if (state.screen == DesktopScreen.DETAILS && state.detailsOrigin != null) {
@@ -215,6 +223,15 @@ fun DesktopApp(controller: DesktopController, closing: Boolean = false, fullscre
                 }
                 // Over everything, at the top edge, without taking room from the bars below it.
                 if (state.busy || closing) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopStart))
+                // Android's "captcha required" notification: a subtle corner pill so background challenges never push
+                // the top bar or page content down.
+                if (blockedSites.isNotEmpty() && challenge == null && !reading) {
+                    BlockedSitesCornerPill(
+                        count = blockedSites.size,
+                        onClick = { blockedDialogOpen = true },
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 20.dp),
+                    )
+                }
                 }
                 // The vertical bar sits on the window's right edge, like Android's tablet bar.
                 if (!reading) DesktopNavigationRail(controller, listState, !closing)
@@ -227,6 +244,22 @@ fun DesktopApp(controller: DesktopController, closing: Boolean = false, fullscre
             }
             // A community work's other sources, from a chart or a similar-works rail on whichever page is showing.
             DesktopCommunitySourcePicker(controller)
+            if (blockedDialogOpen && blockedSites.isNotEmpty() && challenge == null && !reading) {
+                BlockedSitesDialog(
+                    sites = blockedSites,
+                    enabled = !closing && !state.busy,
+                    onVerify = { site ->
+                        blockedDialogOpen = false
+                        controller.verifyBlockedSite(site)
+                    },
+                    onDismissSite = { challenges?.dismissBlocked(it) },
+                    onDismissAll = {
+                        blockedDialogOpen = false
+                        challenges?.dismissAllBlocked()
+                    },
+                    onClose = { blockedDialogOpen = false },
+                )
+            }
         }
     }
 }
@@ -283,11 +316,11 @@ private val OwnChromeScreens = setOf(DesktopScreen.LIBRARY, DesktopScreen.HISTOR
  */
 private val ScrollUnderScreens = setOf(DesktopScreen.MORE, DesktopScreen.SERVICES, DesktopScreen.READER_SETTINGS,
     DesktopScreen.SOURCE_SETTINGS, DesktopScreen.STORAGE, DesktopScreen.DATA_CLEANUP, DesktopScreen.PLAYBACK_SETTINGS,
-    DesktopScreen.PROXY_SETTINGS, DesktopScreen.DOWNLOAD_SETTINGS, DesktopScreen.NAV_CONFIG, DesktopScreen.READING_STATS,
+    DesktopScreen.PROXY_SETTINGS, DesktopScreen.DOWNLOAD_SETTINGS, DesktopScreen.NAV_CONFIG, DesktopScreen.GLASS_SETTINGS, DesktopScreen.READING_STATS,
     DesktopScreen.REPLACE_RULES, DesktopScreen.SOURCE_TEST, DesktopScreen.EXTENSION_SETTINGS, DesktopScreen.SETUP_WIZARD, DesktopScreen.RECOMMENDATIONS,
     DesktopScreen.PREFERENCES, DesktopScreen.BACKUPS, DesktopScreen.UPDATED, DesktopScreen.SUGGESTIONS,
     DesktopScreen.BOOKMARKS, DesktopScreen.DOWNLOADS, DesktopScreen.CHANGELOG, DesktopScreen.CRASH_LOGS,
-    DesktopScreen.DICTIONARY_RULES, DesktopScreen.TAG_BLACKLIST, DesktopScreen.SEARCH)
+    DesktopScreen.DICTIONARY_RULES, DesktopScreen.TAG_BLACKLIST, DesktopScreen.SEARCH, DesktopScreen.DUPLICATES)
 
 /**
  * Where a page with its own floating bar starts that bar: below the window's notices, or at the page margin. The page
@@ -341,7 +374,9 @@ private fun Header(state: DesktopAppState, controller: DesktopController, enable
         DesktopScreen.DICTIONARY_RULES -> AndroidStrings["dictionary_rules"]
         DesktopScreen.DOWNLOAD_SETTINGS -> AndroidStrings["downloads"]
         DesktopScreen.BOOKMARKS -> AndroidStrings["bookmarks"]
+        DesktopScreen.DUPLICATES -> AndroidStrings["library_duplicates_title"]
         DesktopScreen.NAV_CONFIG -> AndroidStrings["main_screen_sections"]
+        DesktopScreen.GLASS_SETTINGS -> desktopText("glass.title")
         DesktopScreen.EXTENSIONS -> desktopText("screens.extensions")
         DesktopScreen.DETAILS -> desktopText("screens.details")
         DesktopScreen.READER, DesktopScreen.NOVEL, DesktopScreen.VIDEO -> state.chapter?.title ?: desktopText("screens.reader")
@@ -363,27 +398,93 @@ private fun Header(state: DesktopAppState, controller: DesktopController, enable
 }
 
 @Composable
-private fun BlockedSitesNotice(sites: List<String>, enabled: Boolean, onVerify: (String) -> Unit,
-    onDismiss: (String) -> Unit) {
-    Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(16.dp),
-        modifier = Modifier.testTag("challenge-blocked")) {
-        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(desktopText("challenge.blockedTitle", sites.size), style = MaterialTheme.typography.titleSmall)
-            sites.take(3).forEach { site ->
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(site.removePrefix("https://").removePrefix("http://").trimEnd('/'), maxLines = 1,
-                        overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    TextButton({ onVerify(site) }, enabled = enabled,
-                        modifier = Modifier.testTag("challenge-blocked-verify:$site")) { Text(desktopText("challenge.verify")) }
-                    TextButton({ onDismiss(site) }, modifier = Modifier.testTag("challenge-blocked-dismiss:$site")) {
-                        Text(desktopText("challenge.dismiss"))
+internal fun BlockedSitesCornerPill(count: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val pillShape = RoundedCornerShape(percent = 50)
+    DesktopControlSurface(modifier = modifier.testTag("challenge-blocked"), shape = pillShape) {
+        Row(
+            modifier = Modifier.clip(pillShape).clickable(onClick = onClick)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                painterResource("icons/ic_web.svg"),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.tertiary,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(desktopText("challenge.blockedBadge"), style = MaterialTheme.typography.labelLarge, color = Ink)
+            Badge(
+                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                modifier = Modifier.testTag("challenge-blocked-count"),
+            ) {
+                Text(if (count > 99) "99+" else count.toString())
+            }
+        }
+    }
+}
+
+@Composable
+internal fun BlockedSitesDialog(
+    sites: List<String>,
+    enabled: Boolean,
+    onVerify: (String) -> Unit,
+    onDismissSite: (String) -> Unit,
+    onDismissAll: () -> Unit,
+    onClose: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        modifier = Modifier.testTag("challenge-blocked-dialog"),
+        title = { Text(desktopText("challenge.blockedDialogTitle")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    desktopText("challenge.blockedTitle", sites.size),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Column(
+                    Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    sites.forEach { site ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                site.removePrefix("https://").removePrefix("http://").trimEnd('/'),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(
+                                { onVerify(site) },
+                                enabled = enabled,
+                                modifier = Modifier.testTag("challenge-blocked-verify:$site"),
+                            ) { Text(desktopText("challenge.verify")) }
+                            TextButton(
+                                { onDismissSite(site) },
+                                modifier = Modifier.testTag("challenge-blocked-dismiss:$site"),
+                            ) { Text(desktopText("challenge.dismiss")) }
+                        }
                     }
                 }
             }
-            if (sites.size > 3) Text(desktopText("challenge.blockedMore", sites.size - 3),
-                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
-        }
-    }
+        },
+        dismissButton = {
+            TextButton(onDismissAll, modifier = Modifier.testTag("challenge-blocked-dismiss-all")) {
+                Text(desktopText("challenge.dismissAll"))
+            }
+        },
+        confirmButton = {
+            TextButton(onClose, modifier = Modifier.testTag("challenge-blocked-close")) {
+                Text(desktopText("common.close"))
+            }
+        },
+    )
 }
 
 @Composable
@@ -502,7 +603,7 @@ private fun SourceResults(controller: DesktopController, state: DesktopAppState,
             ),
             moreIcon = painterResource("icons/ic_more_vert.svg"),
             moreLabel = desktopText("common.more"),
-            surface = { modifier, content -> DesktopControlSurface(modifier, RoundedCornerShape(percent = 50), content) },
+            surface = { modifier, content -> DesktopControlSurface(modifier, RoundedCornerShape(percent = 50), content = content) },
             menuHost = { expanded, onDismiss, _, content -> DropdownMenu(expanded, onDismiss, content = content) },
             backModifier = Modifier.testTag("source-back"),
         )
@@ -603,7 +704,8 @@ internal fun ContentGrid(contents: List<SourceContent>, enabled: Boolean, covers
     ContentCollectionGrid(count = rows.size, key = { rows[it].key(contents) },
         fullSpan = { rows[it] is ContentRow.Header }, contentType = { rows[it].javaClass },
         columns = GridCells.Adaptive((112 * gridScale).dp), state = collectionState?.grid ?: rememberLazyGridState(),
-        verticalArrangement = Arrangement.spacedBy(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(posterGridRowSpacing(titleOverlay)),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxSize().testTag("content-grid"),
         contentPadding = contentPadding, header = header,
         canLoadMore = onReachEnd != null && !endReached,
@@ -627,48 +729,49 @@ internal fun ContentGrid(contents: List<SourceContent>, enabled: Boolean, covers
             val style = CompactPosterCardStyle(maxWidth, maxWidth * (136f / 96f), 12.dp)
             val metrics = remember(maxWidth) { contentCardBadgeMetricsFor(maxWidth) }
             val percent = progressOf(content)?.takeIf { ReadingProgress.isValid(it) }
-            // Android's compact grid lifts the bottom badges clear of the title on the scrim.
-            val bottomLift = if (titleOverlay) (style.posterHeight.value * 0.28f).dp.coerceIn(32.dp, 44.dp) else 0.dp
+            val hasProgressBar = percent != null && percent > 0f
             ContentPosterCard(ContentCardPresentation(content.id, content.title), style,
                 caption = captionOf(content),
                 rimBorderBrush = rimBorderBrush,
                 onClick = { if (selecting) onToggleSelection(content) else onOpen(content) },
                 onLongClick = { onToggleSelection(content) },
-                enabled = enabled, isSelected = isSelected, compactOverlay = titleOverlay, gridScale = gridScale,
+                enabled = enabled, isSelected = isSelected, compactOverlay = titleOverlay,
                 cellContentPadding = PaddingValues(0.dp),
+                // Android keeps the cover title clear of the progress bar the same way.
+                titleBottomInset = if (titleOverlay && hasProgressBar) ContentCardBottomProgressBarHeight else 0.dp,
                 modifier = Modifier.testTag("content:${content.id}"),
                 cover = { DesktopCover(content, covers, Modifier.matchParentSize()) },
                 overlays = {
-                    // Android pins the unread counter to the top-right corner, a lone number in the
-                    // accent pill (KototoroContentCard), and the language pill to the bottom-left.
+                    // The shared two-group layout Android's cards use: each badge is placed by its kind
+                    // (the language with where the work comes from, the pin with its state) and the
+                    // new-chapter counter leads the end capsule; only drawing the items is desktop's.
                     val newChapters = newChaptersOf(content)
-                    if (newChapters > 0) {
-                        ContentCardBadgePill(ContentCardBadgeTone.COUNTER, isIosStyle, metrics,
-                            Modifier.align(Alignment.TopEnd).padding(end = 5.dp, top = 5.dp)
-                                .testTag("content-new-chapters:${content.id}")
-                                .semantics {
-                                    contentDescription = desktopText("library.newChapters", newChapters)
-                                }) { colors ->
-                            ContentCardBadgeText(newChapters.toString(), colors.content, metrics)
+                    val locale = content.source.locale.substringBefore('-').substringBefore('_').uppercase()
+                    val shown = buildSet {
+                        if (locale.isNotBlank()) add("language")
+                        if (pinnedOf(content)) add("pin")
+                    }
+                    ContentCardBadgeGroups(
+                        shown = shown,
+                        counter = newChapters.takeIf { it > 0 }?.toString(),
+                        isIosStyle = isIosStyle,
+                        metrics = metrics,
+                        edgePadding = 5.dp,
+                        counterModifier = Modifier.testTag("content-new-chapters:${content.id}")
+                            .semantics { contentDescription = desktopText("library.newChapters", newChapters) },
+                    ) { key, color ->
+                        when (key) {
+                            "language" -> Box(Modifier.testTag("content-language:${content.id}")) {
+                                ContentCardBadgeText(locale, color, metrics)
+                            }
+                            "pin" -> Icon(painterResource("icons/ic_pin.svg"), desktopText("library.pinned"),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(metrics.iconSize).testTag("content-pinned:${content.id}"))
                         }
                     }
-                    val locale = content.source.locale.substringBefore('-').substringBefore('_').uppercase()
-                    if (locale.isNotBlank()) ContentCardBadgePill(ContentCardBadgeTone.NEUTRAL, isIosStyle, metrics,
-                        Modifier.align(Alignment.BottomStart).padding(start = 5.dp, bottom = bottomLift + 5.dp)
-                            .testTag("content-language:${content.id}")) { colors ->
-                        ContentCardBadgeText(locale, colors.content, metrics)
-                    }
-                    // Android draws a pin icon among the card badges (KototoroContentCard's "pin" badge);
-                    // the bottom-right corner is the only slot the other pills leave free.
-                    if (pinnedOf(content)) Icon(painterResource("icons/ic_pin.svg"),
-                        desktopText("library.pinned"),
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.align(Alignment.BottomEnd)
-                            .padding(end = 5.dp, bottom = bottomLift + 5.dp).size(18.dp)
-                            .testTag("content-pinned:${content.id}"))
                 },
                 progress = {
-                    if (percent != null) ContentCardBottomProgressBar(percent, ReadingProgress.isCompleted(percent),
+                    if (percent != null) ContentCardBottomProgressBar(percent,
                         Modifier.align(Alignment.BottomCenter).testTag("content-progress:${content.id}"))
                 },
             )
@@ -757,7 +860,7 @@ private fun ContentRowList(contents: List<SourceContent>, rows: List<ContentRow>
                 if (newChapters > 0) Text(desktopText("library.newChapters", newChapters),
                     fontSize = 12.sp, color = Accent,
                     modifier = Modifier.padding(top = 5.dp).testTag("content-new-chapters:${content.id}"))
-                if (percent != null) ContentCardBottomProgressBar(percent, ReadingProgress.isCompleted(percent),
+                if (percent != null) ContentCardBottomProgressBar(percent,
                     Modifier.fillMaxWidth().padding(top = 5.dp).testTag("content-progress:${content.id}"))
             },
         )

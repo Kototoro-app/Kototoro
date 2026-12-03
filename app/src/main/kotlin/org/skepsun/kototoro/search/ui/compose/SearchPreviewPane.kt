@@ -7,11 +7,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.core.text.HtmlCompat
 import coil3.request.ImageRequest
-import org.skepsun.kototoro.core.ui.preview.TabletPreviewChapter
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.ui.preview.TabletPreviewChapter
 import org.skepsun.kototoro.core.util.ext.mangaSourceExtra
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.model.ContentChapter
+import java.text.DateFormat
+import java.util.Date
 
 @Composable
 internal fun rememberPreviewCoverRequest(content: Content): ImageRequest {
@@ -32,11 +34,18 @@ internal fun Content.previewDescription(): String {
 
 internal fun Content.previewAuthors(): String = authors.take(2).joinToString(" · ")
 
+internal fun Content.previewUpdatedText(): String? {
+    val latestUpload = chapters.orEmpty().maxOfOrNull { it.uploadDate } ?: 0L
+    if (latestUpload <= 0L) return null
+    return DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(latestUpload))
+}
+
 @Composable
 internal fun previewChapterData(chapter: ContentChapter): TabletPreviewChapter {
     val title = chapter.title?.takeIf(String::isNotBlank)
         ?: chapter.numberString()?.let { "#$it" }
         ?: stringResource(R.string.unnamed_chapter)
+    val numberBadge = chapter.numberString()
     val metadata = remember(chapter.number, chapter.scanlator, chapter.branch, chapter.uploadDate) {
         buildList {
             chapter.numberString()?.let { add("#$it") }
@@ -53,7 +62,7 @@ internal fun previewChapterData(chapter: ContentChapter): TabletPreviewChapter {
         }.joinToString(" · ")
     }
 
-    return TabletPreviewChapter(chapter.id, title, metadata)
+    return TabletPreviewChapter(chapter.id, title, metadata, numberBadge = numberBadge)
 }
 
 internal typealias PreviewChapterGroups = org.skepsun.kototoro.core.ui.preview.TabletPreviewChapterGroups<ContentChapter>

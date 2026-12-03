@@ -291,6 +291,8 @@
     <string name="other_cache">其他快取</string>
     <string name="storage_usage">儲存區使用</string>
     <string name="importing_manga">正在匯入漫畫</string>
+    <string name="importing_local_content">正在匯入…</string>
+    <string name="local_imports">本機匯入</string>
     <string name="import_completed">匯入已完成</string>
     <string name="import_will_start_soon">即將開始匯入</string>
     <string name="feed">訂閱</string>
@@ -338,7 +340,7 @@
     <string name="read_more">閱讀更多</string>
     <string name="queued">排隊</string>
     <string name="show_pages_numbers">頁碼</string>
-    <string name="status_reading">閱讀</string>
+    <string name="status_reading">在追</string>
     <string name="download_started">下載已開始</string>
     <string name="download_option_whole_manga">整個漫畫</string>
     <string name="download_option_manual_selection">手動選擇章節</string>
@@ -349,7 +351,7 @@
     <string name="default_mode">預設模式</string>
     <string name="detect_reader_mode">自動檢測閱讀器模式</string>
     <string name="send">發送</string>
-    <string name="status_planned">計畫</string>
+    <string name="status_planned">想追</string>
     <string name="reorder">重新排序</string>
     <string name="reorder_hint">拖動控制手柄或長按條目調整排序，完成後儲存。</string>
     <string name="reorder_move_up">上移</string>
@@ -362,10 +364,10 @@
     <string name="exit_confirmation">退出確認</string>
     <string name="saved_manga">儲存的漫畫</string>
     <string name="pages_cache">頁面快取</string>
-    <string name="status_completed">完成</string>
-    <string name="status_on_hold">暫停</string>
-    <string name="status_re_reading">重新閱讀</string>
-    <string name="status_dropped">已放棄</string>
+    <string name="status_completed">已追完</string>
+    <string name="status_on_hold">擱置</string>
+    <string name="status_re_reading">重溫</string>
+    <string name="status_dropped">棄追</string>
     <string name="disable_all">全部禁用</string>
     <string name="report">報告</string>
     <string name="show_all">選是全部</string>
@@ -468,6 +470,9 @@
     <string name="description">描述</string>
     <string name="reader_zoom_buttons">顯示縮放按鈕</string>
     <string name="main_screen_sections">主畫面欄目</string>
+    <string name="pref_startup_page">啟動頁面</string>
+    <string name="pref_startup_page_summary">應用啟動時開啟的頁面</string>
+    <string name="startup_page_restore">恢復上次頁面</string>
     <string name="advanced">進階</string>
     <string name="color_dark">深色</string>
     <string name="too_many_requests_message">請求次數太多。請稍後再試</string>
@@ -865,8 +870,6 @@
     <string name="backup_tg_check">檢查 API 是否可用</string>
     <string name="backup_tg_echo">測試消息</string>
     <string name="backup_tg_id_not_set">未設置聊天ID</string>
-    <string name="badge_bottom_left">左下角標記</string>
-    <string name="badge_bottom_right">右下角標記</string>
     <string name="badge_favorite">收藏</string>
     <string name="badge_language">語言</string>
     <string name="badge_nsfw">18+</string>
@@ -874,8 +877,6 @@
     <string name="badge_saved">已保存內容</string>
     <string name="badge_score">打分</string>
     <string name="badge_source_icon">內容源圖標</string>
-    <string name="badge_top_left">左上角標記</string>
-    <string name="badge_top_right">右上角標記</string>
     <string name="badge_tracker">追蹤網站圖標</string>
     <string name="badges_in_lists">顯示漫畫標記</string>
     <string name="bangumi">Bangumi</string>
@@ -1055,6 +1056,8 @@
     <string name="details_translate_button_visible">在詳情頁顯示翻譯按鈕</string>
     <string name="details_translate_button_visible_summary">當翻譯可用時，在作品詳情頁顯示翻譯操作按鈕</string>
     <string name="modern_details_dock">現代詳細資訊 Dock</string>
+    <string name="details_summary_cards">顯示詳細資訊摘要卡片</string>
+    <string name="details_summary_cards_summary">使用圓角卡片顯示作品的基本資訊和簡介</string>
     <string name="modern_details_dock_summary">使用選取狀態更清晰、主要操作更突出的現代底欄</string>
     <string name="details_translate_title_and_description_hint">翻譯標題和描述</string>
     <string name="disable_captcha_auto_solve">禁用自動人機驗證</string>
@@ -1330,6 +1333,8 @@
     <string name="import_backup_aniyomi_family_summary">Aniyomi、Anikku 或 Animiru 漫畫與動畫備份。</string>
     <string name="import_backup_venera">Venera</string>
     <string name="import_backup_venera_summary">Venera ZIP 備份。</string>
+    <string name="import_backup_usagi">Usagi</string>
+    <string name="import_backup_usagi_summary">Usagi ZIP 備份：收藏及其分類和閱讀歷史。書籤、追蹤和統計資料不會匯入。</string>
     <string name="import_compatible_backup">匯入相容備份</string>
     <string name="import_compatible_backup_summary">選擇來源應用程式類型後，再選擇對應的備份檔案。</string>
     <string name="import_button">導入</string>
@@ -1765,6 +1770,8 @@
     <string name="reader_super_resolution_noise_3">極高（3）</string>
     <string name="reader_super_resolution_noise_n1">無（-1）</string>
     <string name="reader_super_resolution_summary">使用 RealCUGAN 提升圖像分辨率（可能顯著增加電池和性能消耗）</string>
+    <string name="reader_super_resolution_skip_sharp">跳過清晰頁面</string>
+    <string name="reader_super_resolution_skip_sharp_summary">原圖寬度已達到螢幕寬度的頁面，閱讀時不再即時超分；預先準備過超分的章節仍顯示超分結果</string>
     <string name="reader_translation_advanced_settings">高級模型設置</string>
     <string name="reader_translation_api_custom_headers">自定義請求頭（JSON）</string>
     <string name="reader_translation_api_custom_headers_summary">以 JSON 格式添加自定義 HTTP 請求頭（例如 {\"Model\": \"gpt-4\"}）</string>
@@ -2111,6 +2118,7 @@
     <string name="search_sources">搜索源</string>
     <string name="search_sources_packages_repositories">搜索源、擴展包、倉庫</string>
     <string name="select_all">全選</string>
+    <string name="select_loaded_entries">選取已載入的 %1$d 項</string>
     <string name="select_date">選擇日期</string>
     <string name="select_file">選擇文件</string>
     <string name="select_file_or_enter_url">請選擇文件或輸入源 URL</string>
@@ -2212,6 +2220,7 @@
     <string name="sync_auto_backup_enable_summary">按計劃生成本地備份；開啓保留本地副本後，WebDAV 備份也會複用這些文件。</string>
     <string name="sync_complete">已同步 %1$d 項</string>
     <string name="sync_favourites">同步站點收藏</string>
+    <string name="site_favourites">站點收藏</string>
     <string name="sync_favourites_done">同步完成</string>
     <string name="sync_favourites_none_selected">未選擇站點</string>
     <string name="sync_favourites_progress">正在同步 %1$s…</string>
@@ -2454,6 +2463,9 @@
     <string name="video_info_effective_super_res">實際超分模式: %s</string>
     <string name="video_info_fallback_count">回退次數: %d</string>
     <string name="video_info_fps">幀率: %s</string>
+    <string name="video_info_video_profile">視訊規格: %s</string>
+    <string name="video_info_dropped_frames">丟幀數: %s</string>
+    <string name="video_info_playback_state">播放狀態: %s</string>
     <string name="video_info_hits">命中: %d</string>
     <string name="video_info_hw_decoding">硬件解碼</string>
     <string name="video_info_last_failure_category">最近失敗分類: %s</string>
@@ -2686,6 +2698,8 @@
     <!-- 章節範圍選擇 -->
     <string name="chapter_range_selection_hint">提示：選中兩個章節後，長按它們之間的可見章節可補全範圍。</string>
     <string name="hide_read_chapters">隱藏已讀章節</string>
+    <string name="keep_read_chapters_dimmed">保持已讀章節變暗</string>
+    <string name="keep_watched_episodes_dimmed">保持已看集數變暗</string>
     <string name="merge_branch_chapters">合併分支章節</string>
 
     <!-- 外觀與界面風格 -->
@@ -2753,15 +2767,15 @@
     <string name="space_languages_hint">留空以包含全部語言</string>
     <string name="space_source_types_hint">留空以包含全部內容來源類型</string>
     <string name="space_content_types_required_hint">請至少選擇一種內容類型</string>
-    <string name="filter_group_reading_status">閱讀</string>
+    <string name="filter_group_reading_status">狀態</string>
     <string name="filter_group_publication_status">連載</string>
     <string name="filter_group_content_rating">分級</string>
-    <string name="reading_status_planned">想讀</string>
-    <string name="reading_status_reading">在讀</string>
-    <string name="reading_status_re_reading">重讀</string>
-    <string name="reading_status_completed">已讀完</string>
+    <string name="reading_status_planned">想追</string>
+    <string name="reading_status_reading">在追</string>
+    <string name="reading_status_re_reading">重溫</string>
+    <string name="reading_status_completed">已追完</string>
     <string name="reading_status_on_hold">擱置</string>
-    <string name="reading_status_dropped">棄讀</string>
+    <string name="reading_status_dropped">棄追</string>
     <string name="mirror_probe_action">測試鏡像連通性</string>
     <string name="mirror_probe_short_action">測試</string>
     <string name="mirror_probe_cancel">取消測試</string>
@@ -3030,11 +3044,22 @@
     <string name="presentation_mode_standard">標準</string>
     <string name="presentation_mode_tv">TV</string>
     <string name="presentation_mode_restore_standard">恢復標準介面</string>
+    <string name="suggestions_weigh_sources">依使用情況分配來源份額</string>
+    <string name="suggestions_weigh_sources_summary">你讀得多的來源在推薦裡拿到更多名額，沒打開過作品的來源更少</string>
+    <string name="suggestions_source_usage">來源使用情況</string>
+    <string name="suggestions_source_usage_summary">各來源占你書庫的比例，以及它們在推薦裡的名額倍數</string>
+    <string name="suggestions_source_usage_total">來自 %2$d 個來源的 %1$d 部作品</string>
+    <string name="suggestions_source_usage_unit">部作品</string>
+    <string name="suggestions_source_usage_works">%1$d 部</string>
+    <string name="suggestions_source_usage_hint">×N 表示該來源在每輪推薦裡拿到的名額；沒打開過作品的來源是 ×0.5</string>
+    <string name="suggestions_source_usage_off">依使用情況分配已關閉：所有來源名額相同</string>
+    <string name="suggestions_source_usage_empty">還沒有閱讀記錄</string>
+    <string name="suggestions_source_usage_equal">書庫不足 20 部，所有來源名額相同</string>
+    <string name="suggestions_interval">更新頻率</string>
+    <string name="suggestions_interval_summary">推薦在背景重新產生的頻率</string>
+    <string name="suggestions_interval_hours">每 %1$d 小時</string>
+    <string name="suggestions_interval_manual">僅手動更新</string>
     <string name="suggestions_preferred_sources">偏好源</string>
-    <string name="suggestions_favourite_sources">收藏源優先</string>
-    <string name="suggestions_favourite_sources_summary">優先展示你收藏的作品所在源的推薦</string>
-    <string name="suggestions_popular_sources">熱門源優先</string>
-    <string name="suggestions_popular_sources_summary">在偏好源之外，優先展示 EverythingMoe 榜單上排名靠前的源</string>
     <string name="suggestions_preferred_sources_summary">優先展示所選源的推薦作品</string>
     <string name="suggestions_excluded_sources">排除源</string>
     <string name="suggestions_excluded_sources_summary">不從所選源獲取推薦作品</string>
@@ -3090,7 +3115,7 @@
     <string name="external_import_result_uninstalled_header">以下源未安裝，收藏已按原樣匯入。安裝對應擴展後即可重新關聯：</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d 條</string>
     <string name="external_import_result_failed">有 %1$d 條記錄無法匹配到任何源，已跳過。</string>
-    <string name="external_import_result_consolidation_pending">部分重複作品暫未能合併，可能在分類中多次出現。下次啟動應用時會自動重試。</string>
+    <string name="external_import_result_review_duplicates">查看重複項</string>
     <string name="packages_recommended_header">推薦擴展</string>
     <string name="packages_recommended_count">%1$d 個擴展包</string>
     <string name="packages_recommended_missing_count">缺失 %1$d 個源</string>
@@ -3558,6 +3583,9 @@
     <string name="reader_settings_group_controls">閱讀控制元件</string>
     <string name="reader_settings_group_display">顯示與資訊</string>
     <string name="reader_settings_group_performance">效能與網路</string>
+    <string name="reader_settings_group_reading_progress">閱讀進度</string>
+    <string name="auto_mark_completed">讀完自動標記為已完成</string>
+    <string name="auto_mark_completed_summary">讀到最後一頁或點擊「標記為已讀」時把閱讀狀態改為「已讀完」；你自己選過的「擱置」「棄坑」「重讀」「已讀完」不會被改動。</string>
     <string name="periodical_backup_group_schedule">備份計劃</string>
     <string name="network_group_proxy_mirrors">代理與映象</string>
     <string name="network_group_security">安全與過濾</string>
@@ -3953,6 +3981,7 @@
     <string name="migration_confirm_replace">舊條目會從收藏和歷史中移除。</string>
     <string name="migration_confirm_copy">舊條目會保留在書架中。</string>
     <string name="migration_migrating">正在換源…</string>
+    <string name="migration_run_in_background">在背景繼續</string>
     <string name="migration_result">完成：成功 %1$d，失敗 %2$d</string>
     <string name="migration_exit_title">放棄這次換源？</string>
     <string name="migration_exit_message">匹配結果將會丟失。</string>
@@ -4011,6 +4040,15 @@
     <string name="library_duplicates_keep">保留</string>
     <string name="library_duplicates_chapters">%d 話</string>
     <string name="library_duplicates_merge_all_message">每組都會合併到高亮的那一本。其餘條目會移出收藏和歷史，已下載的內容會保留。</string>
+    <string name="library_duplicates_fuzzy">模糊比對</string>
+    <string name="library_duplicates_threshold">相似度門檻</string>
+    <string name="library_duplicates_threshold_loose">寬鬆</string>
+    <string name="library_duplicates_threshold_strict">嚴格</string>
+    <string name="library_duplicates_exact_summary">標題或別名相同（忽略大小寫、標點與繁簡體），或在追蹤站手動關聯到同一條目的作品會視為重複。</string>
+    <string name="library_duplicates_fuzzy_summary">還會把相似度達到門檻的標題、去掉括號副標題後相同的標題，以及自動關聯到同一追蹤站條目的作品視為重複。數字（季數、卷數）不同，或只是在另一個標題後追加內容（多為續作、外傳）的不會模糊比對。門檻越低結果越多，也越容易誤判。</string>
+    <string name="library_duplicates_fuzzy_badge">模糊</string>
+    <string name="library_duplicates_fuzzy_check">標題只是相近，請確認是同一部作品再合併。</string>
+    <string name="library_duplicates_none_fuzzy">沒有發現重複的收藏。可以調低相似度門檻，找出寫法差異更大的標題。</string>
         <plurals name="library_duplicates_entries">
         <item quantity="one">%d 個項目</item>
         <item quantity="other">%d 個條目</item>
@@ -4071,7 +4109,6 @@
     <string name="mangabaka_token_hint">在 MangaBaka 賬號設定中建立個人訪問令牌並貼上到此處。此令牌擁有 MangaBaka 賬號的完整訪問許可權。</string>
     <string name="mangabaka_auth_failed">無法登入或載入你的書庫。請檢查令牌、許可權和網路連線後重試。</string>
     <string name="favourite_categories_in_space">此 Space 顯示的分類</string>
-    <string name="favourite_categories_in_space_hint">分類由所有 Space 共用，這裡只決定此 Space 列出哪些分類，因此同一個分類可以在一個 Space 顯示、在另一個 Space 隱藏。若勾選結果會隱藏全部分類，此 Space 仍會顯示全部分類。</string>
     <string name="choose_categories_to_show">要顯示的分類</string>
     <string name="show_all_categories">顯示全部分類</string>
     <string name="category_hidden_from_shelf">已從收藏中隱藏</string>
@@ -4155,13 +4192,8 @@
     <string name="details_play_from_first">從第 1 集開始播放</string>
     <string name="details_no_episodes">暫無劇集</string>
     <string name="details_cover">封面</string>
-    <string name="pref_details_style_manga">漫畫詳情頁風格</string>
-    <string name="pref_details_style_novel">小說詳情頁風格</string>
-    <string name="pref_details_style_video">影片詳情頁風格</string>
-    <string name="details_style_manga">經典圖集（全景封面）</string>
-    <string name="details_style_novel">書頁排版（書脊封面）</string>
-    <string name="details_style_video">影院聚焦（置中封面）</string>
     <string name="details_view_catalog">查看目錄</string>
+    <string name="details_catalog_updated_to">更新至 %1$s</string>
     <string name="details_my_reading">我的閱讀</string>
     <string name="details_not_started">未開始</string>
     <string name="details_tracking_metadata">追蹤和中繼資料</string>
@@ -4208,4 +4240,23 @@
     <string name="suggestion_reason_popular">來源熱門</string>
     <string name="suggestion_reason_new">新作與近期更新</string>
     <string name="suggestion_reason_default">與你的閱讀口味相近</string>
+    <string name="pref_tablet_preview_card_style">預覽卡片樣式</string>
+    <string name="pref_tablet_preview_card_style_summary">選擇大螢幕列表預覽卡片的版面風格</string>
+    <string name="pref_tablet_preview_style_classic">經典（極簡）</string>
+    <string name="pref_tablet_preview_style_apple_books">書刊編排（Apple Books）</string>
+    <string name="pref_tablet_preview_style_apple_tv">浮窗詳情（Apple TV）</string>
+    <string name="pref_tablet_preview_style_apple_music">封面展示（Apple Music）</string>
+    <plurals name="chapters_missing">
+        <item quantity="other">缺少 %1$d 章</item>
+    </plurals>
+    <string name="missing_chapter_indicators">缺少章節提示</string>
+    <string name="missing_chapter_indicators_summary">在章節列表中標出章節編號的跳號</string>
+    <string name="crop_and_save_page">裁切後儲存</string>
+    <string name="crop_and_save_page_message">裁切會將頁面重新編碼為靜態圖片：JPEG 與 WebP 維持原格式，其他格式（GIF、AVIF、JXL 等）將儲存為 PNG，動圖會失去動畫。直接點「儲存」則原樣儲存原檔案。</string>
+    <string name="crop_and_replace_page">裁切並取代</string>
+    <string name="crop_and_replace_page_message">裁切結果會取代剛儲存的那份檔案。裁切會將頁面重新編碼為靜態圖片：JPEG 與 WebP 維持原格式，其他格式（GIF、AVIF、JXL 等）將儲存為 PNG，動圖會失去動畫。取消則保留已儲存的檔案。</string>
+    <string name="suggestion_source_picker_count">%1$d 個結果 · 已選 %2$d 個</string>
+    <string name="suggestion_source_picker_reset_filters">重設篩選</string>
+    <string name="suggestion_source_picker_clear_selection">清空選取</string>
+    <string name="suggestion_source_picker_filter_value">%1$s · %2$s</string>
 </resources>

@@ -309,12 +309,18 @@ fun ReaderPanelHost(
                             // row lands on a control nobody can see and the ring disappears for a press.
                             // Dropping the header's focus while it is collapsed lets that press reach the tab
                             // bar, which is the row actually drawn at the top. Off TV nothing collapses.
-                            Box(
-                                modifier = Modifier.focusProperties {
-                                    canFocus = !isTv || !scope.isExpandedPastPeek
-                                },
+                            // Use Column (not Box) so callers emitting multiple siblings into this
+                            // ColumnScope slot (e.g. ReaderChapterPanelHeader + ReaderPanelTabBar) are
+                            // measured in separate vertical rows rather than stacked on top of each other.
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .focusProperties {
+                                        canFocus = !isTv || !scope.isExpandedPastPeek
+                                    },
                             ) {
-                                this@Column.header()
+                                header()
                             }
                         }
                         Box(

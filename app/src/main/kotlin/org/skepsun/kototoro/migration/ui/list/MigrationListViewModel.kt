@@ -2,16 +2,20 @@ package org.skepsun.kototoro.migration.ui.list
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import androidx.work.WorkInfo
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import org.skepsun.kototoro.alternatives.domain.MigrateUseCase
@@ -37,17 +41,27 @@ import org.skepsun.kototoro.parsers.model.ContentSource
 import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import org.skepsun.kototoro.search.domain.SearchKind
 import org.skepsun.kototoro.search.domain.SearchV2Helper
+import org.skepsun.kototoro.migration.work.MigrationBatchItem
+import org.skepsun.kototoro.migration.work.MigrationBatchKind
+import org.skepsun.kototoro.migration.work.MigrationBatchRepository
+import org.skepsun.kototoro.migration.work.MigrationBatchRepository.Companion.ITEM_FINISHED
+import org.skepsun.kototoro.migration.work.MigrationBatchRepository.Companion.KEY_DONE
+import org.skepsun.kototoro.migration.work.MigrationBatchRepository.Companion.KEY_FAILED
+import org.skepsun.kototoro.migration.work.MigrationBatchRepository.Companion.KEY_TOTAL
+import org.skepsun.kototoro.migration.work.MigrationTarget
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
 @HiltViewModel
 class MigrationListViewModel @Inject constructor(
-    savedStateHandle: SavedStateHandle,
+    private val savedStateHandle: SavedStateHandle,
     private val database: MangaDatabase,
     private val contentDataRepository: ContentDataRepository,
     private val repositoryFactory: ContentRepository.Factory,
     private val searchHelperFactory: SearchV2Helper.Factory,
     private val migrateUseCase: MigrateUseCase,
+    private val batches: MigrationBatchRepository,
     private val settings: MigrationSettings,
 ) : BaseViewModel() {
 
@@ -64,6 +78,8 @@ class MigrationListViewModel @Inject constructor(
     private val sourcePermits = ConcurrentHashMap<String, Semaphore>()
     private val itemPermits = Semaphore(MAX_PARALLEL_ITEMS)
     private var migrateJob: Job? = null
+    private var singleMigrationJob: Job? = null
+    @Volatile private var hideBatchProgress = false
 
     private val engine = SmartMatchEngine(
         search = { source, query ->
@@ -76,6 +92,12 @@ class MigrationListViewModel @Inject constructor(
     )
 
     init {
+        launchJob {
+            batches.activeWork.collect { work ->
+                _state.update { it.copy(isBatchRunning = work != null) }
+            }
+        }
+        val restoredBatch = batchId()
         launchJob(Dispatchers.Default) {
             val chaptersDao = database.getMigrationDao()
             val items = ids.toList().mapNotNull { id ->
@@ -88,20 +110,26 @@ class MigrationListViewModel @Inject constructor(
             val assigned = assignFamilies(families.toMap())
             families.putAll(assigned)
             _state.update { it.copy(items = items, isLoading = false) }
-            if (items.isEmpty()) onFinished.call(Unit)
-            items.forEach { startMatching(it.origin) }
+            val queuedIds = restoredBatch?.let { workId ->
+                batches.outcomes(workId).mapTo(hashSetOf()) { it.id.substringAfterLast('/').toLong() }
+            }.orEmpty()
+            if (items.isEmpty() && restoredBatch == null) onFinished.call(Unit)
+            items.filterNot { it.origin.id in queuedIds }.forEach { startMatching(it.origin) }
+            if (restoredBatch != null) launchJob { observeBatch(restoredBatch, queuedIds.size) }
         }
     }
 
     fun setFilter(filter: MigrationFilter) = _state.update { it.copy(filter = filter) }
 
     fun skip(originId: Long) {
+        if (isMigrationBusy()) return
         itemJobs.remove(originId)?.cancel()
         _state.update { it.removeItem(originId) }
         finishIfEmpty()
     }
 
     fun selectCandidate(originId: Long, candidate: MatchCandidate) {
+        if (isMigrationBusy()) return
         itemJobs.remove(originId)?.cancel()
         _state.update { s -> s.updateItem(originId) { it.copy(status = MigrationItemStatus.SEARCHING) } }
         itemJobs[originId] = launchJob(Dispatchers.Default) {
@@ -151,6 +179,7 @@ class MigrationListViewModel @Inject constructor(
 
     /** Manual search across the target sources; replaces the item's candidate list. */
     fun manualSearch(originId: Long, query: String) {
+        if (isMigrationBusy()) return
         val item = _state.value.items.firstOrNull { it.origin.id == originId } ?: return
         itemJobs.remove(originId)?.cancel()
         _state.update { s -> s.updateItem(originId) { it.copy(status = MigrationItemStatus.SEARCHING, candidates = emptyList()) } }
@@ -181,6 +210,7 @@ class MigrationListViewModel @Inject constructor(
     }
 
     fun requestMigrate(mode: MigrationMode) {
+        if (isMigrationBusy()) return
         val s = _state.value
         _state.update {
             it.copy(
@@ -194,22 +224,95 @@ class MigrationListViewModel @Inject constructor(
     }
 
     fun migrateNow(originId: Long, mode: MigrationMode = MigrationMode.REPLACE) {
-        launchJob(Dispatchers.Default) { migrateItems(listOf(originId), mode, showProgress = false) }
+        if (isMigrationBusy()) return
+        singleMigrationJob = launchJob(Dispatchers.Default) { migrateSingle(originId, mode) }
     }
 
     fun confirmMigrate(mode: MigrationMode) {
-        if (migrateJob?.isActive == true) return
-        val ready = _state.value.items.filter { it.status == MigrationItemStatus.MATCHED }.map { it.origin.id }
-        migrateJob = launchJob(Dispatchers.Default) { migrateItems(ready, mode, showProgress = true) }
+        if (isMigrationBusy()) return
+        val ready = _state.value.items.filter { it.status == MigrationItemStatus.MATCHED && it.target != null }
+        if (ready.isEmpty()) return
+        val flags = settings.dataFlags
+        hideBatchProgress = false
+        _state.update { it.copy(dialog = MigrationDialog.Progress(0, ready.size, canCancel = false)) }
+        migrateJob = launchJob {
+            val id = try {
+                withContext(Dispatchers.Default) {
+                    val items = ready.map { item ->
+                        MigrationBatchItem.Migrate(item.origin.id, MigrationTarget(requireNotNull(item.target)))
+                    }
+                    batches.enqueue(MigrationBatchKind.MIGRATION, items, mode, flags)
+                }
+            } catch (error: Exception) {
+                _state.update { it.copy(dialog = null) }
+                throw error
+            }
+            if (id == null) {
+                _state.update { it.copy(dialog = null) }
+                return@launchJob
+            }
+            savedStateHandle[BATCH_ID] = id.toString()
+            observeBatch(id, ready.size)
+        }
     }
 
+    private fun batchId() = savedStateHandle.get<String>(BATCH_ID)?.let(UUID::fromString)
+
+    private fun isMigrationBusy() =
+        _state.value.isBatchRunning || batchId() != null || migrateJob?.isActive == true || singleMigrationJob?.isActive == true
+
     fun cancelMigrate() {
-        migrateJob?.cancel()
+        batchId()?.let(batches::cancel)
+    }
+
+    fun hideBatchProgress() {
+        hideBatchProgress = true
         _state.update { it.copy(dialog = null) }
     }
 
+    private suspend fun observeBatch(id: UUID, total: Int) {
+        val finished = batches.observe(id).first { work ->
+            if (work == null || work.state.isFinished) {
+                true
+            } else {
+                if (!hideBatchProgress) {
+                    val done = work.progress.getInt(KEY_DONE, 0) + work.progress.getInt(KEY_FAILED, 0)
+                    _state.update { it.copy(dialog = MigrationDialog.Progress(done, work.progress.getInt(KEY_TOTAL, total))) }
+                }
+                false
+            }
+        }
+        val outcomes = batches.executionMutex.withLock { batches.outcomes(id) }
+        val succeeded = outcomes.filter { it.done.toInt() == ITEM_FINISHED }
+            .mapTo(hashSetOf()) { it.id.substringAfterLast('/').toLong() }
+        val unfinished = withContext(Dispatchers.Default) {
+            outcomes.filter { it.done.toInt() != ITEM_FINISHED }.associate { entry ->
+                val item = batches.loadItem(entry.id) as MigrationBatchItem.Migrate
+                item.originId to (item.target.toContent() to entry.error)
+            }
+        }
+        _state.update { state ->
+            val remaining = state.items.filterNot { it.origin.id in succeeded }.map { item ->
+                val (target, error) = unfinished[item.origin.id] ?: return@map item
+                item.copy(
+                    target = target,
+                    targetChapters = target.chaptersCount(),
+                    status = if (error == null) MigrationItemStatus.MATCHED else MigrationItemStatus.FAILED,
+                    failure = error,
+                )
+            }
+            state.copy(
+                items = remaining,
+                dialog = if (finished?.state == WorkInfo.State.CANCELLED) null else {
+                    MigrationDialog.Result(succeeded.size, unfinished.size)
+                },
+            )
+        }
+        savedStateHandle.remove<String>(BATCH_ID)
+    }
+
     fun requestExit(): Boolean {
-        if (!_state.value.isMatching) return false
+        if (isMigrationBusy() || !_state.value.isMatching) return false
         _state.update { it.copy(dialog = MigrationDialog.Exit) }
         return true
     }
@@ -220,33 +323,21 @@ class MigrationListViewModel @Inject constructor(
         if (wasResult) finishIfEmpty()
     }
 
-    private suspend fun migrateItems(originIds: List<Long>, mode: MigrationMode, showProgress: Boolean) {
-        val flags = settings.dataFlags
-        var succeeded = 0
-        var failed = 0
-        originIds.forEachIndexed { index, originId ->
-            if (showProgress) _state.update { it.copy(dialog = MigrationDialog.Progress(index, originIds.size)) }
-            val item = _state.value.items.firstOrNull { it.origin.id == originId } ?: return@forEachIndexed
-            val target = item.target ?: return@forEachIndexed
-            _state.update { s -> s.updateItem(originId) { it.copy(status = MigrationItemStatus.MIGRATING) } }
-            runCatchingCancellable {
-                migrateUseCase(item.origin, target, mode, flags)
-            }.onSuccess {
-                succeeded++
-                _state.update { it.removeItem(originId) }
-            }.onFailure { e ->
-                failed++
-                _state.update { s ->
-                    s.updateItem(originId) {
-                        it.copy(status = MigrationItemStatus.FAILED, failure = e.message ?: e.javaClass.simpleName)
-                    }
+    private suspend fun migrateSingle(originId: Long, mode: MigrationMode) {
+        val item = _state.value.items.firstOrNull { it.origin.id == originId } ?: return
+        val target = item.target ?: return
+        _state.update { s -> s.updateItem(originId) { it.copy(status = MigrationItemStatus.MIGRATING) } }
+        runCatchingCancellable {
+            migrateUseCase(item.origin, target, mode, settings.dataFlags)
+        }.onSuccess {
+            _state.update { it.removeItem(originId) }
+            finishIfEmpty()
+        }.onFailure { e ->
+            _state.update { s ->
+                s.updateItem(originId) {
+                    it.copy(status = MigrationItemStatus.FAILED, failure = e.message ?: e.javaClass.simpleName)
                 }
             }
-        }
-        if (showProgress) {
-            _state.update { it.copy(dialog = MigrationDialog.Result(succeeded, failed)) }
-        } else {
-            finishIfEmpty()
         }
     }
 
@@ -297,6 +388,7 @@ class MigrationListViewModel @Inject constructor(
     }
 
     private companion object {
+        const val BATCH_ID = "migration_batch_id"
         const val MAX_PARALLEL_ITEMS = 4
         const val MAX_PER_SOURCE = 2
     }

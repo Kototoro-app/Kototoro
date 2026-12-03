@@ -173,7 +173,7 @@
     <string name="text_history_holder_primary">كل ما تقرأه سيعرض هنا</string>
     <string name="text_search_holder_secondary">حاول إعادة صياغة الكلمات.</string>
     <string name="text_empty_holder_primary">يبدو أنه فارغ…</string>
-    <string name="status_re_reading">إعادة القراءة</string>
+    <string name="status_re_reading">إعادة متابعة</string>
     <string name="detect_reader_mode">وضع القارئ التلقائي</string>
     <string name="manga_shelf">رف</string>
     <string name="tracking">تتبع</string>
@@ -190,7 +190,7 @@
     <string name="favourites_category_empty">قائمة فارغة</string>
     <string name="show_notification_new_chapters_on">ستتلقى إشعارات حول تحديثات المانجا التي تقرأها</string>
     <string name="manga_save_location">مجلد التحميلات</string>
-    <string name="status_reading">أقرأها</string>
+    <string name="status_reading">قيد المتابعة</string>
     <string name="auth_complete">مصرح له</string>
     <string name="various_languages">لغات مختلفة</string>
     <string name="removal_completed">اكتملت عملية الإزالة</string>
@@ -906,8 +906,6 @@
     <string name="available_sources_count">%1$d متاح</string>
     <string name="backup_periodic_explain_keep_local_copy_off">عند تعطيل النسخة المحلية، تقوم المهمة الدورية بالرفع إلى الخادم البعيد فقط؛ قد يكون وقت آخر نسخة احتياطية محلية فارغاً</string>
     <string name="backup_periodic_last_local_empty">النسخة المحلية معطلة؛ لا يوجد وقت نسخ احتياطي محلي</string>
-    <string name="badge_bottom_left">شارات أسفل اليسار</string>
-    <string name="badge_bottom_right">شارات أسفل اليمين</string>
     <string name="badge_favorite">مفضل</string>
     <string name="badge_invalid">غير صالح</string>
     <string name="badge_language">اللغة</string>
@@ -917,8 +915,6 @@
     <string name="badge_score">التقييم (من المتتبع)</string>
     <string name="badge_search_only">بحث فقط</string>
     <string name="badge_source_icon">أيقونة المصدر</string>
-    <string name="badge_top_left">شارات أعلى اليسار</string>
-    <string name="badge_top_right">شارات أعلى اليمين</string>
     <string name="badge_tracker">أيقونات مواقع التتبع</string>
     <string name="badge_valid">صالح</string>
     <string name="bangumi">بانغومي</string>
@@ -2749,10 +2745,10 @@
     <string name="filter_group_publication_status">الإصدار</string>
     <string name="filter_group_content_rating">التقييم</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>
-    <string name="reading_status_planned">أخطط لقراءته</string>
-    <string name="reading_status_reading">قيد القراءة</string>
-    <string name="reading_status_re_reading">إعادة قراءة</string>
-    <string name="reading_status_completed">انتهت القراءة</string>
+    <string name="reading_status_planned">مخطط له</string>
+    <string name="reading_status_reading">قيد المتابعة</string>
+    <string name="reading_status_re_reading">إعادة متابعة</string>
+    <string name="reading_status_completed">مكتمل</string>
     <string name="reading_status_on_hold">متوقف مؤقتاً</string>
     <string name="reading_status_dropped">تم الإفلات</string>
     <string name="notes">ملاحظات</string>
@@ -2889,7 +2885,6 @@
     <string name="external_import_result_uninstalled_header">المصادر غير مثبتة — تم استيراد المفضلة كما هي. ثبت الإضافة المطابقة لإعادة ربطها:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d عنصر</string>
     <string name="external_import_result_failed">تعذر مطابقة %1$d عنصر مع أي مصدر وتم تخطيها.</string>
-    <string name="external_import_result_consolidation_pending">تعذر دمج بعض الأعمال المكررة بعد؛ قد تظهر عدة مرات في التصنيفات. ستتم إعادة المحاولة تلقائياً عند بدء تشغيل التطبيق التالي.</string>
     <string name="packages_recommended_header">الموصى بها</string>
     <string name="packages_recommended_count">%1$d حزمة</string>
     <string name="packages_recommended_missing_count">%1$d مصدر مفقود</string>
@@ -4025,7 +4020,6 @@
     <string name="mangabaka_token_hint">أنشئ رمز وصول شخصي في إعدادات حساب MangaBaka والصقه هنا. يمنح هذا الرمز وصولاً كاملاً إلى حسابك على MangaBaka.</string>
     <string name="mangabaka_auth_failed">تعذر تسجيل الدخول أو تحميل مكتبتك. تحقق من الرمز والأذونات والاتصال، ثم حاول مرة أخرى.</string>
     <string name="favourite_categories_in_space">الفئات المراد عرضها في هذه المساحة</string>
-    <string name="favourite_categories_in_space_hint">الفئات مشتركة بين جميع المساحات. يغير هذا فقط أي منها يتم إدراجه هنا، لذا يمكن عرض نفس الفئة في مساحة وإخفاؤها في أخرى. المساحة التي تخفي كل فئة ستستمر في عرضها جميعاً.</string>
     <string name="choose_categories_to_show">الفئات المراد عرضها</string>
     <string name="show_all_categories">إظهار كل الفئات</string>
     <string name="category_hidden_from_shelf">مخفي من الرف</string>

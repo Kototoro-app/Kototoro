@@ -1470,10 +1470,6 @@
     <string name="suggestions_preferred_sources_summary">Daj prednost preporukama sa izabranih izvora</string>
     <string name="suggestions_excluded_sources">Izuzeti izvori</string>
     <string name="suggestions_excluded_sources_summary">Ne preuzimaj preporuke sa izabranih izvora</string>
-    <string name="badge_top_left">Gornje leve oznake</string>
-    <string name="badge_top_right">Gornje desne oznake</string>
-    <string name="badge_bottom_left">Donje leve oznake</string>
-    <string name="badge_bottom_right">Donje desne oznake</string>
     <string name="badge_tracker">Ikone sajtova za praćenje</string>
     <string name="badge_score">Ocena (sa praćenja)</string>
     <string name="filter_group_reading_status">Čitanje</string>
@@ -1730,7 +1726,6 @@
     <string name="external_import_result_uninstalled_header">Izvori nisu instalirani – omiljene stavke su uvezene takve kakve jesu. Instalirajte odgovarajuću ekstenziju da biste ih ponovo povezali:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d stavki</string>
     <string name="external_import_result_failed">%1$d stavki nije moglo biti upareno ni sa jednim izvorom i preskočeno je.</string>
-    <string name="external_import_result_consolidation_pending">Neka duplirana dela još uvek nisu spojena; možda će se pojaviti više puta u kategorijama. Ponovni pokušaj se pokreće automatski pri sledećem pokretanju aplikacije.</string>
     <string name="packages_recommended_header">Preporučeno</string>
     <string name="packages_recommended_count">%1$d paketa</string>
     <string name="packages_recommended_missing_count">%1$d nedostajućih izvora</string>
@@ -4001,7 +3996,6 @@
     <string name="mangabaka_token_hint">Napravite lični pristupni token u podešavanjima MangaBaka naloga i nalepite ga ovde. Ovaj token omogućava potpuni pristup vašem MangaBaka nalogu.</string>
     <string name="mangabaka_auth_failed">Prijava ili učitavanje biblioteke nisu uspeli. Proverite token, dozvole i vezu, pa pokušajte ponovo.</string>
     <string name="favourite_categories_in_space">Kategorije za prikaz u ovom prostoru</string>
-    <string name="favourite_categories_in_space_hint">Категорије се деље у сваком Простору. Ово мења само које од њих су овде приказане, тако да се иста категорија може приказивати у једном Простору, а скривати у другом. Простор који би сакрио сваку категорију наставља да их све приказује.</string>
     <string name="choose_categories_to_show">Kategorije za prikaz</string>
     <string name="show_all_categories">Prikaži sve kategorije</string>
     <string name="category_hidden_from_shelf">Sakriveno sa police</string>

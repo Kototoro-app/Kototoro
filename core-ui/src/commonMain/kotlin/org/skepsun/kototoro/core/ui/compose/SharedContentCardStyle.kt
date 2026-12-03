@@ -16,6 +16,13 @@ data class CompactPosterCardStyle(
     val cornerRadius: Dp,
 )
 
+/**
+ * Gap between the rows of a poster grid. A title under the cover needs a row gap well beyond its
+ * own 6dp from the cover, or it sits as close to the next row's cover as to its own; with the
+ * title on the cover the cards only need separating.
+ */
+fun posterGridRowSpacing(titleOnCover: Boolean): Dp = if (titleOnCover) 8.dp else 16.dp
+
 fun compactPosterCardStyle(gridScale: Float): CompactPosterCardStyle {
     val normalizedScale = gridScale.coerceIn(0.5f, 2f)
     val width = (96f * normalizedScale).dp.coerceIn(48.dp, 192.dp)

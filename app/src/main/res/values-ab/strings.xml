@@ -832,10 +832,6 @@
     <string name="canceled">Иҟәыҵит</string>
     <string name="account_already_exists">Апрофил ыҟоуп ари</string>
     <string name="back">Шьҭахь</string>
-    <string name="badge_top_left">Аладатәи акамард акәыԥқәа</string>
-    <string name="badge_top_right">Аиҳабыра акамард акәыԥқәа</string>
-    <string name="badge_bottom_left">Уадаҟатәи акамард акәыԥқәа</string>
-    <string name="badge_bottom_right">Уадаҟатәи аиҳабыра акамардқәа</string>
     <string name="badge_tracker">Аҭырҟәаҩтә аҽаҟәыршәарҭақәа</string>
     <string name="badge_score">Абалл (аҭырҟәаҩ аҟынтә)</string>
     <string name="filter_group_reading_status">Иԥхьоит</string>
@@ -1279,7 +1275,6 @@
     <string name="external_import_result_uninstalled_header">Алаҵарақәа ықәым — акатегориатәқәа иҭагалаан.</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d аҵыҵрақәа</string>
     <string name="external_import_result_failed">%1$d аҵыҵрақәа рыӡхра ықәым.</string>
-    <string name="external_import_result_consolidation_pending">Акатегориатәқәа ықәым; аиҭахра ҟалоит.</string>
     <string name="packages_recommended_header">Иалкаоу</string>
     <string name="packages_recommended_count">%1$d апакетқәа</string>
     <string name="packages_recommended_missing_count">%1$d аҟазҵаны аиҭахра</string>
@@ -3996,7 +3991,6 @@
     <string name="mangabaka_token_hint">Иҟаҵа ахаҭатә токен MangaBaka аҟны аҵаҟа шәҭаҟала.</string>
     <string name="mangabaka_auth_failed">Аҭаҟалара ма аҵакы аҭагалара ахьымчқәа. Шәахәаԥш атокен ма ахьылаҟәоу.</string>
     <string name="favourite_categories_in_space">Акатегориақәа абарҭ аҭыԥ аҟны</string>
-    <string name="favourite_categories_in_space_hint">Категориақәа аҭыԥ зегьы рзы ишоуп. Убри аҟынтә ари аҭыԥ аҿы иарбанқәоу зыӡбарц уҭаху ахьырҧшуа мацара ауп, убри аҟынтә акатегориа цаҟазаалак аҭыԥ акы аҿы ирбазар ҳәарада ауп акәзар ауеит, аҭыԥ даҽака аҿы иҵәахузар ауеит. Категориақәа зегьы зҵәаху аҭыԥ зегьы рырбоит.</string>
     <string name="choose_categories_to_show">Ирбарц акатегориақәа</string>
     <string name="show_all_categories">Ирбарц зегьы</string>
     <string name="category_hidden_from_shelf">Иҵәахуп ахыркәаԥшыҵ аҟынтә</string>
