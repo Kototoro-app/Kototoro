@@ -4102,7 +4102,6 @@
     <string name="extension_settings">Options d\'extension</string>
     <string name="migration_health_banner_disable">Ne plus afficher</string>
     <string name="migration_health_banner_setting">Sources défectueuses</string>
-    <string name="about_author" translatable="false">by skepsun</string>
     <string name="check_for_new_chapters_alias">Rechercher de nouveaux chapitres</string>
     <string name="keep_read_chapters_dimmed">Garder les chapitres lus estompés</string>
     <string name="keep_watched_episodes_dimmed">Garder les épisodes vus estompés</string>
@@ -4130,12 +4129,10 @@
     <string name="suggestions_interval_hours">Toutes les %1$d heures</string>
     <string name="suggestions_interval_manual">Uniquement sur demande</string>
     <string name="badge_reading_status">Statut de lecture</string>
-    <string name="memory_usage_pattern" translatable="false">%1$s - %2$s</string>
     <string name="importing_local_content">Importation…</string>
     <string name="local_imports">Importations locales</string>
     <string name="import_backup_usagi">Usagi</string>
     <string name="import_backup_usagi_summary">Sauvegarde ZIP Usagi : favoris avec leurs catégories et l\'historique de lecture. Les signets, le suivi et les statistiques ne sont pas importés.</string>
-    <string name="tmdb" translatable="false">TMDB</string>
     <string name="tmdb_category_trending_movies">Films tendance</string>
     <string name="tmdb_category_trending_tv">Séries tendance</string>
     <string name="tmdb_category_popular_movies">Films populaires</string>
@@ -4157,7 +4154,6 @@
     <string name="tmdb_category_anime_airing">Anime en cours</string>
     <string name="tmdb_category_documentary_tv">Documentaires</string>
     <string name="external_import_result_review_duplicates">Examiner les doublons</string>
-    <string name="url_afdian" translatable="false">https://www.ifdian.net/a/kototoro</string>
     <string name="tracker_webhook_group_title">Alerte de nouveau chapitre</string>
     <string name="tracker_webhook_title">Notifications par webhook</string>
     <string name="tracker_webhook_summary">Publiez les œuvres qui ont de nouveaux chapitres sur votre propre webhook (Discord ou tout point de terminaison JSON). Il s\'agit d\'un envoi vers votre serveur, pas de la Discord Rich Presence.</string>
@@ -4227,7 +4223,6 @@
     <string name="select_loaded_entries">Sélectionner %1$d entrées chargées</string>
     <string name="details_summary_cards">Afficher les cartes de résumé</string>
     <string name="details_summary_cards_summary">Afficher les informations et la description du titre dans des cartes arrondies</string>
-    <string name="details_progress_below_one_percent" translatable="false">&lt;1%</string>
     <string name="reader_settings_group_reading_progress">Progression de lecture</string>
     <string name="auto_mark_completed">Marquer comme terminé une fois tout lu</string>
     <string name="auto_mark_completed_summary">Atteindre la dernière page, ou toucher « Marquer comme lu », définit le statut de lecture sur terminé — sauf si vous avez choisi En pause, Abandonné, Relecture ou Terminé.</string>
@@ -4283,7 +4278,6 @@
     <string name="library_duplicates_fuzzy_badge">Approximative</string>
     <string name="library_duplicates_fuzzy_check">Les titres sont seulement similaires. Vérifiez qu\'il s\'agit de la même œuvre avant de fusionner.</string>
     <string name="library_duplicates_none_fuzzy">Aucun doublon trouvé. Abaissez le seuil de similarité pour trouver des titres orthographiés plus différemment.</string>
-    <string name="mangabaka" translatable="false">MangaBaka</string>
     <string name="space_categories_group">Catégories favorites par Espace</string>
     <string name="space_categories_all_shown">Toutes les catégories affichées</string>
     <string name="space_categories_hidden_count">%d masquées</string>

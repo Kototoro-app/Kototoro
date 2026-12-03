@@ -4079,8 +4079,6 @@
     <string name="custom_cover_failed">Impossibile leggere questa immagine</string>
     <string name="migration_health_banner_disable">Non mostrare più</string>
     <string name="migration_health_banner_setting">Avvisi fonti guaste</string>
-    <string name="app_name" translatable="false">Kototoro</string>
-    <string name="about_author" translatable="false">by skepsun</string>
     <string name="check_for_new_chapters_alias">Cerca nuovi capitoli</string>
     <string name="keep_read_chapters_dimmed">Mantieni i capitoli letti in attenuazione</string>
     <string name="keep_watched_episodes_dimmed">Mantieni gli episodi visti in attenuazione</string>
@@ -4109,21 +4107,11 @@
     <string name="suggestions_interval_summary">Con che frequenza i suggerimenti vengono ricostruiti in background</string>
     <string name="suggestions_interval_hours">Ogni %1$d ore</string>
     <string name="suggestions_interval_manual">Solo quando lo chiedo</string>
-    <string name="shikimori" translatable="false">Shikimori</string>
-    <string name="anilist" translatable="false">AniList</string>
-    <string name="bangumi" translatable="false">Bangumi</string>
     <string name="badge_reading_status">Stato di lettura</string>
-    <string name="memory_usage_pattern" translatable="false">%1$s - %2$s</string>
-    <string name="download_summary_pattern" translatable="false">%1$s · %2$s</string>
     <string name="importing_local_content">Importazione…</string>
     <string name="local_imports">Importazioni locali</string>
-    <string name="mal" translatable="false">MyAnimeList</string>
     <string name="import_backup_usagi">Usagi</string>
     <string name="import_backup_usagi_summary">Backup ZIP di Usagi: preferiti con le loro categorie e cronologia di lettura. Segnalibri, tracciamento e statistiche non vengono importati.</string>
-    <string name="kitsu" translatable="false">Kitsu</string>
-    <string name="mangaupdates" translatable="false">MangaUpdates</string>
-    <string name="simkl" translatable="false">Simkl</string>
-    <string name="tmdb" translatable="false">TMDB</string>
     <string name="tmdb_category_trending_movies">Film di tendenza</string>
     <string name="tmdb_category_trending_tv">Serie di tendenza</string>
     <string name="tmdb_category_popular_movies">Film popolari</string>
@@ -4145,10 +4133,6 @@
     <string name="tmdb_category_anime_airing">Anime in onda</string>
     <string name="tmdb_category_documentary_tv">Documentari</string>
     <string name="external_import_result_review_duplicates">Rivedi i duplicati</string>
-    <string name="about_donate" translatable="false">Donate</string>
-    <string name="url_donate" translatable="false">https://ko-fi.com/skepsun</string>
-    <string name="url_afdian" translatable="false">https://www.ifdian.net/a/kototoro</string>
-    <string name="about_discord" translatable="false">Discord Server</string>
     <string name="tracker_webhook_group_title">Avviso di nuovo capitolo</string>
     <string name="tracker_webhook_title">Notifiche webhook</string>
     <string name="tracker_webhook_summary">Pubblica le opere che hanno nuovi capitoli sul tuo webhook (Discord o qualsiasi endpoint JSON). È un invio al tuo server, non Discord Rich Presence.</string>
@@ -4190,22 +4174,17 @@
     <string name="unified_sources_imported_none_enabled">Le sorgenti sono state importate ma non sono ancora attive — attivale in questa pagina, poi esplora.</string>
     <string name="unified_sources_add_failed_next_step">Puoi riprovare oppure scegliere il tipo tu stesso se l\'indirizzo non era quello che sembrava.</string>
     <string name="unified_sources_address_unrecognised">Non è stato possibile capire che tipo di sorgente sia questo indirizzo. Scegli un tipo manualmente.</string>
-    <string name="fraction_pattern" translatable="false">%1$d/%2$d</string>
-    <string name="list_ellipsize_pattern" translatable="false">(+%d)</string>
-    <string name="inline_preference_pattern" translatable="false">%1$s: %2$s</string>
     <string name="local_network_permission_required_title">Autorizzazione rete locale necessaria</string>
     <string name="local_network_permission_required_message">Android 17 richiede l\'autorizzazione alla rete locale (Dispositivi nelle vicinanze) per connettersi a indirizzi di rete locale come un proxy LAN, un server WebDAV o un dispositivo DLNA.</string>
     <string name="local_network_permission_proxy_banner">È necessaria l\'autorizzazione alla rete locale per usare un indirizzo proxy LAN su Android 17.</string>
     <string name="local_network_permission_grant">Concedi autorizzazione</string>
     <string name="local_network_permission_open_settings">Impostazioni dell\'app</string>
-    <string name="breadcrumbs_separator" translatable="false"><![CDATA[" > "]]></string>
     <string name="details_no_reading_source_title">Nessuna sorgente di lettura</string>
     <string name="details_no_playback_source_title">Nessuna sorgente di riproduzione</string>
     <string name="details_no_reading_source_text">I metadati elencano solo i capitoli. Scegli una sorgente che abbia quest\'opera per leggerla.</string>
     <string name="details_no_playback_source_text">I metadati elencano solo gli episodi. Scegli una sorgente che abbia quest\'opera per riprodurla.</string>
     <string name="details_choose_reading_source">Scegli sorgente di lettura</string>
     <string name="details_choose_playback_source">Scegli sorgente di riproduzione</string>
-    <string name="chapters_time_pattern" translatable="false">%1$s (%2$s)</string>
     <string name="reader_chapter_break">Schede di separazione dei capitoli</string>
     <string name="reader_chapter_break_summary">Mostra una pagina di transizione tra i capitoli, con i titoli del capitolo finito e del successivo</string>
     <string name="chapter_break_finished">Capitolo finito</string>
@@ -4215,20 +4194,17 @@
     <string name="reader_floating_controls_pinned_summary">I pulsanti flottanti restano mentre il lettore nasconde gli altri controlli; se disattivato, compaiono dopo un tocco sulla pagina come gli altri</string>
     <string name="chapter_volumes_expand_all">Espandi tutto</string>
     <string name="chapter_volumes_collapse_all">Comprimi tutto</string>
-    <string name="discord" translatable="false">Discord</string>
     <string name="discord_rpc_novel_description">Lettura di romanzi su Kototoro</string>
     <string name="discord_rpc_video_description">Visione di video su Kototoro</string>
     <string name="watching_s">Guardando %s</string>
     <string name="watch_on_s">Guarda su %s</string>
     <string name="episode_d_of_d">Episodio %1$d di %2$d</string>
-    <string name="json_sources" translatable="false">JSON</string>
     <string name="unified_sources_empty_none_desc">Aggiungi un link a un repository o importa un file di estensione per ottenere la tua prima sorgente</string>
     <string name="eighteen_plus">18+</string>
     <string name="select_loaded_entries">Seleziona %1$d voci caricate</string>
     <string name="badge_nsfw">18+</string>
     <string name="details_summary_cards">Mostra schede di riepilogo</string>
     <string name="details_summary_cards_summary">Mostra i dati e la descrizione del titolo in schede arrotondate</string>
-    <string name="details_progress_below_one_percent" translatable="false">&lt;1%</string>
     <string name="reader_settings_group_reading_progress">Avanzamento di lettura</string>
     <string name="auto_mark_completed">Segna come finito quando letto tutto</string>
     <string name="auto_mark_completed_summary">Raggiungere l\'ultima pagina o toccare «Segna come letto» imposta lo stato di lettura su finito — a meno che tu non abbia scelto In pausa, Abbandonato, Rilettura o Finito.</string>
@@ -4284,7 +4260,6 @@
     <string name="library_duplicates_fuzzy_badge">Approssimativa</string>
     <string name="library_duplicates_fuzzy_check">I titoli sono solo simili. Assicurati che sia la stessa opera prima di unirli.</string>
     <string name="library_duplicates_none_fuzzy">Nessun duplicato trovato. Abbassa la soglia di somiglianza per trovare titoli scritti in modo più diverso.</string>
-    <string name="mangabaka" translatable="false">MangaBaka</string>
     <string name="space_categories_group">Categorie preferite per Spazio</string>
     <string name="space_categories_all_shown">Tutte le categorie mostrate</string>
     <string name="space_categories_hidden_count">%d nascoste</string>

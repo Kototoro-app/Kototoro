@@ -4070,8 +4070,6 @@
     <string name="kitsu_dub_fr">Dublaj franceză</string>
     <string name="migration_health_banner_disable">Nu mai afișa</string>
     <string name="migration_health_banner_setting">Avertismente surse defecte</string>
-    <string name="app_name" translatable="false">Kototoro</string>
-    <string name="about_author" translatable="false">by skepsun</string>
     <string name="check_for_new_chapters_alias">Caută capitole noi</string>
     <string name="keep_read_chapters_dimmed">Păstrează capitolele citite estompate</string>
     <string name="keep_watched_episodes_dimmed">Păstrează episoadele vizionate estompate</string>
@@ -4087,7 +4085,6 @@
     <string name="search_filter_hide_empty_hint">Omite sursele care nu returnează nimic</string>
     <string name="nsfw">18+</string>
     <string name="nsfw_16">16+</string>
-    <string name="percent_string_pattern" translatable="false">%1$s%%</string>
     <string name="suggestions_weigh_sources">Ponderează sursele după utilizare</string>
     <string name="suggestions_weigh_sources_summary">Sursele din care citești mai mult primesc mai multe locuri în sugestii; cele din care nu ai deschis niciodată o operă primesc mai puține</string>
     <string name="suggestions_source_usage">Utilizarea surselor</string>
@@ -4103,21 +4100,11 @@
     <string name="suggestions_interval_summary">Cât de des sunt reconstruite sugestiile în fundal</string>
     <string name="suggestions_interval_hours">La fiecare %1$d ore</string>
     <string name="suggestions_interval_manual">Doar când cer</string>
-    <string name="shikimori" translatable="false">Shikimori</string>
-    <string name="anilist" translatable="false">AniList</string>
-    <string name="bangumi" translatable="false">Bangumi</string>
     <string name="badge_reading_status">Stare de citire</string>
-    <string name="memory_usage_pattern" translatable="false">%1$s - %2$s</string>
-    <string name="download_summary_pattern" translatable="false">%1$s · %2$s</string>
     <string name="importing_local_content">Se importă…</string>
     <string name="local_imports">Importuri locale</string>
-    <string name="mal" translatable="false">MyAnimeList</string>
     <string name="import_backup_usagi">Usagi</string>
     <string name="import_backup_usagi_summary">Backup ZIP Usagi: favorite cu categoriile lor și istoricul de citire. Marcajele, urmărirea și statisticile nu sunt importate.</string>
-    <string name="kitsu" translatable="false">Kitsu</string>
-    <string name="mangaupdates" translatable="false">MangaUpdates</string>
-    <string name="simkl" translatable="false">Simkl</string>
-    <string name="tmdb" translatable="false">TMDB</string>
     <string name="tmdb_category_trending_movies">Filme în tendințe</string>
     <string name="tmdb_category_trending_tv">Seriale în tendințe</string>
     <string name="tmdb_category_popular_movies">Filme populare</string>
@@ -4139,10 +4126,6 @@
     <string name="tmdb_category_anime_airing">Anime în difuzare</string>
     <string name="tmdb_category_documentary_tv">Documentare</string>
     <string name="external_import_result_review_duplicates">Verifică duplicatele</string>
-    <string name="about_donate" translatable="false">Donate</string>
-    <string name="url_donate" translatable="false">https://ko-fi.com/skepsun</string>
-    <string name="url_afdian" translatable="false">https://www.ifdian.net/a/kototoro</string>
-    <string name="about_discord" translatable="false">Discord Server</string>
     <string name="tracker_webhook_group_title">Notificare de capitol nou</string>
     <string name="tracker_webhook_title">Notificări webhook</string>
     <string name="tracker_webhook_summary">Publică operele care au capitole noi pe propriul webhook (Discord sau orice endpoint JSON). Este un trimiteri către serverul tău, nu Discord Rich Presence.</string>
@@ -4161,7 +4144,6 @@
     <string name="pref_startup_page_summary">Ce pagină se deschide la pornirea aplicației</string>
     <string name="startup_page_restore">Restaurează ultima pagină</string>
     <string name="site_favourites">Favoritele site-ului</string>
-    <string name="source_summary_pattern" translatable="false">%1$s, %2$s</string>
     <string name="reader_translation_paddle_model_sha256_default"></string>
     <string name="remote_translation_consent_title">Verifică datele de traducere la distanță</string>
     <string name="remote_translation_consent_provider_label">Furnizor</string>
@@ -4185,24 +4167,17 @@
     <string name="unified_sources_imported_none_enabled">Sursele au fost importate, dar nu sunt încă activate — activează-le pe această pagină, apoi explorează.</string>
     <string name="unified_sources_add_failed_next_step">Poți reîncerca sau alege singur tipul dacă adresa nu era ceea ce părea.</string>
     <string name="unified_sources_address_unrecognised">Nu s-a putut determina ce tip de sursă este această adresă. Alege un tip manual.</string>
-    <string name="remaining_time_pattern" translatable="false">%1$s %2$s</string>
-    <string name="fraction_pattern" translatable="false">%1$d/%2$d</string>
-    <string name="list_ellipsize_pattern" translatable="false">(+%d)</string>
-    <string name="new_chapters_pattern" translatable="false">%1$s: %2$d</string>
-    <string name="inline_preference_pattern" translatable="false">%1$s: %2$s</string>
     <string name="local_network_permission_required_title">Este necesară permisiunea pentru rețeaua locală</string>
     <string name="local_network_permission_required_message">Android 17 cere permisiunea pentru rețeaua locală (Dispozitive din apropiere) pentru a se conecta la adrese de rețea locală precum un proxy LAN, un server WebDAV sau un dispozitiv DLNA.</string>
     <string name="local_network_permission_proxy_banner">Este necesară permisiunea pentru rețeaua locală pentru a folosi o adresă de proxy LAN pe Android 17.</string>
     <string name="local_network_permission_grant">Acordă permisiunea</string>
     <string name="local_network_permission_open_settings">Setările aplicației</string>
-    <string name="breadcrumbs_separator" translatable="false"><![CDATA[" > "]]></string>
     <string name="details_no_reading_source_title">Fără sursă de citire</string>
     <string name="details_no_playback_source_title">Fără sursă de redare</string>
     <string name="details_no_reading_source_text">Metadatele listează doar capitolele. Alege o sursă care are această operă pentru a o citi.</string>
     <string name="details_no_playback_source_text">Metadatele listează doar episoadele. Alege o sursă care are această operă pentru a o reda.</string>
     <string name="details_choose_reading_source">Alege sursa de citire</string>
     <string name="details_choose_playback_source">Alege sursa de redare</string>
-    <string name="chapters_time_pattern" translatable="false">%1$s (%2$s)</string>
     <string name="reader_chapter_break">Carduri de separare a capitolelor</string>
     <string name="reader_chapter_break_summary">Arată o pagină de tranziție între capitole, cu titlurile capitolului terminat și ale următorului</string>
     <string name="chapter_break_finished">Capitol terminat</string>
@@ -4212,20 +4187,17 @@
     <string name="reader_floating_controls_pinned_summary">Butoanele flotante rămân în timp ce cititorul își ascunde celelalte controale; dacă este dezactivat, apar după o atingere pe pagină ca restul</string>
     <string name="chapter_volumes_expand_all">Extinde tot</string>
     <string name="chapter_volumes_collapse_all">Restrânge tot</string>
-    <string name="discord" translatable="false">Discord</string>
     <string name="discord_rpc_novel_description">Citește romane pe Kototoro</string>
     <string name="discord_rpc_video_description">Vizionează videoclipuri pe Kototoro</string>
     <string name="watching_s">Vizionezi %s</string>
     <string name="watch_on_s">Vizionează pe %s</string>
     <string name="episode_d_of_d">Episodul %1$d din %2$d</string>
-    <string name="json_sources" translatable="false">JSON</string>
     <string name="unified_sources_empty_none_desc">Adaugă un link către un depozit sau importă un fișier de extensie pentru a obține prima sursă</string>
     <string name="eighteen_plus">18+</string>
     <string name="select_loaded_entries">Selectează %1$d intrări încărcate</string>
     <string name="badge_nsfw">18+</string>
     <string name="details_summary_cards">Arată carduri de rezumat</string>
     <string name="details_summary_cards_summary">Arată datele și descrierea titlului în carduri rotunjite</string>
-    <string name="details_progress_below_one_percent" translatable="false">&lt;1%</string>
     <string name="reader_settings_group_reading_progress">Progres de citire</string>
     <string name="auto_mark_completed">Marchează ca terminat când este citit integral</string>
     <string name="auto_mark_completed_summary">Ajunge la ultima pagină sau atinge „Marchează ca citit” și starea de citire devine terminat — dacă nu ai ales singur În pauză, Abandonat, Recitire sau Terminat.</string>
@@ -4281,7 +4253,6 @@
     <string name="library_duplicates_fuzzy_badge">Aproximativă</string>
     <string name="library_duplicates_fuzzy_check">Titlurile sunt doar similare. Asigură-te că este aceeași operă înainte de a le îmbina.</string>
     <string name="library_duplicates_none_fuzzy">Nu s-au găsit duplicate. Scade pragul de similaritate pentru a găsi titluri scrise mai diferit.</string>
-    <string name="mangabaka" translatable="false">MangaBaka</string>
     <string name="space_categories_group">Categorii favorite pe Spațiu</string>
     <string name="space_categories_all_shown">Toate categoriile afișate</string>
     <string name="space_categories_hidden_count">%d ascunse</string>
