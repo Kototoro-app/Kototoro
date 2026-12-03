@@ -82,4 +82,8 @@
         <item quantity="one">%1$d назва не прайшла %2$d праверкі запар ці больш</item>
         <item quantity="other">%1$d назваў не прайшло %2$d праверак запар ці больш</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">З гэтым імпартам прыйшла %1$d магчымая група дублікатаў.</item>
+        <item quantity="other">З гэтым імпартам прыйшло %1$d магчымых груп дублікатаў.</item>
+    </plurals>
 </resources>

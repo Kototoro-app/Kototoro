@@ -64,4 +64,8 @@
         <item quantity="one">%1$d টা শিৰোনামে একেৰাহে %2$d বাৰ বা ততোধিক পৰীক্ষাত বিফল হৈছে</item>
         <item quantity="other">%1$d টা শিৰোনামে একেৰাহে %2$d বাৰ বা ততোধিক পৰীক্ষাত বিফল হৈছে</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">এই আমদানিত %1$d সম্ভাব্য পুনৰাবৃত্তি গোট আহিল।</item>
+        <item quantity="other">এই আমদানিত %1$d সম্ভাব্য পুনৰাবৃত্তি গোট আহিল।</item>
+    </plurals>
 </resources>

@@ -64,4 +64,8 @@
         <item quantity="one">%1$d зҵаара %2$d-нтә аиҭагылара аҵыхәтәа</item>
         <item quantity="other">%1$d зҵаарақәа %2$d-нтә аиҭагылара аҵыхәтәа</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">Ари алагара аҟны %1$d дубликаттә гәыԥ иааит.</item>
+        <item quantity="other">Ари алагара аҟны %1$d дубликаттә гәыԥқәа иааит.</item>
+    </plurals>
 </resources>
