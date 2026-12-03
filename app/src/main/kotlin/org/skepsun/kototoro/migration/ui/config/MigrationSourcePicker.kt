@@ -55,6 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.util.Locale
 import kotlinx.coroutines.launch
+import org.skepsun.kototoro.core.ui.compose.currentSourceOriginNames
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.jsonsource.SourceType
 import org.skepsun.kototoro.core.jsonsource.SourceTypeIdentifier
@@ -79,10 +80,11 @@ internal fun MigrationSourcePicker(
     val context = LocalContext.current
     var filters by remember { mutableStateOf(SourcePickerFilters()) }
     var expanded by remember { mutableStateOf(false) }
-    val entries = remember(family.available, context) {
+    val originNames = currentSourceOriginNames()
+    val entries = remember(family.available, context, originNames) {
         val identifier = SourceTypeIdentifier()
         family.available.map { source ->
-            SourcePickerEntry(source, source.migrationTitle(context),
+            SourcePickerEntry(source, source.migrationTitle(context, originNames),
                 source.locale.orEmpty().replace('_', '-').lowercase(Locale.ROOT), identifier.getSourceType(source.name))
         }
     }

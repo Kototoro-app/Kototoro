@@ -1,16 +1,21 @@
 package org.skepsun.kototoro.details.ui.compose
 
 
+import org.skepsun.kototoro.core.ui.compose.DetailsSectionHeader
+import org.skepsun.kototoro.core.ui.compose.DetailsSectionDivider
+import org.skepsun.kototoro.core.ui.compose.DetailsMetaStrip
+import org.skepsun.kototoro.core.ui.compose.DetailsMetaItem
+import org.skepsun.kototoro.core.ui.compose.DetailsMetadataEntry
+import org.skepsun.kototoro.core.ui.compose.DetailsMetadataGrid
 import org.skepsun.kototoro.core.ui.compose.ExpandableDescriptionText
+import androidx.annotation.DrawableRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import org.skepsun.kototoro.core.ui.compose.rememberSafePainter
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import org.skepsun.kototoro.core.ui.compose.DetailsMetadataEntry
-import org.skepsun.kototoro.core.ui.compose.DetailsMetadataGrid
 import android.text.format.Formatter
 import android.widget.Toast
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -32,10 +37,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.SuggestionChipDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -50,11 +57,8 @@ import org.skepsun.kototoro.core.ui.compose.DetailsTagChip
 import org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle
 import org.skepsun.kototoro.core.ui.compose.DetailsMediaStylePolicy
 import org.skepsun.kototoro.core.ui.compose.DetailsTagChips
-import org.skepsun.kototoro.core.ui.compose.NovelCatalogEntryRow
 import org.skepsun.kototoro.core.ui.compose.NovelEditorialSynopsisBody
 import org.skepsun.kototoro.core.ui.compose.NovelHeroHeaderContent
-import org.skepsun.kototoro.core.ui.compose.NovelMetricItem
-import org.skepsun.kototoro.core.ui.compose.NovelMetricsStrip
 import org.skepsun.kototoro.core.ui.compose.VideoHeroHeaderContent
 import org.skepsun.kototoro.core.ui.compose.detailsMediaStylePolicy
 import androidx.compose.ui.draw.clip
@@ -65,12 +69,15 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -78,6 +85,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.BackdropQuality
+import com.kyant.shapes.RoundedRectangle
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.image.tvboxSearchCoverModel
 import org.skepsun.kototoro.core.model.iconResId
@@ -85,11 +95,14 @@ import org.skepsun.kototoro.core.model.titleResId
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.model.isNsfw
 import org.skepsun.kototoro.core.model.FavouriteCategory
-import org.skepsun.kototoro.core.ui.compose.KototoroLinearProgressIndicator
 import org.skepsun.kototoro.core.ui.compose.sharedCoverMemoryCacheKey
 import org.skepsun.kototoro.core.ui.compose.AppLayoutTokens
 import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
 import org.skepsun.kototoro.core.ui.adaptive.tvFocusable
+import org.skepsun.kototoro.core.ui.glass.GlassComponentRole
+import org.skepsun.kototoro.core.ui.glass.GlassDefaults
+import org.skepsun.kototoro.core.ui.glass.GlassSurface
+import org.skepsun.kototoro.core.ui.theme.LocalInterfaceStyleTokens
 import org.skepsun.kototoro.core.ui.theme.LocalMaterialExpressiveComponentsEnabled
 import org.skepsun.kototoro.core.ui.theme.isDarkTheme
 import org.skepsun.kototoro.core.util.ext.copyToClipboard
@@ -103,13 +116,13 @@ import org.skepsun.kototoro.details.ui.model.DetailsSourceRole
 import org.skepsun.kototoro.details.ui.model.DetailsSupplementAction
 import org.skepsun.kototoro.details.ui.model.HistoryInfo
 import org.skepsun.kototoro.details.ui.model.LinkedTrackingItemUiModel
+import org.skepsun.kototoro.list.domain.ReadingProgress
 import org.skepsun.kototoro.parsers.model.ContentSource
 import org.skepsun.kototoro.parsers.model.ContentTag
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblingStatus
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
 import org.skepsun.kototoro.parsers.model.ContentType
 import java.util.Locale
-import kotlin.math.roundToInt
 
 internal fun Color.detailsButtonContainerColor(): Color = withDetailsMinAlpha(0.80f)
 
@@ -157,6 +170,8 @@ fun DetailsHeader(
     translatedDescription: String?,
     isShowingTranslation: Boolean,
     panoramaEnabled: Boolean,
+    showSummaryCards: Boolean,
+    summaryCardBackdrop: Backdrop?,
     settings: AppSettings,
     collapseProgressProvider: () -> Float,
     coverVisualAlphaProvider: () -> Float,
@@ -191,6 +206,9 @@ fun DetailsHeader(
     onUpdateLinkedTrackingStatus: (LinkedTrackingItemUiModel, ScrobblingStatus) -> Unit,
     onUpdateReadingStatus: (ScrobblingStatus) -> Unit,
     onUpdateUnifiedRating: (Float) -> Unit,
+    /** The score the meta strip leads with (the community mean when known), and where tapping it scrolls. */
+    metaRatingValue: String? = null,
+    onMetaRatingClick: (() -> Unit)? = null,
     onRemoveLinkedTracking: (org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteMatchResult) -> Unit,
     onBindTrackingSuggestion: (org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteMatchResult) -> Unit,
     onOpenTrackingSuggestion: (org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteMatchResult) -> Unit,
@@ -223,14 +241,11 @@ fun DetailsHeader(
         ?.getDisplayName(defaultLocale)
         ?.replaceFirstChar { if (it.isLowerCase()) it.titlecase(defaultLocale) else it.toString() }
         .orEmpty()
-    val languageSummary = when {
-        originalLanguage.isBlank() && readingLanguage.isBlank() -> stringResource(R.string.unknown)
-        originalLanguage.isBlank() -> readingLanguage
-        readingLanguage.isBlank() || readingLanguage == originalLanguage -> originalLanguage
-        else -> "$originalLanguage -> $readingLanguage"
-    }
+    // Chapters read to the end, like the update tracker counts them. The chapter being read is not included; the
+    // progress bar and the continue button say where the reader is.
+    val readProgress = historyInfo.readProgress
     val chapterProgressLabel = when {
-        historyInfo.totalChapters > 0 && historyInfo.currentChapter >= 0 -> "${historyInfo.currentChapter + 1}/${historyInfo.totalChapters}"
+        readProgress != null -> "${readProgress.finished}/${historyInfo.totalChapters}"
         historyInfo.totalChapters > 0 -> "0/${historyInfo.totalChapters}"
         else -> "-"
     }
@@ -250,11 +265,6 @@ fun DetailsHeader(
             ?.let { String.format(defaultLocale, "%.1f", it.rating * 10f) }
     }
     val state = content?.state
-    val progressLabel = if (historyInfo.history != null) {
-        "${(historyInfo.percent * 100f).roundToInt()}%"
-    } else {
-        "-"
-    }
     val localContent = mangaDetails?.local
     val onDeviceSizeLabel = localSize
         .takeIf { it > 0L }
@@ -270,11 +280,6 @@ fun DetailsHeader(
         ContentType.VIDEO,
         ContentType.HENTAI_VIDEO -> R.string.details_playback_source
         else -> R.string.details_reading_source
-    }
-    val readingLanguageLabelRes = when (resolvedContentType) {
-        ContentType.VIDEO,
-        ContentType.HENTAI_VIDEO -> R.string.details_playback_language_short
-        else -> R.string.details_reading_language_short
     }
     val metadataDisplayModel = metadataSourceOption?.resolveDisplayModel(
         role = DetailsSourceRole.METADATA,
@@ -369,57 +374,9 @@ fun DetailsHeader(
     }
     val isNsfw = content?.isNsfw() == true
     val renderCinemaHero = mediaStylePolicy.useCenteredHeroHeader && panoramaEnabled
-    val infoItems: List<DetailsInfoItem> = buildList {
-        content?.let {
-            add(
-                DetailsInfoItem(
-                    label = stringResource(R.string.author),
-                    value = author,
-                    iconRes = R.drawable.ic_info_outline,
-                    valueMuted = !hasKnownAuthor,
-                    onClick = if (primaryAuthor != null) {
-                        { onAuthorClick(primaryAuthor) }
-                    } else {
-                        null
-                    },
-                ),
-            )
-        }
-        if (!renderCinemaHero) add(
-            DetailsInfoItem(
-                label = stringResource(R.string.state),
-                value = state?.let { stringResource(it.titleResId) } ?: stringResource(R.string.unknown),
-                iconRes = state?.iconResId ?: R.drawable.ic_info_outline,
-                valueMuted = state == null,
-            ),
-        )
-        add(
-            DetailsInfoItem(
-                label = stringResource(readingLanguageLabelRes),
-                value = languageSummary,
-                iconRes = R.drawable.ic_language,
-                valueMuted = originalLanguage.isBlank() && readingLanguage.isBlank(),
-            ),
-        )
-        if (!renderCinemaHero) add(
-            DetailsInfoItem(
-                label = stringResource(R.string.chapters),
-                value = chapterProgressLabel,
-                iconRes = R.drawable.ic_book_page,
-                onClick = onOpenChapters,
-                showNavigationIndicator = true,
-            ),
-        )
-        if (localContent != null || localSize > 0L) {
-            add(
-                DetailsInfoItem(
-                    label = stringResource(R.string.on_device),
-                    value = onDeviceSizeLabel ?: "-",
-                    iconRes = R.drawable.ic_storage,
-                ),
-            )
-        }
-    }
+    val authorClick: (() -> Unit)? = primaryAuthor?.let { name -> { onAuthorClick(name) } }
+    // The score sits on the cover badge; the rating section below has the breakdown.
+    val headerRating = metaRatingValue ?: ratingLabel
 
     val stateLabel = state?.let { stringResource(it.titleResId) } ?: stringResource(R.string.unknown)
     val videoMetadataSummary = remember(stateLabel, chapterProgressLabel) {
@@ -524,13 +481,10 @@ fun DetailsHeader(
                             buttonSize = 36.dp,
                             iconSize = 18.dp,
                         )
-                        RatingStatusChip(
-                            rating = unifiedRating,
-                            canEditRating = canEditUnifiedRating,
+                        ReadingStatusChip(
                             status = readingStatus,
                             scrobblingStatuses = scrobblingStatuses,
                             linkedTrackingItems = linkedTrackingItems,
-                            onUpdateRating = onUpdateUnifiedRating,
                             onUpdateStatus = onUpdateReadingStatus,
                             chipHeight = 36.dp,
                         )
@@ -574,7 +528,7 @@ fun DetailsHeader(
                         ownerKey = content?.url,
                         coverUrl = currentCoverUrl,
                         sharedElementKey = sharedElementKey,
-                        topBadgeText = ratingLabel,
+                        topBadgeText = null,
                         topBadgeIconRes = R.drawable.ic_star_small,
                         isBookCover = true,
                         onClick = { onCoverClick(currentCoverUrl) },
@@ -684,13 +638,10 @@ fun DetailsHeader(
                             buttonSize = 32.dp,
                             iconSize = 17.dp,
                         )
-                        RatingStatusChip(
-                            rating = unifiedRating,
-                            canEditRating = canEditUnifiedRating,
+                        ReadingStatusChip(
                             status = readingStatus,
                             scrobblingStatuses = scrobblingStatuses,
                             linkedTrackingItems = linkedTrackingItems,
-                            onUpdateRating = onUpdateUnifiedRating,
                             onUpdateStatus = onUpdateReadingStatus,
                         )
                     }
@@ -710,8 +661,10 @@ fun DetailsHeader(
                 ownerKey = content?.url,
                 coverUrl = currentCoverUrl,
                 sharedElementKey = sharedElementKey,
-                topBadgeText = ratingLabel,
+                // The score rides on the cover so the action row under the title stays short enough to fit (#761).
+                topBadgeText = headerRating,
                 topBadgeIconRes = R.drawable.ic_star_small,
+                onTopBadgeClick = onMetaRatingClick,
                 onClick = { onCoverClick(currentCoverUrl) },
                 onState = { state ->
                     if (state is coil3.compose.AsyncImagePainter.State.Error) {
@@ -878,13 +831,10 @@ fun DetailsHeader(
                         )
                     }
                     if (showWorkActions) {
-                        RatingStatusChip(
-                            rating = unifiedRating,
-                            canEditRating = canEditUnifiedRating,
+                        ReadingStatusChip(
                             status = readingStatus,
                             scrobblingStatuses = scrobblingStatuses,
                             linkedTrackingItems = linkedTrackingItems,
-                            onUpdateRating = onUpdateUnifiedRating,
                             onUpdateStatus = onUpdateReadingStatus,
                         )
                     }
@@ -893,111 +843,82 @@ fun DetailsHeader(
         }
         }
 
-        val showProgress = historyInfo.history != null && historyInfo.percent > 0f
-        val showStandaloneProgress = showProgress && !renderCinemaHero
-        val showInfoCard = infoItems.isNotEmpty() || showStandaloneProgress
-        if (mediaStylePolicy.style == DetailsMediaStyle.NOVEL && !renderCinemaHero) {
-            val novelMetrics = listOfNotNull(
-                NovelMetricItem(
-                    label = stringResource(R.string.chapters),
-                    value = if (historyInfo.totalChapters > 0) "${historyInfo.totalChapters}" else chapterProgressLabel,
-                    subtitle = stateLabel,
-                    onClick = onOpenChapters,
-                ),
-                NovelMetricItem(
-                    label = stringResource(R.string.details_my_reading),
-                    value = if (showProgress) progressLabel else stringResource(R.string.details_not_started),
-                    subtitle = if (historyInfo.currentChapter >= 0 && historyInfo.totalChapters > 0) {
-                        "${historyInfo.currentChapter + 1}/${historyInfo.totalChapters}"
-                    } else {
-                        null
-                    },
-                ),
-                onDeviceSizeLabel?.takeIf { it.isNotBlank() }?.let { sizeLabel ->
-                    NovelMetricItem(
-                        label = stringResource(R.string.on_device),
-                        value = sizeLabel,
-                    )
-                },
-                ratingLabel?.takeIf { it.isNotBlank() }?.let { rating ->
-                    NovelMetricItem(
-                        label = stringResource(R.string.rating),
-                        value = "$rating ★",
-                    )
-                },
+        // The cinema hero already displays its own metadata and progress.
+        if (!renderCinemaHero) {
+            val factsModifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp)
+                .onGloballyPositioned { coordinates ->
+                    val bounds = coordinates.boundsInRoot()
+                    onInfoCardBoundsSync(bounds.top, bounds.bottom)
+                }
+            val stateFact = DetailsMetaItem(
+                value = stateLabel,
+                label = stringResource(R.string.state),
+                valueMuted = state == null,
             )
-            NovelMetricsStrip(
-                items = novelMetrics,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .onGloballyPositioned { coordinates ->
-                        val bounds = coordinates.boundsInRoot()
-                        onInfoCardBoundsSync(bounds.top, bounds.bottom)
-                    },
+            val chapterFact = DetailsMetaItem(
+                value = if (showSummaryCards || historyInfo.history != null) {
+                    chapterProgressLabel
+                } else {
+                    historyInfo.totalChapters.takeIf { it > 0 }?.toString() ?: "-"
+                },
+                label = stringResource(R.string.chapters),
+                onClick = onOpenChapters.takeIf { !showSummaryCards || showWorkActions },
             )
-        } else if (showInfoCard) {
-            DetailsInfoPanelSurface(
-                panoramaEnabled = panoramaEnabled,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .onGloballyPositioned { coordinates ->
-                        val bounds = coordinates.boundsInRoot()
-                        if (!renderCinemaHero) onInfoCardBoundsSync(bounds.top, bounds.bottom)
-                    },
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth(),
-                ) {
-                    if (infoItems.isNotEmpty()) {
-                        val navigationIcon = rememberVectorPainter(Icons.AutoMirrored.Filled.KeyboardArrowRight)
+            // A novel's header already names the author under the title.
+            val authorFact = if ((content != null || showSummaryCards) && mediaStylePolicy.style != DetailsMediaStyle.NOVEL) {
+                DetailsMetaItem(
+                    value = author,
+                    label = stringResource(R.string.author),
+                    onClick = authorClick,
+                    valueMuted = !hasKnownAuthor,
+                )
+            } else {
+                null
+            }
+            val languageFact = readingLanguage.ifBlank { originalLanguage }.takeIf { it.isNotBlank() }?.let { language ->
+                DetailsMetaItem(value = language, label = stringResource(R.string.language))
+            }
+            val deviceFact = if (localContent != null || localSize > 0L) {
+                DetailsMetaItem(value = onDeviceSizeLabel ?: "-", label = stringResource(R.string.on_device))
+            } else {
+                null
+            }
+            if (showSummaryCards) {
+                DetailsSummaryCard(panoramaEnabled, summaryCardBackdrop, modifier = factsModifier) {
+                    val displayedLanguage = languageFact ?: DetailsMetaItem(
+                        value = stringResource(R.string.unknown),
+                        label = stringResource(R.string.language),
+                        valueMuted = true,
+                    )
+                    Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         DetailsMetadataGrid(
-                            entries = infoItems.map { item ->
-                                DetailsMetadataEntry(
-                                    label = item.label,
-                                    value = item.value,
-                                    icon = item.iconRes?.let { rememberSafePainter(it) },
-                                    valueMuted = item.valueMuted,
-                                    onClick = item.onClick,
-                                    navigationIcon = navigationIcon.takeIf { item.showNavigationIndicator },
-                                )
-                            },
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                            entries = listOfNotNull(
+                                authorFact?.asMetadataEntry(R.drawable.ic_info_outline),
+                                stateFact.asMetadataEntry(state?.iconResId ?: R.drawable.ic_info_outline),
+                                displayedLanguage.asMetadataEntry(R.drawable.ic_language),
+                                chapterFact.asMetadataEntry(R.drawable.ic_book_page),
+                                deviceFact?.asMetadataEntry(R.drawable.ic_download),
+                            ),
                         )
-                    }
-                    if (showStandaloneProgress) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 12.dp, end = 12.dp, top = if (infoItems.isNotEmpty()) 0.dp else 8.dp, bottom = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            KototoroLinearProgressIndicator(
-                                progress = { historyInfo.percent.coerceIn(0f, 1f) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(3.dp)
-                                    .clip(RoundedCornerShape(999.dp)),
-                            )
-                            Text(
-                                text = progressLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (panoramaEnabled) {
-                                immersiveTitleColor
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            },
-                                maxLines = 1,
-                            )
-                        }
+                        DetailsSummaryProgress(historyInfo.percent)
                     }
                 }
+            } else {
+                DetailsMetaStrip(
+                    items = listOfNotNull(stateFact, chapterFact, authorFact, languageFact, deviceFact),
+                    contentColor = if (panoramaEnabled) immersiveTitleColor else MaterialTheme.colorScheme.onSurface,
+                    modifier = factsModifier,
+                )
             }
         }
 
         visibleTrackingSuggestion?.let { suggestion ->
-            TrackingSuggestionCard(
+            TrackingSuggestionRow(
                 match = suggestion,
                 onBindClick = { onBindTrackingSuggestion(suggestion) },
                 onOpenClick = { onOpenTrackingSuggestion(suggestion) },
@@ -1005,44 +926,52 @@ fun DetailsHeader(
             )
         }
 
-        DetailsReadableSurface(
-            panoramaEnabled = panoramaEnabled,
+        if (!showSummaryCards) {
+            DetailsSectionDivider(horizontalPadding = 0.dp, modifier = Modifier.padding(top = 4.dp))
+        }
+        Column(
             modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            val isNovelStyle = mediaStylePolicy.style == DetailsMediaStyle.NOVEL
-            Column(
-                modifier = Modifier.padding(
-                    horizontal = if (isNovelStyle) 14.dp else 12.dp,
-                    vertical = if (isNovelStyle) 14.dp else 10.dp,
-                ),
-                verticalArrangement = Arrangement.spacedBy(if (isNovelStyle) 10.dp else 8.dp),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.description),
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f),
-                    )
+            val descriptionContent: @Composable () -> Unit = {
+                val toggle: @Composable () -> Unit = {
                     if (hasSupplementalMetadataDescription) {
                         DetailsViewToggle(
                             isSupplementalMetadataSelected = isSupplementalMetadataSelected,
                             onSelect = { isSupplementalMetadataSelected = it },
+                            wrapLabels = showSummaryCards,
                         )
                     }
+                }
+                val headingText = stringResource(R.string.description)
+                if (showSummaryCards) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = headingText,
+                            modifier = Modifier.padding(end = 8.dp),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        toggle()
+                    }
+                } else {
+                    DetailsSectionHeader(title = headingText) { toggle() }
                 }
                 if (isSupplementalMetadataSelected && hasSupplementalMetadataDescription) {
                     SupplementalMetadataDescription(properties = visibleSupplementalMetadataProperties)
                 } else {
                     SelectionContainer(
-                        // 同上：简介的选区容器在电视上同样是看不见的停靠点。
+                        // 简介的选区容器在电视上同样是看不见的停靠点。
                         modifier = Modifier.focusProperties {
                             if (isTvPresentation) canFocus = false
                         },
                     ) {
-                        if (isNovelStyle) {
+                        if (mediaStylePolicy.style == DetailsMediaStyle.NOVEL) {
                             NovelEditorialSynopsisBody(
                                 text = descriptionForDisplay,
                                 expanded = isDescriptionExpanded,
@@ -1060,37 +989,118 @@ fun DetailsHeader(
                     }
                 }
             }
-        }
-
-        if (mediaStylePolicy.style == DetailsMediaStyle.NOVEL && !renderCinemaHero) {
-            val contentChapters = content?.chapters
-            NovelCatalogEntryRow(
-                title = stringResource(R.string.details_view_catalog),
-                subtitle = when {
-                    historyInfo.totalChapters > 0 -> stringResource(R.string.novel_chapters_count, historyInfo.totalChapters)
-                    contentChapters != null && contentChapters.isNotEmpty() -> stringResource(R.string.novel_chapters_count, contentChapters.size)
-                    chapterProgressLabel != "-" -> chapterProgressLabel
-                    else -> null
-                },
-                onClick = onOpenChapters,
-                trailingIcon = {
-                    androidx.compose.material3.Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            if (showSummaryCards) {
+                DetailsSummaryCard(panoramaEnabled, summaryCardBackdrop, modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        content = { descriptionContent() },
                     )
-                },
-            )
+                }
+            } else {
+                descriptionContent()
+            }
+            if (!content?.tags.isNullOrEmpty()) {
+                DetailsTagChips(
+                    tags = content?.tags.orEmpty().map { tag ->
+                        DetailsTagChip(tag, tag.title, highlighted = isSensitiveDetailsTag(tag))
+                    },
+                    onTagClick = onTagClick,
+                    modifier = Modifier.padding(top = 4.dp),
+                    outlined = showSummaryCards,
+                )
+            }
         }
 
-        if (!content?.tags.isNullOrEmpty()) {
-            DetailsTagChips(
-                tags = content?.tags.orEmpty().map { tag ->
-                    DetailsTagChip(tag, tag.title, highlighted = isSensitiveDetailsTag(tag))
-                },
-                onTagClick = onTagClick,
-            )
-        }
+
+    }
+}
+
+@Composable
+private fun DetailsMetaItem.asMetadataEntry(@DrawableRes iconRes: Int): DetailsMetadataEntry =
+    DetailsMetadataEntry(
+        label = label,
+        value = value,
+        icon = rememberSafePainter(iconRes),
+        valueMuted = valueMuted,
+        onClick = onClick,
+        navigationIcon = if (onClick != null) rememberVectorPainter(Icons.AutoMirrored.Filled.KeyboardArrowRight) else null,
+        modifier = if (onClick == null) {
+            Modifier.semantics(mergeDescendants = true) {}
+        } else {
+            Modifier.clip(RoundedCornerShape(8.dp)).semantics { role = Role.Button }
+        },
+    )
+
+internal val DetailsSummaryGlassRole = GlassComponentRole.ContentOverlay
+
+internal fun summaryCardBackdrop(base: Backdrop): Backdrop =
+    object : Backdrop by base {
+        override val effectInputScale: Float
+            get() = chapterPanelEffectInputScale(BackdropQuality.inputScale)
+        override val prefersAutoCompositing: Boolean
+            get() = true
+    }
+
+@Composable
+private fun DetailsSummaryCard(
+    panoramaEnabled: Boolean,
+    baseBackdrop: Backdrop?,
+    modifier: Modifier,
+    content: @Composable () -> Unit,
+) {
+    val cornerRadius = LocalInterfaceStyleTokens.current.groupCornerRadius.coerceAtMost(18.dp)
+    if (baseBackdrop != null) {
+        val cardBackdrop = remember(baseBackdrop) { summaryCardBackdrop(baseBackdrop) }
+        GlassSurface(
+            modifier = modifier,
+            style = GlassDefaults.subtleStyle(),
+            shape = RoundedRectangle(cornerRadius),
+            componentRole = DetailsSummaryGlassRole,
+            highlightOnIdle = false,
+            pressFeedbackEnabled = false,
+            backdropOverride = cardBackdrop,
+            content = { content() },
+        )
+    } else {
+        val colors = MaterialTheme.colorScheme
+        Surface(
+            modifier = modifier,
+            shape = RoundedCornerShape(cornerRadius),
+            color = colors.surfaceContainer.copy(alpha = if (panoramaEnabled) 0.88f else 1f),
+            contentColor = colors.onSurface,
+            border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.34f)),
+            content = content,
+        )
+    }
+}
+
+@Composable
+private fun DetailsSummaryProgress(progress: Float) {
+    if (progress <= 0f) return
+
+    val displayedProgress = ReadingProgress.normalizeCompleted(progress)
+    val wholePercent = ReadingProgress.percentToString(displayedProgress)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        LinearProgressIndicator(
+            progress = { displayedProgress },
+            modifier = Modifier.weight(1f).height(3.dp),
+            gapSize = 0.dp,
+            drawStopIndicator = {},
+        )
+        Text(
+            text = if (wholePercent == "0") {
+                stringResource(R.string.details_progress_below_one_percent)
+            } else {
+                "$wholePercent%"
+            },
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+        )
     }
 }
 
@@ -1101,23 +1111,24 @@ fun DetailsHeader(
  * Material3 segmented row is a full-width ~40dp band, which dominated this card and read
  * as a separate section rather than as a view switch for the text below it.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DetailsViewToggle(
     isSupplementalMetadataSelected: Boolean,
     onSelect: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    wrapLabels: Boolean = false,
 ) {
     val options = listOf(
         false to stringResource(R.string.description),
         true to stringResource(R.string.details_additional_metadata),
     )
-    Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(percent = 50))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-            .padding(2.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
+    val shape = if (wrapLabels) RoundedCornerShape(16.dp) else RoundedCornerShape(percent = 50)
+    val containerModifier = modifier
+        .clip(shape)
+        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+        .padding(2.dp)
+    val choices: @Composable () -> Unit = {
         options.forEach { (value, label) ->
             val selected = isSupplementalMetadataSelected == value
             Text(
@@ -1129,9 +1140,10 @@ private fun DetailsViewToggle(
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
-                maxLines = 1,
+                maxLines = if (wrapLabels) 2 else 1,
+                overflow = if (wrapLabels) TextOverflow.Ellipsis else TextOverflow.Clip,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(percent = 50))
+                    .clip(shape)
                     .background(
                         if (selected) {
                             MaterialTheme.colorScheme.surface
@@ -1139,11 +1151,20 @@ private fun DetailsViewToggle(
                             Color.Transparent
                         },
                     )
-                    .tvFocusable(shape = RoundedCornerShape(percent = 50), addFocusTarget = false)
+                    .tvFocusable(shape = shape, addFocusTarget = false)
                     .clickable(role = Role.Tab) { onSelect(value) }
                     .padding(horizontal = 10.dp, vertical = 4.dp),
             )
         }
+    }
+    if (wrapLabels) {
+        FlowRow(
+            modifier = containerModifier,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) { choices() }
+    } else {
+        Row(modifier = containerModifier, horizontalArrangement = Arrangement.spacedBy(2.dp)) { choices() }
     }
 }
 

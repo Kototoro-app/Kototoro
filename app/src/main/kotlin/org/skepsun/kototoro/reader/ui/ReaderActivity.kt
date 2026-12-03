@@ -8,6 +8,7 @@ import android.content.res.Configuration
 import android.os.Bundle
 import android.util.Log
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.WindowManager
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Arrangement
@@ -47,6 +48,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.exceptions.CloudFlareProtectedException
 import org.skepsun.kototoro.core.exceptions.resolve.ExceptionResolver
@@ -97,6 +99,7 @@ import org.skepsun.kototoro.details.ui.pager.bookmarks.BookmarksViewModel
 import org.skepsun.kototoro.details.ui.pager.pages.PagesViewModel
 import org.skepsun.kototoro.parsers.model.ContentChapter
 import org.skepsun.kototoro.reader.data.TapGridSettings
+import org.skepsun.kototoro.reader.domain.ReaderSuperResolutionManager
 import org.skepsun.kototoro.reader.domain.TapGridArea
 import org.skepsun.kototoro.reader.ui.config.ImageServerDelegate
 import org.skepsun.kototoro.reader.ui.compose.ComposeReaderController
@@ -107,6 +110,10 @@ import org.skepsun.kototoro.reader.ui.compose.ComposeReaderOptionsState
 import org.skepsun.kototoro.reader.ui.compose.ReaderAutoScrollCallbacks
 import org.skepsun.kototoro.reader.ui.compose.DefaultComposeReaderImagePipeline
 import org.skepsun.kototoro.reader.domain.TranslationLayerState
+import org.skepsun.kototoro.reader.translate.compose.RemoteTranslationConsentDialog
+import org.skepsun.kototoro.reader.translate.domain.PendingRemoteTranslationConsent
+import org.skepsun.kototoro.reader.translate.domain.RemoteTranslationConsentDecision
+import org.skepsun.kototoro.reader.translate.domain.evaluateRemoteTranslationConsent
 import org.skepsun.kototoro.reader.translate.domain.isAutoReaderTranslationLanguage
 import org.skepsun.kototoro.reader.ui.eink.EInkPageIdentity
 import org.skepsun.kototoro.reader.ui.eink.EInkRefreshPolicy
@@ -155,6 +162,9 @@ class ReaderActivity :
     @Inject
     lateinit var contentDataRepository: ContentDataRepository
 
+    @Inject
+    lateinit var superResolutionManager: ReaderSuperResolutionManager
+
     private val idlingDetector = IdlingDetector(TimeUnit.SECONDS.toMillis(10), this)
 
     private val viewModel: ReaderViewModel by viewModels()
@@ -198,6 +208,7 @@ class ReaderActivity :
     private var tvPresentationEnabled = false
     private var loadingError by mutableStateOf<Throwable?>(null)
     private var pendingIncognitoDialog by mutableStateOf<IncognitoDialogState?>(null)
+    private var pendingRemoteTranslationConsent by mutableStateOf<PendingRemoteTranslationConsent?>(null)
 
     // Tracks whether the foldable device is in an unfolded state (half-opened or flat)
     private var isFoldUnfolded: Boolean = false
@@ -327,6 +338,7 @@ class ReaderActivity :
                     onPreviousChapter = { switchChapterBy(-1) },
                     onNextChapter = { switchChapterBy(1) },
                     onSavePage = ::onSavePageClick,
+                    onSavePageLongClick = ::onSavePageLongClick,
                     onCropNote = ::onCropNoteClick,
                     onTimer = ::onScrollTimerClick,
                     onPages = {
@@ -512,18 +524,20 @@ class ReaderActivity :
                             toggleTranslationLayer()
                         } else {
                             settings.isReaderTranslationShowTranslated = enabled
+                            composeReaderController.updateOptions { copy(translationShowTranslated = enabled) }
+                            updateTranslationToggleButton()
                         }
-                        composeReaderController.updateOptions { copy(translationShowTranslated = enabled) }
-                        updateTranslationToggleButton()
                     },
                     onTranslationOcrModeChanged = { mode ->
                         settings.readerTranslationOcrMode = mode
                         composeReaderController.updateOptions { copy(translationOcrMode = mode) }
                     },
                     onTranslationLanguageActions = ::showTranslationLanguageQuickActions,
-                    onRetranslatePage = viewModel::retranslateCurrent,
-                    onRetryFailedTranslations = viewModel::retranslateFailedInCurrentChapter,
-                    onRetranslateChapter = viewModel::retranslateCurrentChapter,
+                    onRetranslatePage = { runWithRemoteTranslationConsent(viewModel::retranslateCurrent) },
+                    onRetryFailedTranslations = {
+                        runWithRemoteTranslationConsent(viewModel::retranslateFailedInCurrentChapter)
+                    },
+                    onRetranslateChapter = { runWithRemoteTranslationConsent(viewModel::retranslateCurrentChapter) },
                 ),
                 chapterPanel = ReaderChapterPanelCallbacks(
                     onTabSelected = { tabId -> composeReaderController.selectChaptersTab(tabId) },
@@ -671,6 +685,20 @@ class ReaderActivity :
                         onDisabledSelected = { consumeIncognitoMode(false) },
                     )
                 }
+                pendingRemoteTranslationConsent?.let { pending ->
+                    RemoteTranslationConsentDialog(
+                        request = pending.request,
+                        onConfirm = {
+                            settings.recordRemoteTranslationConsent(pending.request.consentKey)
+                            pendingRemoteTranslationConsent = null
+                            pending.onConfirm()
+                        },
+                        onDismiss = {
+                            pendingRemoteTranslationConsent = null
+                            pending.onDismiss()
+                        },
+                    )
+                }
                 spaceSwitcherDelegate.Overlays()
             }
         }
@@ -740,10 +768,20 @@ class ReaderActivity :
                 else -> R.string.pages_saved
             }
             val page = pages.singleOrNull()
+            val copied = viewModel.lastCopiedPageTask
             composeReaderController.showMessage(
                 text = getString(message),
                 actionLabel = page?.let { getString(R.string.share) },
                 onAction = page?.let { uri -> { ShareHelper(this).shareImage(uri) } },
+                // A page copied as is can still be cropped and saved again.
+                secondaryActionLabel = copied?.let { getString(R.string.crop_and_replace_page) },
+                onSecondaryAction = copied?.let { (task, saved) ->
+                    {
+                        confirmCropAndSave(R.string.crop_and_replace_page, R.string.crop_and_replace_page_message) {
+                            viewModel.cropAndSavePage(pageSaveHelper, task, saved)
+                        }
+                    }
+                },
             )
         }
         viewModel.uiState.zipWithPrevious().observe(this, this::onUiStateChanged)
@@ -856,6 +894,9 @@ class ReaderActivity :
         }.launchIn(lifecycleScope)
         viewModel.chapterTranslationProgress.onEach(::onChapterTranslationProgressChanged)
             .launchIn(lifecycleScope)
+        viewModel.onRemoteTranslationConsentRequired.onEach {
+            checkActiveTranslationConsentIfNeeded()
+        }.launchIn(lifecycleScope)
 
         observeWindowLayout()
 
@@ -874,6 +915,7 @@ class ReaderActivity :
         // retained pager need not report its anchor again before the next two-page turn.
         viewModel.clearTransientCrossChapterSuppression()
         if (!enableTranslationAfterSetup) {
+            checkActiveTranslationConsentIfNeeded()
             return
         }
         enableTranslationAfterSetup = false
@@ -884,13 +926,9 @@ class ReaderActivity :
             composeReaderController.showMessage(hint, 2000L)
             return
         }
-        translationShortcutVisibleForSession = true
-        settings.isReaderTranslationEnabled = true
-        settings.isReaderTranslationShowTranslated = true
-        composeReaderController.updateActions {
-            copy(translateContextualVisible = true)
+        runWithRemoteTranslationConsent {
+            enableTranslationLayerNow(showLongPressHint = false)
         }
-        updateTranslationToggleButton()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -1006,6 +1044,11 @@ class ReaderActivity :
                 controlDelegate.onGridLongTouch(area)
             }
         }
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        superResolutionManager.onReaderTouch(ev.actionMasked)
+        return super.dispatchTouchEvent(ev)
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -1259,6 +1302,10 @@ class ReaderActivity :
         }
         val chapterUrl = runCatching {
             when {
+                (manga.source as? org.skepsun.kototoro.core.jsonsource.JsonContentSource)?.entity?.type ==
+                    org.skepsun.kototoro.core.db.entity.JsonSourceType.LNREADER ->
+                    org.skepsun.kototoro.core.lnreader.LNReaderContentRepository
+                        .chapterBrowserUrl(manga.publicUrl, chapter.url)
                 chapter.url.startsWith("http", ignoreCase = true) -> chapter.url
                 manga.publicUrl.startsWith("http", ignoreCase = true) ->
                     java.net.URL(java.net.URL(manga.publicUrl), chapter.url).toString()
@@ -1309,6 +1356,26 @@ class ReaderActivity :
 
     override fun onSavePageClick() {
         withSpreadPageChoice { page -> viewModel.saveCurrentPage(pageSaveHelper, page) }
+    }
+
+    /** Long press on save: crop (and stitch) first, after warning that the result is a re-encoded still. */
+    private fun onSavePageLongClick() {
+        confirmCropAndSave {
+            withSpreadPageChoice { page -> viewModel.cropAndSaveCurrentPage(pageSaveHelper, page) }
+        }
+    }
+
+    private fun confirmCropAndSave(
+        title: Int = R.string.crop_and_save_page,
+        message: Int = R.string.crop_and_save_page_message,
+        onConfirm: () -> Unit,
+    ) {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(title)
+            .setMessage(message)
+            .setPositiveButton(R.string.crop_pages) { _, _ -> onConfirm() }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     override fun onCropNoteClick() {
@@ -1488,14 +1555,75 @@ class ReaderActivity :
             composeReaderController.showMessage(hint, 2000L)
             return
         }
-        translationShortcutVisibleForSession = true
         if (settings.isReaderTranslationEnabled) {
+            translationShortcutVisibleForSession = true
             settings.isReaderTranslationShowTranslated = !settings.isReaderTranslationShowTranslated
         } else {
-            settings.isReaderTranslationShowTranslated = true
-            settings.isReaderTranslationEnabled = true
+            runWithRemoteTranslationConsent {
+                enableTranslationLayerNow(showLongPressHint = true)
+            }
+        }
+    }
+
+    private fun enableTranslationLayerNow(showLongPressHint: Boolean) {
+        translationShortcutVisibleForSession = true
+        settings.isReaderTranslationShowTranslated = true
+        settings.isReaderTranslationEnabled = true
+        composeReaderController.updateOptions {
+            copy(translationEnabled = true, translationShowTranslated = true)
+        }
+        composeReaderController.updateActions {
+            copy(translateContextualVisible = true)
+        }
+        updateTranslationToggleButton()
+        if (showLongPressHint) {
             composeReaderController.showMessage(getString(R.string.reader_translation_long_press_hint), 2500L)
         }
+    }
+
+    private fun runWithRemoteTranslationConsent(onAllowed: () -> Unit) {
+        when (
+            val decision = settings.evaluateRemoteTranslationConsent(
+                isNovel = false,
+                customProviderLabel = getString(R.string.ai_api_provider_custom),
+            )
+        ) {
+            RemoteTranslationConsentDecision.Allowed -> onAllowed()
+            is RemoteTranslationConsentDecision.RequiresConsent -> {
+                pendingRemoteTranslationConsent = PendingRemoteTranslationConsent(
+                    request = decision.request,
+                    onConfirm = onAllowed,
+                )
+            }
+        }
+    }
+
+    private fun checkActiveTranslationConsentIfNeeded() {
+        if (!settings.isReaderTranslationEnabled || pendingRemoteTranslationConsent != null) {
+            return
+        }
+        val decision = settings.evaluateRemoteTranslationConsent(
+            isNovel = false,
+            customProviderLabel = getString(R.string.ai_api_provider_custom),
+        )
+        if (decision is RemoteTranslationConsentDecision.RequiresConsent) {
+            viewModel.cancelTranslationTasks()
+            pendingRemoteTranslationConsent = PendingRemoteTranslationConsent(
+                request = decision.request,
+                onConfirm = { viewModel.refreshTranslationDisplay() },
+                onDismiss = ::disableTranslationAfterConsentCancelled,
+            )
+        }
+    }
+
+    private fun disableTranslationAfterConsentCancelled() {
+        viewModel.cancelTranslationTasks()
+        settings.isReaderTranslationEnabled = false
+        settings.isReaderTranslationShowTranslated = false
+        composeReaderController.updateOptions {
+            copy(translationEnabled = false, translationShowTranslated = false)
+        }
+        updateTranslationToggleButton()
     }
 
     private fun onChapterTranslationProgressChanged(progress: ReaderViewModel.ChapterTranslationProgress?) {

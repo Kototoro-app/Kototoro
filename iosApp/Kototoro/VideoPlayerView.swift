@@ -456,10 +456,13 @@ final class VideoPlayerModel: ObservableObject {
 /// One set of controls over the video (no system control bar to collide with): shown on tap, hidden after a few
 /// seconds of playback, always shown while paused. PiP and AirPlay use the system controllers.
 struct VideoPlayerView: View {
+    private let controlDiameter: CGFloat = 44
     @EnvironmentObject private var library: LibraryModel
     @EnvironmentObject private var downloads: ReaderDownloadQueue
     @StateObject private var model: VideoPlayerModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var chrome
     @State private var controlsVisible = true
     @State private var hideTask: Task<Void, Never>?
     @State private var scrubbing: Double?
@@ -552,12 +555,13 @@ struct VideoPlayerView: View {
                 }
             }
         }
+        .readerPresence()
     }
 
     // MARK: Controls
 
     private var controls: some View {
-        GlassEffectContainer(spacing: 12) {
+        GlassEffectContainer(spacing: 8) {
             ZStack {
                 // Lighter than the scrim the flat controls needed: the glass carries most of the
                 // separation now, and a heavy gradient would flatten it back into a dark bar.
@@ -572,7 +576,7 @@ struct VideoPlayerView: View {
                     Spacer(minLength: 0)
                     bottomBar
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 12)
                 .padding(.vertical, 8)
             }
             .foregroundStyle(.white)
@@ -584,9 +588,10 @@ struct VideoPlayerView: View {
             Button("关闭", systemImage: "xmark") { dismiss() }
                 .labelStyle(.iconOnly)
                 .font(.title3.weight(.semibold))
-                .frame(width: 44, height: 44)
+                .frame(width: controlDiameter, height: controlDiameter)
                 .contentShape(Circle())
                 .glassEffect(.regular.interactive(), in: .circle)
+                .glassEffectID("player.close", in: chrome)
                 .accessibilityIdentifier("player.close")
             VStack(alignment: .leading, spacing: 1) {
                 Text(model.content.title).font(.subheadline.weight(.semibold)).lineLimit(1)
@@ -602,47 +607,56 @@ struct VideoPlayerView: View {
                 .font(.caption).foregroundStyle(.white.opacity(0.8))
             }
             Spacer(minLength: 0)
-            Button("记笔记", systemImage: "note.text.badge.plus") {
-                hideTask?.cancel()
-                model.player?.pause()
-                noteText = ""
-                noting = true
-            }
-            .labelStyle(.iconOnly).font(.title3).frame(width: 44, height: 44)
-            .glassEffect(.regular.interactive(), in: .circle)
-            .accessibilityIdentifier("player.note")
-            if model.chapters.count > 1 {
-                Button("选集", systemImage: "list.bullet") {
+            HStack(spacing: 0) {
+                Button("记笔记", systemImage: "note.text.badge.plus") {
                     hideTask?.cancel()
-                    showingEpisodes = true
+                    model.player?.pause()
+                    noteText = ""
+                    noting = true
                 }
-                .labelStyle(.iconOnly).font(.title3).frame(width: 44, height: 44)
-                .glassEffect(.regular.interactive(), in: .circle)
-                .accessibilityIdentifier("player.episodes")
-            }
-            // The route picker draws its own glyph; it only borrows the circle so the row stays level.
-            AirPlayButton().frame(width: 44, height: 44)
-                .glassEffect(.regular, in: .circle)
-            if pip.isPossible {
-                Button("画中画", systemImage: "pip.enter") { pip.start() }
-                    .labelStyle(.iconOnly).font(.title3).frame(width: 44, height: 44)
-                    .glassEffect(.regular.interactive(), in: .circle)
-                    .accessibilityIdentifier("player.pip")
-            }
-            if model.streams.count > 1 {
-                Menu {
-                    Picker("线路", selection: Binding(get: { model.streamIndex }, set: { model.select(stream: $0) })) {
-                        ForEach(Array(model.streams.enumerated()), id: \.offset) { index, stream in
-                            Text(Self.streamName(stream, index)).tag(index)
-                        }
+                .labelStyle(.iconOnly).font(.title3)
+                .frame(width: controlDiameter, height: controlDiameter)
+                .contentShape(Rectangle())
+                .accessibilityIdentifier("player.note")
+                if model.chapters.count > 1 {
+                    Button("选集", systemImage: "list.bullet") {
+                        hideTask?.cancel()
+                        showingEpisodes = true
                     }
-                } label: {
-                    Label("线路", systemImage: "antenna.radiowaves.left.and.right").labelStyle(.iconOnly)
-                        .font(.title3).frame(width: 44, height: 44)
+                    .labelStyle(.iconOnly).font(.title3)
+                    .frame(width: controlDiameter, height: controlDiameter)
+                    .contentShape(Rectangle())
+                    .accessibilityIdentifier("player.episodes")
                 }
-                .glassEffect(.regular.interactive(), in: .circle)
-                .accessibilityIdentifier("player.streams")
+                // The route picker draws its own glyph inside the grouped glass capsule.
+                AirPlayButton().frame(width: controlDiameter, height: controlDiameter)
+                if pip.isPossible {
+                    Button("画中画", systemImage: "pip.enter") { pip.start() }
+                        .labelStyle(.iconOnly).font(.title3)
+                        .frame(width: controlDiameter, height: controlDiameter)
+                        .contentShape(Rectangle())
+                        .accessibilityIdentifier("player.pip")
+                }
+                if model.streams.count > 1 {
+                    Menu {
+                        Picker("线路", selection: Binding(get: { model.streamIndex }, set: { model.select(stream: $0) })) {
+                            ForEach(Array(model.streams.enumerated()), id: \.offset) { index, stream in
+                                Text(Self.streamName(stream, index)).tag(index)
+                            }
+                        }
+                    } label: {
+                        Label("线路", systemImage: "antenna.radiowaves.left.and.right").labelStyle(.iconOnly)
+                            .font(.title3).frame(width: controlDiameter, height: controlDiameter)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityIdentifier("player.streams")
+                }
             }
+            .padding(.horizontal, 4)
+            .frame(height: controlDiameter)
+            .glassEffect(.regular.interactive(), in: .capsule)
+            .glassEffectID("player.topActions", in: chrome)
+            .glassEffectTransition(.matchedGeometry)
         }
         .buttonStyle(.plain)
     }
@@ -681,7 +695,7 @@ struct VideoPlayerView: View {
     }
 
     private var bottomBar: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 12) {
             HStack(spacing: 10) {
                 Text(Self.time(scrubbing ?? model.position)).font(.caption.monospacedDigit()).fixedSize()
                 Slider(value: Binding(get: { scrubbing ?? model.position },
@@ -696,55 +710,83 @@ struct VideoPlayerView: View {
                 Text(Self.time(model.duration)).font(.caption.monospacedDigit()).fixedSize().opacity(0.75)
             }
             .padding(.horizontal, 14)
-            .frame(height: 44)
+            .frame(height: controlDiameter)
             .glassEffect(.regular, in: .capsule)
+            .glassEffectID("player.progress", in: chrome)
             HStack(spacing: 10) {
-                if let status = downloadStatus { Text(status).font(.caption).opacity(0.8) }
-                Spacer(minLength: 0)
-                Menu {
-                    Picker("播放速度", selection: Binding(get: { model.rate }, set: { model.setRate($0) })) {
-                        ForEach([0.5, 0.75, 1, 1.25, 1.5, 2] as [Float], id: \.self) { Text(Self.rateTitle($0)).tag($0) }
-                    }
-                } label: {
-                    Text(Self.rateTitle(model.rate)).font(.footnote.weight(.semibold))
-                        .frame(height: 44).padding(.horizontal, 12)
+                if let status = downloadStatus {
+                    Text(status)
+                        .font(.caption)
+                        .lineLimit(1)
+                        .padding(.horizontal, 12)
+                        .frame(height: controlDiameter)
+                        .glassEffect(.regular, in: .capsule)
                 }
-                .glassEffect(.regular.interactive(), in: .capsule)
-                .accessibilityIdentifier("player.rate")
-                if !model.audioOptions.isEmpty || !model.subtitleOptions.isEmpty || !model.externalSubtitles.isEmpty {
+                Spacer(minLength: 0)
+                // Playback preferences (rate + audio/subtitle tracks) grouped into one compact glass capsule.
+                HStack(spacing: 0) {
                     Menu {
-                        if model.audioOptions.count > 1 {
-                            Picker("音轨", selection: Binding(get: { model.selectedAudio }, set: { model.selectAudio($0) })) {
-                                ForEach(model.audioOptions, id: \.self) { Text($0.displayName).tag(Optional($0)) }
-                            }
-                        }
-                        if !model.subtitleOptions.isEmpty || !model.externalSubtitles.isEmpty {
-                            Picker("字幕", selection: subtitleChoice) {
-                                Text("关闭").tag(SubtitleChoice.off)
-                                ForEach(model.subtitleOptions, id: \.self) { Text($0.displayName).tag(SubtitleChoice.embedded($0)) }
-                                ForEach(Array(model.externalSubtitles.enumerated()), id: \.offset) { index, track in
-                                    Text(Self.subtitleName(track, index, failed: model.failedExternal.contains(index)))
-                                        .tag(SubtitleChoice.external(index))
-                                }
-                            }
+                        Picker("播放速度", selection: Binding(get: { model.rate }, set: { model.setRate($0) })) {
+                            ForEach([0.5, 0.75, 1, 1.25, 1.5, 2] as [Float], id: \.self) { Text(Self.rateTitle($0)).tag($0) }
                         }
                     } label: {
-                        Image(systemName: "captions.bubble").font(.title3).frame(width: 44, height: 44)
+                        Text(Self.rateTitle(model.rate)).font(.footnote.weight(.semibold))
+                            .frame(minWidth: controlDiameter, minHeight: controlDiameter)
+                            .padding(.horizontal, 12)
+                            .contentShape(Rectangle())
                     }
-                    .glassEffect(.regular.interactive(), in: .circle)
-                    .accessibilityIdentifier("player.tracks")
+                    .accessibilityIdentifier("player.rate")
+                    if !model.audioOptions.isEmpty || !model.subtitleOptions.isEmpty || !model.externalSubtitles.isEmpty {
+                        Menu {
+                            if model.audioOptions.count > 1 {
+                                Picker("音轨", selection: Binding(get: { model.selectedAudio }, set: { model.selectAudio($0) })) {
+                                    ForEach(model.audioOptions, id: \.self) { Text($0.displayName).tag(Optional($0)) }
+                                }
+                            }
+                            if !model.subtitleOptions.isEmpty || !model.externalSubtitles.isEmpty {
+                                Picker("字幕", selection: subtitleChoice) {
+                                    Text("关闭").tag(SubtitleChoice.off)
+                                    ForEach(model.subtitleOptions, id: \.self) { Text($0.displayName).tag(SubtitleChoice.embedded($0)) }
+                                    ForEach(Array(model.externalSubtitles.enumerated()), id: \.offset) { index, track in
+                                        Text(Self.subtitleName(track, index, failed: model.failedExternal.contains(index)))
+                                            .tag(SubtitleChoice.external(index))
+                                    }
+                                }
+                            }
+                        } label: {
+                            Image(systemName: "captions.bubble").font(.title3)
+                                .frame(width: controlDiameter, height: controlDiameter)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityIdentifier("player.tracks")
+                    }
                 }
-                Button(fill ? "适应屏幕" : "填充屏幕",
-                       systemImage: fill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") {
-                    withAnimation(.snappy) { fill.toggle() }
+                .padding(.horizontal, 4)
+                .frame(height: controlDiameter)
+                .glassEffect(.regular.interactive(), in: .capsule)
+                .glassEffectID("player.playbackGroup", in: chrome)
+                .glassEffectTransition(.matchedGeometry)
+                // Display & offline actions (aspect fill + rotate + download) grouped into one compact glass capsule.
+                HStack(spacing: 0) {
+                    Button(fill ? "适应屏幕" : "填充屏幕",
+                           systemImage: fill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") {
+                        withAnimation(reduceMotion ? nil : .snappy) { fill.toggle() }
+                    }
+                    .labelStyle(.iconOnly).font(.title3)
+                    .frame(width: controlDiameter, height: controlDiameter)
+                    .contentShape(Rectangle())
+                    Button("旋转屏幕", systemImage: "rotate.right") { Self.rotateScreen() }
+                        .labelStyle(.iconOnly).font(.title3)
+                        .frame(width: controlDiameter, height: controlDiameter)
+                        .contentShape(Rectangle())
+                        .accessibilityIdentifier("player.rotate")
+                    downloadButton
                 }
-                .labelStyle(.iconOnly).font(.title3).frame(width: 44, height: 44)
-                .glassEffect(.regular.interactive(), in: .circle)
-                Button("旋转屏幕", systemImage: "rotate.right") { Self.rotateScreen() }
-                    .labelStyle(.iconOnly).font(.title3).frame(width: 44, height: 44)
-                    .glassEffect(.regular.interactive(), in: .circle)
-                    .accessibilityIdentifier("player.rotate")
-                downloadButton
+                .padding(.horizontal, 4)
+                .frame(height: controlDiameter)
+                .glassEffect(.regular.interactive(), in: .capsule)
+                .glassEffectID("player.displayGroup", in: chrome)
+                .glassEffectTransition(.matchedGeometry)
             }
             .font(.caption)
         }
@@ -773,9 +815,10 @@ struct VideoPlayerView: View {
             }
         } label: {
             Image(systemName: done ? "checkmark.circle.fill" : (busy ? "arrow.down.circle.dotted" : "arrow.down.circle"))
-                .font(.title3).frame(width: 44, height: 44)
+                .font(.title3)
+                .frame(width: controlDiameter, height: controlDiameter)
+                .contentShape(Rectangle())
         }
-        .glassEffect(.regular.interactive(), in: .circle)
         .disabled(done || busy)
         .accessibilityLabel(done ? String(localized: "本集已下载") : String(localized: "下载本集"))
         .accessibilityIdentifier("player.download")
@@ -800,7 +843,7 @@ struct VideoPlayerView: View {
     // MARK: Visibility
 
     private func setControls(_ visible: Bool) {
-        withAnimation(.easeInOut(duration: 0.2)) { controlsVisible = visible }
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { controlsVisible = visible }
         if visible { scheduleHide() } else { hideTask?.cancel() }
     }
 
@@ -810,7 +853,7 @@ struct VideoPlayerView: View {
         hideTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(3.5))
             guard !Task.isCancelled, model.isPlaying, scrubbing == nil, !showingEpisodes else { return }
-            withAnimation(.easeInOut(duration: 0.3)) { controlsVisible = false }
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) { controlsVisible = false }
         }
     }
 

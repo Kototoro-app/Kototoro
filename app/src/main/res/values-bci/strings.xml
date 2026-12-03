@@ -832,10 +832,6 @@
     <string name="canceled">Kpo</string>
     <string name="account_already_exists">Kɔlɔ ma nyï tɔ</string>
     <string name="back">Bä</string>
-    <string name="badge_top_left">Kpa ma tɔ</string>
-    <string name="badge_top_right">Kpa ma kɔlɔ</string>
-    <string name="badge_bottom_left">Kpa ma dɛlɛ</string>
-    <string name="badge_bottom_right">Kpa ma kpɛ</string>
     <string name="badge_tracker">Kpa ma kïri</string>
     <string name="badge_score">Kɔlɔ ma sɔ</string>
     <string name="filter_group_reading_status">Yɛla</string>
@@ -1279,7 +1275,6 @@
     <string name="external_import_result_uninstalled_header">Fontes não instaladas — os favoritos foram importados como estavam. Instale a extensão correspondente para vinculá-los novamente:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d entradas</string>
     <string name="external_import_result_failed">%1$d entradas não puderam ser associadas a nenhuma fonte e foram ignoradas.</string>
-    <string name="external_import_result_consolidation_pending">Algumas obras duplicadas ainda não puderam ser mescladas; elas podem aparecer várias vezes nas categorias. Uma nova tentativa ocorrerá automaticamente na próxima inicialização do aplicativo.</string>
     <string name="packages_recommended_header">Recomendados</string>
     <string name="packages_recommended_count">%1$d pacotes</string>
     <string name="packages_recommended_missing_count">%1$d fontes ausentes</string>
@@ -3998,7 +3993,6 @@
     <string name="mangabaka_token_hint">Create a personal access token in MangaBaka account settings and paste it here. This token grants full access to your MangaBaka account.</string>
     <string name="mangabaka_auth_failed">Could not sign in or load your library. Check your token, permissions and connection, then try again.</string>
     <string name="favourite_categories_in_space">Categories to show in this Space</string>
-    <string name="favourite_categories_in_space_hint">Categories are shared by every Space. This only changes which of them are listed here, so the same category can be shown in one Space and hidden in another. A Space that would hide every category keeps showing all of them.</string>
     <string name="choose_categories_to_show">Categories to show</string>
     <string name="show_all_categories">Show all categories</string>
     <string name="category_hidden_from_shelf">Hidden from the shelf</string>

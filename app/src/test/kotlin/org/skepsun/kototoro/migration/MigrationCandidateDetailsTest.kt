@@ -3,6 +3,8 @@ package org.skepsun.kototoro.migration
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import androidx.work.Data
+import androidx.work.WorkInfo
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -15,6 +17,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import org.junit.jupiter.api.AfterEach
@@ -29,13 +33,18 @@ import org.skepsun.kototoro.core.model.TestContentSource
 import org.skepsun.kototoro.core.parser.ContentDataRepository
 import org.skepsun.kototoro.core.parser.ContentRepository
 import org.skepsun.kototoro.migration.domain.MatchMode
+import org.skepsun.kototoro.migration.domain.MigrationMode
 import org.skepsun.kototoro.migration.domain.MigrationSettings
+import org.skepsun.kototoro.migration.ui.list.MigrationDialog
 import org.skepsun.kototoro.migration.ui.list.MigrationItemStatus
 import org.skepsun.kototoro.migration.ui.list.MigrationListActivity
 import org.skepsun.kototoro.migration.ui.list.MigrationListViewModel
+import org.skepsun.kototoro.migration.work.MigrationBatchKind
+import org.skepsun.kototoro.migration.work.MigrationBatchRepository
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.search.domain.SearchResults
 import org.skepsun.kototoro.search.domain.SearchV2Helper
+import java.util.UUID
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class MigrationCandidateDetailsTest {
@@ -46,6 +55,9 @@ class MigrationCandidateDetailsTest {
     private val repository = mockk<ContentRepository>()
     private val helper = mockk<SearchV2Helper>()
     private val migrate = mockk<MigrateUseCase>()
+    private val batches = mockk<MigrationBatchRepository> {
+        every { activeWork } returns flowOf(null)
+    }
     private val candidates = (2L..11L).map(::content)
     private var fetch: suspend (Content) -> Content = { summary ->
         summary.copy(chapters = List(3) { chapter(summary.id * 100 + it, (it + 1).toFloat()) })
@@ -160,6 +172,32 @@ class MigrationCandidateDetailsTest {
         assertEquals(2L, model.state.value.items.single().target?.id)
     }
 
+    @Test
+    fun `leaving the migration screen stops observation and keeps the queued batch`() {
+        val id = UUID.randomUUID()
+        val work = mockk<WorkInfo> {
+            every { state } returns WorkInfo.State.RUNNING
+            every { progress } returns Data.EMPTY
+        }
+        val queue = MutableStateFlow<WorkInfo?>(work)
+        every { batches.observe(id) } returns queue
+        coEvery { batches.enqueue(MigrationBatchKind.MIGRATION, any(), MigrationMode.COPY, any()) } returns id
+
+        val model = model()
+        model.confirmMigrate(MigrationMode.COPY)
+        scheduler.runCurrent()
+        assertEquals(MigrationDialog.Progress(0, 1), model.state.value.dialog)
+        model.hideBatchProgress()
+        assertNull(model.state.value.dialog)
+        scope.cancel()
+        scheduler.advanceUntilIdle()
+
+        unmockkStatic(Dispatchers::class)
+        coVerify(exactly = 1) { batches.enqueue(MigrationBatchKind.MIGRATION, any(), MigrationMode.COPY, any()) }
+        coVerify(exactly = 0) { batches.cancel(id) }
+        coVerify(exactly = 0) { migrate.invoke(any(), any(), any(), any()) }
+    }
+
     private fun model(vararg ids: Long = longArrayOf(1)): MigrationListViewModel {
         val database = mockk<MangaDatabase>(relaxed = true)
         val data = mockk<ContentDataRepository>()
@@ -178,7 +216,7 @@ class MigrationCandidateDetailsTest {
         every { Dispatchers.Default } returns dispatcher
         return MigrationListViewModel(
             SavedStateHandle(mapOf(MigrationListActivity.EXTRA_IDS to ids)),
-            database, data, repositoryFactory, helperFactory, migrate, settings,
+            database, data, repositoryFactory, helperFactory, migrate, batches, settings,
         ).also { scheduler.advanceUntilIdle() }
     }
 

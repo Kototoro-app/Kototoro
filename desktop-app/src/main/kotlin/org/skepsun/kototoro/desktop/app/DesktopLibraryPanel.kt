@@ -152,6 +152,10 @@ internal fun DesktopLibraryPanel(controller: DesktopController, state: DesktopAp
                                 { CompactDropdownMenuText(desktopText("library.categoriesTitle")) },
                                 { more = false; managingCategories = true }, enabled = enabled,
                                 modifier = Modifier.testTag("library-categories-manage"))
+                            if (!history) CompactDropdownMenuItem(
+                                { CompactDropdownMenuText(AndroidStrings["library_duplicates_title"]) },
+                                { more = false; controller.showDuplicates() }, enabled = enabled,
+                                modifier = Modifier.testTag("library-duplicates"))
                         }
                     }
                 }

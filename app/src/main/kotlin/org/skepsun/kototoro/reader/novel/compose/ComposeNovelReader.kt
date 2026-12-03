@@ -1090,6 +1090,7 @@ fun ComposeNovelReaderRoute(
             autoScrollActive = state.autoScroll.active,
             onTts = onTts,
             onClearTranslationCache = onClearTranslationCache,
+            bookStylesAvailable = state.imageContext?.epubFilePath != null,
         )
     }
     if (!state.chromeEnabled && state.chaptersSheetVisible) {

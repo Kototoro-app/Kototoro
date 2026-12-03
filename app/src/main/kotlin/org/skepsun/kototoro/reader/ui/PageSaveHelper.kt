@@ -93,7 +93,32 @@ class PageSaveHelper @AssistedInject constructor(
         return destination
     }
 
+    /**
+     * Saves the page file as it is, so the format, quality and any animation (GIF, APNG, animated
+     * WebP/AVIF) survive. Re-encoding only happens in [cropAndAnnotate], when the user edits the page.
+     */
     private suspend fun saveImpl(task: Task): Uri {
+        val pageLoader = getPageLoader()
+        val pageUrl = pageLoader.getPageUrl(task.page).toUri()
+        val pageUri = pageLoader.loadPage(task.page, force = false)
+        val proposedName = task.getFileBaseName(context.resources, settings.pagesSaveMangaTitleLength) +
+            "." + getPageExtension(pageUrl, pageUri)
+        val destination = getDefaultFileUri(task.manga, proposedName)?.uri ?: run {
+            val defaultUri = getMangaSaveDir(task.manga, create = false)?.uri
+                ?.buildUpon()
+                ?.appendPath(proposedName)
+                ?.toString()
+            savePageRequest.launchAndAwait(defaultUri ?: proposedName)
+        }
+        copyImpl(pageUri, destination)
+        return destination
+    }
+
+    /**
+     * Opens the crop editor and saves its result. The page is re-encoded as a still image: JPEG and WebP
+     * keep their format, anything else (GIF, AVIF, JXL, ...) becomes PNG and an animation is lost.
+     */
+    suspend fun cropAndSave(task: Task, replacing: Uri? = null): Uri {
         val pageLoader = getPageLoader()
         val pageUrl = pageLoader.getPageUrl(task.page).toUri()
         val pageUri = pageLoader.loadPage(task.page, force = false)
@@ -101,7 +126,7 @@ class PageSaveHelper @AssistedInject constructor(
         val proposedName = task.getFileBaseName(context.resources, settings.pagesSaveMangaTitleLength) +
             "." + outputFormat.extension
         deleteStaleTempFiles()
-        val tempSource = saveToTempFile(task)
+        val tempSource = ensurePlatformDecodable(saveToTempFile(task))
         val adjacent = saveAdjacentToTempFiles(task)
         val tempOutput = createTempOutputFile(outputFormat.extension)
         val sourceBounds = getImageBounds(tempSource)
@@ -119,6 +144,10 @@ class PageSaveHelper @AssistedInject constructor(
                     stitchDirection = task.stitchDirection,
                 ),
             )
+            // With a default folder nothing can be cancelled from here on, so the copy goes first and the
+            // result takes its name; with the picker the copy stays until the result is written.
+            val silent = getDefaultSaveDir() != null
+            if (silent) deleteSavedCopy(replacing)
             val destination = getDefaultFileUri(task.manga, proposedName)?.uri ?: run {
                 val defaultUri = getMangaSaveDir(task.manga, create = false)?.uri
                     ?.buildUpon()
@@ -127,11 +156,20 @@ class PageSaveHelper @AssistedInject constructor(
                 savePageRequest.launchAndAwait(defaultUri ?: proposedName)
             }
             copyImpl(cropped, destination)
+            if (!silent) deleteSavedCopy(replacing)
             destination
         } finally {
             tempSource.delete()
             adjacent.delete()
             tempOutput.delete()
+        }
+    }
+
+    /** Removes the file a plain save just wrote, once its cropped replacement is on its way. */
+    private suspend fun deleteSavedCopy(uri: Uri?) {
+        uri ?: return
+        withContext(Dispatchers.IO) {
+            runCatching { DocumentFile.fromSingleUri(context, uri)?.delete() }.onFailure { it.printStackTraceDebug() }
         }
     }
 
@@ -141,7 +179,7 @@ class PageSaveHelper @AssistedInject constructor(
         val pageUri = pageLoader.loadPage(task.page, force = false)
         val outputFormat = getOutputFormat(pageUrl, pageUri)
         deleteStaleTempFiles()
-        val tempSource = saveToTempFile(task)
+        val tempSource = ensurePlatformDecodable(saveToTempFile(task))
         val adjacent = saveAdjacentToTempFiles(task)
         val tempOutput = createTempOutputFile(outputFormat.extension)
         val sourceBounds = getImageBounds(tempSource)
@@ -220,12 +258,41 @@ class PageSaveHelper @AssistedInject constructor(
             val destination = createTempOutputFile(ADJACENT_EXTENSION)
             try {
                 copyImpl(pageUri, destination.toUri())
+                ensurePlatformDecodable(destination)
             } catch (e: Throwable) {
                 destination.delete()
                 throw e
             }
-            destination
         }.onFailure { it.printStackTraceDebug() }.getOrNull()
+    }
+
+    /**
+     * The crop editor (uCrop) and the region crop read the file with the platform decoder, which cannot
+     * open JPEG XL (or AVIF below Android 12): the editor failed to load and closed at once, saving
+     * nothing. Such a page is decoded with the app's own decoders and rewritten as a lossless PNG.
+     */
+    private suspend fun ensurePlatformDecodable(file: File): File = runInterruptible(Dispatchers.IO) {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        if (bounds.outWidth > 0 && bounds.outHeight > 0) {
+            return@runInterruptible file
+        }
+        val bitmap = BitmapDecoderCompat.decode(file)
+        val converted = File.createTempFile("decoded_", ".png", file.parentFile)
+        try {
+            converted.outputStream().buffered().use { out ->
+                if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) {
+                    throw IOException("Cannot re-encode ${file.name}")
+                }
+            }
+        } catch (e: Throwable) {
+            converted.delete()
+            throw e
+        } finally {
+            bitmap.recycle()
+        }
+        file.delete()
+        converted
     }
 
     private suspend fun getPageExtension(url: Uri, fileUri: Uri): String {

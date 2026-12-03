@@ -10,9 +10,6 @@ import coil3.decode.Decoder
 import coil3.decode.ImageSource
 import coil3.fetch.SourceFetchResult
 import coil3.request.Options
-import coil3.request.maxBitmapSize
-import coil3.util.component1
-import coil3.util.component2
 import kotlinx.coroutines.runInterruptible
 
 /** Coil decoder for static JPEG XL images. */
@@ -25,13 +22,7 @@ class JxlImageDecoder(
         val uri = source.fileOrNull()?.toString()
         val decoder = MihonImageDecoderCompat.newInstance(source.source().inputStream(), uri)
         try {
-            val (dstWidth, dstHeight) = DecodeUtils.computeDstSize(
-                srcWidth = decoder.width,
-                srcHeight = decoder.height,
-                targetSize = options.size,
-                scale = options.scale,
-                maxSize = options.maxBitmapSize,
-            )
+            val (dstWidth, dstHeight) = options.aspectPreservingDstSize(decoder.width, decoder.height)
             val sampleSize = DecodeUtils.calculateInSampleSize(
                 srcWidth = decoder.width,
                 srcHeight = decoder.height,

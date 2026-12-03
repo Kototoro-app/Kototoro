@@ -32,6 +32,29 @@ enum ReadingIncognito {
     }
 }
 
+/// Shows a subtle subtitle on root tabs while global incognito reading is turned on.
+private struct IncognitoNavigationSubtitleModifier: ViewModifier {
+    let fallback: String
+    @AppStorage(ReadingIncognito.globalKey) private var incognito = false
+
+    func body(content: Content) -> some View {
+        let subtitle = if incognito && !fallback.isEmpty {
+            "\(fallback) · \(String(localized: "无痕模式"))"
+        } else if incognito {
+            String(localized: "无痕模式")
+        } else {
+            fallback
+        }
+        content.navigationSubtitle(subtitle)
+    }
+}
+
+extension View {
+    func incognitoNavigationSubtitle(_ fallback: String = "") -> some View {
+        modifier(IncognitoNavigationSubtitleModifier(fallback: fallback))
+    }
+}
+
 /// Settings rows for both switches, shown in the content-filter section.
 struct ReadingIncognitoSettingsRows: View {
     @AppStorage(ReadingIncognito.globalKey) private var global = false

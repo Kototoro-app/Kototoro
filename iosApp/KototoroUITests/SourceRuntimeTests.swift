@@ -10,7 +10,7 @@ final class SourceRuntimeTests: XCTestCase {
         app.launchArguments += ["-space.enabled", "YES", "-space.kind", "MANGA", "-sources.showAdult", "YES"]
         app.launch()
         app.mainTab("浏览").tap()
-        XCTAssertTrue(app.staticTexts["sources.extensionRuntime"].waitForExistence(timeout: 30), app.debugDescription)
+        try requireEmbeddedRuntime(app)
         let search = app.pageSearchField()
         XCTAssertTrue(search.waitForExistence(timeout: 30), app.debugDescription)
         search.tap()
@@ -52,10 +52,11 @@ final class SourceRuntimeTests: XCTestCase {
     func testPackagedExtensionRuntimeStartsWithoutLinkageErrors() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
+        app.launchEnvironment["KOTOTORO_SOURCE_DIAGNOSTICS"] = "1"
         app.launchArguments += ["-space.enabled", "YES", "-space.kind", "MANGA"]
         app.launch()
         app.mainTab("浏览").tap()
-        XCTAssertTrue(app.staticTexts["sources.extensionRuntime"].waitForExistence(timeout: 30), app.debugDescription)
+        try requireEmbeddedRuntime(app)
         XCTAssertTrue(app.buttons["source.LOCAL"].waitForExistence(timeout: 90), app.debugDescription)
         XCTAssertFalse(app.staticTexts["sources.extensionError"].exists, app.debugDescription)
         XCTAssertFalse(app.staticTexts["sources.error"].exists, app.debugDescription)
@@ -536,6 +537,21 @@ final class SourceRuntimeTests: XCTestCase {
                                 file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertEqual(app.staticTexts["reader.currentPage"].value as? String, String(page), file: file, line: line)
         XCTAssertEqual(app.staticTexts["reader.totalPages"].value as? String, String(total), file: file, line: line)
+    }
+
+    /// The packaged-runtime tests need the embedded JVM, which the default build (KOTOTORO_JVM=0) leaves out. Skip
+    /// only when About confirms it is not included; a missing banner in a build that has it still fails.
+    @MainActor
+    private func requireEmbeddedRuntime(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) throws {
+        if app.staticTexts["sources.extensionRuntime"].waitForExistence(timeout: 30) { return }
+        app.openSettings("settings.about")
+        let runtime = app.descendants(matching: .any)["settings.extensionRuntime"]
+        XCTAssertTrue(runtime.waitForExistence(timeout: 10), app.debugDescription, file: file, line: line)
+        if "\(runtime.label) \(String(describing: runtime.value ?? ""))".contains("未包含") {
+            throw XCTSkip("Build with KOTOTORO_JVM=1 to run the embedded extension runtime")
+        }
+        XCTFail("The extension runtime is included but its banner is missing: \(app.debugDescription)",
+                file: file, line: line)
     }
 }
 

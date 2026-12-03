@@ -151,24 +151,14 @@ private struct ContentDisplayOptions<Extra: View>: View {
                 Spacer()
                 Button("完成", action: done).fontWeight(.semibold).accessibilityIdentifier("list.options.done")
             }
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                ForEach(modes) { option in
-                    let selected = option == mode
-                    Button { withAnimation(.snappy) { mode = option } } label: {
-                        Label(option.title, systemImage: option.icon)
-                            .font(.subheadline.weight(selected ? .semibold : .regular))
-                            .lineLimit(1).minimumScaleFactor(0.8)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 12).padding(.vertical, 10)
-                            .foregroundStyle(selected ? Color.white : Color.primary)
-                            .background(selected ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.quaternary),
-                                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            GlassEffectContainer(spacing: 8) {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                    ForEach(modes) { option in
+                        modeOptionButton(option)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(selected ? .isSelected : [])
-                    .accessibilityIdentifier("list.options.mode.\(option.rawValue)")
                 }
             }
+            .sensoryFeedback(.selection, trigger: mode)
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     Text("网格尺寸")
@@ -192,6 +182,25 @@ private struct ContentDisplayOptions<Extra: View>: View {
         }
         .padding(18)
         .frame(width: 330)
+    }
+
+    @ViewBuilder
+    private func modeOptionButton(_ option: ContentListMode) -> some View {
+        let selected = option == mode
+        let button = Button { withAnimation(.snappy) { mode = option } } label: {
+            Label(option.title, systemImage: option.icon)
+                .font(.subheadline.weight(selected ? .semibold : .regular))
+                .lineLimit(1).minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 4)
+        }
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("list.options.mode.\(option.rawValue)")
+        if selected {
+            button.buttonStyle(.glassProminent)
+        } else {
+            button.buttonStyle(.glass)
+        }
     }
 }
 
@@ -324,15 +333,18 @@ struct ContentCollection<Destination: View, Actions: View>: View {
                     label()
                         .overlay {
                             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 3)
+                                .strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 2.5)
                         }
                         .overlay(alignment: .topTrailing) {
                             Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                                 .font(.title2)
                                 .foregroundStyle(selected ? Color.accentColor : Color.secondary)
                                 .background(.background, in: .circle)
+                                .shadow(color: .black.opacity(0.15), radius: 2, y: 1)
                                 .padding(6)
                         }
+                        .scaleEffect(selected ? 0.96 : 1)
+                        .animation(.snappy(duration: 0.2), value: selected)
                         .contentShape(Rectangle())
                 }
                 .accessibilityAddTraits(selected ? .isSelected : [])
@@ -352,7 +364,7 @@ struct ContentCollection<Destination: View, Actions: View>: View {
 
 // MARK: - Cells
 
-private struct GridCard: View {
+struct GridCard: View {
     let runtime: IosSources
     let item: ContentItem
     var movie = false
@@ -536,8 +548,8 @@ private struct MarkIcon: View {
             .font(.system(size: side / 2, weight: .bold))
             .foregroundStyle(.white)
             .frame(width: side, height: side)
-            .background(tint.gradient, in: .circle)
-            .overlay { Circle().strokeBorder(.white.opacity(0.7), lineWidth: 1) }
+            .background(tint.opacity(0.92), in: .circle)
+            .shadow(color: .black.opacity(0.22), radius: 2, y: 1)
     }
 }
 
@@ -548,8 +560,8 @@ private struct BadgeView: View {
             .font(.caption2.weight(.bold).monospacedDigit())
             .foregroundStyle(.white)
             .padding(.horizontal, 6).padding(.vertical, 2)
-            .background(Color.red.gradient, in: .capsule)
-            .overlay { Capsule().strokeBorder(.white.opacity(0.7), lineWidth: 1) }
+            .background(Color.red.opacity(0.92), in: .capsule)
+            .shadow(color: .black.opacity(0.22), radius: 2, y: 1)
     }
 }
 

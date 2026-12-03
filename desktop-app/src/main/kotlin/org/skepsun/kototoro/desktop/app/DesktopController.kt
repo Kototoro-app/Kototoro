@@ -1,5 +1,8 @@
 package org.skepsun.kototoro.desktop.app
 
+import org.skepsun.kototoro.desktop.runtime.DesktopDuplicateSettings
+import org.skepsun.kototoro.desktop.runtime.desktopDuplicateGroups
+import org.skepsun.kototoro.desktop.runtime.desktopDuplicateProgressDonor
 import org.skepsun.kototoro.history.domain.ChapterOrder
 import org.skepsun.kototoro.history.domain.furthestReadChapterId
 import androidx.room.immediateTransaction
@@ -92,6 +95,8 @@ private val AdultChips = setOf<DesktopSuggestionFilter>(DesktopSuggestionFilter.
 /** Lists that open details as a floating preview and get it back on dismiss. */
 private const val LAST_TRACKER_RUN = "last_tracker_run"
 private const val LAST_SUGGESTIONS_RUN = "last_suggestions_run"
+/** Android's key: the genres the last successful suggestions run asked for, reused until a refresh is requested. */
+private const val SUGGESTIONS_ROTATION_SEED = "suggestions_rotation_seed"
 private const val LAST_APP_UPDATE_CHECK = "last_app_update_check"
 /** Page groups (paged) or pages (continuous) before a chapter's end at which the next chapter is prepared. */
 private const val NEXT_CHAPTER_LOOKAHEAD = 2
@@ -122,6 +127,15 @@ internal val DetailsOrigins = setOf(DesktopScreen.HOME, DesktopScreen.FEED, Desk
 internal fun desktopChapterBranchLocales(): List<ChapterBranchLocale> =
     listOf(Locale.getDefault(Locale.Category.DISPLAY), Locale.getDefault()).distinct()
         .map { ChapterBranchLocale(it.getDisplayLanguage(it), it.getDisplayName(it)) }
+
+/**
+ * The works of a source batch that can join [shown]: each work once, and none already on screen. The browse grid keys
+ * rows by work id, and some sites list the same work twice in one page (issue #713).
+ */
+internal fun browseRows(shown: List<SourceContent>, batch: List<SourceContent>): List<SourceContent> {
+    val seen = shown.mapTo(HashSet()) { it.source.name to it.id }
+    return batch.filter { seen.add(it.source.name to it.id) }
+}
 
 /**
  * The state of the global search page. [results] keeps the order in which the sources answered; [history] and
@@ -156,7 +170,7 @@ enum class DesktopScreen {
     RECOMMENDATIONS, EXTENSIONS, READER_SETTINGS, SOURCE_SETTINGS, TAG_BLACKLIST, READING_STATS, MORE, STORAGE,
     PLAYBACK_SETTINGS, PROXY_SETTINGS, CHANGELOG, CRASH_LOGS, REPLACE_RULES, DICTIONARY_RULES,
     DOWNLOAD_SETTINGS, NAV_CONFIG, DATA_CLEANUP, SERVICES, SETUP_WIZARD, SOURCE_TEST, EXTENSION_SETTINGS, BOOKMARKS, UPDATED, SUGGESTIONS,
-    SEARCH,
+    SEARCH, DUPLICATES, GLASS_SETTINGS,
 }
 
 /**
@@ -172,10 +186,12 @@ internal val DesktopScreen.settingsBackTag: String?
         DesktopScreen.PLAYBACK_SETTINGS -> "playback-settings-back"
         DesktopScreen.DOWNLOAD_SETTINGS -> "downloads-settings-back"
         DesktopScreen.NAV_CONFIG -> "nav-config-back"
+        DesktopScreen.GLASS_SETTINGS -> "glass-settings-back"
         DesktopScreen.CHANGELOG -> "changelog-back"
         DesktopScreen.CRASH_LOGS -> "crash-logs-back"
         DesktopScreen.PROXY_SETTINGS -> "proxy-settings-back"
         DesktopScreen.DATA_CLEANUP -> "data-cleanup-back"
+        DesktopScreen.DUPLICATES -> "duplicates-back"
         DesktopScreen.REPLACE_RULES -> "replace-rules-back"
         DesktopScreen.DICTIONARY_RULES -> "dictionary-rules-back"
         DesktopScreen.TAG_BLACKLIST -> "tag-blacklist-back"
@@ -215,12 +231,6 @@ data class DesktopAppState(
     val screen: DesktopScreen = DesktopScreen.EXPLORE,
     val appearance: DesktopAppearance = DesktopAppearance.SYSTEM,
     val interfaceStyle: DesktopInterfaceStyle = DesktopInterfaceStyle.MATERIAL,
-    val detailsStyleManga: org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle =
-        org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle.MANGA,
-    val detailsStyleNovel: org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle =
-        org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle.MANGA,
-    val detailsStyleVideo: org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle =
-        org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle.MANGA,
     /** The saved interface language tag; null follows the system language. */
     val language: String? = null,
     /**
@@ -272,6 +282,7 @@ data class DesktopAppState(
     val historySelection: DesktopLibrarySelection = DesktopLibrarySelection(),
     /** Open change-source dialog (Android's MIGRATE) and the search state it carries. */
     val migration: DesktopMigrationState? = null,
+    val duplicates: DesktopDuplicatesState = DesktopDuplicatesState(),
     val bookmarks: List<DesktopBookmark> = emptyList(),
     /** The bookmarks page: every work that has saved positions, already filtered by the adult-content target. */
     val bookmarkGroups: List<org.skepsun.kototoro.desktop.runtime.DesktopBookmarkGroup> = emptyList(),
@@ -460,6 +471,8 @@ class DesktopController(
     /** Background and manual runs of the same work never overlap. */
     private val backgroundMutex = Mutex()
     private val appearancePreferences = session.storage.preferences.open("desktop_appearance")
+    /** Android's glass finish tuner, persisted in its own document so the theme keys stay small. */
+    internal val glass = DesktopGlassSettings(session.storage.preferences.open("desktop_glass"))
     private val mutableState = MutableStateFlow(DesktopAppState(readerSettings = restoredReaderSettings(),
         novelSettings = restoredNovelSettings(), videoEnhancement = restoredVideoEnhancement(),
         videoSettings = restoredVideoSettings(),
@@ -469,15 +482,6 @@ class DesktopController(
         interfaceStyle = DesktopInterfaceStyle.entries.firstOrNull {
             it.name == (appearancePreferences.snapshot()["interface_style"] as? SourcePreferenceValue.Text)?.value
         } ?: DesktopInterfaceStyle.MATERIAL,
-        detailsStyleManga = org.skepsun.kototoro.core.ui.compose.parseDetailsMediaStyleOrNull(
-            (appearancePreferences.snapshot()["details_style_manga"] as? SourcePreferenceValue.Text)?.value,
-        ) ?: org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle.MANGA,
-        detailsStyleNovel = org.skepsun.kototoro.core.ui.compose.parseDetailsMediaStyleOrNull(
-            (appearancePreferences.snapshot()["details_style_novel"] as? SourcePreferenceValue.Text)?.value,
-        ) ?: org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle.MANGA,
-        detailsStyleVideo = org.skepsun.kototoro.core.ui.compose.parseDetailsMediaStyleOrNull(
-            (appearancePreferences.snapshot()["details_style_video"] as? SourcePreferenceValue.Text)?.value,
-        ) ?: org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle.MANGA,
         language = restoredLanguage(),
         disabledSources = session.disabledSources(),
         sourceNsfwOverrides = session.sourceNsfwOverrides(),
@@ -487,6 +491,15 @@ class DesktopController(
     val state = mutableState.asStateFlow()
     private val continuous = DesktopScrollOperations(mutableState, session, scope, gate)
     private val novelOperations = DesktopNovelOperations(mutableState, session, scope, gate)
+    internal val novelTranslation = DesktopNovelTranslation(session.storage.preferences)
+    internal val mangaTranslation = DesktopMangaTranslation(
+        cacheDirectory = session.storage.paths.root.resolve("cache/manga-translation"),
+        glossaryProvider = novelTranslation::glossary,
+    )
+    internal val novelTranslationQueue = DesktopTranslationQueue(scope, novelTranslation) { content, chapter ->
+        desktopTranslationParagraphs(loadNovelBlocks(content, chapter).first)
+    }
+
     private val videoOperations = DesktopVideoOperations(mutableState, session, scope, gate)
     internal val downloads = DesktopDownloads(session.downloadStore, scope,
         { session.readerRevision(it.source.name) }, session::downloadPages, session::prepareDownload,
@@ -502,7 +515,7 @@ class DesktopController(
     private val mutableDownloadSelection = MutableStateFlow<Set<String>>(emptySet())
     internal val downloadSelection = mutableDownloadSelection.asStateFlow()
     private val backups = DesktopLibraryBackup(session.storage.database,
-        DesktopExtensionBackupBridge(session, ::onExtensionsRestored))
+        DesktopExtensionBackupBridge(session, ::onExtensionsRestored, ::applySourceOrder))
     /** What the last restore did to the installed extensions, for the message after it. */
     @Volatile private var extensionRestore: ExtensionRestoreSummary? = null
     private val mutableBackupPreview = MutableStateFlow<DesktopBackupArchive?>(null)
@@ -868,27 +881,6 @@ class DesktopController(
                 visualPresetUndo = null,
                 message = desktopText("visualPreset.undone"),
             )
-        }
-    }
-
-    internal fun detailsStyle(
-        kind: org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle,
-        style: org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle,
-    ) = action {
-        val key = when (kind) {
-            org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle.MANGA -> "details_style_manga"
-            org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle.NOVEL -> "details_style_novel"
-            org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle.VIDEO -> "details_style_video"
-        }
-        check(appearancePreferences.edit(SourcePreferenceEdit(changes = mapOf(
-            key to SourcePreferenceValue.Text(style.name),
-        )))) { desktopText("settings.appearanceSaveFailed") }
-        mutableState.update {
-            when (kind) {
-                org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle.MANGA -> it.copy(detailsStyleManga = style)
-                org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle.NOVEL -> it.copy(detailsStyleNovel = style)
-                org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle.VIDEO -> it.copy(detailsStyleVideo = style)
-            }
         }
     }
 
@@ -1405,16 +1397,15 @@ class DesktopController(
                 ?: (offsets.last() + (previous.browsePageSize.takeIf { it > 0 } ?: previous.items.size))
         } else offset
         val items = session.sources.getList(source.source.name, requestOffset, order, filter)
+        val batch = browseRows(emptyList(), items)
         // A source that ignores the offset would repeat the batch it already sent; appending those rows would
         // duplicate grid keys and loop forever, so a batch with nothing new is the end of the list.
-        val fresh = if (append) {
-            items.filter { item -> previous.items.none { it.id == item.id && it.source.name == item.source.name } }
-        } else items
+        val fresh = if (append) browseRows(previous.items, batch) else batch
         // Commit the query and controls only when the source has returned a successful result.
         mutableState.update {
             val endsHere = fresh.isEmpty()
             it.copy(screen = DesktopScreen.EXPLORE,
-                items = if (append) previous.items + fresh else items,
+                items = if (append) previous.items + fresh else batch,
                 // An empty batch adds no page: the batch counter keeps pointing at the rows on screen.
                 offset = if (append && endsHere) previous.offset else offset,
                 pageOffsets = if ((append && endsHere) || offset < offsets.size) offsets else offsets + requestOffset,
@@ -1986,6 +1977,7 @@ class DesktopController(
     }
 
     internal fun suggestionSettings(settings: org.skepsun.kototoro.desktop.runtime.DesktopSuggestionSettings) {
+        val previous = state.value.suggestionSettings
         mutableState.update {
             it.copy(
                 suggestionSettings = settings,
@@ -1997,6 +1989,9 @@ class DesktopController(
         if (!backgroundPreferences.edit(SourcePreferenceEdit(changes = settings.toPreferences()))) {
             mutableState.update { it.copy(error = desktopText("settings.suggestionsSaveFailed")) }
         }
+        // Other choices only hide cached works, but the adult filter decides which works fill the stored list: hiding
+        // them would leave it short until the next scheduled run, as Android rebuilds on this switch.
+        if (settings.enabled && previous.enabled && settings.excludeNsfw != previous.excludeNsfw) refreshSuggestions()
     }
 
     internal fun trackerSettings(settings: org.skepsun.kototoro.desktop.runtime.DesktopTrackerSettings) {
@@ -2016,10 +2011,14 @@ class DesktopController(
         // unless "include disabled sources" asks for candidates from every installed source.
         val disabled = if (settings.includeDisabledSources) emptySet() else state.value.disabledSources
         val sources = session.sourceListings().filterNot { it.source.name in disabled }
+        // A requested refresh asks for other genres; every other run repeats the last successful one, as on Android.
+        val seed = if (manual) System.currentTimeMillis() else lastRun(SUGGESTIONS_ROTATION_SEED)
         val stored = session.suggestions.refresh(
-            sources, settings, session.sourceNsfwOverrides(), state.value.sourceSettings.tagBlacklist, manual = manual,
+            sources, settings, session.sourceNsfwOverrides(), state.value.sourceSettings.tagBlacklist, seed = seed,
         )
         recordRun(LAST_SUGGESTIONS_RUN)
+        backgroundPreferences.edit(SourcePreferenceEdit(changes = mapOf(
+            SUGGESTIONS_ROTATION_SEED to SourcePreferenceValue.LongInteger(seed))))
         val items = session.suggestions.suggestions()
         // A rebuild can stop offering a chip (a tag no longer in the list, both adult macros after the nsfw switch),
         // and Android recomputes its quick-filter options on every reload; drop what the new list cannot filter.
@@ -2393,15 +2392,9 @@ class DesktopController(
         val restoredId = progress?.let { recoverHistoryChapterId(false, it.chapterId, it.parentChapterId,
             it.percent, chapters.map { c -> c.id }) ?: it.chapterId }
         val selected = chapter ?: chapters.firstOrNull { it.id == restoredId } ?: firstChapterOfBranch(chapters)
-        val next = SourceChapterNavigation.adjacent(chapters, selected.id, true)?.url
-        val body = session.sources.getChapterContent(selected, next) ?: error(desktopText("error.noChapterText"))
-        val parsed = DesktopNovelHtml.parse(body.html, content.publicUrl.takeIf { it.startsWith("http") }.orEmpty())
-        require(parsed.isNotEmpty()) { desktopText("error.noChapterText") }
-        // Android's scope values for a rule are the book's title and the source name; the same two here.
+        val (blocks, images) = loadNovelBlocks(content, selected)
         val scopeValues = listOf(content.title, content.source.name)
         val bookRules = session.replaceRules.forBook(content.title, content.source.name)
-        val blocks = DesktopNovelTextRules.blocks(parsed,
-            DesktopNovelTextRules.forTarget(bookRules, ReplaceRule.Scope.CONTENT, scopeValues))
         val chapterTitles = DesktopNovelTextRules.titles(chapters.map { it.title.orEmpty() },
             DesktopNovelTextRules.forTarget(bookRules, ReplaceRule.Scope.TITLE, scopeValues))
         val start = if (bookmark != null) {
@@ -2413,7 +2406,7 @@ class DesktopController(
         beginReadingStop()
         mutableState.update { it.copy(screen = DesktopScreen.NOVEL, chapter = selected, pages = emptyList(),
             readerImages = emptyMap(), bookmarks = bookmarks,
-            novel = DesktopNovel(selected, blocks, body.images.associateBy { image -> image.url }, start,
+            novel = DesktopNovel(selected, blocks, images, start,
                 navigation = (it.novel?.navigation ?: 0) + 1,
                 chapterTitles = chapters.mapIndexedNotNull { index, value ->
                     chapterTitles[index].takeIf { it != value.title.orEmpty() }?.let { value.id to it }
@@ -2421,6 +2414,19 @@ class DesktopController(
                 bookmarkBlocks = novelBookmarkBlocks(content, selected, blocks, bookmarks))) }
         // Opening a chapter is itself reading it: record the starting position straight away.
         novelOperations.report(selected.id, start, start)
+    }
+
+    private suspend fun loadNovelBlocks(content: SourceContent, chapter: SourceChapter):
+        Pair<List<org.skepsun.kototoro.desktop.runtime.NovelBlock>, Map<String, SourceContentImage>> {
+        val next = SourceChapterNavigation.adjacent(content.chapters.orEmpty(), chapter.id, true)?.url
+        val body = session.sources.getChapterContent(chapter, next) ?: error(desktopText("error.noChapterText"))
+        val parsed = DesktopNovelHtml.parse(body.html, content.publicUrl.takeIf { it.startsWith("http") }.orEmpty())
+        require(parsed.isNotEmpty()) { desktopText("error.noChapterText") }
+        val scopeValues = listOf(content.title, content.source.name)
+        val bookRules = session.replaceRules.forBook(content.title, content.source.name)
+        val blocks = DesktopNovelTextRules.blocks(parsed,
+            DesktopNovelTextRules.forTarget(bookRules, ReplaceRule.Scope.CONTENT, scopeValues))
+        return blocks to body.images.associateBy { it.url }
     }
 
     /**
@@ -2712,6 +2718,113 @@ class DesktopController(
                 candidates = candidates))
         }
     }
+
+    // --- Android's duplicates finder: favourites that are one work, merged into the entry the user keeps. ---
+
+    /** The favourites menu's "Find duplicates": compares the library under the saved matching setting. */
+    fun showDuplicates() = navigate {
+        val settings = session.duplicatePreferences.current()
+        mutableState.update { it.copy(screen = DesktopScreen.DUPLICATES, duplicates = DesktopDuplicatesState(settings)) }
+        loadDuplicates()
+    }
+
+    private suspend fun loadDuplicates() {
+        val settings = state.value.duplicates.settings
+        val available = state.value.sources.mapTo(HashSet()) { it.source.name }
+        val groups = desktopDuplicateGroups(session.library, settings) { it in available }
+        // A setting changed while this ran has its own search; this result belongs to the old one.
+        mutableState.update {
+            if (it.duplicates.settings != settings) it
+            else it.copy(duplicates = it.duplicates.copy(groups = groups, keep = emptyMap(), errors = emptyMap()))
+        }
+    }
+
+    private fun changeDuplicateSettings(settings: DesktopDuplicateSettings) {
+        if (!session.duplicatePreferences.save(settings)) {
+            mutableState.update { it.copy(error = desktopText("error.duplicatesInMemory")) }
+        }
+        mutableState.update { it.copy(duplicates = it.duplicates.copy(settings = settings, groups = null)) }
+        action { loadDuplicates() }
+    }
+
+    fun setDuplicateFuzzy(enabled: Boolean) =
+        changeDuplicateSettings(state.value.duplicates.settings.copy(fuzzy = enabled))
+
+    /** The slider reports once released; [threshold] is 0.5…0.95 in steps of 0.05. */
+    fun setDuplicateThreshold(threshold: Float) {
+        val current = state.value.duplicates.settings
+        val value = threshold.coerceIn(DesktopDuplicateSettings.MIN_THRESHOLD, DesktopDuplicateSettings.MAX_THRESHOLD)
+        if (value != current.threshold) changeDuplicateSettings(current.copy(threshold = value))
+    }
+
+    fun selectDuplicateKeep(key: String, id: Long) = mutableState.update {
+        it.copy(duplicates = it.duplicates.copy(keep = it.duplicates.keep + (key to id), errors = it.duplicates.errors - key))
+    }
+
+    /** "Not duplicates": the group stays out of the list from now on. */
+    fun ignoreDuplicate(key: String) {
+        val settings = state.value.duplicates.settings.copy(ignored = state.value.duplicates.settings.ignored + key)
+        session.duplicatePreferences.save(settings)
+        mutableState.update {
+            it.copy(duplicates = it.duplicates.copy(settings = settings,
+                groups = it.duplicates.groups?.filterNot { g -> g.key == key }))
+        }
+    }
+
+    fun mergeDuplicate(key: String) = action {
+        mergeDuplicateGroup(key)
+        reloadLibrarySnapshot()
+    }
+
+    fun requestMergeAllDuplicates() =
+        mutableState.update { it.copy(duplicates = it.duplicates.copy(confirmMergeAll = true)) }
+
+    fun dismissMergeAllDuplicates() =
+        mutableState.update { it.copy(duplicates = it.duplicates.copy(confirmMergeAll = false)) }
+
+    fun mergeAllDuplicates() = action {
+        mutableState.update { it.copy(duplicates = it.duplicates.copy(confirmMergeAll = false)) }
+        state.value.duplicates.groups.orEmpty().map { it.key }.forEach { mergeDuplicateGroup(it) }
+        reloadLibrarySnapshot()
+    }
+
+    private suspend fun mergeDuplicateGroup(key: String) {
+        val group = state.value.duplicates.groups?.firstOrNull { it.key == key } ?: return
+        val keepId = state.value.duplicates.keep[key] ?: group.recommendedId
+        mutableState.update {
+            it.copy(duplicates = it.duplicates.copy(merging = it.duplicates.merging + key, errors = it.duplicates.errors - key))
+        }
+        try {
+            val donor = desktopDuplicateProgressDonor(group, keepId)
+            var keep = requireNotNull(session.library.findMany(listOf(keepId), withChapters = true).firstOrNull()) {
+                desktopText("error.workNotFound")
+            }
+            // Progress moves by chapter, so the kept work needs its chapter list; its source supplies it when none is stored.
+            if (donor != null && keep.chapters.isNullOrEmpty()) {
+                keep = session.sources.getDetails(keep, SourceDetailsFetchMode.FORCE_REFRESH)
+            }
+            session.library.mergeDuplicates(keep, group.entries.filter { it.id != keepId }.map { it.content }, donor?.id)
+            mutableState.update {
+                it.copy(duplicates = it.duplicates.copy(
+                    groups = it.duplicates.groups?.filterNot { g -> g.key == key },
+                    mergedCount = it.duplicates.mergedCount + 1))
+            }
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            mutableState.update {
+                it.copy(duplicates = it.duplicates.copy(errors = it.duplicates.errors +
+                    (key to (error.message ?: error.javaClass.simpleName))))
+            }
+        } finally {
+            mutableState.update { it.copy(duplicates = it.duplicates.copy(merging = it.duplicates.merging - key)) }
+        }
+    }
+
+    fun openDuplicate(content: SourceContent) = details(content)
+
+    fun duplicateSourceLabel(name: String): String =
+        state.value.sources.firstOrNull { it.source.name == name }?.displayName ?: name
 
     /** The shared migration plan, committed with the target's refreshed details; no download or bookmark moves. */
     fun migrateContent(target: SourceContent) = action {
@@ -3074,10 +3187,13 @@ class DesktopController(
         if (!session.downloadPreferences.save(settings)) {
             mutableState.update { it.copy(error = desktopText("error.downloadSettingsInMemory")) }
         }
+        downloads.refreshDownloadLimit()
     }
 
     /** Android's nav configuration screen: the rail reads [navSettings] and always appends 更多 after it. */
     internal val navSettings = session.navigationPreferences.settings
+
+    fun showGlassSettings() = navigate { mutableState.update { it.copy(screen = DesktopScreen.GLASS_SETTINGS) } }
 
     fun showNavigationConfig() = navigate { mutableState.update { it.copy(screen = DesktopScreen.NAV_CONFIG) } }
 
@@ -3291,19 +3407,23 @@ class DesktopController(
         sourceSettings(mutableState.value.sourceSettings.copy(incognitoForNsfw = value))
 
     /**
+     * Android's `applySourceOrder`: a restore of an extension group (or a backup carrying one) rewrites the sequence
+     * without touching the chosen sort, so the user's own sorting survives the restore.
+     */
+    internal fun applySourceOrder(names: List<String>) {
+        sourceSettings(mutableState.value.sourceSettings.appliedOrder(names, offeredSourceNames()))
+    }
+
+    /**
      * Android's `saveSourceOrder`: the hand-picked sequence is stored and the sort order switches to it, so saving the
      * editor is also what makes the new order visible. Sources the rail cannot offer (disabled, uninstalled) are
      * dropped from the sequence, otherwise they would keep a rank nothing renders.
      */
     internal fun saveSourceOrder(names: List<String>) {
-        val offered = sourceDescriptors().mapTo(HashSet()) { it.source.name }
-        sourceSettings(
-            mutableState.value.sourceSettings.copy(
-                sort = org.skepsun.kototoro.desktop.runtime.DesktopSourceSort.CUSTOM,
-                order = names.filter { it in offered }.distinct(),
-            ),
-        )
+        sourceSettings(mutableState.value.sourceSettings.savedOrder(names, offeredSourceNames()))
     }
+
+    private fun offeredSourceNames(): Set<String> = sourceDescriptors().mapTo(HashSet()) { it.source.name }
 
     internal fun sourceSettings(settings: org.skepsun.kototoro.desktop.runtime.DesktopSourceSettings) {
         mutableState.update { it.copy(sourceSettings = settings) }
@@ -3931,7 +4051,8 @@ class DesktopController(
         }
     }
 
-    fun changeChapter(forward: Boolean) = action {
+    /** A navigation, so leaving the reader (or picking another chapter) cancels a chapter that is still loading. */
+    fun changeChapter(forward: Boolean) = navigate {
         state.value.adjacentChapter(forward)?.let { readOnIo(it) }
     }
 
@@ -4157,28 +4278,25 @@ class DesktopController(
         prefetchAroundSlot(state.value)
     }
 
-    // The prefetcher is one long-lived worker with a queue instead of a job that is cancelled and restarted per turn:
-    // a turn only re-plans the queue, so a page already being decoded finishes and is kept, and nothing is asked for
-    // twice. All four fields are guarded by [prefetchLock].
+    // Android's PageLoader scheduling: every prefetched page is its own job at PRIORITY_PREFETCH in the shared download
+    // pool, so the page the reader needs jumps ahead of queued prefetches (and promotes one already queued), and a
+    // newer plan ([prefetchSequence]) cancels the requests that fell out of its window instead of queueing behind them.
+    // The fields are guarded by [prefetchLock].
     private val prefetchLock = Any()
-    private val prefetchPending = LinkedHashSet<Long>()
-    private val prefetchInFlight = HashSet<Long>()
+    private val prefetchJobs = HashMap<Long, Job>()
+    private val prefetchSequence = org.skepsun.kototoro.reader.domain.PrefetchSequence()
     private var prefetchLoaded: Pair<Long, MutableSet<Long>> = 0L to HashSet()
-    private var prefetchWorker: Job? = null
     private var prefetchFailures: Pair<Long, MutableSet<Long>> = 0L to java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     /** Whether background page prefetching is still running (tests wait for it before counting requests). */
-    internal val isPrefetching: Boolean get() = synchronized(prefetchLock) {
-        prefetchWorker?.isActive == true || prefetchPending.isNotEmpty()
-    }
+    internal val isPrefetching: Boolean get() = synchronized(prefetchLock) { prefetchJobs.values.any { it.isActive } }
 
-    /** Drops queued work and stops the worker; the reader reloads its own pages (new upscale or crop choice). */
+    /** Drops queued work and stops it; the reader reloads its own pages (new upscale or crop choice). */
     private fun cancelPrefetch() = synchronized(prefetchLock) {
-        prefetchPending.clear()
-        prefetchInFlight.clear()
+        prefetchSequence.invalidate()
         prefetchLoaded = prefetchLoaded.first to HashSet()
-        prefetchWorker?.cancel()
-        prefetchWorker = null
+        prefetchJobs.values.forEach { it.cancel() }
+        prefetchJobs.clear()
     }
 
     /**
@@ -4208,68 +4326,50 @@ class DesktopController(
             if (prefetchFailures.first != chapterId) {
                 prefetchFailures = chapterId to java.util.concurrent.ConcurrentHashMap.newKeySet()
                 prefetchLoaded = chapterId to HashSet()
-                prefetchPending.clear()
+                prefetchJobs.values.forEach { it.cancel() }
+                prefetchJobs.clear()
             }
+            prefetchSequence.next()
             val failed = prefetchFailures.second
             val loaded = prefetchLoaded.second
             // A page whose background load failed is left to the reader: showing it loads (and reports) it again.
             val pages = indices.distinct().mapNotNull { snapshot.pages.getOrNull(it) }
                 .filter { it.id !in snapshot.readerImages && it.id !in snapshot.readerFailedPages && it.id !in failed }
-            // Nearest first: this plan replaces the queue order but keeps pages another turn already asked for.
-            prefetchPending.clear()
-            pages.forEach { page ->
-                if (page.id !in loaded && page.id !in prefetchInFlight) prefetchPending.add(page.id)
+            val wanted = pages.mapTo(HashSet()) { it.id }
+            // Requests the new window no longer wants are overtaken: cancelled before they take a download slot.
+            prefetchJobs.entries.removeAll { (id, job) ->
+                (id !in wanted).also { if (it) job.cancel() } || !job.isActive
             }
-            if (prefetchPending.isNotEmpty()) ensurePrefetchWorkerLocked(chapterId)
+            // Launch order is nearest first, which is the queue order at equal priority.
+            pages.forEach { page ->
+                if (page.id in loaded || prefetchJobs.containsKey(page.id)) return@forEach
+                prefetchJobs[page.id] = launchPrefetch(chapterId, page)
+            }
         }
     }
 
-    /** Starts the worker if it is idle; the caller holds [prefetchLock]. */
-    private fun ensurePrefetchWorkerLocked(chapterId: Long) {
-        if (prefetchWorker?.isActive == true) return
-        prefetchWorker = scope.launch(DesktopDispatchers.decode) {
-            try {
-                while (true) {
-                    val id = synchronized(prefetchLock) {
-                        val next = prefetchPending.firstOrNull() ?: return@launch
-                        prefetchPending.remove(next)
-                        prefetchInFlight.add(next)
-                        next
-                    }
-                    try {
-                        val page = state.value.pages.firstOrNull { it.id == id } ?: continue
-                        // Another path (the reader itself) may have loaded it while it waited in the queue.
-                        if (page.id !in state.value.readerImages) {
-                            val image = try {
-                                session.readerImage(page)
-                            } catch (error: CancellationException) {
-                                throw error
-                            } catch (_: Exception) {
-                                prefetchFailures.second.add(page.id)
-                                continue
-                            }
-                            mutableState.update { current ->
-                                if (current.screen == DesktopScreen.READER && current.chapter?.id == chapterId &&
-                                    current.pages.any { it.id == page.id }) {
-                                    current.copy(readerImages = current.readerImages + (page.id to image))
-                                } else current
-                            }
-                        }
-                    } finally {
-                        synchronized(prefetchLock) {
-                            prefetchInFlight.remove(id)
-                            // Switching chapter replaces the records; an id of the old chapter is not carried over.
-                            if (prefetchLoaded.first == chapterId) prefetchLoaded.second.add(id)
-                        }
-                    }
-                }
-            } finally {
-                synchronized(prefetchLock) {
-                    prefetchWorker = null
-                    // A plan may have arrived while the loop was deciding to stop.
-                    if (prefetchPending.isNotEmpty()) ensurePrefetchWorkerLocked(chapterId)
-                }
+    private fun launchPrefetch(chapterId: Long, page: SourcePage): Job = scope.launch(DesktopDispatchers.decode) {
+        try {
+            if (page.id in state.value.readerImages) return@launch
+            val image = try {
+                session.readerImage(page, priority = PRIORITY_PREFETCH)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                synchronized(prefetchLock) { if (prefetchFailures.first == chapterId) prefetchFailures.second.add(page.id) }
+                return@launch
             }
+            // Decoded here, off the UI, so the page is on screen the frame it enters the scene.
+            DesktopDecodedPages.warm(image)
+            mutableState.update { current ->
+                if (current.screen == DesktopScreen.READER && current.chapter?.id == chapterId &&
+                    current.pages.any { it.id == page.id }) {
+                    current.copy(readerImages = current.readerImages + (page.id to image))
+                } else current
+            }
+            synchronized(prefetchLock) { if (prefetchLoaded.first == chapterId) prefetchLoaded.second.add(page.id) }
+        } finally {
+            synchronized(prefetchLock) { if (prefetchJobs[page.id]?.isActive != true) prefetchJobs.remove(page.id) }
         }
     }
 
@@ -4289,6 +4389,8 @@ class DesktopController(
             }
         }
         val anchor = layout.anchorIndex
+        // The visible pages are decoded before they are published: the first frame shows them, not a placeholder.
+        layout.indices.forEach { position -> images[snapshot.pages[position].id]?.let { DesktopDecodedPages.warm(it) } }
         // Android's incognito session keeps the position on screen only.
         if (snapshot.savesProgress) {
             session.library.recordPage(requireNotNull(snapshot.content), requireNotNull(snapshot.chapter),
@@ -4341,6 +4443,7 @@ class DesktopController(
         DesktopScreen.PROXY_SETTINGS, DesktopScreen.DATA_CLEANUP -> backToStorage()
         DesktopScreen.REPLACE_RULES -> backFromReplaceRules()
         DesktopScreen.DICTIONARY_RULES -> backFromDictionaryRules()
+        DesktopScreen.DUPLICATES -> library()
         DesktopScreen.TAG_BLACKLIST, DesktopScreen.SETUP_WIZARD -> showSourceSettings()
         DesktopScreen.READING_STATS, DesktopScreen.RECOMMENDATIONS -> showServices()
         DesktopScreen.SOURCE_TEST, DesktopScreen.EXTENSION_SETTINGS -> showExtensions()
@@ -4359,7 +4462,15 @@ class DesktopController(
         mutableState.update { it.copy(screen = DesktopScreen.MORE, contentStats = null) }
     }
 
-    fun backToDetails() = action {
+    fun backToDetails() = synchronized(actionState) {
+        // Leaving must not wait for a chapter that is still loading.
+        navigation?.cancel()
+        action {
+            backToDetailsOnIo()
+        }
+    }
+
+    private suspend fun backToDetailsOnIo() {
         closeCast(resume = false)
         mutableState.update { it.copy(screen = DesktopScreen.DETAILS,
             // A detected or remembered mode belongs to the work that was open; the next one starts from the preference.

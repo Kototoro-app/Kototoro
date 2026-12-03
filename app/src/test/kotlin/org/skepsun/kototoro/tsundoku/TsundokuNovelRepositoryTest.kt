@@ -358,13 +358,13 @@ class TsundokuNovelRepositoryTest {
     }
 
     @Test
-    fun `getChapterContent concatenates escaped page bodies into html`() = runTest {
+    fun `getChapterContent keeps html bodies and splits plain text into paragraphs`() = runTest {
         val upstream = mockUpstream(isNovel = true)
         val source = newSource(upstream)
         val pages = listOf(
-            Page(0, url = "/c1/p1", imageUrl = null).apply { text = "Para one & <two>" },
+            Page(0, url = "/c1/p1", imageUrl = null).apply { text = "Para one & <two>\n\nPara three" },
             Page(1, url = "/c1/p2", imageUrl = null).apply {
-                text = "Dropped <p>inline</p>"
+                text = "<p>Html one</p><p>Html two</p>"
             },
             Page(2, url = "/c1/p3", imageUrl = "https://cdn.example.org/inline.jpg"),
         )
@@ -374,8 +374,10 @@ class TsundokuNovelRepositoryTest {
         val content = repo.getChapterContent(chapter(source, 11L, "/c1", "Ch 1", 1f))
 
         assertNotNull(content)
-        assertTrue("<p>Para one &amp; &lt;two&gt;</p>" in content!!.html)
-        assertTrue("<p>Dropped &lt;p&gt;inline&lt;/p&gt;</p>" in content.html)
+        assertEquals(
+            "<p>Para one &amp; &lt;two&gt;</p>\n<p>Para three</p>\n<p>Html one</p><p>Html two</p>",
+            content!!.html,
+        )
         assertEquals(
             listOf(NovelChapterContent.NovelImage("https://cdn.example.org/inline.jpg", emptyMap())),
             content.images,

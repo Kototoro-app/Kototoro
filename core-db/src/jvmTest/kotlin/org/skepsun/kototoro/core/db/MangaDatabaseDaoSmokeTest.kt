@@ -1,17 +1,29 @@
 package org.skepsun.kototoro.core.db
 
 import androidx.room.Room
+import androidx.room.immediateTransaction
+import androidx.room.useWriterConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Path
+import org.skepsun.kototoro.core.db.entity.ChapterEntity
 import org.skepsun.kototoro.core.db.entity.MangaSourceEntity
 import org.skepsun.kototoro.core.db.entity.MangaEntity
+import org.skepsun.kototoro.core.db.entity.RestoreCheckpointEntity
 import org.skepsun.kototoro.explore.data.SourcesSortOrder
+import org.skepsun.kototoro.favourites.data.FavouriteCategoryEntity
+import org.skepsun.kototoro.favourites.data.FavouriteEntity
+import org.skepsun.kototoro.history.data.HistoryEntity
+import org.skepsun.kototoro.notes.data.MediaNoteEntity
 import org.skepsun.kototoro.tracker.data.TrackEntity
 import org.skepsun.kototoro.tracker.data.TrackLogEntity
 import org.skepsun.kototoro.suggestions.data.SuggestionEntity
@@ -160,6 +172,125 @@ class MangaDatabaseDaoSmokeTest {
             assertEquals(0, tracks.find(1)!!.newChapters, "historical unread logs must not resurrect a cleared counter")
         } finally {
             db.close()
+        }
+    }
+
+    @Test
+    fun `shelf chapter counts follow the reading branch and furthest position`() = runBlocking {
+        val db = newDb()
+        try {
+            db.getMangaDao().upsert(MangaEntity(
+                id = 1, title = "Work", altTitles = null, url = "1", publicUrl = "https://example.org/1",
+                rating = 0f, isNsfw = false, contentRating = null, coverUrl = "", largeCoverUrl = null,
+                state = null, authors = null, source = "TEST",
+            ))
+            val category = db.getFavouriteCategoriesDao().insert(
+                FavouriteCategoryEntity(0, 1, 0, "Reading", "NEWEST", false, true, 0),
+            )
+            db.getFavouritesDao().upsert(FavouriteEntity(1, category, 0, false, 1, 0, 1))
+            val favourites = db.getFavouriteLibraryReadDao().observeFavouriteCardBaseRows()
+            val history = db.getHistoryLibraryReadDao().observeHistoryCardBaseRows()
+            assertNull(favourites.first().single().unreadChapterCount)
+
+            fun chapter(id: Long, number: Float, volume: Int, branch: String?) =
+                ChapterEntity(id, 1, "Chapter $number", number, volume, "$id", null, 0, branch, "TEST", id.toInt())
+
+            val chapters = listOf(
+                chapter(1, 1f, 1, null), chapter(2, 2f, 1, null), chapter(3, 1f, 2, null),
+                chapter(4, 1f, 1, "Alternate"), chapter(5, 2f, 1, "Alternate"),
+            )
+            db.getChaptersDao().replaceAll(1, chapters)
+            assertEquals(3, favourites.first().single().unreadChapterCount)
+
+            // Back on chapter 1 after reaching chapter 2: that one is known to be opened, not finished, so it and
+            // the chapter after it are unread.
+            db.getHistoryDao().upsert(HistoryEntity(1, 1, 1, 1, 0, 0f, 0.2f, 0, 3, furthestChapterId = 2))
+            assertEquals(2, favourites.first().single().unreadChapterCount)
+            assertEquals(2, history.first().single().unreadChapterCount)
+
+            db.getChaptersDao().replaceAll(1, chapters + chapter(6, 2f, 2, null))
+            assertEquals(3, favourites.first().single().unreadChapterCount)
+            assertEquals(3, history.first().single().unreadChapterCount)
+
+            // On the second of four chapters: still reading it, so it counts as unread; at its last page it does not.
+            db.getHistoryDao().upsert(HistoryEntity(1, 1, 1, 2, 0, 0f, 0.3f, 0, 4, furthestChapterId = 2))
+            assertEquals(3, favourites.first().single().unreadChapterCount)
+            db.getHistoryDao().upsert(HistoryEntity(1, 1, 1, 2, 0, 0f, 0.5f, 0, 4, furthestChapterId = 2))
+            assertEquals(2, favourites.first().single().unreadChapterCount)
+            assertEquals(2, history.first().single().unreadChapterCount)
+
+            // The last chapter finished leaves nothing unread; just opened it leaves one.
+            db.getHistoryDao().upsert(HistoryEntity(1, 1, 1, 6, 0, 0f, 1f, 0, 4, furthestChapterId = 6))
+            assertEquals(0, favourites.first().single().unreadChapterCount)
+            db.getHistoryDao().upsert(HistoryEntity(1, 1, 1, 6, 0, 0f, 0.76f, 0, 4, furthestChapterId = 6))
+            assertEquals(1, favourites.first().single().unreadChapterCount)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `batch resume skips committed copies and rolls back the interrupted item`(@TempDir directory: Path) = runBlocking {
+        val path = directory.resolve("batch.db").toString()
+        fun open() = Room.databaseBuilder<MangaDatabase>(name = path)
+            .setDriver(BundledSQLiteDriver())
+            .setQueryCoroutineContext(Dispatchers.IO)
+            .build()
+
+        suspend fun withDatabase(block: suspend (MangaDatabase) -> Unit) {
+            val db = open()
+            try {
+                block(db)
+            } finally {
+                db.close()
+            }
+        }
+
+        val prefix = "library-batch/test/"
+        val first = "${prefix}0/10"
+        val second = "${prefix}1/20"
+        val note = MediaNoteEntity(
+            mangaId = 1L, chapterId = 1L, chapterIndex = 0, mediaType = 0, createdAt = 1L, updatedAt = 1L,
+        )
+        withDatabase { db ->
+            db.getMangaDao().upsert(
+                MangaEntity(1L, "Target", null, "/1", "/1", 0f, false, null, "", null, null, null, "test"),
+                emptyList(),
+            )
+            val checkpoints = db.getRestoreCheckpointDao()
+            checkpoints.insertBatchItems(listOf(first, second).map { id ->
+                RestoreCheckpointEntity(id, "library_batch/MIGRATION", "{}", "0", null, 1L)
+            })
+            db.useWriterConnection { connection ->
+                connection.immediateTransaction {
+                    db.getMigrationDao().insertNotes(listOf(note.copy(note = "first")))
+                    assertEquals(1, checkpoints.updateBatchItem(first, "-1"))
+                }
+                try {
+                    connection.immediateTransaction {
+                        db.getMigrationDao().insertNotes(listOf(note.copy(note = "second")))
+                        checkpoints.updateBatchItem(second, "-1")
+                        throw CancellationException("Worker stopped mid-item")
+                    }
+                } catch (_: CancellationException) {
+                    // Reopen the database below as the next worker would.
+                }
+            }
+        }
+
+        withDatabase { db ->
+            val checkpoints = db.getRestoreCheckpointDao()
+            assertEquals(listOf("first"), db.getMigrationDao().findNotes(1L).map { it.note })
+            val pending = checkpoints.findBatchOutcomes(prefix).filter { it.done != "-1" }
+            assertEquals(second, pending.single().id)
+            db.useWriterConnection { connection ->
+                connection.immediateTransaction {
+                    db.getMigrationDao().insertNotes(listOf(note.copy(note = "second")))
+                    assertEquals(1, checkpoints.updateBatchItem(second, "-1"))
+                }
+            }
+            assertEquals(setOf("first", "second"), db.getMigrationDao().findNotes(1L).map { it.note }.toSet())
+            assertEquals(2, db.getMigrationDao().findNotes(1L).size)
         }
     }
 

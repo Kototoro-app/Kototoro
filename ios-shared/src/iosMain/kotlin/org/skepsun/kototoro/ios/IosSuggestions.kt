@@ -24,10 +24,8 @@ import org.skepsun.kototoro.suggestions.domain.SuggestionLimits
 import org.skepsun.kototoro.suggestions.domain.SuggestionProfile
 import org.skepsun.kototoro.suggestions.domain.SuggestionTagBlacklist
 import org.skepsun.kototoro.suggestions.domain.parseSuggestionTags
-import org.skepsun.kototoro.suggestions.domain.suggestionRotationSeed
 import org.skepsun.kototoro.suggestions.domain.suggestionTagsMatch
 import org.skepsun.kototoro.tracking.discovery.PublicTrackingSite
-import kotlin.random.Random
 
 data class IosSuggestionSettings(
     val excludeNsfw: Boolean,
@@ -39,12 +37,28 @@ data class IosSuggestionSettings(
     val languageOnly: Boolean = false,
     val systemLanguage: String = "en",
     val communityEnabled: Boolean = false,
+    /** `suggestions_weigh_sources`: a source's share of the suggestions follows how much of the library came from it. */
+    val weighSourcesByUse: Boolean = true,
+    /** `global_tag_blacklist` as stored: catalog tag IDs or `raw:` keys. Applied while ranking, as on Android. */
+    val globalTagBlacklist: List<String> = emptyList(),
 ) {
     internal fun preferences() = SourceSuggestionPreferences(excludeNsfw, parseSuggestionTags(excludedTags),
         parseSuggestionTags(preferredTags), preferredSources.toSet(), excludedSources.toSet(),
         org.skepsun.kototoro.suggestions.domain.SuggestionLanguage.of(language),
-        languageOnly = languageOnly, systemLanguage = systemLanguage)
+        globalTagBlacklist = globalTagBlacklist.toSet(),
+        languageOnly = languageOnly, systemLanguage = systemLanguage, weighSourcesByUse = weighSourcesByUse)
 }
+
+/** One source's place in the library: how many works came from it, their share, and the places it gets in turn. */
+data class IosSuggestionSourceUsage(val name: String, val works: Int, val share: Double, val weight: Double)
+
+/** What the library says about the sources; [equalShares] while it is too small to tell them apart. */
+data class IosSuggestionUsage(
+    val rows: List<IosSuggestionSourceUsage>,
+    val totalWorks: Int,
+    val sourceCount: Int,
+    val equalShares: Boolean,
+)
 
 /** Uses the same suggestions table and ranking as Android; Swift owns opt-in and foreground scheduling. */
 class IosSuggestions internal constructor(
@@ -77,13 +91,35 @@ class IosSuggestions internal constructor(
         }
     }
 
+    /** The same reading of the library as Android's source usage panel: the 30 sources it has most works from. */
+    @Throws(Exception::class)
+    suspend fun sourceUsage(): IosSuggestionUsage {
+        val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
+        val profile = SuggestionProfile.of(library.records.libraryWorks(SuggestionLimits().libraryHistory), now)
+        val usage = profile.sourceUsage()
+        val total = usage.sumOf { it.second }
+        return IosSuggestionUsage(
+            rows = usage.take(30).map { (name, works) ->
+                IosSuggestionSourceUsage(name, works, works.toDouble() / total.coerceAtLeast(1), profile.sourceWeight(name))
+            },
+            totalWorks = total,
+            sourceCount = usage.size,
+            equalShares = !profile.weighsSources,
+        )
+    }
+
+    /**
+     * @param seed picks which of the reader's genres each source is asked for. Like Android's
+     * `suggestions_rotation_seed`, a requested refresh passes a new one and every other run the last successful one,
+     * so a scheduled rebuild keeps the genres the reader last asked for.
+     */
     @Throws(Exception::class)
     suspend fun refresh(
         runtime: IosSources,
         sources: List<IosSource>,
         settings: IosSuggestionSettings,
         cancellation: IosCancellation,
-        manual: Boolean = false,
+        seed: Long = 0L,
     ): Int = coroutineScope {
         val work = async {
             if (cancellation.signal.isCompleted) throw CancellationException("Suggestions cancelled")
@@ -91,14 +127,13 @@ class IosSuggestions internal constructor(
                 val limits = SuggestionLimits()
                 val works = library.records.libraryWorks(limits.libraryHistory)
                 val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
-                val seed = suggestionRotationSeed(now, refreshAt = if (manual) now else 0L)
-                val candidates = sources.filterNot { it.kind == "local" }.sortedBy { it.name }.shuffled(Random(seed))
+                val candidates = sources.filterNot { it.kind == "local" }.sortedBy { it.name }
                     .map { SourceRef(it.name, it.locale, it.contentType) }
                 val preferences = settings.preferences()
                 val safeSourceNames = sources.filterNot { it.isAdult }.mapTo(HashSet()) { it.name }
                 val communitySources = candidates.filter { it.name in safeSourceNames }
                 val result = SourceSuggestions(runtime.runtime, ::suggestionTagsMatch)
-                    .generate(works, candidates, preferences, now, library.records.suggestionAges(), seed = seed,
+                    .generate(works, candidates, preferences, now, seed = seed,
                         community = if (!settings.communityEnabled) null else { raw ->
                             community(runtime.runtime, works, communitySources, preferences, now, raw)
                         })

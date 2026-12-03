@@ -237,18 +237,12 @@ fun SearchResultsRoute(
     }
     val settings = remember(context.applicationContext) { AppSettings(context.applicationContext) }
     val screenPrefs by settings.observeAsState(
-        AppSettings.KEY_BADGES_TOP_LEFT,
-        AppSettings.KEY_BADGES_TOP_RIGHT,
-        AppSettings.KEY_BADGES_BOTTOM_LEFT,
-        AppSettings.KEY_BADGES_BOTTOM_RIGHT,
+        AppSettings.KEY_CARD_BADGES,
         AppSettings.KEY_CARD_PROGRESS_STYLE,
     ) {
         SearchResultsScreenPrefs(
             cardUiPrefs = ContentCardUiPrefs(
-                badgesTopLeft = badgesTopLeft,
-                badgesTopRight = badgesTopRight,
-                badgesBottomLeft = badgesBottomLeft,
-                badgesBottomRight = badgesBottomRight,
+                badges = cardBadges,
                 cardProgressStyle = cardProgressStyle,
             ),
         )
@@ -371,7 +365,9 @@ fun SearchResultsRoute(
                     selectedContentKinds = selectedContentKinds,
                     pinnedOnly = pinnedOnly,
                     hideEmpty = hideEmpty,
-                    languagePresetTitle = languagePresets.firstOrNull { it.id == filters.languagePresetId }?.title,
+                    languagePresetTitle = languagePresets
+                        .firstOrNull { it.id == filters.resolveLanguagePresetId(activeLanguagePresetId) }
+                        ?.title,
                     isAdvancedExpanded = isAdvancedExpanded,
                     onAdvancedExpandedChange = { isAdvancedExpanded = it },
                     advancedTitle = advancedTitle,
@@ -537,7 +533,10 @@ fun SearchResultsRoute(
             pinnedOnly = pinnedOnly,
             hideEmpty = hideEmpty,
             languagePresets = languagePresets,
-            activeLanguagePresetId = activeLanguagePresetId,
+            // The draft edits the search scope (tier 2), never the global browsing preset; the global one only
+            // resolves what a still-following scope highlights.
+            activeLanguagePresetId = filters.languagePresetId,
+            resolvedLanguagePresetId = activeLanguagePresetId,
             blacklistedTagCount = globalTagBlacklist.size,
             onApply = viewModel::applyFilters,
             onManageLanguagePresets = onManageLanguagePresets,

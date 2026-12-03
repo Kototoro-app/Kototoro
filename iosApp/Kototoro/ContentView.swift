@@ -55,7 +55,7 @@ struct ContentView: View {
         // Switching sections is more frequent than resuming; keep every tab reachable while scrolling.
         .tabBarMinimizeBehavior(.never)
         .continueReadingAccessory(
-            enabled: !ReaderPresence.shared.shouldSuppressAccessory && (spacesEnabled || latest != nil)
+            enabled: !ReaderPresence.shared.shouldSuppressAccessory && latest != nil
         )
         .spaceSwitcherPresentation { resumed = $0 }
         .continueReadingPresentation(opened: $resumed)
@@ -68,7 +68,6 @@ struct ContentView: View {
             guard let latest, let runtime = sources.runtime else { return }
             ContinueReadingCover.shared.image = try? await CoverImage.image(runtime: runtime, content: latest.content)
         }
-        .environment(\.openGlobalSearch) { selectedTab = .search }
         .environmentObject(library)
         .environmentObject(sources)
         .environmentObject(downloads)

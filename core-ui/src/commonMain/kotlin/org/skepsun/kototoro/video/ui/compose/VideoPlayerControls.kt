@@ -119,6 +119,8 @@ data class VideoPlayerControlState(
     /** Android's `video_controls_alpha` and `video_gradient_alpha`: the controls' and the edge gradients' strength. */
     val controlsAlpha: Float = 1f,
     val scrimAlpha: Float = 0.72f,
+    /** Length of the pill above the seek bar's right end (Aniyomi's "+85s"); 0 hides it. */
+    val skipForwardMs: Long = 85_000L,
 )
 
 /** Events emitted by Compose. The Activity or a ViewModel owns the Media3 side effects. */
@@ -126,6 +128,8 @@ sealed interface VideoPlayerAction {
     data object NavigateBack : VideoPlayerAction
     data object TogglePlayback : VideoPlayerAction
     data class SeekTo(val positionMs: Long) : VideoPlayerAction
+    /** Jumps ahead by [deltaMs] from the current position, clamped to the duration by the host. */
+    data class SkipForward(val deltaMs: Long) : VideoPlayerAction
     data object PreviousChapter : VideoPlayerAction
     data object NextChapter : VideoPlayerAction
     data object CycleAspectRatio : VideoPlayerAction
@@ -333,6 +337,15 @@ fun VideoPlayerBottomControls(
                 .graphicsLayer { alpha = state.controlsAlpha },
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            if (state.skipForwardMs > 0L && state.canSeek) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    PlayerTextButton(
+                        text = "+${state.skipForwardMs / 1000}s",
+                        contentDescription = "Skip forward ${state.skipForwardMs / 1000} seconds",
+                        onClick = { onAction(VideoPlayerAction.SkipForward(state.skipForwardMs)) },
+                    )
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,

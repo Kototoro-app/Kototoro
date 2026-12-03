@@ -1,7 +1,10 @@
 package org.skepsun.kototoro.migration.ui
 
+import android.content.Context
+import io.mockk.mockk
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.core.model.UnknownContentSource
 
 class MigrationSourceTitleTest {
 
@@ -18,5 +21,16 @@ class MigrationSourceTitleTest {
         assertEquals("HENTAI_2READ", unresolvedSourceLabel("HENTAI_2READ"))
         assertEquals("MIHON_42", unresolvedSourceLabel("MIHON_42"))
         assertEquals("_123456789", unresolvedSourceLabel("_123456789"))
+    }
+
+    @Test
+    fun `an unresolved source prefers the name saved for it`() {
+        val context = mockk<Context>(relaxed = true)
+        val source = UnknownContentSource
+        assertEquals(
+            "Test Source (EN)",
+            source.migrationTitle(context, mapOf(source.name to "Test Source (EN)")),
+        )
+        assertEquals(unresolvedSourceLabel(source.name), source.migrationTitle(context, mapOf("MIHON_1" to "Other")))
     }
 }

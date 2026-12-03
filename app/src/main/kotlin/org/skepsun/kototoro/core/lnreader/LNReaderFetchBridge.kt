@@ -8,7 +8,9 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.skepsun.kototoro.core.exceptions.CloudFlareProtectedException
 import org.skepsun.kototoro.parsers.model.ContentSource
+import org.skepsun.kototoro.parsers.network.CloudFlareHelper
 import java.io.IOException
 import java.net.URI
 import java.util.Base64
@@ -27,8 +29,6 @@ class LNReaderFetchBridge(
 ) {
     companion object {
         private const val TAG = "LNReaderFetchBridge"
-        private const val DEFAULT_USER_AGENT =
-            "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
     }
 
     @Volatile
@@ -60,6 +60,9 @@ class LNReaderFetchBridge(
             val method = (init?.optString("method"))?.ifEmpty { "GET" }?.uppercase() ?: "GET"
             val headersMap = extractRequestHeaders(init, includeOrigin = method != "GET" && method != "HEAD")
             val body = extractBody(init)
+            val responseCharset = init?.optString("__responseCharset")
+                ?.takeIf { it.isNotBlank() }
+                ?.let { runCatching { java.nio.charset.Charset.forName(it) }.getOrNull() }
 
             // Build OkHttp request
             val requestBuilder = Request.Builder()
@@ -68,9 +71,8 @@ class LNReaderFetchBridge(
 
             // Add headers
             val headerBuilder = Headers.Builder()
-            if (!headersMap.containsKey("User-Agent")) {
-                headerBuilder.add("User-Agent", DEFAULT_USER_AGENT)
-            }
+            // No default User-Agent here: CommonHeadersInterceptor fills in the WebView UA, which is
+            // the one Cloudflare bound cf_clearance to.
             headersMap.forEach { (key, value) ->
                 headerBuilder.add(key, value)
             }
@@ -94,24 +96,49 @@ class LNReaderFetchBridge(
             }
 
             // Execute request
-            httpClient.newCall(requestBuilder.build()).await().use { response ->
-                val responseBody = response.body?.string() ?: ""
-                val responseHeaders = mutableMapOf<String, String>()
-                response.headers.forEach { (name, value) ->
-                    responseHeaders[name] = value
+            val builtRequest = requestBuilder.build()
+            httpClient.newCall(builtRequest).await().use { response ->
+                val responseBodyRaw = response.body
+                val bytes = responseBodyRaw?.bytes() ?: ByteArray(0)
+                val charset = responseCharset
+                    ?: responseBodyRaw?.contentType()?.charset(Charsets.UTF_8)
+                    ?: Charsets.UTF_8
+                val responseBody = String(bytes, charset)
+                // A 403 served by Cloudflare that the interceptor could not classify as a challenge
+                // (e.g. a plain "Forbidden" page on a POST) would otherwise reach the plugin as a
+                // generic failure; treat it as a challenge so the user is sent to solve it.
+                if (response.code == 403 && response.header("cf-ray") != null) {
+                    throw CloudFlareProtectedException(
+                        url = CloudFlareHelper.getBrowserChallengeUrl(url),
+                        source = source,
+                        headers = builtRequest.headers,
+                        method = method,
+                        body = body,
+                        originalUrl = url,
+                    )
                 }
+                val finalUrl = response.request.url.toString()
 
-                Log.d(TAG, "[$pluginId] Success: ${response.code} (${responseBody.length} bytes)")
+                Log.d(TAG, "[$pluginId] Success: ${response.code} (${bytes.size} bytes)")
 
                 val responseJson = org.json.JSONObject()
                 responseJson.put("ok", response.isSuccessful)
                 responseJson.put("status", response.code)
                 responseJson.put("statusText", response.message.ifEmpty { "OK" })
-                responseJson.put("url", url)
+                // Final URL after redirects, like the real fetch Response.url.
+                responseJson.put("url", finalUrl)
+                responseJson.put("redirected", finalUrl != url)
                 responseJson.put("text", responseBody)
+                // Keep the raw bytes for non-text payloads so arrayBuffer()/blob() are lossless.
+                if (!isTextContentType(response.header("Content-Type"))) {
+                    responseJson.put("bodyBase64", Base64.getEncoder().encodeToString(bytes))
+                }
 
+                // Repeated headers (e.g. Set-Cookie) are joined, not overwritten.
                 val jsHeaders = org.json.JSONObject()
-                responseHeaders.forEach { (k, v) -> jsHeaders.put(k, v) }
+                response.headers.names().forEach { name ->
+                    jsHeaders.put(name, response.headers.values(name).joinToString(", "))
+                }
                 responseJson.put("headers", jsHeaders)
 
                 responseJson.toString()
@@ -153,9 +180,8 @@ class LNReaderFetchBridge(
             val requestBody = requestBodyBytes.toRequestBody(contentType.toMediaType())
 
             val headerBuilder = Headers.Builder()
-            if (!headersMap.containsKey("User-Agent")) {
-                headerBuilder.add("User-Agent", DEFAULT_USER_AGENT)
-            }
+            // No default User-Agent here: CommonHeadersInterceptor fills in the WebView UA, which is
+            // the one Cloudflare bound cf_clearance to.
             headersMap.forEach { (key, value) ->
                 headerBuilder.add(key, value)
             }
@@ -202,6 +228,12 @@ class LNReaderFetchBridge(
                 errorResponse(url, 0, "Fatal Error", "Fatal error: ${e.message}")
             }
         }
+    }
+
+    private fun isTextContentType(contentType: String?): Boolean {
+        val type = contentType?.substringBefore(';')?.trim()?.lowercase() ?: return true
+        return type.startsWith("text/") || type.contains("json") || type.contains("xml") ||
+            type.contains("javascript") || type.contains("x-www-form-urlencoded") || type.contains("html")
     }
 
     private fun Exception.findInteractiveException(): Exception? {
@@ -263,6 +295,27 @@ class LNReaderFetchBridge(
 			globalThis.Headers = Headers;
 			
 			globalThis.fetchApi = async function(url, init) {
+				if (init && init.body && typeof init.body === 'object') {
+					var b = init.body;
+					var pairs = null;
+					if (typeof b.entries === 'function' && b.data && typeof b.append === 'function') {
+						// FormData polyfill: JSON.stringify would emit its internal {data:{...}} map.
+						pairs = b.entries();
+					} else if (typeof b.toString === 'function' && typeof b.append === 'function') {
+						// URLSearchParams
+						pairs = null;
+						init = Object.assign({}, init, { body: b.toString() });
+					}
+					if (pairs) {
+						var encoded = pairs.map(function(kv) {
+							return encodeURIComponent(kv[0]) + '=' + encodeURIComponent(String(kv[1]));
+						}).join('&');
+						var h = Object.assign({}, init.headers && typeof init.headers.toJSON === 'function' ? init.headers.toJSON() : (init.headers || {}));
+						var hasCt = Object.keys(h).some(function(k) { return k.toLowerCase() === 'content-type'; });
+						if (!hasCt) h['Content-Type'] = 'application/x-www-form-urlencoded; charset=UTF-8';
+						init = Object.assign({}, init, { body: encoded, headers: h });
+					}
+				}
 				var initStr = init ? JSON.stringify(init) : "{}";
 				var responseStr = await __nativeFetch(url, initStr);
 				var response = responseStr ? JSON.parse(responseStr) : {};
@@ -271,26 +324,53 @@ class LNReaderFetchBridge(
 					return Promise.reject(new Error(response.error));
 				}
 				
+				return Promise.resolve(globalThis.__makeResponse(response));
+			};
+
+			globalThis.__makeResponse = function(response) {
 				var resObj = {
 					ok: response.ok,
 					status: response.status,
 					statusText: response.statusText,
 					url: response.url,
-					headers: new Headers(response.headers || {})
+					redirected: !!response.redirected,
+					headers: new Headers(response.headers || {}),
+					bodyUsed: false
 				};
-				
-				// Standard fetch methods
+				function bytes() {
+					if (response.bodyBase64) {
+						var bin = atob(response.bodyBase64);
+						var arr = new Uint8Array(bin.length);
+						for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i) & 255;
+						return arr;
+					}
+					return new TextEncoder().encode(response.text || '');
+				}
 				resObj.text = function() { return Promise.resolve(response.text || ''); };
-				resObj.json = function() { 
+				resObj.json = function() {
 					try {
 						return Promise.resolve(JSON.parse(response.text || '{}'));
 					} catch(e) {
 						return Promise.reject(e);
 					}
 				};
-				return Promise.resolve(resObj);
+				resObj.arrayBuffer = function() {
+					var u8 = bytes();
+					return Promise.resolve(u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength));
+				};
+				resObj.blob = function() {
+					var u8 = bytes();
+					return Promise.resolve({
+						size: u8.length,
+						type: (response.headers && (response.headers['content-type'] || response.headers['Content-Type'])) || '',
+						arrayBuffer: function() { return Promise.resolve(u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength)); },
+						text: function() { return Promise.resolve(response.text || ''); }
+					});
+				};
+				resObj.clone = function() { return globalThis.__makeResponse(response); };
+				return resObj;
 			};
-			
+
 			globalThis.fetch = function(url, init) {
 				return globalThis.fetchApi(url, init);
 			};

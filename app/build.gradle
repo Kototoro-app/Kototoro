@@ -67,8 +67,8 @@ android {
 		// Phase E: targetSdk 37. Large-screen orientation locks are skipped in
 		// ScreenOrientationHelper to match Android 17 behavior.
 		targetSdk = 37
-		versionCode = 1270
-		versionName = '2.4.13'
+		versionCode = 1280
+		versionName = '2.5.9'
 		manifestPlaceholders = [
 			appClassName: 'org.skepsun.kototoro.KototoroApp'
 		]
@@ -480,20 +480,8 @@ dependencies {
 	def composeBom = platform(libs.androidx.compose.bom)
 	implementation composeBom
 	implementation libs.androidx.compose.ui
-	// Explicit ui 1.13.0-rc01 wins over the BOM-pinned 1.12.x: BlurRadiusSpec drives the immersive edge blur.
-	implementation libs.androidx.compose.ui.progressive.blur
 	implementation libs.androidx.compose.ui.text.google.fonts
-	// Phase D: explicit 1.5.0-rc01 wins over the BOM-pinned material3 1.4.0 for the whole app.
-	implementation libs.androidx.compose.material3.expressive
-	// core-ui's Compose Multiplatform 1.13 beta asks for foundation/animation 1.13.0-beta02; keep them on the same
-	// release candidate as ui and runtime above.
-	constraints {
-		implementation 'androidx.compose.foundation:foundation:1.13.0-rc01'
-		implementation 'androidx.compose.foundation:foundation-layout:1.13.0-rc01'
-		implementation 'androidx.compose.animation:animation:1.13.0-rc01'
-		implementation 'androidx.compose.animation:animation-core:1.13.0-rc01'
-		implementation 'androidx.compose.material:material-ripple:1.13.0-rc01'
-	}
+	implementation libs.androidx.compose.material3
 	implementation libs.androidx.compose.material.icons.extended
 	implementation libs.androidx.glance.appwidget
 	implementation libs.androidx.navigation3.runtime
@@ -621,11 +609,14 @@ dependencies {
 	implementation libs.androidx.media3.exoplayer.dash
 	implementation libs.androidx.media3.datasource.okhttp
 	implementation libs.nextlib.media3ext
+	implementation libs.androidx.media3.effect
+	implementation libs.libass.media
 	implementation libs.bytedance.danmaku.render.engine
 	implementation libs.nanohttpd
 	implementation libs.mlkit.text.recognition
 	implementation libs.mlkit.text.recognition.japanese
 	implementation libs.mlkit.text.recognition.chinese
+	implementation libs.mlkit.text.recognition.korean
 	implementation libs.mlkit.translate
 	implementation libs.mlkit.language.id
 	implementation libs.onnxruntime.android
@@ -782,9 +773,15 @@ abstract class GenerateAndroidUiStringIdsTask extends DefaultTask {
 		def lit = ~/"([a-z][a-z0-9_]*)"/
 		def stringKeys = new TreeSet<String>()
 		def arrayKeys = new TreeSet<String>()
+		// Resource names spelled as literals anywhere in a shared-text file, checked against stringKeys below.
+		def keyLiterals = new TreeMap<String, String>()
 		uiSources.files.findAll { it.isFile() }.each { file ->
 			def text = file.getText('UTF-8')
 			if (!text.contains('core.ui.text')) return
+			lit.matcher(text).each { m ->
+				def name = m[1].toString()
+				if (name.contains('_') && name in declaredStrings) keyLiterals.putIfAbsent(name, file.name)
+			}
 			GenerateAndroidUiStringIdsTask.extractFirstArgs(text, strCall).each { arg ->
 				lit.matcher(arg).each { m -> if (m[1] in declaredStrings) stringKeys << m[1].toString() }
 			}
@@ -806,6 +803,15 @@ abstract class GenerateAndroidUiStringIdsTask extends DefaultTask {
 					if (key in declaredStrings) stringKeys << key
 				}
 			}
+		}
+		// A key the patterns above did not recognise (say, returned from a helper with another name) is dropped by
+		// release resource shrinking and shows as its raw name, so it fails here instead of in a release build.
+		def unrecognised = keyLiterals.findAll { name, file -> !(name in stringKeys) }
+		if (!unrecognised.isEmpty()) {
+			throw new GradleException("Shared UI string keys the generator does not see as lookups:\n  " +
+				unrecognised.collect { name, file -> "${file}: ${name}" }.join('\n  ') +
+				"\nPass the literal to uiString(...) directly, or return it from a `fun …LabelKey(x): String = " +
+				"when (x) { … }` helper.")
 		}
 		def strBranches = stringKeys.collect { '        "' + it + '" -> R.string.' + it }.join('\n')
 		def arrBranches = arrayKeys.collect { '        "' + it + '" -> R.array.' + it }.join('\n')

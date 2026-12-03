@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.skepsun.kototoro.core.db.MangaDatabase
 import org.skepsun.kototoro.core.db.entity.toContent
+import org.skepsun.kototoro.core.nav.ContentIntent
 import org.skepsun.kototoro.parsers.model.Content
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -29,7 +30,7 @@ class FavouriteContentResolver @Inject constructor(
      */
     suspend fun resolveByDisplayMangaIds(displayMangaIds: Collection<Long>): List<Content> =
         withContext(Dispatchers.Default) {
-            val ids = displayMangaIds.filterTo(ArrayList(displayMangaIds.size)) { it > 0L }
+            val ids = displayMangaIds.filterNot { it == ContentIntent.ID_NONE }
             if (ids.isEmpty()) {
                 return@withContext emptyList()
             }

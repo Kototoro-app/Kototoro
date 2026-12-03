@@ -26,6 +26,7 @@ import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.AppFontPreset
 import org.skepsun.kototoro.core.prefs.observeAsState
+import org.skepsun.kototoro.core.util.ext.findActivity
 import org.skepsun.kototoro.core.util.ext.getThemeColor
 import org.skepsun.kototoro.core.ui.BaseActivityEntryPoint
 import org.skepsun.kototoro.core.ui.compose.ContentSourceResolutionProvider
@@ -104,7 +105,10 @@ fun KototoroTheme(
         selectedColorScheme,
         effectiveAmoledTheme,
     ) {
-        context.resolveComposeColorScheme(
+        // Inside a ModalBottomSheet/Dialog the context is the dialog's theme wrapper, whose
+        // android:Theme.DeviceDefault.Dialog parent overrides android:colorBackground but not the
+        // app's colorOn* attrs (#772: dark text on a dark sheet). Resolve against the activity theme.
+        (context.findActivity() ?: context).resolveComposeColorScheme(
             darkTheme = darkTheme,
             backgroundStyle = backgroundStyle,
             isAmoledTheme = effectiveAmoledTheme,

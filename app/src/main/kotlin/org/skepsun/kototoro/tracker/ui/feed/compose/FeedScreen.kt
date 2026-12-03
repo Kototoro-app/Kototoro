@@ -121,8 +121,14 @@ fun FeedScreen(
     val context = LocalContext.current
     val displayedItems = retainedState?.displayedItems ?: liveLeadingItems
     val displayedPagingItems = retainedState?.displayedPagingItems ?: livePagingItems
-    val feedTimeline = remember(displayedItems, context) {
-        buildFeedScrollbarTimeline(displayedItems, context)
+    val hasHeader = header != null
+    val feedTimeline = remember(displayedItems, context, hasHeader, showCategoryFilterInline) {
+        buildFeedScrollbarTimeline(
+            items = displayedItems,
+            context = context,
+            indexOffset = if (hasHeader) 1 else 0,
+            showCategoryFilterInline = showCategoryFilterInline,
+        )
     }
     val pagingStatusItem: ListModel? = displayedPagingItems?.let { paging ->
         when {
@@ -144,11 +150,11 @@ fun FeedScreen(
     val carouselPrefs by settings.observeAsState(
         AppSettings.KEY_GRID_SIZE,
         AppSettings.gridSizeKeyOf(org.skepsun.kototoro.list.ui.ListDisplaySection.FEED),
-        AppSettings.KEY_BADGES_BOTTOM_RIGHT,
+        AppSettings.KEY_CARD_BADGES,
     ) {
         UpdatedContentCarouselPrefs(
             gridScale = gridSizeOf(org.skepsun.kototoro.list.ui.ListDisplaySection.FEED) / 100f,
-            badgesBottomRight = badgesBottomRight,
+            cardBadges = cardBadges,
         )
     }
 
@@ -339,7 +345,10 @@ private fun feedItemContentType(item: ListModel): Any = when (item) {
 private fun buildFeedScrollbarTimeline(
     items: List<ListModel>,
     context: Context,
+    indexOffset: Int = 0,
+    showCategoryFilterInline: Boolean = true,
 ): ScrollbarTimeline {
+    val zeroHeightIndices = HashSet<Int>()
     val sections = buildList {
         var pendingHeader: ListHeader? = null
         var firstFeedItemIndex = -1
@@ -357,7 +366,7 @@ private fun buildFeedScrollbarTimeline(
                 add(
                     ScrollbarTimelineSection(
                         label = "$dateLabel · $countLabel",
-                        firstItemIndex = firstFeedItemIndex,
+                        firstItemIndex = firstFeedItemIndex + indexOffset,
                         itemCount = feedItemCount,
                     ),
                 )
@@ -370,8 +379,14 @@ private fun buildFeedScrollbarTimeline(
         items.forEachIndexed { index, item ->
             when (item) {
                 is ListHeader -> {
+                    zeroHeightIndices.add(index + indexOffset)
                     flushSection()
                     pendingHeader = item
+                }
+                is QuickFilter -> {
+                    if (!showCategoryFilterInline) {
+                        zeroHeightIndices.add(index + indexOffset)
+                    }
                 }
                 is FeedItem -> {
                     if (pendingHeader != null) {
@@ -384,7 +399,10 @@ private fun buildFeedScrollbarTimeline(
         }
         flushSection()
     }
-    return ScrollbarTimeline(sections)
+    return ScrollbarTimeline(
+        sections = sections,
+        zeroHeightIndices = zeroHeightIndices,
+    )
 }
 
 @Composable

@@ -36,6 +36,8 @@ fun ServicesSettingsRoute(
         }.value
     val isRelatedContentEnabled =
         settings.observeAsState(AppSettings.KEY_RELATED_MANGA) { isRelatedContentEnabled }.value
+    val isMissingChapterIndicatorsEnabled =
+        settings.observeAsState(AppSettings.KEY_MISSING_CHAPTER_INDICATORS) { isMissingChapterIndicatorsEnabled }.value
     val isStatsEnabled = settings.observeAsState(AppSettings.KEY_STATS_ENABLED) { isStatsEnabled }.value
     val isReadingTimeEstimationEnabled =
         settings.observeAsState(AppSettings.KEY_READING_TIME) { isReadingTimeEstimationEnabled }.value
@@ -54,6 +56,7 @@ fun ServicesSettingsRoute(
         state = ServicesSettingsUiState(
             suggestionsEnabled = suggestionsEnabled,
             relatedContent = isRelatedContentEnabled,
+            missingChapterIndicators = isMissingChapterIndicatorsEnabled,
             statsEnabled = isStatsEnabled,
             readingTimeEstimation = isReadingTimeEstimationEnabled,
             browseTracking = isBrowseTrackingRecommendationsEnabled,
@@ -65,6 +68,7 @@ fun ServicesSettingsRoute(
         onBrowseTrackingRecommendationsChange = { settings.isBrowseTrackingRecommendationsEnabled = it },
         onBrowseMoreTrackingRecommendationsChange = { settings.isBrowseMoreTrackingRecommendationsEnabled = it },
         onRelatedContentChange = { settings.isRelatedContentEnabled = it },
+        onMissingChapterIndicatorsChange = { settings.isMissingChapterIndicatorsEnabled = it },
         onStatsClick = onStatsClick,
         onStatsEnabledChange = { settings.isStatsEnabled = it },
         onReadingTimeChange = { settings.isReadingTimeEstimationEnabled = it },

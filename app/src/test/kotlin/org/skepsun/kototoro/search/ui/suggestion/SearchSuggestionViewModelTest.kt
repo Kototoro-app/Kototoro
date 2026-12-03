@@ -43,6 +43,7 @@ import org.skepsun.kototoro.parsers.model.ContentType
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
 import org.skepsun.kototoro.search.domain.ContentSearchRepository
 import org.skepsun.kototoro.search.ui.suggestion.model.SearchSuggestionItem
+import org.skepsun.kototoro.suggestions.domain.SuggestionRepository
 import org.skepsun.kototoro.tracking.discovery.domain.PreferredTrackingSiteProvider
 import org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteDiscoveryService
 import org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteCatalog
@@ -67,6 +68,7 @@ class SearchSuggestionViewModelTest {
     }
     private val favourites = mockk<GlobalFavoritesState>()
     private val history = mockk<HistoryRepository>()
+    private val recommendations = mockk<SuggestionRepository>()
 
     @BeforeEach
     fun setUp() {
@@ -280,6 +282,27 @@ class SearchSuggestionViewModelTest {
     }
 
     @Test
+    fun `recommendation matches update when a stored work becomes hidden`() = runBlocking {
+        val content = MutableStateFlow(listOf(libraryContent(1L, "Frieren")))
+        every { recommendations.observeAll() } returns content
+        val model = model()
+        model.setLibraryScope(LibrarySearchScope.SUGGESTIONS)
+        model.onQueryChanged("frie")
+        val updates = Channel<SearchSuggestionState>(Channel.UNLIMITED)
+        val collection = launch { model.suggestionState.collect { if (!it.isLoading) updates.send(it) } }
+        try {
+            withTimeout(10_000) {
+                assertEquals(1L, updates.receive().items.filterIsInstance<SearchSuggestionItem.LibraryMatch>()
+                    .single().content.id)
+                content.value = emptyList()
+                assertEquals(listOf(SearchSuggestionItem.RecentQuery("frie")), updates.receive().items)
+            }
+        } finally {
+            collection.cancelAndJoin()
+        }
+    }
+
+    @Test
     fun `retrying suggestions reads the page again`() = runBlocking {
         coEvery { history.getAllForLibrarySearch() } returns listOf(libraryContent(1L, "Frieren"))
         val model = model()
@@ -361,6 +384,6 @@ class SearchSuggestionViewModelTest {
         historyRepository = history,
         favouritesRepository = mockk(),
         localMangaRepository = mockk(),
-        suggestionRepository = mockk(),
+        suggestionRepository = recommendations,
     ).also { store.put("suggestions", it) }
 }

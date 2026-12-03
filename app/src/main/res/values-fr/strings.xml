@@ -254,7 +254,7 @@
     <string name="report">Signaler</string>
     <string name="tracking">Suivi</string>
     <string name="status_planned">Planifié</string>
-    <string name="status_reading">Lecture</string>
+    <string name="status_reading">Suivi en cours</string>
     <string name="show_reading_indicators">Afficher les indicateurs de progression de lecture</string>
     <string name="show_reading_indicators_summary">Afficher le pourcentage de lecture dans l\'historique et les favoris</string>
     <string name="exclude_nsfw_from_history_summary">Les mangas marqués comme étant explicites ne seront jamais ajoutés à l\'historique et votre progression ne sera pas sauvegardée</string>
@@ -265,7 +265,7 @@
     <string name="data_deletion">Suppression des données</string>
     <string name="logout">Se déconnecter</string>
     <string name="status_completed">Terminé</string>
-    <string name="status_re_reading">Relecture</string>
+    <string name="status_re_reading">Revisite</string>
     <string name="invalid_domain_message">Domaine invalide</string>
     <string name="select_range">Sélectionner une plage</string>
     <string name="not_found_404">Contenu non trouvé ou supprimé</string>
@@ -960,8 +960,6 @@
     <string name="available_sources_count">%1$d disponible(s)</string>
     <string name="backup_periodic_explain_keep_local_copy_off">Quand la copie locale est désactivée, la tâche périodique ne télécharge que vers le serveur distant ; la dernière heure de sauvegarde locale peut être vide</string>
     <string name="backup_periodic_last_local_empty">Copie locale désactivée ; pas d\'heure de sauvegarde locale</string>
-    <string name="badge_bottom_left">Badges en bas à gauche</string>
-    <string name="badge_bottom_right">Badges en bas à droite</string>
     <string name="badge_favorite">Favori</string>
     <string name="badge_invalid">Invalide</string>
     <string name="badge_language">Langue</string>
@@ -971,8 +969,6 @@
     <string name="badge_score">Score (depuis le suivi)</string>
     <string name="badge_search_only">Recherche uniquement</string>
     <string name="badge_source_icon">Icône de source</string>
-    <string name="badge_top_left">Badges en haut à gauche</string>
-    <string name="badge_top_right">Badges en haut à droite</string>
     <string name="badge_tracker">Icônes des sites de suivi</string>
     <string name="badge_valid">Valide</string>
     <string name="bangumi">Bangumi</string>
@@ -2743,13 +2739,13 @@
     <string name="suggestions_preferred_sources_summary">Prioriser les suggestions des sources sélectionnées</string>
     <string name="suggestions_excluded_sources">Sources exclues</string>
     <string name="suggestions_excluded_sources_summary">Ne pas récupérer les suggestions des sources sélectionnées</string>
-    <string name="filter_group_reading_status">Lecture</string>
+    <string name="filter_group_reading_status">Statut</string>
     <string name="filter_group_publication_status">Parution</string>
     <string name="filter_group_content_rating">Évaluation</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>
-    <string name="reading_status_planned">Compté lire</string>
-    <string name="reading_status_reading">En cours</string>
-    <string name="reading_status_re_reading">Relecture</string>
+    <string name="reading_status_planned">Prévu</string>
+    <string name="reading_status_reading">Suivi en cours</string>
+    <string name="reading_status_re_reading">Revisite</string>
     <string name="reading_status_completed">Terminé</string>
     <string name="reading_status_on_hold">En pause</string>
     <string name="reading_status_dropped">Abandonné</string>
@@ -2887,7 +2883,6 @@
     <string name="external_import_result_uninstalled_header">Sources non installées — les favoris ont été importés tels quels. Installez l\'extension correspondante pour les relier :</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d éléments</string>
     <string name="external_import_result_failed">Impossible de faire correspondre %1$d éléments à une source. Ils ont été ignorés.</string>
-    <string name="external_import_result_consolidation_pending">Certaines œuvres en double n\'ont pas pu être fusionnées ; elles peuvent apparaître plusieurs fois dans les catégories. Une nouvelle tentative aura lieu au prochain démarrage.</string>
     <string name="packages_recommended_header">Recommandés</string>
     <string name="packages_recommended_count">%1$d paquets</string>
     <string name="packages_recommended_missing_count">%1$d sources manquantes</string>
@@ -3966,7 +3961,6 @@
     <string name="mangabaka_token_hint">Créez un jeton d\'accès personnel dans les paramètres de votre compte MangaBaka et collez-le ici. Ce jeton donne un accès complet à votre compte MangaBaka.</string>
     <string name="mangabaka_auth_failed">Échec de connexion ou de chargement. Vérifiez votre jeton, vos permissions et votre connexion, puis réessayez.</string>
     <string name="favourite_categories_in_space">Catégories à afficher dans cet espace</string>
-    <string name="favourite_categories_in_space_hint">Les catégories sont partagées par tous les espaces. Ceci modifie seulement celles affichées ici, permettant d\'en montrer une dans un espace et de la cacher dans un autre. Un espace qui masquerait toutes les catégories continue de toutes les afficher.</string>
     <string name="choose_categories_to_show">Catégories à afficher</string>
     <string name="show_all_categories">Toutes les catégories</string>
     <string name="category_hidden_from_shelf">Masqué de l\'étagère</string>

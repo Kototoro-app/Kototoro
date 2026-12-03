@@ -87,7 +87,7 @@ class MigrationCandidatesUiTest {
                                     onOpenCandidate = { opened.set(it.id) },
                                     onLoadCandidateDetails = { _, id -> load(item.candidates.first { it.content.id == id }) },
                                     onRequestMigrate = {}, onConfirmMigrate = {}, onCancelMigrate = {},
-                                    onDismissDialog = {}, onAbandon = {},
+                                    onHideBatchProgress = {}, onDismissDialog = {}, onAbandon = {},
                                 )
                             }
                         }

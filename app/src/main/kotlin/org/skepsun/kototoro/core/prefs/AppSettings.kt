@@ -31,7 +31,9 @@ import org.skepsun.kototoro.core.extensions.DEFAULT_JAR_PRIORITY_ORDER_VALUE
 import org.skepsun.kototoro.core.extensions.SourceNsfwOverrideSet
 import org.skepsun.kototoro.core.github.AppUpdateSource
 import org.skepsun.kototoro.core.model.SourceNsfwOverrides
+import org.skepsun.kototoro.core.ui.preview.TabletPreviewCardStyle
 import org.skepsun.kototoro.reader.core.ZoomMode
+import org.skepsun.kototoro.reader.translate.domain.RemoteTranslationConsentPolicy
 import org.skepsun.kototoro.core.network.DoHProvider
 import org.skepsun.kototoro.core.ui.compose.PanoramaAnimationSpeedMaxPercent
 import org.skepsun.kototoro.core.ui.compose.PanoramaAnimationSpeedMinPercent
@@ -47,6 +49,7 @@ import org.skepsun.kototoro.explore.ui.model.SourceTag
 import org.skepsun.kototoro.extensions.install.ExtensionInstallPolicy
 import org.skepsun.kototoro.extensions.install.decodeExtensionInstallPolicies
 import org.skepsun.kototoro.extensions.install.encodeExtensionInstallPolicies
+import org.skepsun.kototoro.parsers.model.ContentSource
 import org.skepsun.kototoro.parsers.model.SortOrder
 import org.skepsun.kototoro.parsers.util.find
 import org.skepsun.kototoro.parsers.util.mapNotNullToSet
@@ -204,6 +207,17 @@ private fun HomeHeroStyle.legacyLayout(): HomeHeroContentLayout = when (this) {
 class AppSettings @Inject constructor(@ApplicationContext private val context: Context) {
 
     val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+
+    /**
+     * Per-source sort order stored in the same file as [SourceSettings]. Repositories that are not
+     * backed by a JAR parser keep `defaultSortOrder` in memory only, so the filter UI persists it here.
+     */
+    fun getSourceSortOrder(source: ContentSource): SortOrder? =
+        SourceSettings(context, source).defaultSortOrder
+
+    fun setSourceSortOrder(source: ContentSource, order: SortOrder) {
+        SourceSettings(context, source).defaultSortOrder = order
+    }
     private val connectivityManager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
     private val mangaListBadgesDefault = ArraySet(context.resources.getStringArray(R.array.values_list_badges))
 
@@ -269,17 +283,6 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
     var hasSeenPluginWelcome: Boolean
         get() = prefs.getBoolean("has_seen_plugin_welcome", false)
         set(value) = prefs.edit { putBoolean("has_seen_plugin_welcome", value) }
-
-    /**
-     * 外部备份导入后的「同名作品实体合并」失败过、尚未成功重跑。
-     *
-     * 该失败此前被静默吞掉（issue #510）：库里会长期留着同一部作品的多个 WORK 实体，
-     * 表现为「收藏/分类里同一部漫画重复出现、且出现在不同分类」。
-     * 由 LocalStorageCleanupWorker 在下次启动维护时重试。
-     */
-    var isEntityConsolidationPending: Boolean
-        get() = prefs.getBoolean(KEY_PENDING_ENTITY_CONSOLIDATION, false)
-        set(value) = prefs.edit { putBoolean(KEY_PENDING_ENTITY_CONSOLIDATION, value) }
 
     var listMode: ListMode
         get() = prefs.getEnumValue(KEY_LIST_MODE, ListMode.GRID)
@@ -498,6 +501,11 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getBoolean(KEY_MAIN_FAB, true)
         set(value) = prefs.edit { putBoolean(KEY_MAIN_FAB, value) }
 
+    /** [STARTUP_PAGE_RESTORE] reopens the last page; otherwise the [NavItem] name of the page to start on. */
+    var startupPage: String
+        get() = prefs.getString(KEY_STARTUP_PAGE, null)?.takeIf { it.isNotEmpty() } ?: STARTUP_PAGE_RESTORE
+        set(value) = prefs.edit { putString(KEY_STARTUP_PAGE, value) }
+
     /**
      * How the selected item is highlighted in the floating navigation bar. This
      * is the single source of truth folded out of the two mutually exclusive
@@ -647,6 +655,10 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getBoolean(KEY_TABLET_LIST_FILTER_PANEL_DEFAULT, false)
         set(value) = prefs.edit { putBoolean(KEY_TABLET_LIST_FILTER_PANEL_DEFAULT, value) }
 
+    var tabletPreviewCardStyle: TabletPreviewCardStyle
+        get() = prefs.getEnumValue(KEY_TABLET_PREVIEW_CARD_STYLE, DEFAULT_TABLET_PREVIEW_CARD_STYLE)
+        set(value) = prefs.edit { putEnumValue(KEY_TABLET_PREVIEW_CARD_STYLE, value) }
+
     var isShowLanguagePresetFilter: Boolean
         get() = prefs.getBoolean(KEY_SHOW_LANGUAGE_PRESET_FILTER, true)
         set(value) = prefs.edit { putBoolean(KEY_SHOW_LANGUAGE_PRESET_FILTER, value) }
@@ -678,6 +690,10 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
     var isDescriptionExpanded: Boolean
         get() = !prefs.getBoolean(KEY_COLLAPSE_DESCRIPTION, true)
         set(value) = prefs.edit { putBoolean(KEY_COLLAPSE_DESCRIPTION, !value) }
+
+    var isDetailsSummaryCardsEnabled: Boolean
+        get() = prefs.getBoolean(KEY_DETAILS_SUMMARY_CARDS, false)
+        set(value) = prefs.edit { putBoolean(KEY_DETAILS_SUMMARY_CARDS, value) }
 
     var isPanoramaCoverEnabled: Boolean
         get() = prefs.getBoolean(KEY_PANORAMA_ENABLED, true)
@@ -739,33 +755,6 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getBoolean(KEY_DETAILS_PANORAMA_SCROLL_LINKED, true)
         set(value) = prefs.edit { putBoolean(KEY_DETAILS_PANORAMA_SCROLL_LINKED, value) }
 
-    var detailsStyleManga: org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle
-        get() = org.skepsun.kototoro.core.ui.compose.parseDetailsMediaStyleOrNull(
-            prefs.getString(KEY_DETAILS_STYLE_MANGA, null),
-        ) ?: org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle.MANGA
-        set(value) = prefs.edit { putString(KEY_DETAILS_STYLE_MANGA, value.name) }
-
-    var detailsStyleNovel: org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle
-        get() = org.skepsun.kototoro.core.ui.compose.parseDetailsMediaStyleOrNull(
-            prefs.getString(KEY_DETAILS_STYLE_NOVEL, null),
-        ) ?: org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle.MANGA
-        set(value) = prefs.edit { putString(KEY_DETAILS_STYLE_NOVEL, value.name) }
-
-    var detailsStyleVideo: org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle
-        get() = org.skepsun.kototoro.core.ui.compose.parseDetailsMediaStyleOrNull(
-            prefs.getString(KEY_DETAILS_STYLE_VIDEO, null),
-        ) ?: org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle.MANGA
-        set(value) = prefs.edit { putString(KEY_DETAILS_STYLE_VIDEO, value.name) }
-
-    fun detailsStyleForContentType(
-        contentType: org.skepsun.kototoro.parsers.model.ContentType?,
-    ): org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle = when (contentType) {
-        org.skepsun.kototoro.parsers.model.ContentType.VIDEO,
-        org.skepsun.kototoro.parsers.model.ContentType.HENTAI_VIDEO -> detailsStyleVideo
-        org.skepsun.kototoro.parsers.model.ContentType.NOVEL,
-        org.skepsun.kototoro.parsers.model.ContentType.HENTAI_NOVEL -> detailsStyleNovel
-        else -> detailsStyleManga
-    }
 
 
     var historyListMode: ListMode
@@ -1203,6 +1192,25 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getBoolean(KEY_TRACKER_NOTIFICATIONS, true)
         set(value) = prefs.edit { putBoolean(KEY_TRACKER_NOTIFICATIONS, value) }
 
+    /**
+     * Optional webhook push of the works a check found new chapters for. Independent of the
+     * notification switch and permission: it is a network request, not a notification.
+     * Never exported to a backup, see [BackupSettingsFilter].
+     */
+    var isTrackerWebhookEnabled: Boolean
+        get() = prefs.getBoolean(KEY_TRACKER_WEBHOOK_ENABLED, false)
+        set(value) = prefs.edit { putBoolean(KEY_TRACKER_WEBHOOK_ENABLED, value) }
+
+    /** Webhook endpoint; only `https://` is accepted, see `TrackerWebhookUrl` for validation. */
+    var trackerWebhookUrl: String
+        get() = prefs.getString(KEY_TRACKER_WEBHOOK_URL, null).orEmpty()
+        set(value) = prefs.edit { putString(KEY_TRACKER_WEBHOOK_URL, value.trim()) }
+
+    /** Moment of the last accepted webhook request, the base of the 60 s minimum interval. */
+    var trackerWebhookLastSentAt: Long
+        get() = prefs.getLong(KEY_TRACKER_WEBHOOK_LAST_SENT, 0L)
+        set(value) = prefs.edit { putLong(KEY_TRACKER_WEBHOOK_LAST_SENT, value) }
+
     var preferredTrackingSite: ScrobblerService
         get() = prefs.getEnumValue(KEY_PREFERRED_TRACKING_SITE, ScrobblerService.BANGUMI)
         set(value) = prefs.edit { putEnumValue(KEY_PREFERRED_TRACKING_SITE, value) }
@@ -1639,21 +1647,25 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
             ?.takeIf { it in CORNER_RADIUS_ALLOWED_VALUES } ?: -1
         set(value) = prefs.edit { putString(KEY_POPUP_RADIUS, value.takeIf { it in CORNER_RADIUS_ALLOWED_VALUES }?.toString() ?: "-1") }
 
-    var badgesTopLeft: Set<String>
-        get() = prefs.getStringSet(KEY_BADGES_TOP_LEFT, setOf("tracker")) ?: setOf("tracker")
-        set(value) = prefs.edit { putStringSet(KEY_BADGES_TOP_LEFT, value) }
+    /**
+     * The badges a cover card shows. Only which ones: where each sits is fixed by its kind (see
+     * ContentCardBadgeGroups). Until this is first saved it reads as everything the four former
+     * per-corner settings held, each with its old default, so earlier choices carry over.
+     */
+    var cardBadges: Set<String>
+        get() = prefs.getStringSet(KEY_CARD_BADGES, null) ?: legacyCornerBadges()
+        set(value) = prefs.edit { putStringSet(KEY_CARD_BADGES, value) }
 
-    var badgesTopRight: Set<String>
-        get() = prefs.getStringSet(KEY_BADGES_TOP_RIGHT, setOf("score", "pin")) ?: setOf("score", "pin")
-        set(value) = prefs.edit { putStringSet(KEY_BADGES_TOP_RIGHT, value) }
+    private fun legacyCornerBadges(): Set<String> = buildSet {
+        addAll(prefs.getStringSet(KEY_BADGES_TOP_LEFT, null) ?: setOf("tracker"))
+        addAll(prefs.getStringSet(KEY_BADGES_TOP_RIGHT, null) ?: setOf("score", "pin"))
+        addAll(prefs.getStringSet(KEY_BADGES_BOTTOM_LEFT, null) ?: setOf("favorite", "saved"))
+        addAll(prefs.getStringSet(KEY_BADGES_BOTTOM_RIGHT, null) ?: setOf("nsfw"))
+    }
 
-    var badgesBottomLeft: Set<String>
-        get() = prefs.getStringSet(KEY_BADGES_BOTTOM_LEFT, setOf("favorite", "saved")) ?: setOf("favorite", "saved")
-        set(value) = prefs.edit { putStringSet(KEY_BADGES_BOTTOM_LEFT, value) }
-
-    var badgesBottomRight: Set<String>
-        get() = prefs.getStringSet(KEY_BADGES_BOTTOM_RIGHT, setOf("nsfw")) ?: setOf("nsfw")
-        set(value) = prefs.edit { putStringSet(KEY_BADGES_BOTTOM_RIGHT, value) }
+    /** Whether the reading-status badge is selected. */
+    val isReadingStatusBadgeEnabled: Boolean
+        get() = "reading_status" in cardBadges
 
     var popupRadius: Int
         get() = cornerRadius
@@ -1740,6 +1752,10 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
     var isHideReadChapters: Boolean
         get() = prefs.getBoolean(KEY_HIDE_READ_CHAPTERS, false)
         set(value) = prefs.edit { putBoolean(KEY_HIDE_READ_CHAPTERS, value) }
+
+    var keepReadChaptersDimmed: Boolean
+        get() = prefs.getBoolean(KEY_KEEP_READ_CHAPTERS_DIMMED, true)
+        set(value) = prefs.edit { putBoolean(KEY_KEEP_READ_CHAPTERS_DIMMED, value) }
 
     var isMergeRepeatedChapters: Boolean
         get() = prefs.getBoolean(KEY_MERGE_REPEATED_CHAPTERS, false)
@@ -1875,6 +1891,10 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getBoolean(KEY_EXPLORE_HIDE_EMPTY_SOURCES, false)
         set(value) = prefs.edit { putBoolean(KEY_EXPLORE_HIDE_EMPTY_SOURCES, value) }
 
+    var explorePage: ExplorePage
+        get() = prefs.getEnumValue(KEY_EXPLORE_PAGE, ExplorePage.SOURCES)
+        set(value) = prefs.edit { putEnumValue(KEY_EXPLORE_PAGE, value) }
+
     var activeTvBoxRepositoryId: String?
         get() = prefs.getString(KEY_ACTIVE_TVBOX_REPOSITORY, null)
         set(value) = prefs.edit { putString(KEY_ACTIVE_TVBOX_REPOSITORY, value) }
@@ -1940,9 +1960,16 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getBoolean(KEY_BROKEN_SOURCE_VISIBILITY_MIGRATED, false)
         set(value) = prefs.edit { putBoolean(KEY_BROKEN_SOURCE_VISIBILITY_MIGRATED, value) }
 
+    /**
+     * The legacy single search switch. It is no longer written by search: the search scope has its own
+     * [org.skepsun.kototoro.search.domain.SearchScopePrefs], which reads this value once when nothing is stored yet.
+     */
     var isSearchHideEmptySourcesEnabled: Boolean
         get() = prefs.getBoolean(KEY_SEARCH_HIDE_EMPTY_SOURCES, false)
         set(value) = prefs.edit { putBoolean(KEY_SEARCH_HIDE_EMPTY_SOURCES, value) }
+
+    val searchScopePrefs: org.skepsun.kototoro.search.domain.SearchScopePrefs
+        get() = org.skepsun.kototoro.search.domain.SearchScopePrefs(prefs)
 
     var isPagesNumbersEnabled: Boolean
         get() = prefs.getBoolean(KEY_PAGES_NUMBERS, false)
@@ -2017,6 +2044,25 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
 
     val readerTranslationApiCustomHeaders: String
         get() = prefs.getString(KEY_READER_TRANSLATION_API_CUSTOM_HEADERS, "") ?: ""
+
+    var remoteTranslationConsentedEndpoints: Set<String>
+        get() = prefs.getStringSet(KEY_REMOTE_TRANSLATION_CONSENTED_ENDPOINTS, emptySet())
+            ?.toSet()
+            .orEmpty()
+        set(value) = prefs.edit {
+            putStringSet(KEY_REMOTE_TRANSLATION_CONSENTED_ENDPOINTS, value.toSet())
+        }
+
+    fun recordRemoteTranslationConsent(consentKey: String) {
+        val current = remoteTranslationConsentedEndpoints
+        val updated = RemoteTranslationConsentPolicy.recordConsent(
+            existingKeys = current,
+            consentKey = consentKey,
+        )
+        if (updated != current) {
+            remoteTranslationConsentedEndpoints = updated
+        }
+    }
 
     val readerE2eApiEndpoint: String
         get() = prefs.getString(KEY_READER_E2E_API_ENDPOINT, "") ?: ""
@@ -2414,24 +2460,30 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
             prefs.getString(KEY_SUGGESTIONS_PREFERRED_TAGS, null),
         )
 
-    /** Puts the sources on the EverythingMoe rankings first (default on), beside the reader's own picks. */
-    var isSuggestionsPopularSourcesFirst: Boolean
-        get() = prefs.getBoolean(KEY_SUGGESTIONS_POPULAR_SOURCES, true)
-        set(value) = prefs.edit { putBoolean(KEY_SUGGESTIONS_POPULAR_SOURCES, value) }
+    /** Whether a source's share of the suggestions follows how much of the library came from it (default on). */
+    var isSuggestionsWeighSourcesByUse: Boolean
+        get() = prefs.getBoolean(KEY_SUGGESTIONS_WEIGH_SOURCES, true)
+        set(value) = prefs.edit { putBoolean(KEY_SUGGESTIONS_WEIGH_SOURCES, value) }
 
-    /** Puts the sources the reader's saved works come from first (default on). */
-    var isSuggestionsFavouriteSourcesFirst: Boolean
-        get() = prefs.getBoolean(KEY_SUGGESTIONS_FAVOURITE_SOURCES, true)
-        set(value) = prefs.edit { putBoolean(KEY_SUGGESTIONS_FAVOURITE_SOURCES, value) }
+    /** Hours between background rebuilds of the suggestions; 0 rebuilds them only when asked. */
+    var suggestionsUpdateIntervalHours: Int
+        get() = prefs.getInt(KEY_SUGGESTIONS_INTERVAL_HOURS, org.skepsun.kototoro.suggestions.domain.SUGGESTIONS_INTERVAL_HOURS)
+        set(value) = prefs.edit { putInt(KEY_SUGGESTIONS_INTERVAL_HOURS, value) }
 
     /** Per-source page cursors of incremental suggestion loading, see [org.skepsun.kototoro.suggestions.domain.SuggestionCursors]. */
     var suggestionsCursors: Set<String>
         get() = prefs.getStringSet(KEY_SUGGESTIONS_CURSORS, emptySet()).orEmpty()
         set(value) = prefs.edit { putStringSet(KEY_SUGGESTIONS_CURSORS, value) }
 
+    /** Picks which of the reader's genres each source is asked for; only a manual refresh changes it. */
     var suggestionsRotationSeed: Long
         get() = prefs.getLong(KEY_SUGGESTIONS_ROTATION_SEED, 0L)
         set(value) = prefs.edit { putLong(KEY_SUGGESTIONS_ROTATION_SEED, value) }
+
+    /** When the stored suggestions were last rebuilt, 0 if never. */
+    var suggestionsGeneratedAt: Long
+        get() = prefs.getLong(KEY_SUGGESTIONS_GENERATED_AT, 0L)
+        set(value) = prefs.edit { putLong(KEY_SUGGESTIONS_GENERATED_AT, value) }
 
     val suggestionsPreferredSources: Set<String>
         get() = prefs.getStringSet(KEY_SUGGESTIONS_PREFERRED_SOURCES, emptySet()).orEmpty()
@@ -2454,6 +2506,14 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
 
     val isReaderChapterToastEnabled: Boolean
         get() = prefs.getBoolean(KEY_READER_CHAPTER_TOAST, true)
+
+    /**
+     * 读到最后一页（或手动「标记为已读」）时，把阅读状态自动写成「已完成」。
+     * 用户在详情页明确选过的状态（搁置 / 弃坑 / 重读 / 已完成）不会被覆盖；默认开启（issue #750）。
+     */
+    var isAutoMarkCompletedEnabled: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_MARK_COMPLETED, true)
+        set(value) = prefs.edit { putBoolean(KEY_AUTO_MARK_COMPLETED, value) }
 
     /** 连续滚动时在章节之间显示分隔卡片（漫画条漫与小说滚动模式共用），默认关闭以保持原有的无缝拼接。 */
     val isReaderChapterBreakEnabled: Boolean
@@ -2493,6 +2553,9 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
 
     val readerSuperResolutionCacheLimitMb: Int
         get() = prefs.getString(KEY_READER_SUPER_RESOLUTION_CACHE_LIMIT, "512")?.toIntOrNull() ?: 512
+
+    val isReaderSuperResolutionSkipSharpPages: Boolean
+        get() = prefs.getBoolean(KEY_READER_SUPER_RESOLUTION_SKIP_SHARP, true)
 
     val isReaderKeepScreenOn: Boolean
         get() = prefs.getBoolean(KEY_READER_SCREEN_ON, true)
@@ -2596,6 +2659,11 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
     var isFavouritesShelfEnabled: Boolean
         get() = prefs.getBoolean(KEY_FAVOURITES_SHELF, true)
         set(value) = prefs.edit { putBoolean(KEY_FAVOURITES_SHELF, value) }
+
+    /** Komikku's inverse of `pref_hide_missing_chapter_indicators`: gap dividers and the missing total in chapter lists. */
+    var isMissingChapterIndicatorsEnabled: Boolean
+        get() = prefs.getBoolean(KEY_MISSING_CHAPTER_INDICATORS, true)
+        set(value) = prefs.edit { putBoolean(KEY_MISSING_CHAPTER_INDICATORS, value) }
 
     var isRelatedContentEnabled: Boolean
         get() = prefs.getBoolean(KEY_RELATED_MANGA, true)
@@ -3145,6 +3213,9 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_SOURCES_GROUPED_BY_LANGUAGE = "sources_grouped_by_language"
         const val KEY_CUSTOM_GLASS_PRESETS = "custom_glass_presets"
         const val KEY_EXPLORE_HIDE_EMPTY_SOURCES = "explore_hide_empty_sources"
+        const val KEY_EXPLORE_PAGE = "explore_page"
+        const val KEY_DISCOVERY_FEED_ROWS = "discovery_feed_rows"
+        const val KEY_DISCOVERY_FEED_HIDE_IN_LIBRARY = "discovery_feed_hide_in_library"
         const val KEY_ACTIVE_TVBOX_REPOSITORY = "active_tvbox_repository"
 
         const val TRACK_HISTORY = "history"
@@ -3190,6 +3261,8 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_PRESENTATION_MODE = KEY_UI_PRESENTATION_MODE
         const val KEY_TABLET_LIST_PREVIEW = "tablet_list_preview"
         const val KEY_TABLET_LIST_PREVIEW_MODE = "tablet_list_preview_mode"
+        const val KEY_TABLET_PREVIEW_CARD_STYLE = "tablet_preview_card_style"
+        val DEFAULT_TABLET_PREVIEW_CARD_STYLE = TabletPreviewCardStyle.APPLE_MUSIC
         const val KEY_TABLET_LIST_FILTER_PANEL_DEFAULT = "tablet_list_filter_panel_default"
         const val KEY_OFFLINE_DISABLED = "no_offline"
         const val KEY_PAGES_CACHE_CLEAR = "pages_cache_clear"
@@ -3206,7 +3279,6 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_COOKIES_CLEAR = "cookies_clear"
         const val KEY_CHAPTERS_CLEAR = "chapters_clear"
         const val KEY_CHAPTERS_CLEAR_AUTO = "chapters_clear_auto"
-        const val KEY_PENDING_ENTITY_CONSOLIDATION = "pending_entity_consolidation"
         const val KEY_THUMBS_CACHE_CLEAR = "thumbs_cache_clear"
         const val KEY_LOCAL_MANGA_CLEAR = "local_manga_clear"
         const val KEY_LOCAL_NOVELS_CLEAR = "local_novels_clear"
@@ -3248,6 +3320,9 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_TRACK_CATEGORIES = "track_categories"
         const val KEY_TRACK_WARNING = "track_warning"
         const val KEY_TRACKER_NOTIFICATIONS = "tracker_notifications"
+        const val KEY_TRACKER_WEBHOOK_ENABLED = "tracker_webhook_enabled"
+        const val KEY_TRACKER_WEBHOOK_URL = "tracker_webhook_url"
+        const val KEY_TRACKER_WEBHOOK_LAST_SENT = "tracker_webhook_last_sent"
         const val KEY_PREFERRED_TRACKING_SITE = "preferred_tracking_site"
         const val KEY_TRACKER_NO_NSFW = "tracker_no_nsfw"
         const val KEY_TRACKER_SKIP_COMPLETED = "tracker_skip_completed"
@@ -3302,6 +3377,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_REVERSE_CHAPTERS = "reverse_chapters"
         const val KEY_GRID_VIEW_CHAPTERS = "grid_view_chapters"
         const val KEY_HIDE_READ_CHAPTERS = "hide_read_chapters"
+        const val KEY_KEEP_READ_CHAPTERS_DIMMED = "keep_read_chapters_dimmed"
         const val KEY_MERGE_REPEATED_CHAPTERS = "merge_repeated_chapters"
         const val KEY_CHAPTER_DOWNLOAD_BUTTON = "chapter_download_button"
         const val KEY_CHAPTER_TRANSLATE_BUTTON = "chapter_translate_button"
@@ -3323,6 +3399,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_READER_TRANSLATION_API_PROVIDER_PRESET = "reader_translation_api_provider_preset"
         const val KEY_READER_TRANSLATION_API_CUSTOM_HEADERS = "reader_translation_api_custom_headers"
         const val KEY_READER_TRANSLATION_API_FETCH_MODELS = "reader_translation_api_fetch_models"
+        const val KEY_REMOTE_TRANSLATION_CONSENTED_ENDPOINTS = "remote_translation_consented_endpoints"
 
         const val KEY_READER_E2E_API_ENDPOINT = "reader_e2e_api_endpoint"
         const val KEY_READER_E2E_API_KEY = "reader_e2e_api_key"
@@ -3379,10 +3456,11 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_SUGGESTIONS_PREFERRED_TAGS = "suggestions_preferred_tags"
         const val KEY_SUGGESTIONS_PREFERRED_SOURCES = "suggestions_preferred_sources"
         const val KEY_SUGGESTIONS_EXCLUDED_SOURCES = "suggestions_excluded_sources"
-        const val KEY_SUGGESTIONS_FAVOURITE_SOURCES = "suggestions_favourite_sources"
+        const val KEY_SUGGESTIONS_WEIGH_SOURCES = "suggestions_weigh_sources"
+        const val KEY_SUGGESTIONS_INTERVAL_HOURS = "suggestions_interval_hours"
         const val KEY_SUGGESTIONS_CURSORS = "suggestions_cursors"
         const val KEY_SUGGESTIONS_ROTATION_SEED = "suggestions_rotation_seed"
-        const val KEY_SUGGESTIONS_POPULAR_SOURCES = "suggestions_popular_sources"
+        const val KEY_SUGGESTIONS_GENERATED_AT = "suggestions_generated_at"
         const val KEY_SUGGESTIONS_DISABLED_SOURCES = "suggestions_disabled_sources"
         const val KEY_SUGGESTIONS_NOTIFICATIONS = "suggestions_notifications"
         const val KEY_SHIKIMORI = "shikimori"
@@ -3419,6 +3497,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_READER_BAR_LAYOUT = "reader_bar_layout"
         const val KEY_READER_BAR_CUTOUT_AVOIDANCE = "reader_bar_cutout_avoidance"
         const val KEY_READER_CHAPTER_TOAST = "reader_chapter_toast"
+        const val KEY_AUTO_MARK_COMPLETED = "auto_mark_completed"
         const val KEY_READER_CHAPTER_BREAK = "reader_chapter_break"
         const val KEY_READER_CHAPTER_TITLE_BOTTOM = "reader_chapter_title_bottom"
         const val KEY_READER_FLOATING_CONTROLS_PINNED = "reader_floating_controls_pinned"
@@ -3428,6 +3507,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_READER_SUPER_RESOLUTION_MODEL = "reader_super_resolution_model"
         const val KEY_READER_SUPER_RESOLUTION_NOISE_LEVEL = "reader_super_resolution_noise_level"
         const val KEY_READER_SUPER_RESOLUTION_CACHE_LIMIT = "reader_super_resolution_cache_limit"
+        const val KEY_READER_SUPER_RESOLUTION_SKIP_SHARP = "reader_super_resolution_skip_sharp"
         const val KEY_READER_BACKGROUND = "reader_background"
         const val KEY_VIDEO_DECODER_MODE = "video_decoder_mode"
         const val KEY_VIDEO_RENDERER_MODE = "video_renderer_mode"
@@ -3602,7 +3682,10 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_SOURCE_SFW_OVERRIDES = "source_sfw_overrides"
         const val KEY_GLOBAL_TAG_BLACKLIST = "global_tag_blacklist"
         const val KEY_RELATED_MANGA = "related_manga"
+        const val KEY_MISSING_CHAPTER_INDICATORS = "missing_chapter_indicators"
         const val KEY_NAV_MAIN = "nav_main"
+        const val KEY_STARTUP_PAGE = "startup_page"
+        const val STARTUP_PAGE_RESTORE = "RESTORE"
         const val KEY_NAV_MAIN_LEGACY_THREE_MIGRATED = "nav_main_legacy_three_migrated"
         const val KEY_NAV_LABELS = "nav_labels"
         const val KEY_NAV_LABELS_ALWAYS_VISIBLE = "nav_labels_always_visible"
@@ -3668,6 +3751,13 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_SHOW_BROKEN_SOURCES = "show_broken_sources"
         const val KEY_BROKEN_SOURCE_VISIBILITY_MIGRATED = "broken_source_visibility_migrated"
         const val KEY_SEARCH_HIDE_EMPTY_SOURCES = "search_hide_empty_sources"
+
+        // Tier 2: the persisted search scope, owned by the search page and the search overlay only.
+        const val KEY_SEARCH_SCOPE_SOURCE_TYPES = "search_scope_source_types"
+        const val KEY_SEARCH_SCOPE_CONTENT_KINDS = "search_scope_content_kinds"
+        const val KEY_SEARCH_SCOPE_PINNED_ONLY = "search_scope_pinned_only"
+        const val KEY_SEARCH_SCOPE_HIDE_EMPTY = "search_scope_hide_empty"
+        const val KEY_SEARCH_SCOPE_LANGUAGE_PRESET_ID = "search_scope_language_preset_id"
         const val KEY_JAR_PRIORITY_ORDER = "jar_priority_order"
         const val KEY_EXTENSIONS = "extensions"
         const val KEY_JSON_SOURCES = "json_sources"
@@ -3675,6 +3765,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_ANIYOMI_EXTENSIONS = "aniyomi_extensions"
         const val KEY_QUICK_FILTER = "quick_filter"
         const val KEY_COLLAPSE_DESCRIPTION = "description_collapse"
+        const val KEY_DETAILS_SUMMARY_CARDS = "details_summary_cards"
         const val KEY_PANORAMA_ENABLED = "panorama_enabled"
         const val KEY_PANORAMA_BLUR = "panorama_blur"
         const val KEY_PANORAMA_TRANSITION_INTENSITY = "panorama_transition_intensity"
@@ -3686,9 +3777,6 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_BROWSE_PANORAMA_BLEND_HEIGHT = "browse_panorama_blend_height"
         const val KEY_PANORAMA_DOWNSAMPLE = "panorama_downsample"
         const val KEY_DETAILS_PANORAMA_LIMIT_TO_INFO_CARD_MIDPOINT = "details_panorama_limit_to_info_card_midpoint"
-        const val KEY_DETAILS_STYLE_MANGA = "details_style_manga"
-        const val KEY_DETAILS_STYLE_NOVEL = "details_style_novel"
-        const val KEY_DETAILS_STYLE_VIDEO = "details_style_video"
 
         const val KEY_BACKUP_TG_ENABLED = "backup_periodic_tg_enabled"
         const val KEY_BACKUP_TG_CHAT = "backup_periodic_tg_chat_id"
@@ -3732,6 +3820,8 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_BADGES_TOP_RIGHT = "badges_top_right"
         const val KEY_BADGES_BOTTOM_LEFT = "badges_bottom_left"
         const val KEY_BADGES_BOTTOM_RIGHT = "badges_bottom_right"
+        /** Replaces the four per-corner badge keys above, which are only read to carry choices over. */
+        const val KEY_CARD_BADGES = "card_badges"
         const val KEY_TAGS_WARNINGS = "tags_warnings"
         const val KEY_DISCORD_RPC = "discord_rpc"
         const val KEY_DISCORD_RPC_SKIP_NSFW = "discord_rpc_skip_nsfw"

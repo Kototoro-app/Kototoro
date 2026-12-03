@@ -44,7 +44,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -82,6 +81,7 @@ fun MigrationListScreen(
     onRequestMigrate: (MigrationMode) -> Unit,
     onConfirmMigrate: (MigrationMode) -> Unit,
     onCancelMigrate: () -> Unit,
+    onHideBatchProgress: () -> Unit,
     onDismissDialog: () -> Unit,
     onAbandon: () -> Unit,
 ) {
@@ -136,7 +136,7 @@ fun MigrationListScreen(
                     HorizontalDivider()
                 }
             }
-            BottomBar(state.readyCount, onRequestMigrate)
+            BottomBar(state.readyCount.takeUnless { state.isBatchRunning } ?: 0, onRequestMigrate)
         }
     }
 
@@ -159,7 +159,7 @@ fun MigrationListScreen(
         }
     }
 
-    MigrationDialogs(state.dialog, onConfirmMigrate, onCancelMigrate, onDismissDialog, onAbandon)
+    MigrationDialogs(state.dialog, onConfirmMigrate, onCancelMigrate, onHideBatchProgress, onDismissDialog, onAbandon)
 }
 
 @Composable
@@ -193,7 +193,6 @@ private fun MigrationRow(
     onMigrateNow: () -> Unit,
     onOpenOriginal: () -> Unit,
 ) {
-    val context = LocalContext.current
     val matched = item.target != null
     Row(
         modifier = Modifier
@@ -223,7 +222,7 @@ private fun MigrationRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
-                val originSource = item.origin.source.migrationTitle(context)
+                val originSource = item.origin.source.migrationTitle()
                 Text(
                     text = if (item.originChapters > 0) {
                         stringResource(R.string.migration_chapters, originSource, item.originChapters)
@@ -251,7 +250,6 @@ private fun MigrationRow(
 
 @Composable
 private fun RowScope.StatusText(item: MigrationItemState) {
-    val context = LocalContext.current
     when (item.status) {
         MigrationItemStatus.WAITING -> SecondaryText(stringResource(R.string.migration_status_waiting))
         MigrationItemStatus.SEARCHING, MigrationItemStatus.MIGRATING -> {
@@ -274,7 +272,7 @@ private fun RowScope.StatusText(item: MigrationItemState) {
         MigrationItemStatus.MATCHED -> {
             val target = item.target ?: return
             Text(
-                stringResource(R.string.migration_chapters, target.source.migrationTitle(context), item.targetChapters ?: 0),
+                stringResource(R.string.migration_chapters, target.source.migrationTitle(), item.targetChapters ?: 0),
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -361,6 +359,7 @@ private fun MigrationDialogs(
     dialog: MigrationDialog?,
     onConfirmMigrate: (MigrationMode) -> Unit,
     onCancelMigrate: () -> Unit,
+    onHideBatchProgress: () -> Unit,
     onDismissDialog: () -> Unit,
     onAbandon: () -> Unit,
 ) {
@@ -394,7 +393,7 @@ private fun MigrationDialogs(
             },
         )
         is MigrationDialog.Progress -> AlertDialog(
-            onDismissRequest = {},
+            onDismissRequest = onHideBatchProgress,
             title = { Text(stringResource(R.string.migration_migrating)) },
             text = {
                 LinearProgressIndicator(
@@ -402,9 +401,13 @@ private fun MigrationDialogs(
                     modifier = Modifier.fillMaxWidth(),
                 )
             },
-            confirmButton = {},
+            confirmButton = {
+                TvTextButton(onClick = onHideBatchProgress) { Text(stringResource(R.string.migration_run_in_background)) }
+            },
             dismissButton = {
-                TvTextButton(onClick = onCancelMigrate) { Text(stringResource(android.R.string.cancel)) }
+                TvTextButton(onClick = onCancelMigrate, enabled = dialog.canCancel) {
+                    Text(stringResource(android.R.string.cancel))
+                }
             },
         )
         is MigrationDialog.Result -> AlertDialog(

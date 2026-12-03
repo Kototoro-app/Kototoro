@@ -48,6 +48,7 @@ import org.skepsun.kototoro.core.prefs.ScreenshotsPolicy
 import org.skepsun.kototoro.core.prefs.SearchSuggestionType
 import org.skepsun.kototoro.core.prefs.TabletListPreviewMode
 import org.skepsun.kototoro.core.prefs.TabletUiMode
+import org.skepsun.kototoro.core.ui.preview.TabletPreviewCardStyle
 import org.skepsun.kototoro.core.prefs.UiPresentationMode
 import org.skepsun.kototoro.core.ui.glass.GlassCustomPreset
 import org.skepsun.kototoro.core.ui.glass.GlassTuningParam
@@ -89,6 +90,7 @@ data class AppearanceSettingsUiState(
     val isRailAnimationSettingsEnabled: Boolean,
     val isQuickFilterEnabled: Boolean,
     val tabletListPreviewMode: TabletListPreviewMode,
+    val tabletPreviewCardStyle: TabletPreviewCardStyle = AppSettings.DEFAULT_TABLET_PREVIEW_CARD_STYLE,
     val isTabletListFilterPanelDefaultOpen: Boolean,
     val isTabletNavBarOnLeft: Boolean = false,
     val isTabletNavLabelsVisible: Boolean = false,
@@ -96,20 +98,15 @@ data class AppearanceSettingsUiState(
     val cardProgressStyle: CardProgressStyle,
     val topBarStyle: TopBarStyle,
     val favoritesTabsPosition: FavoritesTabsPosition,
-    val badgesTopLeft: Set<String>,
-    val badgesTopRight: Set<String>,
-    val badgesBottomLeft: Set<String>,
-    val badgesBottomRight: Set<String>,
+    val cardBadges: Set<String>,
     val mangaListBadges: Set<String>, // Keep for compatibility if needed, but we will use the others
     val isDescriptionExpanded: Boolean,
+    val isDetailsSummaryCardsEnabled: Boolean,
     val isPanoramaCoverEnabled: Boolean,
     val panoramaCoverSummary: String,
     val isPagesTabEnabled: Boolean,
     val isDetailsTranslateButtonVisible: Boolean,
     val isModernDetailsDockEnabled: Boolean,
-    val detailsStyleManga: org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle = org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle.MANGA,
-    val detailsStyleNovel: org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle = org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle.MANGA,
-    val detailsStyleVideo: org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle = org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle.MANGA,
     val defaultDetailsTab: Int,
     val searchSuggestionTypes: Set<SearchSuggestionType>,
     val listToDetailsTransition: ListToDetailsTransition,
@@ -123,6 +120,7 @@ data class AppearanceSettingsUiState(
     val isMainFabEnabled: Boolean,
     val navigationGroupSummary: String,
     val isNavBarPinned: Boolean,
+    val startupPage: String,
     val isNavLabelsVisible: Boolean,
     val isNavLabelsAlwaysVisible: Boolean,
     val isNavFloating: Boolean,
@@ -155,6 +153,7 @@ data class AppearanceSettingsOptions(
     val backgroundArtworkSources: List<SettingsChoiceOption<BackgroundArtworkSource>>,
     val fontPresets: List<SettingsChoiceOption<AppFontPreset>>,
     val tabletListPreviewModes: List<SettingsChoiceOption<TabletListPreviewMode>>,
+    val tabletPreviewCardStyles: List<SettingsChoiceOption<TabletPreviewCardStyle>> = emptyList(),
     val tabletUiModes: List<SettingsChoiceOption<TabletUiMode>>,
     val presentationModes: List<SettingsChoiceOption<UiPresentationMode>> = emptyList(),
     val appLocales: List<SettingsChoiceOption<String>>,
@@ -168,18 +167,17 @@ data class AppearanceSettingsOptions(
     val cardProgressStyles: List<SettingsChoiceOption<CardProgressStyle>>,
     val topBarStyles: List<SettingsChoiceOption<TopBarStyle>>,
     val favoritesTabsPositions: List<SettingsChoiceOption<FavoritesTabsPosition>>,
-    val badgeOptions: List<SettingsChoiceOption<String>>,
-    val bottomRightBadgeOptions: List<SettingsChoiceOption<String>>,
+    val cardBadgeOptions: List<SettingsChoiceOption<String>>,
     val mangaListBadges: List<SettingsChoiceOption<String>>,
     val detailsTabs: List<SettingsChoiceOption<Int>>,
     val searchSuggestionTypes: List<SettingsChoiceOption<SearchSuggestionType>>,
     val listToDetailsTransitionOptions: List<SettingsChoiceOption<ListToDetailsTransition>>,
     val navIndicatorStyleOptions: List<SettingsChoiceOption<NavIndicatorStyle>>,
+    val startupPageOptions: List<SettingsChoiceOption<String>>,
     val languagePresets: List<SettingsChoiceOption<String>>,
     val contentTypes: List<SettingsChoiceOption<String>>,
     val sourceTags: List<SettingsChoiceOption<String>>,
     val screenshotsPolicies: List<SettingsChoiceOption<ScreenshotsPolicy>>,
-    val detailsStyles: List<SettingsChoiceOption<org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle>> = emptyList(),
 )
 
 enum class AppearanceSettingsPage {
@@ -226,6 +224,7 @@ fun AppearanceSettingsScreen(
     onRailAnimationIntensityChange: (Int) -> Unit,
     onQuickFilterChange: (Boolean) -> Unit,
     onTabletListPreviewModeChange: (TabletListPreviewMode) -> Unit,
+    onTabletPreviewCardStyleChange: (TabletPreviewCardStyle) -> Unit = {},
     onTabletListFilterPanelDefaultChange: (Boolean) -> Unit,
     onTabletNavBarOnLeftChange: (Boolean) -> Unit = {},
     onTabletNavLabelsVisibleChange: (Boolean) -> Unit = {},
@@ -233,20 +232,15 @@ fun AppearanceSettingsScreen(
     onCardProgressStyleChange: (CardProgressStyle) -> Unit,
     onTopBarStyleChange: (TopBarStyle) -> Unit,
     onFavoritesTabsPositionChange: (FavoritesTabsPosition) -> Unit,
-    onBadgesTopLeftChange: (Set<String>) -> Unit,
-    onBadgesTopRightChange: (Set<String>) -> Unit,
-    onBadgesBottomLeftChange: (Set<String>) -> Unit,
-    onBadgesBottomRightChange: (Set<String>) -> Unit,
+    onCardBadgesChange: (Set<String>) -> Unit,
     onMangaListBadgesChange: (Set<String>) -> Unit,
     onDescriptionExpandedChange: (Boolean) -> Unit,
+    onDetailsSummaryCardsEnabledChange: (Boolean) -> Unit,
     onPanoramaCoverEnabledChange: (Boolean) -> Unit,
     onPanoramaSettingsClick: () -> Unit,
     onPagesTabEnabledChange: (Boolean) -> Unit,
     onDetailsTranslateButtonVisibleChange: (Boolean) -> Unit,
     onModernDetailsDockEnabledChange: (Boolean) -> Unit,
-    onDetailsStyleMangaChange: (org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle) -> Unit = {},
-    onDetailsStyleNovelChange: (org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle) -> Unit = {},
-    onDetailsStyleVideoChange: (org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle) -> Unit = {},
     onDefaultDetailsTabChange: (Int) -> Unit,
     onSearchSuggestionTypesChange: (Set<SearchSuggestionType>) -> Unit,
     onNavConfigClick: () -> Unit,
@@ -259,6 +253,7 @@ fun AppearanceSettingsScreen(
     onHiddenSourceTagChange: (Set<String>) -> Unit,
     onMainFabChange: (Boolean) -> Unit,
     onNavPinnedChange: (Boolean) -> Unit,
+    onStartupPageChange: (String) -> Unit,
     onNavLabelsVisibleChange: (Boolean) -> Unit,
     onNavLabelsAlwaysVisibleChange: (Boolean) -> Unit,
     onNavFloatingChange: (Boolean) -> Unit,
@@ -337,10 +332,7 @@ fun AppearanceSettingsScreen(
                 state = state,
                 options = options,
                 emptySelectionText = emptySelectionText,
-                onBadgesTopLeftChange = onBadgesTopLeftChange,
-                onBadgesTopRightChange = onBadgesTopRightChange,
-                onBadgesBottomLeftChange = onBadgesBottomLeftChange,
-                onBadgesBottomRightChange = onBadgesBottomRightChange,
+                onCardBadgesChange = onCardBadgesChange,
             )
             return
         }
@@ -364,6 +356,7 @@ fun AppearanceSettingsScreen(
                 options = options,
                 onNavConfigClick = onNavConfigClick,
                 onNavPinnedChange = onNavPinnedChange,
+                onStartupPageChange = onStartupPageChange,
                 onNavLabelsVisibleChange = onNavLabelsVisibleChange,
                 onNavLabelsAlwaysVisibleChange = onNavLabelsAlwaysVisibleChange,
                 onNavFloatingChange = onNavFloatingChange,
@@ -615,6 +608,17 @@ fun AppearanceSettingsScreen(
                     )
                 }
                 item {
+                    SettingsChoicePreference(
+                        title = stringResource(R.string.pref_tablet_preview_card_style),
+                        iconRes = R.drawable.ic_palette,
+                        value = state.tabletPreviewCardStyle,
+                        options = options.tabletPreviewCardStyles,
+                        summary = stringResource(R.string.pref_tablet_preview_card_style_summary),
+                        enabled = state.tabletListPreviewMode != TabletListPreviewMode.OFF,
+                        onValueChange = onTabletPreviewCardStyleChange,
+                    )
+                }
+                item {
                     SettingsSwitchPreference(
                         title = stringResource(R.string.pref_tablet_list_filter_panel),
                         iconRes = R.drawable.ic_filter_menu,
@@ -766,6 +770,15 @@ fun AppearanceSettingsScreen(
                 title = stringResource(R.string.appearance_group_details_visual),
             ) {
                 item {
+                    SettingsSwitchPreference(
+                        title = stringResource(R.string.details_summary_cards),
+                        summary = stringResource(R.string.details_summary_cards_summary),
+                        iconRes = R.drawable.ic_list_detailed,
+                        checked = state.isDetailsSummaryCardsEnabled,
+                        onCheckedChange = onDetailsSummaryCardsEnabledChange,
+                    )
+                }
+                item {
                     SettingsSplitSwitchPreference(
                         title = stringResource(R.string.pref_panorama_cover),
                         iconRes = R.drawable.ic_images,
@@ -783,35 +796,6 @@ fun AppearanceSettingsScreen(
                         summary = stringResource(R.string.modern_details_dock_summary),
                         onCheckedChange = onModernDetailsDockEnabledChange,
                     )
-                }
-                if (options.detailsStyles.isNotEmpty()) {
-                    item {
-                        SettingsChoicePreference(
-                            title = stringResource(R.string.pref_details_style_manga),
-                            iconRes = R.drawable.ic_images,
-                            value = state.detailsStyleManga,
-                            options = options.detailsStyles,
-                            onValueChange = onDetailsStyleMangaChange,
-                        )
-                    }
-                    item {
-                        SettingsChoicePreference(
-                            title = stringResource(R.string.pref_details_style_novel),
-                            iconRes = R.drawable.ic_content_novel,
-                            value = state.detailsStyleNovel,
-                            options = options.detailsStyles,
-                            onValueChange = onDetailsStyleNovelChange,
-                        )
-                    }
-                    item {
-                        SettingsChoicePreference(
-                            title = stringResource(R.string.pref_details_style_video),
-                            iconRes = R.drawable.ic_play,
-                            value = state.detailsStyleVideo,
-                            options = options.detailsStyles,
-                            onValueChange = onDetailsStyleVideoChange,
-                        )
-                    }
                 }
             }
         }
@@ -1267,49 +1251,17 @@ private fun AppearanceBadgesSettingsScreen(
     state: AppearanceSettingsUiState,
     options: AppearanceSettingsOptions,
     emptySelectionText: String,
-    onBadgesTopLeftChange: (Set<String>) -> Unit,
-    onBadgesTopRightChange: (Set<String>) -> Unit,
-    onBadgesBottomLeftChange: (Set<String>) -> Unit,
-    onBadgesBottomRightChange: (Set<String>) -> Unit,
+    onCardBadgesChange: (Set<String>) -> Unit,
 ) = AppearanceSubpage {
+    // Only which badges show: their place is fixed by kind (origin top-start, state top-end).
     item {
         SettingsMultiChoicePreference(
-            title = stringResource(R.string.badge_top_left),
+            title = stringResource(R.string.badges_in_lists),
             iconRes = R.drawable.ic_bookmark,
-            values = state.badgesTopLeft,
-            options = options.badgeOptions,
+            values = state.cardBadges,
+            options = options.cardBadgeOptions,
             emptySelectionText = emptySelectionText,
-            onValueChange = onBadgesTopLeftChange,
-        )
-    }
-    item {
-        SettingsMultiChoicePreference(
-            title = stringResource(R.string.badge_top_right),
-            iconRes = R.drawable.ic_star_small,
-            values = state.badgesTopRight,
-            options = options.badgeOptions,
-            emptySelectionText = emptySelectionText,
-            onValueChange = onBadgesTopRightChange,
-        )
-    }
-    item {
-        SettingsMultiChoicePreference(
-            title = stringResource(R.string.badge_bottom_left),
-            iconRes = R.drawable.ic_new,
-            values = state.badgesBottomLeft,
-            options = options.badgeOptions,
-            emptySelectionText = emptySelectionText,
-            onValueChange = onBadgesBottomLeftChange,
-        )
-    }
-    item {
-        SettingsMultiChoicePreference(
-            title = stringResource(R.string.badge_bottom_right),
-            iconRes = R.drawable.ic_progress_marker,
-            values = state.badgesBottomRight,
-            options = options.bottomRightBadgeOptions,
-            emptySelectionText = emptySelectionText,
-            onValueChange = onBadgesBottomRightChange,
+            onValueChange = onCardBadgesChange,
         )
     }
 }
@@ -1393,6 +1345,7 @@ private fun AppearanceNavigationSettingsScreen(
     options: AppearanceSettingsOptions,
     onNavConfigClick: () -> Unit,
     onNavPinnedChange: (Boolean) -> Unit,
+    onStartupPageChange: (String) -> Unit,
     onNavLabelsVisibleChange: (Boolean) -> Unit,
     onNavLabelsAlwaysVisibleChange: (Boolean) -> Unit,
     onNavFloatingChange: (Boolean) -> Unit,
@@ -1411,6 +1364,16 @@ private fun AppearanceNavigationSettingsScreen(
             iconRes = R.drawable.ic_home,
             summary = state.navSummary,
             onClick = onNavConfigClick,
+        )
+    }
+    item {
+        SettingsChoicePreference(
+            title = stringResource(R.string.pref_startup_page),
+            iconRes = R.drawable.ic_home,
+            value = state.startupPage,
+            options = options.startupPageOptions,
+            summary = stringResource(R.string.pref_startup_page_summary),
+            onValueChange = onStartupPageChange,
         )
     }
     item {

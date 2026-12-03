@@ -5,17 +5,20 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import androidx.core.content.ContextCompat
-import org.skepsun.kototoro.core.util.ext.goAsync
 
 fun registerExternalExtensionPackageObserver(
     context: Context,
-    onPackageChanged: suspend () -> Unit,
+    onPackageChanged: () -> Unit,
 ): BroadcastReceiver {
     val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            goAsync {
-                onPackageChanged()
+            // An update sends REMOVED(replacing) before ADDED/REPLACED; only the latter changes anything.
+            if (intent?.action == Intent.ACTION_PACKAGE_REMOVED &&
+                intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)
+            ) {
+                return
             }
+            onPackageChanged()
         }
     }
     ContextCompat.registerReceiver(

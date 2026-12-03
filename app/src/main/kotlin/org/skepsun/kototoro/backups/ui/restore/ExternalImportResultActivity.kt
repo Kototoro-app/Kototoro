@@ -12,6 +12,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.backups.external.ExternalBackupImportSummary
+import org.skepsun.kototoro.migration.ui.duplicates.LibraryDuplicatesActivity
 import org.skepsun.kototoro.settings.sources.unified.UnifiedSourcesActivity
 import org.skepsun.kototoro.settings.sources.unified.UnifiedSourcesDeepLink
 import org.skepsun.kototoro.settings.sources.unified.UnifiedSourcesDeepLinkParser
@@ -44,6 +45,7 @@ class ExternalImportResultActivity : AppCompatActivity() {
     }
 
     private fun showResultDialog() {
+        val duplicateKeys = intent.getStringArrayExtra(EXTRA_DUPLICATE_KEYS).orEmpty().toList()
         val summary = intent.getStringExtra(EXTRA_SUMMARY)?.let { raw ->
             runCatching { json.decodeFromString<ExternalBackupImportSummary>(raw) }.getOrNull()
         } ?: run {
@@ -75,9 +77,9 @@ class ExternalImportResultActivity : AppCompatActivity() {
                     append(preview)
                 }
             }
-            if (summary.consolidationPending) {
+            if (duplicateKeys.isNotEmpty()) {
                 append("\n\n")
-                append(getString(R.string.external_import_result_consolidation_pending))
+                append(externalImportDuplicatesText(duplicateKeys.size))
             }
         }
         val dialog = AlertDialog.Builder(this)
@@ -97,16 +99,28 @@ class ExternalImportResultActivity : AppCompatActivity() {
                 )
             }
         }
+        if (duplicateKeys.isNotEmpty()) {
+            dialog.setNeutralButton(R.string.external_import_result_review_duplicates) { _, _ ->
+                startActivity(LibraryDuplicatesActivity.newIntent(this, duplicateKeys))
+            }
+        }
         dialog.show()
     }
 
     companion object {
         private const val EXTRA_SUMMARY = "external_import_summary"
+        private const val EXTRA_DUPLICATE_KEYS = "external_import_duplicate_keys"
         private val json = Json { ignoreUnknownKeys = true }
 
-        fun createIntent(context: Context, summary: ExternalBackupImportSummary): Intent {
+        /** [duplicateKeys]: duplicate groups the import created or grew; the dialog offers to review them. */
+        fun createIntent(
+            context: Context,
+            summary: ExternalBackupImportSummary,
+            duplicateKeys: List<String> = emptyList(),
+        ): Intent {
             return Intent(context, ExternalImportResultActivity::class.java)
                 .putExtra(EXTRA_SUMMARY, json.encodeToString(summary))
+                .putExtra(EXTRA_DUPLICATE_KEYS, duplicateKeys.toTypedArray())
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
 
@@ -115,12 +129,16 @@ class ExternalImportResultActivity : AppCompatActivity() {
          * (Android blocks background activity launches) — the completion notification is
          * the fallback path then.
          */
-        fun startIfAppInForeground(context: Context, summary: ExternalBackupImportSummary): Boolean {
+        fun startIfAppInForeground(
+            context: Context,
+            summary: ExternalBackupImportSummary,
+            duplicateKeys: List<String> = emptyList(),
+        ): Boolean {
             if (!ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
                 return false
             }
             return try {
-                context.startActivity(createIntent(context, summary))
+                context.startActivity(createIntent(context, summary, duplicateKeys))
                 true
             } catch (e: Throwable) {
                 false
@@ -128,3 +146,6 @@ class ExternalImportResultActivity : AppCompatActivity() {
         }
     }
 }
+
+internal fun Context.externalImportDuplicatesText(count: Int): String =
+    resources.getQuantityString(R.plurals.external_import_result_duplicates, count, count)

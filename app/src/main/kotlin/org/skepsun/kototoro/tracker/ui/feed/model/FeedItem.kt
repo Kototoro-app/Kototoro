@@ -42,3 +42,9 @@ data class FeedItem(
         else -> super.getChangePayload(previousState)
     }
 }
+
+internal fun Collection<FeedItem>.selectedFeedLogIds(): Set<Long> = buildSet {
+    for (item in this@selectedFeedLogIds) {
+        item.logIds.filterTo(this) { it > 0L }
+    }
+}

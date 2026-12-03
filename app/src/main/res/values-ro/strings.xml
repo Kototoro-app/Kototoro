@@ -832,10 +832,6 @@
     <string name="canceled">Anulat</string>
     <string name="account_already_exists">Contul există deja</string>
     <string name="back">Înapoi</string>
-    <string name="badge_top_left">Insigne stânga sus</string>
-    <string name="badge_top_right">Insigne dreapta sus</string>
-    <string name="badge_bottom_left">Insigne stânga jos</string>
-    <string name="badge_bottom_right">Insigne dreapta jos</string>
     <string name="badge_tracker">Pictograme servicii de urmărire</string>
     <string name="badge_score">Scor (de la tracker)</string>
     <string name="filter_group_reading_status">Lectură</string>
@@ -843,9 +839,9 @@
     <string name="filter_group_content_rating">Clasificare</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>
     <string name="reading_status_planned">Planificat</string>
-    <string name="reading_status_reading">Citesc</string>
-    <string name="reading_status_re_reading">Recitesc</string>
-    <string name="reading_status_completed">Terminat</string>
+    <string name="reading_status_reading">Urmăresc</string>
+    <string name="reading_status_re_reading">Reurmăresc</string>
+    <string name="reading_status_completed">Finalizat</string>
     <string name="reading_status_on_hold">În așteptare</string>
     <string name="reading_status_dropped">Abandonat</string>
     <string name="badge_source_icon">Pictogramă sursă</string>
@@ -915,8 +911,8 @@
     <string name="crash_report_copy_failed">Nu s-a putut copia raportul de eroare.</string>
     <string name="send">Trimite</string>
     <string name="status_planned">Planificat</string>
-    <string name="status_reading">În citire</string>
-    <string name="status_re_reading">Recitire</string>
+    <string name="status_reading">Urmăresc</string>
+    <string name="status_re_reading">Reurmăresc</string>
     <string name="status_completed">Finalizat</string>
     <string name="status_on_hold">În așteptare</string>
     <string name="status_dropped">Abandonat</string>
@@ -1279,7 +1275,6 @@
     <string name="external_import_result_uninstalled_header">Surse neinstalate — favoritele au fost importate ca atare. Instalați extensia corespunzătoare pentru a le reconecta:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d elemente</string>
     <string name="external_import_result_failed">%1$d elemente nu au putut fi asociate cu nicio sursă și au fost omise.</string>
-    <string name="external_import_result_consolidation_pending">Unele lucrări duplicate nu au putut fi unite încă; ele pot apărea de mai multe ori în categorii. O nouă încercare va rula automat la următoarea pornire a aplicației.</string>
     <string name="packages_recommended_header">Recomandate</string>
     <string name="packages_recommended_count">%1$d pachete</string>
     <string name="packages_recommended_missing_count">%1$d surse lipsă</string>
@@ -3979,7 +3974,6 @@
     <string name="mangabaka_token_hint">Creează un token de acces personal în setările contului MangaBaka și lipește-l aici. Acest token oferă acces complet la contul tău MangaBaka.</string>
     <string name="mangabaka_auth_failed">Autentificarea sau încărcarea bibliotecii a eșuat. Verifică tokenul, permisiunile și conexiunea.</string>
     <string name="favourite_categories_in_space">Categorii de afișat în acest Spațiu</string>
-    <string name="favourite_categories_in_space_hint">Categories sunt partajate de fiecare Space. Aceasta modifică doar care dintre ele sunt afișate aici, astfel încât aceeași categorie poate fi afișată într-un Space și ascunsă în altul. Un Space care ar ascunde fiecare categorie va continua să le afișeze pe toate.</string>
     <string name="choose_categories_to_show">Categorii de afișat</string>
     <string name="show_all_categories">Arată toate categoriile</string>
     <string name="category_hidden_from_shelf">Ascunsă de pe raft</string>

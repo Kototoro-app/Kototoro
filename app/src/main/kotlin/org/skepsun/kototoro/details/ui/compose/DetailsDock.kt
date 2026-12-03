@@ -76,6 +76,11 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -121,6 +126,7 @@ internal fun DetailsPaneActionsRow(
     isChaptersReversed: Boolean,
     isChaptersInGridView: Boolean,
     isHideReadChapters: Boolean,
+    isKeepReadChaptersDimmed: Boolean,
     isMergeRepeatedChapters: Boolean,
     showMergeRepeatedChapters: Boolean,
     isDownloadedOnly: Boolean,
@@ -133,6 +139,7 @@ internal fun DetailsPaneActionsRow(
     onToggleChaptersReversed: () -> Unit,
     onToggleChaptersGrid: () -> Unit,
     onToggleHideReadChapters: () -> Unit,
+    onToggleKeepReadChaptersDimmed: () -> Unit,
     onToggleMergeRepeatedChapters: () -> Unit,
     onToggleDownloadedOnly: () -> Unit,
     onPageGridSizeChange: (Float) -> Unit,
@@ -151,10 +158,8 @@ internal fun DetailsPaneActionsRow(
     val isChapterSearchVisible = detailsPaneState.isChapterSearchVisible
     val chapterSelectionState = detailsPaneState.chapterSelectionState
     val paneOpacityProgress = easedOpacityProgress(sheetExpansionProgress)
-    val showPagesTab = contentType != ContentType.VIDEO &&
-        contentType != ContentType.HENTAI_VIDEO &&
-        contentType != ContentType.NOVEL &&
-        contentType != ContentType.HENTAI_NOVEL
+    val isVideo = contentType == ContentType.VIDEO || contentType == ContentType.HENTAI_VIDEO
+    val showPagesTab = !isVideo && contentType != ContentType.NOVEL && contentType != ContentType.HENTAI_NOVEL
     val showBookmarksTab = true
     val compactModernDock = isModernDockEnabled && isModernDockCompact
     val showAllDockTabs = !compactModernDock
@@ -504,6 +509,8 @@ internal fun DetailsPaneActionsRow(
                                         isChaptersReversed = isChaptersReversed,
                                         isChaptersInGridView = isChaptersInGridView,
                                         isHideReadChapters = isHideReadChapters,
+                                        isKeepReadChaptersDimmed = isKeepReadChaptersDimmed,
+                                        isVideo = isVideo,
                                         isMergeRepeatedChapters = isMergeRepeatedChapters,
                                         showMergeRepeatedChapters = showMergeRepeatedChapters,
                                         isDownloadedOnly = isDownloadedOnly,
@@ -512,6 +519,7 @@ internal fun DetailsPaneActionsRow(
                                         onToggleChaptersReversed = onToggleChaptersReversed,
                                         onToggleChaptersGrid = onToggleChaptersGrid,
                                         onToggleHideReadChapters = onToggleHideReadChapters,
+                                        onToggleKeepReadChaptersDimmed = onToggleKeepReadChaptersDimmed,
                                         onToggleMergeRepeatedChapters = onToggleMergeRepeatedChapters,
                                         onToggleDownloadedOnly = onToggleDownloadedOnly,
                                         onShowGridSizeControls = detailsPaneState::showGridSizeControls,
@@ -550,6 +558,8 @@ internal fun DetailsPaneActionsRow(
                                         isChaptersReversed = isChaptersReversed,
                                         isChaptersInGridView = isChaptersInGridView,
                                         isHideReadChapters = isHideReadChapters,
+                                        isKeepReadChaptersDimmed = isKeepReadChaptersDimmed,
+                                        isVideo = isVideo,
                                         isMergeRepeatedChapters = isMergeRepeatedChapters,
                                         showMergeRepeatedChapters = showMergeRepeatedChapters,
                                         isDownloadedOnly = isDownloadedOnly,
@@ -558,6 +568,7 @@ internal fun DetailsPaneActionsRow(
                                         onToggleChaptersReversed = onToggleChaptersReversed,
                                         onToggleChaptersGrid = onToggleChaptersGrid,
                                         onToggleHideReadChapters = onToggleHideReadChapters,
+                                        onToggleKeepReadChaptersDimmed = onToggleKeepReadChaptersDimmed,
                                         onToggleMergeRepeatedChapters = onToggleMergeRepeatedChapters,
                                         onToggleDownloadedOnly = onToggleDownloadedOnly,
                                         onShowGridSizeControls = detailsPaneState::showGridSizeControls,
@@ -694,7 +705,7 @@ private fun ChapterSelectionTopBar(
     modifier: Modifier = Modifier,
 ) {
     var isMoreExpanded by remember { mutableStateOf(false) }
-    val hasOverflowActions = state.canBookmark || state.canMarkCurrent
+    val hasOverflowActions = state.canBookmark || state.canMarkCurrent || state.canPrepareSuperResolution
     Row(
         modifier = modifier.height(ModernDetailsDockChromeHeight),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -830,6 +841,21 @@ private fun ChapterSelectionTopBar(
                                     },
                                 )
                             }
+                            if (state.canPrepareSuperResolution) {
+                                CompactDropdownMenuItem(
+                                    text = { Text(stringResource(R.string.prepare_super_resolution)) },
+                                    leadingIcon = {
+                                        Icon(
+                                            painter = rememberSafePainter(R.drawable.ic_auto_fix),
+                                            contentDescription = null,
+                                        )
+                                    },
+                                    onClick = {
+                                        isMoreExpanded = false
+                                        state.onPrepareSuperResolution()
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -959,6 +985,8 @@ private fun ExpandedPaneUtilityDock(
     isChaptersReversed: Boolean,
     isChaptersInGridView: Boolean,
     isHideReadChapters: Boolean,
+    isKeepReadChaptersDimmed: Boolean,
+    isVideo: Boolean,
     isMergeRepeatedChapters: Boolean,
     showMergeRepeatedChapters: Boolean,
     isDownloadedOnly: Boolean,
@@ -967,6 +995,7 @@ private fun ExpandedPaneUtilityDock(
     onToggleChaptersReversed: () -> Unit,
     onToggleChaptersGrid: () -> Unit,
     onToggleHideReadChapters: () -> Unit,
+    onToggleKeepReadChaptersDimmed: () -> Unit,
     onToggleMergeRepeatedChapters: () -> Unit,
     onToggleDownloadedOnly: () -> Unit,
     onShowGridSizeControls: () -> Unit,
@@ -1057,6 +1086,24 @@ private fun ExpandedPaneUtilityDock(
                         onClick = {
                             expanded = false
                             onToggleHideReadChapters()
+                        },
+                    )
+                    val keepDimmedLabel = if (isVideo) {
+                        R.string.keep_watched_episodes_dimmed
+                    } else {
+                        R.string.keep_read_chapters_dimmed
+                    }
+                    CompactDropdownMenuItem(
+                        text = { Text(stringResource(keepDimmedLabel)) },
+                        modifier = Modifier.semantics {
+                            role = Role.Checkbox
+                            toggleableState = ToggleableState(isKeepReadChaptersDimmed)
+                        },
+                        leadingIcon = { DetailsMenuIcon(R.drawable.ic_history) },
+                        trailingIcon = { MenuSelectionIndicator(selected = isKeepReadChaptersDimmed) },
+                        onClick = {
+                            expanded = false
+                            onToggleKeepReadChaptersDimmed()
                         },
                     )
                     if (showMergeRepeatedChapters) {

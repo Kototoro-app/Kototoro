@@ -832,10 +832,6 @@
     <string name="canceled">已罷</string>
     <string name="account_already_exists">帳號已然存矣</string>
     <string name="back">返</string>
-    <string name="badge_top_left">左上徽章</string>
-    <string name="badge_top_right">右上徽章</string>
-    <string name="badge_bottom_left">左下徽章</string>
-    <string name="badge_bottom_right">右下徽章</string>
     <string name="badge_tracker">追蹤站徽標</string>
     <string name="badge_score">評分（取自追蹤）</string>
     <string name="filter_group_reading_status">覽讀</string>
@@ -1243,7 +1239,6 @@
     <string name="external_import_result_uninstalled_header">源未安裝 — 收藏已如實匯入。請安裝相應之外掛以重連之：</string>
     <string name="external_import_result_uninstalled_item">• %1$s — 條目 %2$d</string>
     <string name="external_import_result_failed">條目 %1$d 無法匹配任何源，已略過。</string>
-    <string name="external_import_result_consolidation_pending">有重複之作尚不能合併；其或於分類中數見。下次啟動應用時將自動重試。</string>
     <string name="packages_recommended_header">推薦</string>
     <string name="packages_recommended_count">套件 %1$d</string>
     <string name="packages_recommended_missing_count">缺源 %1$d</string>
@@ -3955,7 +3950,6 @@
     <string name="mangabaka_token_hint">Create a personal access token in MangaBaka account settings and paste it here. This token grants full access to your MangaBaka account.</string>
     <string name="mangabaka_auth_failed">登入或載入書庫未遂。請審其權杖、權限與連線，復試之。</string>
     <string name="favourite_categories_in_space">此域所顯之類</string>
-    <string name="favourite_categories_in_space_hint">Categories are shared by every Space. This only changes which of them are listed here, so the same category can be shown in one Space and hidden in another. A Space that would hide every category keeps showing all of them.</string>
     <string name="choose_categories_to_show">欲顯之類</string>
     <string name="show_all_categories">顯諸類</string>
     <string name="category_hidden_from_shelf">隱於架外</string>

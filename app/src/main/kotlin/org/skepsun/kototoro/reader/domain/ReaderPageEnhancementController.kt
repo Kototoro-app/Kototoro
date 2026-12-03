@@ -15,6 +15,10 @@ import org.skepsun.kototoro.core.util.ext.isZipUri
 import org.skepsun.kototoro.core.util.ext.printStackTraceDebug
 import org.skepsun.kototoro.parsers.model.ContentPage
 import org.skepsun.kototoro.reader.translate.domain.ReaderPageTranslationProcessor
+import org.skepsun.kototoro.reader.translate.domain.RemoteTranslationConsentDecision
+import org.skepsun.kototoro.reader.translate.domain.RemoteTranslationConsentPolicy
+import org.skepsun.kototoro.reader.translate.domain.RemoteTranslationConsentRequest
+import org.skepsun.kototoro.reader.translate.domain.evaluateRemoteTranslationConsent
 import org.skepsun.kototoro.reader.translate.domain.resolveAutomaticReaderOcrLanguage
 import javax.inject.Inject
 
@@ -26,6 +30,7 @@ class ReaderPageEnhancementController @Inject constructor(
 
     private val translationUpdates = MutableSharedFlow<Long>(extraBufferCapacity = 64)
     private val translationStatusUpdates = MutableSharedFlow<TranslationLayerStateEvent>(extraBufferCapacity = 128)
+    private val remoteConsentRequiredUpdates = MutableSharedFlow<RemoteTranslationConsentRequest>(extraBufferCapacity = 16)
     private val translationLock = Any()
     private val translationJobs = LongSparseArray<Job>()
     @Volatile
@@ -34,11 +39,19 @@ class ReaderPageEnhancementController @Inject constructor(
     private var sourceLanguage: String? = null
     @Volatile
     private var branch: String? = null
+    @Volatile
+    private var bookKey: String? = null
 
-    fun setTranslationLanguageContext(translatedLanguage: String?, sourceLanguage: String?, branch: String?) {
+    fun setTranslationLanguageContext(
+        translatedLanguage: String?,
+        sourceLanguage: String?,
+        branch: String?,
+        bookKey: String? = this.bookKey,
+    ) {
         this.translatedLanguage = translatedLanguage
         this.sourceLanguage = sourceLanguage
         this.branch = branch
+        this.bookKey = bookKey
     }
 
     data class PreparedPage(
@@ -64,9 +77,17 @@ class ReaderPageEnhancementController @Inject constructor(
             append('|')
             append(settings.readerTranslationMode.name)
             append('|')
+            append(settings.readerTranslationApiProviderPreset)
+            append('|')
             append(settings.readerTranslationApiEndpoint)
             append('|')
             append(settings.readerTranslationApiModel)
+            append('|')
+            append(settings.readerE2eApiProviderPreset)
+            append('|')
+            append(settings.readerE2eApiEndpoint)
+            append('|')
+            append(settings.remoteTranslationConsentedEndpoints.sorted().joinToString(","))
             append('|')
             append(settings.readerTranslationOnnxModelId)
             append('|')
@@ -79,6 +100,8 @@ class ReaderPageEnhancementController @Inject constructor(
             append(sourceLanguage.orEmpty())
             append('|')
             append(branch.orEmpty())
+            append('|')
+            append(bookKey.orEmpty())
             append('|')
             append(settings.readerTranslationOcrDetectionMaxSide)
             append('|')
@@ -104,9 +127,22 @@ class ReaderPageEnhancementController @Inject constructor(
 
     fun observeTranslationStatusUpdates(): Flow<TranslationLayerStateEvent> = translationStatusUpdates
 
+    fun observeRemoteTranslationConsentRequired(): Flow<RemoteTranslationConsentRequest> = remoteConsentRequiredUpdates
+
     fun observeTranslationDebugLogUpdates(): Flow<Long> = translationProcessor.observeDebugLogUpdates()
 
     fun getTranslationDebugLog(pageId: Long): String = translationProcessor.getPageDebugLog(pageId)
+
+    internal suspend fun editableBubbleTexts(pageId: Long): List<String> = translationProcessor.editableBubbleTexts(pageId)
+
+    internal suspend fun retranslateBubble(pageId: Long, index: Int, expectedText: String, originalText: String): Boolean {
+        val decision = evaluateMangaConsent()
+        if (decision is RemoteTranslationConsentDecision.RequiresConsent) {
+            remoteConsentRequiredUpdates.tryEmit(decision.request)
+            return false
+        }
+        return translationProcessor.retranslateBubble(pageId, index, expectedText, originalText, bookKey = bookKey)
+    }
 
     suspend fun resolveDisplayVariant(
         page: ContentPage,
@@ -114,7 +150,7 @@ class ReaderPageEnhancementController @Inject constructor(
         showTranslated: Boolean,
     ): Uri? {
         return if (showTranslated) {
-            translationProcessor.peekRendered(page, currentUri, resolveAutoRecognizerLanguage())
+            translationProcessor.peekRendered(page, currentUri, resolveAutoRecognizerLanguage(), bookKey = bookKey)
         } else {
             translationProcessor.peekSourceOfRendered(currentUri) ?: currentUri
         }
@@ -147,6 +183,7 @@ class ReaderPageEnhancementController @Inject constructor(
             page = page,
             sourceUri = readyUri,
             autoRecognizerLanguage = resolveAutoRecognizerLanguage(),
+            bookKey = bookKey,
         )
         if (cachedRecord != null) {
             Log.d("ReaderTranslate", "PageLoader debug: cached record found page=${page.id}")
@@ -155,6 +192,19 @@ class ReaderPageEnhancementController @Inject constructor(
                 displayUri = if (settings.isReaderTranslationShowTranslated) cachedRecord else readyUri,
                 translationSourceUri = readyUri,
                 state = TranslationLayerState.READY,
+                shouldScheduleTranslation = false,
+            )
+        }
+
+        val consentDecision = evaluateMangaConsent()
+        if (consentDecision is RemoteTranslationConsentDecision.RequiresConsent) {
+            Log.d("ReaderTranslate", "PageLoader debug: remote translation consent required page=${page.id}")
+            emitState(page.id, TranslationLayerState.IDLE)
+            remoteConsentRequiredUpdates.tryEmit(consentDecision.request)
+            return PreparedPage(
+                displayUri = readyUri,
+                translationSourceUri = readyUri,
+                state = TranslationLayerState.IDLE,
                 shouldScheduleTranslation = false,
             )
         }
@@ -173,6 +223,13 @@ class ReaderPageEnhancementController @Inject constructor(
         scope: CoroutineScope,
         onRendered: () -> Unit,
     ) {
+        val consentDecision = evaluateMangaConsent()
+        if (consentDecision is RemoteTranslationConsentDecision.RequiresConsent) {
+            Log.d("ReaderTranslate", "schedule skip consent required page=${page.id}")
+            emitState(page.id, TranslationLayerState.IDLE)
+            remoteConsentRequiredUpdates.tryEmit(consentDecision.request)
+            return
+        }
         synchronized(translationLock) {
             val existing = translationJobs[page.id]
             if (existing?.isActive == true) {
@@ -187,6 +244,7 @@ class ReaderPageEnhancementController @Inject constructor(
                         page = page,
                         sourceUri = sourceUri,
                         autoRecognizerLanguage = resolveAutoRecognizerLanguage(),
+                        bookKey = bookKey,
                     )
                 }.onFailure {
                     Log.d("ReaderTranslate", "translation job exception page=${page.id} err=${it.javaClass.simpleName}: ${it.message.orEmpty()}")
@@ -208,6 +266,11 @@ class ReaderPageEnhancementController @Inject constructor(
             })
         }
     }
+
+    private fun evaluateMangaConsent(): RemoteTranslationConsentDecision = settings.evaluateRemoteTranslationConsent(
+        isNovel = false,
+        customProviderLabel = RemoteTranslationConsentPolicy.DEFAULT_PROVIDER_ID,
+    )
 
     private fun resolveAutoRecognizerLanguage(): String? {
         return resolveAutomaticReaderOcrLanguage(

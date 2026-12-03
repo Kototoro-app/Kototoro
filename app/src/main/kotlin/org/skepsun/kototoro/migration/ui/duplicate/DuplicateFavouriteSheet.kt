@@ -66,7 +66,7 @@ fun DuplicateFavouriteSheet(
             Column(Modifier.padding(horizontal = 20.dp)) {
                 Text(stringResource(R.string.duplicate_title), style = MaterialTheme.typography.titleLarge)
                 Text(
-                    stringResource(R.string.duplicate_subtitle, content.title, content.source.migrationTitle(context), content.chaptersCount()),
+                    stringResource(R.string.duplicate_subtitle, content.title, content.source.migrationTitle(), content.chaptersCount()),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -102,7 +102,6 @@ fun DuplicateFavouriteSheet(
 
 @Composable
 private fun DuplicateCard(entry: DuplicateEntry, onOpen: () -> Unit, onSwitch: () -> Unit) {
-    val context = LocalContext.current
     val row = entry.row
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -135,7 +134,7 @@ private fun DuplicateCard(entry: DuplicateEntry, onOpen: () -> Unit, onSwitch: (
             Text(row.title, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
                 listOfNotNull(
-                    ContentSource(row.source).migrationTitle(context),
+                    ContentSource(row.source).migrationTitle(),
                     row.knownChapters.takeIf { it > 0 }?.let { stringResource(R.string.library_duplicates_chapters, it) },
                 ).joinToString(" · "),
                 style = MaterialTheme.typography.labelSmall,

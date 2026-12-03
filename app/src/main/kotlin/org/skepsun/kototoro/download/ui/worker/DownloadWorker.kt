@@ -70,6 +70,7 @@ import org.skepsun.kototoro.core.parser.ContentRepository
 import org.skepsun.kototoro.core.parser.requireAvailableRepository
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.DownloadFormat
+import org.skepsun.kototoro.reader.translate.domain.isRemoteTranslationAllowed
 import org.skepsun.kototoro.core.util.MimeTypes
 import org.skepsun.kototoro.core.util.Throttler
 import org.skepsun.kototoro.core.util.ext.MimeType
@@ -195,6 +196,7 @@ class DownloadWorker @AssistedInject constructor(
     private val novelContentLoader: NovelContentLoader,
     private val superResolutionManager: ReaderSuperResolutionManager,
     private val chapterTranslationStore: ChapterTranslationStore,
+    private val queuePreferences: DownloadQueuePreferences,
 ) : CoroutineWorker(appContext, params) {
 
     private data class DownloadExecutionContext(
@@ -289,7 +291,7 @@ class DownloadWorker @AssistedInject constructor(
                 "chapters=${executionContext.executionManga.chapters?.size ?: 0} taskChapters=${task.executionChapterIds?.size ?: -1}",
         )
 
-        ActiveDownloadRegistry.register(id, isPaused = task.isPaused)
+        queuePreferences.registerActive(id, task.isPaused)
 
         val pausingHandle = PausingHandle()
         if (task.isPaused) {
@@ -350,6 +352,10 @@ class DownloadWorker @AssistedInject constructor(
                             "DownloadWorker",
                             "doWork before prepareContentImpl: workId=$id mangaId=${executionContext.executionManga.id} kind=${task.kind}",
                         )
+                        if (task.kind == DownloadTaskKind.PREPARE_SUPER_RESOLUTION) {
+                            // Super resolution can be requested for chapters that are not on disk yet.
+                            ensureChapterSourcesDownloaded(executionContext.executionManga, task)
+                        }
                         prepareContentImpl(executionContext.executionManga, task)
                         Log.i(
                             "DownloadWorker",
@@ -358,6 +364,7 @@ class DownloadWorker @AssistedInject constructor(
                     }
                 }
             }
+            queuePreferences.remove(id)
             Result.success(currentState.toWorkData())
         } catch (_: CancellationException) {
             withContext(NonCancellable) {
@@ -387,6 +394,7 @@ class DownloadWorker @AssistedInject constructor(
                 ).toWorkData(),
             )
         } finally {
+            queuePreferences.resetAcquired(id)
             ActiveDownloadRegistry.unregister(id)
             try {
                 applicationContext.unregisterReceiver(pausingReceiver)
@@ -576,21 +584,15 @@ class DownloadWorker @AssistedInject constructor(
         val storedContent = checkNotNull(mangaDataRepository.findContentById(task.executionMangaId, withChapters = true)) {
             "Cannot load content ${task.executionMangaId}"
         }
-        var workContent = storedContent
-        var chapters = getChapters(storedContent, task).filter { isPreparationChapterEligible(it.value) }
-        if (chapters.isEmpty()) {
-            // The stored record of a source title keeps the source's own chapter links; once downloaded, the same
-            // chapters (same ids) live in the local copy, which is what has pages to translate.
-            val local = runCatchingCancellable { localContentRepository.getDetails(storedContent) }.getOrNull()
-            val localChapters = local?.let {
-                runCatching { getChapters(it, task) }.getOrNull()?.filter { chapter -> isPreparationChapterEligible(chapter.value) }
-            }.orEmpty()
-            if (localChapters.isNotEmpty()) {
-                workContent = checkNotNull(local)
-                chapters = localChapters
-            }
-        }
-        check(chapters.isNotEmpty()) { "No downloaded chapter to translate for ${storedContent.title}" }
+        val selection = selectTranslationChapters(
+            storedContent = storedContent,
+            requestedChapters = getChapters(storedContent, task),
+            preparedChapters = { resolvePreparationChapters(storedContent, task) },
+            loadLocalCopy = { runCatchingCancellable { localContentRepository.getDetails(storedContent) }.getOrNull() },
+            isEligible = ::isPreparationChapterEligible,
+        )
+        val workContent = selection.workContent
+        val chapters = selection.chapters
         val forceRetranslation = task.isRetranslation
         val languagePair = resolveChapterTranslationLanguagePair(
             preferredSourceLanguage = settings.readerTranslationSourceLanguage,
@@ -602,30 +604,68 @@ class DownloadWorker @AssistedInject constructor(
             "translateContentImpl start: mangaId=${context.displayMangaId} chapters=${chapters.size} " +
                 "pair=${languagePair.first}->${languagePair.second}",
         )
+        val isNovel = contentType == ContentType.NOVEL || contentType == ContentType.HENTAI_NOVEL
+        if (!settings.isRemoteTranslationAllowed(isNovel = isNovel)) {
+            Log.w(
+                "DownloadWorker",
+                "translateContentImpl skipped: remote translation endpoint not consented (mangaId=${context.displayMangaId})",
+            )
+            publishState(
+                currentState.copy(
+                    isIndeterminate = false,
+                    eta = -1L,
+                    isStuck = false,
+                    isCompleted = true,
+                ),
+            )
+            return
+        }
+        val requestedIds = task.executionChapterIds?.toList().orEmpty()
+        val referencesById = task.executionChapterRefs.orEmpty().associateBy { it.id }
+        val queued = LinkedHashMap<Long, ContentChapter>()
+        for (chapter in chapters.map { it.value }) {
+            val queueId = requestedIds.firstOrNull { it == chapter.id }
+                ?: requestedIds.firstOrNull { key ->
+                    key !in queued && referencesById[key]?.let { chapterExecutionIdentityMatches(it, chapter) } == true
+                }
+                ?: chapter.id
+            queued[queueId] = chapter
+        }
+        val queueIds = (requestedIds + queued.keys).distinct().filter(queued::containsKey)
         mangaLock.withLock(storedContent) {
-            when (contentType) {
-                ContentType.NOVEL, ContentType.HENTAI_NOVEL -> {
-                    if (forceRetranslation) {
-                        // "Translate again" must not hand back the paragraphs cached by the previous run.
-                        novelTranslationProcessor.clearCache()
-                    }
-                    translateNovelChapters(context, workContent, task, chapters, languagePair)
+            if (isNovel && forceRetranslation) novelTranslationProcessor.clearCache()
+            val novelRepo = if (isNovel) {
+                mangaRepositoryFactory.createWithDiagnostics(workContent.source).requireAvailableRepository(
+                    tag = "DownloadWorker",
+                    prefix = "translateNovelParagraphs_repository_unavailable",
+                ) { "Translation source ${workContent.source.name} is not available" }
+            } else {
+                null
+            }
+            var completed = 0
+            while (true) {
+                checkIsPaused()
+                val chapterId = queuePreferences.acquireNext(id, queueIds) ?: break
+                val chapter = queued.getValue(chapterId)
+                val total = completed + 1 + queuePreferences.pending(id, queueIds).size
+                publishState(currentState.copy(currentChapterTitle = chapter.title))
+                if (novelRepo != null) {
+                    val novelLanguages = settings.readerTranslationSourceLanguage to settings.readerTranslationTargetLanguage
+                    translateNovelParagraphs(novelRepo, workContent, chapter, completed, total, novelLanguages)
+                    chapterTranslationStore.markPrepared(
+                        mangaId = context.displayMangaId,
+                        chapterId = chapter.id,
+                        key = settings.resolveChapterTranslationKey(
+                            sourceLang = languagePair.first,
+                            targetLang = languagePair.second,
+                        ),
+                        pages = 0,
+                    )
+                } else {
+                    translateMangaChapter(context, chapter, completed, total, languagePair, forceRetranslation)
                 }
-
-                else -> {
-                    for ((chapterIndex, chapter) in chapters.withIndex()) {
-                        checkIsPaused()
-                        translateMangaChapter(
-                            context = context,
-                            chapter = chapter.value,
-                            chapterIndex = chapterIndex,
-                            totalChapters = chapters.size,
-                            languagePair = languagePair,
-                            forceRefresh = forceRetranslation,
-                        )
-                        publishTranslationChapterState(chapterIndex, chapters.size)
-                    }
-                }
+                publishTranslationChapterState(completed, total)
+                completed++
             }
         }
         publishState(
@@ -639,8 +679,8 @@ class DownloadWorker @AssistedInject constructor(
     }
 
     /**
-     * Downloads the chapters of the translation request that are not on disk yet, so the translate action
-     * works as "download if needed, then translate".
+     * Downloads the requested chapters that are not on disk yet, so translating or preparing super resolution
+     * works as "download if needed, then process".
      */
     private suspend fun ensureChapterSourcesDownloaded(
         subject: Content,
@@ -653,7 +693,8 @@ class DownloadWorker @AssistedInject constructor(
         if (missingChapterIds.isEmpty()) return
         Log.i(
             "DownloadWorker",
-            "translateContentImpl downloading ${missingChapterIds.size} missing chapter(s) mangaId=${subject.id}",
+            "ensureChapterSourcesDownloaded downloading ${missingChapterIds.size} missing chapter(s) " +
+                "mangaId=${subject.id} kind=${task.kind}",
         )
         val resolvedContent = resolveExecutionContent(subject)
         val storedExecutionDetails = mangaDataRepository.storeContentAndReturn(
@@ -666,29 +707,6 @@ class DownloadWorker @AssistedInject constructor(
             task = task,
             excludedIds = downloadedChapterIds,
         )
-    }
-
-    private suspend fun translateNovelChapters(
-        context: DownloadExecutionContext,
-        manga: Content,
-        task: DownloadTask,
-        chapters: List<IndexedValue<ContentChapter>>,
-        languagePair: Pair<String, String>,
-    ) {
-        prepareNovelTranslation(manga, task)
-        for ((chapterIndex, chapter) in chapters.withIndex()) {
-            checkIsPaused()
-            chapterTranslationStore.markPrepared(
-                mangaId = context.displayMangaId,
-                chapterId = chapter.value.id,
-                key = settings.resolveChapterTranslationKey(
-                    sourceLang = languagePair.first,
-                    targetLang = languagePair.second,
-                ),
-                pages = 0,
-            )
-            publishTranslationChapterState(chapterIndex, chapters.size)
-        }
     }
 
     private suspend fun translateMangaChapter(
@@ -731,9 +749,11 @@ class DownloadWorker @AssistedInject constructor(
             donePages = 0,
             totalPages = pageSources.size,
         )
+        val bookKey = "${context.executionManga.source.name}:${context.executionManga.id}"
         val outcome = translationProcessor.translateChapterPages(
             pages = pageSources,
             forceRefresh = forceRefresh,
+            bookKey = bookKey,
             onProgress = { phase, index, total ->
                 checkIsPaused()
                 if (phase == ReaderPageTranslationProcessor.ChapterTranslationPhase.RENDER) {
@@ -819,9 +839,31 @@ class DownloadWorker @AssistedInject constructor(
         manga: Content,
         task: DownloadTask,
     ) {
-        val chapters = getChapters(manga, task)
+        if (task.kind == DownloadTaskKind.PREPARE_TRANSLATION &&
+            !settings.isRemoteTranslationAllowed(isNovel = false)
+        ) {
+            Log.w("DownloadWorker", "prepareMangaContent skipped: remote translation endpoint not consented")
+            publishState(
+                currentState.copy(
+                    isIndeterminate = false,
+                    eta = -1L,
+                    isStuck = false,
+                    isCompleted = true,
+                ),
+            )
+            return
+        }
+        val chapters = resolvePreparationChapters(manga, task)
+        check(chapters.any { isPreparationChapterEligible(it.value) }) {
+            "No downloaded chapter to prepare for ${manga.title}"
+        }
         for ((chapterIndex, chapter) in chapters.withIndex()) {
             checkIsPaused()
+            if (!isPreparationChapterEligible(chapter.value)) {
+                // Its download failed or was skipped; the other chapters are still worth preparing.
+                Log.w("DownloadWorker", "prepareMangaContent skips chapter without local copy id=${chapter.value.id}")
+                continue
+            }
             val pages = loadLocalPages(chapter.value)
             check(pages.isNotEmpty()) { "No local pages found for chapter ${chapter.value.title ?: chapter.value.id}" }
             for ((pageIndex, page) in pages.withIndex()) {
@@ -837,19 +879,25 @@ class DownloadWorker @AssistedInject constructor(
                         isStuck = false,
                     ),
                 )
-                val sourceUri = resolvePreparationPageUri(page)
-                    ?: error("Cannot resolve page uri for ${page.url}")
                 when (task.kind) {
                     DownloadTaskKind.PREPARE_TRANSLATION -> {
+                        val sourceUri = resolvePreparationPageUri(page)
+                            ?: error("Cannot resolve page uri for ${page.url}")
                         val translationInputUri = prepareTranslationInputUri(sourceUri)
                         translationProcessor.process(
                             page = page,
                             sourceUri = translationInputUri,
                             forceEnabled = true,
+                            bookKey = "${manga.source.name}:${manga.id}",
                         )
                     }
 
                     DownloadTaskKind.PREPARE_SUPER_RESOLUTION -> {
+                        // Archive pages keep their archive URI so the result is keyed like the reader's lookup.
+                        val pageUri = page.url.toUri()
+                        val sourceUri = pageUri.takeIf { it.isZipUri() || it.isContentZipUri() }
+                            ?: resolvePreparationPageUri(page)
+                            ?: error("Cannot resolve page uri for ${page.url}")
                         superResolutionManager.processImage(
                             originalUri = sourceUri,
                             modelId = getSuperResolutionModelId(),
@@ -882,55 +930,85 @@ class DownloadWorker @AssistedInject constructor(
         manga: Content,
         task: DownloadTask,
     ) {
+        if (!settings.isRemoteTranslationAllowed(isNovel = true)) {
+            Log.w("DownloadWorker", "prepareNovelTranslation skipped: remote translation endpoint not consented")
+            publishState(currentState.copy(isIndeterminate = false, eta = -1L, isStuck = false, isCompleted = true))
+            return
+        }
         val chapters = getChapters(manga, task)
         val repo = mangaRepositoryFactory.createWithDiagnostics(manga.source).requireAvailableRepository(
             tag = "DownloadWorker",
             prefix = "prepareNovelTranslation_repository_unavailable",
         ) { "Prepare translation source ${manga.source.name} is not available" }
-        val sourceLang = settings.readerTranslationSourceLanguage
-        val targetLang = settings.readerTranslationTargetLanguage
-        val displayMode = NovelReaderSettings.load(applicationContext).translationDisplayMode
+        val languages = settings.readerTranslationSourceLanguage to settings.readerTranslationTargetLanguage
         for ((chapterIndex, chapter) in chapters.withIndex()) {
             checkIsPaused()
-            val content = novelContentLoader.loadChapterContent(
-                repository = repo,
-                chapter = chapter.value,
-            )
-            val totalParagraphs = NovelParagraphSplitter.split(content)
-                .count { it.type == NovelParagraphType.TEXT && it.originalText.isNotBlank() }
-                .coerceAtLeast(1)
-            novelTranslationProcessor.translateChapterFlow(
-                chapterIndex = chapterIndex,
-                content = content,
-                sourceLang = sourceLang,
-                targetLang = targetLang,
-                displayMode = displayMode,
-                bookKey = "${manga.source.name}:${manga.id}",
-            ).collect { translation ->
-                checkIsPaused()
-                val translatedCount = translation.translations.size.coerceAtMost(totalParagraphs)
-                publishState(
-                    currentState.copy(
-                        totalChapters = chapters.size,
-                        currentChapter = chapterIndex,
-                        totalPages = totalParagraphs,
-                        currentPage = translatedCount.coerceAtLeast(1) - 1,
-                        isIndeterminate = false,
-                        eta = -1L,
-                        isStuck = false,
-                        downloadedChapters = if (translation.isComplete) chapterIndex + 1 else chapterIndex,
-                    ),
-                )
-            }
+            translateNovelParagraphs(repo, manga, chapter.value, chapterIndex, chapters.size, languages)
         }
-        publishState(
-            currentState.copy(
-                isIndeterminate = false,
-                eta = -1L,
-                isStuck = false,
-                isCompleted = true,
-            ),
-        )
+        publishState(currentState.copy(isIndeterminate = false, eta = -1L, isStuck = false, isCompleted = true))
+    }
+
+    private suspend fun translateNovelParagraphs(
+        repository: ContentRepository,
+        manga: Content,
+        chapter: ContentChapter,
+        chapterIndex: Int,
+        totalChapters: Int,
+        languages: Pair<String, String>,
+    ) {
+        val content = novelContentLoader.loadChapterContent(repository = repository, chapter = chapter)
+        val totalParagraphs = NovelParagraphSplitter.split(content)
+            .count { it.type == NovelParagraphType.TEXT && it.originalText.isNotBlank() }
+            .coerceAtLeast(1)
+        novelTranslationProcessor.translateChapterFlow(
+            chapterIndex = chapterIndex,
+            content = content,
+            sourceLang = languages.first,
+            targetLang = languages.second,
+            displayMode = NovelReaderSettings.load(applicationContext).translationDisplayMode,
+            bookKey = "${manga.source.name}:${manga.id}",
+        ).collect { translation ->
+            checkIsPaused()
+            val translatedCount = translation.translations.size.coerceAtMost(totalParagraphs)
+            publishState(
+                currentState.copy(
+                    totalChapters = totalChapters,
+                    currentChapter = chapterIndex,
+                    totalPages = totalParagraphs,
+                    currentPage = translatedCount.coerceAtLeast(1) - 1,
+                    isIndeterminate = false,
+                    eta = -1L,
+                    isStuck = false,
+                    downloadedChapters = if (translation.isComplete) chapterIndex + 1 else chapterIndex,
+                ),
+            )
+        }
+    }
+
+    /**
+     * The requested chapters, with those downloaded by this task swapped for their local copies: the stored record
+     * still lists the source chapter for them, and only the local copy has pages to read. Local chapters keep the
+     * source chapter's id, or are matched by number or title the way the details screen merges them.
+     */
+    private suspend fun resolvePreparationChapters(
+        manga: Content,
+        task: DownloadTask,
+    ): List<IndexedValue<ContentChapter>> {
+        val requested = getChapters(manga, task)
+        if (requested.all { isPreparationChapterEligible(it.value) }) {
+            return requested
+        }
+        val stored = mangaDataRepository.findContentById(task.executionMangaId, withChapters = true) ?: manga
+        val localChapters = runCatchingCancellable { localContentRepository.getDetails(stored) }
+            .getOrNull()?.chapters.orEmpty()
+        return requested.map { item ->
+            val chapter = item.value
+            if (isPreparationChapterEligible(chapter)) {
+                return@map item
+            }
+            val local = matchLocalChapter(chapter, localChapters)
+            if (local != null) IndexedValue(item.index, local) else item
+        }
     }
 
     private suspend fun loadLocalPages(chapter: ContentChapter): List<ContentPage> {
@@ -3121,6 +3199,7 @@ class DownloadWorker @AssistedInject constructor(
         @ApplicationContext private val context: Context,
         private val mangaDataRepository: ContentDataRepository,
         private val workManager: WorkManager,
+        private val queuePreferences: DownloadQueuePreferences,
     ) {
         private val scheduleMutex = Mutex()
 
@@ -3153,6 +3232,7 @@ class DownloadWorker @AssistedInject constructor(
 
         suspend fun cancel(id: UUID) {
             workManager.cancelWorkById(id).await()
+            queuePreferences.remove(id)
         }
 
         /**
@@ -3167,7 +3247,7 @@ class DownloadWorker @AssistedInject constructor(
                 if (work.state.isFinished) continue
                 val task = workManager.getWorkInputData(work.id)?.let { DownloadTask(it) } ?: continue
                 if (task.kind == DownloadTaskKind.TRANSLATE) continue
-                workManager.cancelWorkById(work.id).await()
+                cancel(work.id)
             }
         }
 
@@ -3188,19 +3268,20 @@ class DownloadWorker @AssistedInject constructor(
         )
 
         suspend fun delete(id: UUID) {
-            workManager.cancelWorkById(id).await()
+            cancel(id)
             workManager.deleteWorks(listOf(id))
         }
 
         suspend fun delete(ids: Collection<UUID>) {
             val wm = workManager
-            ids.forEach { id -> wm.cancelWorkById(id).await() }
+            ids.forEach { id -> cancel(id) }
             workManager.deleteWorks(ids)
         }
 
         suspend fun removeCompleted() {
             val finishedWorks = workManager.awaitFinishedWorkInfosByTag(TAG)
             workManager.deleteWorks(finishedWorks.mapToSet { it.id })
+            finishedWorks.forEach { queuePreferences.remove(it.id) }
         }
 
         suspend fun updateConstraints(allowMeteredNetwork: Boolean) {
@@ -3241,7 +3322,7 @@ class DownloadWorker @AssistedInject constructor(
                 val task = workManager.getWorkInputData(work.id)?.let { DownloadTask(it) } ?: continue
                 if (task.kind != DownloadTaskKind.TRANSLATE) continue
                 if (task.executionMangaId != mangaId && task.displayMangaId != mangaId) continue
-                workManager.cancelWorkById(work.id).await()
+                cancel(work.id)
             }
         }
 

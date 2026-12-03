@@ -35,6 +35,7 @@ class LNReaderEngine(
     }
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true; encodeDefaults = true }
+    private val pluginStorage: LNReaderPluginStorage? = context?.let(::LNReaderPluginStorage)
 
     /**
      * Load a LNReader plugin and set up its execution environment.
@@ -65,6 +66,9 @@ class LNReaderEngine(
 
             // 5. Register native crypto helpers
             registerCryptoBridge(qjs)
+
+            // 5b. Persistent @libs/storage backing
+            registerStorageBridge(qjs, pluginId)
 
             // 6. Setup module system for plugins
             setupModuleSystem(qjs)
@@ -538,6 +542,112 @@ class LNReaderEngine(
     }
 
     /**
+     * Port of LNReader's `@libs/pluginError` so plugins can classify blocked / missing responses.
+     */
+    private fun getPluginErrorLibrary(): String = """
+(function() {
+	var PluginError = {
+		Captcha: 'Captcha error, please open in webview',
+		Cloudflare: 'Cloudflare is blocking requests. Try again later.',
+		RateLimited: 'Too many requests (429). Please try again later.',
+		NotFound: 'Content not found (404), it may have been removed from this source.',
+		NovelNotFound: 'Novel not found (404), it may have been removed from this source.',
+		ChapterNotFound: 'Chapter not found (404), it may have been removed from this source.',
+		AuthRequired: 'Authentication required. Please log in via WebView.',
+		EmptyContent: 'No readable content was found.',
+		InvalidResponse: 'Invalid response from source.',
+		NetworkError: 'Could not reach site, please try to open in webview.'
+	};
+	var STATUS_TO_CODE = {
+		401: PluginError.AuthRequired, 403: PluginError.Cloudflare, 404: PluginError.NotFound,
+		429: PluginError.RateLimited, 503: PluginError.Cloudflare
+	};
+	var CHALLENGE_TITLES = ['bot verification', 'you are being redirected...', 'un instant...', 'one moment...',
+		'just a moment...', 'redirecting...', 'attention required! | cloudflare'];
+	function hostBase(url) {
+		var m = String(url || '').match(/^https?:\/\/([^/?#]+)/i);
+		var host = (m ? m[1] : '').toLowerCase().replace(/^www\./, '');
+		if (!host) return '';
+		var parts = host.split('.');
+		if (parts.length > 1) parts.pop();
+		return parts.join('.');
+	}
+	function createPluginError(code, options) {
+		var error = new Error((options && options.message) || code);
+		error.name = 'PluginError';
+		error.code = code;
+		if (options && options.status !== undefined) error.status = options.status;
+		if (options && options.url) error.url = options.url;
+		return error;
+	}
+	function httpError(status, message, url) {
+		var code = STATUS_TO_CODE[status] || PluginError.NetworkError;
+		var fallback = code === PluginError.NetworkError && status
+			? 'Could not reach site (' + status + '), please try to open in webview.' : code;
+		return createPluginError(code, { status: status, message: message || fallback, url: url });
+	}
+	function checkResponse(response, options) {
+		if (response.ok || (options && options.search && response.status === 404)) return response;
+		if (response.status === 404 && options && options.notFoundCode) {
+			throw createPluginError(options.notFoundCode, {
+				status: response.status, message: options.message, url: response.url || undefined
+			});
+		}
+		throw httpError(response.status, options && options.message, response.url || undefined);
+	}
+	function isChallengeHtml(html, requestUrl, responseUrl) {
+		if (requestUrl && responseUrl) {
+			var a = hostBase(requestUrl), b = hostBase(responseUrl);
+			if (a && b && a !== b) return true;
+		}
+		var t = String(html || '').match(/<title[^>]*>([^<]*)<\/title>/i);
+		var title = t ? t[1].trim().toLowerCase() : '';
+		if (!title) return false;
+		return CHALLENGE_TITLES.indexOf(title) !== -1 || /\bcloudflare\b/i.test(title);
+	}
+	function assertNoChallenge(html, requestUrl, responseUrl, message) {
+		if (isChallengeHtml(html, requestUrl, responseUrl)) {
+			throw createPluginError(PluginError.Captcha, { status: 403, message: message, url: responseUrl || requestUrl });
+		}
+	}
+	function isPluginError(error) {
+		if (!(error instanceof Error)) return false;
+		var code = error.code;
+		return typeof code === 'string' && Object.keys(PluginError).some(function(k) { return PluginError[k] === code; });
+	}
+	return { PluginError: PluginError, createPluginError: createPluginError, httpError: httpError,
+		checkResponse: checkResponse, isChallengeHtml: isChallengeHtml, assertNoChallenge: assertNoChallenge,
+		isPluginError: isPluginError };
+})()
+    """.trimIndent()
+
+    /**
+     * Native side of `@libs/storage`: raw JSON items keyed per plugin, persisted in [LNReaderPluginStorage].
+     * Expiry and (de)serialisation stay in JS, which is where LNReader implements them.
+     */
+    private fun registerStorageBridge(qjs: QuickJs, pluginId: String) {
+        val store = pluginStorage
+        qjs.defineBinding("__lnStorageGet", FunctionBinding<String?> { args ->
+            val key = args.getOrNull(0) as? String ?: return@FunctionBinding null
+            store?.getRaw(pluginId, key)
+        })
+        qjs.defineBinding("__lnStorageSet", FunctionBinding<String?> { args ->
+            val key = args.getOrNull(0) as? String ?: return@FunctionBinding null
+            val item = args.getOrNull(1) as? String ?: return@FunctionBinding null
+            store?.setRaw(pluginId, key, item)
+            null
+        })
+        qjs.defineBinding("__lnStorageDelete", FunctionBinding<String?> { args ->
+            val key = args.getOrNull(0) as? String ?: return@FunctionBinding null
+            store?.delete(pluginId, key)
+            null
+        })
+        qjs.defineBinding("__lnStorageKeys", FunctionBinding<String?> { _ ->
+            org.json.JSONArray(store?.keys(pluginId).orEmpty()).toString()
+        })
+    }
+
+    /**
      * Setup module stubs for common LNReader require imports.
      */
     private suspend fun setupModuleSystem(qjs: QuickJs) {
@@ -550,10 +660,72 @@ class LNReaderEngine(
 			globalThis.cheerio = ${getNativeCheerioBridge()};
 			globalThis.htmlparser2 = ${getHtmlParser2Library()};
 			
+			// publicUrl via the plugin's own resolveUrl(path, isNovel), when it declares one.
+			globalThis.__lnPublicUrl = function(plugin, path, isNovel) {
+				try {
+					if (plugin && typeof plugin.resolveUrl === 'function' && path) {
+						var r = plugin.resolveUrl(String(path), isNovel);
+						if (typeof r === 'string' && r) return r;
+					}
+				} catch (e) {}
+				return undefined;
+			};
+			globalThis.__lnWithPublicUrl = function(plugin, items) {
+				if (!Array.isArray(items)) return items;
+				return items.map(function(item) {
+					if (!item || typeof item !== 'object') return item;
+					var u = globalThis.__lnPublicUrl(plugin, item.path, true);
+					return u ? Object.assign({}, item, { publicUrl: u }) : item;
+				});
+			};
+			// The plugin's declared imageRequestInit.headers as a flat string map ('referrer' is treated as Referer).
+			globalThis.__lnImageHeaders = function(plugin) {
+				var out = {};
+				try {
+					var h = plugin && plugin.imageRequestInit && plugin.imageRequestInit.headers;
+					if (h && typeof h.forEach === 'function' && typeof h.get === 'function') {
+						h.forEach(function(v, k) { out[String(k)] = String(v); });
+					} else if (h && typeof h === 'object') {
+						Object.keys(h).forEach(function(k) { if (h[k] != null) out[k] = String(h[k]); });
+					}
+				} catch (e) {}
+				return out;
+			};
 			globalThis.__libs_novelStatus = ${getNovelStatusLibrary()};
 			globalThis.__libs_filterInputs = ${getFilterInputsLibrary()};
 			globalThis.__libs_dayjs = ${getDayjsLibrary()};
 			globalThis.__libs_aes = ${getAesLibrary()};
+			globalThis.__libs_pluginError = ${getPluginErrorLibrary()};
+			globalThis.__libs_storage = (function() {
+				function read(key, raw) {
+					var s = __lnStorageGet(String(key));
+					if (!s) return undefined;
+					var item;
+					try { item = JSON.parse(s); } catch (e) { return undefined; }
+					if (item.expires && Date.now() > item.expires) {
+						__lnStorageDelete(String(key));
+						return undefined;
+					}
+					return raw ? item : item.value;
+				}
+				var storage = {
+					set: function(key, value, expires) {
+						var item = {
+							created: new Date().toISOString(),
+							value: value,
+							expires: expires instanceof Date ? expires.getTime() : expires
+						};
+						__lnStorageSet(String(key), JSON.stringify(item));
+					},
+					get: read,
+					delete: function(key) { __lnStorageDelete(String(key)); },
+					getAllKeys: function() { return JSON.parse(__lnStorageKeys() || '[]'); },
+					clearAll: function() { this.getAllKeys().forEach(function(k) { __lnStorageDelete(k); }); }
+				};
+				// WebView-captured storage has no equivalent here; same "nothing captured" answer LNReader gives.
+				var web = { get: function() { return undefined; } };
+				return { storage: storage, localStorage: web, sessionStorage: web };
+			})();
 			
 			// Module stubs for LNReader plugin imports
 			if (typeof globalThis.require === 'undefined') {
@@ -561,34 +733,51 @@ class LNReaderEngine(
 					console.log('REQUIRE:', name);
 					if (name === '@libs/fetch') return {
 						fetchApi: function(url, options) { return globalThis.fetch(url, options); },
-						fetchText: function(url, options) { return globalThis.fetch(url, options).then(function(res) { return res.text(); }); },
+						// Mirrors LNReader: '' on any failure / non-2xx, optional charset for legacy sites.
+						fetchText: function(url, options, encoding) {
+							var init = Object.assign({}, options || {});
+							if (encoding) init.__responseCharset = encoding;
+							return globalThis.fetch(url, init).then(function(res) {
+								return res.ok ? res.text() : '';
+							}).catch(function() { return ''; });
+						},
 						fetchProto: function(protoInit, url, options) { return globalThis.fetchProto(protoInit, url, options); },
+						fetchViaWebview: function() {
+							return Promise.reject(new Error('fetchViaWebview is not supported in Kototoro. Open the source in the in-app browser instead.'));
+						},
 						fetchFile: function(url) { return globalThis.fetch(url).then(function(res) { return res.text(); }); }
 					};
 					if (name === '@libs/novelStatus') return globalThis.__libs_novelStatus;
 					if (name === '@libs/filterInputs') return globalThis.__libs_filterInputs;
 					if (name === '@libs/aes') return globalThis.__libs_aes;
 					
-					if (name === '@libs/storage') return {
-						storage: { get: function(key) { return null; }, set: function(key, value) {}, delete: function(key) {} },
-						get: function(key) { return null; },
-						set: function(key, value) {},
-						delete: function(key) {}
+					if (name === '@libs/storage') return globalThis.__libs_storage;
+					if (name === '@libs/defaultCover') return {
+						defaultCover: 'https://github.com/lnreader/lnreader-plugins/blob/master/public/static/coverNotAvailable.webp?raw=true'
 					};
-					if (name === '@libs/defaultCover') return { defaultCover: '' };
-					if (name === '@libs/isAbsoluteUrl') return {
+					if (name === '@libs/isAbsoluteUrl' || name === '@libs/isUrlAbsolute') return {
 						isUrlAbsolute: function(url) {
-							if (!url) return false;
-							return /^https?:\/\//i.test(url);
+							if (url) {
+								if (url.indexOf('//') === 0) return true;
+								if (url.indexOf('://') === -1) return false;
+								if (url.indexOf('.') === -1) return false;
+								if (url.indexOf('/') === -1) return false;
+								if (url.indexOf(':') > url.indexOf('/')) return false;
+								if (url.indexOf('://') < url.indexOf('.')) return true;
+							}
+							return false;
 						}
 					};
-					if (name === '@libs/isUrlAbsolute') return {
-						isUrlAbsolute: function(url) {
-							if (!url) return false;
-							return /^https?:\/\//i.test(url);
-						}
+					if (name === 'urlencode') return {
+						encode: function(str) { return encodeURIComponent(String(str)); },
+						decode: function(str) { try { return decodeURIComponent(String(str)); } catch (e) { return String(str); } }
 					};
-					
+					if (name === '@libs/utils') return {
+						utf8ToBytes: function(str) { return new TextEncoder().encode(String(str)); },
+						bytesToUtf8: function(bytes) { return new TextDecoder().decode(bytes); }
+					};
+					if (name === '@libs/pluginError') return globalThis.__libs_pluginError;
+
 					if (name === 'htmlparser2') return globalThis.htmlparser2;
 					if (name === 'cheerio') return globalThis.cheerio;
 					if (name === 'dayjs') return globalThis.__libs_dayjs;
@@ -844,6 +1033,19 @@ class LNReaderEngine(
                             if (prev == null) org.jsoup.select.Elements()
                             else if (subSel.isNotEmpty() && !prev.`is`(subSel)) org.jsoup.select.Elements()
                             else org.jsoup.select.Elements(prev)
+                        }
+                        selector.startsWith("__nextUntil__") || selector.startsWith("__prevUntil__") -> {
+                            // cheerio nextUntil/prevUntil: following/preceding siblings up to (not including)
+                            // the first one matching the selector, or all of them when nothing matches.
+                            val forward = selector.startsWith("__nextUntil__")
+                            val stopSel = selector.substringAfter("__", "").substringAfter("__").removePrefix(":")
+                            val result = org.jsoup.select.Elements()
+                            var sib = if (forward) parent.nextElementSibling() else parent.previousElementSibling()
+                            while (sib != null && (stopSel.isEmpty() || !sib.`is`(stopSel))) {
+                                result.add(sib)
+                                sib = if (forward) sib.nextElementSibling() else sib.previousElementSibling()
+                            }
+                            result
                         }
                         selector.startsWith("__nextAll__") -> {
                             val subSel = selector.substringAfter("__nextAll__").removePrefix(":")
@@ -1235,6 +1437,20 @@ class LNReaderEngine(
 								if (!result.items || result.items.length === 0) return createSelection(parentId, {items:[]});
 								const q = subSel ? ('__nextAll__:' + subSel) : '__nextAll__';
 								return createSelection(docId, parseQuery(result.items[0].id, q));
+							},
+							nextUntil: function(stopSel) {
+								if (!result.items || result.items.length === 0) return createSelection(parentId, {items:[]});
+								return createSelection(docId, parseQuery(result.items[0].id, '__nextUntil__:' + (stopSel || '')));
+							},
+							prevUntil: function(stopSel) {
+								if (!result.items || result.items.length === 0) return createSelection(parentId, {items:[]});
+								return createSelection(docId, parseQuery(result.items[0].id, '__prevUntil__:' + (stopSel || '')));
+							},
+							toString: function() {
+								if (!result.items) return '';
+								return result.items.map(function(item) {
+									return globalThis.__nativeCheerio('outerHtml', item.id) || '';
+								}).join('');
 							},
 							prev: function(subSel) {
 								if (!result.items || result.items.length === 0) return createSelection(parentId, {items:[]});

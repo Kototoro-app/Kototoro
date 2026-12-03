@@ -4,6 +4,7 @@ import android.net.Uri
 import android.view.Surface
 import androidx.media3.common.Player
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.SubtitleView
 import eu.kanade.tachiyomi.animesource.model.Track
 import java.util.Locale
 import org.skepsun.kototoro.video.domain.PlaybackSubtitle
@@ -94,9 +95,12 @@ interface VideoPlayerEngine {
         fun onFileLoaded() = Unit
         fun onPlaybackFailed(message: String?) = Unit
         fun onSeek(positionMs: Long) = Unit
-        fun onSubtitleTextChanged(text: String?) = Unit
+        fun onSubtitleChanged(text: String?) = Unit
         fun onSubtitleTracksChanged(tracks: List<TrackInfo>) = Unit
         fun onRenderedFirstFrame() = Unit
+
+        /** Displayed width/height ratio of the video (pixel aspect applied), or 0 while unknown. */
+        fun onVideoAspectChanged(aspect: Float) = Unit
     }
 
     data class TrackInfo(
@@ -134,6 +138,9 @@ interface VideoPlayerEngine {
     fun addListener(listener: Listener)
     fun removeListener(listener: Listener)
     fun attachPlayerView(view: PlayerView)
+
+    /** Hosts the libass overlay for ASS/SSA tracks; engines without libass ignore it. */
+    fun attachAssSubtitleView(view: SubtitleView) = Unit
     fun setVideoSurface(surface: Surface?)
     fun clearVideoSurface()
     fun load(request: PlaybackRequest)

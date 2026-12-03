@@ -16,6 +16,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -66,6 +68,7 @@ import org.skepsun.kototoro.download.ui.worker.DownloadWorker
 import org.skepsun.kototoro.history.data.HistoryRepository
 import org.skepsun.kototoro.history.domain.HistoryUpdateUseCase
 import org.skepsun.kototoro.list.domain.ReadingProgress.Companion.PROGRESS_NONE
+import org.skepsun.kototoro.list.domain.readingProgressOf
 import org.skepsun.kototoro.local.data.LocalStorageChanges
 import org.skepsun.kototoro.local.domain.DeleteLocalContentUseCase
 import org.skepsun.kototoro.local.domain.model.LocalContent
@@ -91,6 +94,8 @@ import org.skepsun.kototoro.parsers.model.ContentType
 import org.skepsun.kototoro.reader.domain.PageLoader
 import org.skepsun.kototoro.reader.domain.ReaderPageEnhancementController
 import org.skepsun.kototoro.reader.domain.TranslationLayerState
+import org.skepsun.kototoro.reader.translate.domain.RemoteTranslationConsentRequest
+import org.skepsun.kototoro.reader.translate.domain.isRemoteTranslationAllowed
 import org.skepsun.kototoro.reader.translate.domain.normalizeReaderTranslationLanguageTag
 import org.skepsun.kototoro.reader.translate.domain.resolveReaderTranslationSourceLanguage
 import org.skepsun.kototoro.reader.ui.compose.insertChapterBreaks
@@ -206,6 +211,8 @@ class ReaderViewModel @Inject constructor(
     val translationLayerState = MutableStateFlow(TranslationLayerState.IDLE)
     val chapterTranslationProgress = MutableStateFlow<ChapterTranslationProgress?>(null)
     val translationTaskPanelVersion = MutableStateFlow(0L)
+    val onRemoteTranslationConsentRequired: Flow<RemoteTranslationConsentRequest> =
+        enhancementController.observeRemoteTranslationConsentRequired()
     private val translationStateByPageId = linkedMapOf<Long, TranslationLayerState>()
     private val translationStateUpdatedAtByPageId = linkedMapOf<Long, Long>()
     private val pageReloadNonces = linkedMapOf<Long, Long>()
@@ -510,8 +517,15 @@ class ReaderViewModel @Inject constructor(
         }
     }
 
+    fun cancelTranslationTasks() {
+        enhancementController.cancelAllTranslationTasks()
+    }
+
     fun retryTranslationForPage(pageId: Long) {
         launchJob(Dispatchers.Default) {
+            if (!settings.isRemoteTranslationAllowed(isNovel = false)) {
+                return@launchJob
+            }
             val page = getCurrentChapterPages().orEmpty().firstOrNull { it.id == pageId }
             if (page != null) {
                 pageLoader.invalidateTask(page)
@@ -525,6 +539,20 @@ class ReaderViewModel @Inject constructor(
             if (currentPageId == pageId) {
                 rebuildPages()
             }
+        }
+    }
+
+    internal suspend fun editableBubbleTexts(pageId: Long): List<String> = enhancementController.editableBubbleTexts(pageId)
+
+    internal fun retranslateBubble(pageId: Long, index: Int, expectedText: String, originalText: String) {
+        launchJob(Dispatchers.Default) {
+            if (!enhancementController.retranslateBubble(pageId, index, expectedText, originalText)) {
+                onShowToast.call(R.string.reader_translation_bubble_failed)
+                return@launchJob
+            }
+            pageLoader.invalidateTask(pageId)
+            markPageForReload(pageId)
+            rebuildPages()
         }
     }
 
@@ -694,8 +722,40 @@ class ReaderViewModel @Inject constructor(
         val prevJob = pageSaveJob
         pageSaveJob = launchLoadingJob(Dispatchers.Default) {
             prevJob?.cancelAndJoin()
-            val dest = pageSaveHelper.save(setOf(createPageSaveTask(page)))
+            val task = createPageSaveTask(page)
+            val dest = pageSaveHelper.save(setOf(task))
+            lastCopiedPageTask = task to dest.single()
             onPageSaved.call(dest)
+        }
+    }
+
+    /** The page the last plain save copied as is, so the save message can offer to crop it instead. */
+    @Volatile
+    var lastCopiedPageTask: Pair<PageSaveHelper.Task, Uri>? = null
+        private set
+
+    /** Crops the page of a save that just copied it as is, and replaces that copy with the result. */
+    fun cropAndSavePage(pageSaveHelper: PageSaveHelper, task: PageSaveHelper.Task, replacing: Uri) {
+        val prevJob = pageSaveJob
+        pageSaveJob = launchLoadingJob(Dispatchers.Default) {
+            prevJob?.cancelAndJoin()
+            val dest = pageSaveHelper.cropAndSave(task, replacing)
+            lastCopiedPageTask = null
+            onPageSaved.call(setOf(dest))
+        }
+    }
+
+    /** Like [saveCurrentPage], but through the crop editor: the result is re-encoded as a still image. */
+    fun cropAndSaveCurrentPage(
+        pageSaveHelper: PageSaveHelper,
+        page: ReaderPage? = null,
+    ) {
+        val prevJob = pageSaveJob
+        pageSaveJob = launchLoadingJob(Dispatchers.Default) {
+            prevJob?.cancelAndJoin()
+            val dest = pageSaveHelper.cropAndSave(createPageSaveTask(page))
+            lastCopiedPageTask = null
+            onPageSaved.call(setOf(dest))
         }
     }
 
@@ -1101,22 +1161,23 @@ class ReaderViewModel @Inject constructor(
             var exception: Exception? = null
             var loadedDetails: ContentDetails? = null
             try {
-                detailsLoadUseCase(intent, force = false)
-                    .collect { details ->
+                val collector = FlowCollector<ContentDetails> { details ->
                         loadedDetails = details
+                        val manga = details.toContent()
+                        val bookKey = "${manga.source.name}:${manga.id}"
                         val translatedLanguage = savedStateHandle[ReaderIntent.EXTRA_TRANSLATED_LANGUAGE]
-                            ?: details.toContent().source.locale
+                            ?: manga.source.locale
                         val sourceLanguage: String? = savedStateHandle[ReaderIntent.EXTRA_SOURCE_LANGUAGE]
                         pageLoader.setTranslationLanguageContext(
                             translatedLanguage = translatedLanguage,
                             sourceLanguage = sourceLanguage,
                             branch = selectedBranch.value ?: savedStateHandle[ReaderIntent.EXTRA_BRANCH],
+                            bookKey = bookKey,
                         )
                         if (mangaDetails.value == null) {
                             mangaDetails.value = details
                         }
                         chaptersLoader.init(details)
-                        val manga = details.toContent()
                         val reversed = dataRepository.isChaptersReversed(manga.id)
                         chaptersLoader.isChaptersReversed = reversed
                         isChapterOrderReversed.value = reversed
@@ -1129,13 +1190,13 @@ class ReaderViewModel @Inject constructor(
                             contentType == ContentType.VIDEO || contentType == ContentType.HENTAI_VIDEO
                         ) {
                             onRedirectToReader.call(manga)
-                            return@collect
+                            return@FlowCollector
                         }
                         // obtain state
                         if (readingState.value == null) {
                             val newState = getStateFromIntent(manga)
                             if (newState == null) {
-                                return@collect // manga not loaded yet if cannot get state
+                                return@FlowCollector // manga not loaded yet if cannot get state
                             }
                             readingState.value = newState
                             val mode = runCatchingCancellable {
@@ -1147,6 +1208,7 @@ class ReaderViewModel @Inject constructor(
                                 translatedLanguage = translatedLanguage,
                                 sourceLanguage = sourceLanguage,
                                 branch = branch,
+                                bookKey = bookKey,
                             )
                             readerMode.value = mode
                             try {
@@ -1154,12 +1216,12 @@ class ReaderViewModel @Inject constructor(
                             } catch (e: Exception) {
                                 readingState.value = null // try next time
                                 exception = e.mergeWith(exception)
-                                return@collect
+                                return@FlowCollector
                             }
                             val initialPages = chaptersLoader.getPages(newState.chapterId)
                             if (initialPages.isNotEmpty() && initialPages.all { it.url.looksLikeNovelUrl() }) {
                                 onRedirectToReader.call(manga.copy(source = LocalNovelSource))
-                                return@collect
+                                return@FlowCollector
                             }
                         } else {
                             val state = readingState.value!!
@@ -1194,7 +1256,15 @@ class ReaderViewModel @Inject constructor(
                         notifyStateChanged()
                         skipBoundaryLoadOnce.set(true)
                         content.value = ReaderContent(getSplitPagesSnapshot(), readingState.value)
-                    }
+                }
+                detailsLoadUseCase(intent, force = false).collect(collector)
+                // A chapter opened from the subscriptions feed may be newer than the cached snapshot: refresh once.
+                val requestedChapterId = savedStateHandle.get<ReaderState>(ReaderIntent.EXTRA_STATE)?.chapterId
+                if (readingState.value == null && exception == null && requestedChapterId != null &&
+                    loadedDetails?.toContent()?.findChapterById(requestedChapterId) == null
+                ) {
+                    detailsLoadUseCase(intent, force = true).collect(collector)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1404,7 +1474,13 @@ class ReaderViewModel @Inject constructor(
         uiState.value = newState
         if (isIncognitoMode.value == false) {
             statsCollector.onStateChanged(m.id, state)
-            discordRpc.updateRpc(m.toContent(), newState)
+            // The reader list is flipped when the chapter order is reversed; Discord should show the natural number.
+            val rpcState = if (isChapterOrderReversed.value && chapterIndex >= 0) {
+                newState.copy(chapterIndex = newState.chaptersTotal - 1 - chapterIndex)
+            } else {
+                newState
+            }
+            discordRpc.updateRpc(m.toContent(), rpcState)
         }
         updateCurrentChapterTranslationProgress()
     }
@@ -1438,12 +1514,13 @@ class ReaderViewModel @Inject constructor(
             }
         }
         val pagesCount = chaptersLoader.getPagesCount(chapterId)
-        if (chaptersCount == 0 || pagesCount == 0 || chapterIndex == -1) {
-            return PROGRESS_NONE
-        }
-        val pagePercent = (pageIndex + 1) / pagesCount.toFloat()
-        val ppc = 1f / chaptersCount
-        return ppc * chapterIndex + ppc * pagePercent
+        // Last page of the last chapter is a full read, never 99.x% (issue #750).
+        return readingProgressOf(
+            chapterIndex = chapterIndex,
+            chaptersCount = chaptersCount,
+            pageIndex = pageIndex,
+            pagesCount = pagesCount,
+        )
     }
 
     fun recordExplicitJump(toState: ReaderState, source: String) {

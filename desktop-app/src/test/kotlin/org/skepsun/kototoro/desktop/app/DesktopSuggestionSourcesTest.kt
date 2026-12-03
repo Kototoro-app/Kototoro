@@ -2,9 +2,12 @@ package org.skepsun.kototoro.desktop.app
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.core.extensions.SourceNsfwOverrideSet
 import org.skepsun.kototoro.core.source.SourceEcosystem
 import org.skepsun.kototoro.core.source.SourceListing
 import org.skepsun.kototoro.core.source.SourceRef
+import org.skepsun.kototoro.core.ui.suggestions.filterSuggestionSourceOptions
+import org.skepsun.kototoro.core.ui.suggestions.suggestionSourceSummary
 
 class DesktopSuggestionSourcesTest {
     private fun option(name: String, contentType: String, ecosystem: SourceEcosystem, title: String = name) =
@@ -59,5 +62,14 @@ class DesktopSuggestionSourcesTest {
         val listing = SourceListing(SourceRef("fixture", "zh", "MANGA"), "Fixture", SourceEcosystem.MIHON, true)
         assertEquals(listOf(SuggestionSourceOption("fixture", "Fixture", "MANGA", SourceEcosystem.MIHON)),
             suggestionSourceOptions(listOf(listing)))
+    }
+
+    @Test
+    fun `video content type is independent of the adult flag and honors overrides`() {
+        val listing = SourceListing(SourceRef("fixture", "zh", "HENTAI_VIDEO"), "Fixture", SourceEcosystem.ANIYOMI, true)
+        val adult = suggestionSourceOptions(listOf(listing)).single()
+        assertEquals(SuggestionSourceOption("fixture", "Fixture", "VIDEO", SourceEcosystem.ANIYOMI, true), adult)
+        val overrides = SourceNsfwOverrideSet().withOverride(listOf("fixture"), false)
+        assertEquals(adult.copy(isAdult = false), suggestionSourceOptions(listOf(listing), overrides).single())
     }
 }

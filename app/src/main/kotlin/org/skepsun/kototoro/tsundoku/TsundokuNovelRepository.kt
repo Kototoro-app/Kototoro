@@ -45,6 +45,7 @@ import org.skepsun.kototoro.parsers.model.NovelChapterContent
 import org.skepsun.kototoro.parsers.model.RATING_UNKNOWN
 import org.skepsun.kototoro.parsers.model.SortOrder
 import org.skepsun.kototoro.parsers.util.longHashCode
+import org.skepsun.kototoro.reader.novel.NovelHtmlNormalizer
 import org.skepsun.kototoro.tsundoku.model.TsundokuNovelSource
 import java.net.URLEncoder
 
@@ -77,6 +78,9 @@ class TsundokuNovelRepository(
         private const val TAG = "TsundokuNovelRepository"
         private const val MANGA_SNAPSHOT_CACHE_SIZE = 100
         private const val CHAPTER_SNAPSHOT_CACHE_SIZE = 500
+        private val HTML_BODY_TAG = Regex(
+            "(?i)</?(p|br|div|span|h[1-6]|em|strong|b|i|u|blockquote|li|ul|ol|hr|img|section|article)\\b[^>]*>",
+        )
     }
 
     private var lastOffset = -1
@@ -356,9 +360,12 @@ class TsundokuNovelRepository(
     /**
      * Novel body for offline download / rendering.
      *
-     * Concatenates every page's text (inline `Page.text`, else [Source.fetchPageText]) into a
-     * simple escaped `<p>`-wrapped HTML. Returns null when the upstream yields no text at all,
-     * letting callers fall back to the [getPagesImpl] path.
+     * Concatenates every page's text (inline `Page.text`, else [Source.fetchPageText]) into HTML.
+     * Novel extensions usually return the chapter as HTML, which is kept as-is like the
+     * [getPagesImpl] path (every caller sanitizes it); plain-text bodies are split into `<p>`
+     * paragraphs. Escaping an HTML body instead left the whole chapter on one line, so the reader
+     * saw a single paragraph (and translated only that). Returns null when the upstream yields no
+     * text at all, letting callers fall back to the [getPagesImpl] path.
      */
     override suspend fun getChapterContent(
         chapter: ContentChapter,
@@ -385,7 +392,9 @@ class TsundokuNovelRepository(
             return@withContext null
         }
 
-        val html = parts.joinToString("\n") { part -> "<p>${escapeHtml(part)}</p>" }
+        val html = parts.joinToString("\n") { part ->
+            if (HTML_BODY_TAG.containsMatchIn(part)) part else NovelHtmlNormalizer.fromPlainText(part)
+        }
         val images = pages.mapNotNull { page ->
             page.imageUrl?.takeIf { it.isNotBlank() }
                 ?.let { imageUrl -> NovelChapterContent.NovelImage(url = imageUrl, headers = pageHeaders(page)) }
@@ -854,19 +863,6 @@ class TsundokuNovelRepository(
         // Base64.DEFAULT, which accepts this form.
         val encoded = java.util.Base64.getEncoder().encodeToString(text.toByteArray(Charsets.UTF_8))
         return "data:text/html;base64,$encoded"
-    }
-
-    private fun escapeHtml(value: String): String = buildString(value.length + 16) {
-        for (ch in value) {
-            when (ch) {
-                '&' -> append("&amp;")
-                '<' -> append("&lt;")
-                '>' -> append("&gt;")
-                '"' -> append("&quot;")
-                '\'' -> append("&#39;")
-                else -> append(ch)
-            }
-        }
     }
 
     private fun toImageContentPage(page: Page, sChapter: SChapter, chapterId: Long, index: Int): ContentPage {

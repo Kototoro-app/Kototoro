@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -29,7 +28,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -42,11 +40,10 @@ import org.skepsun.kototoro.core.ui.compose.LocalNavAnimatedVisibilityScope
 import org.skepsun.kototoro.core.ui.compose.LocalSharedTransitionScope
 import org.skepsun.kototoro.core.ui.compose.rememberRailAnimationFactor
 import org.skepsun.kototoro.core.ui.compose.compactPosterRailCardStyle
-import org.skepsun.kototoro.core.model.isNsfw
 import org.skepsun.kototoro.core.ui.compose.contentCoverSharedKey
 import org.skepsun.kototoro.core.ui.compose.HeroCoverSnapshotStore
 import org.skepsun.kototoro.list.ui.compose.ContentCardCornerBadges
-import org.skepsun.kototoro.list.ui.compose.ContentCardNsfwBadge
+import org.skepsun.kototoro.list.ui.compose.carouselEndBadges
 import org.skepsun.kototoro.list.ui.compose.asBadgeModel
 import org.skepsun.kototoro.list.ui.compose.contentCardBadgeMetricsFor
 import org.skepsun.kototoro.core.ui.compose.rememberHorizontalRailScrollIntensity
@@ -59,7 +56,7 @@ import org.skepsun.kototoro.list.ui.model.buildInfoText
 fun DiscoverCarousel(
     row: DiscoverCarouselRow,
     gridScale: Float,
-    badgesBottomRight: Set<String>,
+    cardBadges: Set<String>,
     onItemClick: (ContentListModel, Rect?, String?) -> Unit,
     onMoreClick: (org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteCategory) -> Unit,
     modifier: Modifier = Modifier
@@ -118,7 +115,7 @@ fun DiscoverCarousel(
                         DiscoverPosterCard(
                             model = model,
                             posterStyle = posterStyle,
-                            badgesBottomRight = badgesBottomRight,
+                            cardBadges = cardBadges,
                             sharedElementKey = sharedElementKey,
                             onClick = { onItemClick(model, null, sharedElementKey) },
                             modifier = animatedModifier,
@@ -137,7 +134,7 @@ fun DiscoverCarousel(
 private fun DiscoverPosterCard(
     model: ContentListModel,
     posterStyle: org.skepsun.kototoro.core.ui.compose.CompactPosterCardStyle,
-    badgesBottomRight: Set<String>,
+    cardBadges: Set<String>,
     sharedElementKey: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -194,42 +191,18 @@ private fun DiscoverPosterCard(
                 modifier = Modifier.matchParentSize(),
                 onSuccess = onImageSuccess,
             )
-            model.scoreText?.takeIf { it.isNotBlank() }?.let { scoreText ->
-                Surface(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(8.dp),
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.84f),
-                ) {
-                    Text(
-                        text = scoreText,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    )
-                }
-            }
-            if ("nsfw" in badgesBottomRight) {
-                ContentCardCornerBadges(
-                    badges = badgesBottomRight,
-                    item = model.asBadgeModel(),
-                    corner = Alignment.BottomEnd,
-                    cardRadius = 12.dp,
-                    metrics = badgeMetrics,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(badgeMetrics.outerPadding),
-                )
-            } else if (model.manga.isNsfw()) {
-                ContentCardNsfwBadge(
-                    metrics = badgeMetrics,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(badgeMetrics.outerPadding),
-                )
-            }
+            // One capsule at the top end, as on the grid cards: score, reading status and the NSFW mark.
+            val endBadges = remember(cardBadges) { carouselEndBadges(cardBadges, withScore = true) }
+            ContentCardCornerBadges(
+                badges = endBadges,
+                item = remember(model) { model.asBadgeModel() },
+                corner = Alignment.TopEnd,
+                cardRadius = 12.dp,
+                metrics = badgeMetrics,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(badgeMetrics.outerPadding),
+            )
         }
         Text(
             text = model.title,

@@ -40,6 +40,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import dagger.hilt.android.EntryPointAccessors
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.compose.runtime.State
@@ -90,8 +91,13 @@ import org.skepsun.kototoro.core.ui.glass.LocalGlassPrefs
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import org.skepsun.kototoro.core.ui.theme.LocalInterfaceStyle
+import org.skepsun.kototoro.core.prefs.AppSettings
+import org.skepsun.kototoro.core.prefs.ExplorePage
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import org.skepsun.kototoro.core.prefs.InterfaceStyle
 import org.skepsun.kototoro.core.prefs.ListToDetailsTransition
+import org.skepsun.kototoro.core.prefs.observeAsState
 import org.skepsun.kototoro.core.ui.compose.KototoroLoadingIndicator
 import org.skepsun.kototoro.core.ui.compose.contentCoverSharedKey
 import org.skepsun.kototoro.core.ui.compose.resolveSourceTitleForUi
@@ -274,6 +280,12 @@ fun MainShellScene(
         }
     }
 
+    // The shell's own lifecycle owner, pinned for the chrome below. After a details push/pop the
+    // chrome group re-entered composition reading the popped details entry's lifecycle owner
+    // (navigation3 provides one per entry) instead of this one. That owner is DESTROYED, so every
+    // collectAsStateWithLifecycle in the chrome stopped: the bottom nav kept highlighting the page
+    // it was opened from while the pages kept switching.
+    val shellLifecycleOwner = LocalLifecycleOwner.current
     Box(modifier = modifier) {
         val useLiquidGlass = LocalInterfaceStyle.current == InterfaceStyle.IOS
         RouteLiquidGlassBackdrop(
@@ -346,7 +358,10 @@ fun MainShellScene(
                         )
                     }
                 }
-                CompositionLocalProvider(LocalImmersiveEdgeBackdrop provides edgeBackdrop) {
+                CompositionLocalProvider(
+                    LocalImmersiveEdgeBackdrop provides edgeBackdrop,
+                    LocalLifecycleOwner provides shellLifecycleOwner,
+                ) {
                     Box(Modifier.fillMaxSize().padding(horizontalCutoutPadding)) {
                         mainShellChrome()
                     }
@@ -406,6 +421,7 @@ private fun MainShellTopLevelEntryContent(
             ownerRoute = TOP_BAR_OWNER_DISCOVER,
             onExploreSourceSelectionTopBarChanged = onExploreSourceSelectionTopBarChanged,
             onContextualMenuActionsChanged = onContextualMenuActionsChanged,
+            navigateToDetailsWithContent = navigateToDetailsWithContent,
             navigateToDetailsWithOrigin = navigateToDetailsWithOrigin,
         )
         org.skepsun.kototoro.main.ui.navigation3.HistoryNavKey -> HistoryTopLevelRouteContent(
@@ -435,6 +451,7 @@ private fun MainShellTopLevelEntryContent(
             ownerRoute = TOP_BAR_OWNER_EXPLORE,
             onExploreSourceSelectionTopBarChanged = onExploreSourceSelectionTopBarChanged,
             onContextualMenuActionsChanged = onContextualMenuActionsChanged,
+            navigateToDetailsWithContent = navigateToDetailsWithContent,
             navigateToDetailsWithOrigin = navigateToDetailsWithOrigin,
         )
         org.skepsun.kototoro.main.ui.navigation3.FeedNavKey -> FeedTopLevelRouteContent(
@@ -567,58 +584,54 @@ private fun MainShellTopLevelEntryContent(
                 }
             }
 
-            RouteLiquidGlassBackdrop(
-                ownerKey = "details:${key.mangaId}",
-                active = true,
-            ) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides animatedVisibilityScope) {
-                        val pendingContent = remember { PendingDetailsNavigation.lastContent() }
-                        val pendingSharedKey = remember { PendingDetailsNavigation.lastSharedElementKey() }
-                        val mangaDetails by detailsViewModel.mangaDetails.collectAsStateWithLifecycle()
-                        val sharedKey = remember(pendingSharedKey, mangaDetails, pendingContent) {
-                            pendingSharedKey ?: run {
-                                val content = mangaDetails?.toContent() ?: pendingContent
-                                content?.let { c ->
-                                    contentCoverSharedKey(c.source.name, c.coverUrl.orEmpty())
-                                }
+            // Shell chrome samples MainRouteScene. Details supplies its own glass sources to its controls.
+            Box(modifier = Modifier.fillMaxSize()) {
+                CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides animatedVisibilityScope) {
+                    val pendingContent = remember { PendingDetailsNavigation.lastContent() }
+                    val pendingSharedKey = remember { PendingDetailsNavigation.lastSharedElementKey() }
+                    val mangaDetails by detailsViewModel.mangaDetails.collectAsStateWithLifecycle()
+                    val sharedKey = remember(pendingSharedKey, mangaDetails, pendingContent) {
+                        pendingSharedKey ?: run {
+                            val content = mangaDetails?.toContent() ?: pendingContent
+                            content?.let { c ->
+                                contentCoverSharedKey(c.source.name, c.coverUrl.orEmpty())
                             }
                         }
-                        DetailsScreen(
-                            viewModel = detailsViewModel,
-                            pagesViewModel = pagesViewModel,
-                            bookmarksViewModel = bookmarksViewModel,
-                            settings = entryPoint.settings(),
-                            appRouter = appRouter,
-                            pageSaveHelper = effectivePageSaveHelper,
-                            onBackClick = {
-                                onDetailsReturnTransitionRequested()
-                                mainNavState.pop()
-                            },
-                            activeSpaceId = null,
-                            onSpaceSwitcherClick = {},
-                            onBottomPanelStateChanged = onDetailsBottomPanelStateChanged,
-                            sharedElementKey = sharedKey,
-                            onActionClick = { action ->
-                                handleDetailsAction(
-                                    action = action,
-                                    appRouter = appRouter,
-                                    viewModel = detailsViewModel,
-                                    appShortcutManager = entryPoint.appShortcutManager(),
-                                    coroutineScope = detailsCoroutineScope,
-                                    snackbarHost = rootView,
-                                    overrideEditLauncher = overrideEditLauncher,
-                                    onOpenSourceList = { source, filter, sortOrder ->
-                                        mainNavigator.openContentList(source, filter, sortOrder)
-                                    },
-                                    onFinish = {
-                                        onDetailsReturnTransitionRequested()
-                                        mainNavState.pop()
-                                    },
-                                )
-                            },
-                        )
                     }
+                    DetailsScreen(
+                        viewModel = detailsViewModel,
+                        pagesViewModel = pagesViewModel,
+                        bookmarksViewModel = bookmarksViewModel,
+                        settings = entryPoint.settings(),
+                        appRouter = appRouter,
+                        pageSaveHelper = effectivePageSaveHelper,
+                        onBackClick = {
+                            onDetailsReturnTransitionRequested()
+                            mainNavState.pop()
+                        },
+                        activeSpaceId = null,
+                        onSpaceSwitcherClick = {},
+                        onBottomPanelStateChanged = onDetailsBottomPanelStateChanged,
+                        sharedElementKey = sharedKey,
+                        onActionClick = { action ->
+                            handleDetailsAction(
+                                action = action,
+                                appRouter = appRouter,
+                                viewModel = detailsViewModel,
+                                appShortcutManager = entryPoint.appShortcutManager(),
+                                coroutineScope = detailsCoroutineScope,
+                                snackbarHost = rootView,
+                                overrideEditLauncher = overrideEditLauncher,
+                                onOpenSourceList = { source, filter, sortOrder ->
+                                    mainNavigator.openContentList(source, filter, sortOrder)
+                                },
+                                onFinish = {
+                                    onDetailsReturnTransitionRequested()
+                                    mainNavState.pop()
+                                },
+                            )
+                        },
+                    )
                 }
             }
         }
@@ -721,16 +734,83 @@ internal fun BrowseTopLevelRouteContent(
     ownerRoute: String,
     onExploreSourceSelectionTopBarChanged: (TopBarOverrideState?) -> Unit,
     onContextualMenuActionsChanged: (RouteScopedTopBarMenuActions) -> Unit,
+    navigateToDetailsWithContent: (Content, String?) -> Unit,
     navigateToDetailsWithOrigin: (org.skepsun.kototoro.details.ui.model.DetailsOrigin, String?) -> Unit,
 ) {
     val exploreViewModel = spaceBoundHiltViewModel<org.skepsun.kototoro.explore.ui.ExploreViewModel>("explore")
     val discoverViewModel = spaceBoundHiltViewModel<org.skepsun.kototoro.discover.ui.DiscoverViewModel>("discover")
+    val discoveryFeedViewModel = hiltViewModel<org.skepsun.kototoro.explore.ui.DiscoveryFeedViewModel>()
     val selectedGroupTab by exploreViewModel.currentGroupTab.collectAsStateWithLifecycle()
     val selectedSourceTags by exploreViewModel.currentSourceTags.collectAsStateWithLifecycle()
     val isEmptySourcesHidden by exploreViewModel.isEmptySourcesHidden.collectAsStateWithLifecycle()
+    val discoveryFeedUiState by discoveryFeedViewModel.uiState.collectAsStateWithLifecycle()
+    val discoveryFeedSources by discoveryFeedViewModel.availableSources.collectAsStateWithLifecycle()
+    val discoveryFeedSourcesByName = remember(discoveryFeedSources) {
+        discoveryFeedSources.associateBy { it.name }
+    }
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val settings = remember(context.applicationContext) {
+        AppSettings(context.applicationContext)
+    }
+    val savedExplorePage by settings.observeAsState(
+        AppSettings.KEY_EXPLORE_PAGE,
+    ) { explorePage }
+    val explorePagerState = rememberPagerState(initialPage = savedExplorePage.ordinal) { ExplorePage.entries.size }
+    // The top bar follows the page under the finger; loading, cancelling and saving wait for it to settle.
+    val selectedExplorePage = explorePageAt(explorePagerState.currentPage)
+    val settledExplorePage = explorePageAt(explorePagerState.settledPage)
+    val browseGridScale by settings.observeAsState(
+        AppSettings.KEY_GRID_SIZE,
+        AppSettings.gridSizeKeyOf(org.skepsun.kototoro.list.ui.ListDisplaySection.BROWSE),
+    ) {
+        gridSizeOf(org.skepsun.kototoro.list.ui.ListDisplaySection.BROWSE) / 100f
+    }
+    val discoveryPosterStyle = remember(browseGridScale) {
+        org.skepsun.kototoro.core.ui.compose.compactPosterRailCardStyle(browseGridScale)
+    }
+    val discoveryCardUiPrefs = org.skepsun.kototoro.list.ui.compose.rememberContentCardUiPrefs(settings)
+
     val coroutineScope = rememberCoroutineScope()
     var sourceOrder by remember { mutableStateOf<List<org.skepsun.kototoro.core.ui.compose.ReorderItem>?>(null) }
     var loadingOrder by remember { mutableStateOf(false) }
+    var sourceSelectionTopBarState by remember { mutableStateOf<ExploreSourceSelectionTopBarState?>(null) }
+    var showManageFeedRowsSheet by rememberSaveable { mutableStateOf(false) }
+    var showFeedRowEditorSheet by rememberSaveable { mutableStateOf(false) }
+    var editingFeedRowId by rememberSaveable { mutableStateOf<String?>(null) }
+    val editingFeedRow = remember(editingFeedRowId, discoveryFeedUiState.allRows) {
+        editingFeedRowId?.let { id -> discoveryFeedUiState.allRows.firstOrNull { it.id == id } }
+    }
+
+    // Cancel in-flight Discovery Feed requests when switching away from Discovery or leaving Explore.
+    LaunchedEffect(settledExplorePage, discoveryFeedViewModel) {
+        if (settledExplorePage != ExplorePage.DISCOVERY) {
+            discoveryFeedViewModel.cancelInFlightLoads()
+            discoveryFeedViewModel.clearSelection()
+        } else {
+            sourceSelectionTopBarState = null
+        }
+        explorePageToPersist(explorePagerState.settledPage, settings.explorePage)?.let { settings.explorePage = it }
+    }
+    // The setting can also change elsewhere (backup restore); follow it while the pager is idle.
+    LaunchedEffect(savedExplorePage) {
+        if (!explorePagerState.isScrollInProgress && explorePagerState.settledPage != savedExplorePage.ordinal) {
+            explorePagerState.scrollToPage(savedExplorePage.ordinal)
+        }
+    }
+
+    DisposableEffect(discoveryFeedViewModel, lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+                discoveryFeedViewModel.cancelInFlightLoads()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            discoveryFeedViewModel.cancelInFlightLoads()
+        }
+    }
 
     sourceOrder?.let { items ->
         org.skepsun.kototoro.core.ui.compose.ReorderDialog(
@@ -740,49 +820,251 @@ internal fun BrowseTopLevelRouteContent(
         )
     }
 
-    DisposableEffect(ownerRoute, exploreViewModel, isEmptySourcesHidden) {
-        onContextualMenuActionsChanged(
-            RouteScopedTopBarMenuActions(
-                ownerRoute,
-                listOf(
-                    KototoroTopBarMenuAction(
-                        org.skepsun.kototoro.R.string.reorder,
-                        org.skepsun.kototoro.R.drawable.ic_reorder_handle,
-                    ) {
-                        if (!loadingOrder) {
-                            loadingOrder = true
-                            coroutineScope.launch {
-                                try {
-                                    sourceOrder = exploreViewModel.loadSourceOrder()
-                                } catch (e: kotlinx.coroutines.CancellationException) {
-                                    throw e
-                                } catch (e: Exception) {
-                                    // ignore
-                                } finally {
-                                    loadingOrder = false
-                                }
-                            }
+    if (showManageFeedRowsSheet) {
+        org.skepsun.kototoro.explore.ui.compose.DiscoveryFeedManageRowsSheet(
+            rows = discoveryFeedUiState.allRows,
+            sourcesByName = discoveryFeedSourcesByName,
+            onDismissRequest = { showManageFeedRowsSheet = false },
+            onAddRowClick = {
+                showManageFeedRowsSheet = false
+                editingFeedRowId = null
+                showFeedRowEditorSheet = true
+            },
+            onEditRowClick = { row ->
+                showManageFeedRowsSheet = false
+                editingFeedRowId = row.id
+                showFeedRowEditorSheet = true
+            },
+            onMoveRowUp = discoveryFeedViewModel::moveRowUp,
+            onMoveRowDown = discoveryFeedViewModel::moveRowDown,
+            onToggleRowHidden = discoveryFeedViewModel::toggleRowHidden,
+            onDeleteRow = discoveryFeedViewModel::deleteRow,
+        )
+    }
+
+    if (showFeedRowEditorSheet) {
+        org.skepsun.kototoro.explore.ui.compose.DiscoveryFeedRowEditorSheet(
+            editingRow = editingFeedRow,
+            availableSources = discoveryFeedSources,
+            loadSavedFilters = discoveryFeedViewModel::getSavedFilters,
+            onDismissRequest = {
+                showFeedRowEditorSheet = false
+                editingFeedRowId = null
+            },
+            onSave = { sourceName, displayName, savedFilterId, query ->
+                val targetRow = editingFeedRow
+                if (targetRow == null) {
+                    discoveryFeedViewModel.addRow(
+                        sourceName = sourceName,
+                        displayName = displayName,
+                        savedFilterId = savedFilterId,
+                        query = query,
+                    )
+                } else {
+                    discoveryFeedViewModel.updateRow(
+                        rowId = targetRow.id,
+                        displayName = displayName,
+                        savedFilterId = savedFilterId,
+                        query = query,
+                        sourceName = sourceName,
+                    )
+                }
+                showFeedRowEditorSheet = false
+                editingFeedRowId = null
+            },
+        )
+    }
+
+    val feedSelectionTopBarState = org.skepsun.kototoro.explore.ui.compose.discoveryFeedSelectionTopBarState(
+        uiState = discoveryFeedUiState,
+        onClearSelection = discoveryFeedViewModel::clearSelection,
+        onActionClick = { action ->
+            when (action) {
+                SelectionAction.SELECT_ALL -> discoveryFeedViewModel.selectAllInCurrentRow()
+                SelectionAction.FAVOURITE -> coroutineScope.launch {
+                    val plan = discoveryFeedViewModel.planBulkAddToLibrary()
+                    if (plan.toAdd.isEmpty()) {
+                        org.skepsun.kototoro.explore.ui.compose.discoveryFeedBulkAddPlanMessage(plan)?.let { message ->
+                            android.widget.Toast.makeText(
+                                context,
+                                context.getString(message.resId, *message.args.toTypedArray()),
+                                android.widget.Toast.LENGTH_SHORT,
+                            ).show()
                         }
-                    },
-                    // No "manage sources" action here: the menu's own "Extension management" entry
-                    // already opens that page, and a second row with another name for it only made
-                    // the menu longer.
-                    KototoroTopBarMenuAction(
-                        if (isEmptySourcesHidden) {
-                            org.skepsun.kototoro.R.string.show_empty_sources
-                        } else {
-                            org.skepsun.kototoro.R.string.hide_empty_sources
-                        },
-                        if (isEmptySourcesHidden) {
-                            org.skepsun.kototoro.R.drawable.ic_eye
-                        } else {
-                            org.skepsun.kototoro.R.drawable.ic_eye_off
-                        },
-                    ) {
-                        exploreViewModel.setEmptySourcesHidden(!isEmptySourcesHidden)
-                    },
+                        discoveryFeedViewModel.clearSelection()
+                        return@launch
+                    }
+                    appRouter.showFavoriteDialog(plan.toAdd) {
+                        coroutineScope.launch {
+                            val result = discoveryFeedViewModel.completeBulkAddToLibrary(plan)
+                            org.skepsun.kototoro.explore.ui.compose.discoveryFeedBulkAddResultMessage(result)
+                                ?.let { message ->
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        context.getString(message.resId, *message.args.toTypedArray()),
+                                        android.widget.Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
+                        }
+                    }
+                }
+                else -> Unit
+            }
+        },
+    )
+
+    val sourcesPageLabel = stringResource(org.skepsun.kototoro.R.string.explore_page_sources)
+    val discoveryPageLabel = stringResource(org.skepsun.kototoro.R.string.explore_page_discovery)
+    val segmentedSwitcherState = remember(
+        selectedExplorePage,
+        sourcesPageLabel,
+        discoveryPageLabel,
+    ) {
+        TopBarSegmentedSwitcherState(
+            items = listOf(
+                TopBarSegmentedSwitcherItem(
+                    id = org.skepsun.kototoro.core.prefs.ExplorePage.SOURCES.name,
+                    title = sourcesPageLabel,
+                    iconRes = org.skepsun.kototoro.R.drawable.ic_manga_source,
+                ),
+                TopBarSegmentedSwitcherItem(
+                    id = org.skepsun.kototoro.core.prefs.ExplorePage.DISCOVERY.name,
+                    title = discoveryPageLabel,
+                    iconRes = org.skepsun.kototoro.R.drawable.ic_explore_normal,
                 ),
             ),
+            selectedItemId = exploreSwitcherSelectedId(explorePagerState.currentPage),
+            selectionPosition = { explorePagerState.currentPage + explorePagerState.currentPageOffsetFraction },
+            onItemSelected = { selectedId ->
+                explorePagerTargetFor(selectedId, explorePagerState.targetPage)?.let { page ->
+                    coroutineScope.launch { explorePagerState.animateScrollToPage(page) }
+                }
+            },
+            hideSourceFilters = selectedExplorePage == org.skepsun.kototoro.core.prefs.ExplorePage.DISCOVERY,
+            leadingExtraActions = if (selectedExplorePage == org.skepsun.kototoro.core.prefs.ExplorePage.DISCOVERY) {
+                listOf(
+                    TopBarSegmentedAction(
+                        id = "discovery_add_row",
+                        iconRes = org.skepsun.kototoro.R.drawable.ic_add,
+                        contentDescriptionRes = org.skepsun.kototoro.R.string.discovery_feed_add_row,
+                        onClick = {
+                            editingFeedRowId = null
+                            showFeedRowEditorSheet = true
+                        },
+                    ),
+                )
+            } else {
+                emptyList()
+            },
+        )
+    }
+
+    // Read during composition: a read inside SideEffect does not subscribe, and the pager's own read sits in a
+    // child scope, so a long-press selection would never re-report the top bar.
+    val currentSourceSelectionTopBarState = sourceSelectionTopBarState
+    SideEffect {
+        onExploreSourceSelectionTopBarChanged(
+            RouteScopedTopBarOverrideState(
+                ownerRoute = ownerRoute,
+                state = LayeredTopBarOverrideState(
+                    segmentedSwitcherState = segmentedSwitcherState,
+                    contextualOverrideState = if (selectedExplorePage == org.skepsun.kototoro.core.prefs.ExplorePage.SOURCES) {
+                        currentSourceSelectionTopBarState
+                    } else {
+                        feedSelectionTopBarState
+                    },
+                    keepTopBarPinned = true,
+                ),
+            ),
+        )
+    }
+
+    DisposableEffect(ownerRoute) {
+        onDispose {
+            onExploreSourceSelectionTopBarChanged(RouteScopedTopBarOverrideState(ownerRoute, null))
+        }
+    }
+
+    DisposableEffect(
+        ownerRoute,
+        exploreViewModel,
+        isEmptySourcesHidden,
+        selectedExplorePage,
+        discoveryFeedUiState.hideInLibrary,
+    ) {
+        val actions = if (selectedExplorePage == org.skepsun.kototoro.core.prefs.ExplorePage.DISCOVERY) {
+            listOf(
+                KototoroTopBarMenuAction(
+                    org.skepsun.kototoro.R.string.discovery_feed_add_row,
+                    org.skepsun.kototoro.R.drawable.ic_add,
+                ) {
+                    editingFeedRowId = null
+                    showFeedRowEditorSheet = true
+                },
+                KototoroTopBarMenuAction(
+                    org.skepsun.kototoro.R.string.discovery_feed_manage_rows,
+                    org.skepsun.kototoro.R.drawable.ic_reorder_handle,
+                ) {
+                    showManageFeedRowsSheet = true
+                },
+                if (discoveryFeedUiState.hideInLibrary) {
+                    KototoroTopBarMenuAction(
+                        org.skepsun.kototoro.R.string.discovery_feed_show_in_library,
+                        org.skepsun.kototoro.R.drawable.ic_eye,
+                    ) {
+                        discoveryFeedViewModel.setHideInLibrary(false)
+                    }
+                } else {
+                    KototoroTopBarMenuAction(
+                        org.skepsun.kototoro.R.string.discovery_feed_hide_in_library,
+                        org.skepsun.kototoro.R.drawable.ic_eye_off,
+                    ) {
+                        discoveryFeedViewModel.setHideInLibrary(true)
+                    }
+                },
+            )
+        } else {
+            listOf(
+                KototoroTopBarMenuAction(
+                    org.skepsun.kototoro.R.string.reorder,
+                    org.skepsun.kototoro.R.drawable.ic_reorder_handle,
+                ) {
+                    if (!loadingOrder) {
+                        loadingOrder = true
+                        coroutineScope.launch {
+                            try {
+                                sourceOrder = exploreViewModel.loadSourceOrder()
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                // ignore
+                            } finally {
+                                loadingOrder = false
+                            }
+                        }
+                    }
+                },
+                // No "manage sources" action here: the menu's own "Extension management" entry
+                // already opens that page, and a second row with another name for it only made
+                // the menu longer.
+                KototoroTopBarMenuAction(
+                    if (isEmptySourcesHidden) {
+                        org.skepsun.kototoro.R.string.show_empty_sources
+                    } else {
+                        org.skepsun.kototoro.R.string.hide_empty_sources
+                    },
+                    if (isEmptySourcesHidden) {
+                        org.skepsun.kototoro.R.drawable.ic_eye
+                    } else {
+                        org.skepsun.kototoro.R.drawable.ic_eye_off
+                    },
+                ) {
+                    exploreViewModel.setEmptySourcesHidden(!isEmptySourcesHidden)
+                },
+            )
+        }
+        onContextualMenuActionsChanged(
+            RouteScopedTopBarMenuActions(ownerRoute, actions),
         )
         onDispose {
             onContextualMenuActionsChanged(RouteScopedTopBarMenuActions(ownerRoute, emptyList()))
@@ -814,21 +1096,83 @@ internal fun BrowseTopLevelRouteContent(
     }
 
     CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides animatedVisibilityScope) {
-        KototoroExploreHostRoute(
-            appRouter = appRouter,
-            contentPadding = contentPadding,
-            exploreViewModel = exploreViewModel,
-            discoverViewModel = discoverViewModel,
-            onSourceSelectionTopBarChanged = {
-                onExploreSourceSelectionTopBarChanged(
-                    RouteScopedTopBarOverrideState(ownerRoute, it),
-                )
-            },
-            onNavigateToDetails = navigateToDetailsWithOrigin,
-            onOpenSourceList = { source ->
-                mainNavigator.openContentList(source, null, null)
-            },
-        )
+        // Swiping between Sources and Discover. Each feed row keeps its own horizontal drags (see
+        // keepHorizontalScrollInside), so only drags outside the rows turn the page. Off-screen pages
+        // are disposed and come back from saved state (scroll positions) and the view models (rows).
+        HorizontalPager(
+            state = explorePagerState,
+            key = { page -> explorePageAt(page).name },
+            // Multi-select on either page owns the top bar; keep it on its page.
+            userScrollEnabled = explorePagerUserScrollEnabled(
+                sourceSelectionActive = sourceSelectionTopBarState != null,
+                feedSelectionActive = discoveryFeedUiState.isSelectionMode,
+            ),
+            modifier = Modifier.fillMaxSize(),
+        ) { page ->
+            when (explorePageAt(page)) {
+                org.skepsun.kototoro.core.prefs.ExplorePage.SOURCES -> {
+                    KototoroExploreHostRoute(
+                        appRouter = appRouter,
+                        contentPadding = contentPadding,
+                        exploreViewModel = exploreViewModel,
+                        discoverViewModel = discoverViewModel,
+                        onSourceSelectionTopBarChanged = { selectionState ->
+                            sourceSelectionTopBarState = selectionState
+                        },
+                        onNavigateToDetails = navigateToDetailsWithOrigin,
+                        onOpenSourceList = { source ->
+                            mainNavigator.openContentList(source, null, null)
+                        },
+                    )
+                }
+
+                org.skepsun.kototoro.core.prefs.ExplorePage.DISCOVERY -> {
+                    org.skepsun.kototoro.explore.ui.compose.DiscoveryFeedPage(
+                        uiState = discoveryFeedUiState,
+                        sourcesByName = discoveryFeedSourcesByName,
+                        contentPadding = contentPadding,
+                        posterStyle = discoveryPosterStyle,
+                        gridScale = browseGridScale,
+                        cardUiPrefs = discoveryCardUiPrefs,
+                        isActive = settledExplorePage == ExplorePage.DISCOVERY,
+                        onRowVisible = discoveryFeedViewModel::onRowVisible,
+                        onRetryRow = discoveryFeedViewModel::retryRow,
+                        onRefreshAll = discoveryFeedViewModel::refreshAll,
+                        onContentClick = navigateToDetailsWithContent,
+                        onRowHeaderClick = { row ->
+                            val source = discoveryFeedSourcesByName[row.sourceName] ?: return@DiscoveryFeedPage
+                            coroutineScope.launch {
+                                val savedFilter = row.savedFilterId?.let { id ->
+                                    discoveryFeedViewModel.findSavedFilter(source, id)
+                                }
+                                val query = row.normalizedQuery
+                                val filter = when {
+                                    savedFilter != null -> savedFilter.filter
+                                    query != null -> ContentListFilter(query = query)
+                                    else -> null
+                                }
+                                mainNavigator.openContentList(source, filter, null)
+                            }
+                        },
+                        onEditRowClick = { row ->
+                            editingFeedRowId = row.id
+                            showFeedRowEditorSheet = true
+                        },
+                        onAddRowClick = {
+                            editingFeedRowId = null
+                            showFeedRowEditorSheet = true
+                        },
+                        onToggleSelection = { rowId, content ->
+                            discoveryFeedViewModel.toggleSelection(rowId, content.id)
+                        },
+                        onClearSelection = discoveryFeedViewModel::clearSelection,
+                        onManageRowsClick = {
+                            showManageFeedRowsSheet = true
+                        },
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -848,7 +1192,8 @@ internal fun FeedTopLevelRouteContent(
     // The feed renders statically from the snapshot-derived content (Phase F4).
     val fallbackItems by viewModel.content.collectAsStateWithLifecycle()
     val feedPagingItems = viewModel.pagingContent?.collectAsLazyPagingItems()
-    val loadedFeedItems = fallbackItems.filterIsInstance<FeedItem>()
+    val loadedFeedItems = remember(fallbackItems) { fallbackItems.filterIsInstance<FeedItem>() }
+    val loadedFeedIds = remember(loadedFeedItems) { loadedFeedItems.mapTo(linkedSetOf()) { it.id } }
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
     val categories by viewModel.categories.collectAsStateWithLifecycle()
 
@@ -913,6 +1258,11 @@ internal fun FeedTopLevelRouteContent(
     }
 
     var selectedFeedItemIds by rememberSaveable { mutableStateOf(emptySet<Long>()) }
+    LaunchedEffect(fallbackItems, loadedFeedIds) {
+        if (fallbackItems.none { it is org.skepsun.kototoro.list.ui.model.LoadingState }) {
+            selectedFeedItemIds = selectedFeedItemIds intersect loadedFeedIds
+        }
+    }
     val selectedFeedItems = remember(loadedFeedItems, selectedFeedItemIds) {
         loadedFeedItems.filter { it.id in selectedFeedItemIds }
     }
@@ -922,14 +1272,14 @@ internal fun FeedTopLevelRouteContent(
     }
 
     SideEffect {
-        if (selectedFeedItemIds.isNotEmpty()) {
+        if (selectedFeedItems.isNotEmpty()) {
             onExploreSourceSelectionTopBarChanged(
                 RouteScopedTopBarOverrideState(
                     TOP_BAR_OWNER_FEED,
                     ContentSelectionTopBarOverrideState(
-                        selectedCount = selectedFeedItemIds.size,
+                        selectedCount = selectedFeedItems.size,
                         isAllNonLocal = selectedFeedItems.none { it.manga.isLocal },
-                        isSingleSelection = selectedFeedItemIds.size == 1,
+                        isSingleSelection = selectedFeedItems.size == 1,
                         showRemoveOption = true,
                         supportedActions = setOf(
                             SelectionAction.SELECT_ALL,
@@ -938,15 +1288,15 @@ internal fun FeedTopLevelRouteContent(
                             SelectionAction.FAVOURITE,
                         ),
                         includeContextualActions = false,
+                        loadedSelectionCount = loadedFeedIds.size,
                         onClearSelection = { selectedFeedItemIds = emptySet() },
                         onActionClick = { action ->
                             when (action) {
                                 SelectionAction.SELECT_ALL -> {
-                                    selectedFeedItemIds = loadedFeedItems
-                                        .mapTo(linkedSetOf()) { it.id }
+                                    selectedFeedItemIds = loadedFeedIds
                                 }
                                 SelectionAction.REMOVE -> {
-                                    viewModel.markAsRead(selectedFeedItemIds)
+                                    viewModel.markSelectedAsRead(selectedFeedItems)
                                     selectedFeedItemIds = emptySet()
                                 }
                                 SelectionAction.SHARE -> {
@@ -1071,7 +1421,7 @@ internal fun LocalTopLevelRouteContent(
     onContextualMenuActionsChanged: (RouteScopedTopBarMenuActions) -> Unit,
     navigateToDetailsWithContent: (Content, String?) -> Unit,
 ) {
-    val viewModel = hiltViewModel<org.skepsun.kototoro.local.ui.LocalListViewModel>()
+    val viewModel = spaceBoundHiltViewModel<org.skepsun.kototoro.local.ui.LocalListViewModel>("local")
     val localLibraryQuery by viewModel.libraryQuery.collectAsStateWithLifecycle()
     val activity = LocalContext.current as? androidx.activity.ComponentActivity
     var pendingRemoveSelection by remember { mutableStateOf<Set<Long>?>(null) }
@@ -1245,13 +1595,17 @@ internal fun SuggestionsTopLevelRouteContent(
     var suggestionsContextualTopBarOverride by remember { mutableStateOf<TopBarOverrideState?>(null) }
     var suggestionsFilterRailOverride by remember { mutableStateOf<CompactFilterRailOverrideState?>(null) }
 
+    // Read the states here, not inside SideEffect: reads in the effect are not observed, so the
+    // selection bar emitted by the list on long-press would never be forwarded to the top chrome.
+    val filterRailState = suggestionsFilterRailOverride
+    val contextualState = suggestionsContextualTopBarOverride
     SideEffect {
         onExploreSourceSelectionTopBarChanged(
             RouteScopedTopBarOverrideState(
                 TOP_BAR_OWNER_SUGGESTIONS,
                 LayeredTopBarOverrideState(
-                    filterRailState = suggestionsFilterRailOverride,
-                    contextualOverrideState = suggestionsContextualTopBarOverride,
+                    filterRailState = filterRailState,
+                    contextualOverrideState = contextualState,
                 ),
             ),
         )
@@ -1321,7 +1675,7 @@ internal fun SuggestionsTopLevelRouteContent(
             showScrollbar = true,
             sharedElementInstanceKey = "main_suggestions",
             isContentTypeFilterVisible = false,
-            isSourceTagFilterVisible = false,
+            isSourceTagFilterVisible = true,
             onNavigateToDetails = { _, content, sharedKey ->
                 navigateToDetailsWithContent(content, sharedKey)
             },
@@ -1901,8 +2255,7 @@ internal fun FavoritesTopLevelRouteContent(
     var nextFavoritesDialogId by remember { mutableLongStateOf(0L) }
     var pendingFavoritesDialog by remember { mutableStateOf<PendingFavoritesDialog?>(null) }
     var favoritesSelectionDialog by remember { mutableStateOf<FavoritesSelectionDialogState?>(null) }
-    var activeReorderItems by remember { mutableStateOf<List<org.skepsun.kototoro.core.ui.compose.ReorderItem>?>(null) }
-    var activeReorderCategoryHost by remember { mutableStateOf<FavouritesListHost?>(null) }
+    var showSiteFavouritesChooser by remember { mutableStateOf(false) }
     // Per-Space category visibility is display state: null outside a Space, where every
     // category is listed anyway.
     val categoryVisibility by viewModel.categoryVisibility.collectAsStateWithLifecycle()
@@ -2049,22 +2402,37 @@ internal fun FavoritesTopLevelRouteContent(
         )
     }
 
-    activeReorderItems?.let { items ->
-        val host = activeReorderCategoryHost
-        if (host != null) {
-            org.skepsun.kototoro.core.ui.compose.ReorderDialog(
-                items = items,
-                onDismissRequest = {
-                    activeReorderItems = null
-                    activeReorderCategoryHost = null
-                },
-                onSave = { ids ->
-                    host.saveOrder(ids)
-                    activeReorderItems = null
-                    activeReorderCategoryHost = null
-                },
-            )
-        }
+    if (showSiteFavouritesChooser) {
+        AlertDialog(
+            onDismissRequest = { showSiteFavouritesChooser = false },
+            title = { Text(text = stringResource(org.skepsun.kototoro.R.string.site_favourites)) },
+            text = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    listOf(
+                        org.skepsun.kototoro.R.string.import_favourites to ::showImportDialog,
+                        org.skepsun.kototoro.R.string.sync_favourites to ::showSyncDialog,
+                    ).forEach { (titleRes, action) ->
+                        Text(
+                            text = stringResource(titleRes),
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    showSiteFavouritesChooser = false
+                                    action()
+                                }
+                                .padding(vertical = 12.dp),
+                        )
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TvTextButton(onClick = { showSiteFavouritesChooser = false }) {
+                    Text(text = stringResource(android.R.string.cancel))
+                }
+            },
+        )
     }
 
     val visibility = categoryVisibility
@@ -2095,40 +2463,16 @@ internal fun FavoritesTopLevelRouteContent(
                     addAll(
                         listOf(
                             KototoroTopBarMenuAction(
-                                org.skepsun.kototoro.R.string.reorder,
-                                org.skepsun.kototoro.R.drawable.ic_reorder_handle,
-                            ) {
-                                val activeHost = activeFavouritesHostRef.value
-                                if (activeHost == null || activeHost.categoryId == org.skepsun.kototoro.core.model.FavouriteCategory.NO_ID) {
-                                    showToast(org.skepsun.kototoro.R.string.reorder_select_category_hint)
-                                } else {
-                                    activeReorderCategoryHost = activeHost
-                                    activeReorderItems = activeHost.orderItems()
-                                }
-                            },
-                            KototoroTopBarMenuAction(
-                                org.skepsun.kototoro.R.string.reset_filter,
-                                org.skepsun.kototoro.R.drawable.ic_revert,
-                            ) {
-                                viewModel.resetFilters()
-                            },
-                            KototoroTopBarMenuAction(
                                 org.skepsun.kototoro.R.string.favourites_categories,
                                 org.skepsun.kototoro.R.drawable.ic_tag,
                             ) {
                                 appRouter.openFavoriteCategories()
                             },
                             KototoroTopBarMenuAction(
-                                org.skepsun.kototoro.R.string.import_favourites,
-                                org.skepsun.kototoro.R.drawable.ic_import,
-                            ) {
-                                showImportDialog()
-                            },
-                            KototoroTopBarMenuAction(
-                                org.skepsun.kototoro.R.string.sync_favourites,
+                                org.skepsun.kototoro.R.string.site_favourites,
                                 org.skepsun.kototoro.R.drawable.ic_sync,
                             ) {
-                                showSyncDialog()
+                                showSiteFavouritesChooser = true
                             },
                             KototoroTopBarMenuAction(
                                 org.skepsun.kototoro.R.string.migration_sources_title,

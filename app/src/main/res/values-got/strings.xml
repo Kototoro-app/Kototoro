@@ -832,10 +832,6 @@
     <string name="canceled">Afwandida</string>
     <string name="account_already_exists">Skatts nu ist</string>
     <string name="back">Aftra</string>
-    <string name="badge_top_left">Ufar ahst</string>
-    <string name="badge_top_right">Ufar-taihnitai swiþ</string>
-    <string name="badge_bottom_left">Undar-taihnitai ahst</string>
-    <string name="badge_bottom_right">Undar-taihnitai swiþ</string>
     <string name="badge_tracker">Taiknjas staþis</string>
     <string name="badge_score">Mana (fram taiknja)</string>
     <string name="filter_group_reading_status">Lesands</string>
@@ -1243,7 +1239,6 @@
     <string name="external_import_result_uninstalled_header">Fruman ni gasatids — liubons innatauhans swa. Gasatja þana galaikiuki du aftra gabandnans:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d mela</string>
     <string name="external_import_result_failed">%1$d mela ni mahtedun galaiknan anamahtai ni ainai fruman jah fraitida sint.</string>
-    <string name="external_import_result_consolidation_pending">Sumai twai waurstwa ni mahtedun gainan nauh; mahtedun ataugjan managfalþo in flokkam. Aftrausni gaggiþ silbin bi niujata app urrinu.</string>
     <string name="packages_recommended_header">Gagodeins</string>
     <string name="packages_recommended_count">%1$d pakos</string>
     <string name="packages_recommended_missing_count">%1$d wanans frumans</string>
@@ -3955,7 +3950,6 @@
     <string name="mangabaka_token_hint">Gawaurki seina duinnans taikn in MangaBaka brukabis stiligam jah galawei hwar. Þata taikn gibai fulla atgagg du þeinamma MangaBaka brukabi.</string>
     <string name="mangabaka_auth_failed">Ni mag innagein aþþan hladan bokes. Atgaggi þeinan taikn, waldufni jah gatawi, þan sokei aftra.</string>
     <string name="favourite_categories_in_space">Flokkans gaunsidan in þamma Rume</string>
-    <string name="favourite_categories_in_space_hint">Flokkans gadailos fram allamma Rume. Þata andwylis aþþan hwos izë talida sind her, swa þata samana flokki mag gaunsidan in ains Rume jah filhan in anþarama. Rume þata filyalji allos flokkans haldai galagjan allos izë.</string>
     <string name="choose_categories_to_show">Flokkans gaunsidan</string>
     <string name="show_all_categories">Gatogja allos flokkans</string>
     <string name="category_hidden_from_shelf">Anapulaþs af shelfja</string>

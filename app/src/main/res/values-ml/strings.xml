@@ -829,10 +829,6 @@
     <string name="canceled">റദ്ദാക്കി</string>
     <string name="account_already_exists">അക്കൗണ്ട് നിലവിലുണ്ട്</string>
     <string name="back">തിരികെ</string>
-    <string name="badge_top_left">മുകളിൽ ഇടത് ബാഡ്ജുകൾ</string>
-    <string name="badge_top_right">മുകളിൽ വലത് ബാഡ്ജുകൾ</string>
-    <string name="badge_bottom_left">താഴ്ഭാഗത്ത് ഇടത് ബാഡ്ജുകൾ</string>
-    <string name="badge_bottom_right">താഴ്ഭാഗത്ത് വലത് ബാഡ്ജുകൾ</string>
     <string name="badge_tracker">ട്രാക്കിംഗ് സൈറ്റ് ഐക്കണുകൾ</string>
     <string name="badge_score">സ്കോർ (ട്രാക്കറിൽ നിന്ന്)</string>
     <string name="filter_group_reading_status">വായന</string>
@@ -1278,7 +1274,6 @@
     <string name="external_import_result_uninstalled_header">ഉറവിടങ്ങൾ ഇൻസ്റ്റാൾ ചെയ്തിട്ടില്ല — പ്രിയപ്പെട്ടവ ഉള്ളതുപോലെ ഇറക്കുമതി ചെയ്തു. അവ വീണ്ടും ലിങ്ക് ചെയ്യാൻ അനുയോജ്യമായ എക്സ്റ്റൻഷൻ ഇൻസ്റ്റാൾ ചെയ്യുക:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d എൻട്രികൾ</string>
     <string name="external_import_result_failed">%1$d എൻട്രികൾ ഒരു ഉറവിടവുമായി പൊരുത്തപ്പെടുത്താൻ കഴിഞ്ഞില്ല, അവ ഒഴിവാക്കി.</string>
-    <string name="external_import_result_consolidation_pending">തനിയേ ആവർത്തിച്ച ചില കൃതികൾ ഇതുവരെ ലയിപ്പിക്കാൻ കഴിഞ്ഞിട്ടില്ല; വിഭാഗങ്ങളിൽ അവ പലതവണ ദൃശ്യമായേക്കാം. ആപ്പ് അടുത്ത തവണ തുറക്കുമ്പോൾ വീണ്ടും ശ്രമിക്കുന്നത് സ്വയം പ്രവർത്തിക്കും.</string>
     <string name="packages_recommended_header">ശുപാർശ ചെയ്യുന്നത്</string>
     <string name="packages_recommended_count">%1$d പാക്കേജുകൾ</string>
     <string name="packages_recommended_missing_count">%1$d ഉറവിടങ്ങൾ ലഭ്യമല്ല</string>
@@ -3949,7 +3944,6 @@
     <string name="mangabaka_token_hint">MangaBaka അക്കൗണ്ട് ക്രമീകരണങ്ങളിൽ ഒരു വ്യക്തിഗത ആക്സസ് ടോക്കൻ സൃഷ്ടിച്ച് ഇവിടെ ഒട്ടിക്കുക. ഈ ടോക്കൻ നിങ്ങളുടെ MangaBaka അക്കൗണ്ടിലേക്ക് പൂർണ്ണ ആക്സസ് നൽകുന്നു.</string>
     <string name="mangabaka_auth_failed">സൈൻ ഇൻ ചെയ്യാനോ ലൈബ്രറി ലോഡ് ചെയ്യാനോ കഴിഞ്ഞില്ല. ടോക്കൻ, അനുമതികൾ, കണക്ഷൻ എന്നിവ പരിശോധിച്ച് വീണ്ടും ശ്രമിക്കുക.</string>
     <string name="favourite_categories_in_space">ഈ സ്പേസിൽ കാണിക്കേണ്ട വിഭാഗങ്ങൾ</string>
-    <string name="favourite_categories_in_space_hint">ഓരോ സ്പേസിലും വിഭാഗങ്ങൾ പങ്കിടുന്നു. ഇത് ഇവിടെ ഏതൊക്കെയാണ് ലിസ്റ്റ് ചെയ്യേണ്ടതെന്ന് മാത്രമാണ് മാറ്റുന്നത്, അതിനാൽ ഒരേ വിഭാഗം ഒരു സ്പേസിൽ കാണിക്കുകയും മറ്റൊന്നിൽ മറച്ചുവെക്കുകയും ചെയ്യാം. എല്ലാ വിഭാഗങ്ങളും മറയ്ക്കുന്ന ഒരു സ്പേസ് അവയെല്ലാം കാണിക്കുന്നത് തുടരും.</string>
     <string name="choose_categories_to_show">കാണിക്കേണ്ട വിഭാഗങ്ങൾ</string>
     <string name="show_all_categories">എല്ലാ വിഭാഗങ്ങളും</string>
     <string name="category_hidden_from_shelf">ഷെൽഫിൽ നിന്ന് മറച്ചു</string>

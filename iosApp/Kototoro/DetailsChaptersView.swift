@@ -179,7 +179,10 @@ struct DetailsChaptersView: View {
         }.map { ($0.request.chapterID, $0.status) }, uniquingKeysWith: { _, latest in latest })
         return List(selection: $selectedIDs) {
             if let downloadStatus { Text(downloadStatus).font(.footnote).foregroundStyle(.secondary) }
-            if model.isLoading { ProgressView("正在更新章节…") }
+            if model.isLoading && list.chapters.isEmpty {
+                ProgressView("正在更新章节…").frame(maxWidth: .infinity)
+                    .listRowBackground(Color.clear).listRowSeparator(.hidden)
+            }
             if let error = model.error { Text(error).foregroundStyle(.red) }
             if list.chapters.isEmpty {
                 ContentUnavailableView(query.isEmpty ? "暂无章节" : "没有匹配的章节", systemImage: "list.bullet")

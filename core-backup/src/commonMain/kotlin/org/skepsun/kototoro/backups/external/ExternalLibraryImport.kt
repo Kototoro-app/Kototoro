@@ -1,6 +1,7 @@
 package org.skepsun.kototoro.backups.external
 
 import org.skepsun.kototoro.core.db.MangaDatabase
+import org.skepsun.kototoro.core.db.entity.MangaTagsEntity
 import org.skepsun.kototoro.core.db.entity.SourceOriginEntity
 import org.skepsun.kototoro.core.db.entity.TagEntity
 import org.skepsun.kototoro.favourites.data.FavouriteCategoryEntity
@@ -50,6 +51,12 @@ class ExternalLibraryImport(
     private val defaultCategoryTitle: String,
     private val isNsfwSource: (String) -> Boolean = { false },
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    /**
+     * Stored rows a backup record could already correspond to, by source, for the identity reconciliation of #789.
+     * Resolved once per import, inside the transaction. Returns an empty list by default (the pre-#789 behaviour:
+     * every record is written under its computed id).
+     */
+    private val storedWorksBySource: suspend (source: String) -> List<ExternalImportIdentity.StoredWork> = { emptyList() },
 ) {
 
     suspend fun import(payload: ExternalBackupPayload): ExternalBackupImportSummary {
@@ -59,6 +66,7 @@ class ExternalLibraryImport(
             val externalCategories = ensureImportedCategories(payload.favoriteCategories)
             val defaultCategoryId = ensureDefaultCategoryId(externalCategories.values)
             val now = now()
+            val storedWorks = StoredWorkIndex(storedWorksBySource)
 
             // Pass 1 (memory only): resolve sources and merge duplicate manga ids.
             val pendingById = LinkedHashMap<Long, BulkImportEntry>()
@@ -77,10 +85,10 @@ class ExternalLibraryImport(
                         failedRecords += record.toFailedRecord()
                         continue
                     }
-                    is SourceResolveResult.UnmatchedExtensionSource -> {
-                        // The extension for this source is not installed: import anyway with
-                        // the verbatim key (same as before), but track it for the summary and
-                        // register a source_origins row so the UI can label it later.
+                    is SourceResolveResult.UninstalledSource -> {
+                        // The source is not installed: import anyway with the verbatim key (same as
+                        // before), but track it for the summary; extension keys also get a
+                        // source_origins row so the UI can label them later.
                         uninstalledSources.getOrPut(result.record.sourceName) {
                             UninstalledSourceAggregator(
                                 contentType = result.record.contentType.name,
@@ -96,7 +104,7 @@ class ExternalLibraryImport(
                         result.record
                     }
                 }
-                val mangaId = generateContentId(resolvedRecord)
+                val mangaId = storedWorks.resolveId(resolvedRecord)
                 val existing = pendingById[mangaId]
                 if (existing == null) {
                     pendingById[mangaId] = BulkImportEntry(resolvedRecord, mangaId, isNsfwSource)
@@ -107,15 +115,28 @@ class ExternalLibraryImport(
             val pending = pendingById.values.toList()
 
             var favorites = 0
-            var historyRows = 0
             val tagsById = LinkedHashMap<Long, TagEntity>()
             val favourites = ArrayList<FavouriteEntity>()
             val histories = ArrayList<HistoryEntity>()
+            val historyDao = database.getHistoryDao()
             for (entry in pending) {
                 entry.tags.forEach { tag -> tagsById.getOrPut(tag.id) { tag } }
             }
             database.getTagsDao().upsert(tagsById.values.toList())
+            // A reconciled entry is written under an id that is not the one its own hash produces because the row
+            // already exists: its library metadata is kept and only the backup's own data (tags, favourites,
+            // history) is applied. Inserting the backup's title or cover over the live row would overwrite what the
+            // installed source is showing. See #789.
             for (entry in pending) {
+                if (storedWorks.isReconciled(entry) && database.getMangaDao().contains(entry.mangaId)) {
+                    if (entry.tags.isNotEmpty()) {
+                        database.getTagsDao().upsert(entry.tags.toList())
+                        entry.tags.forEach { tag ->
+                            database.getMangaDao().insertTagRelation(MangaTagsEntity(entry.mangaId, tag.id))
+                        }
+                    }
+                    continue
+                }
                 database.getMangaDao().upsert(entry.mangaEntity, entry.tags)
             }
             for (entry in pending) {
@@ -156,17 +177,23 @@ class ExternalLibraryImport(
                         chaptersCount = resolved.chaptersCount.coerceAtLeast(0),
                         parentChapterId = null,
                     )
-                    historyRows++
                 }
             }
             database.getFavouritesDao().upsert(favourites)
-            database.getHistoryDao().upsert(histories)
+            val newerHistories = histories.chunked(500).flatMap { batch ->
+                val existing = historyDao.findAllByMangaIdsIncludingDeleted(batch.map { it.mangaId })
+                    .associateBy { it.mangaId }
+                batch.filter { history ->
+                    existing[history.mangaId]?.let { it.updatedAt < history.updatedAt } ?: true
+                }
+            }
+            historyDao.upsert(newerHistories)
 
             registerUninstalledSourceOrigins(uninstalledSources, now)
 
             ExternalBackupImportSummary(
                 favoritesImported = favorites,
-                historyImported = historyRows,
+                historyImported = newerHistories.size,
                 failedCount = failedRecords.size,
                 failedTitles = failedRecords.map { it.title }.distinct(),
                 failedRecords = failedRecords.distinctBy { Triple(it.title, it.sourceCandidates, it.expectedSourceNames) },
@@ -190,6 +217,35 @@ class ExternalLibraryImport(
     )
 
     /**
+     * Lazily built [ExternalImportIdentity.Index] for one import: asks the platform for a source's stored rows only
+     * the first time a record from that source needs to be resolved, and only once per source.
+     */
+    private class StoredWorkIndex(
+        private val storedWorksBySource: suspend (source: String) -> List<ExternalImportIdentity.StoredWork>,
+    ) {
+        private val bySource = HashMap<String, ExternalImportIdentity.Index>()
+        private val loaded = HashSet<String>()
+        private val reconciled = HashSet<Long>()
+
+        /** True when this entry's id came from an existing row instead of from the record's own hash. */
+        fun isReconciled(entry: BulkImportEntry): Boolean = reconciled.contains(entry.mangaId)
+
+        suspend fun resolveId(record: ExternalBackupContentRecord): Long {
+            val source = record.sourceName
+            if (loaded.add(source)) {
+                bySource[source] = ExternalImportIdentity.Index.of(storedWorksBySource(source))
+            }
+            val index = bySource[source] ?: ExternalImportIdentity.Index.EMPTY
+            val resolved = ExternalImportIdentity.resolveId(record, index)
+            // Reconciled exactly when the record matched a stored row whose id its own hash would not have produced.
+            if (resolved != ExternalLibraryImport.generateContentId(record)) {
+                reconciled += resolved
+            }
+            return resolved
+        }
+    }
+
+    /**
      * Persists a `source_origins` row for every imported source whose extension is not
      * installed, so the UI can show the human-readable name from the backup instead of a
      * generic "Mihon"/"Aniyomi" label. Existing richer rows (e.g. restored backups with a
@@ -202,6 +258,9 @@ class ExternalLibraryImport(
         if (uninstalledSources.isEmpty()) return
         val dao = database.getSourceOriginsDao()
         for ((sourceKey, aggregator) in uninstalledSources) {
+            // Only extension keys are real source_origins rows; a native source that is merely
+            // missing stays a plain summary entry (Usagi stores Kototoro's own source names).
+            if (!sourceKey.startsWith("MIHON_") && !sourceKey.startsWith("ANIYOMI_")) continue
             val existing = dao.getByKey(sourceKey)
             val displayName = aggregator.displayName ?: existing?.displayName
             dao.upsert(
@@ -294,8 +353,11 @@ class ExternalLibraryImport(
                 }
                 return when {
                     isInstalledExtensionSource(record.sourceName) -> SourceResolveResult.Resolved(record)
-                    else -> SourceResolveResult.UnmatchedExtensionSource(record)
+                    else -> SourceResolveResult.UninstalledSource(record)
                 }
+            }
+            if (record.app == ExternalBackupApp.USAGI) {
+                return resolveUsagiSource(record)
             }
             if (record.app != ExternalBackupApp.VENERA) {
                 return SourceResolveResult.Resolved(record)
@@ -329,6 +391,27 @@ class ExternalLibraryImport(
                 else -> null
             } ?: return SourceResolveResult.Unmatched
             return SourceResolveResult.Resolved(record.copy(sourceName = resolved.sourceName))
+        }
+
+        /**
+         * Usagi stores Kototoro's own source names, so a record binds to the installed source of
+         * that name (by key, then by title). An unknown name still imports verbatim and is
+         * reported as an uninstalled source, like an uninstalled Mihon extension.
+         */
+        private suspend fun resolveUsagiSource(record: ExternalBackupContentRecord): SourceResolveResult {
+            val name = record.sourceName.trim()
+            if (name.isEmpty()) return SourceResolveResult.Unmatched
+            val candidates = candidates()
+            val exact = candidates.filter { it.sourceName == name }.distinctBy { it.sourceName }
+            if (exact.size == 1) {
+                return SourceResolveResult.Resolved(record.copy(sourceName = exact.single().sourceName))
+            }
+            val normalized = normalizeSourceName(name)
+            val byName = candidates.filter { it.normalizedName == normalized }.distinctBy { it.sourceName }
+            if (byName.size == 1) {
+                return SourceResolveResult.Resolved(record.copy(sourceName = byName.single().sourceName))
+            }
+            return SourceResolveResult.UninstalledSource(record)
         }
 
         private suspend fun resolveNativeSource(
@@ -403,11 +486,11 @@ class ExternalLibraryImport(
         data object Unmatched : SourceResolveResult
 
         /**
-         * A `MIHON_<id>` / `ANIYOMI_<id>` source whose extension is not installed and which
-         * could not be remapped to a native parser source. The record still imports with the
-         * verbatim key; the import reports it and registers a `source_origins` row.
+         * A `MIHON_<id>` / `ANIYOMI_<id>` extension, or a Usagi source name, that is not installed
+         * and could not be remapped. The record still imports with the verbatim key; the import
+         * reports it as an uninstalled source.
          */
-        data class UnmatchedExtensionSource(val record: ExternalBackupContentRecord) : SourceResolveResult
+        data class UninstalledSource(val record: ExternalBackupContentRecord) : SourceResolveResult
     }
 
     private sealed interface FixedSourceResolveResult {

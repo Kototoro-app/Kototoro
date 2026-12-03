@@ -4,6 +4,7 @@ import android.content.Context
 import dagger.Reusable
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.LocalizedAppContext
+import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.settings.SettingsDestination
 import javax.inject.Inject
 
@@ -53,17 +54,16 @@ class SettingsSearchHelper @Inject constructor(
             "rail_animation_intensity" to R.string.pref_rail_animation_intensity,
             "quick_filter" to R.string.show_quick_filters,
             "tablet_list_preview" to R.string.pref_tablet_list_preview,
+            AppSettings.KEY_TABLET_PREVIEW_CARD_STYLE to R.string.pref_tablet_preview_card_style,
             "tablet_list_filter_panel" to R.string.pref_tablet_list_filter_panel,
             "progress_indicators" to R.string.show_reading_indicators,
         ), SettingsDestination.AppearanceListSettings, R.string.appearance_group_lists)
         addAppearanceItems(listOf(
-            "badges_top_left" to R.string.badge_top_left,
-            "badges_top_right" to R.string.badge_top_right,
-            "badges_bottom_left" to R.string.badge_bottom_left,
-            "badges_bottom_right" to R.string.badge_bottom_right,
+            AppSettings.KEY_CARD_BADGES to R.string.badges_in_lists,
         ), SettingsDestination.AppearanceBadgesSettings, R.string.badges_in_lists)
         addAppearanceItems(listOf(
             "description_collapse" to R.string.collapse_long_description,
+            AppSettings.KEY_DETAILS_SUMMARY_CARDS to R.string.details_summary_cards,
             "panorama_enabled" to R.string.pref_panorama_cover,
             "pages_tab" to R.string.show_pages_thumbs,
             "details_translate_button" to R.string.details_translate_button_visible,

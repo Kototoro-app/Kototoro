@@ -248,6 +248,11 @@ fun AppContentListRoute(
         )
     }
     val selectedModels = selectionModels.selectedModels
+    val actionableSelectionIds = if (lazyPagingItems != null) {
+        currentSelectionIds intersect selectionModels.allContentIds
+    } else {
+        currentSelectionIds
+    }
     val quickFilterRailOverride = remember(quickFilter, context) {
         quickFilter?.let { filter ->
             CompactFilterRailOverrideState(
@@ -276,12 +281,12 @@ fun AppContentListRoute(
         }
     }
 
-    BackHandler(enabled = currentSelectionIds.isNotEmpty()) {
+    BackHandler(enabled = actionableSelectionIds.isNotEmpty()) {
         updateSelection(emptySet())
     }
 
     if (!usesExternalSelection) {
-        if (currentSelectionIds.isNotEmpty()) {
+        if (actionableSelectionIds.isNotEmpty()) {
             SideEffect {
                 val supportedActions = buildSet {
                     add(SelectionAction.SELECT_ALL)
@@ -301,9 +306,10 @@ fun AppContentListRoute(
                 }
                 onTopBarOverrideChanged(
                     ContentSelectionTopBarOverrideState(
-                        selectedCount = currentSelectionIds.size,
+                        selectedCount = actionableSelectionIds.size,
+                        loadedSelectionCount = selectionModels.allContentIds.size.takeIf { lazyPagingItems != null },
                         isAllNonLocal = selectedModels.none { it.manga.isLocal },
-                        isSingleSelection = currentSelectionIds.size == 1,
+                        isSingleSelection = actionableSelectionIds.size == 1,
                         showRemoveOption = showRemoveOption,
                         supportedActions = supportedActions,
                         allPinned = selectedModels.all { it.isPinned },
@@ -327,12 +333,12 @@ fun AppContentListRoute(
                                 }
 
                                 SelectionAction.REMOVE -> {
-                                    onRemoveSelection?.invoke(currentSelectionIds)
+                                    onRemoveSelection?.invoke(actionableSelectionIds)
                                     updateSelection(emptySet())
                                 }
 
                                 SelectionAction.SHARE -> {
-                                    val ids = currentSelectionIds
+                                    val ids = actionableSelectionIds
                                     if (onShareSelection != null) {
                                         onShareSelection(ids)
                                     } else {
@@ -344,7 +350,7 @@ fun AppContentListRoute(
                                 }
 
                                 SelectionAction.FAVOURITE -> {
-                                    val ids = currentSelectionIds
+                                    val ids = actionableSelectionIds
                                     coroutineScope.launch {
                                         appRouter.showFavoriteDialog(resolveContents(ids))
                                     }
@@ -352,7 +358,7 @@ fun AppContentListRoute(
                                 }
 
                                 SelectionAction.SAVE -> {
-                                    val ids = currentSelectionIds
+                                    val ids = actionableSelectionIds
                                     coroutineScope.launch {
                                         appRouter.showDownloadDialog(resolveContents(ids))
                                     }
@@ -360,21 +366,30 @@ fun AppContentListRoute(
                                 }
 
                                 SelectionAction.EDIT_OVERRIDE -> {
-                                    val ids = currentSelectionIds
+                                    val ids = actionableSelectionIds
                                     coroutineScope.launch {
-                                        resolveContents(ids).singleOrNull()
-                                            ?.let(appRouter::openContentOverrideConfig)
+                                        val content = resolveContents(ids).singleOrNull()
+                                        if (composeSelectionIds != ids) return@launch
+                                        if (content != null) {
+                                            appRouter.openContentOverrideConfig(content)
+                                            updateSelection(emptySet())
+                                        } else {
+                                            Toast.makeText(
+                                                context,
+                                                org.skepsun.kototoro.R.string.not_found_404,
+                                                Toast.LENGTH_SHORT,
+                                            ).show()
+                                        }
                                     }
-                                    updateSelection(emptySet())
                                 }
 
                                 SelectionAction.MIGRATE -> {
-                                    appRouter.openMigration(currentSelectionIds.toLongArray())
+                                    appRouter.openMigration(actionableSelectionIds.toLongArray())
                                     updateSelection(emptySet())
                                 }
 
                                 SelectionAction.PIN -> {
-                                    onPinSelection?.invoke(currentSelectionIds)
+                                    onPinSelection?.invoke(actionableSelectionIds)
                                     updateSelection(emptySet())
                                 }
 
@@ -397,7 +412,7 @@ fun AppContentListRoute(
     if (emitFilterRailOverride) {
         SideEffect {
             onFilterRailOverrideChanged(
-                if (currentSelectionIds.isEmpty()) {
+                if (actionableSelectionIds.isEmpty()) {
                     quickFilterRailOverride
                 } else {
                     null
@@ -568,13 +583,13 @@ fun AppContentListRoute(
         hasMoreItems = hasMoreItems,
         loadMoreVisibleThreshold = loadMoreVisibleThreshold,
         gridScale = gridScale,
-        selectedItemsIds = currentSelectionIds,
+        selectedItemsIds = actionableSelectionIds,
         onPrepareItemTransition = { item, coverBounds ->
         },
         onItemClick = itemClick@{ item ->
-            if (currentSelectionIds.isNotEmpty()) {
+            if (actionableSelectionIds.isNotEmpty()) {
                 hapticFeedback.performSelectionHapticFeedback()
-                updateSelection(if (item.id in currentSelectionIds) currentSelectionIds - item.id else currentSelectionIds + item.id)
+                updateSelection(if (item.id in actionableSelectionIds) actionableSelectionIds - item.id else actionableSelectionIds + item.id)
             } else {
                 val content = item.toContentWithOverride()
                 if (viewModel.onContentClick(content)) return@itemClick
@@ -616,10 +631,10 @@ fun AppContentListRoute(
             }
         },
         onItemLongClick = { item ->
-            if (currentSelectionIds.isEmpty()) {
+            if (actionableSelectionIds.isEmpty()) {
                 updateSelection(setOf(item.id))
             } else {
-                updateSelection(if (item.id in currentSelectionIds) currentSelectionIds - item.id else currentSelectionIds + item.id)
+                updateSelection(if (item.id in actionableSelectionIds) actionableSelectionIds - item.id else actionableSelectionIds + item.id)
             }
         },
         onClearSelection = { updateSelection(emptySet()) },
@@ -630,11 +645,11 @@ fun AppContentListRoute(
                     updateSelection(selectionModels.allContentIds)
                 }
                 SelectionAction.REMOVE -> {
-                    onRemoveSelection?.invoke(currentSelectionIds)
+                    onRemoveSelection?.invoke(actionableSelectionIds)
                     updateSelection(emptySet())
                 }
                 SelectionAction.SHARE -> {
-                    onShareSelection?.invoke(currentSelectionIds)
+                    onShareSelection?.invoke(actionableSelectionIds)
                     updateSelection(emptySet())
                 }
                 else -> {}
@@ -668,6 +683,7 @@ fun AppContentListRoute(
             }
         },
         showInlineSelectionTopBar = showInlineSelectionTopBar,
+        loadedSelectionCount = selectionModels.allContentIds.size.takeIf { lazyPagingItems != null },
         inlineSelectionBarAnimated = inlineSelectionBarAnimated,
         inlineSelectionSupportedActions = inlineSelectionSupportedActions,
         inlineSelectionIncludeContextualActions = inlineSelectionIncludeContextualActions,

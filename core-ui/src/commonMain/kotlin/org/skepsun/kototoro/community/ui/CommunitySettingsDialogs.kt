@@ -70,13 +70,13 @@ fun CommunitySettingsDialogs(dialog: CommunityDialog?, actions: CommunityDialogA
                             modifier = Modifier.fillMaxWidth().testTag("community-nickname-input"),
                         )
                         val status = when {
-                            dialog.busy -> "community_nickname_working"
-                            dialog.status == NicknameStatus.PUBLISHED -> "community_nickname_published"
-                            dialog.status == NicknameStatus.PENDING -> "community_nickname_pending"
-                            dialog.status == NicknameStatus.FAILED -> "community_nickname_error"
-                            else -> "community_nickname_summary"
+                            dialog.busy -> uiString("community_nickname_working")
+                            dialog.status == NicknameStatus.PUBLISHED -> uiString("community_nickname_published")
+                            dialog.status == NicknameStatus.PENDING -> uiString("community_nickname_pending")
+                            dialog.status == NicknameStatus.FAILED -> uiString("community_nickname_error")
+                            else -> uiString("community_nickname_summary")
                         }
-                        Text(uiString(status), modifier = Modifier.testTag("community-nickname-status"))
+                        Text(status, modifier = Modifier.testTag("community-nickname-status"))
                     }
                 },
                 confirmButton = {

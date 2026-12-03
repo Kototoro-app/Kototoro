@@ -66,15 +66,11 @@ final class LibraryPersistenceTests: XCTestCase {
     @MainActor
     func testCategoryOrderAndVisibilitySurviveRestartAndCancelDoesNotWrite() {
         continueAfterFailure = false
-        let app = XCUIApplication(); app.launch()
+        let app = launchLibraryWithEveryCategory()
         let suffix = UUID().uuidString.prefix(6)
         let first = "待读 \(suffix)", second = "在读 \(suffix)"
         for title in [first, second] {
-            let add = app.buttons["category.add"]
-            XCTAssertTrue(add.waitForExistence(timeout: 30))
-            expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: add)
-            waitForExpectations(timeout: 30)
-            add.tap()
+            app.openLibraryMenuItem("category.add")
             let field = app.textFields["category.title"]
             XCTAssertTrue(field.waitForExistence(timeout: 10))
             field.tap(); field.typeText(title)
@@ -86,9 +82,16 @@ final class LibraryPersistenceTests: XCTestCase {
             app.switches.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@",
                                               "category.visibility.", title)).firstMatch
         }
-        func openManager() {
-            app.buttons["category.manage"].tap()
+        /// Earlier runs leave their categories behind, so the new ones can sit below the fold. The order button is
+        /// in the list's header, which scrolls away with them: enter reordering while it is still at the top.
+        func openManager(reordering: Bool = false) {
+            app.openLibraryMenuItem("category.manage")
             XCTAssertTrue(app.navigationBars["管理分类"].waitForExistence(timeout: 10))
+            if reordering {
+                let reorder = app.buttons["category.reorder"]
+                XCTAssertTrue(reorder.waitForExistence(timeout: 5) && reorder.isHittable, app.debugDescription)
+                reorder.tap()
+            }
             for _ in 0..<20 {
                 if visibility(second).isHittable { break }
                 app.collectionViews.firstMatch.swipeUp()
@@ -106,14 +109,13 @@ final class LibraryPersistenceTests: XCTestCase {
         app.buttons["category.manage.cancel"].tap()
         XCTAssertTrue(app.navigationBars["管理分类"].waitForNonExistence(timeout: 10))
         XCTAssertTrue(chip(first, in: app).exists)
-        openManager()
+        openManager(reordering: true)
         XCTAssertEqual(visibility(first).value as? String, "1", "Cancel must not write the hidden flag")
         let firstId = String(visibility(first).identifier.dropFirst("category.visibility.".count))
         let secondId = String(visibility(second).identifier.dropFirst("category.visibility.".count))
         let firstCell = app.cells.containing(.switch, identifier: "category.visibility.\(firstId)").firstMatch
         let secondCell = app.cells.containing(.switch, identifier: "category.visibility.\(secondId)").firstMatch
         XCTAssertTrue(firstCell.exists && secondCell.exists, app.debugDescription)
-        app.buttons["category.reorder"].tap()
         secondCell.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).press(
             forDuration: 0.5, thenDragTo: firstCell.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.1)),
             withVelocity: .slow, thenHoldForDuration: 0.3)
@@ -127,7 +129,7 @@ final class LibraryPersistenceTests: XCTestCase {
         XCTAssertTrue(chip(second, in: app).exists)
 
         app.terminate(); app.launch()
-        XCTAssertTrue(app.buttons["category.manage"].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.buttons["library.more"].waitForExistence(timeout: 30))
         XCTAssertFalse(chip(first, in: app).exists)
         openManager()
         XCTAssertLessThan(visibility(second).frame.minY, visibility(first).frame.minY)
@@ -138,26 +140,31 @@ final class LibraryPersistenceTests: XCTestCase {
         app.buttons["category.manage.save"].tap()
         XCTAssertTrue(app.navigationBars["管理分类"].waitForNonExistence(timeout: 10))
         XCTAssertTrue(chip(first, in: app).exists)
+        deleteCategories([first, second], in: app)
     }
 
     /// The library has only its own search (no inherited global field under the title), the categories scroll with
     /// the works, and swiping sideways over the works moves between categories.
+    ///
+    /// The page must be taller than the screen, so the test favourites a 20-work fixture site into its own category
+    /// and deletes that category at the end, which also takes those works back out of the library.
     @MainActor
-    func testCategoriesScrollWithWorksAndSwipeBetweenCategories() {
+    func testCategoriesScrollWithWorksAndSwipeBetweenCategories() throws {
+        try XCTSkipUnless((try? Data(contentsOf: URL(string: "http://127.0.0.1:8765/health")!)) != nil,
+                          "Start serve-cms-fixture.py first")
         continueAfterFailure = false
-        let app = XCUIApplication(); app.launch()
-        let addButton = app.buttons["category.add"]
-        XCTAssertTrue(addButton.waitForExistence(timeout: 30))
-        expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: addButton)
-        waitForExpectations(timeout: 30)
+        let app = launchLibraryWithEveryCategory()
+        XCTAssertTrue(app.buttons["library.more"].waitForExistence(timeout: 30))
         XCTAssertFalse(app.searchFields["搜索全部来源中的作品"].exists, "Global search leaked into the library")
         let title = "滑动 \(UUID().uuidString.prefix(6))"
-        addButton.tap()
+        app.openLibraryMenuItem("category.add")
         let field = app.textFields["category.title"]
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.tap(); field.typeText(title)
         app.buttons["category.save"].tap()
         XCTAssertTrue(field.waitForNonExistence(timeout: 10))
+        favouriteFixtureWorks(into: title, run: String(title.suffix(6)), in: app)
+        app.mainTab("作品库").tap()
 
         let all = app.buttons["category.all"]
         XCTAssertTrue(all.waitForExistence(timeout: 10))
@@ -181,18 +188,58 @@ final class LibraryPersistenceTests: XCTestCase {
             .press(forDuration: 0.05, thenDragTo: area.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.6)))
         expectation(for: NSPredicate(format: "selected == true"), evaluatedWith: all)
         waitForExpectations(timeout: 5)
+        deleteCategories([title], in: app)
+    }
+
+    /// Imports a fixture site with 20 works under a run-specific address and favourites all of them into `category`.
+    private func favouriteFixtureWorks(into category: String, run: String, in app: XCUIApplication) {
+        let site = "滚动作品 \(run)"
+        importVideoSite(app, url: "http://127.0.0.1:8765/recommendations/7/api.php/provide/vod/?scroll=\(run)",
+                        title: site)
+        let search = app.pageSearchField()
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        search.tap(); search.typeText(site)
+        let source = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                                                      "source.JSON_TVBOX_", site)).firstMatch
+        XCTAssertTrue(source.waitForExistence(timeout: 20), app.debugDescription)
+        source.tap()
+        let work = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                                                    "source.content.", "测试动画")).firstMatch
+        XCTAssertTrue(work.waitForExistence(timeout: 20), app.debugDescription)
+        work.press(forDuration: 0.8)
+        XCTAssertTrue(app.buttons["browse.select"].waitForExistence(timeout: 5), app.debugDescription)
+        app.buttons["browse.select"].tap()
+        let selectAll = app.buttons["browse.selection.all"]
+        XCTAssertTrue(selectAll.waitForExistence(timeout: 5), app.debugDescription)
+        selectAll.tap()
+        let favourite = app.toolbars.buttons["browse.selection.favourite"]
+        XCTAssertTrue(favourite.waitForExistence(timeout: 5) && favourite.isEnabled, app.debugDescription)
+        favourite.tap()
+        // The dialog's list is lazy and keeps earlier runs' categories; the new one is the last row.
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@",
+                                                   "favourite.category.", category)).firstMatch
+        let anyRow = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "favourite.category.")).firstMatch
+        XCTAssertTrue(anyRow.waitForExistence(timeout: 10), app.debugDescription)
+        for _ in 0..<20 where !row.isHittable {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)))
+        }
+        XCTAssertTrue(row.isHittable, app.debugDescription)
+        row.tap()
+        let save = app.buttons["favourite.save"]
+        XCTAssertTrue(save.isEnabled, app.debugDescription)
+        save.tap()
+        XCTAssertTrue(save.waitForNonExistence(timeout: 10), app.debugDescription)
+        // Selection hides the tab bar; leave it so the caller can switch tabs.
+        let cancel = app.buttons["browse.selection.cancel"]
+        if cancel.exists { cancel.tap() }
+        XCTAssertTrue(cancel.waitForNonExistence(timeout: 5), app.debugDescription)
     }
 
     @MainActor
     func testCategorySurvivesAppRestart() {
-        let app = XCUIApplication()
-        app.launch()
-        let add = app.buttons["category.add"]
-        XCTAssertTrue(add.waitForExistence(timeout: 30))
-        let ready = NSPredicate(format: "enabled == true")
-        expectation(for: ready, evaluatedWith: add)
-        waitForExpectations(timeout: 30)
-        add.tap()
+        let app = launchLibraryWithEveryCategory()
+        app.openLibraryMenuItem("category.add")
         let field = app.textFields["category.title"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["category.save"].isEnabled)
@@ -204,8 +251,39 @@ final class LibraryPersistenceTests: XCTestCase {
         XCTAssertTrue(reveal(chip(title, in: app), in: app), app.debugDescription)
         app.terminate()
         app.launch()
-        XCTAssertTrue(app.buttons["category.add"].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.buttons["library.more"].waitForExistence(timeout: 30))
         XCTAssertTrue(reveal(chip(title, in: app), in: app), app.debugDescription)
+    }
+
+    /// The library hides categories with no works of the current content space or kind, so a fresh category
+    /// would depend on whatever space an earlier test left behind. Spaces off and no kind filter list them all.
+    private func launchLibraryWithEveryCategory() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments += ["-space.enabled", "NO", "-library.kind", ""]
+        app.launch()
+        return app
+    }
+
+    /// Removes the categories a test made (keeping their works) so runs do not pile up rows in the manager.
+    private func deleteCategories(_ titles: [String], in app: XCUIApplication) {
+        app.openLibraryMenuItem("category.manage")
+        XCTAssertTrue(app.navigationBars["管理分类"].waitForExistence(timeout: 10))
+        for title in titles {
+            let row = app.switches.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@",
+                                                        "category.visibility.", title)).firstMatch
+            for _ in 0..<20 where !(row.exists && row.isHittable) { app.collectionViews.firstMatch.swipeUp() }
+            XCTAssertTrue(row.isHittable, app.debugDescription)
+            let id = String(row.identifier.dropFirst("category.visibility.".count))
+            let delete = app.buttons["category.delete.\(id)"]
+            XCTAssertTrue(delete.waitForExistence(timeout: 5), app.debugDescription)
+            delete.tap()
+            let keepWorks = app.buttons["仅删除分类"]
+            XCTAssertTrue(keepWorks.waitForExistence(timeout: 5), app.debugDescription)
+            keepWorks.tap()
+            XCTAssertTrue(row.waitForNonExistence(timeout: 10), app.debugDescription)
+        }
+        app.buttons["category.manage.cancel"].tap()
+        XCTAssertTrue(app.navigationBars["管理分类"].waitForNonExistence(timeout: 10))
     }
 
     /// Category chips are labelled "title count".

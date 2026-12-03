@@ -21,6 +21,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okio.Buffer
+import org.skepsun.kototoro.core.image.VideoFrameFetcher
+import org.skepsun.kototoro.core.model.LocalVideoSource
 import org.skepsun.kototoro.core.model.getContentType
 import org.skepsun.kototoro.core.model.isLocal
 import org.skepsun.kototoro.core.model.isManga
@@ -67,8 +69,34 @@ class ChapterThumbnailResolver @Inject constructor(
     private val localPermits = Semaphore(MAX_CONCURRENT_LOCAL_LOOKUPS)
     private val sources = ConcurrentHashMap<String, SourcePacing>()
 
-    /** Only image chapters have a page to show; novels and video episodes are left alone. */
-    fun supports(chapter: ContentChapter): Boolean = chapter.source.getContentType().isManga()
+    /** Image chapters show their first page and local video episodes a representative frame; the rest are left alone. */
+    fun supports(chapter: ContentChapter): Boolean =
+        chapter.source.getContentType().isManga() || chapter.isLocalVideo()
+
+    private fun ContentChapter.isLocalVideo(): Boolean = localVideoUri() != null
+
+    /**
+     * The video file an episode points at. An indexed folder stores `file:///dir#fragment`, where the fragment is either
+     * the file name inside the folder or the file's absolute path without its leading slash, so both are tried; a file
+     * or content URI is used as it is.
+     */
+    private fun ContentChapter.localVideoUri(): android.net.Uri? {
+        if (source != LocalVideoSource) return null
+        val uri = url.toUri()
+        if (uri.scheme == "content") return uri
+        if (!uri.isFileUri()) return null
+        val base = java.io.File(uri.path ?: return null)
+        val fragment = uri.fragment?.takeIf { it.isNotEmpty() }
+        val file = when {
+            base.isFile -> base
+            base.isDirectory && fragment != null -> listOf(
+                java.io.File(base, fragment),
+                java.io.File("/" + fragment.trimStart('/')),
+            ).firstOrNull { it.isFile }
+            else -> null
+        }
+        return file?.let(android.net.Uri::fromFile)
+    }
 
     /**
      * What a card shows for [chapter]: the stored thumbnail [File], or a [Bitmap] when the page loaded but could not be
@@ -76,6 +104,12 @@ class ChapterThumbnailResolver @Inject constructor(
      */
     suspend fun thumbnail(chapter: ContentChapter): Any? {
         if (!supports(chapter)) return null
+        // A video episode shares the stored frame its cover would use, keyed by the file itself.
+        if (chapter.isLocalVideo()) {
+            return localPermits.withPermit {
+                chapter.localVideoUri()?.let { VideoFrameFetcher.cachedFrame(context, storedThumbnails, it) }
+            }
+        }
         val key = chapter.cacheKey()
         runCatchingCancellable { storedThumbnails[key] }.getOrNull()?.let { return it }
         val page = firstPage(chapter) ?: return null

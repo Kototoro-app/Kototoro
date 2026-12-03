@@ -13,12 +13,14 @@ object DuplicateGrouper {
         unhealthySources: Set<String>,
         ignoredKeys: Set<String>,
         trackingIds: List<LibraryTrackingId> = emptyList(),
+        fuzzyThreshold: Double? = null,
     ): List<LibraryDuplicateGroup> = DuplicateGroupingRules.group(
         rows = rows,
         unhealthySources = unhealthySources,
         ignoredKeys = ignoredKeys,
         keysOf = DuplicateMatcher::keys,
         familyOf = { name -> ContentType.entries.firstOrNull { it.name == name }?.contentFamily()?.name },
+        fuzzyThreshold = fuzzyThreshold,
         trackingIds = trackingIds,
     )
 

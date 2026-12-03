@@ -243,6 +243,7 @@ internal data class ReaderMessage(
     val text: String,
     val durationMillis: Long?,
     val actionLabel: String? = null,
+    val secondaryActionLabel: String? = null,
 )
 
 internal data class ComposeReaderChromeCallbacks(
@@ -252,6 +253,7 @@ internal data class ComposeReaderChromeCallbacks(
     val onMessageExpired: (Long) -> Unit = {},
     val onEInkRefreshConsumed: (Long) -> Unit = {},
     val onMessageAction: () -> Unit = {},
+    val onMessageSecondaryAction: () -> Unit = {},
     val autoScroll: ReaderAutoScrollCallbacks = ReaderAutoScrollCallbacks(),
     val actions: ReaderActionsCallbacks = ReaderActionsCallbacks(),
     val onReaderInteraction: () -> Unit = {},
@@ -823,6 +825,7 @@ internal fun ComposeReaderActivityScaffold(
             animationsEnabled = !state.eInkModeEnabled,
             onExpired = callbacks.onMessageExpired,
             onAction = callbacks.onMessageAction,
+            onSecondaryAction = callbacks.onMessageSecondaryAction,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
@@ -1274,6 +1277,7 @@ private fun ReaderMessageHost(
     animationsEnabled: Boolean,
     onExpired: (Long) -> Unit,
     onAction: () -> Unit,
+    onSecondaryAction: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var displayedMessage by remember { mutableStateOf(message) }
@@ -1322,6 +1326,9 @@ private fun ReaderMessageHost(
                 )
                 displayedMessage?.actionLabel?.let { label ->
                     TvTextButton(onClick = onAction) { Text(label) }
+                }
+                displayedMessage?.secondaryActionLabel?.let { label ->
+                    TvTextButton(onClick = onSecondaryAction) { Text(label) }
                 }
             }
         }
@@ -1438,6 +1445,7 @@ private fun ReaderControlFloatingButton(
     }
     val onLongClick: (() -> Unit)? = when (control) {
         ReaderControl.TIMER -> { { callbacks.onTimer(true) } }
+        ReaderControl.SAVE_PAGE -> callbacks.onSavePageLongClick
         ReaderControl.BOOKMARK -> callbacks.onBookmarkLongClick
         ReaderControl.TRANSLATE -> callbacks.onTranslateLongClick
         else -> null
