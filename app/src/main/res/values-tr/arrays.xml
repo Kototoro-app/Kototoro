@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+	<string-array name="reader_translation_source_languages">
+		<item>Otomatik</item>
+		<item>Arapça</item>
+		<item>Bengalce</item>
+		<item>Bulgarca</item>
+		<item>Katalanca</item>
+		<item>Çince (Basitleştirilmiş)</item>
+		<item>Çekçe</item>
+		<item>Danca</item>
+		<item>Almanca</item>
+		<item>Yunanca</item>
+		<item>İngilizce</item>
+		<item>İspanyolca</item>
+		<item>Fince</item>
+		<item>Fransızca</item>
+		<item>Hintçe</item>
+		<item>Hırvatça</item>
+		<item>İtalyanca</item>
+		<item>Endonezce</item>
+		<item>Japonca</item>
+		<item>Korece</item>
+		<item>Tayca</item>
+		<item>Felemenkçe</item>
+		<item>Lehçe</item>
+		<item>Portekizce</item>
+		<item>Rumence</item>
+		<item>Rusça</item>
+		<item>Slovakça</item>
+		<item>İsveççe</item>
+		<item>Tagalogca</item>
+		<item>Türkçe</item>
+		<item>Ukraynaca</item>
+		<item>Vietnamca</item>
+	</string-array>
+	<string-array name="reader_translation_target_languages">
+		<item>Arapça</item>
+		<item>Bengalce</item>
+		<item>Bulgarca</item>
+		<item>Katalanca</item>
+		<item>Çince (Basitleştirilmiş)</item>
+		<item>Çekçe</item>
+		<item>Danca</item>
+		<item>Almanca</item>
+		<item>Yunanca</item>
+		<item>İngilizce</item>
+		<item>İspanyolca</item>
+		<item>Fince</item>
+		<item>Fransızca</item>
+		<item>Hintçe</item>
+		<item>Hırvatça</item>
+		<item>İtalyanca</item>
+		<item>Endonezce</item>
+		<item>Japonca</item>
+		<item>Korece</item>
+		<item>Tayca</item>
+		<item>Felemenkçe</item>
+		<item>Lehçe</item>
+		<item>Portekizce</item>
+		<item>Rumence</item>
+		<item>Rusça</item>
+		<item>Slovakça</item>
+		<item>İsveççe</item>
+		<item>Tagalogca</item>
+		<item>Türkçe</item>
+		<item>Ukraynaca</item>
+		<item>Vietnamca</item>
+	</string-array>
+	<string-array name="reader_super_resolution_engines">
+		<item>Anime4K (Hızlı shader\'lar)</item>
+		<item>RealCUGAN / RealESRGAN (NCNN)</item>
+	</string-array>
+</resources>
