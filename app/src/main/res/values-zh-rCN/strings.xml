@@ -4545,4 +4545,19 @@
     <string name="suggestion_source_picker_reset_filters">重置筛选</string>
     <string name="suggestion_source_picker_clear_selection">清空选择</string>
     <string name="suggestion_source_picker_filter_value">%1$s · %2$s</string>
+    <string name="badge_reading_status">阅读状态</string>
+    <string name="tracker_webhook_group_title">新章节推送</string>
+    <string name="tracker_webhook_send_test">发送测试消息</string>
+    <string name="tracker_webhook_send_test_summary">向上方 URL 发送一次测试请求</string>
+    <string name="tracker_webhook_summary">将更新的作品推送到你自己的 webhook（Discord 或任意 JSON 接口）。这是向你的服务器推送，与 Discord Rich Presence 无关。</string>
+    <string name="tracker_webhook_test_http_error">webhook 拒绝了该消息（HTTP %1$d）</string>
+    <string name="tracker_webhook_test_network_error">无法连接 webhook</string>
+    <string name="tracker_webhook_test_sending">发送中…</string>
+    <string name="tracker_webhook_test_success">webhook 已接受测试消息</string>
+    <string name="tracker_webhook_title">Webhook 通知</string>
+    <string name="tracker_webhook_url">Webhook URL</string>
+    <string name="tracker_webhook_url_invalid">请输入有效的 https:// webhook URL</string>
+    <string name="tracker_webhook_url_summary">仅支持 https://。请妥善保管：任何持有此链接的人都可以向你的频道发送消息。</string>
+    <string name="keep_read_chapters_dimmed">已读章节保持变暗</string>
+    <string name="keep_watched_episodes_dimmed">已看剧集保持变暗</string>
 </resources>
