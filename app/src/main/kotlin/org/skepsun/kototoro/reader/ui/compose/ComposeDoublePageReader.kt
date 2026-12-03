@@ -132,6 +132,7 @@ fun ComposeDoublePageReader(
     var spreadFlingJob by remember { mutableStateOf<Job?>(null) }
     val spreadGestureScope = rememberCoroutineScope()
     val context = LocalContext.current
+    val reverseDoubleTapDrag = LocalReverseReaderDoubleTapDrag.current
     val doubleTapSlop = remember(context) {
         ViewConfiguration.get(context).scaledDoubleTapSlop.toFloat()
     }
@@ -501,7 +502,7 @@ fun ComposeDoublePageReader(
     }
 
     fun Modifier.doublePageSpreadGestures(spreadIndex: Int): Modifier =
-        pointerInput(isAnimationEnabled, spreadIndex) {
+        pointerInput(isAnimationEnabled, spreadIndex, reverseDoubleTapDrag) {
             var lastTapUpAt = 0L
             var lastTapPosition: Offset? = null
             awaitEachGesture {
@@ -518,8 +519,27 @@ fun ComposeDoublePageReader(
                     timeoutMillis = viewConfiguration.doubleTapTimeoutMillis,
                     doubleTapSlop = doubleTapSlop,
                 )
-                if (isDoubleTapCandidate) down.consume()
                 spreadFlingJob?.cancel()
+                if (isDoubleTapCandidate) {
+                    lastTapPosition = null
+                    spreadZoomJob?.cancel()
+                    val startScale = spreadTransform(spreadIndex).scale
+                    val tapped = awaitReaderDoubleTapDrag(
+                        down = down,
+                        viewportHeight = size.height.toFloat(),
+                        startingScale = startScale,
+                        scaleRange = 1f..READER_MAX_ZOOM_SCALE,
+                        reverseDirection = reverseDoubleTapDrag,
+                        onScale = { applySpreadTransform(spreadIndex, it, Offset.Zero, down.position) },
+                    )
+                    if (tapped) {
+                        spreadZoomJob = spreadGestureScope.launch {
+                            val scale = if (startScale > 1f) 1f else READER_DOUBLE_TAP_ZOOM_SCALE
+                            animateSpreadScaleTo(spreadIndex, scale, down.position)
+                        }
+                    }
+                    return@awaitEachGesture
+                }
                 val velocityTracker = VelocityTracker()
                 var transformed = false
                 var singlePointerTransformed = false
@@ -578,20 +598,8 @@ fun ComposeDoublePageReader(
                     }
                     lastTapPosition = null
                 } else if (!moved && eventTime - down.uptimeMillis < viewConfiguration.longPressTimeoutMillis) {
-                    if (isDoubleTapCandidate) {
-                        lastTapPosition = null
-                        spreadZoomJob?.cancel()
-                        spreadZoomJob = spreadGestureScope.launch {
-                            animateSpreadScaleTo(
-                                spreadIndex,
-                                if (spreadTransform(spreadIndex).scale > 1f) 1f else 2f,
-                                down.position,
-                            )
-                        }
-                    } else {
-                        lastTapPosition = down.position
-                        lastTapUpAt = eventTime
-                    }
+                    lastTapPosition = down.position
+                    lastTapUpAt = eventTime
                 } else {
                     lastTapPosition = null
                 }

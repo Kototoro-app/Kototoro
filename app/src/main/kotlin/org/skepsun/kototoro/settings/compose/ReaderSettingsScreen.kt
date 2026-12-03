@@ -38,6 +38,8 @@ import org.skepsun.kototoro.core.prefs.ReaderAnimation
 import org.skepsun.kototoro.core.prefs.ReaderBackground
 import org.skepsun.kototoro.core.prefs.ReaderControl
 import org.skepsun.kototoro.core.prefs.ReaderInfoBarLayout
+import org.skepsun.kototoro.core.prefs.ReaderProgressPosition
+import org.skepsun.kototoro.core.prefs.ReaderSideProgressSettings
 import org.skepsun.kototoro.core.prefs.ReaderMode
 import org.skepsun.kototoro.core.prefs.observeAsState
 import org.skepsun.kototoro.core.ui.settings.NovelRuleSettingsRows
@@ -841,6 +843,17 @@ private fun ReaderMangaSettingsPage(
             .padding(top = 20.dp),
     ) {
         item {
+            SettingsSwitchPreference(
+                title = stringResource(R.string.reader_reverse_double_tap_drag),
+                summary = stringResource(R.string.reader_reverse_double_tap_drag_summary),
+                iconRes = R.drawable.ic_gesture_vertical,
+                checked = settings.observeAsState(AppSettings.KEY_READER_DOUBLE_TAP_DRAG_REVERSED) {
+                    isReaderDoubleTapDragReversed
+                }.value,
+                onCheckedChange = { settings.isReaderDoubleTapDragReversed = it },
+            )
+        }
+        item {
             SettingsMultiChoicePreference(
                 title = stringResource(R.string.reader_floating_controls),
                 iconRes = R.drawable.ic_reorder_handle,
@@ -928,6 +941,15 @@ private fun ReaderMangaSettingsPage(
         }
     }
 
+    val readerProgressVisible = settings.observeAsState(AppSettings.KEY_READER_PROGRESS_VISIBLE) {
+        isReaderProgressVisible
+    }.value
+    val sideProgress = settings.observeAsState(
+        AppSettings.KEY_READER_PROGRESS_POSITION,
+        AppSettings.KEY_READER_SIDE_PROGRESS_MODES,
+        AppSettings.KEY_READER_SIDE_PROGRESS_HEIGHT,
+    ) { readerSideProgressSettings }.value
+    val sideControlsEnabled = readerProgressVisible && sideProgress.modes.isNotEmpty()
     ReaderDisplaySettingsContent(
         state = ReaderDisplaySettingsUiState(
             chapterTitleAtBottom = settings.observeAsState(AppSettings.KEY_READER_CHAPTER_TITLE_BOTTOM) {
@@ -986,6 +1008,53 @@ private fun ReaderMangaSettingsPage(
             )
         },
         platformControlsAfter = {
+            SettingsSwitchPreference(
+                title = stringResource(R.string.reader_slider),
+                iconRes = R.drawable.ic_timeline,
+                checked = readerProgressVisible,
+                onCheckedChange = { settings.isReaderProgressVisible = it },
+            )
+            SettingsRowDivider()
+            SettingsMultiChoicePreference(
+                title = stringResource(R.string.reader_side_progress_modes),
+                summary = stringResource(R.string.reader_side_progress_modes_summary),
+                iconRes = R.drawable.ic_timeline,
+                values = sideProgress.modes,
+                options = listOf(
+                    SettingsChoiceOption(ReaderMode.STANDARD, stringResource(R.string.reader_progress_mode_paged)),
+                    SettingsChoiceOption(ReaderMode.REVERSED, stringResource(R.string.reader_progress_mode_reversed)),
+                    SettingsChoiceOption(ReaderMode.VERTICAL, stringResource(R.string.reader_progress_mode_vertical)),
+                    SettingsChoiceOption(ReaderMode.WEBTOON, stringResource(R.string.webtoon)),
+                    SettingsChoiceOption(ReaderMode.CONTINUOUS_HORIZONTAL, stringResource(R.string.continuous_horizontal)),
+                ),
+                emptySelectionText = stringResource(R.string.none),
+                enabled = readerProgressVisible,
+                onValueChange = { settings.readerSideProgressModes = it },
+            )
+            SettingsRowDivider()
+            SettingsChoicePreference(
+                title = stringResource(R.string.reader_progress_position),
+                iconRes = R.drawable.ic_reorder_handle,
+                value = sideProgress.position,
+                options = listOf(
+                    SettingsChoiceOption(ReaderProgressPosition.LEFT, stringResource(R.string.reader_progress_left)),
+                    SettingsChoiceOption(ReaderProgressPosition.RIGHT, stringResource(R.string.reader_progress_right)),
+                ),
+                enabled = sideControlsEnabled,
+                onValueChange = { settings.readerProgressPosition = it },
+            )
+            SettingsRowDivider()
+            SettingsSliderPreference(
+                title = stringResource(R.string.reader_side_progress_height),
+                iconRes = R.drawable.ic_gesture_vertical,
+                value = sideProgress.heightPercent,
+                valueRange = ReaderSideProgressSettings.heightRange,
+                step = 5,
+                enabled = sideControlsEnabled,
+                valueText = { "$it%" },
+                onValueChange = { settings.readerSideProgressHeight = it },
+            )
+            SettingsRowDivider()
             SettingsSwitchPreference(
                 title = stringResource(R.string.enhanced_colors),
                 summary = stringResource(R.string.enhanced_colors_summary),

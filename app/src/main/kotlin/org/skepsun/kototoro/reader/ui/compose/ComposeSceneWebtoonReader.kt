@@ -274,6 +274,7 @@ fun ComposeSceneWebtoonReader(
     var canvasOffsetY by remember { mutableFloatStateOf(0f) }
     val zoomAnimationScope = rememberCoroutineScope()
     val webtoonNavigationScope = rememberCoroutineScope()
+    val reverseDoubleTapDrag = LocalReverseReaderDoubleTapDrag.current
     val doubleTapSlop = remember(context) {
         ViewConfiguration.get(context).scaledDoubleTapSlop.toFloat()
     }
@@ -821,6 +822,85 @@ fun ComposeSceneWebtoonReader(
                 viewportWidthPx = size.width.toFloat()
                 viewportHeightPx = size.height.toFloat()
             }
+            // Claim a double-tap drag before the zoomed canvas can interpret it as a pan.
+            .pointerInput(isZoomEnabled, defaultScale, reverseDoubleTapDrag) {
+                if (isZoomEnabled) {
+                    var lastTapUpAt = 0L
+                    var lastTapPosition: Offset? = null
+                    awaitEachGesture {
+                        val down = awaitFirstDown(
+                            requireUnconsumed = false,
+                            pass = PointerEventPass.Initial,
+                        )
+                        val previousPosition = lastTapPosition
+                        val isDoubleTapCandidate = isTapGridDoubleTapCandidate(
+                            previousPosition = previousPosition,
+                            previousTapAt = lastTapUpAt,
+                            position = down.position,
+                            now = down.uptimeMillis,
+                            minTimeMillis = viewConfiguration.doubleTapMinTimeMillis,
+                            timeoutMillis = viewConfiguration.doubleTapTimeoutMillis,
+                            doubleTapSlop = doubleTapSlop,
+                        )
+                        if (isDoubleTapCandidate) {
+                            lastTapPosition = null
+                            webtoonZoomAnimationJob?.cancel()
+                            val tapped = awaitReaderDoubleTapDrag(
+                                down = down,
+                                viewportHeight = viewportHeightPx,
+                                startingScale = canvasScale,
+                                scaleRange = 0.5f..READER_WEBTOON_MAX_ZOOM_SCALE,
+                                reverseDirection = reverseDoubleTapDrag,
+                                onScale = { applyCanvasScaleAtFocus(it, down.position) },
+                            )
+                            if (tapped) {
+                                val baseScale = defaultScale.coerceIn(0.5f, 1f)
+                                val targetScale = if (kotlin.math.abs(canvasScale - baseScale) > 0.001f) {
+                                    baseScale
+                                } else {
+                                    2f
+                                }
+                                webtoonZoomAnimationJob = zoomAnimationScope.launch {
+                                    animateWebtoonScaleTo(targetScale, focus = down.position)
+                                }
+                            }
+                            return@awaitEachGesture
+                        }
+                        var moved = false
+                        var eventTime = down.uptimeMillis
+                        do {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            if (event.changes.any { it.isConsumed }) {
+                                moved = true
+                            }
+                            event.changes.maxByOrNull { it.uptimeMillis }?.let { eventTime = it.uptimeMillis }
+                            if (event.changes.count { it.pressed } >= 2) {
+                                moved = true
+                            } else if (event.changes.any { it.pressed }) {
+                                val currentPosition = event.changes.firstOrNull { it.pressed }?.position
+                                if (currentPosition != null &&
+                                    hasExceededWebtoonTapSlop(
+                                        start = down.position,
+                                        current = currentPosition,
+                                        touchSlop = viewConfiguration.touchSlop,
+                                    )
+                                ) {
+                                    moved = true
+                                }
+                            }
+                        } while (event.changes.any { it.pressed })
+
+                        val heldTooLong =
+                            eventTime - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis
+                        if (moved || heldTooLong) {
+                            lastTapPosition = null
+                            return@awaitEachGesture
+                        }
+                        lastTapPosition = down.position
+                        lastTapUpAt = eventTime
+                    }
+                }
+            }
             .pointerInput(isZoomEnabled) {
                 if (isZoomEnabled) {
                     awaitEachGesture {
@@ -865,74 +945,6 @@ fun ComposeSceneWebtoonReader(
                             webtoonFlingJob = zoomAnimationScope.launch {
                                 flingCanvas(velocityTracker.calculateVelocity())
                             }
-                        }
-                    }
-                }
-            }
-            .pointerInput(isZoomEnabled, defaultScale) {
-                if (isZoomEnabled) {
-                    var lastTapUpAt = 0L
-                    var lastTapPosition: Offset? = null
-                    awaitEachGesture {
-                        val down = awaitFirstDown(
-                            requireUnconsumed = false,
-                            pass = PointerEventPass.Initial,
-                        )
-                        val previousPosition = lastTapPosition
-                        val isDoubleTapCandidate = isTapGridDoubleTapCandidate(
-                            previousPosition = previousPosition,
-                            previousTapAt = lastTapUpAt,
-                            position = down.position,
-                            now = down.uptimeMillis,
-                            minTimeMillis = viewConfiguration.doubleTapMinTimeMillis,
-                            timeoutMillis = viewConfiguration.doubleTapTimeoutMillis,
-                            doubleTapSlop = doubleTapSlop,
-                        )
-                        if (isDoubleTapCandidate) down.consume()
-                        var moved = false
-                        var eventTime = down.uptimeMillis
-                        do {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            if (event.changes.any { it.isConsumed }) {
-                                moved = true
-                            }
-                            event.changes.maxByOrNull { it.uptimeMillis }?.let { eventTime = it.uptimeMillis }
-                            if (event.changes.count { it.pressed } >= 2) {
-                                moved = true
-                            } else if (event.changes.any { it.pressed }) {
-                                val currentPosition = event.changes.firstOrNull { it.pressed }?.position
-                                if (currentPosition != null &&
-                                    hasExceededWebtoonTapSlop(
-                                        start = down.position,
-                                        current = currentPosition,
-                                        touchSlop = viewConfiguration.touchSlop,
-                                    )
-                                ) {
-                                    moved = true
-                                }
-                            }
-                        } while (event.changes.any { it.pressed })
-
-                        val heldTooLong =
-                            eventTime - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis
-                        if (moved || heldTooLong) {
-                            lastTapPosition = null
-                            return@awaitEachGesture
-                        }
-                        if (isDoubleTapCandidate) {
-                            lastTapPosition = null
-                            val targetScale = if (kotlin.math.abs(canvasScale - defaultScale) > 0.001f) {
-                                defaultScale.coerceIn(0.5f, 1f)
-                            } else {
-                                2f
-                            }
-                            webtoonZoomAnimationJob?.cancel()
-                            webtoonZoomAnimationJob = zoomAnimationScope.launch {
-                                animateWebtoonScaleTo(targetScale, focus = down.position)
-                            }
-                        } else {
-                            lastTapPosition = down.position
-                            lastTapUpAt = eventTime
                         }
                     }
                 }

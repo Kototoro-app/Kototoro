@@ -1,0 +1,42 @@
+package org.skepsun.kototoro.reader.ui.compose
+
+import androidx.compose.ui.unit.dp
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.core.prefs.ReaderMode
+import org.skepsun.kototoro.core.prefs.ReaderSideProgressSettings
+
+class ReaderProgressPositionTest {
+
+    @Test
+    fun `only selected reading modes use the side bar`() {
+        val selected = setOf(ReaderMode.STANDARD, ReaderMode.CONTINUOUS_HORIZONTAL)
+        ReaderMode.entries.forEach { mode ->
+            assertEquals(mode in selected, shouldUseReaderSideProgress(mode, selected, 300.dp, isTv = false))
+        }
+    }
+
+    @Test
+    fun `an empty selection uses the bottom bar in every mode`() {
+        ReaderMode.entries.forEach { mode ->
+            assertFalse(shouldUseReaderSideProgress(mode, emptySet(), 300.dp, isTv = false))
+        }
+    }
+
+    @Test
+    fun `short windows and TV still use the bottom bar`() {
+        val selected = setOf(ReaderMode.WEBTOON)
+        assertTrue(shouldUseReaderSideProgress(ReaderMode.WEBTOON, selected, 300.dp, isTv = false))
+        assertFalse(shouldUseReaderSideProgress(ReaderMode.WEBTOON, selected, 120.dp, isTv = false))
+        assertFalse(shouldUseReaderSideProgress(ReaderMode.WEBTOON, selected, 300.dp, isTv = true))
+    }
+
+    @Test
+    fun `old horizontal or vertical choices preserve the corresponding modes`() {
+        assertEquals(emptySet<ReaderMode>(), ReaderSideProgressSettings.modesFromLegacyPosition("BOTTOM"))
+        assertEquals(ReaderMode.entries.toSet(), ReaderSideProgressSettings.modesFromLegacyPosition("LEFT"))
+        assertEquals(ReaderSideProgressSettings.defaultModes, ReaderSideProgressSettings.modesFromLegacyPosition("AUTO"))
+    }
+}

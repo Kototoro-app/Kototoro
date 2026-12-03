@@ -18,6 +18,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,11 +29,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -70,6 +74,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -124,6 +129,9 @@ import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.InterfaceStyle
 import org.skepsun.kototoro.core.prefs.ReaderControl
 import org.skepsun.kototoro.core.prefs.ReaderInfoBarLayout
+import org.skepsun.kototoro.core.prefs.ReaderMode
+import org.skepsun.kototoro.core.prefs.ReaderProgressPosition
+import org.skepsun.kototoro.core.prefs.ReaderSideProgressSettings
 import org.skepsun.kototoro.core.prefs.rememberChapterRowActionPrefs
 import org.skepsun.kototoro.core.ui.compose.LocalLiquidGlassBackdrop
 import org.skepsun.kototoro.core.ui.compose.LocalLiquidGlassLayerBackdrop
@@ -172,6 +180,15 @@ import org.skepsun.kototoro.main.ui.compose.CompactDropdownMenuItem
 import org.skepsun.kototoro.main.ui.compose.GlassDropdownMenu
 import kotlin.math.roundToInt
 
+private val ReaderProgressMinimumSideHeight = 148.dp
+
+internal fun shouldUseReaderSideProgress(
+    mode: ReaderMode,
+    selectedModes: Set<ReaderMode>,
+    availableHeight: Dp,
+    isTv: Boolean,
+): Boolean = !isTv && mode in selectedModes && availableHeight >= ReaderProgressMinimumSideHeight
+
 private val ReaderTopImmersiveFeatherExtension = 72.dp
 private val ReaderBottomImmersiveFeatherExtension = 48.dp
 private val ReaderInfoBarHorizontalPadding = 20.dp
@@ -198,6 +215,9 @@ internal data class ComposeReaderChromeState(
     val message: ReaderMessage? = null,
     val autoScroll: ReaderAutoScrollUiState = ReaderAutoScrollUiState(),
     val actions: ReaderActionsUiState = ReaderActionsUiState(),
+    val progressVisible: Boolean = true,
+    val reverseDoubleTapDrag: Boolean = false,
+    val sideProgress: ReaderSideProgressSettings = ReaderSideProgressSettings(),
     val options: ComposeReaderOptionsState = ComposeReaderOptionsState(),
     val toolsVisible: Boolean = false,
     val chaptersVisible: Boolean = false,
@@ -457,6 +477,7 @@ internal fun ComposeReaderActivityScaffold(
     callbacks: ComposeReaderChromeCallbacks,
     showFloatingControlLabels: Boolean,
     infoBarEmbedded: Boolean = false,
+    readerMode: ReaderMode = ReaderMode.STANDARD,
     modifier: Modifier = Modifier,
     chapterPanelTabId: Int = DETAILS_TAB_CHAPTERS,
     chaptersPanelContent: @Composable (
@@ -516,11 +537,12 @@ internal fun ComposeReaderActivityScaffold(
         null
     }
     CompositionLocalProvider(
+        LocalReverseReaderDoubleTapDrag provides state.reverseDoubleTapDrag,
         LocalLiquidGlassBackdrop provides readerBackdrop,
         LocalLiquidGlassLayerBackdrop provides readerBackdrop,
         LocalTvFocusRequest provides requestTvFocus,
     ) {
-        Box(modifier = modifier.fillMaxSize()) {
+        BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -597,11 +619,53 @@ internal fun ComposeReaderActivityScaffold(
             translationAvailable = state.actions.translateRequestedVisible,
             translationContextualVisible = state.actions.translateContextualVisible,
         )
-        val progressAvailable = state.actions.sliderEnabled
+        val progressAvailable = state.progressVisible && state.actions.sliderEnabled
+        val sideRegionTop = topImmersiveHeight
+        val sideRegionBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 12.dp
+        val sideRegionHeight = maxHeight - sideRegionTop - sideRegionBottom
+        val verticalProgress = shouldUseReaderSideProgress(
+            mode = readerMode,
+            selectedModes = state.sideProgress.modes,
+            availableHeight = sideRegionHeight,
+            isTv = isTvPresentation,
+        )
+        if (verticalProgress) {
+            val sideDockHeight = (maxHeight * (state.sideProgress.heightPercent / 100f))
+                .coerceIn(ReaderProgressMinimumSideHeight, sideRegionHeight)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = sideRegionTop, bottom = sideRegionBottom),
+            ) {
+                AnimatedVisibility(
+                    visible = state.controlsVisible && progressAvailable && !expandedPanelVisible,
+                    enter = fadeIn().whenReaderAnimationsEnabled(!state.eInkModeEnabled),
+                    exit = fadeOut().whenReaderAnimationsEnabled(!state.eInkModeEnabled),
+                    modifier = Modifier.align(
+                        if (state.sideProgress.position == ReaderProgressPosition.LEFT) {
+                            AbsoluteAlignment.CenterLeft
+                        } else {
+                            AbsoluteAlignment.CenterRight
+                        },
+                    ),
+                ) {
+                    ReaderProgressDock(
+                        isIosStyle = isIosStyle,
+                        vertical = true,
+                        modifier = Modifier
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                            .padding(horizontal = 12.dp)
+                            .height(sideDockHeight),
+                    ) {
+                        ReaderProgressControl(state.actions, callbacks.actions, isIosStyle, vertical = true)
+                    }
+                }
+            }
+        }
         val chapterTitleAtBottom = state.options.chapterTitleAtBottom
         val bottomChromeVisibility = resolveReaderBottomChromeVisibility(
             controlsVisible = state.controlsVisible,
-            progressAvailable = progressAvailable,
+            progressAvailable = progressAvailable && !verticalProgress,
             chapterTitleAtBottom = chapterTitleAtBottom,
             floatingControlsAvailable = floatingControls.isNotEmpty(),
             floatingControlsPinned = state.options.floatingControlsPinned,
@@ -878,6 +942,7 @@ private fun ReaderProgressControl(
     state: ReaderActionsUiState,
     callbacks: ReaderActionsCallbacks,
     isIosStyle: Boolean,
+    vertical: Boolean = false,
 ) {
     ReaderProgressBar(
         value = state.sliderValue,
@@ -891,6 +956,7 @@ private fun ReaderProgressControl(
         previousEnabled = state.previousEnabled,
         nextEnabled = state.nextEnabled,
         isIosStyle = isIosStyle,
+        vertical = vertical,
     )
 }
 

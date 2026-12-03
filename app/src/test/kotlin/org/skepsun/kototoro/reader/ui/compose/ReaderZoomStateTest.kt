@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.reader.ui.compose
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -136,6 +137,20 @@ class ReaderZoomStateTest {
 		assertEquals(READER_DOUBLE_TAP_ZOOM_SCALE, state.doubleTapTargetScale())
 		state.zoomTo(READER_DOUBLE_TAP_ZOOM_SCALE)
 		assertEquals(1f, state.doubleTapTargetScale())
+	}
+
+	@Test
+	fun `drag zoom keeps the point under the second tap anchored`() {
+		val state = ReaderZoomState()
+		state.updateGeometry(viewportWidth = 1000, viewportHeight = 2000, imageWidth = 1000, imageHeight = 2000)
+		val focus = Offset(250f, 1500f)
+
+		state.zoomTo(2f, focus)
+		assertEquals(ReaderZoomState.Snapshot(2f, 250f, -500f), state.snapshot())
+		state.zoomTo(3f, focus)
+		assertEquals(ReaderZoomState.Snapshot(3f, 500f, -1000f), state.snapshot())
+		state.zoomTo(1f, focus)
+		assertEquals(ReaderZoomState.Snapshot(1f, 0f, 0f), state.snapshot())
 	}
 
 	@Test

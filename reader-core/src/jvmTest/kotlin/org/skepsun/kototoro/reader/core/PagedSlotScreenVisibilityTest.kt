@@ -29,7 +29,7 @@ class PagedSlotScreenVisibilityTest {
                 PagedPagePlacement(
                     pageId = pageId,
                     boundsInSlot = FloatRect.fromLtwh(0f, 0f, contentWidth, 2772f),
-                    sceneBounds = FloatRect.fromLtwh(left, 0f, left + contentWidth, 2772f),
+                    sceneBounds = FloatRect.fromLtwh(left, 0f, contentWidth, 2772f),
                 ),
             ),
             progressAnchorPageId = pageId,
@@ -59,6 +59,25 @@ class PagedSlotScreenVisibilityTest {
         assertEquals(0f, region.left, TOLERANCE)
         assertEquals(1280f, region.right, TOLERANCE)
         assertEquals(2772f, region.bottom, TOLERANCE)
+    }
+
+    @Test
+    fun `an incoming right-to-left spread shows its physical right page before the midpoint`() {
+        val leftPage = FloatRect.fromLtwh(0f, 0f, 640f, 2772f)
+        val rightPage = leftPage.translate(640f, 0f)
+        val neighbour = slot(slotIndex = 1, left = 1280f).copy(
+            placements = listOf(
+                PagedPagePlacement(PageId(43L), rightPage, rightPage.translate(1280f, 0f)),
+                PagedPagePlacement(PageId(44L), leftPage, leftPage.translate(1280f, 0f)),
+            ),
+        )
+        val earlyDrag = screenViewport.translate(160f, 0f)
+
+        val rtlNode = neighbour.screenVisibleContentNodes(earlyDrag, 1f, 0f, 0f, isRightToLeft = true).single()
+        val ltrNode = neighbour.screenVisibleContentNodes(earlyDrag, 1f, 0f, 0f).single()
+        assertEquals(PageId(43L), rtlNode.pageId)
+        assertEquals(PageId(44L), ltrNode.pageId)
+        assertEquals(FloatRect.fromLtwh(2400f, 0f, 160f, 2772f), rtlNode.visibleRegion)
     }
 
     @Test
