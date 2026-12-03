@@ -64,4 +64,8 @@
         <item quantity="one">ခေါင်းစဉ် %1$d ခုသည် အနည်းဆုံး စစ်ဆေးမှု %2$d ကြိမ် ဆက်တိုက် မအောင်မြင်ပါ</item>
         <item quantity="other">ခေါင်းစဉ် %1$d ခုသည် အနည်းဆုံး စစ်ဆေးမှု %2$d ကြိမ် ဆက်တိုက် မအောင်မြင်ပါ</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">ဤတင်သွင်းမှုတွင် ဖြစ်နိုင်ခြေရှိသော ထပ်နေသည့်အုပ်စု %1$d ခု ပါလာသည်။</item>
+        <item quantity="other">ဤတင်သွင်းမှုတွင် ဖြစ်နိုင်ခြေရှိသော ထပ်နေသည့်အုပ်စု %1$d ခု ပါလာသည်။</item>
+    </plurals>
 </resources>
