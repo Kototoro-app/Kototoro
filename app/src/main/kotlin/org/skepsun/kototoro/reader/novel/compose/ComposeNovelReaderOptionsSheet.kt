@@ -84,7 +84,10 @@ internal fun ComposeNovelReaderOptionsSheet(
     eInkMode: Boolean = false,
     bookStylesAvailable: Boolean = true,
 ) {
-    fun update(transform: NovelReaderSettings.() -> NovelReaderSettings) {
+    // A lambda, not a local fun: `::update` references compare equal across recompositions whatever they
+    // capture, so Compose kept the first one and every control copied the settings the panel opened with,
+    // putting back whatever the previous control had changed (#808).
+    val update: NovelSettingsUpdate = { transform ->
         onSettingsChanged(settings.transform().normalized())
     }
     val colors = novelReaderPanelColors(novelReaderPalette(settings.themePreset, isSystemInDarkTheme()))
@@ -96,7 +99,7 @@ internal fun ComposeNovelReaderOptionsSheet(
             NovelQuickLayer(
                 settings = settings,
                 autoScrollActive = autoScrollActive,
-                update = ::update,
+                update = update,
                 onQuickAction = { id ->
                     when (id) {
                         NovelQuickActionId.TTS -> { onTts(); onDismiss() }
@@ -111,7 +114,7 @@ internal fun ComposeNovelReaderOptionsSheet(
         details = { dragModifier ->
             NovelDetailTabs(
                 settings = settings,
-                update = ::update,
+                update = update,
                 bookStylesAvailable = bookStylesAvailable,
                 dragModifier = dragModifier,
                 onToggleTranslation = onToggleTranslation,

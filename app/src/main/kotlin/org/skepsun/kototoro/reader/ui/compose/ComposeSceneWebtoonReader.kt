@@ -664,8 +664,10 @@ fun ComposeSceneWebtoonReader(
     }
 
     val pullThresholdPx = viewportHeightPx * WEBTOON_PULL_THRESHOLD
-    fun handleOverScroll(overscrollDeltaY: Float) {
-        if (!isPullGestureEnabled || viewportHeightPx <= 0f) return
+    // Lambdas, not local funs: a `::name` reference compares equal across recompositions, so the renderer
+    // kept the first one and a pull acted on the chapter state from when the reader opened.
+    val handleOverScroll: (Float) -> Unit = overScroll@{ overscrollDeltaY ->
+        if (!isPullGestureEnabled || viewportHeightPx <= 0f) return@overScroll
         val availableY = -overscrollDeltaY
         val retracted = pullState.retract(availableY)
         pullState = if (retracted != pullState) {
@@ -679,8 +681,8 @@ fun ComposeSceneWebtoonReader(
             )
         }
     }
-    fun handleReleaseOverScroll() {
-        if (!isPullGestureEnabled) return
+    val handleReleaseOverScroll: () -> Unit = release@{
+        if (!isPullGestureEnabled) return@release
         when (pullState.release(pullThresholdPx)) {
             WebtoonPullDirection.PREVIOUS -> if (canGoPreviousChapter) onPullChapter(-1)
             WebtoonPullDirection.NEXT -> if (canGoNextChapter) onPullChapter(1)
@@ -1041,8 +1043,8 @@ fun ComposeSceneWebtoonReader(
                             updateResourceWindow(activeScene, scrollState.scrollY, motion)
                         }
                     },
-                    onOverScroll = ::handleOverScroll,
-                    onReleaseOverScroll = ::handleReleaseOverScroll,
+                    onOverScroll = handleOverScroll,
+                    onReleaseOverScroll = handleReleaseOverScroll,
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     Box(

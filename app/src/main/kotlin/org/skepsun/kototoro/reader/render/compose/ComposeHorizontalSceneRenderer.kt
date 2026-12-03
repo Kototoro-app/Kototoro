@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -73,6 +74,13 @@ fun ComposeHorizontalSceneRenderer(
 
     AnimatedDrawBridgeLifecycle(animatedBridge)
 
+    // The gesture below outlives recompositions (it restarts only for a new scene or scroll state), so it reads
+    // the callbacks through these: otherwise a pull would act on the chapter state of when the scene was built.
+    val latestOnScrollProgressChanged by rememberUpdatedState(onScrollProgressChanged)
+    val latestOnMotionChanged by rememberUpdatedState(onMotionChanged)
+    val latestOnOverScroll by rememberUpdatedState(onOverScroll)
+    val latestOnReleaseOverScroll by rememberUpdatedState(onReleaseOverScroll)
+
     val coroutineScope = rememberCoroutineScope()
     var flingJob by remember { mutableStateOf<Job?>(null) }
     val density = LocalDensity.current
@@ -95,7 +103,7 @@ fun ComposeHorizontalSceneRenderer(
                     flingJob?.cancel()
                     scrollState.isFlinging = false
                     if (wasFlinging) {
-                        onMotionChanged(ViewportMotion.Idle)
+                        latestOnMotionChanged(ViewportMotion.Idle)
                         down.consume()
                     }
 
@@ -131,7 +139,7 @@ fun ComposeHorizontalSceneRenderer(
                             if (totalDisplacementX > touchSlop || totalDisplacementY > touchSlop) {
                                 dragStarted = true
                                 scrollState.isDragging = true
-                                onMotionChanged(
+                                latestOnMotionChanged(
                                     ViewportMotion(
                                         isDragging = true,
                                         timestampNanos = change.uptimeMillis * 1_000_000L,
@@ -150,8 +158,8 @@ fun ComposeHorizontalSceneRenderer(
                             val desiredScroll = scrollState.offset + deltaX
                             val newScroll = desiredScroll.coerceIn(0f, maxScroll)
                             val overscrollDelta = desiredScroll - newScroll
-                            if (overscrollDelta != 0f && onOverScroll != null) {
-                                onOverScroll(overscrollDelta)
+                            if (overscrollDelta != 0f) {
+                                latestOnOverScroll?.invoke(overscrollDelta)
                             }
 
                             val motion = ViewportMotion(
@@ -161,12 +169,12 @@ fun ComposeHorizontalSceneRenderer(
                                 timestampNanos = change.uptimeMillis * 1_000_000L,
                             )
                             scrollState.snapTo(newScroll)
-                            onMotionChanged(motion)
-                            onScrollProgressChanged(newScroll, maxScroll)
+                            latestOnMotionChanged(motion)
+                            latestOnScrollProgressChanged(newScroll, maxScroll)
                         }
                     } while (event.changes.any { it.pressed })
 
-                    onReleaseOverScroll?.invoke()
+                    latestOnReleaseOverScroll?.invoke()
 
                     if (dragStarted) {
                         scrollState.isDragging = false
@@ -175,7 +183,7 @@ fun ComposeHorizontalSceneRenderer(
 
                         if (kotlin.math.abs(initialVelocityX) > 100f) {
                             scrollState.isFlinging = true
-                            onMotionChanged(
+                            latestOnMotionChanged(
                                 ViewportMotion(
                                     velocityX = initialVelocityX,
                                     velocityY = 0f,
@@ -203,8 +211,8 @@ fun ComposeHorizontalSceneRenderer(
                                             timestampNanos = System.nanoTime(),
                                         )
                                         scrollState.snapTo(clamped)
-                                        onMotionChanged(motion)
-                                        onScrollProgressChanged(clamped, maxScroll)
+                                        latestOnMotionChanged(motion)
+                                        latestOnScrollProgressChanged(clamped, maxScroll)
                                         if (clamped <= 0f || clamped >= maxScroll) {
                                             cancelAnimation()
                                         }
@@ -213,15 +221,15 @@ fun ComposeHorizontalSceneRenderer(
                                     // Fling was interrupted by a new touch down
                                 } finally {
                                     scrollState.isFlinging = false
-                                    onMotionChanged(ViewportMotion.Idle)
+                                    latestOnMotionChanged(ViewportMotion.Idle)
                                 }
                             }
                         } else {
-                            onMotionChanged(ViewportMotion.Idle)
+                            latestOnMotionChanged(ViewportMotion.Idle)
                         }
                     } else {
                         scrollState.isDragging = false
-                        onMotionChanged(ViewportMotion.Idle)
+                        latestOnMotionChanged(ViewportMotion.Idle)
                     }
                 }
             }

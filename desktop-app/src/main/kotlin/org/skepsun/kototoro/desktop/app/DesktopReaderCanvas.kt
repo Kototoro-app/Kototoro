@@ -145,11 +145,13 @@ internal fun DesktopReaderCanvas(controller: DesktopController, state: DesktopAp
         fun axisOffset(camera: PagedCameraTransform) = if (vertical) camera.offsetY else camera.offsetX
 
         /** Animates a turn to the neighbour [step] slots away (±1), then commits it; a boundary hands over to the controller. */
-        fun turn(forward: Boolean) {
-            if (!enabled) return
-            if (breakOpen) { controller.turnPage(forward); return }
+        // A lambda, not a local fun: a `::turn` reference compares equal across recompositions, so the tap
+        // handler below could keep one holding an earlier layout or break state.
+        val turn: (Boolean) -> Unit = turn@{ forward ->
+            if (!enabled) return@turn
+            if (breakOpen) { controller.turnPage(forward); return@turn }
             val target = layout.turnIndex(forward)
-            if (target == null || !animated) { controller.turnPage(forward); return }
+            if (target == null || !animated) { controller.turnPage(forward); return@turn }
             scope.launch {
                 travel.animateTo(if (forward) 1f else -1f, tween(TURN_MILLIS))
                 committedByDrag = true
@@ -158,7 +160,7 @@ internal fun DesktopReaderCanvas(controller: DesktopController, state: DesktopAp
         }
 
         val tapHandlers = rememberTapGridHandlers(focus, autoScroll) { area, long ->
-            if (enabled) performTapAction(TapGridConfig.action(settings.tapGrid, area, long), ::turn, controller,
+            if (enabled) performTapAction(TapGridConfig.action(settings.tapGrid, area, long), turn, controller,
                 onToggleControls, onShowMenu)
         }
 

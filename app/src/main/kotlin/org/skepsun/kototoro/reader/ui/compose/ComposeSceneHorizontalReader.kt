@@ -558,8 +558,10 @@ fun ComposeSceneHorizontalReader(
     }
 
     val pullThresholdPx = viewportWidthPx * HORIZONTAL_PULL_THRESHOLD
-    fun handleOverScroll(overscrollDeltaX: Float) {
-        if (!isPullGestureEnabled || viewportWidthPx <= 0f) return
+    // Lambdas, not local funs: a `::name` reference compares equal across recompositions, so the renderer
+    // kept the first one and a pull acted on the chapter state from when the reader opened.
+    val handleOverScroll: (Float) -> Unit = overScroll@{ overscrollDeltaX ->
+        if (!isPullGestureEnabled || viewportWidthPx <= 0f) return@overScroll
         val isRtl = readingDirection == SceneReadingDirection.RIGHT_TO_LEFT
         // In LTR: overscrollDeltaX < 0 is pulling at start (prev), > 0 is pulling at end (next)
         // In RTL: overscrollDeltaX > 0 is pulling at start (prev), < 0 is pulling at end (next)
@@ -573,8 +575,8 @@ fun ComposeSceneHorizontalReader(
         }
     }
 
-    fun handleReleaseOverScroll() {
-        if (!isPullGestureEnabled) return
+    val handleReleaseOverScroll: () -> Unit = release@{
+        if (!isPullGestureEnabled) return@release
         if (pullState.startDistancePx >= pullThresholdPx) {
             if (canGoPreviousChapter) onPullChapter(-1)
         } else if (pullState.endDistancePx >= pullThresholdPx) {
@@ -933,8 +935,8 @@ fun ComposeSceneHorizontalReader(
                             updateResourceWindow(activeScene, scrollState.offset, motion)
                         }
                     },
-                    onOverScroll = ::handleOverScroll,
-                    onReleaseOverScroll = ::handleReleaseOverScroll,
+                    onOverScroll = handleOverScroll,
+                    onReleaseOverScroll = handleReleaseOverScroll,
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     Box(
