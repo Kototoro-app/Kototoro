@@ -2,11 +2,10 @@ package org.skepsun.kototoro.core.ui.compose
 
 import android.view.HapticFeedbackConstants
 import android.view.View
-import androidx.appcompat.R as appcompatR
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
@@ -24,11 +23,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSizeIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -50,6 +51,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputEventHandler
@@ -59,21 +61,20 @@ import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.PointerInputModifierNode
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import org.skepsun.kototoro.R
-import org.skepsun.kototoro.core.util.ext.getThemeColor
 import kotlin.math.abs
 import kotlin.math.ln
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 private const val SCROLLBAR_HIDE_DELAY_MS = 1000L
@@ -101,7 +102,30 @@ data class ScrollbarTimelineSection(
 @Immutable
 data class ScrollbarTimeline(
     val sections: List<ScrollbarTimelineSection>,
-)
+    val zeroHeightIndices: Set<Int> = emptySet(),
+) {
+    fun sectionIndexForItem(itemIndex: Int): Int {
+        if (sections.isEmpty()) return -1
+        var low = 0
+        var high = sections.lastIndex
+        var result = 0
+        while (low <= high) {
+            val mid = (low + high) ushr 1
+            if (sections[mid].firstItemIndex <= itemIndex) {
+                result = mid
+                low = mid + 1
+            } else {
+                high = mid - 1
+            }
+        }
+        return result
+    }
+
+    fun labelForItem(itemIndex: Int): String? {
+        val index = sectionIndexForItem(itemIndex)
+        return sections.getOrNull(index)?.label
+    }
+}
 
 private data class ScrollbarTimelineMarker(
     val position: Float,
@@ -123,7 +147,31 @@ fun BoxScope.VerticalScrollbar(
     timeline: ScrollbarTimeline? = null,
 ) {
     val estimator = remember { ScrollbarSectionEstimator() }
-    val timelineEstimator = remember { TimelineScrollbarEstimator() }
+    val zeroHeightIndices = timeline?.zeroHeightIndices ?: emptySet()
+    estimator.setZeroHeightIndices(zeroHeightIndices)
+    var lastRequestedIndex by remember { mutableIntStateOf(-1) }
+    var lastRequestedOffset by remember { mutableIntStateOf(-1) }
+    var lastDragFraction by remember { mutableFloatStateOf(-1f) }
+    var lastDragUsedJump by remember { mutableStateOf(false) }
+
+    fun targetIndexForFraction(fraction: Float, layoutInfo: LazyListLayoutInfo): Int {
+        val totalItems = layoutInfo.totalItemsCount
+        if (totalItems <= 0) return 0
+        if (fraction <= 0.001f) return 0
+        if (fraction >= 0.999f) return totalItems - 1
+        return estimator.findItemAndOffsetForFraction(fraction, layoutInfo).first
+    }
+
+    fun activeDragItemIndex(fraction: Float): Int {
+        val layoutInfo = state.layoutInfo
+        return if (!lastDragUsedJump && fraction > 0.001f && fraction < 0.999f) {
+            layoutInfo.visibleItemsInfo.firstOrNull { it.size > 0 }?.index
+                ?: state.firstVisibleItemIndex
+        } else {
+            targetIndexForFraction(fraction, layoutInfo)
+        }
+    }
+
     FastScrollbar(
         modifier = modifier,
         contentPadding = contentPadding,
@@ -134,48 +182,107 @@ fun BoxScope.VerticalScrollbar(
         alwaysVisible = alwaysVisible,
         endInset = endInset,
         labelProvider = labelProvider,
+        scrollTimelineLabelProvider = timeline?.let { currentTimeline ->
+            {
+                val topIndex = state.layoutInfo.visibleItemsInfo
+                    .firstOrNull { it.size > 0 }
+                    ?.index
+                    ?: state.firstVisibleItemIndex
+                currentTimeline.labelForItem(topIndex)
+            }
+        },
         timelineLabelProvider = timeline?.let { currentTimeline ->
-            { fraction -> timelineEstimator.labelForFraction(fraction, currentTimeline) }
+            { fraction ->
+                currentTimeline.labelForItem(activeDragItemIndex(fraction))
+            }
         },
         timelineSectionProvider = timeline?.let { currentTimeline ->
-            { fraction -> timelineEstimator.sectionForFraction(fraction, currentTimeline) }
+            { fraction ->
+                currentTimeline.sectionIndexForItem(activeDragItemIndex(fraction))
+            }
         },
         timelineMarkerProvider = timeline?.let { currentTimeline ->
-            { timelineEstimator.markers(currentTimeline) }
+            {
+                val sections = currentTimeline.sections
+                if (sections.isEmpty()) {
+                    emptyList()
+                } else {
+                    val layoutInfo = state.layoutInfo
+                    val maxItemCount = sections.maxOf { it.itemCount }.coerceAtLeast(1)
+                    val maxLogCount = ln((maxItemCount + 1).toDouble()).toFloat().coerceAtLeast(1f)
+                    sections.map { section ->
+                        val logCount = ln((section.itemCount.coerceAtLeast(1) + 1).toDouble()).toFloat()
+                        ScrollbarTimelineMarker(
+                            position = estimator.estimateFractionForItem(section.firstItemIndex, layoutInfo),
+                            intensity = (logCount / maxLogCount).coerceIn(0f, 1f),
+                        )
+                    }
+                }
+            }
         },
         totalItemsCount = { state.layoutInfo.totalItemsCount },
         visibleItemsCount = { state.layoutInfo.visibleItemsInfo.size },
-        scrollFraction = {
-            if (timeline == null) {
-                estimator.computeFraction(state.layoutInfo)
-            } else {
-                timelineEstimator.computeFraction(state.layoutInfo, timeline)
-            }
-        },
+        scrollFraction = { estimator.computeFraction(state.layoutInfo) },
         isScrollInProgress = { state.isScrollInProgress },
+        onDragLifecycleChanged = { dragging, grabbedHandle, startFraction ->
+            lastRequestedIndex = -1
+            lastRequestedOffset = -1
+            lastDragUsedJump = false
+            lastDragFraction = if (dragging && grabbedHandle) startFraction else -1f
+        },
         onFastScrollToFraction = { fraction ->
             val layoutInfo = state.layoutInfo
             val totalItems = layoutInfo.totalItemsCount
             if (totalItems <= 0) return@FastScrollbar
-            if (timeline != null) {
-                val (targetIndex, targetOffset) = timelineEstimator.findItemAndOffsetForFraction(
-                    fraction = fraction,
-                    layoutInfo = layoutInfo,
-                    timeline = timeline,
-                )
-                state.requestScrollToItem(targetIndex, targetOffset)
-                return@FastScrollbar
-            }
+
             if (fraction <= 0.001f) {
-                state.requestScrollToItem(0, 0)
+                lastDragFraction = 0f
+                lastDragUsedJump = true
+                if (lastRequestedIndex != 0 || lastRequestedOffset != 0) {
+                    lastRequestedIndex = 0
+                    lastRequestedOffset = 0
+                    state.requestScrollToItem(0, 0)
+                }
                 return@FastScrollbar
             }
             if (fraction >= 0.999f) {
-                state.requestScrollToItem(totalItems - 1, Int.MAX_VALUE)
+                lastDragFraction = 1f
+                lastDragUsedJump = true
+                val endIdx = totalItems - 1
+                if (lastRequestedIndex != endIdx || lastRequestedOffset != Int.MAX_VALUE) {
+                    lastRequestedIndex = endIdx
+                    lastRequestedOffset = Int.MAX_VALUE
+                    state.requestScrollToItem(endIdx, Int.MAX_VALUE)
+                }
                 return@FastScrollbar
             }
+
+            val prevFraction = lastDragFraction
+            lastDragFraction = fraction
+            if (prevFraction >= 0f) {
+                val maxScrollPx = estimator.getTotalScrollRange(layoutInfo)
+                val deltaPx = (fraction - prevFraction) * maxScrollPx
+                val viewportHeight = (layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset)
+                    .toFloat()
+                    .coerceAtLeast(1f)
+                if (abs(deltaPx) <= viewportHeight * 1.5f) {
+                    lastDragUsedJump = false
+                    lastRequestedIndex = -1
+                    lastRequestedOffset = -1
+                    if (deltaPx.isFinite() && deltaPx != 0f) {
+                        state.dispatchRawDelta(deltaPx)
+                    }
+                    return@FastScrollbar
+                }
+            }
+
+            lastDragUsedJump = true
             val (targetIndex, targetOffset) = estimator.findItemAndOffsetForFraction(fraction, layoutInfo)
-            state.requestScrollToItem(targetIndex, targetOffset)
+            if (targetIndex != lastRequestedIndex || targetOffset != lastRequestedOffset) {
+                lastRequestedIndex = targetIndex
+                lastRequestedOffset = targetOffset
+                state.requestScrollToItem(targetIndex, targetOffset)
+            }
         },
     )
 }
@@ -204,6 +311,7 @@ fun BoxScope.VerticalScrollbar(
         alwaysVisible = alwaysVisible,
         endInset = endInset,
         labelProvider = labelProvider,
+        scrollTimelineLabelProvider = null,
         timelineLabelProvider = null,
         timelineSectionProvider = null,
         timelineMarkerProvider = null,
@@ -211,6 +319,7 @@ fun BoxScope.VerticalScrollbar(
         visibleItemsCount = { state.layoutInfo.visibleItemsInfo.size },
         scrollFraction = { estimator.computeFraction(state) },
         isScrollInProgress = { state.isScrollInProgress },
+        onDragLifecycleChanged = { _, _, _ -> },
         onFastScrollToFraction = { fraction ->
             val layoutInfo = state.layoutInfo
             val totalItems = layoutInfo.totalItemsCount
@@ -240,6 +349,7 @@ private fun BoxScope.FastScrollbar(
     alwaysVisible: Boolean,
     endInset: Dp,
     labelProvider: ((Int) -> String)?,
+    scrollTimelineLabelProvider: (() -> String?)?,
     timelineLabelProvider: ((Float) -> String?)?,
     timelineSectionProvider: ((Float) -> Int)?,
     timelineMarkerProvider: (() -> List<ScrollbarTimelineMarker>)?,
@@ -247,9 +357,9 @@ private fun BoxScope.FastScrollbar(
     visibleItemsCount: () -> Int,
     scrollFraction: () -> Float,
     isScrollInProgress: () -> Boolean,
+    onDragLifecycleChanged: (dragging: Boolean, grabbedHandle: Boolean, startFraction: Float) -> Unit,
     onFastScrollToFraction: (Float) -> Unit,
 ) {
-    val context = LocalContext.current
     val rootView = LocalView.current
     val localScrollbarActive = LocalScrollbarActive.current
     val showScrollbar by remember {
@@ -295,12 +405,14 @@ private fun BoxScope.FastScrollbar(
     )
 
     val density = LocalDensity.current
-    val handleColor = remember(context, color) {
-        if (color == Color.Unspecified) {
-            Color(context.getThemeColor(appcompatR.attr.colorControlNormal, android.graphics.Color.DKGRAY))
+    val handleColor = if (color == Color.Unspecified) {
+        if (isDragging) {
+            MaterialTheme.colorScheme.primary
         } else {
-            color
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
         }
+    } else {
+        color
     }
     val handleHeight = dimensionResource(R.dimen.fastscroll_handle_height)
     val handleRadius = dimensionResource(R.dimen.fastscroll_handle_radius)
@@ -333,14 +445,16 @@ private fun BoxScope.FastScrollbar(
                         handleVisible = { currentIsActive },
                         handleFraction = { if (isDragging) dragFraction else latestScrollFraction() },
                         handleHeightPx = handleHeightPx,
-                        onDragStart = {
+                        onDragStart = { grabbedHandle, startFraction ->
                             isDragging = true
                             keepVisible = true
                             lastBubbleIndex = -1
+                            onDragLifecycleChanged(true, grabbedHandle, startFraction)
                         },
                         onDragStop = {
                             isDragging = false
                             bubbleText = null
+                            onDragLifecycleChanged(false, false, 0f)
                         },
                         onDragFraction = { fraction ->
                             dragFraction = fraction
@@ -393,7 +507,7 @@ private fun BoxScope.FastScrollbar(
             val barHeightPx = handleHeightPx.coerceAtMost(trackHeightPx)
             val barTopPx = (trackHeightPx - barHeightPx) * currentScrollFraction.coerceIn(0f, 1f)
             val timelineLabel = if (scrolling && !isDragging) {
-                timelineLabelProvider?.invoke(currentScrollFraction)
+                scrollTimelineLabelProvider?.invoke()
             } else {
                 null
             }
@@ -454,7 +568,9 @@ private fun BoxScope.FastScrollbar(
                     barTopPx = barTopPx,
                     barHeightPx = barHeightPx,
                     trackHeightPx = trackHeightPx,
-                    color = handleColor,
+                    alpha = alpha,
+                    endOffset = endInset + width + 10.dp,
+                    isDragging = isDragging,
                     modifier = Modifier.align(Alignment.TopEnd),
                 )
             }
@@ -468,33 +584,59 @@ private fun FastScrollBubble(
     barTopPx: Float,
     barHeightPx: Float,
     trackHeightPx: Float,
-    color: Color,
+    alpha: Float,
+    endOffset: Dp,
+    isDragging: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
-    val bubbleSize = dimensionResource(R.dimen.fastscroll_bubble_size_small)
-    val bubblePadding = dimensionResource(R.dimen.fastscroll_bubble_padding_small)
-    val bubbleSizePx = with(density) { bubbleSize.toPx() }
-    val bubbleTopPx = (barTopPx + barHeightPx / 2f - bubbleSizePx / 2f)
-        .coerceIn(0f, (trackHeightPx - bubbleSizePx).coerceAtLeast(0f))
-    Box(
+    val minHeight = 28.dp
+    val minHeightPx = with(density) { minHeight.toPx() }
+    val bubbleTopPx = (barTopPx + barHeightPx / 2f - minHeightPx / 2f)
+        .coerceIn(0f, (trackHeightPx - minHeightPx).coerceAtLeast(0f))
+    val containerColor = if (isDragging) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.primaryContainer
+    }
+    val contentColor = if (isDragging) {
+        MaterialTheme.colorScheme.onPrimary
+    } else {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    }
+    val border = if (isDragging) {
+        null
+    } else {
+        BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.24f))
+    }
+    Surface(
         modifier = modifier
             .wrapContentSize(unbounded = true, align = Alignment.TopEnd)
-            .padding(end = FastScrollTouchWidth + 8.dp)
-            .padding(top = with(density) { bubbleTopPx.toDp() })
-            .requiredSizeIn(minWidth = bubbleSize, minHeight = bubbleSize)
-            .heightIn(min = bubbleSize)
-            .background(color = color, shape = MaterialTheme.shapes.extraLarge),
-        contentAlignment = Alignment.Center,
+            .padding(end = endOffset)
+            .offset { IntOffset(0, bubbleTopPx.roundToInt()) }
+            .graphicsLayer { this.alpha = alpha }
+            .heightIn(min = minHeight)
+            .widthIn(min = minHeight),
+        shape = CircleShape,
+        color = containerColor,
+        contentColor = contentColor,
+        border = border,
+        shadowElevation = if (isDragging) 3.dp else 2.dp,
     ) {
-        Text(
-            text = text,
-            color = MaterialTheme.colorScheme.onTertiary,
-            style = MaterialTheme.typography.titleMedium,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = bubblePadding),
-        )
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -504,7 +646,7 @@ private fun Modifier.fastScrollbarPointerInput(
     handleVisible: () -> Boolean,
     handleFraction: () -> Float,
     handleHeightPx: Float,
-    onDragStart: () -> Unit,
+    onDragStart: (grabbedHandle: Boolean, startFraction: Float) -> Unit,
     onDragStop: () -> Unit,
     onDragFraction: (fraction: Float) -> Unit,
 ): Modifier = this then SiblingSharedPointerInputElement(rootView, handleHeightPx) {
@@ -516,6 +658,7 @@ private fun Modifier.fastScrollbarPointerInput(
         val slop = viewConfiguration.touchSlop
         // Both the handle and the track only start a drag on a deliberate vertical move. A touch that
         // moves sideways first is the edge back gesture (pager) and must not be consumed here.
+        var startY = down.position.y
         while (true) {
             val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
             if (!change.pressed) return@awaitEachGesture
@@ -524,22 +667,34 @@ private fun Modifier.fastScrollbarPointerInput(
             if (abs(delta.y) > slop) {
                 // The content under the band sees this gesture too; claim it before its own drag starts.
                 change.consume()
+                startY = change.position.y
                 break
             }
         }
 
         rootView.parent?.requestDisallowInterceptTouchEvent(true)
-        onDragStart()
+        val startFraction = handleFraction().coerceIn(0f, 1f)
+        val availableHeight = (size.height - handleHeightPx).coerceAtLeast(1f)
+        val currentHandleTop = availableHeight * startFraction
+        // Preserve the touch offset inside the handle when the user grabs the handle directly,
+        // so dragging from the top (or bottom) of the handle moves 1:1 with zero dead zone or jump.
+        val grabbedHandle = handleVisible() && down.position.y in currentHandleTop..(currentHandleTop + handleHeightPx)
+        val grabOffset = if (grabbedHandle) {
+            down.position.y - currentHandleTop
+        } else {
+            handleHeightPx / 2f
+        }
+        onDragStart(grabbedHandle, startFraction)
         down.consume()
 
         fun updateFraction(y: Float) {
-            val availableHeight = (size.height - handleHeightPx).coerceAtLeast(1f)
-            val fraction = (y - handleHeightPx / 2f).coerceIn(0f, availableHeight) / availableHeight
+            val currentAvailableHeight = (size.height - handleHeightPx).coerceAtLeast(1f)
+            val fraction = (y - grabOffset).coerceIn(0f, currentAvailableHeight) / currentAvailableHeight
             onDragFraction(fraction)
         }
 
         try {
-            updateFraction(down.position.y)
+            updateFraction(startY)
             while (true) {
                 val event = awaitPointerEvent()
                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
@@ -598,9 +753,11 @@ internal class ItemHeightTracker(initialCapacity: Int = 128) {
     private var capacity = initialCapacity
     private var treeHeight = LongArray(capacity + 1)
     private var treeCount = IntArray(capacity + 1)
-    private var heights = IntArray(capacity)
+    private var heights = IntArray(capacity) { UNKNOWN_HEIGHT }
 
     var totalKnownCount: Int = 0
+        private set
+    var totalPositiveCount: Int = 0
         private set
     var totalKnownHeight: Long = 0L
         private set
@@ -610,8 +767,9 @@ internal class ItemHeightTracker(initialCapacity: Int = 128) {
         capacity = newCap
         treeHeight = LongArray(newCap + 1)
         treeCount = IntArray(newCap + 1)
-        heights = IntArray(newCap)
+        heights = IntArray(newCap) { UNKNOWN_HEIGHT }
         totalKnownCount = 0
+        totalPositiveCount = 0
         totalKnownHeight = 0L
     }
 
@@ -619,7 +777,7 @@ internal class ItemHeightTracker(initialCapacity: Int = 128) {
         if (requiredSize > capacity) {
             val newCap = maxOf(requiredSize, capacity * 2)
             val oldHeights = heights
-            val newHeights = IntArray(newCap)
+            val newHeights = IntArray(newCap) { UNKNOWN_HEIGHT }
             System.arraycopy(oldHeights, 0, newHeights, 0, minOf(oldHeights.size, newCap))
             heights = newHeights
 
@@ -627,8 +785,10 @@ internal class ItemHeightTracker(initialCapacity: Int = 128) {
             val newTreeCount = IntArray(newCap + 1)
             for (i in oldHeights.indices) {
                 val h = oldHeights[i]
-                if (h > 0) {
-                    addLong(newTreeHeight, i + 1, h.toLong(), newCap)
+                if (h != UNKNOWN_HEIGHT) {
+                    if (h > 0) {
+                        addLong(newTreeHeight, i + 1, h.toLong(), newCap)
+                    }
                     addInt(newTreeCount, i + 1, 1, newCap)
                 }
             }
@@ -639,23 +799,35 @@ internal class ItemHeightTracker(initialCapacity: Int = 128) {
     }
 
     fun setHeight(index: Int, height: Int) {
-        if (index < 0 || height <= 0) return
+        if (index < 0 || height < 0) return
         ensureCapacity(index + 1)
         val oldHeight = heights[index]
-        if (oldHeight != height) {
-            val delta = (height - oldHeight).toLong()
-            heights[index] = height
-            addLong(treeHeight, index + 1, delta, capacity)
-            if (oldHeight == 0) {
-                totalKnownCount++
-                addInt(treeCount, index + 1, 1, capacity)
+        if (oldHeight == height) return
+        heights[index] = height
+        if (oldHeight == UNKNOWN_HEIGHT) {
+            totalKnownCount++
+            addInt(treeCount, index + 1, 1, capacity)
+            if (height > 0) {
+                totalPositiveCount++
+                addLong(treeHeight, index + 1, height.toLong(), capacity)
+                totalKnownHeight += height.toLong()
             }
-            totalKnownHeight += delta
+        } else {
+            val delta = (height - oldHeight).toLong()
+            if (delta != 0L) {
+                addLong(treeHeight, index + 1, delta, capacity)
+                totalKnownHeight += delta
+            }
+            if (oldHeight == 0 && height > 0) {
+                totalPositiveCount++
+            } else if (oldHeight > 0 && height == 0) {
+                totalPositiveCount--
+            }
         }
     }
 
     fun getHeight(index: Int): Int {
-        if (index < 0 || index >= capacity) return 0
+        if (index < 0 || index >= capacity) return UNKNOWN_HEIGHT
         return heights[index]
     }
 
@@ -704,12 +876,106 @@ internal class ItemHeightTracker(initialCapacity: Int = 128) {
         }
         return sum
     }
+
+    companion object {
+        const val UNKNOWN_HEIGHT = -1
+    }
 }
 
 internal class ScrollbarSectionEstimator {
     private val tracker = ItemHeightTracker()
+    private val observedHeights = HashMap<Int, Int>()
+    private var cachedTypicalHeight = 0f
+    private var typicalHeightDirty = true
     private var lastTotalItems = 0
     private var smoothedTotalHeight = 0f
+    private var zeroHeightIndices: Set<Int> = emptySet()
+
+    fun setZeroHeightIndices(indices: Set<Int>) {
+        if (zeroHeightIndices == indices) return
+        zeroHeightIndices = indices
+        if (lastTotalItems > 0) {
+            tracker.reset(lastTotalItems)
+            observedHeights.clear()
+            cachedTypicalHeight = 0f
+            typicalHeightDirty = true
+            smoothedTotalHeight = 0f
+            applyZeroHeightIndices(lastTotalItems)
+        }
+    }
+
+    private fun recordObservedHeight(index: Int, size: Int) {
+        if (size <= 0) return
+        val prev = observedHeights.put(index, size)
+        if (prev != size) {
+            typicalHeightDirty = true
+        }
+    }
+
+    private fun applyZeroHeightIndices(totalItems: Int) {
+        for (index in zeroHeightIndices) {
+            if (index in 0 until totalItems) {
+                tracker.setHeight(index, 0)
+            }
+        }
+    }
+
+    /**
+     * Uses the median of observed positive item heights so tall top headers (e.g. Feed's
+     * UpdatedContentCarousel) do not inflate the estimated height of regular list items below.
+     */
+    private fun averageItemHeight(layoutInfo: LazyListLayoutInfo): Float {
+        if (observedHeights.isNotEmpty()) {
+            if (typicalHeightDirty || cachedTypicalHeight <= 0f) {
+                val sorted = IntArray(observedHeights.size)
+                var i = 0
+                for (h in observedHeights.values) {
+                    sorted[i++] = h
+                }
+                sorted.sort()
+                val mid = sorted.size / 2
+                cachedTypicalHeight = if (sorted.size % 2 == 1) {
+                    sorted[mid].toFloat()
+                } else {
+                    (sorted[mid - 1] + sorted[mid]) / 2f
+                }
+                typicalHeightDirty = false
+            }
+            return cachedTypicalHeight
+        }
+        val positiveSizes = layoutInfo.visibleItemsInfo.filter { it.size > 0 }
+        return if (positiveSizes.isNotEmpty()) {
+            positiveSizes.map { it.size }.average().toFloat()
+        } else {
+            100f
+        }
+    }
+
+    private fun ensurePrimed(layoutInfo: LazyListLayoutInfo) {
+        val totalItems = layoutInfo.totalItemsCount
+        if (totalItems <= 0) return
+        val resetNeeded = totalItems != lastTotalItems
+        if (resetNeeded) {
+            lastTotalItems = totalItems
+            tracker.reset(totalItems)
+            observedHeights.clear()
+            cachedTypicalHeight = 0f
+            typicalHeightDirty = true
+            smoothedTotalHeight = 0f
+            applyZeroHeightIndices(totalItems)
+        }
+        if (resetNeeded || smoothedTotalHeight <= 0f) {
+            for (item in layoutInfo.visibleItemsInfo) {
+                tracker.setHeight(item.index, item.size)
+                recordObservedHeight(item.index, item.size)
+            }
+            val viewportHeight = (layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset).toFloat()
+            val avgItemHeight = averageItemHeight(layoutInfo)
+            val unknownTotal = (totalItems - tracker.totalKnownCount).coerceAtLeast(0)
+            val estimatedTotalHeight = tracker.totalKnownHeight + unknownTotal * avgItemHeight
+            smoothedTotalHeight = (estimatedTotalHeight - viewportHeight).coerceAtLeast(1f)
+        }
+    }
 
     fun computeFraction(layoutInfo: LazyListLayoutInfo): Float {
         val visibleItems = layoutInfo.visibleItemsInfo
@@ -720,22 +986,23 @@ internal class ScrollbarSectionEstimator {
         if (totalItems != lastTotalItems) {
             lastTotalItems = totalItems
             tracker.reset(totalItems)
+            observedHeights.clear()
+            cachedTypicalHeight = 0f
+            typicalHeightDirty = true
             smoothedTotalHeight = 0f
+            applyZeroHeightIndices(totalItems)
         }
 
         for (item in visibleItems) {
             tracker.setHeight(item.index, item.size)
+            recordObservedHeight(item.index, item.size)
         }
 
-        val topItem = visibleItems.first()
+        val topItem = visibleItems.firstOrNull { it.size > 0 } ?: visibleItems.first()
         val bottomItem = visibleItems.last()
         val viewportHeight = (layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset).toFloat()
 
-        val avgItemHeight = if (tracker.totalKnownCount > 0) {
-            tracker.totalKnownHeight.toFloat() / tracker.totalKnownCount
-        } else {
-            visibleItems.map { it.size }.average().takeIf { it > 0 }?.toFloat() ?: 100f
-        }
+        val avgItemHeight = averageItemHeight(layoutInfo)
 
         val knownBefore = tracker.getKnownHeightBefore(topItem.index)
         val countBefore = tracker.getKnownCountBefore(topItem.index)
@@ -752,7 +1019,8 @@ internal class ScrollbarSectionEstimator {
             smoothedTotalHeight * 0.95f + maxScrollPx * 0.05f
         }
 
-        if (topItem.index == 0 && topItem.offset >= 0) {
+        val firstVisible = visibleItems.first()
+        if (firstVisible.index == 0 && firstVisible.offset >= 0) {
             return 0f
         }
         if (bottomItem.index == totalItems - 1) {
@@ -766,8 +1034,23 @@ internal class ScrollbarSectionEstimator {
     }
 
     fun getTotalScrollRange(layoutInfo: LazyListLayoutInfo): Float {
+        ensurePrimed(layoutInfo)
         val viewportHeight = (layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset).toFloat()
         return if (smoothedTotalHeight > 0f) smoothedTotalHeight else viewportHeight
+    }
+
+    fun estimateFractionForItem(index: Int, layoutInfo: LazyListLayoutInfo): Float {
+        val totalItems = layoutInfo.totalItemsCount
+        if (totalItems <= 0) return 0f
+        val maxScrollPx = getTotalScrollRange(layoutInfo)
+        if (maxScrollPx <= 0f) return 0f
+        val clampedIndex = index.coerceIn(0, totalItems - 1)
+        val avgItemHeight = averageItemHeight(layoutInfo)
+        val known = tracker.getKnownHeightBefore(clampedIndex)
+        val count = tracker.getKnownCountBefore(clampedIndex)
+        val unknown = (clampedIndex - count).coerceAtLeast(0)
+        val startOfIndex = known + unknown * avgItemHeight
+        return (startOfIndex / maxScrollPx).coerceIn(0f, 1f)
     }
 
     fun findItemAndOffsetForFraction(fraction: Float, layoutInfo: LazyListLayoutInfo): Pair<Int, Int> {
@@ -779,16 +1062,21 @@ internal class ScrollbarSectionEstimator {
         val maxScrollPx = getTotalScrollRange(layoutInfo)
         val targetPx = (fraction * maxScrollPx).coerceAtLeast(0f)
 
-        val avgItemHeight = if (tracker.totalKnownCount > 0) {
-            tracker.totalKnownHeight.toFloat() / tracker.totalKnownCount
-        } else {
-            100f
+        // Cache actual visible heights without mutating tracker/smoothedTotalHeight so the
+        // drag scale stays frozen while each item's intra-item offset uses its true pixel height.
+        for (item in layoutInfo.visibleItemsInfo) {
+            if (item.size > 0) {
+                observedHeights[item.index] = item.size
+            }
         }
+
+        val avgItemHeight = averageItemHeight(layoutInfo)
 
         var low = 0
         var high = totalItems - 1
         var bestIndex = 0
         var bestOffset = 0
+        var bestProgress = 0f
 
         while (low <= high) {
             val mid = (low + high) ushr 1
@@ -797,7 +1085,12 @@ internal class ScrollbarSectionEstimator {
             val unknown = (mid - count).coerceAtLeast(0)
             val startOfMid = known + unknown * avgItemHeight
 
-            val midHeight = tracker.getHeight(mid).takeIf { it > 0 } ?: avgItemHeight.toInt().coerceAtLeast(1)
+            val knownHeight = tracker.getHeight(mid)
+            val midHeight = if (knownHeight != ItemHeightTracker.UNKNOWN_HEIGHT) {
+                knownHeight
+            } else {
+                avgItemHeight.toInt().coerceAtLeast(1)
+            }
             val endOfMid = startOfMid + midHeight
 
             if (targetPx < startOfMid) {
@@ -807,210 +1100,50 @@ internal class ScrollbarSectionEstimator {
             } else {
                 bestIndex = mid
                 bestOffset = (targetPx - startOfMid).toInt().coerceAtLeast(0)
+                bestProgress = if (midHeight > 0) {
+                    ((targetPx - startOfMid) / midHeight).coerceIn(0f, 1f)
+                } else {
+                    0f
+                }
                 break
             }
-            bestIndex = mid
-            bestOffset = (targetPx - startOfMid).toInt().coerceAtLeast(0)
+            if (midHeight > 0) {
+                bestIndex = mid
+                bestOffset = (targetPx - startOfMid).toInt().coerceAtLeast(0)
+                bestProgress = ((targetPx - startOfMid) / midHeight).coerceIn(0f, 1f)
+            }
         }
 
-        return bestIndex.coerceIn(0, totalItems - 1) to bestOffset
+        if (tracker.getHeight(bestIndex) == 0) {
+            var next = bestIndex + 1
+            while (next < totalItems && tracker.getHeight(next) == 0) {
+                next++
+            }
+            if (next < totalItems) {
+                bestIndex = next
+                bestOffset = 0
+                bestProgress = 0f
+            }
+        }
+
+        val clampedIndex = bestIndex.coerceIn(0, totalItems - 1)
+        val realHeight = observedHeights[clampedIndex]
+        val finalOffset = if (realHeight != null && realHeight > 0) {
+            (bestProgress * realHeight).roundToInt().coerceIn(0, realHeight - 1)
+        } else {
+            bestOffset
+        }
+
+        return clampedIndex to finalOffset
     }
 
     fun getMaxSections(): Float {
-        val avg = if (tracker.totalKnownCount > 0) {
-            tracker.totalKnownHeight.toFloat() / tracker.totalKnownCount
+        val avg = if (tracker.totalPositiveCount > 0) {
+            tracker.totalKnownHeight.toFloat() / tracker.totalPositiveCount
         } else {
             100f
         }
         return (smoothedTotalHeight / avg.coerceAtLeast(1f)).coerceAtLeast(1f)
-    }
-}
-
-private const val TIMELINE_PREFIX_WEIGHT = 0.65f
-private const val TIMELINE_ITEM_WEIGHT_FACTOR = 0.35f
-
-private class TimelineScrollbarEstimator {
-
-    fun computeFraction(
-        layoutInfo: LazyListLayoutInfo,
-        timeline: ScrollbarTimeline,
-    ): Float {
-        val visibleItem = layoutInfo.visibleItemsInfo.firstOrNull { it.size > 0 } ?: return 0f
-        val metrics = createMetrics(timeline, layoutInfo.totalItemsCount)
-        if (metrics.sections.isEmpty()) return 0f
-
-        val itemProgress = ((layoutInfo.viewportStartOffset - visibleItem.offset).toFloat() / visibleItem.size)
-            .coerceIn(0f, 1f)
-        return metrics.positionFor(visibleItem.index + itemProgress)
-    }
-
-    fun findItemAndOffsetForFraction(
-        fraction: Float,
-        layoutInfo: LazyListLayoutInfo,
-        timeline: ScrollbarTimeline,
-    ): Pair<Int, Int> {
-        val totalItems = layoutInfo.totalItemsCount
-        if (totalItems <= 0) return 0 to 0
-
-        val metrics = createMetrics(timeline, totalItems)
-        if (metrics.sections.isEmpty()) return 0 to 0
-        if (fraction <= 0.001f) return 0 to 0
-        if (fraction >= 0.999f) return (totalItems - 1) to Int.MAX_VALUE
-
-        val targetWeight = fraction.coerceIn(0f, 1f) * metrics.totalWeight
-        if (metrics.prefixItemCount > 0 && targetWeight < metrics.prefixWeight) {
-            val prefixProgress = targetWeight / metrics.prefixWeight
-            val targetIndex = (prefixProgress * metrics.prefixItemCount)
-                .toInt()
-                .coerceIn(0, metrics.prefixItemCount - 1)
-            return targetIndex to 0
-        }
-
-        metrics.sections.forEachIndexed { index, section ->
-            val sectionStartWeight = metrics.sectionStartWeights[index]
-            val sectionWeight = metrics.sectionWeights[index]
-            val isLastSection = index == metrics.sections.lastIndex
-            if (targetWeight <= sectionStartWeight + sectionWeight || isLastSection) {
-                val sectionProgress = ((targetWeight - sectionStartWeight) / sectionWeight)
-                    .coerceIn(0f, 1f)
-                val targetIndex = section.firstItemIndex +
-                    (sectionProgress * section.itemCount).toInt()
-                return targetIndex.coerceIn(
-                    section.firstItemIndex,
-                    section.firstItemIndex + section.itemCount - 1,
-                ) to 0
-            }
-        }
-
-        return (totalItems - 1) to 0
-    }
-
-    fun labelForFraction(
-        fraction: Float,
-        timeline: ScrollbarTimeline,
-    ): String? {
-        val metrics = createMetrics(timeline, inferredTotalItems(timeline))
-        if (metrics.sections.isEmpty()) return null
-
-        val targetWeight = fraction.coerceIn(0f, 1f) * metrics.totalWeight
-        if (metrics.prefixItemCount > 0 && targetWeight < metrics.prefixWeight) {
-            return metrics.sections.first().label
-        }
-
-        metrics.sections.forEachIndexed { index, section ->
-            val sectionEnd = metrics.sectionStartWeights[index] + metrics.sectionWeights[index]
-            if (targetWeight <= sectionEnd || index == metrics.sections.lastIndex) {
-                return section.label
-            }
-        }
-        return metrics.sections.last().label
-    }
-
-    fun sectionForFraction(
-        fraction: Float,
-        timeline: ScrollbarTimeline,
-    ): Int {
-        val metrics = createMetrics(timeline, inferredTotalItems(timeline))
-        if (metrics.sections.isEmpty()) return -1
-
-        val targetWeight = fraction.coerceIn(0f, 1f) * metrics.totalWeight
-        metrics.sections.forEachIndexed { index, _ ->
-            val sectionEnd = metrics.sectionStartWeights[index] + metrics.sectionWeights[index]
-            if (targetWeight <= sectionEnd || index == metrics.sections.lastIndex) {
-                return index
-            }
-        }
-        return metrics.sections.lastIndex
-    }
-
-    fun markers(timeline: ScrollbarTimeline): List<ScrollbarTimelineMarker> {
-        val metrics = createMetrics(timeline, inferredTotalItems(timeline))
-        if (metrics.sections.isEmpty()) return emptyList()
-
-        val maxItemCount = metrics.sections.maxOf { it.itemCount }.coerceAtLeast(1)
-        val maxLogCount = ln((maxItemCount + 1).toDouble()).toFloat()
-        return metrics.sections.mapIndexed { index, section ->
-            val logCount = ln((section.itemCount.coerceAtLeast(1) + 1).toDouble()).toFloat()
-            ScrollbarTimelineMarker(
-                position = (metrics.sectionStartWeights[index] / metrics.totalWeight).coerceIn(0f, 1f),
-                intensity = (logCount / maxLogCount).coerceIn(0f, 1f),
-            )
-        }
-    }
-
-    private fun createMetrics(
-        timeline: ScrollbarTimeline,
-        totalItems: Int,
-    ): TimelineMetrics {
-        val sections = timeline.sections
-            .filter { it.firstItemIndex >= 0 && it.itemCount > 0 }
-            .sortedBy { it.firstItemIndex }
-        if (sections.isEmpty()) return TimelineMetrics.empty()
-
-        val firstItemIndex = sections.first().firstItemIndex.coerceAtMost(totalItems.coerceAtLeast(0))
-        val prefixWeight = if (firstItemIndex > 0) TIMELINE_PREFIX_WEIGHT else 0f
-        val sectionStartWeights = FloatArray(sections.size)
-        val sectionWeights = FloatArray(sections.size)
-        var totalWeight = prefixWeight
-        sections.forEachIndexed { index, section ->
-            sectionStartWeights[index] = totalWeight
-            val weight = 1f + TIMELINE_ITEM_WEIGHT_FACTOR * ln((section.itemCount + 1).toDouble()).toFloat()
-            sectionWeights[index] = weight
-            totalWeight += weight
-        }
-        return TimelineMetrics(
-            sections = sections,
-            prefixItemCount = firstItemIndex,
-            prefixWeight = prefixWeight,
-            sectionStartWeights = sectionStartWeights,
-            sectionWeights = sectionWeights,
-            totalWeight = totalWeight.coerceAtLeast(1f),
-        )
-    }
-
-    private fun inferredTotalItems(timeline: ScrollbarTimeline): Int {
-        return timeline.sections.maxOfOrNull { it.firstItemIndex + it.itemCount }
-            ?.coerceAtLeast(1)
-            ?: 1
-    }
-}
-
-private data class TimelineMetrics(
-    val sections: List<ScrollbarTimelineSection>,
-    val prefixItemCount: Int,
-    val prefixWeight: Float,
-    val sectionStartWeights: FloatArray,
-    val sectionWeights: FloatArray,
-    val totalWeight: Float,
-) {
-    fun positionFor(coordinate: Float): Float {
-        if (sections.isEmpty()) return 0f
-        if (prefixItemCount > 0 && coordinate < prefixItemCount) {
-            return (coordinate.coerceAtLeast(0f) / prefixItemCount * prefixWeight) / totalWeight
-        }
-
-        sections.forEachIndexed { index, section ->
-            val sectionStart = section.firstItemIndex.toFloat()
-            val sectionEnd = sectionStart + section.itemCount
-            val nextSectionStart = sections.getOrNull(index + 1)?.firstItemIndex?.toFloat()
-            if (coordinate < sectionEnd || coordinate < (nextSectionStart ?: Float.POSITIVE_INFINITY) || index == sections.lastIndex) {
-                val sectionProgress = ((coordinate - sectionStart) / section.itemCount)
-                    .coerceIn(0f, 1f)
-                return (sectionStartWeights[index] + sectionWeights[index] * sectionProgress) / totalWeight
-            }
-        }
-        return 1f
-    }
-
-    companion object {
-        fun empty() = TimelineMetrics(
-            sections = emptyList(),
-            prefixItemCount = 0,
-            prefixWeight = 0f,
-            sectionStartWeights = FloatArray(0),
-            sectionWeights = FloatArray(0),
-            totalWeight = 1f,
-        )
     }
 }
 
