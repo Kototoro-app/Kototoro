@@ -785,7 +785,24 @@ RELEASE_KEY_PASSWORD=***
 - `chore: ...` - 杂项
 
 ### 翻译
-项目不使用 Weblate：翻译直接修改 `app/src/main/res/values-*/strings.xml`（社区 PR 也是这样提交的），改动时保持占位符的序号与类型不变。桌面端文案由 `prepareDesktopStrings` 从同一份资源导出，会一起生效。
+项目不使用 Weblate：翻译直接修改 `app/src/main/res/values-*/strings.xml`（社区 PR 也是这样提交的），改动时保持占位符的序号与类型不变。桌面端文案由 `prepareDesktopStrings` 从同一份资源导出，但只导出已有桌面目录（`desktop-strings_<tag>.properties`）的语言。
+
+### 语言与本地化（Türkçe）
+- 土耳其语界面是发布门槛：`values-tr/strings.xml` 不允许留英文原文；新增或改动的字符串必须在同一次提交补上土耳其语。
+- 土耳其语要写自然口语，不做逐词直译；界面用「siz」称呼，按钮用简短命令式（Kaydet、Sil、Yenile）。
+- 固定术语：source=Kaynak、repository=Depo、extension/plugin=Eklenti、mirror=Ayna、library=Kitaplık、backup=Yedek、chapter=Bölüm、reader=Okuyucu、settings=Ayarlar、filter=Filtre。
+- 品牌与技术名不翻译：Kototoro、Mihon、Aniyomi、Cloudstream、Tsundoku、IReader、LNReader、Legado、TVBox、JAR、WebDAV、TMDB、Shikimori、Simkl、MangaUpdates、AniList、Venera。
+- 占位符（`%1$s`、`%2$d` 等）、转义（`\'`、`\"`、`&amp;`）和 `\n` 原样保留，占位符顺序不可改。
+- 文案来源分两类：Android 与桌面共享的文案改 `app/src/main/res/values-*`，`prepareDesktopStrings` 会导出成 `build/generated/android-strings/i18n/android-strings*.properties`；仅桌面使用的文案（如 `extensions.repositoryRemoved`）改 `desktop-app/src/main/resources/i18n/desktop-strings.properties`，并同步同语言的 `desktop-strings_<tag>.properties`。
+  桌面语言由 `i18n` 目录里**实际存在**的 `desktop-strings_<tag>.properties` 决定，代码里不维护语言列表；没有这个文件的语言，桌面端就回退英文。桌面土耳其语随桌面功能一起提交（`desktop-strings_tr.properties`），只在 Android 侧有译文时不要声称桌面已支持土耳其语。
+- 提交前检查缺 key。字符串分散在 `values/` 下的多个文件（`strings.xml` 与 `strings_*.xml`），只查 `strings.xml` 会少算约 250 个 key，必须按目录比对：
+  ```bash
+  comm -23 \
+    <(grep -ohE '<string name="[^"]+"' app/src/main/res/values/*.xml | sed -E 's/.*name="([^"]+)".*/\1/' | sort -u) \
+    <(grep -ohE '<string name="[^"]+"' app/src/main/res/values-tr/*.xml | sed -E 's/.*name="([^"]+)".*/\1/' | sort -u)
+  ```
+  `plurals` 要单独比对：同样命令把 `<string name=` 换成 `<plurals name=`，并核对每条的数量项（`<item quantity=…>`）。改动涉及的 key 结果必须为空；存量缺口（community / details / suggestion / discovery / desktop / tmdb 等）留待专门一轮翻译补齐。
+  缺口数量会随每次翻译变化，不要在本文件里写死数字，以命令输出为准。
 
 ### 发布流程
 参考 `.github/RELEASE_GUIDE.md`：
