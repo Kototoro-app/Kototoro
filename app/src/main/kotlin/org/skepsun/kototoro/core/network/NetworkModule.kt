@@ -105,6 +105,10 @@ interface NetworkModule {
                 installExtraCertificates(contextProvider.get())
             }
             cache(cache)
+            // A source address override must reach every request: URLs saved before the change and
+            // absolute URLs built by an extension still carry the declared host. Run first so the
+            // rest of the chain (Cloudflare, rate limit, logging) sees the effective host.
+            addInterceptor(SourceHostRewriteInterceptor())
             // Send requests normally first; GZipInterceptor only retries compatible GET/HEAD
             // requests after a 400/415 response.
             addInterceptor(GZipInterceptor())

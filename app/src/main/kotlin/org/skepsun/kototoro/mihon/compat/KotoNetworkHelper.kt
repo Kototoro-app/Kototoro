@@ -20,6 +20,7 @@ import kotlinx.coroutines.runBlocking
 import org.skepsun.kototoro.core.exceptions.CloudFlareBlockedException
 import org.skepsun.kototoro.core.exceptions.CloudFlareProtectedException
 import org.skepsun.kototoro.core.network.CloudFlareInterceptor as KototoroCloudFlareInterceptor
+import org.skepsun.kototoro.core.network.SourceHostRewriteInterceptor
 import org.skepsun.kototoro.core.network.browserTransportHeaders
 import org.skepsun.kototoro.core.network.cookies.sensitiveValueFingerprint
 import org.skepsun.kototoro.core.network.cloudflare.solveClearanceAndRetry
@@ -79,11 +80,15 @@ class KotoNetworkHelper(
         builder.addInterceptor(UserAgentInterceptor(::defaultUserAgentProvider))
         builder.addInterceptor(CloudflareInterceptor())
 
+        // Follow a stored source address before the host-level work of the copied host interceptors.
+        builder.addInterceptor(SourceHostRewriteInterceptor())
+
         // Mihon extensions handle compression and require Brotli to be absent from the default client.
         baseClient.interceptors.forEach { interceptor ->
-            if (isCompatibleInterceptor(interceptor) && !isDefaultMihonInterceptor(interceptor)) {
+            val alreadyAdded = interceptor is SourceHostRewriteInterceptor
+            if (!alreadyAdded && isCompatibleInterceptor(interceptor) && !isDefaultMihonInterceptor(interceptor)) {
                 builder.addInterceptor(interceptor)
-            } else {
+            } else if (!alreadyAdded) {
                 android.util.Log.d("KotoNetworkHelper", "Skipping ${interceptor.javaClass.simpleName} for Mihon client")
             }
         }
