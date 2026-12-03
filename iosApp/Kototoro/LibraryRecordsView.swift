@@ -203,7 +203,11 @@ private struct RecordsPage: View {
             }
             .padding(.top, 8)
             .padding(.bottom, 24)
+            // Restore the app-wide soft top edge for nested scroll views and destinations pushed from inside this page.
+            .scrollEdgeEffectStyle(.soft, for: .top)
         }
+        // Pinned day headers dock at the top safe-area edge; the app-wide soft edge feathers over and blurs them.
+        .scrollEdgeEffectStyle(.hard, for: .top)
         .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle("记录")
         .navigationBarTitleDisplayMode(.large)
