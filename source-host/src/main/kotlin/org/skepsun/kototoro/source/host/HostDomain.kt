@@ -39,6 +39,8 @@ object HostDomainRewrites {
  */
 internal object HostDomain {
     const val NODE_ID = "host:domain"
+    /** Action row that removes the override; present only while one is stored. */
+    const val RESET_NODE_ID = "host:domain_reset"
     const val KEY = "domain_override"
     private val stateOwner = Any()
 
@@ -73,7 +75,7 @@ internal object HostDomain {
         val supported = state.supported
         val host = state.host.orEmpty()
         return SourcePreferenceNode(
-            NODE_ID, KEY, "域名",
+            NODE_ID, KEY, "源地址",
             if (supported) "留空使用扩展默认地址" + (if (host.isNotBlank()) "：$host" else "")
             else "此平台无法改写该扩展的地址（如有镜像，请在上方扩展设置中切换）",
             SourcePreferenceKind.TEXT, enabled = supported, visible = true,
@@ -82,11 +84,32 @@ internal object HostDomain {
         )
     }
 
+    /** The override row, plus the reset action while an override is stored. */
+    fun nodes(lease: MihonJarRegistry.SourceLease, context: Any): List<SourcePreferenceNode> {
+        val node = node(lease, context)
+        if ((node.value as? SourcePreferenceValue.Text)?.value.isNullOrEmpty()) return listOf(node)
+        return listOf(
+            node,
+            SourcePreferenceNode(
+                RESET_NODE_ID, null, "重置为默认地址", "清除上面的自定义地址，恢复扩展自带的地址",
+                SourcePreferenceKind.ACTION, enabled = true, visible = true,
+            ),
+        )
+    }
+
     fun update(lease: MihonJarRegistry.SourceLease, context: Any, value: SourcePreferenceValue): SourcePreferenceUpdateStatus {
-        val text = (value as? SourcePreferenceValue.Text)?.value?.trim() ?: return SourcePreferenceUpdateStatus.REJECTED
+        // The reset action carries no text: it clears the stored override, restoring the extension's address.
+        val text = when (value) {
+            is SourcePreferenceValue.Action -> ""
+            is SourcePreferenceValue.Text -> value.value.trim()
+            else -> return SourcePreferenceUpdateStatus.REJECTED
+        }
         val state = state(lease)
-        if (!state.supported || state.original == null) return SourcePreferenceUpdateStatus.REJECTED
-        if (text.isNotEmpty() && rewrite(state.original, text) == null) return SourcePreferenceUpdateStatus.REJECTED
+        // Clearing always works: a stored override outlives a source update that made it unappliable.
+        if (text.isNotEmpty() && (!state.supported || state.original == null)) {
+            return SourcePreferenceUpdateStatus.REJECTED
+        }
+        if (text.isNotEmpty() && rewrite(state.original!!, text) == null) return SourcePreferenceUpdateStatus.REJECTED
         val editor = requireNotNull(MihonReflection.call(HostUserAgent.preferences(lease, context), "edit"))
         if (text.isEmpty()) MihonReflection.call(editor, "remove", KEY) else MihonReflection.call(editor, "putString", KEY, text)
         val saved = MihonReflection.call(editor, "commit") as Boolean
