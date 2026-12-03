@@ -1008,132 +1008,60 @@ private fun ComposeWebtoonPage(
                 contentScale = ContentScale.FillWidth,
                 modifier = Modifier.fillMaxWidth().wrapContentHeight(unbounded = true),
             )
-            is ComposeReaderImageState.OriginalReady -> if (canUseSubsampling && !value.isAnimated) {
-                ComposeWebtoonStaticSubsamplingImage(
-                    uri = value.original,
-                    split = page.split,
-                    cropBounds = cropBounds,
-                    bitmapConfig = bitmapConfig,
-                    colorFilter = imageColorFilter,
-                    onImageSizeResolved = { width, height ->
-                        imagePipeline.onImageDecoded(page, width, height)
-                        onImageSizeResolved(width, height)
-                    },
-                    onImageError = { forceCoil = true },
-                    placeholder = {
-                        if (isPageVisible && page.split == ReaderPageSplit.NONE) {
-                            WebtoonTelephotoPlaceholder(
-                                uri = value.original,
-                                pageKey = page.readerKey,
-                                decodeWidthPx = decodeWidthPx,
-                                decodeHeightPx = decodeHeightPx,
-                                imageLoader = imageLoader,
-                                colorFilter = imageColorFilter,
-                            )
-                        }
-                    },
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else WebtoonImage(
-                uri = value.original,
-                imageLoader = imageLoader,
-                pageKey = page.readerKey,
-                split = page.split,
-                decodeWidthPx = decodeWidthPx,
-                decodeHeightPx = decodeHeightPx,
-                onImageSizeResolved = { width, height ->
-                    imagePipeline.onImageDecoded(page, width, height)
-                    onImageSizeResolved(width, height)
-                },
-                colorFilter = imageColorFilter,
-                isCropEnabled = isCropEnabled,
-                isAnimated = value.isAnimated,
-                isPageVisible = isPageVisible,
-                isReaderOptimizationEnabled = isReaderOptimizationEnabled,
-                onImageError = { renderError = it },
-            )
-            is ComposeReaderImageState.Enhancing -> if (canUseSubsampling) {
-                ComposeWebtoonStaticSubsamplingImage(
-                    uri = value.original,
-                    split = page.split,
-                    cropBounds = cropBounds,
-                    bitmapConfig = bitmapConfig,
-                    colorFilter = imageColorFilter,
-                    onImageSizeResolved = { width, height ->
-                        imagePipeline.onImageDecoded(page, width, height)
-                        onImageSizeResolved(width, height)
-                    },
-                    onImageError = { forceCoil = true },
-                    placeholder = {
-                        if (isPageVisible && page.split == ReaderPageSplit.NONE) {
-                            WebtoonTelephotoPlaceholder(
-                                uri = value.original,
-                                pageKey = page.readerKey,
-                                decodeWidthPx = decodeWidthPx,
-                                decodeHeightPx = decodeHeightPx,
-                                imageLoader = imageLoader,
-                                colorFilter = imageColorFilter,
-                            )
-                        }
-                    },
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else WebtoonImage(
-                uri = value.original,
-                imageLoader = imageLoader,
-                pageKey = page.readerKey,
-                split = page.split,
-                decodeWidthPx = decodeWidthPx,
-                decodeHeightPx = decodeHeightPx,
-                onImageSizeResolved = { width, height ->
-                    imagePipeline.onImageDecoded(page, width, height)
-                    onImageSizeResolved(width, height)
-                },
-                colorFilter = imageColorFilter,
-                isCropEnabled = isCropEnabled,
-                isAnimated = false,
-                isPageVisible = isPageVisible,
-                isReaderOptimizationEnabled = isReaderOptimizationEnabled,
-                onImageError = { renderError = it },
-            )
-            is ComposeReaderImageState.EnhancedReady -> if (canUseSubsampling) {
-                ComposeWebtoonStaticSubsamplingImage(
-                    uri = value.enhanced,
-                    split = page.split,
-                    cropBounds = cropBounds,
-                    bitmapConfig = bitmapConfig,
-                    colorFilter = imageColorFilter,
+            is ComposeReaderImageState.OriginalReady,
+            is ComposeReaderImageState.Enhancing,
+            is ComposeReaderImageState.EnhancedReady,
+            -> {
+                val binding = resolveWebtoonReadyRenderBinding(
+                    state = value,
+                    canUseSubsampling = canUseSubsampling,
+                    imagePipeline = imagePipeline,
+                    page = page,
                     onImageSizeResolved = onImageSizeResolved,
-                    onImageError = { forceCoil = true },
-                    placeholder = {
-                        if (isPageVisible && page.split == ReaderPageSplit.NONE) {
-                            WebtoonTelephotoPlaceholder(
-                                uri = value.enhanced,
-                                pageKey = page.readerKey,
-                                decodeWidthPx = decodeWidthPx,
-                                decodeHeightPx = decodeHeightPx,
-                                imageLoader = imageLoader,
-                                colorFilter = imageColorFilter,
-                            )
-                        }
-                    },
-                    modifier = Modifier.fillMaxSize(),
                 )
-            } else WebtoonImage(
-                uri = value.enhanced,
-                imageLoader = imageLoader,
-                pageKey = page.readerKey,
-                split = page.split,
-                decodeWidthPx = decodeWidthPx,
-                decodeHeightPx = decodeHeightPx,
-                onImageSizeResolved = onImageSizeResolved,
-                colorFilter = imageColorFilter,
-                isCropEnabled = isCropEnabled,
-                isAnimated = false,
-                isPageVisible = isPageVisible,
-                isReaderOptimizationEnabled = isReaderOptimizationEnabled,
-                onImageError = { renderError = it },
-            )
+                if (binding != null) {
+                    if (binding.useSubsampling) {
+                        ComposeWebtoonStaticSubsamplingImage(
+                            uri = binding.uri,
+                            split = page.split,
+                            cropBounds = cropBounds,
+                            bitmapConfig = bitmapConfig,
+                            colorFilter = imageColorFilter,
+                            onImageSizeResolved = binding.onImageSizeResolved,
+                            onImageError = { forceCoil = true },
+                            placeholder = {
+                                if (isPageVisible && page.split == ReaderPageSplit.NONE) {
+                                    WebtoonTelephotoPlaceholder(
+                                        uri = binding.uri,
+                                        pageKey = page.readerKey,
+                                        decodeWidthPx = decodeWidthPx,
+                                        decodeHeightPx = decodeHeightPx,
+                                        imageLoader = imageLoader,
+                                        colorFilter = imageColorFilter,
+                                    )
+                                }
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        WebtoonImage(
+                            uri = binding.uri,
+                            imageLoader = imageLoader,
+                            pageKey = page.readerKey,
+                            split = page.split,
+                            decodeWidthPx = decodeWidthPx,
+                            decodeHeightPx = decodeHeightPx,
+                            onImageSizeResolved = binding.onImageSizeResolved,
+                            colorFilter = imageColorFilter,
+                            isCropEnabled = isCropEnabled,
+                            isAnimated = binding.isAnimated,
+                            isPageVisible = isPageVisible,
+                            isReaderOptimizationEnabled = isReaderOptimizationEnabled,
+                            onImageError = { renderError = it },
+                        )
+                    }
+                }
+            }
             is ComposeReaderImageState.Failed -> ReaderPageError(
                 cause = value.cause,
                 onRetry = { onRetryError(value.cause) { retryKey++ } },
@@ -1142,6 +1070,47 @@ private fun ComposeWebtoonPage(
             )
         }
     }
+}
+
+internal data class WebtoonReadyRenderBinding(
+    val uri: Uri,
+    val useSubsampling: Boolean,
+    val isAnimated: Boolean,
+    val onImageSizeResolved: (Int, Int) -> Unit,
+)
+
+internal fun resolveWebtoonReadyRenderBinding(
+    state: ComposeReaderImageState,
+    canUseSubsampling: Boolean,
+    imagePipeline: ComposeReaderImagePipeline,
+    page: ReaderPage,
+    onImageSizeResolved: (Int, Int) -> Unit,
+): WebtoonReadyRenderBinding? = when (state) {
+    is ComposeReaderImageState.OriginalReady -> WebtoonReadyRenderBinding(
+        uri = state.original,
+        useSubsampling = canUseSubsampling && !state.isAnimated,
+        isAnimated = state.isAnimated,
+        onImageSizeResolved = { width, height ->
+            dispatchResolvedPageImageSize(imagePipeline, page, width, height, onImageSizeResolved)
+        },
+    )
+    is ComposeReaderImageState.Enhancing -> WebtoonReadyRenderBinding(
+        uri = state.original,
+        useSubsampling = canUseSubsampling,
+        isAnimated = false,
+        onImageSizeResolved = { width, height ->
+            dispatchResolvedPageImageSize(imagePipeline, page, width, height, onImageSizeResolved)
+        },
+    )
+    is ComposeReaderImageState.EnhancedReady -> WebtoonReadyRenderBinding(
+        uri = state.enhanced,
+        useSubsampling = canUseSubsampling,
+        isAnimated = false,
+        onImageSizeResolved = { width, height ->
+            dispatchResolvedPageImageSize(imagePipeline, page, width, height, onImageSizeResolved)
+        },
+    )
+    else -> null
 }
 
 @Composable
