@@ -64,4 +64,8 @@
         <item quantity="one">%1$dଟି ଟାଇଟଲ୍ ଲଗାତାର %2$dଥର କିମ୍ବା ଅଧିକ ଚେକ୍‌ରେ ବିଫଳ ହୋଇଛି</item>
         <item quantity="other">%1$dଟି ଟାଇଟଲ୍ ଲଗାତାର %2$dଥର କିମ୍ବା ଅଧିକ ଚେକ୍‌ରେ ବିଫଳ ହୋଇଛନ୍ତି</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">%1$d ସମ୍ଭାବ୍ୟ ନକଲ ସମୂହ ଏହି ଆମଦାନୀ ସହିତ ଆସିଛି।</item>
+        <item quantity="other">%1$d ସମ୍ଭାବ୍ୟ ନକଲ ସମୂହ ଏହି ଆମଦାନୀ ସହିତ ଆସିଛନ୍ତି।</item>
+    </plurals>
 </resources>

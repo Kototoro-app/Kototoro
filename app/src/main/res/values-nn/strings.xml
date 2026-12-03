@@ -4464,4 +4464,21 @@
     <string name="welcome_start_local">Importer lokale filer</string>
     <string name="welcome_start_sources">Legg til kjelder</string>
     <string name="welcome_start_summary">Vel korleis du vil få den første boka eller videoen din. Du kan starta utan å konfigurera appen.</string>
+    <plurals name="chapters_missing">
+        <item quantity="one">%1$d kapittel manglar</item>
+        <item quantity="other">%1$d kapittel manglar</item>
+    </plurals>
+    <plurals name="chapter_words_count">
+        <item quantity="one">%s ord</item>
+        <item quantity="other">%s ord</item>
+    </plurals>
+    <plurals name="chapter_pages_count">
+        <item quantity="one">%d side</item>
+        <item quantity="other">%d sider</item>
+    </plurals>
+    <string-array name="pref_huggingface_mirror_values">
+        <item>native</item>
+        <item>hf_mirror</item>
+    </string-array>
+    <string name="reader_translation_paddle_model_sha256_default"></string>
 </resources>

@@ -4355,7 +4355,7 @@
     <string name="space_categories_group">ପ୍ରତି Space ପାଇଁ ପସନ୍ଦିତା ଶ୍ରେଣୀଗୁଡ଼ିକ</string>
     <string name="space_categories_hidden_count">%d ଲୁକ୍କାୟିତ</string>
     <string name="space_categories_in_use">ଏହି Space ରେ ପସନ୍ଦଗୁଡ଼ିକ ସହିତ</string>
-    <string name="space_categories_shown_summary">%2$d ରୁ %1$d ଦୃଶ୍ୟମାନ</string>
+    <string name="space_categories_shown_summary">%1$d ଦୃଶ୍ୟମାନ, ମୋଟ %2$d</string>
     <string name="startup_page_restore">ଶେଷ ପୃଷ୍ଠା ପୁନଃସ୍ଥାପନ କରନ୍ତୁ</string>
     <string name="suggestion_description_all">ଜଣାଶୁଣା ପସନ୍ଦ, ଲୋକପ୍ରିୟ କାହାଣୀ ଏବଂ ନୂତନ ଆବଷ୍କାରଗୁଡ଼ିକର ଏକ ମିଶ୍ରଣ।</string>
     <string name="suggestion_description_explore">ଜଣାଶୁଣା ଶୈଳୀଠାରୁ ବାହାରକୁ ଯାଆନ୍ତୁ ଏବଂ ଏକ ଭିନ୍ନ ପ୍ରକାରର କାହାଣୀ ଚେଷ୍ଟା କରନ୍ତୁ।</string>
@@ -4400,7 +4400,7 @@
     <string name="suggestions_source_usage_hint">×N ହେଉଛି ପ୍ରତ୍ୟେକ ପରାମର୍ଶ ରାଉଣ୍ଡରେ ଏକ ଉତ୍ସକୁ କେତେ ସ୍ଥାନ ମିଳେ; ଯାହାର କୌଣସି କାମ ଆପଣ କେବେବି ଖୋଲି ନାହାଁନ୍ତି ତାହାକୁ ×0.5 ମିଳେ</string>
     <string name="suggestions_source_usage_off">ବ୍ୟବହାର ଅନୁଯାୟୀ ଓଜନ ବନ୍ଦ ଅଛି: ପ୍ରତ୍ୟେକ ଉତ୍ସକୁ ସମାନ ସ୍ଥାନ ମିଳେ</string>
     <string name="suggestions_source_usage_summary">ଆପଣଙ୍କ ଲାଇବ୍ରେରୀର କେତେ ଭାଗ ପ୍ରତ୍ୟେକ ଉତ୍ସ ପାଇଁ ରହିଛି ଏବଂ ଏହାକୁ ମିଳୁଥିବା ସ୍ଥାନ</string>
-    <string name="suggestions_source_usage_total">%2$d ଉତ୍ସରୁ %1$d କାମ</string>
+    <string name="suggestions_source_usage_total">%1$d କୃତି, %2$d ଉତ୍ସରୁ</string>
     <string name="suggestions_source_usage_unit">କାମ</string>
     <string name="suggestions_source_usage_works">%1$d ଟି କାମ</string>
     <string name="suggestions_weigh_sources">ଆପଣଙ୍କ ବ୍ୟବହାର ଦ୍ୱାରା ଉତ୍ସଗୁଡ଼ିକୁ ଓଜନ କରନ୍ତୁ</string>
@@ -4463,4 +4463,21 @@
     <string name="welcome_start_local">ସ୍ଥାନୀୟ ଫାଇଲଗୁଡ଼ିକ ଆମଦାନୀ କରନ୍ତୁ</string>
     <string name="welcome_start_sources">ସ୍ରୋତଗୁଡ଼ିକ ଯୋଡନ୍ତୁ</string>
     <string name="welcome_start_summary">ଆପଣଙ୍କର ପ୍ରଥମ ବହି କିମ୍ବା ଭିଡିଓ କିପରି ପାଇବେ ତାହା ଚୟନ କରନ୍ତୁ। ଆପଣ ଆପ୍ ବିନ୍ୟାସ ନକରି ଆରମ୍ଭ କରିପାରିବେ।</string>
+    <plurals name="chapters_missing">
+        <item quantity="one">%1$d ଅଧ୍ୟାୟ ଅନୁପସ୍ଥିତ</item>
+        <item quantity="other">%1$d ଅଧ୍ୟାୟ ଅନୁପସ୍ଥିତ</item>
+    </plurals>
+    <plurals name="chapter_words_count">
+        <item quantity="one">%s ଶବ୍ଦ</item>
+        <item quantity="other">%s ଶବ୍ଦ</item>
+    </plurals>
+    <plurals name="chapter_pages_count">
+        <item quantity="one">%d ପୃଷ୍ଠା</item>
+        <item quantity="other">%d ପୃଷ୍ଠା</item>
+    </plurals>
+    <string-array name="pref_huggingface_mirror_values">
+        <item>native</item>
+        <item>hf_mirror</item>
+    </string-array>
+    <string name="reader_translation_paddle_model_sha256_default"></string>
 </resources>

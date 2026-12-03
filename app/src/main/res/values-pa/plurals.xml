@@ -64,4 +64,8 @@
         <item quantity="one">%1$d ਸਿਰਲੇਖ ਲਗਾਤਾਰ %2$d ਜਾਂ ਵੱਧ ਜਾਂਚਾਂ ਵਿੱਚ ਅਸਫਲ ਰਿਹਾ</item>
         <item quantity="other">%1$d ਸਿਰਲੇਖ ਲਗਾਤਾਰ %2$d ਜਾਂ ਵੱਧ ਜਾਂਚਾਂ ਵਿੱਚ ਅਸਫਲ ਰਹੇ</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">%1$d ਸੰਭਾਵੀ ਡੁਪਲੀਕੇਟ ਸਮੂਹ ਇਸ ਆਯਾਤ ਨਾਲ ਆਇਆ।</item>
+        <item quantity="other">%1$d ਸੰਭਾਵੀ ਡੁਪਲੀਕੇਟ ਸਮੂਹ ਇਸ ਆਯਾਤ ਨਾਲ ਆਏ।</item>
+    </plurals>
 </resources>

@@ -4356,7 +4356,7 @@
     <string name="space_categories_group">प्रत्येक स्पेसका मनपर्ने श्रेणीहरू</string>
     <string name="space_categories_hidden_count">%d लुकाइएको</string>
     <string name="space_categories_in_use">यो स्पेसमा मनपर्नेहरूसँग</string>
-    <string name="space_categories_shown_summary">%2$d मध्ये %1$d देखाइएको छ</string>
+    <string name="space_categories_shown_summary">%1$d देखाइयो, जम्मा %2$d</string>
     <string name="startup_page_restore">पछिल्लो पृष्ठ रिस्टोर गर्नुहोस्</string>
     <string name="suggestion_description_all">परिचित मनपर्नेहरू, लोकप्रिय कथाहरू र नयाँ खोजहरूको मिश्रण।</string>
     <string name="suggestion_description_explore">परिचित विधाहरूभन्दा बाहिर जानुहोस् र फरक प्रकारको कथा प्रयास गर्नुहोस्।</string>
@@ -4401,7 +4401,7 @@
     <string name="suggestions_source_usage_hint">×N भनेको सुझावहरूको प्रत्येक राउन्डमा स्रोतले कति स्थान पाउँछ भन्ने हो; जुन कृतिको तपाईँले कहिल्यै खोल्नु भएन त्यसले ×0.5 पाउँछ</string>
     <string name="suggestions_source_usage_off">प्रयोगद्वारा तौल छुट्याउने कार्य बन्द छ: प्रत्येक स्रोतले उही स्थानहरू पाउँछ</string>
     <string name="suggestions_source_usage_summary">तपाईँको पुस्तकालयको कति अंश प्रत्येक स्रोतले ओगटेको छ र त्यसले पाउने स्थानहरू</string>
-    <string name="suggestions_source_usage_total">%2$d स्रोतहरूबाट %1$d कृतिहरू</string>
+    <string name="suggestions_source_usage_total">%1$d कृति, %2$d स्रोतबाट</string>
     <string name="suggestions_source_usage_unit">कृतिहरू</string>
     <string name="suggestions_source_usage_works">%1$d कृतिहरू</string>
     <string name="suggestions_weigh_sources">तपाईँको प्रयोग अनुसार स्रोतहरूको तौल छुट्याउनुहोस्</string>
@@ -4464,4 +4464,21 @@
     <string name="welcome_start_local">स्थानीय फाइलहरू आयात गर्नुहोस्</string>
     <string name="welcome_start_sources">स्रोतहरू थप्नुहोस्</string>
     <string name="welcome_start_summary">तपाईंको पहिलो किताब वा भिडियो कसरी प्राप्त गर्ने छान्नुहोस्। तपाईं एप कन्फिगर नगरिकन सुरु गर्न सक्नुहुन्छ।</string>
+    <plurals name="chapters_missing">
+        <item quantity="one">%1$d अध्याय छुटेको छ</item>
+        <item quantity="other">%1$d अध्यायहरू छुटेका छन्</item>
+    </plurals>
+    <plurals name="chapter_words_count">
+        <item quantity="one">%s शब्द</item>
+        <item quantity="other">%s शब्दहरू</item>
+    </plurals>
+    <plurals name="chapter_pages_count">
+        <item quantity="one">%d पृष्ठ</item>
+        <item quantity="other">%d पृष्ठहरू</item>
+    </plurals>
+    <string-array name="pref_huggingface_mirror_values">
+        <item>native</item>
+        <item>hf_mirror</item>
+    </string-array>
+    <string name="reader_translation_paddle_model_sha256_default"></string>
 </resources>

@@ -64,4 +64,8 @@
         <item quantity="one">%1$d tittel feilet %2$d sjekker eller mer på rad</item>
         <item quantity="other">%1$d titler feilet %2$d sjekker eller mer på rad</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">%1$d mulig duplikatgruppe kom med denne importen.</item>
+        <item quantity="other">%1$d mulige duplikatgrupper kom med denne importen.</item>
+    </plurals>
 </resources>

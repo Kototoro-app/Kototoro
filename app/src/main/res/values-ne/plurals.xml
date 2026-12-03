@@ -64,4 +64,8 @@
         <item quantity="one">%1$d शिर्षक लगातार %2$d वा बढी जाँचहरूमा असफल भयो</item>
         <item quantity="other">%1$d शिर्षकहरू लगातार %2$d वा बढी जाँचहरूमा असफल भए</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">%1$d सम्भावित नक्कल समूह यो आयातसँग आयो।</item>
+        <item quantity="other">%1$d सम्भावित नक्कल समूहहरू यो आयातसँग आए।</item>
+    </plurals>
 </resources>
