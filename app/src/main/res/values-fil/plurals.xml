@@ -64,4 +64,8 @@
         <item quantity="one">%1$d pamagat ang nabigo sa %2$d o higit pang sunod-sunod na pagsusuri</item>
         <item quantity="other">%1$d pamagat ang nabigo sa %2$d o higit pang sunod-sunod na pagsusuri</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">%1$d posible na pangkat ng duplicate ang kasama sa import na ito.</item>
+        <item quantity="other">%1$d posible na pangkat ng duplicate ang kasama sa import na ito.</item>
+    </plurals>
 </resources>

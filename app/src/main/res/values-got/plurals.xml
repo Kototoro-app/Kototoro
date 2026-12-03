@@ -64,4 +64,8 @@
         <item quantity="one">%1$d titulus usfalis %2$d</item>
         <item quantity="other">%1$d titulos usfalis %2$d</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">%1$d möguleik grop tvō samōn qam miþ þizei innatbairi.</item>
+        <item quantity="other">%1$d möguleika gropōs tvō samōn qemun miþ þizei innatbairi.</item>
+    </plurals>
 </resources>

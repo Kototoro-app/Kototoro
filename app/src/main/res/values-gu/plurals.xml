@@ -64,4 +64,8 @@
         <item quantity="one">%1$d શીર્ષક સળંગ %2$d કે વધુ ચકાસણીમાં નિષ્ફળ ગયું</item>
         <item quantity="other">%1$d શીર્ષકો સળંગ %2$d કે વધુ ચકાસણીમાં નિષ્ફળ ગયા</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">આ આયાત સાથે %1$d સંભવિત ડુપ્લિકેટ જૂથ આવ્યું.</item>
+        <item quantity="other">આ આયાત સાથે %1$d સંભવિત ડુપ્લિકેટ જૂથો આવ્યાં.</item>
+    </plurals>
 </resources>

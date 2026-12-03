@@ -64,4 +64,8 @@
         <item quantity="one">%1$d tître at raté %2$d vérifikasjons ou plu à l\'suîte</item>
         <item quantity="other">%1$d tîtres ont raté %2$d vérifikasjons ou plu à l\'suîte</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">%1$d gropo de doublos possiblo est venu avouéc ceta emportacion.</item>
+        <item quantity="other">%1$d groupos de doublos possiblos sont venus avouéc ceta emportacion.</item>
+    </plurals>
 </resources>

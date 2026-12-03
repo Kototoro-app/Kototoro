@@ -64,4 +64,8 @@
         <item quantity="one">%1$d атау қатарынан %2$d немесе одан көп тексеруден өтпеді</item>
         <item quantity="other">%1$d атау қатарынан %2$d немесе одан көп тексеруден өтпеді</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">Осы импортпен %1$d ықтимал дубликат тобы келді.</item>
+        <item quantity="other">Осы импортпен %1$d ықтимал дубликат тобы келді.</item>
+    </plurals>
 </resources>
