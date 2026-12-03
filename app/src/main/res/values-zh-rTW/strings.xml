@@ -4259,12 +4259,6 @@
     <string name="suggestion_source_picker_reset_filters">重設篩選</string>
     <string name="suggestion_source_picker_clear_selection">清空選取</string>
     <string name="suggestion_source_picker_filter_value">%1$s · %2$s</string>
-    <string name="about_author" translatable="false">by skepsun</string>
-    <string name="memory_usage_pattern" translatable="false">%1$s - %2$s</string>
-    <string name="tmdb" translatable="false">TMDB</string>
-    <string name="url_afdian" translatable="false">https://www.ifdian.net/a/kototoro</string>
-    <string name="details_progress_below_one_percent" translatable="false">&lt;1%</string>
-    <string name="mangabaka" translatable="false">MangaBaka</string>
     <string name="appearance_background_tuning">背景微調</string>
     <string name="appearance_background_tuning_unavailable">在外觀 → 背景樣式中選擇作品背景，即可調整不透明度、覆蓋層與模糊效果。</string>
     <string name="appearance_interface_advanced_summary">背景微調、介面控制與行為</string>

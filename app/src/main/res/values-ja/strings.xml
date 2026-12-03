@@ -4488,10 +4488,4 @@
     <string name="welcome_start_local">ローカルファイルを読み込む</string>
     <string name="welcome_start_sources">出所を追加</string>
     <string name="welcome_start_summary">最初の本や動画の入手方法を選んでください。アプリを設定せずに始めることもできます。</string>
-    <string name="about_author" translatable="false">by skepsun</string>
-    <string name="memory_usage_pattern" translatable="false">%1$s - %2$s</string>
-    <string name="tmdb" translatable="false">TMDB</string>
-    <string name="url_afdian" translatable="false">https://www.ifdian.net/a/kototoro</string>
-    <string name="details_progress_below_one_percent" translatable="false">&lt;1%</string>
-    <string name="mangabaka" translatable="false">MangaBaka</string>
 </resources>

@@ -4543,10 +4543,4 @@
     <string name="welcome_start_sources">添加来源</string>
     <string name="welcome_start_summary">选择获取第一部书或视频的方式。你可以不配置应用直接开始。</string>
     <string name="check_for_new_chapters_alias">检查新章节</string>
-    <string name="about_author" translatable="false">by skepsun</string>
-    <string name="memory_usage_pattern" translatable="false">%1$s - %2$s</string>
-    <string name="tmdb" translatable="false">TMDB</string>
-    <string name="url_afdian" translatable="false">https://www.ifdian.net/a/kototoro</string>
-    <string name="details_progress_below_one_percent" translatable="false">&lt;1%</string>
-    <string name="mangabaka" translatable="false">MangaBaka</string>
 </resources>

@@ -4560,10 +4560,4 @@
     <string name="tracker_webhook_url_summary">仅支持 https://。请妥善保管：任何持有此链接的人都可以向你的频道发送消息。</string>
     <string name="keep_read_chapters_dimmed">已读章节保持变暗</string>
     <string name="keep_watched_episodes_dimmed">已看剧集保持变暗</string>
-    <string name="about_author" translatable="false">by skepsun</string>
-    <string name="memory_usage_pattern" translatable="false">%1$s - %2$s</string>
-    <string name="tmdb" translatable="false">TMDB</string>
-    <string name="url_afdian" translatable="false">https://www.ifdian.net/a/kototoro</string>
-    <string name="details_progress_below_one_percent" translatable="false">&lt;1%</string>
-    <string name="mangabaka" translatable="false">MangaBaka</string>
 </resources>

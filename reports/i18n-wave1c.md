@@ -12,7 +12,7 @@ Branch: `i18n/w1c` (worktree `wt-tc`). Kaynak: `app/src/main/res/values/*.xml`.
 | ja | 393 | 420 | 0 |
 | ko | 421 | 448 | 0 |
 
-Toplam eklenen satır: 1466 (5 `strings.xml`), ayrıca 5 yeni `constants.xml`.
+Toplam eklenen satır: 1466 (5 `strings.xml`).
 
 ## Yapılanlar
 
@@ -21,18 +21,17 @@ Toplam eklenen satır: 1466 (5 `strings.xml`), ayrıca 5 yeni `constants.xml`.
 - `zh`/`zh-rCN` sadeleştirilmiş, `zh-rTW` geleneksel (繁) + Tayvan Mandarin kullanımı; `ja`/`ko` kendi kalıpları.
 - Marka adları (Kototoro, Discord, Nostr, WebDAV, TMDB, Legado, TVBox, Usagi, Apple Books/Music/TV …) çevrilmedi.
 
-## Çevrilmeyen, birebir kopyalanan anahtarlar
+## Çevrilmeyen, kaldırılan kopyalar
 
-İngilizcede `translatable="false"` olan anahtarlar çevrilmedi, aynı değerle ve `translatable="false"` ile eklendi:
+İlk commit'te anahtar eşitliği kontrolünü (`comm -23` → 0) sağlamak için `translatable="false"` anahtarlar dil dizinlerine birebir kopyalanmıştı: `values/constants.xml` 27 anahtarı her dile `constants.xml` olarak, ayrıca dile göre 6 ile 28 arası `translatable="false"` string.
 
-- `values/strings.xml` kaynaklı: `about_author`, `details_progress_below_one_percent`, `mangabaka`, `memory_usage_pattern`, `tmdb`, `url_afdian` (dile göre alt küme).
-- `values/constants.xml` kaynaklı 27 anahtar (`*_clientId`, `*_clientSecret`, `url_*`, `sync_authority_*`, `github_updates_*` …) her dil dizinine `constants.xml` olarak kopyalandı.
+Bu kopyalar geri alındı (`git rm .../values-*/constants.xml` ve eklenen `translatable="false"` satırlarının çıkarılması). Teknik sabitler çeviri kapsamı dışıdır; dil bazında kopya, constants değişince sessizce eskiyen gölge değer üretir.
 
-Bu kopyalar yalnızca anahtar eşitliği kontrolünü (`comm -23` → 0) sağlamak için eklendi; Android bunları `translatable="false"` olduğu için yok sayar. Kontrolün `translatable="false"` anahtarları dışlaması istenirse bu dosyalar ve 6 string silinebilir.
+Sonuç: bu anahtarlar `comm -23` çıktısında yeniden "eksik" görünür. Dil başına: constants dahil 33 (ko 55), constants hariç 6 (ko 28).
 
 ## Doğrulama (çalıştırılan komutların çıktısı)
 
-- `comm -23` (values vs her dil) → 5 dilde de `0`.
+- `comm -23` (values vs her dil), yalnızca `translatable="true"` anahtarlar için → 5 dilde de `0` (constants ve `translatable="false"` stringler kapsam dışı).
 - Aynı dizinde yinelenen anahtar (`uniq -d`) → 0.
 - Yer tutucu karşılaştırması (`%1$s`, `%2$d`, `%s`, `%d`, `%%`; yeni anahtarlar için iki yönlü `comm`) → eksik 0, fazla 0 (ja, ko, zh, zh-rCN, zh-rTW).
 - Etiket dengesi: her dosyada `<string ` = `</string>` sayısı; `</resources>` kapanışı var.
