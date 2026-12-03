@@ -794,13 +794,15 @@ RELEASE_KEY_PASSWORD=***
 - 品牌与技术名不翻译：Kototoro、Mihon、Aniyomi、Cloudstream、Tsundoku、IReader、LNReader、Legado、TVBox、JAR、WebDAV、TMDB、Shikimori、Simkl、MangaUpdates、AniList、Venera。
 - 占位符（`%1$s`、`%2$d` 等）、转义（`\'`、`\"`、`&amp;`）和 `\n` 原样保留，占位符顺序不可改。
 - 文案来源分两类：Android 与桌面共享的文案改 `app/src/main/res/values-*`，`prepareDesktopStrings` 会导出成 `build/generated/android-strings/i18n/android-strings*.properties`；仅桌面使用的文案（如 `extensions.repositoryRemoved`）改 `desktop-app/src/main/resources/i18n/desktop-strings.properties`，并同步同语言的 `desktop-strings_<tag>.properties`。
-  桌面语言由 `i18n` 目录里存在的 `desktop-strings_<tag>.properties` 决定，现有 `desktop-strings.properties`（英文）与 `desktop-strings_zh-CN.properties`，暂无 tr 文件——土耳其语文案目前只落在 Android 侧。
-- 提交前检查缺 key（改动涉及的文件结果必须为空）：
+  桌面语言由 `i18n` 目录里**实际存在**的 `desktop-strings_<tag>.properties` 决定，代码里不维护语言列表；没有这个文件的语言，桌面端就回退英文。桌面土耳其语随桌面功能一起提交（`desktop-strings_tr.properties`），只在 Android 侧有译文时不要声称桌面已支持土耳其语。
+- 提交前检查缺 key。字符串分散在 `values/` 下的多个文件（`strings.xml` 与 `strings_*.xml`），只查 `strings.xml` 会少算约 250 个 key，必须按目录比对：
   ```bash
-  comm -23 <(grep -oE 'name="[^"]+"' app/src/main/res/values/strings.xml | sort -u) \
-           <(grep -oE 'name="[^"]+"' app/src/main/res/values-tr/strings.xml | sort -u)
+  comm -23 \
+    <(grep -ohE '<string name="[^"]+"' app/src/main/res/values/*.xml | sed -E 's/.*name="([^"]+)".*/\1/' | sort -u) \
+    <(grep -ohE '<string name="[^"]+"' app/src/main/res/values-tr/*.xml | sed -E 's/.*name="([^"]+)".*/\1/' | sort -u)
   ```
-  已知存量缺口（community / details / suggestion / discovery / desktop / tmdb 等；当前英文源 4463 个 key、tr 4042 个，缺 421 个）留待专门一轮翻译补齐。
+  `plurals` 要单独比对：同样命令把 `<string name=` 换成 `<plurals name=`，并核对每条的数量项（`<item quantity=…>`）。改动涉及的 key 结果必须为空；存量缺口（community / details / suggestion / discovery / desktop / tmdb 等）留待专门一轮翻译补齐。
+  缺口数量会随每次翻译变化，不要在本文件里写死数字，以命令输出为准。
 
 ### 发布流程
 参考 `.github/RELEASE_GUIDE.md`：
