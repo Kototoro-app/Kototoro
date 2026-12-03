@@ -64,4 +64,8 @@
         <item quantity="one">%1$d ശീർഷകം തുടർച്ചയായി %2$d തവണയോ അതിലധികമോ പരിശോധനകളിൽ പരാജയപ്പെട്ടു</item>
         <item quantity="other">%1$d ശീർഷകങ്ങൾ തുടർച്ചയായി %2$d തവണയോ അതിലധികമോ പരിശോധനകളിൽ പരാജയപ്പെട്ടു</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">ഈ ഇറക്കുമതിയിൽ %1$d സാധ്യമായ ഇരട്ട ഗ്രൂപ്പ് ഉണ്ടായിരുന്നു.</item>
+        <item quantity="other">ഈ ഇറക്കുമതിയിൽ %1$d സാധ്യമായ ഇരട്ട ഗ്രൂപ്പുകൾ ഉണ്ടായിരുന്നു.</item>
+    </plurals>
 </resources>

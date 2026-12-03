@@ -73,4 +73,9 @@
         <item quantity="one">%1$d pavadinimui nepavyko %2$d patikrinimai ar daugiau iš eilės</item>
         <item quantity="other">%1$d pavadinimams nepavyko %2$d patikrinimai ar daugiau iš eilės</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">Su šiuo importu atėjo %1$d galima dublikatų grupė.</item>
+        <item quantity="few">Su šiuo importu atėjo %1$d galimos dublikatų grupės.</item>
+        <item quantity="other">Su šiuo importu atėjo %1$d galimų dublikatų grupių.</item>
+    </plurals>
 </resources>

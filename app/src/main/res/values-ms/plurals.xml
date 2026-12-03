@@ -64,4 +64,8 @@
         <item quantity="one">%1$d tajuk gagal %2$d semakan atau lebih berturut-turut</item>
         <item quantity="other">%1$d tajuk gagal %2$d semakan atau lebih berturut-turut</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">Import ini membawa %1$d kumpulan pertindihan yang mungkin.</item>
+        <item quantity="other">Import ini membawa %1$d kumpulan pertindihan yang mungkin.</item>
+    </plurals>
 </resources>

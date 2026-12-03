@@ -64,4 +64,8 @@
         <item quantity="one">ចំណងជើង %1$d បានបរាជ័យក្នុងការពិនិត្យ %2$d ដង ឬច្រើនជាងនេះជាប់ៗគ្នា</item>
         <item quantity="other">ចំណងជើង %1$d បានបរាជ័យក្នុងការពិនិត្យ %2$d ដង ឬច្រើនជាងនេះជាប់ៗគ្នា</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">ការនាំចូលនេះមានក្រុមស្ទួនដែលអាចកើតឡើង %1$d ក្រុម។</item>
+        <item quantity="other">ការនាំចូលនេះមានក្រុមស្ទួនដែលអាចកើតឡើង %1$d ក្រុម។</item>
+    </plurals>
 </resources>

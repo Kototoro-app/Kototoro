@@ -64,4 +64,8 @@
         <item quantity="one">錄%1$d卷，連敗檢%2$d次以上</item>
         <item quantity="other">錄%1$d卷，連敗檢%2$d次以上</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">此次匯入得 %1$d 組疑重。</item>
+        <item quantity="other">此次匯入得 %1$d 組疑重。</item>
+    </plurals>
 </resources>
