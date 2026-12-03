@@ -1,6 +1,7 @@
 package org.skepsun.kototoro.reader.ui.colorfilter
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -33,20 +34,25 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.key.Key
@@ -79,6 +85,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import coil3.BitmapImage
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.compose.AsyncImagePainter
@@ -89,6 +96,9 @@ import com.kyant.shapes.Capsule
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.ui.compose.KototoroLoadingIndicator
 import org.skepsun.kototoro.reader.domain.ReaderColorFilter
+import org.skepsun.kototoro.reader.image.ReaderScaledBitmapCache
+import org.skepsun.kototoro.reader.image.ReaderScalingConfig
+import org.skepsun.kototoro.reader.image.drawScaledReaderImage
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderOptionGroup
 import org.skepsun.kototoro.reader.ui.compose.toComposeColorFilter
 import kotlin.math.abs
@@ -188,6 +198,7 @@ internal fun ReaderImageComparisonPreview(
     isLoading: Boolean,
     comparisonMode: ReaderComparisonMode = ReaderComparisonMode.AUTO,
     onComparisonModeChanged: (ReaderComparisonMode) -> Unit = {},
+    scalingConfig: ReaderScalingConfig = ReaderScalingConfig.Default,
     standaloneWindow: Boolean = false,
     fillAvailableHeight: Boolean = false,
     authoritativeSourceSize: IntSize? = null,
@@ -237,6 +248,14 @@ internal fun ReaderImageComparisonPreview(
 
     val originalState by originalPainter.state.collectAsState()
     val processedState by processedPainter.state.collectAsState()
+    val processedBitmap = remember(scalingConfig.isDefault, reuseSamePainter, originalState, processedState) {
+        if (scalingConfig.isDefault) {
+            null
+        } else {
+            val state = if (reuseSamePainter) originalState else processedState
+            state.extractImageBitmap()
+        }
+    }
     val originalLoading = originalPreviewModel != null && originalState is AsyncImagePainter.State.Loading
     val processedLoading = !reuseSamePainter && effectiveProcessedModel != null &&
         processedState is AsyncImagePainter.State.Loading
@@ -293,6 +312,8 @@ internal fun ReaderImageComparisonPreview(
             onSplitFractionChanged = { splitFraction = it.coerceIn(0f, 1f) },
             onInspectClick = { if (!bothUnavailable) inspectVisible = true },
             previewHeight = if (useBoundedHeight) null else previewHeight,
+            scalingConfig = scalingConfig,
+            processedBitmap = processedBitmap,
             modifier = Modifier.fillMaxWidth(),
         )
     }
@@ -303,9 +324,11 @@ internal fun ReaderImageComparisonPreview(
             processedModel = effectiveProcessedModel,
             fallbackOriginalPainter = originalPainter,
             fallbackProcessedPainter = processedPainter,
+            fallbackProcessedBitmap = processedBitmap,
             authoritativeSourceSize = authoritativeSourceSize,
             imageLoader = resolvedImageLoader,
             colorFilter = colorFilter,
+            scalingConfig = scalingConfig,
             initialSplitFraction = splitFraction,
             onSplitFractionChanged = { splitFraction = it.coerceIn(0f, 1f) },
             onDismiss = { inspectVisible = false },
@@ -334,11 +357,25 @@ internal fun ReaderImageComparisonSurface(
     onInspectClick: () -> Unit,
     previewHeight: Dp?,
     isOriginalUnavailable: Boolean = false,
+    scalingConfig: ReaderScalingConfig = ReaderScalingConfig.Default,
+    processedBitmap: ImageBitmap? = null,
     modifier: Modifier = Modifier,
 ) {
     val originalLabel = stringResource(R.string.image_post_processing_original)
     val resultLabel = stringResource(R.string.image_post_processing_result)
     val composeColorFilter = remember(colorFilter) { colorFilter.toComposeColorFilter() }
+    val previewScope = rememberCoroutineScope()
+    val scaledCache = remember(previewScope, scalingConfig.isDefault) {
+        if (scalingConfig.isDefault) null else ReaderScaledBitmapCache(previewScope)
+    }
+    val scaledCacheRevision = if (scaledCache != null) {
+        scaledCache.revision.collectAsState().value
+    } else {
+        0L
+    }
+    DisposableEffect(scaledCache) {
+        onDispose { scaledCache?.clear() }
+    }
 
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -425,6 +462,10 @@ internal fun ReaderImageComparisonSurface(
                         SliderComparisonCanvas(
                             originalPainter = originalPainter,
                             processedPainter = processedPainter,
+                            processedBitmap = processedBitmap,
+                            scalingConfig = scalingConfig,
+                            scaledCache = scaledCache,
+                            scaledCacheRevision = scaledCacheRevision,
                             intrinsicSize = intrinsicSize,
                             resultColorFilter = composeColorFilter,
                             originalLabel = originalLabel,
@@ -460,6 +501,10 @@ internal fun ReaderImageComparisonSurface(
                             )
                             FitComparisonCell(
                                 painter = processedPainter,
+                                bitmap = processedBitmap,
+                                scalingConfig = scalingConfig,
+                                scaledCache = scaledCache,
+                                scaledCacheRevision = scaledCacheRevision,
                                 label = resultLabel,
                                 colorFilter = composeColorFilter,
                                 tag = "reader-comparison-cell-result",
@@ -537,6 +582,10 @@ private fun FitComparisonCell(
     colorFilter: androidx.compose.ui.graphics.ColorFilter?,
     tag: String,
     unavailableMessage: String? = null,
+    bitmap: ImageBitmap? = null,
+    scalingConfig: ReaderScalingConfig = ReaderScalingConfig.Default,
+    scaledCache: ReaderScaledBitmapCache? = null,
+    scaledCacheRevision: Long = 0L,
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(12.dp)
@@ -559,6 +608,17 @@ private fun FitComparisonCell(
                     modifier = Modifier
                         .padding(horizontal = 12.dp)
                         .testTag("reader-comparison-original-unavailable"),
+                )
+            } else if (!scalingConfig.isDefault && bitmap != null && scaledCache != null) {
+                ScaledFitResultImage(
+                    bitmap = bitmap,
+                    colorFilter = colorFilter,
+                    scalingConfig = scalingConfig,
+                    scaledCache = scaledCache,
+                    scaledCacheRevision = scaledCacheRevision,
+                    isInteracting = false,
+                    canvasScale = 1f,
+                    modifier = Modifier.fillMaxSize(),
                 )
             } else {
                 Image(
@@ -584,6 +644,10 @@ private fun FitComparisonCell(
 private fun SliderComparisonCanvas(
     originalPainter: Painter,
     processedPainter: Painter,
+    processedBitmap: ImageBitmap?,
+    scalingConfig: ReaderScalingConfig,
+    scaledCache: ReaderScaledBitmapCache?,
+    scaledCacheRevision: Long,
     intrinsicSize: Size,
     resultColorFilter: androidx.compose.ui.graphics.ColorFilter?,
     originalLabel: String,
@@ -737,20 +801,40 @@ private fun SliderComparisonCanvas(
             }
             // Result layer: exact same bounds and scale, clipped strictly at splitX so moving the
             // divider reveals Result without moving or resizing a single pixel of the artwork.
-            Image(
-                painter = processedPainter,
-                contentDescription = resultLabel,
-                contentScale = ContentScale.Fit,
-                colorFilter = resultColorFilter,
-                modifier = Modifier
-                    .matchParentSize()
-                    .drawWithContent {
-                        clipRect(left = splitX.coerceIn(0f, size.width)) {
-                            this@drawWithContent.drawContent()
+            if (!scalingConfig.isDefault && processedBitmap != null && scaledCache != null) {
+                ScaledFitResultImage(
+                    bitmap = processedBitmap,
+                    colorFilter = resultColorFilter,
+                    scalingConfig = scalingConfig,
+                    scaledCache = scaledCache,
+                    scaledCacheRevision = scaledCacheRevision,
+                    isInteracting = false,
+                    canvasScale = 1f,
+                    modifier = Modifier
+                        .matchParentSize()
+                        .drawWithContent {
+                            clipRect(left = splitX.coerceIn(0f, size.width)) {
+                                this@drawWithContent.drawContent()
+                            }
                         }
-                    }
-                    .testTag("reader-comparison-layer-result"),
-            )
+                        .testTag("reader-comparison-layer-result"),
+                )
+            } else {
+                Image(
+                    painter = processedPainter,
+                    contentDescription = resultLabel,
+                    contentScale = ContentScale.Fit,
+                    colorFilter = resultColorFilter,
+                    modifier = Modifier
+                        .matchParentSize()
+                        .drawWithContent {
+                            clipRect(left = splitX.coerceIn(0f, size.width)) {
+                                this@drawWithContent.drawContent()
+                            }
+                        }
+                        .testTag("reader-comparison-layer-result"),
+                )
+            }
 
             // Vertical divider line + circular drag handle.
             // Uses physical AbsoluteAlignment.TopLeft + absoluteOffset so the visual divider and
@@ -846,6 +930,51 @@ internal fun ComparisonCornerBadge(
             style = MaterialTheme.typography.labelMedium,
             color = fg,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+        )
+    }
+}
+
+internal fun AsyncImagePainter.State.extractImageBitmap(): ImageBitmap? {
+    val success = this as? AsyncImagePainter.State.Success ?: return null
+    val bmp = (success.result.image as? BitmapImage)?.bitmap ?: return null
+    if (bmp.isRecycled) return null
+    return bmp.asImageBitmap()
+}
+
+@Composable
+internal fun ScaledFitResultImage(
+    bitmap: ImageBitmap,
+    colorFilter: androidx.compose.ui.graphics.ColorFilter?,
+    scalingConfig: ReaderScalingConfig,
+    scaledCache: ReaderScaledBitmapCache,
+    scaledCacheRevision: Long,
+    isInteracting: Boolean,
+    canvasScale: Float,
+    modifier: Modifier = Modifier,
+) {
+    val drawingView = LocalView.current
+    Canvas(modifier = modifier) {
+        scaledCache.beginDraw(drawingView.drawingTime)
+        @Suppress("UNUSED_VARIABLE")
+        val rev = scaledCacheRevision
+        if (size.width <= 0f || size.height <= 0f) return@Canvas
+        val fit = computeFitImageRect(
+            containerWidth = size.width,
+            containerHeight = size.height,
+            imageWidth = bitmap.width.toFloat(),
+            imageHeight = bitmap.height.toFloat(),
+        )
+        val dstW = fit.width.roundToInt().coerceAtLeast(1)
+        val dstH = fit.height.roundToInt().coerceAtLeast(1)
+        drawScaledReaderImage(
+            image = bitmap,
+            dstOffset = IntOffset(fit.left.roundToInt(), fit.top.roundToInt()),
+            dstSize = IntSize(dstW, dstH),
+            colorFilter = colorFilter,
+            scalingConfig = scalingConfig,
+            scaledCache = scaledCache,
+            isInteracting = isInteracting,
+            canvasScale = canvasScale,
         )
     }
 }

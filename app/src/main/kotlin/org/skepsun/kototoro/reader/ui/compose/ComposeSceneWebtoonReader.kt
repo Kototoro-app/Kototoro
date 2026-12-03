@@ -135,6 +135,8 @@ fun ComposeSceneWebtoonReader(
     isCropEnabled: Boolean = false,
     bitmapConfig: Bitmap.Config = Bitmap.Config.ARGB_8888,
     imageColorFilter: ColorFilter? = null,
+    scalingConfig: org.skepsun.kototoro.reader.image.ReaderScalingConfig =
+        org.skepsun.kototoro.reader.image.ReaderScalingConfig.Default,
     modifier: Modifier = Modifier,
     readerBackgroundColor: Int = android.graphics.Color.BLACK,
 ) {
@@ -179,7 +181,8 @@ fun ComposeSceneWebtoonReader(
         0
     }
 
-    val adapter = remember(imagePipeline, imageLoader, isCropEnabled, bitmapConfig, isReaderOptimizationEnabled) {
+    val lodTolerance = org.skepsun.kototoro.reader.ui.scaling.resolveLodResolutionTolerance(scalingConfig.downsampling)
+    val adapter = remember(imagePipeline, imageLoader, isCropEnabled, bitmapConfig, isReaderOptimizationEnabled, lodTolerance) {
         KototoroImagePipelineAdapter(
             context = context,
             composePipeline = imagePipeline,
@@ -189,6 +192,11 @@ fun ComposeSceneWebtoonReader(
             isCropEnabled = isCropEnabled,
             bitmapConfig = bitmapConfig,
             isReaderOptimizationEnabled = isReaderOptimizationEnabled,
+            decodePlanner = org.skepsun.kototoro.reader.image.DecodePlanner(
+                lodPolicy = org.skepsun.kototoro.reader.image.ReaderLodPolicy(
+                    resolutionToleranceFraction = lodTolerance,
+                ),
+            ),
             viewportSizeProvider = {
                 IntSize(
                     viewportWidthPx.toInt().coerceAtLeast(100),
@@ -202,7 +210,7 @@ fun ComposeSceneWebtoonReader(
         onDispose { adapter.close() }
     }
 
-    val resourceWindowPlanner = remember(isPreloadReductionEnabled) {
+    val resourceWindowPlanner = remember(isPreloadReductionEnabled, adapter) {
         val config = if (isPreloadReductionEnabled) {
             ReaderPredictionConfig(
                 staticAheadFraction = 1.0f,
@@ -263,7 +271,7 @@ fun ComposeSceneWebtoonReader(
         key = scene,
     )
     var hasAppliedInitialPosition by remember { mutableStateOf(false) }
-    var rendererCapabilitiesReported by remember { mutableStateOf(false) }
+    var rendererCapabilitiesReported by remember(adapter) { mutableStateOf(false) }
     val retainedAssets by adapter.assets.collectAsStateWithLifecycle()
     var currentMotion by remember { mutableStateOf(ViewportMotion.Idle) }
     var lastReportedPages by remember { mutableStateOf<Triple<Long, Long, Long>?>(null) }
@@ -798,7 +806,7 @@ fun ComposeSceneWebtoonReader(
     }
 
     // 150ms Zoom settle signal to trigger multi-LOD progressive replacement
-    LaunchedEffect(canvasScale, canvasOffsetX, canvasOffsetY, scrollState.scrollY, activeScene) {
+    LaunchedEffect(adapter, canvasScale, canvasOffsetX, canvasOffsetY, scrollState.scrollY, activeScene) {
         if (activeScene != null && viewportWidthPx > 0f && viewportHeightPx > 0f) {
             delay(150)
             val layoutHeight = resolveWebtoonLayoutViewportHeight(viewportHeightPx.toInt(), canvasScale)
@@ -822,7 +830,7 @@ fun ComposeSceneWebtoonReader(
     }
 
     // Initial positioning and viewport priming
-    LaunchedEffect(activeScene, viewportWidthPx, viewportHeightPx) {
+    LaunchedEffect(adapter, activeScene, viewportWidthPx, viewportHeightPx) {
         if (activeScene != null && viewportWidthPx > 0f && viewportHeightPx > 0f) {
             if (!hasAppliedInitialPosition) {
                 val maxScroll = (activeScene.totalSceneHeight - viewportHeightPx).coerceAtLeast(0f)
@@ -1105,6 +1113,8 @@ fun ComposeSceneWebtoonReader(
                     scrollState = scrollState,
                     placeholderColor = Color(readerBackgroundColor),
                     imageColorFilter = imageColorFilter,
+                    scalingConfig = scalingConfig,
+                    canvasScale = canvasScale,
                     readerAssetProvider = { id ->
                         retainedAssets[id]
                     },

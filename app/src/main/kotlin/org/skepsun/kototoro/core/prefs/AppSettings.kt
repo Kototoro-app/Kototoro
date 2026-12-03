@@ -2633,6 +2633,20 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         )
         set(value) = prefs.edit { putEnumValue(KEY_READER_COMPARISON_MODE, value) }
 
+    var readerUpsamplingMode: org.skepsun.kototoro.reader.ui.scaling.ReaderUpsamplingMode
+        get() = prefs.getEnumValue(
+            KEY_READER_UPSAMPLING_MODE,
+            org.skepsun.kototoro.reader.ui.scaling.ReaderUpsamplingMode.DEFAULT,
+        )
+        set(value) = prefs.edit { putEnumValue(KEY_READER_UPSAMPLING_MODE, value) }
+
+    var readerDownsamplingMode: org.skepsun.kototoro.reader.ui.scaling.ReaderDownsamplingMode
+        get() = prefs.getEnumValue(
+            KEY_READER_DOWNSAMPLING_MODE,
+            org.skepsun.kototoro.reader.ui.scaling.ReaderDownsamplingMode.DEFAULT,
+        )
+        set(value) = prefs.edit { putEnumValue(KEY_READER_DOWNSAMPLING_MODE, value) }
+
     var imagesProxy: Int
         get() {
             val raw = prefs.getString(KEY_IMAGES_PROXY, null)?.toIntOrNull()
@@ -3775,6 +3789,8 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_CF_GRAYSCALE = "cf_grayscale"
         const val KEY_CF_BOOK = "cf_book"
         const val KEY_READER_COMPARISON_MODE = "reader_comparison_mode"
+        const val KEY_READER_UPSAMPLING_MODE = "reader_upsampling_mode"
+        const val KEY_READER_DOWNSAMPLING_MODE = "reader_downsampling_mode"
         const val KEY_PAGES_TAB = "pages_tab"
         const val KEY_DETAILS_TRANSLATE_BUTTON = "details_translate_button"
         const val KEY_MODERN_DETAILS_DOCK = "modern_details_dock"

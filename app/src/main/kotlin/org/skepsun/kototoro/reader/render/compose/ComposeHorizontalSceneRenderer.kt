@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +37,8 @@ import org.skepsun.kototoro.reader.core.PageId
 import org.skepsun.kototoro.reader.core.ReaderViewport
 import org.skepsun.kototoro.reader.core.ViewportMotion
 import org.skepsun.kototoro.reader.image.ReaderImageAsset
+import org.skepsun.kototoro.reader.image.ReaderScaledBitmapCache
+import org.skepsun.kototoro.reader.image.ReaderScalingConfig
 import org.skepsun.kototoro.reader.image.TileStore
 
 /**
@@ -54,6 +58,8 @@ fun ComposeHorizontalSceneRenderer(
     scrollState: ComposeScenePrimaryScrollState = rememberComposeScenePrimaryScrollState(initialScrollX),
     placeholderColor: Color = Color.DarkGray,
     imageColorFilter: ColorFilter? = null,
+    scalingConfig: ReaderScalingConfig = ReaderScalingConfig.Default,
+    canvasScale: Float = 1f,
     assetProvider: (PageId) -> ImageBitmap? = { null },
     readerAssetProvider: ((PageId) -> ReaderImageAsset?)? = null,
     tileStore: TileStore? = null,
@@ -82,6 +88,13 @@ fun ComposeHorizontalSceneRenderer(
     val latestOnReleaseOverScroll by rememberUpdatedState(onReleaseOverScroll)
 
     val coroutineScope = rememberCoroutineScope()
+    val scaledCache = remember(scalingConfig) {
+        if (scalingConfig.isDefault) null else ReaderScaledBitmapCache(coroutineScope)
+    }
+    DisposableEffect(scaledCache) {
+        onDispose { scaledCache?.clear() }
+    }
+    val scaledCacheRevision = scaledCache?.revision?.collectAsState()?.value ?: 0L
     var flingJob by remember { mutableStateOf<Job?>(null) }
     val density = LocalDensity.current
     val decaySpec = remember(density) { splineBasedDecay<Float>(density) }
@@ -234,8 +247,11 @@ fun ComposeHorizontalSceneRenderer(
                 }
             }
             .drawWithContent {
+                scaledCache?.beginDraw()
                 // DRAW PHASE: Read scrollState.offset here.
                 // Modifying scrollState schedules a redraw without triggering Composition or Layout!
+                @Suppress("UNUSED_EXPRESSION")
+                scaledCacheRevision
                 val currentX = scrollState.offset
                 val vWidth = size.width
                 val vHeight = size.height
@@ -259,6 +275,10 @@ fun ComposeHorizontalSceneRenderer(
                         assetProvider = assetProvider,
                         readerAssetProvider = readerAssetProvider,
                         animatedBridge = animatedBridge,
+                        scalingConfig = scalingConfig,
+                        scaledCache = scaledCache,
+                        isInteracting = scrollState.isDragging || scrollState.isFlinging,
+                        canvasScale = canvasScale,
                     )
                 }
 

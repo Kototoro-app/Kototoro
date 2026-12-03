@@ -5,7 +5,9 @@ import android.graphics.Bitmap
 import android.graphics.drawable.Animatable
 import android.os.Build
 import android.os.Trace
+import android.util.Log
 import androidx.compose.ui.graphics.asImageBitmap
+import org.skepsun.kototoro.BuildConfig
 import coil3.ImageLoader
 import coil3.asDrawable
 import coil3.memory.MemoryCache
@@ -480,6 +482,15 @@ class KototoroImagePipelineAdapter(
                                         }
                                     else -> null
                                 }
+                                if (BuildConfig.DEBUG && Log.isLoggable("ReaderLodDiag", Log.DEBUG)) {
+                                    Log.d(
+                                        "ReaderLodDiag",
+                                        "scene_plan page=${pageId.value} src=${geometry.logicalSize.width}x${geometry.logicalSize.height} " +
+                                            "vp=${vpSize.width}x${vpSize.height} cam=${"%.2f".format(cameraScale)} " +
+                                            "tol=${decodePlanner.lodPolicy.resolutionToleranceFraction} " +
+                                            "plan=${plan::class.simpleName} requestedCfg=$bitmapConfig",
+                                    )
+                                }
                                 if (plan is DecodePlan.Tiled) {
                                     regionSources[pageId] = initialSource
                                     val split = page.split.toTileSplit()
@@ -594,6 +605,14 @@ class KototoroImagePipelineAdapter(
                             )
                         } else {
                             val bmp = result.image.toBitmap()
+                            if (BuildConfig.DEBUG && Log.isLoggable("ReaderLodDiag", Log.DEBUG)) {
+                                Log.d(
+                                    "ReaderLodDiag",
+                                    "scene_single_decoded page=${pageId.value} decoded=${bmp.width}x${bmp.height} " +
+                                        "planned=${plannedDecodeSize?.width}x${plannedDecodeSize?.height} " +
+                                        "actualCfg=${bmp.config} requestedCfg=$bitmapConfig cam=${"%.2f".format(cameraScale)}",
+                                )
+                            }
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && Trace.isEnabled()) {
                                 Trace.setCounter("Reader.PresentationWidthPx", bmp.width.toLong())
                             }

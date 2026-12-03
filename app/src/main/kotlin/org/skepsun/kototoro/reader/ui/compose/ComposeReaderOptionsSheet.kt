@@ -39,6 +39,7 @@ import org.skepsun.kototoro.details.ui.compose.DETAILS_TAB_CHAPTERS
 import org.skepsun.kototoro.details.ui.compose.DETAILS_TAB_PAGES
 import org.skepsun.kototoro.details.ui.pager.chapters.compose.ChapterSelectionBar
 import org.skepsun.kototoro.details.ui.pager.chapters.compose.ChapterSelectionUiState
+import org.skepsun.kototoro.reader.image.ReaderScalingConfig
 import org.skepsun.kototoro.reader.ui.colorfilter.ReaderImageComparisonPreview
 import org.skepsun.kototoro.reader.ui.colorfilter.rememberReaderColorCorrectionLabels
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderChapterPanelHeader
@@ -249,6 +250,10 @@ internal fun ComposeReaderOptionsPanel(
                 isLoading = state.appearancePreviewLoading,
                 comparisonMode = state.comparisonMode,
                 onComparisonModeChanged = callbacks.onComparisonModeChanged,
+                scalingConfig = ReaderScalingConfig(
+                    upsampling = state.upsamplingMode,
+                    downsampling = state.downsamplingMode,
+                ),
                 authoritativeSourceSize = origSize,
                 modifier = Modifier.padding(10.dp),
             )
@@ -408,10 +413,25 @@ internal fun rememberReaderOptionsStrings() = ReaderOptionsStrings(
     pageInfoUnavailable = stringResource(R.string.reader_page_info_unavailable),
     pageInfoLeft = stringResource(R.string.reader_page_info_left),
     pageInfoRight = stringResource(R.string.reader_page_info_right),
+    sectionScaling = stringResource(R.string.reader_scaling_section),
+    upsamplingLabel = stringResource(R.string.reader_scaling_upsampling),
+    upsamplingOptions = listOf(
+        stringResource(R.string.reader_scaling_mode_default),
+        stringResource(R.string.reader_scaling_mode_bilinear),
+        stringResource(R.string.reader_scaling_mode_bicubic_ar),
+        stringResource(R.string.reader_scaling_mode_nearest),
+    ),
+    downsamplingLabel = stringResource(R.string.reader_scaling_downsampling),
+    downsamplingOptions = listOf(
+        stringResource(R.string.reader_scaling_mode_default),
+        stringResource(R.string.reader_scaling_mode_area),
+        stringResource(R.string.reader_scaling_mode_lanczos3),
+    ),
 )
 
 private val AndroidReaderOptionsFeatures = ReaderOptionsFeatures(
     chaptersReversed = true,
+    imageScaling = true,
 )
 
 private enum class TranslationPageTab {
