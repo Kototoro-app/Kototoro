@@ -4464,4 +4464,20 @@
     <string name="welcome_start_sources">সোর্স যোগ করুন</string>
     <string name="welcome_start_summary">আপনার প্রথম বই বা ভিডিও কীভাবে পেতে চান তা বেছে নিন। আপনি অ্যাপ কনফিগার না করেই শুরু করতে পারেন।</string>
     <string name="reader_translation_paddle_model_sha256_default"></string>
+    <plurals name="chapters_missing">
+        <item quantity="one">%1$dটি অধ্যায় অনুপস্থিত</item>
+        <item quantity="other">%1$dটি অধ্যায় অনুপস্থিত</item>
+    </plurals>
+    <plurals name="chapter_words_count">
+        <item quantity="one">%sটি শব্দ</item>
+        <item quantity="other">%sটি শব্দ</item>
+    </plurals>
+    <plurals name="chapter_pages_count">
+        <item quantity="one">%dটি পৃষ্ঠা</item>
+        <item quantity="other">%dটি পৃষ্ঠা</item>
+    </plurals>
+    <string-array name="pref_huggingface_mirror_values">
+        <item>native</item>
+        <item>hf_mirror</item>
+    </string-array>
 </resources>

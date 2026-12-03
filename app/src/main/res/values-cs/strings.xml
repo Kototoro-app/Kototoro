@@ -4496,4 +4496,20 @@
     <string name="suggestion_source_picker_reset_filters">Obnovit filtry</string>
     <string name="suggestion_source_picker_clear_selection">Zrušit výběr</string>
     <string name="suggestion_source_picker_filter_value">%1$s · %2$s</string>
+    <plurals name="chapters_missing">
+        <item quantity="one">Chybí %1$d kapitola</item>
+        <item quantity="other">Chybí %1$d kapitol</item>
+    </plurals>
+    <plurals name="chapter_words_count">
+        <item quantity="one">%s slovo</item>
+        <item quantity="other">%s slov</item>
+    </plurals>
+    <plurals name="chapter_pages_count">
+        <item quantity="one">%d stránka</item>
+        <item quantity="other">%d stran</item>
+    </plurals>
+    <string-array name="pref_huggingface_mirror_values">
+        <item>native</item>
+        <item>hf_mirror</item>
+    </string-array>
 </resources>

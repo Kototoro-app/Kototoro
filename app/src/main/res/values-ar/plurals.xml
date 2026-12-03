@@ -100,4 +100,8 @@
         <item quantity="one">فشل عنوان %1$d في اجتياز %2$d فحوصات أو أكثر على التوالي</item>
         <item quantity="other">فشلت عناوين %1$d في اجتياز %2$d فحوصات أو أكثر على التوالي</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">جلب هذا الاستيراد %1$d مجموعة تكرار محتملة.</item>
+        <item quantity="other">جلب هذا الاستيراد %1$d مجموعات تكرار محتملة.</item>
+    </plurals>
 </resources>

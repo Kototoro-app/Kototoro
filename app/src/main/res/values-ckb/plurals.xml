@@ -64,4 +64,8 @@
         <item quantity="one">%1$d ناونیشان %2$d جار یان زیاتر لەسەر یەک سەرکەوتوو نەبوو</item>
         <item quantity="other">%1$d ناونیشان %2$d جار یان زیاتر لەسەر یەک سەرکەوتوو نەبوون</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">ئەم هاوردەکردنە %1$d گرووپی دووبارەی ئەگەری لەگەڵ بوو.</item>
+        <item quantity="other">ئەم هاوردەکردنە %1$d گرووپی دووبارەی ئەگەری لەگەڵ بوو.</item>
+    </plurals>
 </resources>

@@ -64,4 +64,8 @@
         <item quantity="one">%1$d tựa truyện đã thất bại từ %2$d lần kiểm tra liên tiếp trở lên</item>
         <item quantity="other">%1$d tựa truyện đã thất bại từ %2$d lần kiểm tra liên tiếp trở lên</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">Lần nhập này có %1$d nhóm trùng lặp có thể.</item>
+        <item quantity="other">Lần nhập này có %1$d nhóm trùng lặp có thể.</item>
+    </plurals>
 </resources>

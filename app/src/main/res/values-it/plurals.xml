@@ -73,4 +73,8 @@
         <item quantity="one">%1$d titolo non ha superato %2$d o più controlli consecutivi</item>
         <item quantity="other">%1$d titoli non hanno superato %2$d o più controlli consecutivi</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">Questa importazione ha portato %1$d possibile gruppo duplicato.</item>
+        <item quantity="other">Questa importazione ha portato %1$d possibili gruppi duplicati.</item>
+    </plurals>
 </resources>

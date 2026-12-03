@@ -4493,4 +4493,20 @@
     <string name="welcome_start_local">Lokale bestanden importeren</string>
     <string name="welcome_start_sources">Bronnen toevoegen</string>
     <string name="welcome_start_summary">Kies hoe je je eerste boek of video krijgt. Je kunt beginnen zonder de app te configureren.</string>
+    <plurals name="chapters_missing">
+        <item quantity="one">%1$d hoofdstuk ontbreekt</item>
+        <item quantity="other">%1$d hoofdstukken ontbreken</item>
+    </plurals>
+    <plurals name="chapter_words_count">
+        <item quantity="one">%s woord</item>
+        <item quantity="other">%s woorden</item>
+    </plurals>
+    <plurals name="chapter_pages_count">
+        <item quantity="one">%d pagina</item>
+        <item quantity="other">%d pagina's</item>
+    </plurals>
+    <string-array name="pref_huggingface_mirror_values">
+        <item>native</item>
+        <item>hf_mirror</item>
+    </string-array>
 </resources>

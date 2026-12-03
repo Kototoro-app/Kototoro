@@ -4464,4 +4464,20 @@
     <string name="welcome_start_sources">הוספת מקורות</string>
     <string name="welcome_start_summary">בחר כיצד לקבל את הספר או הווידאו הראשון שלך. באפשרותך להתחיל ללא הגדרת האפליקציה.</string>
     <string name="reader_translation_paddle_model_sha256_default"></string>
+    <plurals name="chapters_missing">
+        <item quantity="one">חסר פרק %1$d</item>
+        <item quantity="other">חסרים %1$d פרקים</item>
+    </plurals>
+    <plurals name="chapter_words_count">
+        <item quantity="one">%s מילה</item>
+        <item quantity="other">%s מילים</item>
+    </plurals>
+    <plurals name="chapter_pages_count">
+        <item quantity="one">%d עמוד</item>
+        <item quantity="other">%d עמודים</item>
+    </plurals>
+    <string-array name="pref_huggingface_mirror_values">
+        <item>native</item>
+        <item>hf_mirror</item>
+    </string-array>
 </resources>

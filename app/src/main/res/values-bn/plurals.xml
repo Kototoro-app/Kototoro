@@ -64,4 +64,8 @@
         <item quantity="one">%1$dটি টাইটেল পরপর %2$dবার বা তার বেশি চেক করতে ব্যর্থ হয়েছে</item>
         <item quantity="other">%1$dটি টাইটেল পরপর %2$dবার বা তার বেশি চেক করতে ব্যর্থ হয়েছে</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">এই আমদানিতে %1$dটি সম্ভাব্য ডুপ্লিকেট গোষ্ঠী এসেছে।</item>
+        <item quantity="other">এই আমদানিতে %1$dটি সম্ভাব্য ডুপ্লিকেট গোষ্ঠী এসেছে।</item>
+    </plurals>
 </resources>

@@ -4465,4 +4465,20 @@
     <string name="welcome_start_local">로컬 파일 가져오기</string>
     <string name="welcome_start_sources">출처 추가</string>
     <string name="welcome_start_summary">첫 책이나 영상을 어떻게 가져올지 선택하세요. 앱을 설정하지 않고 시작해도 됩니다.</string>
+    <plurals name="chapters_missing">
+        <item quantity="one">누락된 화: %1$d</item>
+        <item quantity="other">누락된 화: %1$d</item>
+    </plurals>
+    <plurals name="chapter_words_count">
+        <item quantity="one">%s단어</item>
+        <item quantity="other">%s단어</item>
+    </plurals>
+    <plurals name="chapter_pages_count">
+        <item quantity="one">%d페이지</item>
+        <item quantity="other">%d페이지</item>
+    </plurals>
+    <string-array name="pref_huggingface_mirror_values">
+        <item>native</item>
+        <item>hf_mirror</item>
+    </string-array>
 </resources>

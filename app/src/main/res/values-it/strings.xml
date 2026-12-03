@@ -4471,4 +4471,20 @@
     <string name="suggestion_source_picker_reset_filters">Reimposta filtri</string>
     <string name="suggestion_source_picker_clear_selection">Cancella selezione</string>
     <string name="suggestion_source_picker_filter_value">%1$s · %2$s</string>
+    <plurals name="chapters_missing">
+        <item quantity="one">Manca %1$d capitolo</item>
+        <item quantity="other">Mancano %1$d capitoli</item>
+    </plurals>
+    <plurals name="chapter_words_count">
+        <item quantity="one">%s parola</item>
+        <item quantity="other">%s parole</item>
+    </plurals>
+    <plurals name="chapter_pages_count">
+        <item quantity="one">%d pagina</item>
+        <item quantity="other">%d pagine</item>
+    </plurals>
+    <string-array name="pref_huggingface_mirror_values">
+        <item>native</item>
+        <item>hf_mirror</item>
+    </string-array>
 </resources>

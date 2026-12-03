@@ -73,4 +73,8 @@
         <item quantity="one">%1$d título falhou em %2$d verificações seguidas</item>
         <item quantity="other">%1$d títulos falharam em %2$d verificações seguidas</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">Esta importação trouxe %1$d possível grupo duplicado.</item>
+        <item quantity="other">Esta importação trouxe %1$d possíveis grupos duplicados.</item>
+    </plurals>
 </resources>

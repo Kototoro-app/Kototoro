@@ -4496,4 +4496,20 @@
     <string name="suggestion_source_picker_reset_filters">Скинути фільтри</string>
     <string name="suggestion_source_picker_clear_selection">Зняти вибір</string>
     <string name="suggestion_source_picker_filter_value">%1$s · %2$s</string>
+    <plurals name="chapters_missing">
+        <item quantity="one">Немає %1$d розділу</item>
+        <item quantity="other">Немає %1$d розділів</item>
+    </plurals>
+    <plurals name="chapter_words_count">
+        <item quantity="one">%s слово</item>
+        <item quantity="other">%s слів</item>
+    </plurals>
+    <plurals name="chapter_pages_count">
+        <item quantity="one">%d сторінка</item>
+        <item quantity="other">%d сторінок</item>
+    </plurals>
+    <string-array name="pref_huggingface_mirror_values">
+        <item>native</item>
+        <item>hf_mirror</item>
+    </string-array>
 </resources>

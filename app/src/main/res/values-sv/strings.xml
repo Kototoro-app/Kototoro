@@ -4493,4 +4493,20 @@
     <string name="welcome_start_local">Importera lokala filer</string>
     <string name="welcome_start_sources">Lägg till källor</string>
     <string name="welcome_start_summary">Välj hur du får din första bok eller video. Du kan börja utan att ställa in appen.</string>
+    <plurals name="chapters_missing">
+        <item quantity="one">%1$d kapitel saknas</item>
+        <item quantity="other">%1$d kapitel saknas</item>
+    </plurals>
+    <plurals name="chapter_words_count">
+        <item quantity="one">%s ord</item>
+        <item quantity="other">%s ord</item>
+    </plurals>
+    <plurals name="chapter_pages_count">
+        <item quantity="one">%d sida</item>
+        <item quantity="other">%d sidor</item>
+    </plurals>
+    <string-array name="pref_huggingface_mirror_values">
+        <item>native</item>
+        <item>hf_mirror</item>
+    </string-array>
 </resources>
