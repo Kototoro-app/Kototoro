@@ -299,6 +299,8 @@ fun ComposeSceneWebtoonReader(
     val ratioEstimator = remember(pages.firstOrNull()?.chapterId) { ReaderChapterRatioEstimator() }
     // The asset callback outlives window expansions: it must relay out the current window with the
     // current estimator, or a relayout rebuilds the scene from the launch chapter alone.
+    val currentResourceWindowPlanner = rememberUpdatedState(resourceWindowPlanner)
+    val currentAdapter = rememberUpdatedState(adapter)
     val currentPages = rememberUpdatedState(pages)
     val currentRatioEstimator = rememberUpdatedState(ratioEstimator)
 
@@ -355,14 +357,15 @@ fun ComposeSceneWebtoonReader(
         }
 
         // 2. Pixel-level scroll updates do not resubmit an unchanged resource window.
-        resourceWindowPlanner.plan(
+        val activeAdapter = currentAdapter.value
+        currentResourceWindowPlanner.value.plan(
             SceneResourceWindowRequest(scene = currentScene, frame = frame, motion = motion),
         )?.let {
-            adapter.updateResourceWindow(it)
+            activeAdapter.updateResourceWindow(it)
         }
 
         // 3. For visible Tiled pages, request intersecting lattice tiles
-        SceneImagePresentationCoordinator.coordinateVisibleTiles(frame, adapter)
+        SceneImagePresentationCoordinator.coordinateVisibleTiles(frame, activeAdapter)
     }
 
     // Preserve visual reading anchor and exact geometry hints across cross-chapter window expansions.

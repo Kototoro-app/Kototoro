@@ -301,6 +301,8 @@ fun ComposeSceneHorizontalReader(
     val ratioEstimator = remember(pages.firstOrNull()?.chapterId) { ReaderChapterRatioEstimator() }
     // The asset callback outlives window expansions: it must relay out the current window with the
     // current estimator, or a relayout rebuilds the scene from the launch chapter alone.
+    val currentResourceWindowPlanner = rememberUpdatedState(resourceWindowPlanner)
+    val currentAdapter = rememberUpdatedState(adapter)
     val currentPages = rememberUpdatedState(pages)
     val currentRatioEstimator = rememberUpdatedState(ratioEstimator)
 
@@ -342,13 +344,14 @@ fun ComposeSceneHorizontalReader(
             }
         }
 
-        resourceWindowPlanner.plan(
+        val activeAdapter = currentAdapter.value
+        currentResourceWindowPlanner.value.plan(
             SceneResourceWindowRequest(scene = currentScene, frame = frame, motion = motion),
         )?.let {
-            adapter.updateResourceWindow(it)
+            activeAdapter.updateResourceWindow(it)
         }
 
-        SceneImagePresentationCoordinator.coordinateVisibleTiles(frame, adapter)
+        SceneImagePresentationCoordinator.coordinateVisibleTiles(frame, activeAdapter)
     }
 
     // Keyed on the launch position too: a window expansion landing before it is applied must replay.
