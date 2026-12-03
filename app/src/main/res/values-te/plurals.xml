@@ -64,4 +64,8 @@
         <item quantity="one">%1$d టైటిల్ వరుసగా %2$d లేదా అంతకంటే ఎక్కువ తనిఖీలలో విఫలమైంది</item>
         <item quantity="other">%1$d టైటిళ్లు వరుసగా %2$d లేదా అంతకంటే ఎక్కువ తనిఖీలలో విఫలమయ్యాయి</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">%1$d సాధ్యమైన నకలు సమూహం ఈ దిగుమతిలో వచ్చింది.</item>
+        <item quantity="other">%1$d సాధ్యమైన నకలు సమూహాలు ఈ దిగుమతిలో వచ్చాయి.</item>
+    </plurals>
 </resources>

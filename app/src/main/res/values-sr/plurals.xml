@@ -73,4 +73,8 @@
         <item quantity="one">%1$d naslov nije prošao %2$d ili više provera zaredom</item>
         <item quantity="other">%1$d naslova nije prošlo %2$d ili više provera zaredom</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">Са овим увозом је стигла %1$d могућа група дупликата.</item>
+        <item quantity="other">Са овим увозом је стигло %1$d могућих група дупликата.</item>
+    </plurals>
 </resources>
