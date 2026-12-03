@@ -4079,11 +4079,6 @@
     <string name="search_displayed_results">%1$d दिखे</string>
     <string name="migration_health_banner_disable">دوباره نشان نده</string>
     <string name="migration_health_banner_setting">ارتباط به منبع خراب</string>
-    <string name="about_author" translatable="false">by skepsun</string>
-    <string name="about_discord" translatable="false">Discord Server</string>
-    <string name="about_donate" translatable="false">Donate</string>
-    <string name="anilist" translatable="false">AniList</string>
-    <string name="app_name" translatable="false">Kototoro</string>
     <string name="appearance_background_tuning">बैकग्राउंड फ़ाइन-ट्यूनिंग</string>
     <string name="appearance_background_tuning_unavailable">अपारदर्शिता, ओवरले और धुंधलापन (ब्लर) समायोजित करने के लिए उपस्थिति → बैकग्राउंड शैली में कोई आर्टवर्क बैकग्राउंड चुनें।</string>
     <string name="appearance_interface_advanced_summary">बैकग्राउंड फ़ाइन-ट्यूनिंग, इंटरफ़ेस नियंत्रण और व्यवहार</string>
@@ -4091,14 +4086,11 @@
     <string name="auto_mark_completed_summary">अंतिम पृष्ठ पर पहुँचना, या “पढ़ा हुआ के रूप में चिह्नित करें” पर टैप करना, पढ़ने की स्थिति को समाप्त पर सेट करता है — जब तक कि आपने खुद होल्ड पर, छोड़ा गया, फिर से पढ़ रहे हैं या समाप्त चुना हो।</string>
     <string name="badge_nsfw">18+</string>
     <string name="badge_reading_status">पढ़ने की स्थिति</string>
-    <string name="bangumi" translatable="false">Bangumi</string>
-    <string name="breadcrumbs_separator" translatable="false"><![CDATA[" > "]]></string>
     <string name="chapter_break_finished">अध्याय समाप्त</string>
     <string name="chapter_break_last">यह अंतिम अध्याय है</string>
     <string name="chapter_break_next">अगला</string>
     <string name="chapter_volumes_collapse_all">सभी सिकोड़ें</string>
     <string name="chapter_volumes_expand_all">सभी फैलाएँ</string>
-    <string name="chapters_time_pattern" translatable="false">%1$s (%2$s)</string>
     <string name="check_for_new_chapters_alias">नए अध्यायों की जाँच करें</string>
     <string name="community">समुदाय</string>
     <string name="community_because">क्योंकि आपको %1$s पसंद आया</string>
@@ -4229,7 +4221,6 @@
     <string name="details_no_reading_source_title">पढ़ने का कोई स्रोत नहीं</string>
     <string name="details_not_started">शुरू नहीं हुआ</string>
     <string name="details_play_from_first">एपिसोड 1 से चलाएं</string>
-    <string name="details_progress_below_one_percent" translatable="false">&lt;1%</string>
     <string name="details_rating_sync_to">इससे सिंक करें</string>
     <string name="details_rating_unavailable">इस कृति को रेटिंग देने के लिए कम्युनिटी चालू करें या ट्रैकर बाइंड करें</string>
     <string name="details_start_playing">चलाना शुरू करें</string>
@@ -4252,7 +4243,6 @@
     <string name="details_tracking_unlinked">लिंक नहीं किया गया</string>
     <string name="details_tracking_use_metadata">इस शीर्षक के मेटाडेटा का उपयोग करें</string>
     <string name="details_view_catalog">कैटलॉग देखें</string>
-    <string name="discord" translatable="false">Discord</string>
     <string name="discord_rpc_novel_description">Kototoro पर उपन्यास पढ़ रहे हैं</string>
     <string name="discord_rpc_video_description">Kototoro पर वीडियो देख रहे हैं</string>
     <string name="discovery_feed_add_first_row">पहली पंक्ति जोड़ें</string>
@@ -4290,21 +4280,16 @@
     <string name="display_options_shared_size_summary">कवर का आकार अन्य सूचियों पर भी लागू होता है।</string>
     <string name="download_clear_priority">सामान्य प्राथमिकता</string>
     <string name="download_prioritize">प्राथमिकता दें</string>
-    <string name="download_summary_pattern" translatable="false">%1$s · %2$s</string>
     <string name="eighteen_plus">18+</string>
     <string name="episode_d_of_d">एपिसोड %1$d / %2$d</string>
     <string name="explore_page_discovery">डिस्कवर</string>
     <string name="explore_page_sources">स्रोत</string>
     <string name="external_import_result_review_duplicates">डुप्लिकेट की समीक्षा करें</string>
-    <string name="fraction_pattern" translatable="false">%1$d/%2$d</string>
     <string name="import_backup_usagi">Usagi</string>
     <string name="import_backup_usagi_summary">Usagi ZIP बैकअप: श्रेणियों और पढ़ने के इतिहास के साथ पसंदीदा। बुकमार्क, ट्रैकिंग और आँकड़े आयात नहीं किए जाते हैं।</string>
     <string name="importing_local_content">आयात किया जा रहा है…</string>
-    <string name="inline_preference_pattern" translatable="false">%1$s: %2$s</string>
-    <string name="json_sources" translatable="false">JSON</string>
     <string name="keep_read_chapters_dimmed">पढ़े गए अध्यायों को धुंधला रखें</string>
     <string name="keep_watched_episodes_dimmed">देखे गए एपिसोड को धुंधला रखें</string>
-    <string name="kitsu" translatable="false">Kitsu</string>
     <string name="library_duplicates_exact_summary">शीर्षक या वैकल्पिक शीर्षक जो समान हैं (केस, विराम चिह्न और पारंपरिक/सरलीकृत चीनी को छोड़कर), या मैन्युअल रूप से एक ही ट्रैकर प्रविष्टि से जुड़े कार्य, डुप्लिकेट के रूप में गिने जाते हैं।</string>
     <string name="library_duplicates_fuzzy">फ़ज़ी मिलान</string>
     <string name="library_duplicates_fuzzy_badge">फ़ज़ी</string>
@@ -4314,17 +4299,12 @@
     <string name="library_duplicates_threshold">समानता थ्रेशहोल्ड</string>
     <string name="library_duplicates_threshold_loose">ढीला</string>
     <string name="library_duplicates_threshold_strict">सख्त</string>
-    <string name="list_ellipsize_pattern" translatable="false">(+%d)</string>
     <string name="local_imports">स्थानीय आयात</string>
     <string name="local_network_permission_grant">अनुमति दें</string>
     <string name="local_network_permission_open_settings">ऐप्लिकेशन सेटिंग्स</string>
     <string name="local_network_permission_proxy_banner">Android 17 पर LAN प्रॉक्सी पते का उपयोग करने के लिए स्थानीय नेटवर्क अनुमति आवश्यक है।</string>
     <string name="local_network_permission_required_message">LAN प्रॉक्सी, WebDAV सर्वर या DLNA डिवाइस जैसे स्थानीय नेटवर्क पतों से कनेक्ट होने के लिए Android 17 को स्थानीय नेटवर्क (आसपास के डिवाइस) अनुमति की आवश्यकता होती है।</string>
     <string name="local_network_permission_required_title">स्थानीय नेटवर्क अनुमति आवश्यक है</string>
-    <string name="mal" translatable="false">MyAnimeList</string>
-    <string name="mangabaka" translatable="false">MangaBaka</string>
-    <string name="mangaupdates" translatable="false">MangaUpdates</string>
-    <string name="memory_usage_pattern" translatable="false">%1$s - %2$s</string>
     <string name="migration_run_in_background">बैकग्राउंड में जारी रखें</string>
     <string name="missing_chapter_indicators">गायब चैप्टर संकेतक</string>
     <string name="missing_chapter_indicators_summary">चैप्टर सूचियों में चैप्टर नंबरिंग के अंतराल को चिह्नित करें</string>
@@ -4376,8 +4356,6 @@
     <string name="search_filter_selected_of_total">%1$d/%2$d</string>
     <string name="search_filter_temporary_scope">केवल यह कृति</string>
     <string name="select_loaded_entries">%1$d लोड की गई प्रविष्टियाँ चुनें</string>
-    <string name="shikimori" translatable="false">Shikimori</string>
-    <string name="simkl" translatable="false">Simkl</string>
     <string name="site_favourites">साइट पसंदीदा</string>
     <string name="space_categories_all_shown">सभी श्रेणियां दिखाई गईं</string>
     <string name="space_categories_empty">इस स्पेस में खाली है</string>
@@ -4434,7 +4412,6 @@
     <string name="suggestions_source_usage_works">%1$d कृतियाँ</string>
     <string name="suggestions_weigh_sources">अपने उपयोग के आधार पर स्रोतों को भार दें</string>
     <string name="suggestions_weigh_sources_summary">जिन स्रोतों से आप ज़्यादा पढ़ते हैं, उन्हें सुझावों में ज़्यादा स्थान मिलते हैं; जिनकी कोई कृति कभी नहीं खोली, उन्हें कम</string>
-    <string name="tmdb" translatable="false">TMDB</string>
     <string name="tmdb_category_airing_today">आज प्रसारित हो रहे हैं</string>
     <string name="tmdb_category_anime_airing">प्रसारित हो रहे ऐनिमे</string>
     <string name="tmdb_category_anime_tv">जापानी एनिमेशन</string>
@@ -4480,8 +4457,6 @@
     <string name="unified_sources_preview_count">इससे %1$d स्रोत जुड़ जाएंगे।</string>
     <string name="unified_sources_preview_note">इन्हें उन स्रोतों के रूप में जोड़ा गया है जिन्हें आप तुरंत ब्राउज़ कर सकते हैं; बाद में इस पृष्ठ पर प्रत्येक को सक्षम या अक्षम करें।</string>
     <string name="unified_sources_recognise_and_add">पहचानें और जोड़ें</string>
-    <string name="url_afdian" translatable="false">https://www.ifdian.net/a/kototoro</string>
-    <string name="url_donate" translatable="false">https://ko-fi.com/skepsun</string>
     <string name="video_aspect_ratio_16_9">16:9</string>
     <string name="video_aspect_ratio_4_3">4:3</string>
     <string name="video_info_dropped_frames">छूटे हुए फ़्रेम: %s</string>

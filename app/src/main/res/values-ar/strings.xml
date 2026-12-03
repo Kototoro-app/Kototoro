@@ -4104,7 +4104,6 @@
     <string name="kitsu_dub_de">مدبلج ألماني</string>
     <string name="migration_health_banner_disable">عدم الإظهار مجدداً</string>
     <string name="migration_health_banner_setting">تحذيرات المصادر المعطلة</string>
-    <string name="about_author" translatable="false">by skepsun</string>
     <string name="appearance_background_tuning">ضبط الخلفية الدقيق</string>
     <string name="appearance_background_tuning_unavailable">اختر خلفية فنية في المظهر ← نمط الخلفية لضبط التعتيم والطبقة المتراكبة والتمويه.</string>
     <string name="appearance_interface_advanced_summary">ضبط الخلفية الدقيق، عناصر تحكم واجهة المستخدم والسلوك</string>
@@ -4246,7 +4245,6 @@
     <string name="details_no_reading_source_title">لا يوجد مصدر قراءة</string>
     <string name="details_not_started">لم تبدأ</string>
     <string name="details_play_from_first">تشغيل من الحلقة 1</string>
-    <string name="details_progress_below_one_percent" translatable="false">&lt;1%</string>
     <string name="details_rating_sync_to">مزامنة إلى</string>
     <string name="details_rating_unavailable">قم بتشغيل مجتمع أو اربط متتبعاً لتقييم هذا العمل</string>
     <string name="details_start_playing">بدء التشغيل</string>
@@ -4330,8 +4328,6 @@
     <string name="local_network_permission_proxy_banner">إذن الشبكة المحلية مطلوب لاستخدام عنوان وكيل LAN على Android 17.</string>
     <string name="local_network_permission_required_message">يتطلب Android 17 إذن الشبكة المحلية (الأجهزة القريبة) للاتصال بعناوين الشبكة المحلية مثل وكيل LAN أو خادم WebDAV أو جهاز DLNA.</string>
     <string name="local_network_permission_required_title">إذن الشبكة المحلية مطلوب</string>
-    <string name="mangabaka" translatable="false">MangaBaka</string>
-    <string name="memory_usage_pattern" translatable="false">%1$s - %2$s</string>
     <string name="migration_run_in_background">المتابعة في الخلفية</string>
     <string name="missing_chapter_indicators">مؤشرات الفصول المفقودة</string>
     <string name="missing_chapter_indicators_summary">تمييز الفجوات في ترقيم الفصول ضمن قوائم الفصول</string>
@@ -4484,7 +4480,6 @@
     <string name="unified_sources_preview_count">سيؤدي هذا إلى إضافة %1$d مصدر.</string>
     <string name="unified_sources_preview_note">يتم إضافتها كمصادر يمكنك تصفحها على الفور؛ قم بتفعيل أو تعطيل كل منها لاحقاً على هذه الصفحة.</string>
     <string name="unified_sources_recognise_and_add">التعرف والإضافة</string>
-    <string name="url_afdian" translatable="false">https://www.ifdian.net/a/kototoro</string>
     <string name="video_info_dropped_frames">الإطارات المفقودة: %s</string>
     <string name="video_info_playback_state">حالة التشغيل: %s</string>
     <string name="video_info_video_profile">ملف الفيديو التعريفي: %s</string>
@@ -4496,5 +4491,4 @@
     <string name="welcome_start_local">استيراد ملفات محلية</string>
     <string name="welcome_start_sources">إضافة مصادر</string>
     <string name="welcome_start_summary">اختر كيفية الحصول على كتابك أو مقطع الفيديو الأول. يمكنك البدء دون ضبط إعدادات التطبيق.</string>
-    <string name="tmdb" translatable="false">TMDB</string>
 </resources>

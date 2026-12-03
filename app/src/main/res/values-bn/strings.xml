@@ -4070,11 +4070,6 @@
     <string name="search_displayed_results">%1$d দেখানো</string>
     <string name="migration_health_banner_disable">আর দেখাবেন না</string>
     <string name="migration_health_banner_setting">অকেজো সোর্স সতর্কতা</string>
-    <string name="about_author" translatable="false">by skepsun</string>
-    <string name="about_discord" translatable="false">Discord Server</string>
-    <string name="about_donate" translatable="false">Donate</string>
-    <string name="anilist" translatable="false">AniList</string>
-    <string name="app_name" translatable="false">Kototoro</string>
     <string name="appearance_background_tuning">ব্যাকগ্রাউন্ড ফাইন-টিউনিং</string>
     <string name="appearance_background_tuning_unavailable">স্বচ্ছতা, ওভারলে এবং ব্লার সামঞ্জস্য করতে উপস্থিতি → ব্যাকগ্রাউন্ড শৈলী থেকে একটি আর্টওয়ার্ক ব্যাকগ্রাউন্ড বেছে নিন।</string>
     <string name="appearance_interface_advanced_summary">ব্যাকগ্রাউন্ড ফাইন-টিউনিং, ইন্টারফেস কন্ট্রোল এবং আচরণ</string>
@@ -4082,14 +4077,11 @@
     <string name="auto_mark_completed_summary">শেষ পৃষ্ঠায় পৌঁছালে, বা “পঠিত হিসেবে চিহ্নিত করুন” ট্যাপ করলে পড়ার স্থিতি সমাপ্ত হিসেবে সেট হয়ে যায় — যদি না আপনি নিজে অন হোল্ড, ড্রপড, রি-রিডিং বা ফিনিশড বেছে নেন।</string>
     <string name="badge_nsfw">১৮+</string>
     <string name="badge_reading_status">পড়ার স্থিতি</string>
-    <string name="bangumi" translatable="false">Bangumi</string>
-    <string name="breadcrumbs_separator" translatable="false"><![CDATA[" > "]]></string>
     <string name="chapter_break_finished">অধ্যায় শেষ</string>
     <string name="chapter_break_last">এটি শেষ অধ্যায়</string>
     <string name="chapter_break_next">এর পরে</string>
     <string name="chapter_volumes_collapse_all">সব ছোট করুন</string>
     <string name="chapter_volumes_expand_all">সব প্রসারিত করুন</string>
-    <string name="chapters_time_pattern" translatable="false">%1$s (%2$s)</string>
     <string name="check_for_new_chapters_alias">নতুন অধ্যায়ের জন্য চেক করুন</string>
     <string name="community">কমিউনিটি</string>
     <string name="community_because">যেহেতু আপনি %1$s পছন্দ করেছেন</string>
@@ -4220,7 +4212,6 @@
     <string name="details_no_reading_source_title">কোনো পড়ার উৎস নেই</string>
     <string name="details_not_started">শুরু হয়নি</string>
     <string name="details_play_from_first">পর্ব ১ থেকে চালান</string>
-    <string name="details_progress_below_one_percent" translatable="false">&lt;1%</string>
     <string name="details_rating_sync_to">এ সিঙ্ক করুন</string>
     <string name="details_rating_unavailable">এই কাজের রেটিং দিতে কমিউনিটি চালু করুন বা কোনো ট্র্যাকার যুক্ত করুন</string>
     <string name="details_start_playing">চালানো শুরু করুন</string>
@@ -4243,7 +4234,6 @@
     <string name="details_tracking_unlinked">লিঙ্ক করা নেই</string>
     <string name="details_tracking_use_metadata">এই শিরোনামের মেটাডেটা ব্যবহার করুন</string>
     <string name="details_view_catalog">ক্যাটালগ দেখুন</string>
-    <string name="discord" translatable="false">Discord</string>
     <string name="discord_rpc_novel_description">Kototoro-তে উপন্যাস পড়া হচ্ছে</string>
     <string name="discord_rpc_video_description">Kototoro-তে ভিডিও দেখা হচ্ছে</string>
     <string name="discovery_feed_add_first_row">প্রথম সারি যোগ করুন</string>
@@ -4281,20 +4271,15 @@
     <string name="display_options_shared_size_summary">কভারের আকার অন্যান্য তালিকার ক্ষেত্রেও প্রযোজ্য।</string>
     <string name="download_clear_priority">স্বাভাবিক অগ্রাধিকার</string>
     <string name="download_prioritize">অগ্রাধিকার দিন</string>
-    <string name="download_summary_pattern" translatable="false">%1$s · %2$s</string>
     <string name="eighteen_plus">১৮+</string>
     <string name="explore_page_discovery">আবিষ্কার করুন</string>
     <string name="explore_page_sources">সোর্স</string>
     <string name="external_import_result_review_duplicates">ডুপ্লিকেটগুলো পর্যালোচনা করুন</string>
-    <string name="fraction_pattern" translatable="false">%1$d/%2$d</string>
     <string name="import_backup_usagi">Usagi</string>
     <string name="import_backup_usagi_summary">Usagi ZIP ব্যাকআপ: ক্যাটাগরি ও পড়ার ইতিহাসসহ পছন্দের আইটেম। বুকমার্ক, ট্র্যাকিং এবং পরিসংখ্যান আমদানি করা হয় না।</string>
     <string name="importing_local_content">আমদানি করা হচ্ছে…</string>
-    <string name="inline_preference_pattern" translatable="false">%1$s: %2$s</string>
-    <string name="json_sources" translatable="false">JSON</string>
     <string name="keep_read_chapters_dimmed">পড়া অধ্যায়গুলো অনুজ্জ্বল রাখুন</string>
     <string name="keep_watched_episodes_dimmed">দেখা পর্বগুলো অনুজ্জ্বল রাখুন</string>
-    <string name="kitsu" translatable="false">Kitsu</string>
     <string name="library_duplicates_exact_summary">যেসব শিরোনাম বা বিকল্প শিরোনাম হুবহু মিলে যায় (বড়-ছোট হাতের অক্ষর, বিরামচিহ্ন এবং ঐতিহ্যবাহী/সরলীকৃত চীনা বর্ণ বাদ দিয়ে), অথবা ম্যানুয়ালি একই ট্র্যাকারের সাথে যুক্ত কাজগুলো ডুপ্লিকেট হিসেবে গণ্য হয়।</string>
     <string name="library_duplicates_fuzzy">ফাজি ম্যাচিং</string>
     <string name="library_duplicates_fuzzy_badge">ফাজি</string>
@@ -4304,7 +4289,6 @@
     <string name="library_duplicates_threshold">সাদৃশ্য থ্রেশহোল্ড</string>
     <string name="library_duplicates_threshold_loose">শিথিল</string>
     <string name="library_duplicates_threshold_strict">কঠোর</string>
-    <string name="list_ellipsize_pattern" translatable="false">(+%d)</string>
     <string name="local_imports">স্থানীয় আমদানি</string>
     <string name="local_network_permission_grant">অনুমতি দিন</string>
     <string name="local_network_permission_open_settings">অ্যাপ সেটিংস</string>
@@ -4312,14 +4296,9 @@
     <string name="episode_d_of_d">পর্ব %1$d এর %2$d</string>
     <string name="local_network_permission_required_message">LAN প্রক্সি, WebDAV সার্ভার বা DLNA ডিভাইসের মতো স্থানীয় নেটওয়ার্ক ঠিকানায় সংযোগ করতে Android 17-এর স্থানীয় নেটওয়ার্ক (কাছাকাছি ডিভাইস) অনুমতি প্রয়োজন।</string>
     <string name="local_network_permission_required_title">স্থানীয় নেটওয়ার্কের অনুমতি প্রয়োজন</string>
-    <string name="mal" translatable="false">MyAnimeList</string>
-    <string name="mangabaka" translatable="false">MangaBaka</string>
-    <string name="mangaupdates" translatable="false">MangaUpdates</string>
-    <string name="memory_usage_pattern" translatable="false">%1$s - %2$s</string>
     <string name="migration_run_in_background">ব্যাকগ্রাউন্ডে চালিয়ে যান</string>
     <string name="missing_chapter_indicators">অনুপস্থিত অধ্যায় নির্দেশক</string>
     <string name="missing_chapter_indicators_summary">অধ্যায়ের তালিকায় নম্বরের ফাঁকগুলো চিহ্নিত করুন</string>
-    <string name="new_chapters_pattern" translatable="false">%1$s: %2$d</string>
     <string name="novel_auto_download_disable">স্বয়ংক্রিয়ভাবে নতুন অধ্যায় ডাউনলোড করা বন্ধ করুন</string>
     <string name="novel_auto_download_enable">স্বয়ংক্রিয়ভাবে নতুন অধ্যায় ডাউনলোড করুন</string>
     <string name="novel_translation_edit_glossary">বই অনুবাদের শব্দকোষ</string>
@@ -4331,7 +4310,6 @@
     <string name="novel_translation_previous_paragraph">পূর্ববর্তী প্যারাগ্রাফ</string>
     <string name="nsfw">১৮+</string>
     <string name="nsfw_16">১৬+</string>
-    <string name="percent_string_pattern" translatable="false">%1$s%%</string>
     <string name="playback_more_settings">আরও প্লেব্যাক সেটিংস</string>
     <string name="playback_more_settings_summary">ডিকোডার সামঞ্জস্য এবং নিয়ন্ত্রণ উপস্থিতি</string>
     <string name="pref_startup_page">শুরু করার পাতা</string>
@@ -4355,7 +4333,6 @@
     <string name="reader_translation_bubble_unavailable">বাবল সম্পাদনার জন্য OCR পাইপলাইন থেকে টেক্সট প্রয়োজন। বাবল সম্পাদনা করার সুবিধা আসার আগে এই পাতাটি অনুবাদ করা হয়ে থাকলে আবার চেষ্টা করুন।</string>
     <string name="reader_translation_edit_bubble">স্বীকৃত বাবল টেক্সট সম্পাদনা করুন</string>
     <string name="reader_translation_retranslate_bubble">বাবল পুনরায় অনুবাদ করুন</string>
-    <string name="remaining_time_pattern" translatable="false">%1$s %2$s</string>
     <string name="remote_translation_consent_confirm">চালিয়ে যান এবং পাঠান</string>
     <string name="remote_translation_consent_data_e2e_image">সম্পূর্ণ পাতার ছবি এবং প্রতিটি সিরিজের শব্দকোষের শব্দ</string>
     <string name="remote_translation_consent_data_label">প্রেরিত ডেটা</string>
@@ -4372,10 +4349,7 @@
     <string name="search_filter_selected_of_total">%1$d/%2$d</string>
     <string name="search_filter_temporary_scope">শুধুমাত্র এই কাজটি</string>
     <string name="select_loaded_entries">%1$dটি লোড করা এন্ট্রি নির্বাচন করুন</string>
-    <string name="shikimori" translatable="false">Shikimori</string>
-    <string name="simkl" translatable="false">Simkl</string>
     <string name="site_favourites">সাইটের পছন্দসই</string>
-    <string name="source_summary_pattern" translatable="false">%1$s, %2$s</string>
     <string name="space_categories_all_shown">সব বিভাগ দেখানো হয়েছে</string>
     <string name="space_categories_empty">এই স্পেসে খালি আছে</string>
     <string name="space_categories_group">প্রতি স্পেসে পছন্দসই বিভাগ</string>
@@ -4431,7 +4405,6 @@
     <string name="suggestions_source_usage_works">%1$dটি কাজ</string>
     <string name="suggestions_weigh_sources">আপনার ব্যবহার অনুযায়ী উৎসগুলোকে ওজন দিন</string>
     <string name="suggestions_weigh_sources_summary">যে উৎসগুলো থেকে আপনি বেশি পড়েন, সুপারিশে সেগুলোর স্থান বেশি থাকে; যেগুলোর কোনো কাজ আপনি কখনো খুলেননি সেগুলোর স্থান কম থাকে</string>
-    <string name="tmdb" translatable="false">TMDB</string>
     <string name="tmdb_category_airing_today">আজ সম্প্রচারিত হচ্ছে</string>
     <string name="tmdb_category_anime_airing">সম্প্রচারিত অ্যানিমে</string>
     <string name="tmdb_category_anime_tv">জাপানি অ্যানিমেশন</string>
@@ -4477,8 +4450,6 @@
     <string name="unified_sources_preview_count">এটি %1$d টি উৎস যোগ করবে।</string>
     <string name="unified_sources_preview_note">এগুলো এমন উৎস হিসেবে যোগ করা হয় যা আপনি এখনই ব্রাউজ করতে পারবেন; পরবর্তীতে এই পৃষ্ঠায় যেকোনো একটি সক্রিয় বা নিষ্ক্রিয় করতে পারবেন।</string>
     <string name="unified_sources_recognise_and_add">শনাক্ত করুন এবং যোগ করুন</string>
-    <string name="url_afdian" translatable="false">https://www.ifdian.net/a/kototoro</string>
-    <string name="url_donate" translatable="false">https://ko-fi.com/skepsun</string>
     <string name="video_aspect_ratio_16_9">১৬:৯</string>
     <string name="video_aspect_ratio_4_3">৪:৩</string>
     <string name="video_info_dropped_frames">বাদ পড়া ফ্রেম: %s</string>

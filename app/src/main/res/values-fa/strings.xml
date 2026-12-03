@@ -4072,11 +4072,6 @@
     <string name="card_progress_percent_left">%1$d%% مانده</string>
     <string name="migration_health_banner_disable">دیگر نمایش داده نشود</string>
     <string name="migration_health_banner_setting">هشدار منابع خراب</string>
-    <string name="about_author" translatable="false">by skepsun</string>
-    <string name="about_discord" translatable="false">Discord Server</string>
-    <string name="about_donate" translatable="false">Donate</string>
-    <string name="anilist" translatable="false">AniList</string>
-    <string name="app_name" translatable="false">Kototoro</string>
     <string name="appearance_background_tuning">تنظیم دقیق پس‌زمینه</string>
     <string name="appearance_background_tuning_unavailable">برای تنظیم میزان شفافیت، لایه پوششی و محو کردن، یک پس‌زمینه اثر هنری را در ظاهر برنامه ← سبک پس‌زمینه انتخاب کنید.</string>
     <string name="appearance_interface_advanced_summary">تنظیم دقیق پس‌زمینه، کنترل‌ها و رفتار رابط کاربری</string>
@@ -4084,14 +4079,11 @@
     <string name="auto_mark_completed_summary">با رسیدن به صفحه آخر یا ضربه روی «علامت‌گذاری به عنوان خوانده‌شده»، وضعیت مطالعه به پایان‌یافته تغییر می‌کند — مگر اینکه خودتان گزینه‌های «در انتظار»، «رها شده»، «دوباره‌خوانی» یا «پایان‌یافته» را انتخاب کرده باشید.</string>
     <string name="badge_nsfw">۱۸+</string>
     <string name="badge_reading_status">وضعیت مطالعه</string>
-    <string name="bangumi" translatable="false">Bangumi</string>
-    <string name="breadcrumbs_separator" translatable="false"><![CDATA[" > "]]></string>
     <string name="chapter_break_finished">فصل به پایان رسید</string>
     <string name="chapter_break_last">این آخرین فصل است</string>
     <string name="chapter_break_next">بعدی</string>
     <string name="chapter_volumes_collapse_all">بستن همه</string>
     <string name="chapter_volumes_expand_all">باز کردن همه</string>
-    <string name="chapters_time_pattern" translatable="false">%1$s (%2$s)</string>
     <string name="check_for_new_chapters_alias">بررسی برای فصل‌های جدید</string>
     <string name="community">انجمن</string>
     <string name="community_because">از آنجا که %1$s را دوست داشتید</string>
@@ -4222,7 +4214,6 @@
     <string name="details_no_reading_source_title">بدون منبع خواندن</string>
     <string name="details_not_started">شروع نشده</string>
     <string name="details_play_from_first">پخش از قسمت ۱</string>
-    <string name="details_progress_below_one_percent" translatable="false">&lt;1%</string>
     <string name="details_rating_sync_to">همگام‌سازی با</string>
     <string name="details_rating_unavailable">برای امتیازدهی به این اثر، انجمن را روشن کنید یا یک ردیاب متصل کنید</string>
     <string name="details_start_playing">شروع پخش</string>
@@ -4245,7 +4236,6 @@
     <string name="details_tracking_unlinked">پیوند داده نشده</string>
     <string name="details_tracking_use_metadata">استفاده از فراداده این عنوان</string>
     <string name="details_view_catalog">مشاهده کاتالوگ</string>
-    <string name="discord" translatable="false">Discord</string>
     <string name="discord_rpc_novel_description">در حال خواندن رمان در Kototoro</string>
     <string name="discord_rpc_video_description">در حال تماشای ویدیو در Kototoro</string>
     <string name="discovery_feed_add_first_row">افزودن سطر اول</string>
@@ -4283,21 +4273,16 @@
     <string name="display_options_shared_size_summary">اندازه جلد روی فهرست‌های دیگر نیز اعمال می‌شود.</string>
     <string name="download_clear_priority">اولویت عادی</string>
     <string name="download_prioritize">اولویت‌بندی</string>
-    <string name="download_summary_pattern" translatable="false">%1$s · %2$s</string>
     <string name="eighteen_plus">۱۸+</string>
     <string name="episode_d_of_d">قسمت %1$d از %2$d</string>
     <string name="explore_page_discovery">کشف</string>
     <string name="explore_page_sources">منابع</string>
     <string name="external_import_result_review_duplicates">بررسی موارد تکراری</string>
-    <string name="fraction_pattern" translatable="false">%1$d/%2$d</string>
     <string name="import_backup_usagi">Usagi</string>
     <string name="import_backup_usagi_summary">پشتیبان زیپ Usagi: موارد برگزیده به همراه دسته‌بندی‌ها و تاریخچه مطالعه. نشانک‌ها، پیگیری‌ها و آمار وارد نمی‌شوند.</string>
     <string name="importing_local_content">در حال وارد کردن…</string>
-    <string name="inline_preference_pattern" translatable="false">%1$s: %2$s</string>
-    <string name="json_sources" translatable="false">JSON</string>
     <string name="keep_read_chapters_dimmed">تیره‌تر نگه داشتن فصل‌های خوانده‌شده</string>
     <string name="keep_watched_episodes_dimmed">تیره‌تر نگه داشتن قسمت‌های تماشا شده</string>
-    <string name="kitsu" translatable="false">Kitsu</string>
     <string name="library_duplicates_exact_summary">عناوین یا عناوین جایگزینی که یکسان هستند (بدون در نظر گرفتن بزرگی حروف، علائم نگارشی و چینی سنتی/ساده‌شده)، یا آثار مرتبط دستی با یک ورودی ردگیر، به عنوان تکراری محسوب می‌شوند.</string>
     <string name="library_duplicates_fuzzy">تطبیق فازی</string>
     <string name="library_duplicates_fuzzy_badge">فازی</string>
@@ -4307,21 +4292,15 @@
     <string name="library_duplicates_threshold">آستانه شباهت</string>
     <string name="library_duplicates_threshold_loose">آزاد</string>
     <string name="library_duplicates_threshold_strict">سخت‌گیرانه</string>
-    <string name="list_ellipsize_pattern" translatable="false">(+%d)</string>
     <string name="local_imports">واردسازی‌های محلی</string>
     <string name="local_network_permission_grant">اعطای دسترسی</string>
     <string name="local_network_permission_open_settings">تنظیمات برنامه</string>
     <string name="local_network_permission_proxy_banner">برای استفاده از آدرس پروکسی شبکه محلی در اندروید ۱۷، مجوز شبکه محلی لازم است.</string>
     <string name="local_network_permission_required_message">اندروید ۱۷ برای اتصال به آدرس‌های شبکه محلی مانند پروکسی شبکه محلی، سرور WebDAV یا دستگاه DLNA، به دسترسی شبکه محلی (دستگاه‌های نزدیک) نیاز دارد.</string>
     <string name="local_network_permission_required_title">دسترسی به شبکه محلی الزامی است</string>
-    <string name="mal" translatable="false">MyAnimeList</string>
-    <string name="mangabaka" translatable="false">MangaBaka</string>
-    <string name="mangaupdates" translatable="false">MangaUpdates</string>
-    <string name="memory_usage_pattern" translatable="false">%1$s - %2$s</string>
     <string name="migration_run_in_background">ادامه در پس‌زمینه</string>
     <string name="missing_chapter_indicators">نشانگرهای فصول گم‌شده</string>
     <string name="missing_chapter_indicators_summary">علامت‌گذاری وقفه‌ها در شماره‌گذاری فصول در فهرست‌های فصل</string>
-    <string name="new_chapters_pattern" translatable="false">%1$s: %2$d</string>
     <string name="novel_auto_download_disable">توقف دانلود خودکار فصل‌های جدید</string>
     <string name="novel_auto_download_enable">دانلود خودکار فصل‌های جدید</string>
     <string name="novel_translation_edit_glossary">واژه‌نامه ترجمه کتاب</string>
@@ -4355,7 +4334,6 @@
     <string name="reader_translation_bubble_unavailable">ویرایش حباب به متن خط لوله OCR نیاز دارد. اگر این صفحه پیش از فراهم شدن قابلیت ویرایش حباب ترجمه شده بود، دوباره تلاش کنید.</string>
     <string name="reader_translation_edit_bubble">ویرایش متن شناخته‌شده حباب</string>
     <string name="reader_translation_retranslate_bubble">ترجمه مجدد حباب</string>
-    <string name="remaining_time_pattern" translatable="false">%1$s %2$s</string>
     <string name="remote_translation_consent_confirm">ادامه و ارسال</string>
     <string name="remote_translation_consent_data_e2e_image">تصویر تمام صفحه و اصطلاحات واژه‌نامه هر مجموعه</string>
     <string name="remote_translation_consent_data_label">داده‌های ارسالی</string>
@@ -4372,10 +4350,7 @@
     <string name="search_filter_selected_of_total">%1$d/%2$d</string>
     <string name="search_filter_temporary_scope">فقط این اثر</string>
     <string name="select_loaded_entries">انتخاب %1$d مورد بارگیری‌شده</string>
-    <string name="shikimori" translatable="false">Shikimori</string>
-    <string name="simkl" translatable="false">Simkl</string>
     <string name="site_favourites">علاقه‌مندی‌های سایت</string>
-    <string name="source_summary_pattern" translatable="false">%1$s, %2$s</string>
     <string name="space_categories_all_shown">همه دسته‌بندی‌ها نمایش داده شده‌اند</string>
     <string name="space_categories_empty">در این فضا خالی است</string>
     <string name="space_categories_group">دسته‌بندی‌های برگزیده در هر فضا</string>
@@ -4431,7 +4406,6 @@
     <string name="suggestions_source_usage_works">%1$d اثر</string>
     <string name="suggestions_weigh_sources">وزن‌دهی منابع بر اساس میزان استفاده</string>
     <string name="suggestions_weigh_sources_summary">منابعی که بیشتر از آن‌ها می‌خوانید جایگاه بیشتری در پیشنهادها دارند؛ منابعی که هرگز اثری از آن‌ها را باز نکرده‌اید جایگاه کمتری دارند</string>
-    <string name="tmdb" translatable="false">TMDB</string>
     <string name="tmdb_category_airing_today">در حال پخش امروز</string>
     <string name="tmdb_category_anime_airing">انیمه‌های در حال پخش</string>
     <string name="tmdb_category_anime_tv">انیمیشن ژاپنی</string>
@@ -4477,8 +4451,6 @@
     <string name="unified_sources_preview_count">این کار %1$d منبع اضافه خواهد کرد.</string>
     <string name="unified_sources_preview_note">آنها به عنوان منابعی اضافه می‌شوند که می‌توانید بلافاصله مرورشان کنید؛ بعداً در این صفحه هر کدام را فعال یا غیرفعال کنید.</string>
     <string name="unified_sources_recognise_and_add">تشخیص و افزودن</string>
-    <string name="url_afdian" translatable="false">https://www.ifdian.net/a/kototoro</string>
-    <string name="url_donate" translatable="false">https://ko-fi.com/skepsun</string>
     <string name="video_aspect_ratio_16_9">۱۶:۹</string>
     <string name="video_aspect_ratio_4_3">۴:۳</string>
     <string name="video_info_dropped_frames">فریم‌های ازدست‌رفته: %s</string>
