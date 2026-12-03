@@ -64,4 +64,8 @@
         <item quantity="one">ශීර්ෂකය %1$d ක් පරීක්ෂාවන් %2$d ක් හෝ වැඩි ගණනක් අසමත් විය</item>
         <item quantity="other">ශීර්ෂක %1$d ක් පරීක්ෂාවන් %2$d ක් හෝ වැඩි ගණනක් අසමත් විය</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">මෙම ආයාතය සමඟ හැකි අනුපිටපත් කණ්ඩායම් %1$dක් පැමිණියේය.</item>
+        <item quantity="other">මෙම ආයාතය සමඟ හැකි අනුපිටපත් කණ්ඩායම් %1$dක් පැමිණියේය.</item>
+    </plurals>
 </resources>

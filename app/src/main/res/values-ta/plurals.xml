@@ -64,4 +64,8 @@
         <item quantity="one">%1$d தலைப்பு தொடர்ந்து %2$d முறை அல்லது அதற்கு மேல் சோதனைகளில் தோல்வியடைந்தது</item>
         <item quantity="other">%1$d தலைப்புகள் தொடர்ந்து %2$d முறை அல்லது அதற்கு மேல் சோதனைகளில் தோல்வியடைந்தன</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">%1$d சாத்தியமான நகல் குழு இந்த இறக்குமதியில் வந்தது.</item>
+        <item quantity="other">%1$d சாத்தியமான நகல் குழுக்கள் இந்த இறக்குமதியில் வந்தன.</item>
+    </plurals>
 </resources>
