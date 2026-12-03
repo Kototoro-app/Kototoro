@@ -64,4 +64,8 @@
         <item quantity="one">%1$d pealkiri ebaõnnestus järjest %2$d või enamal kontrollil</item>
         <item quantity="other">%1$d pealkirja ebaõnnestus järjest %2$d või enamal kontrollil</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">%1$d võimalik duplikaadirühm saabus selle importiga.</item>
+        <item quantity="other">%1$d võimalikku duplikaadirühma saabus selle importiga.</item>
+    </plurals>
 </resources>

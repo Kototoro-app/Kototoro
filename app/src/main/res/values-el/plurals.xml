@@ -64,4 +64,8 @@
         <item quantity="one">%1$d τίτλος απέτυχε σε %2$d ή περισσότερους διαδοχικούς ελέγχους</item>
         <item quantity="other">%1$d τίτλοι απέτυχαν σε %2$d ή περισσότερους διαδοχικούς ελέγχους</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">%1$d πιθανή ομάδα διπλοτύπων ήρθε με αυτή την εισαγωγή.</item>
+        <item quantity="other">%1$d πιθανές ομάδες διπλοτύπων ήρθαν με αυτή την εισαγωγή.</item>
+    </plurals>
 </resources>

@@ -64,4 +64,8 @@
         <item quantity="one">%1$d nimike epäonnistui %2$d tarkistuksessa peräkkäin</item>
         <item quantity="other">%1$d nimikettä epäonnistui %2$d tarkistuksessa peräkkäin</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">%1$d mahdollinen kaksoiskappaleryhmä tuli tämän tuonnin mukana.</item>
+        <item quantity="other">%1$d mahdollista kaksoiskappaleryhmää tuli tämän tuonnin mukana.</item>
+    </plurals>
 </resources>
