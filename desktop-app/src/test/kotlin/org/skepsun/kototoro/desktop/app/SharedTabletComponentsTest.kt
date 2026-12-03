@@ -24,7 +24,6 @@ import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.core.ui.compose.compactPosterCardStyle
 import org.skepsun.kototoro.core.ui.glass.*
 import org.skepsun.kototoro.core.ui.source.TabletSourceTile
-import org.skepsun.kototoro.list.domain.ReadingProgress
 import org.skepsun.kototoro.list.ui.compose.*
 import java.nio.file.Files
 import java.nio.file.Path
@@ -122,13 +121,13 @@ class SharedTabletComponentsTest {
                         val metrics = contentCardBadgeMetricsFor(112.dp)
                         Column(Modifier.fillMaxSize().background(Color.White)) {
                             Box(Modifier.width(200.dp).height(4.dp)) {
-                                ContentCardBottomProgressBar(.5f, completed = false)
+                                ContentCardBottomProgressBar(.5f)
                             }
                             Box(Modifier.width(200.dp).height(4.dp)) {
-                                ContentCardBottomProgressBar(1f, ReadingProgress.isCompleted(1f))
+                                ContentCardBottomProgressBar(1f)
                             }
                             Box(Modifier.width(200.dp).height(4.dp).testTag("zero")) {
-                                ContentCardBottomProgressBar(0f, completed = false)
+                                ContentCardBottomProgressBar(0f)
                             }
                             ContentCardBadgePill(ContentCardBadgeTone.COUNTER, style == DesktopInterfaceStyle.IOS,
                                 metrics, Modifier.padding(top = 20.dp).testTag("counter")) { colors ->
@@ -141,8 +140,8 @@ class SharedTabletComponentsTest {
                 fun near(actual: Color, expected: Color) = kotlin.math.abs(actual.red - expected.red) < .06f &&
                     kotlin.math.abs(actual.green - expected.green) < .06f && kotlin.math.abs(actual.blue - expected.blue) < .06f
                 assertTrue(near(pixels[50, 1], primary), "Half progress fills the start with the theme primary")
-                assertTrue(pixels[150, 1].luminance() < .6f, "The unread half stays on the dark track")
-                assertTrue(near(pixels[190, 5], Color(0xFF34C759)), "Completed progress turns green")
+                assertTrue(pixels[150, 1].luminance() < .9f, "The unread half stays on a visible track")
+                assertTrue(near(pixels[190, 5], primary), "Completed progress stays in the theme primary")
                 assertTrue(pixels[100, 9].luminance() > .95f, "No progress draws no bar")
                 val counter = onNodeWithTag("counter").fetchSemanticsNode().boundsInRoot
                 val fill = pixels[(counter.left + 3).toInt(), counter.center.y.toInt()]

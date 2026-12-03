@@ -264,7 +264,7 @@
     <string name="exclude_nsfw_from_history_summary">Als NSFW markierte Manga werden nicht in den Verlauf aufgenommen und Ihr Fortschritt wird nicht gespeichert</string>
     <string name="data_deletion">Datenlöschung</string>
     <string name="invalid_domain_message">Ungültige Domain</string>
-    <string name="status_reading">Lesen</string>
+    <string name="status_reading">Verfolgt</string>
     <string name="select_range">Bereich auswählen</string>
     <string name="not_found_404">Inhalt nicht gefunden oder entfernt</string>
     <string name="manga_error_description_pattern">Fehlerdetails:&lt;br&gt;&lt;tt&gt;%1$s&lt;/tt&gt;&lt;br&gt;&lt;br&gt;1. Versuche, den &lt;a href=\"%2$s\"&gt;Manga im Webbrowser zu öffnen&lt;/a&gt;, um sicherzustellen, dass er auf seiner Quelle verfügbar ist.&lt;br&gt;2. Stelle sicher, dass du die &lt;a href=\"kototoro://about\"&gt;neueste Version von Kototoro&lt;/a&gt; verwendest.&lt;br&gt;3. Wenn er verfügbar ist, sende einen Fehlerbericht an die Entwickler.</string>
@@ -367,7 +367,7 @@
     <string name="sync_host_description">Du kannst einen Standard- oder einen selbst gehosteten Synchronisations-Server verwenden. Ändere diese Einstellungen nicht, wenn du dich nicht auskennst.</string>
     <string name="ignore_ssl_errors">Ignoriere SSL Errors</string>
     <string name="mirror_switching_summary">Automatischer Domain-Wechsel für Manga-Quellen, falls Spiegelserver verfügbar sind</string>
-    <string name="status_re_reading">Erneut Lesen</string>
+    <string name="status_re_reading">Erneut verfolgt</string>
     <string name="sync_auth_hint">Du kannst dich mit einem bestehenden Account anmelden oder einen neuen erstellen</string>
     <string name="user_agent">UserAgent-Kopfzeile</string>
     <string name="enable">Aktivieren</string>
@@ -1257,19 +1257,15 @@
     <string name="suggestions_preferred_sources_summary">Vorschläge von ausgewählten Quellen priorisieren</string>
     <string name="suggestions_excluded_sources">Ausgeschlossene Quellen</string>
     <string name="suggestions_excluded_sources_summary">Keine Vorschläge von ausgewählten Quellen abrufen</string>
-    <string name="badge_top_left">Obere linke Abzeichen</string>
-    <string name="badge_top_right">Obere rechte Abzeichen</string>
-    <string name="badge_bottom_left">Untere linke Abzeichen</string>
-    <string name="badge_bottom_right">Untere rechte Abzeichen</string>
     <string name="badge_tracker">Tracking-Site-Symbole</string>
     <string name="badge_score">Bewertung (vom Tracker)</string>
-    <string name="filter_group_reading_status">Gelesen</string>
+    <string name="filter_group_reading_status">Status</string>
     <string name="filter_group_publication_status">Status</string>
     <string name="filter_group_content_rating">Rating</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>
     <string name="reading_status_planned">Geplant</string>
-    <string name="reading_status_reading">Am Lesen</string>
-    <string name="reading_status_re_reading">Wieder am Lesen</string>
+    <string name="reading_status_reading">Verfolgt</string>
+    <string name="reading_status_re_reading">Erneut verfolgt</string>
     <string name="reading_status_completed">Abgeschlossen</string>
     <string name="reading_status_on_hold">Pausiert</string>
     <string name="reading_status_dropped">Abgebrochen</string>
@@ -1518,7 +1514,6 @@
     <string name="external_import_result_uninstalled_header">Quellen nicht installiert – Favoriten wurden so wie sie sind importiert. Installiere die passende Erweiterung, um sie neu zu verknüpfen:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d Einträge</string>
     <string name="external_import_result_failed">%1$d Einträge konnten keiner Quelle zugeordnet werden und wurden übersprungen.</string>
-    <string name="external_import_result_consolidation_pending">Einige doppelte Werke konnten noch nicht zusammengeführt werden; sie erscheinen möglicherweise mehrfach in Kategorien. Ein erneuter Versuch wird beim nächsten App-Start automatisch ausgeführt.</string>
     <string name="packages_recommended_header">Empfohlen</string>
     <string name="packages_recommended_count">%1$d Pakete</string>
     <string name="packages_recommended_missing_count">%1$d fehlende Quellen</string>
@@ -3901,7 +3896,6 @@
     <string name="mangabaka_token_hint">Ein persönliches Zugriffstoken in den MangaBaka-Kontoeinstellungen erstellen und hier einfügen. Dieses Token gewährt vollen Zugriff auf dein MangaBaka-Konto.</string>
     <string name="mangabaka_auth_failed">Anmeldung oder Laden der Bibliothek fehlgeschlagen. Token, Berechtigungen und Verbindung prüfen und erneut versuchen.</string>
     <string name="favourite_categories_in_space">In diesem Space anzuzeigende Kategorien</string>
-    <string name="favourite_categories_in_space_hint">Kategorien werden von allen Bereichen geteilt. Dies ändert nur, welche davon hier aufgelistet werden, sodass dieselbe Kategorie in einem Bereich angezeigt und in einem anderen ausgeblendet werden kann. Ein Bereich, der jede Kategorie ausblenden würde, zeigt weiterhin alle an.</string>
     <string name="show_all_categories">Alle Kategorien zeigen</string>
     <string name="custom_cover_summary">Ersetzt den automatischen Stapel von Mitgliedscovern für diese Kategorie</string>
     <string name="choose_cover">Bild auswählen</string>

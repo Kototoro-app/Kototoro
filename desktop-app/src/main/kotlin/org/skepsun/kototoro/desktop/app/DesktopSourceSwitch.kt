@@ -6,6 +6,7 @@ import org.skepsun.kototoro.core.extensions.SourceDeletionCandidate
 import org.skepsun.kototoro.core.extensions.SourceNsfwOverrideSet
 import org.skepsun.kototoro.core.extensions.resolveSelectedSourcesNsfwAction
 import org.skepsun.kototoro.core.extensions.selectedSourcesDeletePlan
+import org.skepsun.kototoro.core.source.SourceEcosystem
 import org.skepsun.kototoro.core.source.SourceListing
 import org.skepsun.kototoro.desktop.runtime.isNsfwSource
 
@@ -13,23 +14,62 @@ import org.skepsun.kototoro.desktop.runtime.isNsfwSource
 enum class DesktopSourceEnabledFilter { ALL, ENABLED, DISABLED }
 
 /**
+ * The three facet filters of the source list: source type (ecosystem), content type and language. Each is a multi-select
+ * where an empty set means "any", and the groups combine with AND, the same rule the library filter sheet uses.
+ */
+data class DesktopSourceFacets(
+    val ecosystems: Set<SourceEcosystem> = emptySet(),
+    val contentTypes: Set<String> = emptySet(),
+    val locales: Set<String> = emptySet(),
+) {
+    val isEmpty: Boolean get() = ecosystems.isEmpty() && contentTypes.isEmpty() && locales.isEmpty()
+    val activeCount: Int get() = ecosystems.size + contentTypes.size + locales.size
+
+    fun accepts(listing: SourceListing): Boolean =
+        (ecosystems.isEmpty() || listing.ecosystem in ecosystems) &&
+            (contentTypes.isEmpty() || listing.source.contentType in contentTypes) &&
+            (locales.isEmpty() || listing.source.locale in locales)
+}
+
+/** The values each facet can take over [sources], in a stable display order. */
+data class DesktopSourceFacetOptions(
+    val ecosystems: List<SourceEcosystem>,
+    val contentTypes: List<String>,
+    val locales: List<String>,
+)
+
+fun sourceFacetOptions(sources: List<SourceListing>): DesktopSourceFacetOptions = DesktopSourceFacetOptions(
+    ecosystems = sources.map { it.ecosystem }.distinct().sortedBy { it.ordinal },
+    contentTypes = sources.map { it.source.contentType }.distinct().sorted(),
+    locales = sources.map { it.source.locale }.distinct().sorted(),
+)
+
+/** A facet left selected after its last source went away would hide everything, so selections are trimmed to what exists. */
+fun DesktopSourceFacets.retainedIn(options: DesktopSourceFacetOptions): DesktopSourceFacets = copy(
+    ecosystems = ecosystems.filterTo(LinkedHashSet()) { it in options.ecosystems },
+    contentTypes = contentTypes.filterTo(LinkedHashSet()) { it in options.contentTypes },
+    locales = locales.filterTo(LinkedHashSet()) { it in options.locales },
+)
+
+/**
  * The source-switch dialog's visible rows: Android's search (title or source name, case-insensitive) and its enabled
- * filter, combined with AND and kept in the host's own order. The bulk enable/disable buttons act on exactly this
- * list, which is what Android's "enable/disable all in the current filter" confirmation counts.
+ * filter, plus the [facets], combined with AND and kept in the host's own order. The bulk enable/disable buttons act on
+ * exactly this list, which is what Android's "enable/disable all in the current filter" confirmation counts.
  */
 fun filterSourceSwitchEntries(
     sources: List<SourceListing>,
     query: String,
     filter: DesktopSourceEnabledFilter,
     disabled: Set<String>,
+    facets: DesktopSourceFacets = DesktopSourceFacets(),
 ): List<SourceListing> {
     val needle = query.trim()
-    if (needle.isEmpty() && filter == DesktopSourceEnabledFilter.ALL) return sources
+    if (needle.isEmpty() && filter == DesktopSourceEnabledFilter.ALL && facets.isEmpty) return sources
     return sources.filter { listing ->
         val matchesQuery = needle.isEmpty() ||
             listing.displayName.contains(needle, ignoreCase = true) ||
             listing.source.name.contains(needle, ignoreCase = true)
-        if (!matchesQuery) return@filter false
+        if (!matchesQuery || !facets.accepts(listing)) return@filter false
         when (filter) {
             DesktopSourceEnabledFilter.ALL -> true
             DesktopSourceEnabledFilter.ENABLED -> listing.source.name !in disabled

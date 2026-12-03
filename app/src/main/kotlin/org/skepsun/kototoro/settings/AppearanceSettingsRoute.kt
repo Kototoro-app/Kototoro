@@ -51,6 +51,7 @@ import org.skepsun.kototoro.core.prefs.SearchSuggestionType
 import org.skepsun.kototoro.core.prefs.TabletListPreviewMode
 import org.skepsun.kototoro.core.prefs.TabletUiMode
 import org.skepsun.kototoro.core.prefs.UiPresentationMode
+import org.skepsun.kototoro.core.ui.preview.TabletPreviewCardStyle
 import org.skepsun.kototoro.core.ui.glass.GlassCustomPreset
 import org.skepsun.kototoro.core.ui.glass.GlassTuning
 import org.skepsun.kototoro.core.ui.glass.GlassTuningController
@@ -174,6 +175,9 @@ fun AppearanceSettingsRoute(
     val tabletListPreviewMode = settings.observeAsState(AppSettings.KEY_TABLET_LIST_PREVIEW_MODE) {
         tabletListPreviewMode
     }.value
+    val tabletPreviewCardStyle = settings.observeAsState(AppSettings.KEY_TABLET_PREVIEW_CARD_STYLE) {
+        tabletPreviewCardStyle
+    }.value
     val isTabletNavBarOnLeft = settings.observeAsState(AppSettings.KEY_TABLET_NAV_BAR_LEFT) {
         isTabletNavBarOnLeft
     }.value
@@ -189,6 +193,8 @@ fun AppearanceSettingsRoute(
     val favoritesTabsPosition = settings.observeAsState(AppSettings.KEY_FAVORITES_TABS_POSITION) { favoritesTabsPosition }.value
     val mangaListBadges = settings.observeAsState(AppSettings.KEY_MANGA_LIST_BADGES) { mangaListBadges }.value
     val isDescriptionExpanded = settings.observeAsState(AppSettings.KEY_COLLAPSE_DESCRIPTION) { isDescriptionExpanded }.value
+    val isDetailsSummaryCardsEnabled =
+        settings.observeAsState(AppSettings.KEY_DETAILS_SUMMARY_CARDS) { isDetailsSummaryCardsEnabled }.value
     val isPanoramaCoverEnabled = settings.observeAsState(AppSettings.KEY_PANORAMA_ENABLED) { isPanoramaCoverEnabled }.value
     val panoramaCoverBlur = settings.observeAsState(AppSettings.KEY_PANORAMA_BLUR) { panoramaCoverBlur }.value
     val panoramaTransitionRange =
@@ -211,12 +217,6 @@ fun AppearanceSettingsRoute(
         settings.observeAsState(AppSettings.KEY_DETAILS_TRANSLATE_BUTTON) { isDetailsTranslateButtonVisible }.value
     val isModernDetailsDockEnabled =
         settings.observeAsState(AppSettings.KEY_MODERN_DETAILS_DOCK) { isModernDetailsDockEnabled }.value
-    val detailsStyleManga =
-        settings.observeAsState(AppSettings.KEY_DETAILS_STYLE_MANGA) { detailsStyleManga }.value
-    val detailsStyleNovel =
-        settings.observeAsState(AppSettings.KEY_DETAILS_STYLE_NOVEL) { detailsStyleNovel }.value
-    val detailsStyleVideo =
-        settings.observeAsState(AppSettings.KEY_DETAILS_STYLE_VIDEO) { detailsStyleVideo }.value
     val defaultDetailsTab =
         settings.observeAsState(AppSettings.KEY_PAGES_TAB, AppSettings.KEY_DETAILS_TAB) { defaultDetailsTab }.value
     val searchSuggestionTypes =
@@ -262,6 +262,7 @@ fun AppearanceSettingsRoute(
     val customGlassPresets = rememberGlassCustomPresets(settings)
     val nextCustomPresetName = stringResource(R.string.pref_glass_custom_preset_name, customGlassPresets.size + 1)
     val isNavBarPinned = settings.observeAsState(AppSettings.KEY_NAV_PINNED) { isNavBarPinned }.value
+    val startupPage = settings.observeAsState(AppSettings.KEY_STARTUP_PAGE) { startupPage }.value
     val isNavLabelsVisible = settings.observeAsState(AppSettings.KEY_NAV_LABELS) { isNavLabelsVisible }.value
     val isNavLabelsAlwaysVisible =
         settings.observeAsState(AppSettings.KEY_NAV_LABELS_ALWAYS_VISIBLE) { isNavLabelsAlwaysVisible }.value
@@ -334,20 +335,6 @@ fun AppearanceSettingsRoute(
             label = context.getString(R.string.pref_list_to_details_transition_legacy),
         ),
     )
-    val detailsStyleOptions = listOf(
-        SettingsChoiceOption(
-            value = org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle.MANGA,
-            label = context.getString(R.string.details_style_manga),
-        ),
-        SettingsChoiceOption(
-            value = org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle.NOVEL,
-            label = context.getString(R.string.details_style_novel),
-        ),
-        SettingsChoiceOption(
-            value = org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle.VIDEO,
-            label = context.getString(R.string.details_style_video),
-        ),
-    )
 
     val backgroundStyleOptions = coordinator.buildBackgroundStyleOptions()
     val effectiveBackgroundStyle = backgroundStyle.takeIf { selected ->
@@ -384,6 +371,7 @@ fun AppearanceSettingsRoute(
         backgroundArtworkSources = backgroundArtworkSourceOptions,
         fontPresets = coordinator.buildFontPresetOptions(),
         tabletListPreviewModes = coordinator.buildTabletListPreviewModeOptions(),
+        tabletPreviewCardStyles = coordinator.buildTabletPreviewCardStyleOptions(),
         tabletUiModes = coordinator.buildTabletUiModeOptions(),
         presentationModes = coordinator.buildPresentationModeOptions(),
         appLocales = coordinator.buildLocaleOptions(),
@@ -397,18 +385,17 @@ fun AppearanceSettingsRoute(
         cardProgressStyles = coordinator.buildCardProgressStyleOptions(),
         topBarStyles = coordinator.buildTopBarStyleOptions(),
         favoritesTabsPositions = coordinator.buildFavoritesTabsPositionOptions(),
-        badgeOptions = coordinator.buildBadgeOptions(),
-        bottomRightBadgeOptions = coordinator.buildBottomRightBadgeOptions(),
+        cardBadgeOptions = coordinator.buildCardBadgeOptions(),
         mangaListBadges = coordinator.buildMangaListBadgeOptions(),
         detailsTabs = coordinator.buildDetailsTabOptions(),
         searchSuggestionTypes = coordinator.buildSearchSuggestionTypeOptions(),
         listToDetailsTransitionOptions = listToDetailsTransitionOptions,
         navIndicatorStyleOptions = coordinator.buildNavIndicatorStyleOptions(),
+        startupPageOptions = coordinator.buildStartupPageOptions(mainNavItems),
         languagePresets = languagePresetOptions,
         contentTypes = coordinator.buildContentTypeOptions(),
         sourceTags = coordinator.buildSourceTagOptions(),
         screenshotsPolicies = coordinator.buildScreenshotsPolicyOptions(),
-        detailsStyles = detailsStyleOptions,
     )
 
     val uiState = AppearanceSettingsUiState(
@@ -447,6 +434,7 @@ fun AppearanceSettingsRoute(
         isRailAnimationSettingsEnabled = !isReducedVisualEffectsEnabled,
         isQuickFilterEnabled = isQuickFilterEnabled,
         tabletListPreviewMode = tabletListPreviewMode,
+        tabletPreviewCardStyle = tabletPreviewCardStyle,
         isTabletListFilterPanelDefaultOpen = isTabletListFilterPanelDefaultOpen,
         isTabletNavBarOnLeft = isTabletNavBarOnLeft,
         isTabletNavLabelsVisible = isTabletNavLabelsVisible,
@@ -454,20 +442,15 @@ fun AppearanceSettingsRoute(
         cardProgressStyle = cardProgressStyle,
         topBarStyle = topBarStyle,
         favoritesTabsPosition = favoritesTabsPosition,
-        badgesTopLeft = settings.observeAsState(AppSettings.KEY_BADGES_TOP_LEFT) { badgesTopLeft }.value,
-        badgesTopRight = settings.observeAsState(AppSettings.KEY_BADGES_TOP_RIGHT) { badgesTopRight }.value,
-        badgesBottomLeft = settings.observeAsState(AppSettings.KEY_BADGES_BOTTOM_LEFT) { badgesBottomLeft }.value,
-        badgesBottomRight = settings.observeAsState(AppSettings.KEY_BADGES_BOTTOM_RIGHT) { badgesBottomRight }.value,
+        cardBadges = settings.observeAsState(AppSettings.KEY_CARD_BADGES) { cardBadges }.value,
         mangaListBadges = mangaListBadges,
         isDescriptionExpanded = isDescriptionExpanded,
+        isDetailsSummaryCardsEnabled = isDetailsSummaryCardsEnabled,
         isPanoramaCoverEnabled = isPanoramaCoverEnabled,
         panoramaCoverSummary = panoramaCoverSummary,
         isPagesTabEnabled = isPagesTabEnabled,
         isDetailsTranslateButtonVisible = isDetailsTranslateButtonVisible,
         isModernDetailsDockEnabled = isModernDetailsDockEnabled,
-        detailsStyleManga = detailsStyleManga,
-        detailsStyleNovel = detailsStyleNovel,
-        detailsStyleVideo = detailsStyleVideo,
         defaultDetailsTab = defaultDetailsTab,
         searchSuggestionTypes = searchSuggestionTypes,
         listToDetailsTransition = listToDetailsTransition,
@@ -480,6 +463,7 @@ fun AppearanceSettingsRoute(
         hiddenSourceTag = hiddenSourceTag,
         isMainFabEnabled = isMainFabEnabled,
         isNavBarPinned = isNavBarPinned,
+        startupPage = startupPage,
         isNavLabelsVisible = isNavLabelsVisible,
         isNavLabelsAlwaysVisible = isNavLabelsAlwaysVisible,
         isNavFloating = isNavFloating,
@@ -551,6 +535,7 @@ fun AppearanceSettingsRoute(
         onRailAnimationIntensityChange = { settings.railAnimationIntensityPercent = it },
         onQuickFilterChange = { settings.isQuickFilterEnabled = it },
         onTabletListPreviewModeChange = { settings.tabletListPreviewMode = it },
+        onTabletPreviewCardStyleChange = { settings.tabletPreviewCardStyle = it },
         onTabletListFilterPanelDefaultChange = { settings.isTabletListFilterPanelDefaultOpen = it },
         onTabletNavBarOnLeftChange = { settings.isTabletNavBarOnLeft = it },
         onTabletNavLabelsVisibleChange = { settings.isTabletNavLabelsVisible = it },
@@ -558,20 +543,15 @@ fun AppearanceSettingsRoute(
         onCardProgressStyleChange = { settings.cardProgressStyle = it },
         onTopBarStyleChange = { settings.topBarStyle = it },
         onFavoritesTabsPositionChange = { settings.favoritesTabsPosition = it },
-        onBadgesTopLeftChange = { settings.badgesTopLeft = it },
-        onBadgesTopRightChange = { settings.badgesTopRight = it },
-        onBadgesBottomLeftChange = { settings.badgesBottomLeft = it },
-        onBadgesBottomRightChange = { settings.badgesBottomRight = it },
+        onCardBadgesChange = { settings.cardBadges = it },
         onMangaListBadgesChange = { settings.mangaListBadges = it },
         onDescriptionExpandedChange = { settings.isDescriptionExpanded = it },
+        onDetailsSummaryCardsEnabledChange = { settings.isDetailsSummaryCardsEnabled = it },
         onPanoramaCoverEnabledChange = { settings.isPanoramaCoverEnabled = it },
         onPanoramaSettingsClick = onOpenPanoramaSettings,
         onPagesTabEnabledChange = { settings.isPagesTabEnabled = it },
         onDetailsTranslateButtonVisibleChange = { settings.isDetailsTranslateButtonVisible = it },
         onModernDetailsDockEnabledChange = { settings.isModernDetailsDockEnabled = it },
-        onDetailsStyleMangaChange = { settings.detailsStyleManga = it },
-        onDetailsStyleNovelChange = { settings.detailsStyleNovel = it },
-        onDetailsStyleVideoChange = { settings.detailsStyleVideo = it },
         onDefaultDetailsTabChange = { settings.defaultDetailsTab = it },
         onSearchSuggestionTypesChange = { settings.searchSuggestionTypes = it },
         onNavConfigClick = onOpenNavConfig,
@@ -588,6 +568,7 @@ fun AppearanceSettingsRoute(
         },
         onMainFabChange = { settings.isMainFabEnabled = it },
         onNavPinnedChange = { settings.isNavBarPinned = it },
+        onStartupPageChange = { settings.startupPage = it },
         onNavLabelsVisibleChange = {
             settings.isNavLabelsVisible = it
             if (!it) settings.isNavLabelsAlwaysVisible = false
@@ -845,6 +826,27 @@ private class AppearanceSettingsCoordinator(
         )
     }
 
+    fun buildTabletPreviewCardStyleOptions(): List<SettingsChoiceOption<TabletPreviewCardStyle>> {
+        return listOf(
+            SettingsChoiceOption(
+                TabletPreviewCardStyle.CLASSIC,
+                context.getString(R.string.pref_tablet_preview_style_classic),
+            ),
+            SettingsChoiceOption(
+                TabletPreviewCardStyle.APPLE_BOOKS,
+                context.getString(R.string.pref_tablet_preview_style_apple_books),
+            ),
+            SettingsChoiceOption(
+                TabletPreviewCardStyle.APPLE_TV,
+                context.getString(R.string.pref_tablet_preview_style_apple_tv),
+            ),
+            SettingsChoiceOption(
+                TabletPreviewCardStyle.APPLE_MUSIC,
+                context.getString(R.string.pref_tablet_preview_style_apple_music),
+            ),
+        )
+    }
+
     fun buildLocaleOptions(): List<SettingsChoiceOption<String>> {
         val locales = context.getLocalesConfig()
             .toList()
@@ -880,6 +882,11 @@ private class AppearanceSettingsCoordinator(
         return ListMode.entries.mapIndexed { index, value ->
             SettingsChoiceOption(value = value, label = labels[index])
         }
+    }
+
+    fun buildStartupPageOptions(items: List<NavItem>): List<SettingsChoiceOption<String>> = buildList {
+        add(SettingsChoiceOption(AppSettings.STARTUP_PAGE_RESTORE, context.getString(R.string.startup_page_restore)))
+        items.forEach { add(SettingsChoiceOption(it.name, context.getString(it.title))) }
     }
 
     fun buildNavIndicatorStyleOptions(): List<SettingsChoiceOption<NavIndicatorStyle>> {
@@ -947,16 +954,12 @@ private class AppearanceSettingsCoordinator(
         }
     }
 
-    fun buildBadgeOptions(): List<SettingsChoiceOption<String>> {
+    /** Every card badge; where each one sits is fixed by its kind, so the user only picks which show. */
+    fun buildCardBadgeOptions(): List<SettingsChoiceOption<String>> {
         val labels = context.resources.getStringArray(R.array.badge_options)
         val values = context.resources.getStringArray(R.array.values_badge_options)
-        return labels.zip(values).map { (label, value) -> SettingsChoiceOption(value, label) }
-    }
-
-    fun buildBottomRightBadgeOptions(): List<SettingsChoiceOption<String>> {
-        val labels = context.resources.getStringArray(R.array.bottom_right_badge_options)
-        val values = context.resources.getStringArray(R.array.values_bottom_right_badge_options)
-        return labels.zip(values).map { (label, value) -> SettingsChoiceOption(value, label) }
+        return labels.zip(values).map { (label, value) -> SettingsChoiceOption(value, label) } +
+            SettingsChoiceOption("nsfw", context.getString(R.string.badge_nsfw))
     }
 
     fun buildMangaListBadgeOptions(): List<SettingsChoiceOption<String>> {

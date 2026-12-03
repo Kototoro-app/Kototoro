@@ -101,6 +101,9 @@ internal fun DesktopReaderCanvas(controller: DesktopController, state: DesktopAp
         var settledSlot by remember(state.chapter?.id) { mutableIntStateOf(slotIndex) }
         var dragging by remember { mutableStateOf(false) }
         var committedByDrag by remember { mutableStateOf(false) }
+        var swipeLastMillis by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+        var swipeTurned by remember { mutableStateOf(false) }
+        var swipeTravel by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
         LaunchedEffect(slotIndex) {
             val delta = slotIndex - settledSlot
             if (committedByDrag || delta == 0 || abs(delta) > 1 || !animated) {
@@ -276,8 +279,25 @@ internal fun DesktopReaderCanvas(controller: DesktopController, state: DesktopAp
                                 transform(pan = change.scrollDelta * -with(density) { 48.dp.toPx() })
                                 val after = current()
                                 // Sub-pixel differences between the resting and the clamped camera are no scroll.
-                                if (abs(after.offsetX - before.offsetX) < 1f && abs(after.offsetY - before.offsetY) < 1f &&
-                                    change.scrollDelta.y != 0f && !travel.isRunning) turn(change.scrollDelta.y > 0)
+                                val stationary = abs(after.offsetX - before.offsetX) < 1f && abs(after.offsetY - before.offsetY) < 1f
+                                val sideways = !vertical && abs(change.scrollDelta.x) > abs(change.scrollDelta.y)
+                                if (sideways) {
+                                    // A touchpad's sideways swipe follows the fingers: the page moves with them, so a
+                                    // leftward swipe (positive delta) reveals the page on the right, which is the next
+                                    // one when reading left to right and the previous one when reading right to left.
+                                    // One swipe turns once; its inertia tail keeps the gesture alive instead of turning again.
+                                    if (change.uptimeMillis - swipeLastMillis > SWIPE_GAP_MILLIS) { swipeTurned = false; swipeTravel = 0f }
+                                    swipeLastMillis = change.uptimeMillis
+                                    if (stationary && !swipeTurned && !travel.isRunning) {
+                                        swipeTravel += change.scrollDelta.x
+                                        if (abs(swipeTravel) >= SWIPE_TURN_THRESHOLD) {
+                                            swipeTurned = true
+                                            turn((swipeTravel > 0f) != rightToLeft)
+                                        }
+                                    }
+                                } else if (stationary && change.scrollDelta.y != 0f && !travel.isRunning) {
+                                    turn(change.scrollDelta.y > 0)
+                                }
                             }
                             change.consume()
                         }
@@ -414,6 +434,10 @@ private fun DesktopReaderSlot(state: DesktopAppState, slot: PagedSlot, camera: P
         }
     }
 }
+
+/** A touchpad swipe is one gesture until its events stop for this long; inertia tails stay inside it. */
+private const val SWIPE_GAP_MILLIS = 160L
+private const val SWIPE_TURN_THRESHOLD = 3f
 
 /** Android's page-turn duration. */
 private const val TURN_MILLIS = 280

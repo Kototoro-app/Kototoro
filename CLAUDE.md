@@ -762,7 +762,7 @@ RELEASE_KEY_PASSWORD=***
 - `dandanplay.appId` / `dandanplay.appSecret` - 弹弹 Play API 凭证
 
 ### 版本管理
-当前版本：`versionName 2.4.13` / `versionCode 1270`（`app/build.gradle`）。
+当前版本：`versionName 2.5.9` / `versionCode 1280`（`app/build.gradle`）。
 在 `app/build.gradle` 中更新：
 - `versionCode` - 每次发布递增
 - `versionName` - 语义化版本号（如 "1.0.0.prev"）
@@ -846,6 +846,8 @@ GitHub Release 正文按最近版本（如 v2.4.0）的固定格式手写，CI �
 - `docs/architecture/media3-video-player-migration-plan-2026-08.md` - media3 视频播放器迁移计划
 - `docs/architecture/toolchain-upgrade-plan-2026-08.md` - 工具链升级计划
 - `docs/architecture/ncnn-super-resolution.md` - 超分辨率实现
+- `docs/architecture/local-recommendation-research-2026-11.md` - 本地推荐重写与评估/模型调研记录
+- `docs/architecture/chapter-read-semantics-2026-12.md` - 章节“已读”口径（详情页文案、章数角标、未读章数排序与追踪的统一判定，及与 Kotatsu-Redo 的差异）
 - `docs/unified_source_management.md` - 源管理 UI 重构方案（草案）
 - `.github/RELEASE_GUIDE.md` - 发布指南
 

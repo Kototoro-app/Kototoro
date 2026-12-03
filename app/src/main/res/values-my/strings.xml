@@ -832,10 +832,6 @@
     <string name="canceled">Canceled</string>
     <string name="account_already_exists">အကောင့် ရှိနှင့်ပြီးသား ဖြစ်သည်</string>
     <string name="back">Back</string>
-    <string name="badge_top_left">ဘယ်ဘက်အပေါ် တံဆိပ်များ</string>
-    <string name="badge_top_right">ညာဘက်အပေါ် တံဆိပ်များ</string>
-    <string name="badge_bottom_left">ဘယ်ဘက်အောက် တံဆိပ်များ</string>
-    <string name="badge_bottom_right">ညာဘက်အောက် တံဆိပ်များ</string>
     <string name="badge_tracker">ခြေရာခံဆိုက် အိုင်ကွန်များ</string>
     <string name="badge_score">ရမှတ် (ခြေရာခံဆိုက်မှ)</string>
     <string name="filter_group_reading_status">ဖတ်နေဆဲ</string>
@@ -1279,7 +1275,6 @@
     <string name="external_import_result_uninstalled_header">ရင်းမြစ်များကို မထည့်သွင်းရသေးပါ — အကြိုက်ဆုံးများကို ရှိရင်းအတိုင်း တင်သွင်းခဲ့သည်။ ပြန်လည်ချိတ်ဆက်ရန် ကိုက်ညီသော တိုးချဲ့မှုကို ထည့်သွင်းပါ -</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d ခု</string>
     <string name="external_import_result_failed">ရင်းမြစ်တစ်ခုခုနှင့် မကိုက်ညီသောကြောင့် %1$d ခုကို ကျော်သွားခဲ့သည်။</string>
-    <string name="external_import_result_consolidation_pending">ထပ်နေသော လက်ရာအချို့ကို မပေါင်းရသေးပါ၊ ၎င်းတို့သည် အမျိုးအစားများတွင် အကြိမ်များစွာ ပေါ်လာနိုင်သည်။ အက်ပ်ကို နောက်တစ်ကြိမ် ဖွင့်သည့်အခါ အလိုအလျောက် ထပ်မံကြိုးစားမည်။</string>
     <string name="packages_recommended_header">အကြံပြုထားသော</string>
     <string name="packages_recommended_count">ပက်ကေ့ဂျ် %1$d ခု</string>
     <string name="packages_recommended_missing_count">ပျောက်နေသော ရင်းမြစ် %1$d ခု</string>
@@ -3972,7 +3967,6 @@
     <string name="mangabaka_token_hint">Create a token in MangaBaka settings and paste it here.</string>
     <string name="mangabaka_auth_failed">Sign-in failed. Check token and connection.</string>
     <string name="favourite_categories_in_space">ဤ Space တွင် ပြသရန် အမျိုးအစားများ</string>
-    <string name="favourite_categories_in_space_hint">Categories are shared across Spaces. This only changes visibility.</string>
     <string name="choose_categories_to_show">ပြသမည့် အမျိုးအစားများ</string>
     <string name="show_all_categories">အမျိုးအစားအားလုံး ပြရန်</string>
     <string name="category_hidden_from_shelf">စင်ပေါ်မှ ဖုံးကွယ်ထားသည်</string>

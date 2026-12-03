@@ -838,10 +838,6 @@
     <string name="canceled">ରଦ୍ଦ କରାଗଲା</string>
     <string name="account_already_exists">ଆକାଉଣ୍ଟ୍ ପୂର୍ବରୁ ରହିଛି</string>
     <string name="back">ପଛକୁ</string>
-    <string name="badge_top_left">ଉପର-ବାମ ବ୍ୟାଜ୍</string>
-    <string name="badge_top_right">ଉପର-ଡାହାଣ ବ୍ୟାଜ୍</string>
-    <string name="badge_bottom_left">ତଳ-ବାମ ବ୍ୟାଜ୍</string>
-    <string name="badge_bottom_right">ତଳ-ଡାହାଣ ବ୍ୟାଜ୍</string>
     <string name="badge_tracker">ଟ୍ରାକିଂ ସାଇଟ୍ ଆଇକନ୍</string>
     <string name="badge_score">ସ୍କୋର୍ (ଟ୍ରାକର୍‌ରୁ)</string>
     <string name="filter_group_reading_status">ପଢ଼ୁଛି</string>
@@ -1279,7 +1275,6 @@
     <string name="external_import_result_uninstalled_header">ସ୍ରୋତଗୁଡ଼ିକ ଇନଷ୍ଟଲ୍ ହୋଇନାହିଁ — ପସନ୍ଦଗୁଡ଼ିକ ଯେପରି ଥିଲା ସେହିପରି ଆମদানি ହୋଇଥିଲା। ସେଗୁଡ଼ିକୁ ପୁନଃ-ସଂଯୋଗ କରିବା ପାଇଁ ମେଳାଉଥିବା ଏକ୍ସଟେନସନ୍ ଇନଷ୍ଟଲ୍ କରନ୍ତୁ:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d ଏଣ୍ଟ୍ରି</string>
     <string name="external_import_result_failed">%1$d ଟି ଏଣ୍ଟ୍ରି କୌଣସି ସ୍ରୋତ ସହିତ ମେଳ ହୋଇପାରିଲା ନାହିଁ ଏବଂ ବାଦ ଦିଆଗଲା।</string>
-    <string name="external_import_result_consolidation_pending">କିଛି ନକଲି କାମ ଏଯାଏଁ ମିଶ୍ରଣ ହୋଇପାରି ନାହିଁ; ସେଗୁଡ଼ିକ ବର୍ଗରେ କିଛି ଥର ଦୃଶ୍ମାନ ହୋଇପାରେ। ପରବର୍ତ୍ତୀ ଆପ୍ ଆରମ୍ଭରେ ଏକ ପୁନଃଚେଷ୍ଟା ସ୍ୱୟଂଚାଳିତ ଭାବରେ ଚାଲେ।</string>
     <string name="packages_recommended_header">ପରାମର୍ଶିତ</string>
     <string name="packages_recommended_count">%1$d ଟି ପ୍ୟାକେଜ୍</string>
     <string name="packages_recommended_missing_count">%1$d ଟି ଅନୁପସ୍ଥିତ ସ୍ରୋତ</string>
@@ -3984,7 +3979,6 @@
     <string name="mangabaka_token_hint">MangaBaka ଆକାଉଣ୍ଟ ସେଟିଂସ୍ରେ ଏକ ବ୍ୟକ୍ତିଗତ ପ୍ରବେଶ ଟୋକନ୍ ତିଆରି କରନ୍ତୁ ଏବଂ ଏହାକୁ ଏଠାରେ ପେଷ୍ଟ କରନ୍ତୁ। ଏହି ଟୋକନ୍ ଆପଣଙ୍କ MangaBaka ଆକାଉଣ୍ଟକୁ ସମ୍ପୂର୍ଣ୍ଣ ପ୍ରବେଶ ପ୍ରଦାନ କରେ।</string>
     <string name="mangabaka_auth_failed">ସାଇନ୍ ଇନ୍ କିମ୍ବା ଆପଣଙ୍କ ଲାଇବ୍ରେରୀ ଲୋଡ୍ ହୋଇପାରିଲା ନାହିଁ। ଆପଣଙ୍କ ଟୋକନ୍, ଅନୁମତି ଏବଂ ସଂଯୋଗ ଯାଞ୍ଚ କରନ୍ତୁ, ତା\'ପରେ ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।</string>
     <string name="favourite_categories_in_space">ଏହି ସ୍ପେସ୍ ରେ ଦେଖାଇବାକୁ ଥିବା ବର୍ଗଗୁଡ଼ିକ</string>
-    <string name="favourite_categories_in_space_hint">ଶ୍ରେଣୀଗୁଡ଼ିକ ପ୍ରତ୍ୟେକ Space ଦ୍ୱାରା ଅଂଶୀଦାର କରାଯାଇଥାଏ। ଏହା କେବଳ ପରିବର୍ତ୍ତନ କରେ ଯେ ସେଗୁଡ଼ିକ ମଧ୍ୟରୁ କେଉଁଗୁଡ଼ିକ ଏଠାରେ ତାଲିକାଭୁକ୍ତ ହୋଇଛି, ତେଣୁ ସମାନ ଶ୍ରେଣୀ ଗୋଟିଏ Space ରେ ଦୃଶ୍ୟମାନ ହୋଇପାରିବ ଏବଂ ଅନ୍ୟଟିରେ لੁକାୟିତ ହୋଇପାରିବ। ଯେଉଁ Space ସମସ୍ତ ଶ୍ରେଣୀକୁ ଲୁଚାଇବ, ତାହା ସେଗୁଡ଼ିକୁ ସମସ୍ତଙ୍କୁ ଦେଖାଇବା ଜାରି ରଖିବ।</string>
     <string name="choose_categories_to_show">ଦେଖାଇବା ପାଇଁ ଶ୍ରେଣୀଗୁଡ଼ିକ</string>
     <string name="show_all_categories">ସମସ୍ତ ବର୍ଗ ଦେଖାନ୍ତୁ</string>
     <string name="category_hidden_from_shelf">ସେଲ୍‌ରୁ ଲୁକ୍କାୟିତ</string>

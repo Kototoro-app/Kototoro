@@ -73,9 +73,7 @@ class ErrorDetailsActivity : BaseComposeActivity() {
                     }
                 },
                 dismissButton = {
-                    TvTextButton(onClick = {
-                        copyToClipboard(getString(R.string.error), exception.stackTraceToString())
-                    }) { Text(getString(androidx.preference.R.string.copy)) }
+                    TvTextButton(onClick = ::finishAfterTransition) { Text(getString(R.string.close)) }
                 },
             )
         }

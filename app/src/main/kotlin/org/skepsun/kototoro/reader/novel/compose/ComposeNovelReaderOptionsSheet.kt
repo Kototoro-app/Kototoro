@@ -79,7 +79,10 @@ internal fun ComposeNovelReaderOptionsSheet(
     autoScrollActive: Boolean = false,
     onTts: () -> Unit,
     onClearTranslationCache: () -> Unit,
+    onEditTranslation: (() -> Unit)? = null,
+    onEditGlossary: (() -> Unit)? = null,
     eInkMode: Boolean = false,
+    bookStylesAvailable: Boolean = true,
 ) {
     fun update(transform: NovelReaderSettings.() -> NovelReaderSettings) {
         onSettingsChanged(settings.transform().normalized())
@@ -109,9 +112,12 @@ internal fun ComposeNovelReaderOptionsSheet(
             NovelDetailTabs(
                 settings = settings,
                 update = ::update,
+                bookStylesAvailable = bookStylesAvailable,
                 dragModifier = dragModifier,
                 onToggleTranslation = onToggleTranslation,
                 onClearTranslationCache = onClearTranslationCache,
+                onEditTranslation = onEditTranslation?.let { edit -> { onDismiss(); edit() } },
+                onEditGlossary = onEditGlossary?.let { edit -> { onDismiss(); edit() } },
                 replaceRulesEnabled = replaceRulesEnabled,
                 onToggleReplaceRules = onToggleReplaceRules,
                 onShowReplaceRules = { onShowReplaceRules(); onDismiss() },
@@ -202,9 +208,12 @@ private fun novelThemeSwatches(): List<NovelReaderThemeSwatch> {
 private fun NovelDetailTabs(
     settings: NovelReaderSettings,
     update: NovelSettingsUpdate,
+    bookStylesAvailable: Boolean,
     dragModifier: Modifier,
     onToggleTranslation: () -> Unit,
     onClearTranslationCache: () -> Unit,
+    onEditTranslation: (() -> Unit)?,
+    onEditGlossary: (() -> Unit)?,
     replaceRulesEnabled: Boolean,
     onToggleReplaceRules: () -> Unit,
     onShowReplaceRules: () -> Unit,
@@ -213,7 +222,7 @@ private fun NovelDetailTabs(
     ReaderOptionsDetailTabs(
         tabs = listOf(
             ReaderOptionsTab(stringResource(R.string.novel_reader_tab_typography)) {
-                NovelTypographyPage(settings, update)
+                NovelTypographyPage(settings, update, bookStylesAvailable)
             },
             ReaderOptionsTab(stringResource(R.string.novel_reader_tab_reading)) {
                 NovelReadingPage(settings, update)
@@ -224,6 +233,8 @@ private fun NovelDetailTabs(
                     update = update,
                     onToggleTranslation = onToggleTranslation,
                     onClearTranslationCache = onClearTranslationCache,
+                    onEditTranslation = onEditTranslation,
+                    onEditGlossary = onEditGlossary,
                     replaceRulesEnabled = replaceRulesEnabled,
                     onToggleReplaceRules = onToggleReplaceRules,
                     onShowReplaceRules = onShowReplaceRules,
@@ -241,6 +252,7 @@ private fun NovelDetailTabs(
 private fun NovelTypographyPage(
     settings: NovelReaderSettings,
     update: NovelSettingsUpdate,
+    bookStylesAvailable: Boolean,
 ) = NovelTypographyOptionsPage(
     fontSize = novelFontSizeOption(settings, update),
     lineSpacing = NovelReaderValueOption(
@@ -286,12 +298,14 @@ private fun NovelTypographyPage(
             checked = settings.enableParagraphIndent,
             onCheckedChange = { update { copy(enableParagraphIndent = it) } },
         )
-        ReaderOptionDivider()
-        ReaderOptionSwitchRow(
-            label = stringResource(R.string.novel_book_styles),
-            checked = settings.useBookStyles,
-            onCheckedChange = { update { copy(useBookStyles = it) } },
-        )
+        if (bookStylesAvailable) {
+            ReaderOptionDivider()
+            ReaderOptionSwitchRow(
+                label = stringResource(R.string.novel_book_styles),
+                checked = settings.useBookStyles,
+                onCheckedChange = { update { copy(useBookStyles = it) } },
+            )
+        }
     },
 )
 
@@ -360,6 +374,8 @@ private fun NovelTranslationToolsPage(
     update: NovelSettingsUpdate,
     onToggleTranslation: () -> Unit,
     onClearTranslationCache: () -> Unit,
+    onEditTranslation: (() -> Unit)?,
+    onEditGlossary: (() -> Unit)?,
     replaceRulesEnabled: Boolean,
     onToggleReplaceRules: () -> Unit,
     onShowReplaceRules: () -> Unit,
@@ -403,6 +419,16 @@ private fun NovelTranslationToolsPage(
     }
     item {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (onEditTranslation != null) {
+                FilledTonalButton(onClick = onEditTranslation, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.novel_translation_edit_paragraphs))
+                }
+            }
+            if (onEditGlossary != null) {
+                FilledTonalButton(onClick = onEditGlossary, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.novel_translation_edit_glossary))
+                }
+            }
             FilledTonalButton(
                 onClick = onToggleTranslation,
                 modifier = Modifier.fillMaxWidth().tvFocusable(addFocusTarget = false),

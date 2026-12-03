@@ -1,6 +1,7 @@
 package org.skepsun.kototoro.core.ui.compose
 
 import org.skepsun.kototoro.core.ui.chips.CompactChoicePill
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,6 +14,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
@@ -31,12 +35,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.skepsun.kototoro.core.ui.adaptive.TvTextButton
+import org.skepsun.kototoro.core.ui.adaptive.tvChipRing
 import org.skepsun.kototoro.core.ui.adaptive.tvFocusable
+import org.skepsun.kototoro.core.ui.adaptive.tvIconButtonRing
 
 /*
  * The filter panel vocabulary of Android's favourites page (`FavoritesFilterPanelContent`): titled group cards,
@@ -290,5 +299,104 @@ fun <K> FilterFacetDropdown(
                 enabled = anyChecked,
             )
         }
+    }
+}
+
+/**
+ * Compact saved-filter preset chip that keeps its trailing menu button reachable when the preset
+ * name ellipsizes and exposes toggle selection semantics independently of the menu trigger.
+ */
+@Composable
+fun FilterPresetChip(
+    name: String,
+    selected: Boolean,
+    autoEnabled: Boolean,
+    moreContentDescription: String,
+    onToggle: () -> Unit,
+    onOpenMenu: () -> Unit,
+    checkIcon: @Composable () -> Unit,
+    moreIcon: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    toggleModifier: Modifier = Modifier,
+    moreModifier: Modifier = Modifier,
+    menuExpanded: Boolean = false,
+    onDismissMenu: () -> Unit = {},
+    menuContainerColor: Color = MenuDefaults.containerColor,
+    menuContent: @Composable ColumnScope.() -> Unit = {},
+) {
+    val pillShape = if (selected) CircleShape else RoundedCornerShape(10.dp)
+    Box(modifier = modifier) {
+        Surface(
+            shape = pillShape,
+            color = if (selected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
+            },
+            contentColor = if (selected) {
+                MaterialTheme.colorScheme.onPrimary
+            } else {
+                MaterialTheme.colorScheme.onSecondaryContainer
+            },
+            border = if (!selected && autoEnabled) {
+                BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
+            } else {
+                null
+            },
+        ) {
+            Row(
+                modifier = Modifier.heightIn(min = 28.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .heightIn(min = 28.dp)
+                        .clip(pillShape)
+                        .tvChipRing(pillShape)
+                        .semantics(mergeDescendants = true) {}
+                        .selectable(
+                            selected = selected,
+                            onClick = onToggle,
+                        )
+                        .then(toggleModifier)
+                        .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (selected) {
+                        checkIcon()
+                    }
+                    Text(
+                        text = name,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .tvIconButtonRing()
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = moreContentDescription,
+                            onClick = onOpenMenu,
+                        )
+                        .then(moreModifier),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    moreIcon()
+                }
+            }
+        }
+        DropdownMenu(
+            containerColor = menuContainerColor,
+            expanded = menuExpanded,
+            onDismissRequest = onDismissMenu,
+            content = menuContent,
+        )
     }
 }

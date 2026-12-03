@@ -8,6 +8,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
@@ -163,6 +164,15 @@ fun rememberResolvedContentSource(source: ContentSource): ContentSource {
         }
     }
 }
+
+/**
+ * `source_origins` display names by source key, for titles that are built outside a per-source
+ * composable (lists, joined strings). Empty outside a [ContentSourceResolutionProvider].
+ */
+@Composable
+@ReadOnlyComposable
+fun currentSourceOriginNames(): Map<String, String> =
+    LocalContentSourceResolutionSnapshot.current?.originNames.orEmpty()
 
 /**
  * Display name persisted in `source_origins` for sources whose extension is not

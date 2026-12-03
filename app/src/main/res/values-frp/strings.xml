@@ -832,10 +832,6 @@
     <string name="canceled">Anulâ</string>
     <string name="account_already_exists">Lo compto ègziste ja</string>
     <string name="back">Retôrn</string>
-    <string name="badge_top_left">Bâdges d\'amont a gôch·e</string>
-    <string name="badge_top_right">Bâdges d\'amont a drêta</string>
-    <string name="badge_bottom_left">Bâdges d\'aval a gôch·e</string>
-    <string name="badge_bottom_right">Bâdges d\'aval a drêta</string>
     <string name="badge_tracker"> Icônes du set de suivi</string>
     <string name="badge_score">Nôta (du set de suivi)</string>
     <string name="filter_group_reading_status">En liisiôna</string>
@@ -1278,7 +1274,6 @@
     <string name="external_import_result_uninstalled_header">Sôrses pas instalèes — los favorits ont étè importès tel quèl. Instalè la lo pouarna corespondent por los revalentar :</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d entrèes</string>
     <string name="external_import_result_failed">%1$d entrèes ont pas pos étre revalantâs a una sôrse et ont étè saltès.</string>
-    <string name="external_import_result_consolidation_pending">Quârques ôvres doblers ont pas possu étre fusionâs oncora ; ils porront parètre plus de fês dedens les catègories. Una novèla tempâta sè fèt otonomicament a lo comencement après.</string>
     <string name="packages_recommended_header">Recommandès</string>
     <string name="packages_recommended_count">%1$d pacâges</string>
     <string name="packages_recommended_missing_count">%1$d sôrses manquentes</string>
@@ -3894,7 +3889,6 @@
     <string name="mangabaka_token_hint">Créez un jeton d\'accès personnel dans les paramètres MangaBaka et collez-le ici. Ce jeton donne un accès complet à votre compte.</string>
     <string name="mangabaka_auth_failed">Échec de connexion ou de chargement de la bibliothèque. Vérifiez jeton, permissions et connexion, puis réessayez.</string>
     <string name="favourite_categories_in_space">Catégories à afficher dans cet Espace</string>
-    <string name="favourite_categories_in_space_hint">Catègories partagiâs entre tots los Èspâces. Cela changi a fâre solament queles sont listâste, don la mème catègorie pôt étre montrâ en un Èspâc et celâ en un ôtro. Un Èspâc que celârét tot garda tot</string>
     <string name="choose_categories_to_show">Catégories à afficher</string>
     <string name="show_all_categories">Montrâ totes catègories</string>
     <string name="category_hidden_from_shelf">Masqué de l\'étagère</string>

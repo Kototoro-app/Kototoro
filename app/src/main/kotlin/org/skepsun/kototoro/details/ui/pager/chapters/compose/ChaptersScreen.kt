@@ -15,7 +15,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -38,6 +46,7 @@ import org.skepsun.kototoro.details.ui.compose.state.DetailsPaneState
 import org.skepsun.kototoro.details.ui.compose.state.rememberDetailsPaneNestedScrollConnection
 import org.skepsun.kototoro.core.ui.widgets.ChipModel
 import org.skepsun.kototoro.details.ui.model.chapterFastScrollLabelAt
+import org.skepsun.kototoro.details.ui.model.ChapterGapItem
 import org.skepsun.kototoro.details.ui.model.ChapterListItem
 import org.skepsun.kototoro.list.domain.ListFilterOption
 import org.skepsun.kototoro.list.ui.model.CollapsibleListHeader
@@ -45,7 +54,7 @@ import org.skepsun.kototoro.list.ui.model.ListHeader
 import org.skepsun.kototoro.list.ui.model.ListModel
 
 internal fun ListModel.isChapterSectionHeader(): Boolean =
-    this is ListHeader || this is CollapsibleListHeader
+    this is ListHeader || this is CollapsibleListHeader || this is ChapterGapItem
 
 private const val ChapterFocusAttempts = 20
 
@@ -58,6 +67,8 @@ fun ChaptersScreen(
     requestInitialFocus: Boolean = true,
     detailsPaneState: DetailsPaneState? = null,
     gridScale: Float,
+    /** Chapters missing across the whole list; above zero a note leads the list. */
+    missingChapterTotal: Int = 0,
     selectedItemIds: Set<Long>,
     filterChips: List<ChipModel>,
     isLoading: Boolean,
@@ -130,6 +141,7 @@ fun ChaptersScreen(
         itemKey = { item ->
             when (item) {
                 is ChapterListItem -> "chapter_${item.chapter.id}_${item.chapter.url}"
+                is ChapterGapItem -> "gap_${item.beforeChapterId}"
                 is CollapsibleListHeader -> "header_${item.groupId}"
                 is ListHeader -> "header_${item.getText(context)}"
                 else -> "item_${item::class.java.simpleName}"
@@ -145,6 +157,18 @@ fun ChaptersScreen(
         listState = listState,
         gridState = gridState,
         contentModifier = paneNestedScrollModifier,
+        leadingContent = if (missingChapterTotal > 0) {
+            {
+                Text(
+                    text = pluralStringResource(R.plurals.chapters_missing, missingChapterTotal, missingChapterTotal),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
+        } else {
+            null
+        },
         scrollableModifier = if (isTvPresentation) Modifier.focusGroup() else Modifier,
         filters = {
             ChapterFilterBar(
@@ -204,6 +228,7 @@ fun ChaptersScreen(
                         showFirstPageThumbnail = showFirstPageThumbnails)
                 }
             }
+            is ChapterGapItem -> ChapterGapDivider(item.missingCount)
             is CollapsibleListHeader -> CollapsibleHeaderUI(item, onClick = { onHeaderClick(item) })
             is ListHeader -> ChapterHeaderUI(text = item.getText(context) ?: "")
         }
@@ -257,3 +282,21 @@ private fun ChapterHeaderUI(
     expandIcon = rememberVectorPainter(Icons.Default.ArrowDropDown),
     onClick = onClick,
 )
+
+/** A divider noting chapters the source skips, e.g. chapter 5 followed by chapter 10. */
+@Composable
+private fun ChapterGapDivider(missingCount: Int, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        HorizontalDivider(modifier = Modifier.weight(1f))
+        Text(
+            text = pluralStringResource(R.plurals.chapters_missing, missingCount, missingCount),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        HorizontalDivider(modifier = Modifier.weight(1f))
+    }
+}

@@ -252,8 +252,8 @@
     <string name="use_fingerprint">利用可能な場合、指紋認証を使用する</string>
     <string name="appwidget_shelf_description">お気に入りの漫画</string>
     <string name="report">報告</string>
-    <string name="status_reading">読書</string>
-    <string name="status_re_reading">再読込</string>
+    <string name="status_reading">追っている</string>
+    <string name="status_re_reading">見返し中</string>
     <string name="status_completed">完了</string>
     <string name="status_on_hold">保留中</string>
     <string name="tracking">追跡</string>
@@ -925,8 +925,6 @@
     <string name="backup_tg_check">APIが動作するか確認</string>
     <string name="backup_tg_echo">テストメッセージ</string>
     <string name="backup_tg_id_not_set">チャットIDが設定されていません</string>
-    <string name="badge_bottom_left">左下バッジ</string>
-    <string name="badge_bottom_right">右下バッジ</string>
     <string name="badge_favorite">お気に入り</string>
     <string name="badge_invalid">無効</string>
     <string name="badge_language">言語</string>
@@ -936,8 +934,6 @@
     <string name="badge_score">スコア（トラッカーから）</string>
     <string name="badge_search_only">検索のみ</string>
     <string name="badge_source_icon">ソースアイコン</string>
-    <string name="badge_top_left">左上バッジ</string>
-    <string name="badge_top_right">右上バッジ</string>
     <string name="badge_tracker">トラッキングサイトアイコン</string>
     <string name="badge_valid">有効</string>
     <string name="badges_in_lists">リスト内バッジ</string>
@@ -2752,14 +2748,14 @@
     <string name="suggestions_preferred_sources_summary">選択したソースからのサジェストを優先する</string>
     <string name="suggestions_excluded_sources">除外ソース</string>
     <string name="suggestions_excluded_sources_summary">選択したソースからサジェストを取得しない</string>
-    <string name="filter_group_reading_status">読書状況</string>
+    <string name="filter_group_reading_status">ステータス</string>
     <string name="filter_group_publication_status">出版状況</string>
     <string name="filter_group_content_rating">レーティング</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>
-    <string name="reading_status_planned">読書予定</string>
-    <string name="reading_status_reading">読書中</string>
-    <string name="reading_status_re_reading">再読中</string>
-    <string name="reading_status_completed">読破済み</string>
+    <string name="reading_status_planned">予定</string>
+    <string name="reading_status_reading">追っている</string>
+    <string name="reading_status_re_reading">見返し中</string>
+    <string name="reading_status_completed">完了</string>
     <string name="reading_status_on_hold">保留中</string>
     <string name="reading_status_dropped">中断</string>
     <string name="notes">メモ</string>
@@ -2896,7 +2892,6 @@
     <string name="external_import_result_uninstalled_header">ソースがインストールされていません。お気に入りはそのままインポートされました。リンクし直すには一致する拡張機能をインストールしてください：</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d件</string>
     <string name="external_import_result_failed">%1$d件のエントリがどのソースとも一致せず、スキップされました。</string>
-    <string name="external_import_result_consolidation_pending">一部の重複した作品をまだ統合できませんでした。カテゴリに複数表示される場合があります。次回のアプリ起動時に自動で再試行されます。</string>
     <string name="packages_recommended_header">おすすめ</string>
     <string name="packages_recommended_count">%1$d個のパッケージ</string>
     <string name="packages_recommended_missing_count">未導入のソース %1$d件</string>
@@ -4029,7 +4024,6 @@
     <string name="mangabaka_token_hint">MangaBakaのアカウント設定でパーソナルアクセストークンを作成し、ここに貼り付けてください。このトークンにより、MangaBakaアカウントへのフルアクセスが許可されます。</string>
     <string name="mangabaka_auth_failed">サインインまたはライブラリの読み込みに失敗しました。トークン、権限、接続を確認してもう一度お試しください。</string>
     <string name="favourite_categories_in_space">このスペースに表示するカテゴリ</string>
-    <string name="favourite_categories_in_space_hint">カテゴリはすべてのスペースで共有されます。これはここにリスト表示される項目のみを変更するため、同じカテゴリをあるスペースでは表示し、別のスペースでは非表示にできます。すべてのカテゴリを非表示にするスペースでも、すべてのカテゴリが引き続き表示されます。</string>
     <string name="choose_categories_to_show">表示するカテゴリ</string>
     <string name="show_all_categories">すべてのカテゴリを表示</string>
     <string name="category_hidden_from_shelf">本棚から非表示</string>

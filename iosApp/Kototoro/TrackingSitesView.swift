@@ -35,6 +35,8 @@ struct TrackingSitesView: View {
     @State private var mutating = false
     @State private var usingKey: String?
     @State private var error: String?
+    @State private var notice: String?
+    @State private var useMetadata = true
     @State private var page: Int32 = 0
     @State private var hasMore = false
     @State private var request: UUID?
@@ -58,6 +60,12 @@ struct TrackingSitesView: View {
     var body: some View {
         List {
             if content != nil { currentMetadata }
+            if let notice {
+                Section {
+                    Label(notice, systemImage: "checkmark.circle.fill").font(.subheadline)
+                        .accessibilityIdentifier("tracking.notice")
+                }
+            }
             if content == nil {
                 Section {
                     Picker("追踪网站", selection: $section) {
@@ -111,6 +119,10 @@ struct TrackingSitesView: View {
                             .disabled(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                             .accessibilityIdentifier("tracking.search")
                     }
+                    if content != nil {
+                        Toggle("关联后用它的资料展示", isOn: $useMetadata).font(.subheadline)
+                            .accessibilityIdentifier("tracking.useMetadata")
+                    }
                     if submittedQuery.isEmpty {
                         Picker("榜单", selection: Binding(get: { effectiveCategory }, set: { category = $0 })) {
                             ForEach(catalogSections, id: \.id) { Text($0.title).tag($0.id) }
@@ -131,8 +143,8 @@ struct TrackingSitesView: View {
                             query = ""; submittedQuery = ""
                         }.font(.caption)
                     }
-                } header: { Text(content == nil ? "检索追踪网站" : "换一份作品资料") }
-                if service == 5 {
+                } header: { Text(content == nil ? "检索追踪网站" : "添加关联 · 已登录的网站自动同步进度") }
+                if service == 5 && content == nil {
                     Section {
                         NavigationLink { TrackingConnectionView() } label: {
                             Label("Bangumi 连接设置", systemImage: "network")
@@ -152,18 +164,19 @@ struct TrackingSitesView: View {
                                 if let tracking = library.library?.tracking {
                                     preview = TrackingPreviewSelection(item: item, tracking: tracking)
                                 }
-                            } label: { TrackingItemRow(item: item) }
+                            } label: { TrackingItemRow(item: item, compact: content != nil) }
                                 .buttonStyle(.plain)
                                 .accessibilityIdentifier("tracking.result.\(item.remoteId)")
                             if let content, item.mediaKind == content.mediaKind {
+                                let isBound = bindings.contains { $0.key == item.key }
                                 Button {
                                     Task { await use(item) }
                                 } label: {
                                     if usingKey == item.key { ProgressView() }
-                                    else { Text(selectedKey == item.key ? "使用中" : "使用").font(.subheadline.weight(.semibold)) }
+                                    else { Text(isBound ? "已关联" : "关联").font(.subheadline.weight(.semibold)) }
                                 }
                                 .buttonStyle(.borderedProminent)
-                                .disabled(mutating || selectedKey == item.key)
+                                .disabled(mutating || isBound)
                                 .accessibilityIdentifier("tracking.use.\(item.remoteId)")
                             }
                         }
@@ -184,6 +197,8 @@ struct TrackingSitesView: View {
                 }
             }
         }
+        .listSectionSpacing(.compact)
+        .environment(\.defaultMinListRowHeight, 34)
         .navigationTitle(content == nil ? "追踪网站" : "追踪与资料")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -223,47 +238,20 @@ struct TrackingSitesView: View {
         }
     }
 
-    private var currentMetadata: some View {
+    @ViewBuilder private var currentMetadata: some View {
+        if !bindings.isEmpty { displaySection }
+    }
+
+    private var displaySection: some View {
         Section {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("当前资料 · \(bindings.first(where: { $0.key == selectedKey })?.siteTitle ?? String(localized: "内容源"))")
-                        .font(.subheadline.weight(.medium))
-                    Text(bindings.first(where: { $0.key == selectedKey })?.title ?? content?.title ?? "")
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            if let content {
+                TrackingBindingsPanel(content: content, bindings: bindings, selectedKey: selectedKey, showsAdd: false) {
+                    Task { await loadBindings(); await library.refresh(); onChange() }
                 }
-                Spacer()
-                if selectedKey != nil {
-                    Button("恢复源信息") { Task { await select(nil) } }
-                        .font(.caption).accessibilityIdentifier("tracking.useSource")
-                }
-                if !bindings.isEmpty {
-                    Menu("已关联资料", systemImage: "ellipsis.circle") {
-                        ForEach(bindings, id: \.key) { item in
-                            Button("使用 \(item.siteTitle) 资料") { Task { await select(item) } }
-                            Button("解除 \(item.siteTitle) 关联", role: .destructive) { Task { await unbind(item) } }
-                        }
-                    }
-                }
+                TrackingSyncBanner(content: content, tracking: library.library?.tracking, model: library.trackingAccounts)
             }
-            .disabled(mutating)
-            if let content, let tracking = library.library?.tracking {
-                ForEach(bindings, id: \.key) { item in
-                    NavigationLink {
-                        TrackingProgressView(content: content, item: item, tracking: tracking, model: library.trackingAccounts) {
-                            Task { await loadBindings(); await library.refresh() }
-                        }
-                    } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Label(item.siteTitle, systemImage: "chart.line.uptrend.xyaxis")
-                            Text(item.title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                        }
-                    }
-                    .accessibilityIdentifier("tracking.manage.\(item.service)")
-                }
-                TrackingSyncBanner(content: content, tracking: tracking, model: library.trackingAccounts)
-            }
-        } footer: { Text("资料决定封面与介绍；点开已关联网站管理账号追踪。") }
+        }
+        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
     }
 
     private func ensureSite() {
@@ -328,9 +316,15 @@ struct TrackingSitesView: View {
     }
 
     @MainActor private func use(_ item: IosTrackingItem) async {
-        usingKey = item.key
-        defer { usingKey = nil }
-        await mutate { tracking, content in try await tracking.bind(content: content, item: item) }
+        guard !mutating, let tracking = library.library?.tracking, let content else { return }
+        usingKey = item.key; mutating = true; error = nil; notice = nil
+        defer { usingKey = nil; mutating = false }
+        do {
+            let outcome = try await library.trackingAccounts.bind(content: content, item: item,
+                                                                 useMetadata: useMetadata, tracking: tracking)
+            notice = TrackingBindNotice.text(outcome, site: item.siteTitle, usedMetadata: useMetadata)
+            await loadBindings(); await library.refresh(); onChange()
+        } catch { self.error = error.localizedDescription }
     }
 
     @MainActor private func unbind(_ item: IosTrackingItem) async {
@@ -348,9 +342,58 @@ struct TrackingSitesView: View {
     }
 }
 
+/// A star hugging its score; `Label` puts a wide gap between icon and title, which reads as two separate items.
+struct StarScore: View {
+    let value: String
+    var spacing: CGFloat = 3
+    var body: some View {
+        HStack(spacing: spacing) {
+            Image(systemName: "star.fill").foregroundStyle(.yellow).imageScale(.small)
+            Text(verbatim: value).monospacedDigit()
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("评分 \(value)")
+    }
+}
+
+enum TrackingBindNotice {
+    static func text(_ outcome: TrackingAccountsModel.BindOutcome, site: String, usedMetadata: Bool) -> String {
+        let shown = usedMetadata ? String(localized: "，并使用其资料展示") : ""
+        switch outcome {
+        case .linkedAccount: return String(localized: "已关联 \(site)，阅读进度会自动同步") + shown
+        case .noAccount: return String(localized: "已关联 \(site)。连接账号后可自动同步进度") + shown
+        case .accountFailed(let reason): return String(localized: "已关联 \(site)，但同步失败：\(reason)") + shown
+        }
+    }
+}
+
 struct TrackingItemRow: View {
     let item: IosTrackingItem
+    var compact = false
     var body: some View {
+        if compact { compactBody } else { fullBody }
+    }
+
+    private var compactBody: some View {
+        HStack(spacing: 10) {
+            AsyncImage(url: item.coverUrl.flatMap(URL.init(string:))) { image in
+                image.resizable().scaledToFill()
+            } placeholder: { Rectangle().fill(.quaternary) }
+                .frame(width: 36, height: 52).clipShape(.rect(cornerRadius: 5))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.title).font(.subheadline.weight(.medium)).lineLimit(2)
+                HStack(spacing: 6) {
+                    if let year = item.year { Text(String(year.intValue)) }
+                    if let score = item.score, item.scoreMax > 0 {
+                        StarScore(value: String(format: "%.1f", score.floatValue / item.scoreMax * 10), spacing: 2)
+                    }
+                }.font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var fullBody: some View {
         HStack(alignment: .top, spacing: 12) {
             AsyncImage(url: item.coverUrl.flatMap(URL.init(string:))) { image in
                 image.resizable().scaledToFill()
@@ -362,7 +405,7 @@ struct TrackingItemRow: View {
                 Text("\(item.siteTitle) · #\(item.remoteId)").font(.caption).foregroundStyle(.secondary)
                 HStack {
                     if let year = item.year { Text(String(year.intValue)) }
-                    if let score = item.score { Label(String(format: "%.1f", score.floatValue / item.scoreMax * 10), systemImage: "star.fill") }
+                    if let score = item.score { StarScore(value: String(format: "%.1f", score.floatValue / item.scoreMax * 10), spacing: 2) }
                     if item.mediaKind == "NOVEL" { Text("小说") }
                 }.font(.caption).foregroundStyle(.secondary)
             }
@@ -455,6 +498,8 @@ struct TrackingItemPreview: View {
     @State private var expandedSummary = false
     @State private var openingWork = false
     @State private var bound = false
+    @State private var useMetadata = true
+    @State private var accountNote: String?
     private var target: IosSourceContent? { content ?? chosenWork }
     private var displayed: IosTrackingItem { details ?? item }
 
@@ -560,12 +605,14 @@ struct TrackingItemPreview: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }.accessibilityIdentifier("tracking.chosenWork")
+                Toggle("用它的资料展示", isOn: $useMetadata).disabled(bound)
+                    .accessibilityIdentifier("tracking.preview.useMetadata")
                 Button {
                     Task { await bind(target) }
                 } label: {
                     HStack {
                         if saving { ProgressView() }
-                        Label(bound ? "已关联此作品" : "绑定并使用此作品的信息",
+                        Label(bound ? "已关联此作品" : "关联此作品",
                               systemImage: bound ? "checkmark.circle.fill" : "link")
                     }.frame(maxWidth: .infinity).padding(.vertical, 5)
                 }
@@ -577,10 +624,14 @@ struct TrackingItemPreview: View {
                         searchingWork = true
                     }.disabled(saving)
                 }
+                if let accountNote { Text(accountNote).font(.caption).foregroundStyle(.secondary) }
                 NavigationLink {
                     TrackingProgressView(content: target, item: displayed, tracking: tracking,
                         model: library.trackingAccounts, onSaved: onTracked)
-                } label: { Label("管理追踪进度", systemImage: "chart.line.uptrend.xyaxis") }
+                } label: {
+                    Label(library.trackingAccounts.accounts[displayed.service] == nil ? "连接账号并追踪进度" : "编辑追踪状态与评分",
+                          systemImage: "chart.line.uptrend.xyaxis")
+                }
                     .disabled(saving || loading || details == nil).accessibilityIdentifier("tracking.track")
             } else if target == nil {
                 Button {
@@ -596,7 +647,7 @@ struct TrackingItemPreview: View {
                 Text("作品类型不同，请选择相同类型的条目。").font(.caption).foregroundStyle(.secondary)
             }
         } header: { Text(target == nil ? "找到可阅读或播放的作品" : "关联到本地作品") }
-          footer: { Text("关联后使用网站封面与简介；账号进度同步可在关联后单独开启。") }
+          footer: { Text("一步完成：关联作品；已登录该网站时同时开始自动同步进度，也可选择是否用它的封面与简介展示。") }
     }
 
     @MainActor private func bind(_ target: IosSourceContent) async {
@@ -604,8 +655,10 @@ struct TrackingItemPreview: View {
         saving = true; error = nil
         defer { saving = false }
         do {
-            try await tracking.bind(content: target, item: details)
+            let outcome = try await library.trackingAccounts.bind(content: target, item: details,
+                                                                 useMetadata: useMetadata, tracking: tracking)
             bound = true
+            accountNote = TrackingBindNotice.text(outcome, site: details.siteTitle, usedMetadata: useMetadata)
             if content == nil && sources.runtime != nil {
                 // Refresh the parent after dismissal; publishing while pushing can replace the preview's state.
                 openingWork = true
@@ -784,5 +837,227 @@ private struct TrackingLocalWorkPicker: View {
         .searchable(text: $query, prompt: "搜索收藏和最近阅读")
         .navigationTitle("选择本地作品").navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
+    }
+}
+
+
+private struct TrackingPanelSheet: Identifiable {
+    let item: IosTrackingItem
+    let connect: Bool
+    var id: String { item.key + (connect ? "#connect" : "#progress") }
+}
+
+/// The works a title is bound to — the source's own plus each tracker's — as compact covers or rows. Tapping one makes
+/// it the data the details page shows; the menu manages that tracker's progress, opens the site or removes the link.
+struct TrackingBindingsPanel: View {
+    @EnvironmentObject private var library: LibraryModel
+    @EnvironmentObject private var sources: SourcesModel
+    @AppStorage("tracking.bindings.layout") private var layout = "grid"
+    let content: IosSourceContent
+    let bindings: [IosTrackingItem]
+    let selectedKey: String?
+    var showsAdd = true
+    var onAdd: () -> Void = {}
+    let onChange: () -> Void
+    @State private var busy = false
+    @State private var error: String?
+    @State private var sheet: TrackingPanelSheet?
+
+    private var model: TrackingAccountsModel { library.trackingAccounts }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("追踪关联").font(.headline)
+                Spacer()
+                Picker("布局", selection: $layout) {
+                    Image(systemName: "square.grid.2x2").tag("grid")
+                    Image(systemName: "list.bullet").tag("list")
+                }.pickerStyle(.segmented).frame(width: 96)
+                    .accessibilityIdentifier("tracking.bindings.layout")
+                if showsAdd {
+                    Button(action: onAdd) { Image(systemName: "plus.circle.fill").font(.title3) }
+                        .buttonStyle(.plain).foregroundStyle(Color.accentColor)
+                        .accessibilityLabel("添加关联").accessibilityIdentifier("tracking.bindings.add")
+                }
+            }
+            if layout == "grid" {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 62, maximum: 76), spacing: 8, alignment: .top)], spacing: 10) {
+                    sourceTile
+                    ForEach(bindings, id: \.key) { tile($0) }
+                }
+            } else {
+                VStack(spacing: 8) {
+                    sourceRow
+                    ForEach(bindings, id: \.key) { row($0) }
+                }
+            }
+            if let error { Text(error).font(.caption).foregroundStyle(.red) }
+        }
+        .disabled(busy)
+        .sheet(item: $sheet) { selection in
+            NavigationStack {
+                if let tracking = library.library?.tracking {
+                    if selection.connect, let site = tracking.sites.first(where: { $0.id == selection.item.service }) {
+                        TrackingAccountView(site: site, model: model)
+                            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("完成") { sheet = nil } } }
+                    } else {
+                        TrackingProgressView(content: content, item: selection.item, tracking: tracking, model: model) { onChange() }
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: Tiles
+
+    private func score(_ item: IosTrackingItem) -> String? {
+        guard let value = item.score, item.scoreMax > 0, value.floatValue > 0 else { return nil }
+        return String(format: "%.1f", value.floatValue / item.scoreMax * 10)
+    }
+
+    private var sourceScore: String? {
+        content.rating > 0 ? String(format: "%.1f", Double(content.rating) * 10) : nil
+    }
+
+    private func syncCaption(_ item: IosTrackingItem) -> String {
+        if model.accounts[item.service] == nil { return String(localized: "未登录") }
+        return model.automatic(item.service) ? String(localized: "自动同步") : String(localized: "同步已关闭")
+    }
+
+    private var sourceTile: some View {
+        Button { select(nil) } label: {
+            tileLabel(selected: selectedKey == nil, caption: String(localized: "内容源"), title: content.title, sync: nil,
+                      rating: sourceScore) {
+                if let runtime = sources.runtime { CoverImage(runtime: runtime, content: content) }
+                else { Rectangle().fill(.quaternary) }
+            }
+        }.buttonStyle(.plain).accessibilityIdentifier("tracking.useSource")
+    }
+
+    private func tile(_ item: IosTrackingItem) -> some View {
+        Button { select(item) } label: {
+            tileLabel(selected: selectedKey == item.key, caption: item.siteTitle, title: item.title,
+                      sync: model.accounts[item.service] != nil && model.automatic(item.service),
+                      rating: score(item)) {
+                AsyncImage(url: item.coverUrl.flatMap(URL.init(string:))) { $0.resizable().scaledToFill() }
+                    placeholder: { Rectangle().fill(.quaternary) }
+            }
+        }
+        .buttonStyle(.plain)
+        .contextMenu { menu(item) }
+        .accessibilityIdentifier("tracking.display.\(item.service)")
+    }
+
+    private func tileLabel<Cover: View>(selected: Bool, caption: String, title: String, sync: Bool?,
+                                        rating: String?, @ViewBuilder cover: () -> Cover) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Color.clear
+                .aspectRatio(2 / 3, contentMode: .fit)
+                .overlay { cover() }
+                .clipped()
+                .clipShape(.rect(cornerRadius: 8))
+                .overlay { RoundedRectangle(cornerRadius: 8).stroke(selected ? Color.accentColor : .clear, lineWidth: 2.5) }
+                .overlay(alignment: .topTrailing) {
+                    if selected {
+                        Image(systemName: "checkmark.circle.fill").font(.callout).foregroundStyle(.white, Color.accentColor).padding(3)
+                    }
+                }
+                .overlay(alignment: .bottomLeading) {
+                    if let rating {
+                        HStack(spacing: 2) {
+                            Image(systemName: "star.fill").font(.system(size: 8, weight: .bold)).foregroundStyle(.yellow)
+                            Text(rating).font(.system(size: 10, weight: .semibold).monospacedDigit()).foregroundStyle(.white)
+                        }
+                            .padding(.horizontal, 5).padding(.vertical, 2)
+                            .background(.black.opacity(0.6), in: .capsule).padding(4)
+                    }
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    if sync == true {
+                        Image(systemName: "arrow.triangle.2.circlepath").font(.caption2.weight(.bold)).foregroundStyle(.white)
+                            .padding(4).background(.black.opacity(0.55), in: .circle).padding(4)
+                    }
+                }
+            Text(caption).font(.system(size: 10, weight: .semibold)).foregroundStyle(selected ? Color.accentColor : .secondary).lineLimit(1)
+            Text(title).font(.caption2).lineLimit(2).multilineTextAlignment(.leading)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    // MARK: Rows
+
+    private var sourceRow: some View {
+        Button { select(nil) } label: {
+            rowLabel(selected: selectedKey == nil, caption: [String(localized: "内容源原始资料"), sourceScore.map { "★ \($0)" }].compactMap { $0 }.joined(separator: " · "),
+                     title: content.title) {
+                if let runtime = sources.runtime { CoverImage(runtime: runtime, content: content) }
+                else { Rectangle().fill(.quaternary) }
+            }
+        }.buttonStyle(.plain).accessibilityIdentifier("tracking.useSource")
+    }
+
+    private func row(_ item: IosTrackingItem) -> some View {
+        Button { select(item) } label: {
+            rowLabel(selected: selectedKey == item.key, caption: ["\(item.siteTitle)", score(item).map { "★ \($0)" }, syncCaption(item)].compactMap { $0 }.joined(separator: " · "),
+                     title: item.title) {
+                AsyncImage(url: item.coverUrl.flatMap(URL.init(string:))) { $0.resizable().scaledToFill() }
+                    placeholder: { Rectangle().fill(.quaternary) }
+            }
+        }
+        .buttonStyle(.plain)
+        .contextMenu { menu(item) }
+        .accessibilityIdentifier("tracking.display.\(item.service)")
+    }
+
+    private func rowLabel<Cover: View>(selected: Bool, caption: String, title: String,
+                                       @ViewBuilder cover: () -> Cover) -> some View {
+        HStack(spacing: 10) {
+            cover().frame(width: 34, height: 50).clipped().clipShape(.rect(cornerRadius: 5))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(caption).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                Text(title).font(.subheadline).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                .foregroundStyle(selected ? Color.accentColor : .secondary)
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    // MARK: Actions
+
+    @ViewBuilder private func menu(_ item: IosTrackingItem) -> some View {
+        if selectedKey != item.key { Button("用它的资料展示", systemImage: "checkmark.circle") { select(item) } }
+        if model.accounts[item.service] != nil {
+            Button("追踪状态与评分", systemImage: "chart.line.uptrend.xyaxis") { sheet = TrackingPanelSheet(item: item, connect: false) }
+        } else {
+            Button("连接 \(item.siteTitle) 账号", systemImage: "person.badge.key") { sheet = TrackingPanelSheet(item: item, connect: true) }
+        }
+        if let url = URL(string: item.url) { Link(destination: url) { Label("在 \(item.siteTitle) 打开", systemImage: "safari") } }
+        Button("解除关联", systemImage: "link.badge.minus", role: .destructive) { unbind(item) }
+    }
+
+    private func select(_ item: IosTrackingItem?) {
+        guard !busy, selectedKey != item?.key, let tracking = library.library?.tracking else { return }
+        run { try await tracking.select(content: content, item: item) }
+    }
+
+    private func unbind(_ item: IosTrackingItem) {
+        guard !busy, let tracking = library.library?.tracking else { return }
+        run { try await tracking.unbind(content: content, service: item.service) }
+    }
+
+    private func run(_ body: @escaping () async throws -> Void) {
+        busy = true; error = nil
+        Task { @MainActor in
+            defer { busy = false }
+            do { try await body(); await library.refresh(); onChange() }
+            catch { self.error = error.localizedDescription }
+        }
     }
 }

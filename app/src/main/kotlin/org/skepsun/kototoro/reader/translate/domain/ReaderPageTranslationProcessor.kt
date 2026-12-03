@@ -18,6 +18,7 @@ import android.os.SystemClock
 import androidx.annotation.WorkerThread
 import androidx.collection.LruCache
 import androidx.collection.LongSparseArray
+import androidx.core.content.edit
 import androidx.core.net.toFile
 import androidx.core.net.toUri
 import eu.kanade.tachiyomi.network.await
@@ -29,6 +30,8 @@ import okhttp3.ResponseBody
 import org.json.JSONArray
 import org.json.JSONObject
 import org.skepsun.kototoro.core.LocalizedAppContext
+import org.skepsun.kototoro.core.dictionary.DictPair
+import org.skepsun.kototoro.core.dictionary.TranslationDictionaryRepository
 import org.skepsun.kototoro.core.image.BitmapDecoderCompat
 import org.skepsun.kototoro.core.model.getLocale
 import org.skepsun.kototoro.core.network.ContentHttpClient
@@ -38,6 +41,7 @@ import org.skepsun.kototoro.core.prefs.ReaderTranslationMode
 import org.skepsun.kototoro.core.prefs.ReaderTranslationPipelineMode
 import org.skepsun.kototoro.core.util.ext.isFileUri
 import org.skepsun.kototoro.core.util.ext.printStackTraceDebug
+import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import org.skepsun.kototoro.core.util.ext.toMimeTypeOrNull
 import org.skepsun.kototoro.local.data.LocalStorageCache
 import org.skepsun.kototoro.local.data.PageCache
@@ -62,6 +66,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withContext
+import okio.Buffer
 import okio.source
 import java.io.File
 import java.security.MessageDigest
@@ -90,6 +95,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
     private val onnxBubbleDetectorEngine: OnnxBubbleDetectorEngine,
     private val onnxTranslationEngine: OnnxReaderTranslationEngine,
     private val debugLogStore: ReaderTranslationDebugLogStore,
+    private val translationDictionaryRepository: TranslationDictionaryRepository,
 ) {
 
     private val processingSemaphore = Semaphore(MAX_PARALLEL_TRANSLATION_PAGES)
@@ -109,6 +115,96 @@ class ReaderPageTranslationProcessor @Inject constructor(
     }
     private val pageStateLock = Any()
     private val renderedSourceMap = LruCache<String, String>(512)
+    private val editingPages = LruCache<Long, EditableTranslationPage>(24)
+    private val viewedRenderKeys = LruCache<Long, String>(128)
+    private val bubbleEdits = context.getSharedPreferences("reader_bubble_edits", Context.MODE_PRIVATE)
+
+    internal suspend fun editableBubbleTexts(pageId: Long): List<String> {
+        val key = viewedRenderKeys[pageId] ?: return emptyList()
+        val snapshot = editingPages[pageId]?.takeIf { it.renderKey == key } ?: run {
+            val editedKey = bubbleEdits.getString(pageId.toString(), null)?.takeIf { it.startsWith("$key:bubble-edit:") }
+            val stored = withContext(Dispatchers.IO) {
+                val path = cache[editablePageKey(pageId, editedKey ?: key)] ?: return@withContext null
+                runCatching { EditableTranslationPage.decode(path.readText()) }.getOrNull()
+            } ?: return emptyList()
+            synchronized(pageStateLock) {
+                if (viewedRenderKeys[pageId] != key) return emptyList()
+                editingPages[pageId]?.takeIf { it.renderKey == key } ?: stored.also { editingPages.put(pageId, it) }
+            }
+        }
+        return snapshot.inputs.map(BubbleInput::sourceText)
+    }
+
+    internal suspend fun retranslateBubble(
+        pageId: Long,
+        index: Int,
+        expectedText: String,
+        originalText: String,
+        bookKey: String? = null,
+    ): Boolean {
+        if (!settings.isRemoteTranslationAllowed(isNovel = false)) {
+            appendPageLog(pageId, "retranslateBubble skip: remote translation consent required")
+            return false
+        }
+        val snapshot = editingPages[pageId] ?: return false
+        val bubble = snapshot.inputs.getOrNull(index)?.takeIf { it.sourceText == expectedText } ?: return false
+        val correction = originalText.trim().takeIf(String::isNotEmpty) ?: return false
+        return processingSemaphore.withPermit {
+            if (editingPages[pageId] !== snapshot || viewedRenderKeys[pageId] != snapshot.renderKey) {
+                return@withPermit false
+            }
+            val effectiveBookKey = bookKey ?: snapshot.bookKey
+            val glossary = loadEffectiveGlossary(effectiveBookKey)
+            val translation = translationCoordinator.translateBlocksCached(
+                texts = listOf(correction),
+                sourceLang = snapshot.sourceLang,
+                targetLang = snapshot.targetLang,
+                glossary = glossary,
+                useCache = false,
+            )[correction]?.takeIf(String::isNotBlank) ?: return@withPermit false
+            val inputs = snapshot.inputs.toMutableList().apply { this[index] = bubble.copy(sourceText = correction) }
+            val corrections = snapshot.corrections + (index to translation)
+            val editedKey = "${snapshot.renderKey}:bubble-edit:${java.util.UUID.randomUUID()}"
+            renderChapterPage(
+                pageId = pageId,
+                localUri = snapshot.localUri,
+                renderCacheKey = editedKey,
+                bubbleInputs = inputs,
+                translatedMap = snapshot.machineTranslations,
+                targetLang = snapshot.targetLang,
+                bubbleTranslations = corrections,
+            ) ?: return@withPermit false
+            val updated = snapshot.copy(inputs = inputs, corrections = corrections, bookKey = effectiveBookKey)
+            saveEditablePage(pageId, updated, editedKey)
+            synchronized(pageStateLock) {
+                if (editingPages[pageId] !== snapshot || viewedRenderKeys[pageId] != snapshot.renderKey) return@synchronized false
+                bubbleEdits.edit { putString(pageId.toString(), editedKey) }
+                editingPages.put(pageId, updated)
+                true
+            }
+        }
+    }
+
+    private suspend fun rememberEditablePage(pageId: Long, snapshot: EditableTranslationPage) {
+        saveEditablePage(pageId, snapshot)
+        synchronized(pageStateLock) {
+            bubbleEdits.edit { remove(pageId.toString()) }
+            editingPages.put(pageId, snapshot)
+            viewedRenderKeys.put(pageId, snapshot.renderKey)
+        }
+    }
+
+    private suspend fun saveEditablePage(
+        pageId: Long,
+        snapshot: EditableTranslationPage,
+        key: String = snapshot.renderKey,
+    ) {
+        runCatchingCancellable {
+            cache.set(editablePageKey(pageId, key), Buffer().writeUtf8(snapshot.encode()), null)
+        }.onFailure { Log.w(LOG_TAG, "Could not cache bubble data for page $pageId", it) }
+    }
+
+    private fun editablePageKey(pageId: Long, renderKey: String): String = "$renderKey:bubbles:$pageId"
     private val pageRenderEpochs = LongSparseArray<Int>()
     private val loggingPageId = ThreadLocal<Long?>()
     private val automaticRecognizerLanguage = ThreadLocal<String?>()
@@ -188,11 +284,12 @@ class ReaderPageTranslationProcessor @Inject constructor(
             openAiTranslationSystemPrompt = OPENAI_TRANSLATION_SYSTEM_PROMPT,
             maxOpenAiBatchSize = MAX_OPENAI_BATCH_SIZE,
             thinkTagRegex = THINK_TAG_REGEX,
-            buildTextCacheKey = ::buildTextCacheKey,
+            buildTextCacheKey = { text, sourceLang, targetLang -> buildTextCacheKey(text, sourceLang, targetLang) },
             sanitizeTranslation = ::sanitizeTranslation,
             isAcceptableTranslation = ::isAcceptableTranslation,
             log = ::log,
             oneLine = ::oneLine,
+            buildTextCacheKeyWithGlossary = ::buildTextCacheKey,
         )
     }
     private val endToEndTranslator by lazy(LazyThreadSafetyMode.NONE) {
@@ -215,6 +312,9 @@ class ReaderPageTranslationProcessor @Inject constructor(
         debugLogStore.clearAll()
         synchronized(pageStateLock) {
             pageRenderEpochs.clear()
+            editingPages.evictAll()
+            viewedRenderKeys.evictAll()
+            bubbleEdits.edit { clear() }
         }
         renderCacheEpoch += 1
         log { "translation caches cleared epoch=$renderCacheEpoch" }
@@ -223,6 +323,9 @@ class ReaderPageTranslationProcessor @Inject constructor(
     fun clearPageCaches(pageId: Long) {
         debugLogStore.clearPage(pageId)
         synchronized(pageStateLock) {
+            editingPages.remove(pageId)
+            viewedRenderKeys.remove(pageId)
+            bubbleEdits.edit { remove(pageId.toString()) }
             val current = pageRenderEpochs[pageId] ?: 0
             pageRenderEpochs.put(pageId, current + 1)
         }
@@ -233,6 +336,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
         page: ContentPage,
         sourceUri: Uri,
         autoRecognizerLanguage: String? = null,
+        bookKey: String? = null,
     ): Uri? {
         if (!settings.isReaderTranslationEnabled) {
             return null
@@ -243,6 +347,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
         if (sourceLang == targetLang) {
             return null
         }
+        val glossaryDigest = computeGlossaryDigest(loadEffectiveGlossary(bookKey))
         val keys = resolveRenderedCacheKeys(
             page = page,
             localSourceUri = sourceUri.takeIf { it.isFileUri() },
@@ -250,8 +355,9 @@ class ReaderPageTranslationProcessor @Inject constructor(
             sourceLang = sourceLang,
             targetLang = targetLang,
             autoRecognizerLanguage = normalizedAutoRecognizerLanguage,
+            glossaryDigest = glossaryDigest,
         )
-        return findRendered(keys)?.toUri()?.also {
+        return findRendered(keys, page.id)?.toUri()?.also {
             appendPageLog(page.id, "metric.render_cache.hit=1")
             rememberRenderedSource(it, sourceUri)
         }
@@ -266,6 +372,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
         sourceUri: Uri,
         forceEnabled: Boolean = false,
         autoRecognizerLanguage: String? = null,
+        bookKey: String? = null,
     ): Uri {
         val enabled = forceEnabled || settings.isReaderTranslationEnabled
         val showTranslated = settings.isReaderTranslationShowTranslated
@@ -286,6 +393,8 @@ class ReaderPageTranslationProcessor @Inject constructor(
             return sourceUri
         }
         Log.d(LOG_TAG, "process debug: local uri ready page=${page.id} uri=$localUri")
+        val glossary = loadEffectiveGlossary(bookKey)
+        val glossaryDigest = computeGlossaryDigest(glossary)
         val keys = resolveRenderedCacheKeys(
             page = page,
             localSourceUri = localUri,
@@ -293,13 +402,19 @@ class ReaderPageTranslationProcessor @Inject constructor(
             sourceLang = sourceLang,
             targetLang = targetLang,
             autoRecognizerLanguage = normalizedAutoRecognizerLanguage,
+            glossaryDigest = glossaryDigest,
         )
         val renderCacheKey = keys.writeKey
-        findRendered(keys)?.let {
+        findRendered(keys, page.id)?.let {
             Log.d(LOG_TAG, "process debug: render cache hit before start page=${page.id}")
             return it.toUri().also { rendered ->
                 rememberRenderedSource(rendered, localUri)
             }
+        }
+        if (!settings.isRemoteTranslationAllowed(isNovel = false)) {
+            Log.w(LOG_TAG, "process skip: remote translation endpoint not consented page=${page.id}")
+            appendPageLog(page.id, "process skip: remote translation consent required")
+            return sourceUri
         }
         val processStartLog =
             "process start page=${page.id} sourceLang=$sourceLang targetLang=$targetLang " +
@@ -323,7 +438,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
             permitSemaphore.withPermit {
                 Log.d(LOG_TAG, "process debug: permit acquired page=${page.id}")
                 appendPageLog(page.id, processStartLog)
-                findRendered(keys)?.let {
+                findRendered(keys, page.id)?.let {
                     appendPageLog(page.id, "metric.render_cache.hit=1")
                     Log.d(LOG_TAG, "process debug: render cache hit after permit page=${page.id}")
                     return@withPermit it.toUri().also { rendered ->
@@ -331,7 +446,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
                     }
                 }
                 runCatching {
-                    processImpl(page.id, localUri, renderCacheKey, sourceLang, targetLang)
+                    processImpl(page.id, localUri, renderCacheKey, sourceLang, targetLang, glossary, bookKey)
                 }.onFailure {
                     Log.d(LOG_TAG, "process debug: pipeline failed page=${page.id} err=${it.javaClass.simpleName}: ${it.message.orEmpty()}")
                     it.printStackTraceDebug()
@@ -402,6 +517,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
          * being reported as "already translated with these settings".
          */
         forceRefresh: Boolean = false,
+        bookKey: String? = null,
         onProgress: suspend (phase: ChapterTranslationPhase, index: Int, total: Int) -> Unit = { _, _, _ -> },
     ): ChapterTranslationOutcome {
         val normalizedAutoRecognizerLanguage = autoRecognizerLanguage.normalizeReaderTranslationLanguageTag()
@@ -425,6 +541,22 @@ class ReaderPageTranslationProcessor @Inject constructor(
                 translatedTextCount = 0,
             )
         }
+        if (!settings.isRemoteTranslationAllowed(isNovel = false)) {
+            Log.w(LOG_TAG, "translateChapterPages skipped: remote translation endpoint not consented")
+            pages.forEach { skippedPageIds += it.page.id }
+            return ChapterTranslationOutcome(
+                sourceLang = resolveSourceLanguage(pages.first().page, normalizedAutoRecognizerLanguage),
+                targetLang = targetLang,
+                pagesTotal = pages.size,
+                renderedPageIds = renderedPageIds,
+                cachedPageIds = cachedPageIds,
+                textlessPageIds = textlessPageIds,
+                failedPageIds = failedPageIds,
+                skippedPageIds = skippedPageIds,
+                requestedTextCount = 0,
+                translatedTextCount = 0,
+            )
+        }
 
         // End-to-end API models translate the whole page image, so there is no text to batch per chapter.
         if (settings.readerTranslationPipelineMode == ReaderTranslationPipelineMode.END_TO_END_API) {
@@ -436,6 +568,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
                     sourceUri = item.sourceUri,
                     forceEnabled = true,
                     autoRecognizerLanguage = normalizedAutoRecognizerLanguage,
+                    bookKey = bookKey,
                 )
                 if (rendered == item.sourceUri) {
                     failedPageIds += item.page.id
@@ -456,6 +589,9 @@ class ReaderPageTranslationProcessor @Inject constructor(
                 translatedTextCount = 0,
             )
         }
+
+        val glossary = loadEffectiveGlossary(bookKey)
+        val glossaryDigest = computeGlossaryDigest(glossary)
 
         class PageWork(
             val page: ContentPage,
@@ -489,9 +625,10 @@ class ReaderPageTranslationProcessor @Inject constructor(
                 sourceLang = sourceLang,
                 targetLang = targetLang,
                 autoRecognizerLanguage = normalizedAutoRecognizerLanguage,
+                glossaryDigest = glossaryDigest,
             )
             val renderCacheKey = keys.writeKey
-            val cached = if (forceRefresh) null else findRendered(keys)
+            val cached = if (forceRefresh) null else findRendered(keys, pageId)
             if (cached != null) {
                 cachedPageIds += pageId
                 rememberRenderedSource(cached.toUri(), localUri)
@@ -539,6 +676,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
                         texts = texts.toList(),
                         sourceLang = sourceLang,
                         targetLang = targetLang,
+                        glossary = glossary,
                         batchLimit = CHAPTER_TRANSLATION_BATCH_LIMIT,
                         charBudgetPerBatch = CHAPTER_TRANSLATION_CHAR_BUDGET,
                     )
@@ -581,6 +719,18 @@ class ReaderPageTranslationProcessor @Inject constructor(
             if (output == null) {
                 failedPageIds += work.page.id
             } else {
+                rememberEditablePage(
+                    work.page.id,
+                    EditableTranslationPage(
+                        work.localUri,
+                        work.renderCacheKey,
+                        work.sourceLang,
+                        targetLang,
+                        work.bubbleInputs,
+                        translatedMap,
+                        bookKey = bookKey,
+                    ),
+                )
                 renderedPageIds += work.page.id
             }
         }
@@ -650,6 +800,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
         bubbleInputs: List<BubbleInput>,
         translatedMap: Map<String, String>,
         targetLang: String,
+        bubbleTranslations: Map<Int, String> = emptyMap(),
     ): Uri? {
         val sourceBitmap = runInterruptible(Dispatchers.IO) {
             BitmapDecoderCompat.decode(localUri.toFile())
@@ -669,6 +820,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
                 translatedMap = translatedMap,
                 targetLang = targetLang,
                 bitmap = bitmap,
+                bubbleTranslations = bubbleTranslations,
             )
             val preparedBubbles = renderPreparation.preparedBubbles
             if (preparedBubbles.isEmpty()) {
@@ -713,6 +865,8 @@ class ReaderPageTranslationProcessor @Inject constructor(
         renderCacheKey: String,
         sourceLang: String,
         targetLang: String,
+        glossary: List<DictPair> = emptyList(),
+        bookKey: String? = null,
     ): Uri {
         val totalStartMs = SystemClock.elapsedRealtime()
         var ocrCacheHit = false
@@ -808,6 +962,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
                 texts = bubbleInputs.map { it.sourceText },
                 sourceLang = sourceLang,
                 targetLang = targetLang,
+                glossary = glossary,
             )
             translateDurationMs = SystemClock.elapsedRealtime() - translateStartMs
             val renderStartMs = SystemClock.elapsedRealtime()
@@ -848,6 +1003,18 @@ class ReaderPageTranslationProcessor @Inject constructor(
             rememberRenderedSource(output, sourceUri)
             renderDurationMs = SystemClock.elapsedRealtime() - renderStartMs
             processResult = "rendered"
+            rememberEditablePage(
+                pageId,
+                EditableTranslationPage(
+                    sourceUri,
+                    renderCacheKey,
+                    sourceLang,
+                    targetLang,
+                    bubbleInputs,
+                    translatedMap,
+                    bookKey = bookKey,
+                ),
+            )
             bitmap.recycle()
             return output
         } finally {
@@ -1305,15 +1472,26 @@ class ReaderPageTranslationProcessor @Inject constructor(
         }
     }
 
+    private suspend fun loadEffectiveGlossary(bookKey: String?): List<DictPair> {
+        val key = bookKey?.trim()?.takeIf(String::isNotEmpty) ?: return emptyList()
+        return runCatchingCancellable {
+            translationDictionaryRepository.get(key).pairs.filterNot(DictPair::excluded)
+        }.onFailure {
+            Log.w(LOG_TAG, "Could not load glossary for bookKey=$key", it)
+        }.getOrDefault(emptyList())
+    }
+
     private suspend fun translateBlocksCached(
         texts: List<String>,
         sourceLang: String,
         targetLang: String,
+        glossary: List<DictPair> = emptyList(),
     ): Map<String, String> {
         return translationCoordinator.translateBlocksCached(
             texts = texts,
             sourceLang = sourceLang,
             targetLang = targetLang,
+            glossary = glossary,
         )
     }
 
@@ -3872,6 +4050,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
         sourceLang: String,
         targetLang: String,
         autoRecognizerLanguage: String?,
+        glossaryDigest: String? = null,
     ): RenderedCacheKeys {
         val legacy = buildRenderedCacheKey(
             pageUrl = page.url,
@@ -3880,6 +4059,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
             targetLang = targetLang,
             pageEpoch = getPageRenderEpoch(page.id),
             autoRecognizerLanguage = autoRecognizerLanguage,
+            glossaryDigest = glossaryDigest,
         )
         val fingerprint = localSourceUri?.let { pageSourceFingerprint(it) }
         val primary = fingerprint?.let {
@@ -3889,14 +4069,33 @@ class ReaderPageTranslationProcessor @Inject constructor(
                 targetLang = targetLang,
                 pageEpoch = getPageRenderEpoch(page.id),
                 autoRecognizerLanguage = autoRecognizerLanguage,
+                glossaryDigest = glossaryDigest,
             )
         }
         return RenderedCacheKeys(primary = primary, legacy = legacy)
     }
 
-    private suspend fun findRendered(keys: RenderedCacheKeys): File? {
-        keys.primary?.let { key -> cache[key]?.let { return it } }
-        return cache[keys.legacy]
+    private suspend fun findRendered(keys: RenderedCacheKeys, pageId: Long): File? {
+        val edit = bubbleEdits.getString(pageId.toString(), null)
+        if (edit != null && edit.startsWith("${keys.writeKey}:bubble-edit:")) {
+            cache[edit]?.let {
+                noteViewedRenderKey(pageId, keys.writeKey)
+                return it
+            }
+        }
+        keys.primary?.let { key ->
+            cache[key]?.let {
+                noteViewedRenderKey(pageId, key)
+                return it
+            }
+        }
+        return cache[keys.legacy]?.also { noteViewedRenderKey(pageId, keys.legacy) }
+    }
+
+    private fun noteViewedRenderKey(pageId: Long, key: String) {
+        synchronized(pageStateLock) {
+            if (viewedRenderKeys.put(pageId, key) != key) editingPages.remove(pageId)
+        }
     }
 
     /**
@@ -3922,30 +4121,34 @@ class ReaderPageTranslationProcessor @Inject constructor(
         targetLang: String,
         pageEpoch: Int,
         autoRecognizerLanguage: String?,
+        glossaryDigest: String? = null,
     ): String {
-        val raw = listOf(
-            TRANSLATION_PIPELINE_VERSION,
-            "src:$sourceFingerprint",
-            sourceLang,
-            targetLang,
-            renderCacheEpoch.toString(),
-            pageEpoch.toString(),
-            settings.readerTranslationMode.name,
-            settings.readerTranslationOnnxModelId,
-            settings.readerTranslationApiProviderPreset,
-            settings.readerTranslationApiEndpoint,
-            settings.readerTranslationApiModel,
-            settings.readerTranslationOcrEngine.name,
-            settings.readerTranslationPipelineMode.name,
-            OCR_STRATEGY_PAGE_DET_REC,
-            settings.isReaderTranslationQualityFilterEnabled.toString(),
-            settings.readerTranslationPaddleOfficialModelId,
-            autoRecognizerLanguage.orEmpty(),
-            settings.readerTranslationPaddleDetModelId,
-            settings.readerTranslationPaddleRecModelUrl,
-            settings.readerTranslationPaddleRecModelVersion,
-            settings.readerTranslationPaddleRecModelSha256,
-        ).joinToString("|")
+        val raw = buildList {
+            add(TRANSLATION_PIPELINE_VERSION)
+            add("src:$sourceFingerprint")
+            add(sourceLang)
+            add(targetLang)
+            add(renderCacheEpoch.toString())
+            add(pageEpoch.toString())
+            add(settings.readerTranslationMode.name)
+            add(settings.readerTranslationOnnxModelId)
+            add(settings.readerTranslationApiProviderPreset)
+            add(settings.readerTranslationApiEndpoint)
+            add(settings.readerTranslationApiModel)
+            add(settings.readerTranslationOcrEngine.name)
+            add(settings.readerTranslationPipelineMode.name)
+            add(OCR_STRATEGY_PAGE_DET_REC)
+            add(settings.isReaderTranslationQualityFilterEnabled.toString())
+            add(settings.readerTranslationPaddleOfficialModelId)
+            add(autoRecognizerLanguage.orEmpty())
+            add(settings.readerTranslationPaddleDetModelId)
+            add(settings.readerTranslationPaddleRecModelUrl)
+            add(settings.readerTranslationPaddleRecModelVersion)
+            add(settings.readerTranslationPaddleRecModelSha256)
+            if (glossaryDigest != null) {
+                add("dict:$glossaryDigest")
+            }
+        }.joinToString("|")
         return "${RENDER_CACHE_PREFIX_V2}${raw.sha256()}"
     }
 
@@ -3956,58 +4159,57 @@ class ReaderPageTranslationProcessor @Inject constructor(
         targetLang: String,
         pageEpoch: Int,
         autoRecognizerLanguage: String?,
+        glossaryDigest: String? = null,
     ): String {
-        val raw = listOf(
-            TRANSLATION_PIPELINE_VERSION,
-            pageUrl,
-            sourceUri,
-            sourceLang,
-            targetLang,
-            renderCacheEpoch.toString(),
-            pageEpoch.toString(),
-            settings.readerTranslationMode.name,
-            settings.readerTranslationOnnxModelId,
-            settings.readerTranslationApiProviderPreset,
-            settings.readerTranslationApiEndpoint,
-            settings.readerTranslationApiModel,
-            settings.readerTranslationOcrEngine.name,
-            settings.readerTranslationPipelineMode.name,
-            OCR_STRATEGY_PAGE_DET_REC,
-            settings.isReaderTranslationQualityFilterEnabled.toString(),
-            settings.readerTranslationPaddleOfficialModelId,
-            autoRecognizerLanguage.orEmpty(),
-            settings.readerTranslationPaddleDetModelId,
-            settings.readerTranslationPaddleRecModelUrl,
-            settings.readerTranslationPaddleRecModelVersion,
-            settings.readerTranslationPaddleRecModelSha256,
-        ).joinToString("|")
+        val raw = buildList {
+            add(TRANSLATION_PIPELINE_VERSION)
+            add(pageUrl)
+            add(sourceUri)
+            add(sourceLang)
+            add(targetLang)
+            add(renderCacheEpoch.toString())
+            add(pageEpoch.toString())
+            add(settings.readerTranslationMode.name)
+            add(settings.readerTranslationOnnxModelId)
+            add(settings.readerTranslationApiProviderPreset)
+            add(settings.readerTranslationApiEndpoint)
+            add(settings.readerTranslationApiModel)
+            add(settings.readerTranslationOcrEngine.name)
+            add(settings.readerTranslationPipelineMode.name)
+            add(OCR_STRATEGY_PAGE_DET_REC)
+            add(settings.isReaderTranslationQualityFilterEnabled.toString())
+            add(settings.readerTranslationPaddleOfficialModelId)
+            add(autoRecognizerLanguage.orEmpty())
+            add(settings.readerTranslationPaddleDetModelId)
+            add(settings.readerTranslationPaddleRecModelUrl)
+            add(settings.readerTranslationPaddleRecModelVersion)
+            add(settings.readerTranslationPaddleRecModelSha256)
+            if (glossaryDigest != null) {
+                add("dict:$glossaryDigest")
+            }
+        }.joinToString("|")
         return "${RENDER_CACHE_PREFIX}${raw.sha256()}"
     }
 
-    private fun buildTextCacheKey(text: String, sourceLang: String, targetLang: String): String {
-        val raw = listOf(
-            TRANSLATION_PIPELINE_VERSION,
-            text,
-            sourceLang,
-            targetLang,
-            settings.readerTranslationMode.name,
-            settings.readerTranslationOnnxModelId,
-            settings.readerTranslationApiProviderPreset,
-            settings.readerTranslationApiEndpoint,
-            settings.readerTranslationApiModel,
-            settings.isReaderTranslationQualityFilterEnabled.toString(),
-        ).joinToString("|")
-        return "${TEXT_CACHE_PREFIX}${raw.sha256()}"
-    }
+    internal fun buildTextCacheKey(
+        text: String,
+        sourceLang: String,
+        targetLang: String,
+        glossary: List<DictPair> = emptyList(),
+    ): String = buildReaderTranslationTextCacheKey(
+        text = text,
+        sourceLang = sourceLang,
+        targetLang = targetLang,
+        translationModeName = settings.readerTranslationMode.name,
+        onnxModelId = settings.readerTranslationOnnxModelId,
+        apiProviderPreset = settings.readerTranslationApiProviderPreset,
+        apiEndpoint = settings.readerTranslationApiEndpoint,
+        apiModel = settings.readerTranslationApiModel,
+        qualityFilterEnabled = settings.isReaderTranslationQualityFilterEnabled,
+        glossary = glossary,
+    )
 
-    private fun String.sha256(): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(toByteArray())
-        return buildString(digest.size * 2) {
-            for (b in digest) {
-                append(((b.toInt() and 0xff) + 0x100).toString(16).substring(1))
-            }
-        }
-    }
+    private fun String.sha256(): String = sha256Hex(this)
 
     private fun buildOcrCacheKey(sourceUri: String, sourceLang: String): String {
         val raw = listOf(
@@ -4131,7 +4333,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
 
         /** Keeps a single chapter translation request inside a sane prompt size (~1.5k tokens of text). */
         const val CHAPTER_TRANSLATION_CHAR_BUDGET = 4000
-        const val TRANSLATION_PIPELINE_VERSION = "2026-08-01-overlay-fit-v8"
+        const val TRANSLATION_PIPELINE_VERSION = READER_TRANSLATION_PIPELINE_VERSION
         const val OPENAI_TRANSLATION_SYSTEM_PROMPT = """
 		You translate manga OCR text.
 		Output only the translation.
@@ -4162,7 +4364,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
         val BUBBLE_EXPAND_SCALES = floatArrayOf(1f, 1.12f, 1.24f)
         val DETECTOR_ANCHORED_EXPAND_SCALES = floatArrayOf(1f, 1.18f, 1.34f, 1.52f)
         val VISIBLE_OVERLAY_EXPAND_SCALES = floatArrayOf(1f)
-        const val TEXT_CACHE_PREFIX = "reader_translate_text_"
+        const val TEXT_CACHE_PREFIX = READER_TRANSLATION_TEXT_CACHE_PREFIX
         const val RENDER_CACHE_PREFIX = "reader_translate_render_"
         const val RENDER_CACHE_PREFIX_V2 = "reader_translate_render2_"
         const val OCR_CACHE_PREFIX = "reader_translate_ocr_"
@@ -4355,6 +4557,77 @@ class ReaderPageTranslationProcessor @Inject constructor(
                 .replace("<analysis>", "", ignoreCase = true)
                 .replace("</analysis>", "", ignoreCase = true)
                 .trim()
+        }
+    }
+}
+
+internal const val READER_TRANSLATION_PIPELINE_VERSION = "2026-08-01-overlay-fit-v8"
+internal const val READER_TRANSLATION_TEXT_CACHE_PREFIX = "reader_translate_text_"
+
+internal fun computeGlossaryDigest(glossary: List<DictPair>): String? {
+    val effective = glossary
+        .asSequence()
+        .filterNot(DictPair::excluded)
+        .mapNotNull { pair ->
+            val original = pair.original.trim()
+            val translation = pair.translation.trim()
+            if (original.isBlank() || translation.isBlank()) null else original to translation
+        }
+        .distinctBy { (original, _) -> original.lowercase() }
+        .sortedWith(compareBy<Pair<String, String>>({ it.first.lowercase() }, { it.first }, { it.second }))
+        .toList()
+    if (effective.isEmpty()) return null
+    val canonical = buildString {
+        for ((original, translation) in effective) {
+            append(original.length)
+            append(':')
+            append(original)
+            append('=')
+            append(translation.length)
+            append(':')
+            append(translation)
+            append('\n')
+        }
+    }
+    return sha256Hex(canonical)
+}
+
+internal fun buildReaderTranslationTextCacheKey(
+    text: String,
+    sourceLang: String,
+    targetLang: String,
+    translationModeName: String,
+    onnxModelId: String,
+    apiProviderPreset: String,
+    apiEndpoint: String,
+    apiModel: String,
+    qualityFilterEnabled: Boolean,
+    glossary: List<DictPair> = emptyList(),
+): String {
+    val glossaryDigest = computeGlossaryDigest(glossary)
+    val raw = buildList {
+        add(READER_TRANSLATION_PIPELINE_VERSION)
+        add(text)
+        add(sourceLang)
+        add(targetLang)
+        add(translationModeName)
+        add(onnxModelId)
+        add(apiProviderPreset)
+        add(apiEndpoint)
+        add(apiModel)
+        add(qualityFilterEnabled.toString())
+        if (glossaryDigest != null) {
+            add("dict:$glossaryDigest")
+        }
+    }.joinToString("|")
+    return "${READER_TRANSLATION_TEXT_CACHE_PREFIX}${sha256Hex(raw)}"
+}
+
+private fun sha256Hex(value: String): String {
+    val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray())
+    return buildString(digest.size * 2) {
+        for (b in digest) {
+            append(((b.toInt() and 0xff) + 0x100).toString(16).substring(1))
         }
     }
 }

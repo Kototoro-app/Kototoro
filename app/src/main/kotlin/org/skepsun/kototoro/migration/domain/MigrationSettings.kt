@@ -58,7 +58,30 @@ class MigrationSettings @Inject constructor(@ApplicationContext context: Context
         get() = prefs.getStringSet(KEY_IGNORED_DUPLICATES, emptySet()).orEmpty()
         set(value) = prefs.edit { putStringSet(KEY_IGNORED_DUPLICATES, value) }
 
-    private companion object {
+    /** Whether the duplicates finder also joins near titles (see [DuplicateGroupingRules]). */
+    var isDuplicateFuzzy: Boolean
+        get() = prefs.getBoolean(KEY_DUPLICATE_FUZZY, false)
+        set(value) = prefs.edit { putBoolean(KEY_DUPLICATE_FUZZY, value) }
+
+    /** Minimum title similarity for fuzzy duplicates, [MIN_DUPLICATE_THRESHOLD]..[MAX_DUPLICATE_THRESHOLD]. */
+    var duplicateThreshold: Float
+        get() = prefs.getFloat(KEY_DUPLICATE_THRESHOLD, DEFAULT_DUPLICATE_THRESHOLD)
+            .coerceIn(MIN_DUPLICATE_THRESHOLD, MAX_DUPLICATE_THRESHOLD)
+        set(value) = prefs.edit {
+            putFloat(KEY_DUPLICATE_THRESHOLD, value.coerceIn(MIN_DUPLICATE_THRESHOLD, MAX_DUPLICATE_THRESHOLD))
+        }
+
+    /** The threshold to group with, or null for exact matching only. */
+    val duplicateFuzzyThreshold: Double?
+        get() = if (isDuplicateFuzzy) duplicateThreshold.toDouble() else null
+
+    companion object {
+        const val DEFAULT_DUPLICATE_THRESHOLD = 0.8f
+        const val MIN_DUPLICATE_THRESHOLD = 0.5f
+        const val MAX_DUPLICATE_THRESHOLD = 0.95f
+
+        const val KEY_DUPLICATE_FUZZY = "duplicate_fuzzy"
+        const val KEY_DUPLICATE_THRESHOLD = "duplicate_threshold"
         const val KEY_IGNORED_DUPLICATES = "ignored_duplicates"
         const val KEY_SOURCES_PREFIX = "sources_"
         const val KEY_FLAGS = "flags"

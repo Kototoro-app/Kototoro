@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import org.skepsun.kototoro.core.ui.chapters.allChapterGroupsCollapsed
 import org.skepsun.kototoro.core.ui.chapters.collapseChapterGroups
 import org.skepsun.kototoro.core.ui.chapters.toggledChapterGroups
+import org.skepsun.kototoro.details.ui.model.ChapterGapItem
 import org.skepsun.kototoro.details.ui.model.ChapterListItem
 import org.skepsun.kototoro.list.ui.model.CollapsibleListHeader
 import org.skepsun.kototoro.list.ui.model.ListModel
@@ -65,7 +66,7 @@ class ChapterGroupsManager {
         items = items,
         groupKey = { (it as? CollapsibleListHeader)?.takeIf { header -> header.isCollapsible }?.groupId },
         // Other rows (like regular headers) end a folded group, as before.
-        isHeader = { it !is ChapterListItem },
+        isHeader = { it !is ChapterListItem && it !is ChapterGapItem },
         collapsed = collapsedGroups,
     ).map { item ->
         // Update the header's expanded state

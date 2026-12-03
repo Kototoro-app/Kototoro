@@ -1462,10 +1462,6 @@
     <string name="suggestions_preferred_sources_summary">தேர்ந்த மூலங்களிலிருந்து பரிந்துரை</string>
     <string name="suggestions_excluded_sources">தவிர்க்கப்பட்ட மூலங்கள்</string>
     <string name="suggestions_excluded_sources_summary">தேர்ந்தெடுக்கப்பட்ட மூலங்களிலிருந்து பரிந்துரைகளைப் பெற வேண்டாம்</string>
-    <string name="badge_top_left">மேல்-இடது வில்லைகள்</string>
-    <string name="badge_top_right">மேல்-வலது வில்லைகள்</string>
-    <string name="badge_bottom_left">கீழ்-இடது வில்லைகள்</string>
-    <string name="badge_bottom_right">கீழ்-வலது வில்லைகள்</string>
     <string name="badge_tracker">கண்காணிப்புத் தள ஐகான்கள்</string>
     <string name="badge_score">மதிப்பெண்</string>
     <string name="filter_group_reading_status">படிக்கிறது</string>
@@ -1723,7 +1719,6 @@
     <string name="external_import_result_uninstalled_header">மூலங்கள் நிறுவப்படவில்லை — பிடித்தமானவை அப்படியே இறக்குமதி செய்யப்பட்டன. அவற்றை மீண்டும் இணைக்க பொருத்தமான நீட்சியை நிறுவவும்:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d உள்ளீடுகள்</string>
     <string name="external_import_result_failed">%1$d உள்ளீடுகளை எந்த மூலத்துடனும் பொருத்த முடியவில்லை மற்றும் தவிர்க்கப்பட்டன.</string>
-    <string name="external_import_result_consolidation_pending">நகலெடுக்கப்பட்ட சில படைப்புகளை இப்போதைக்கு இணைக்க முடியாது; அவை வகைகளில் பலமுறை தோன்றலாம். அடுத்த முறை ஆப் தொடங்கும்போது தானாகவே மீண்டும் முயலும்.</string>
     <string name="packages_recommended_header">பரிந்துரை</string>
     <string name="packages_recommended_count">%1$d தொகுப்புகள்</string>
     <string name="packages_recommended_missing_count">%1$d விடுபட்ட மூலங்கள்</string>
@@ -3935,7 +3930,6 @@
     <string name="mangabaka_token_hint">MangaBaka கணக்கு அமைப்புகளில் தனிப்பட்ட அணுகல் டோக்கனை உருவாக்கி இங்கே ஒட்டவும். இந்த டோக்கன் உங்கள் MangaBaka கணக்கிற்கு முழுமையான அணுகலை வழங்குகிறது.</string>
     <string name="mangabaka_auth_failed">உள்நுழைய முடியவில்லை. டோக்கனைச் சரிபார்த்து முயற்சிக்கவும்.</string>
     <string name="favourite_categories_in_space">இந்த வெளிக்குள் காட்ட வேண்டிய வகைகள்</string>
-    <string name="favourite_categories_in_space_hint">வகைகள் ஒவ்வொரு இடத்தாலும் பகிரப்படும். இது எவை இங்கே பட்டியலிடப்பட்டுள்ளன என்பதை மட்டுமே மாற்றும், எனவே அதே வகையை ஒரு இடத்தில் காட்டலாம் மற்றும் மற்றொரு இடத்தில் மறைக்கலாம். ஒவ்வொரு வகையையும் மறைக்கக்கூடிய ஒரு இடம், அனைத்தையும் தொடர்ந்து காண்பிக்கும்.</string>
     <string name="choose_categories_to_show">காட்ட வேண்டிய வகைகள்</string>
     <string name="category_hidden_from_shelf">அலமாரியிலிருந்து மறைந்தது</string>
     <string name="custom_cover">தனிப்பயன் அட்டை</string>

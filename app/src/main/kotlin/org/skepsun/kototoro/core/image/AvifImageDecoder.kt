@@ -7,14 +7,11 @@ import androidx.core.graphics.scale
 import coil3.ImageLoader
 import coil3.asImage
 import coil3.decode.DecodeResult
-import coil3.decode.DecodeUtils
 import coil3.decode.Decoder
 import coil3.decode.ImageSource
 import coil3.fetch.SourceFetchResult
 import coil3.request.Options
 import coil3.request.maxBitmapSize
-import coil3.util.component1
-import coil3.util.component2
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runInterruptible
@@ -105,13 +102,7 @@ class AvifImageDecoder(
                 )
             }
             // downscaling
-            val (dstWidth, dstHeight) = DecodeUtils.computeDstSize(
-                srcWidth = bitmap.width,
-                srcHeight = bitmap.height,
-                targetSize = options.size,
-                scale = options.scale,
-                maxSize = options.maxBitmapSize,
-            )
+            val (dstWidth, dstHeight) = options.aspectPreservingDstSize(bitmap.width, bitmap.height)
             if (dstWidth < bitmap.width || dstHeight < bitmap.height) {
                 val scaled = bitmap.scale(dstWidth, dstHeight)
                 bitmap.recycle()
@@ -148,13 +139,7 @@ class AvifImageDecoder(
         val (requestedWidth, requestedHeight) = if (!animationPolicy.allowDownsampling) {
             decoder.width to decoder.height
         } else {
-            val (width, height) = DecodeUtils.computeDstSize(
-                srcWidth = decoder.width,
-                srcHeight = decoder.height,
-                targetSize = options.size,
-                scale = options.scale,
-                maxSize = options.maxBitmapSize,
-            )
+            val (width, height) = options.aspectPreservingDstSize(decoder.width, decoder.height)
             width to height
         }
         val (frameWidth, frameHeight) = resolveAvifAnimatedDecodeSize(

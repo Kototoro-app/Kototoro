@@ -41,11 +41,16 @@ import org.skepsun.kototoro.details.ui.model.ChapterListItem
 import org.skepsun.kototoro.details.ui.compose.state.DetailsPaneState
 import org.skepsun.kototoro.details.ui.pager.ChaptersPagesViewModel
 import org.skepsun.kototoro.details.ui.pager.chapters.ChapterGroupsManager
+import org.skepsun.kototoro.details.ui.missingChapterTotal
 import org.skepsun.kototoro.details.ui.withVolumeHeaders
 import org.skepsun.kototoro.local.ui.LocalChaptersRemoveService
 import org.skepsun.kototoro.video.domain.formatVideoSize
 import org.skepsun.kototoro.video.player.MeasuredVideoSize
 import org.skepsun.kototoro.parsers.model.ContentType
+import org.skepsun.kototoro.reader.translate.compose.RemoteTranslationConsentDialog
+import org.skepsun.kototoro.reader.translate.domain.PendingRemoteTranslationConsent
+import org.skepsun.kototoro.reader.translate.domain.RemoteTranslationConsentDecision
+import org.skepsun.kototoro.reader.translate.domain.evaluateRemoteTranslationConsent
 import org.skepsun.kototoro.reader.ui.ReaderNavigationCallback
 
 @Composable
@@ -71,21 +76,29 @@ fun ChaptersScreenRoot(
     val contentDetails by viewModel.mangaDetails.collectAsStateWithLifecycle(initialValue = null)
     val contentType = contentDetails?.toContent()?.source?.getContentType()
     val canTranslateChapters = contentType != ContentType.VIDEO && contentType != ContentType.HENTAI_VIDEO
+    // Super resolution upscales page images, so it only applies to downloaded image chapters.
+    val isImageContent = canTranslateChapters && contentType != ContentType.NOVEL &&
+        contentType != ContentType.HENTAI_NOVEL
     val activeTranslationChapterIds by viewModel.activeTranslationChapterIds.collectAsStateWithLifecycle(
         initialValue = emptySet(),
     )
     var qualityProbeResult by remember { mutableStateOf<ChaptersPagesViewModel.QualityProbeResult?>(null) }
+    var pendingRemoteTranslationConsent by remember { mutableStateOf<PendingRemoteTranslationConsent?>(null) }
 
     val appContext = context.applicationContext
     val settings = remember(appContext) { AppSettings(appContext) }
     val rowActions = rememberChapterRowActionPrefs()
     val gridSize by settings.observeAsState(AppSettings.KEY_GRID_SIZE_CHAPTERS) { gridSizeChapters }
+    val showMissingChapters by settings.observeAsState(AppSettings.KEY_MISSING_CHAPTER_INDICATORS) {
+        isMissingChapterIndicatorsEnabled
+    }
 
     val gridScale = (gridSize / 100f)
 
     val chaptersWithHeaders = remember(chapters) {
-        chapters.withVolumeHeaders(context)
+        chapters.withVolumeHeaders(context, showMissingChapters)
     }
+    val missingChapterTotal = remember(chaptersWithHeaders) { chaptersWithHeaders.missingChapterTotal() }
 
     val groupsManager = remember { ChapterGroupsManager() }
 
@@ -190,10 +203,38 @@ fun ChaptersScreenRoot(
             }
         }
     }
-    val startTranslation: (Set<Long>, Boolean) -> Unit = remember(router, viewModel) {
+    val startTranslation: (Set<Long>, Boolean) -> Unit = remember(
+        context,
+        isImageContent,
+        router,
+        settings,
+        viewModel,
+    ) {
         { chapterIds, isRetranslation ->
-            router.askForDownloadOverMeteredNetwork { allow ->
-                viewModel.translate(chapterIds, allow, isRetranslation)
+            val proceed = {
+                router.askForDownloadOverMeteredNetwork { allow ->
+                    viewModel.translate(chapterIds, allow, isRetranslation)
+                }
+            }
+            val isConfigured = settings.readerTranslationApiEndpoint.isNotBlank() ||
+                settings.readerTranslationOnnxModelId.isNotBlank()
+            if (!isConfigured) {
+                proceed()
+            } else {
+                when (
+                    val decision = settings.evaluateRemoteTranslationConsent(
+                        isNovel = !isImageContent,
+                        customProviderLabel = context.getString(R.string.ai_api_provider_custom),
+                    )
+                ) {
+                    RemoteTranslationConsentDecision.Allowed -> proceed()
+                    is RemoteTranslationConsentDecision.RequiresConsent -> {
+                        pendingRemoteTranslationConsent = PendingRemoteTranslationConsent(
+                            request = decision.request,
+                            onConfirm = proceed,
+                        )
+                    }
+                }
             }
         }
     }
@@ -257,6 +298,8 @@ fun ChaptersScreenRoot(
         deletableChapterIds,
         downloadableChapterIds,
         handleSelectionAction,
+        isImageContent,
+        router,
         selectedIds,
         selectedItems,
         startTranslation,
@@ -276,6 +319,7 @@ fun ChaptersScreenRoot(
                 isBookmarkRemoveAction = selectedItems.isNotEmpty() && selectedItems.all { it.isBookmarked },
                 canTranslate = canTranslateChapters && selectedItems.isNotEmpty(),
                 canCancelTranslation = activeTranslationChapterIds.isNotEmpty(),
+                canPrepareSuperResolution = isImageContent && settings.isReaderSuperResolutionEnabled,
                 onClearSelection = { selectedItemIds.clear() },
                 onSelectAll = {
                     selectedItemIds.clear()
@@ -287,6 +331,18 @@ fun ChaptersScreenRoot(
                 onBookmark = { handleSelectionAction(R.id.action_bookmark) },
                 onTranslate = { startTranslation(selectedIds, false) },
                 onCancelTranslation = { viewModel.cancelTranslation() },
+                onPrepareSuperResolution = {
+                    val chapterIds = selectedIds.toSet()
+                    // Only chapters that still need downloading make the network type matter.
+                    if (downloadableChapterIds.isEmpty()) {
+                        viewModel.prepareSuperResolution(chapterIds, isMeteredNetworkAllowed = true)
+                    } else {
+                        router.askForDownloadOverMeteredNetwork { allow ->
+                            viewModel.prepareSuperResolution(chapterIds, allow)
+                        }
+                    }
+                    selectedItemIds.clear()
+                },
             )
         }
     }
@@ -310,6 +366,20 @@ fun ChaptersScreenRoot(
         )
     }
 
+    pendingRemoteTranslationConsent?.let { pending ->
+        RemoteTranslationConsentDialog(
+            request = pending.request,
+            onConfirm = {
+                settings.recordRemoteTranslationConsent(pending.request.consentKey)
+                pendingRemoteTranslationConsent = null
+                pending.onConfirm()
+            },
+            onDismiss = {
+                pendingRemoteTranslationConsent = null
+            },
+        )
+    }
+
         ChaptersScreen(
             requestInitialFocus = requestInitialFocus,
             items = collapsedChapters,
@@ -317,6 +387,7 @@ fun ChaptersScreenRoot(
             isScrollEnabled = isScrollEnabled,
             detailsPaneState = detailsPaneState,
             gridScale = gridScale,
+            missingChapterTotal = missingChapterTotal,
             selectedItemIds = selectedIds,
             filterChips = quickFilter,
             isLoading = isLoading,

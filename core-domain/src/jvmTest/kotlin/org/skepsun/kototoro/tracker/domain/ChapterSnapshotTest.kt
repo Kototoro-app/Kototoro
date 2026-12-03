@@ -77,6 +77,16 @@ class ChapterSnapshotTest {
     }
 
     @Test
+    fun `track cleanup retains a work explicitly enabled for automatic downloads`() = withDb { db ->
+        db.work()
+        db.getTracksDao().gc(protectedIds = listOf(1L))
+        assertEquals(listOf(1L), db.getTracksDao().findAllIds().toList())
+
+        db.getTracksDao().gc()
+        assertEquals(emptyList<Long>(), db.getTracksDao().findAllIds().toList())
+    }
+
+    @Test
     fun `appended and inserted chapters are recorded and move the track to the end`() = withDb { db ->
         db.work()
         db.store((1..5).map { chapter(it.toFloat()) })
@@ -137,6 +147,35 @@ class ChapterSnapshotTest {
         ))
 
         assertEquals(listOf(30L), result.reportedIds(), "stale chapter 2 and branch B are left out")
+    }
+
+    @Test
+    fun `a finished work is rescaled onto the longer list so it no longer reads as completed`() = withDb { db ->
+        db.work()
+        db.store((1..4).map { chapter(it.toFloat()) })
+        db.getHistoryDao().upsert(HistoryEntity(
+            mangaId = 1, createdAt = 1, updatedAt = 7, chapterId = 40, page = 3, scroll = 0f, percent = 1f,
+            chaptersCount = 4, deletedAt = 0, parentChapterId = null,
+        ))
+
+        db.store((1..6).map { chapter(it.toFloat()) })
+
+        val history = db.getHistoryDao().find(1)!!
+        assertEquals(4f / 6f, history.percent, 0.0001f)
+        assertEquals(6, history.chaptersCount)
+        assertEquals(40L, history.chapterId, "the reading position stays")
+        assertEquals(7L, history.updatedAt, "the history entry is not bumped")
+    }
+
+    @Test
+    fun `a work that is not finished keeps its stored progress when chapters arrive`() = withDb { db ->
+        db.work()
+        db.store((1..4).map { chapter(it.toFloat()) })
+        db.read(chapterId = 20)
+
+        db.store((1..6).map { chapter(it.toFloat()) })
+
+        assertEquals(0.5f, db.getHistoryDao().find(1)!!.percent)
     }
 
     @Test

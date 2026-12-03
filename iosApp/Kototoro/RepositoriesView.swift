@@ -38,6 +38,62 @@ struct RepositoriesView: View {
 
     var body: some View {
         List {
+            if tab != 1 {
+                Section {
+                    VStack(alignment: .leading, spacing: 10) {
+                        if tab == 0 {
+                            Picker("扩展状态", selection: $scope) {
+                                ForEach(ExtensionScope.allCases) { scope in Text(scope.title).tag(scope) }
+                            }
+                            .pickerStyle(.segmented)
+                            .accessibilityIdentifier("extension.scope")
+                        } else {
+                            Picker("来源状态", selection: $sourceScope) {
+                                Text("全部").tag(0); Text("已启用").tag(1); Text("未启用").tag(2)
+                            }
+                            .pickerStyle(.segmented)
+                            .accessibilityIdentifier("source.scope")
+                        }
+                        GlassEffectContainer(spacing: 8) {
+                            HStack(spacing: 8) {
+                                Menu {
+                                    Button("全部语言") { setLanguages([]) }
+                                        .accessibilityIdentifier("extension.language.all")
+                                    Section("可多选，匹配任一种语言") {
+                                        ForEach(languages, id: \.self) { code in
+                                            Toggle(ExtensionLanguage.title(code), isOn: languageBinding(code))
+                                                .accessibilityIdentifier("extension.language.option.\(code)")
+                                        }
+                                    }
+                                } label: {
+                                    Label(languageSelectionTitle, systemImage: "globe")
+                                }.menuActionDismissBehavior(.disabled)
+                                    .buttonStyle(.glass).controlSize(.small)
+                                    .accessibilityLabel(String(localized: "筛选语言，当前") + (selectedLanguageTitles.isEmpty
+                                        ? String(localized: "全部语言") : selectedLanguageTitles.joined(separator: "、")))
+                                    .accessibilityIdentifier("extension.language")
+                                if !selectedLanguages.isEmpty {
+                                    Button("重置") { setLanguages([]) }
+                                        .font(.subheadline).accessibilityIdentifier("extension.language.reset")
+                                }
+                                // The ecosystem choice lives in the toolbar menu and persists; show it here so a list
+                                // narrowed to one ecosystem never looks like missing extensions.
+                                if let selected = ExtensionEcosystem(rawValue: ecosystem) {
+                                    Button { ecosystem = "" } label: {
+                                        Label(selected.title, systemImage: "xmark.circle.fill")
+                                    }
+                                    .buttonStyle(.glass).controlSize(.small)
+                                    .accessibilityLabel("仅显示\(selected.title)，点按清除")
+                                    .accessibilityIdentifier("extension.ecosystem.clear")
+                                }
+                                Spacer()
+                            }
+                        }
+                    }
+                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                    .listRowBackground(Color.clear)
+                }
+            }
             if !library.missingSources.isEmpty {
                 Section {
                     NavigationLink { MissingSourcesView() } label: {
@@ -62,61 +118,21 @@ struct RepositoriesView: View {
         .listStyle(.insetGrouped)
         .navigationTitle("扩展管理")
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $query, isPresented: $searching, placement: .navigationBarDrawer(displayMode: .always),
+        .searchable(text: $query, isPresented: $searching, placement: .navigationBarDrawer(displayMode: .automatic),
                     prompt: tab == 0 ? "搜索扩展、来源或语言" : tab == 2 ? "搜索来源" : "搜索仓库")
         .safeAreaInset(edge: .top, spacing: 0) {
-            VStack(spacing: 12) {
-                Picker("管理内容", selection: $tab) {
-                    Text("扩展").tag(0)
-                    Text("来源").tag(2)
-                    Text("仓库").tag(1)
-                }.pickerStyle(.segmented).accessibilityIdentifier("repository.tabs")
-                if tab != 1 {
-                    if tab == 0 {
-                        Picker("扩展状态", selection: $scope) {
-                            ForEach(ExtensionScope.allCases) { scope in Text(scope.title).tag(scope) }
-                        }.pickerStyle(.segmented).accessibilityIdentifier("extension.scope")
-                    } else {
-                        Picker("来源状态", selection: $sourceScope) {
-                            Text("全部").tag(0); Text("已启用").tag(1); Text("未启用").tag(2)
-                        }.pickerStyle(.segmented).accessibilityIdentifier("source.scope")
-                    }
-                    HStack {
-                        Menu {
-                            Button("全部语言") { setLanguages([]) }
-                                .accessibilityIdentifier("extension.language.all")
-                            Section("可多选，匹配任一种语言") {
-                                ForEach(languages, id: \.self) { code in
-                                    Toggle(ExtensionLanguage.title(code), isOn: languageBinding(code))
-                                        .accessibilityIdentifier("extension.language.option.\(code)")
-                                }
-                            }
-                        } label: {
-                            Label(languageSelectionTitle, systemImage: "globe")
-                        }.menuActionDismissBehavior(.disabled)
-                            .buttonStyle(.glass).controlSize(.small)
-                            .accessibilityLabel(String(localized: "筛选语言，当前") + (selectedLanguageTitles.isEmpty
-                                ? String(localized: "全部语言") : selectedLanguageTitles.joined(separator: "、")))
-                            .accessibilityIdentifier("extension.language")
-                        if !selectedLanguages.isEmpty {
-                            Button("重置") { setLanguages([]) }
-                                .font(.subheadline).accessibilityIdentifier("extension.language.reset")
-                        }
-                        // The ecosystem choice lives in the toolbar menu and persists; show it here so a list
-                        // narrowed to one ecosystem never looks like missing extensions.
-                        if let selected = ExtensionEcosystem(rawValue: ecosystem) {
-                            Button { ecosystem = "" } label: {
-                                Label(selected.title, systemImage: "xmark.circle.fill")
-                            }
-                            .buttonStyle(.glass).controlSize(.small)
-                            .accessibilityLabel("仅显示\(selected.title)，点按清除")
-                            .accessibilityIdentifier("extension.ecosystem.clear")
-                        }
-                        Spacer()
-                    }
-                }
-            }.padding(.horizontal, 20).padding(.vertical, 12).background(.bar)
+            Picker("管理内容", selection: $tab) {
+                Text("扩展").tag(0)
+                Text("来源").tag(2)
+                Text("仓库").tag(1)
+            }
+            .pickerStyle(.segmented)
+            .padding(.horizontal).padding(.vertical, 6)
+            .accessibilityIdentifier("repository.tabs")
         }
+        .sensoryFeedback(.selection, trigger: tab)
+        .sensoryFeedback(.selection, trigger: scope)
+        .sensoryFeedback(.selection, trigger: sourceScope)
         .toolbar {
             if tab != 1 {
                 ToolbarItem(placement: .topBarTrailing) {

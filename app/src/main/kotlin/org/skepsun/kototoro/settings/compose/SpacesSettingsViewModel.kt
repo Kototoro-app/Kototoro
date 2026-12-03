@@ -7,14 +7,26 @@ import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.skepsun.kototoro.core.model.ContentSourceInfo
+import org.skepsun.kototoro.core.model.FavouriteCategory
 import org.skepsun.kototoro.core.model.getLocale
 import org.skepsun.kototoro.explore.data.ContentSourcesRepository
+import org.skepsun.kototoro.favourites.data.FavouriteCategoryDisplayPreferences
+import org.skepsun.kototoro.favourites.domain.FavouritesRepository
+import org.skepsun.kototoro.favourites.domain.library.FavouriteLibrarySnapshotStore
+import org.skepsun.kototoro.favourites.ui.container.FavouriteLibraryParams
+import org.skepsun.kototoro.favourites.ui.container.buildFavouriteLibraryUiState
+import org.skepsun.kototoro.space.domain.SpaceContentPolicy
 import org.skepsun.kototoro.space.domain.MAX_CUSTOM_SPACES
 import org.skepsun.kototoro.space.domain.SpaceCatalogRepository
 import org.skepsun.kototoro.space.domain.SpaceContext
+import org.skepsun.kototoro.space.domain.SpaceId
 
 data class SpaceDefinitionsUiState(
     val spaces: List<SpaceContext> = emptyList(),
@@ -26,6 +38,10 @@ data class SpaceDefinitionsUiState(
 class SpacesSettingsViewModel @Inject constructor(
     private val catalogRepository: SpaceCatalogRepository,
     sourcesRepository: ContentSourcesRepository,
+    favouritesRepository: FavouritesRepository,
+    private val categoryDisplayPreferences: FavouriteCategoryDisplayPreferences,
+    private val snapshotStore: FavouriteLibrarySnapshotStore,
+    private val spaceContentPolicy: SpaceContentPolicy,
 ) : ViewModel() {
 
     private val allSpaces = catalogRepository.allSpaces
@@ -86,4 +102,51 @@ class SpacesSettingsViewModel @Inject constructor(
             catalogRepository.update(other.copy(sortKey = space.sortKey))
         }
     }
+
+    /** Every favourite category, including the ones hidden from the shelf. Shared by all Spaces. */
+    val categories = favouritesRepository.observeCategories().stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = emptyList<FavouriteCategory>(),
+    )
+
+    /** Category ids each Space hides; a Space missing from the map shows every category. */
+    val hiddenCategoriesBySpace = allSpaces.flatMapLatest { spaces ->
+        if (spaces.isEmpty()) {
+            flowOf(emptyMap())
+        } else {
+            combine(spaces.map { space -> categoryDisplayPreferences.observeHiddenCategoryIds(space.id) }) { sets ->
+                spaces.indices.associate { spaces[it].id to sets[it] }
+            }
+        }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = emptyMap<SpaceId, Set<Long>>(),
+    )
+
+    /**
+     * Favourites per category as each Space shows them, derived with the same pipeline the
+     * favourites page uses (so the numbers match what that Space actually lists). A Space
+     * over manga sources leaves its anime categories at zero.
+     */
+    val categoryCountsBySpace = combine(snapshotStore.observe(), allSpaces) { snapshot, spaces ->
+        spaces.associate { space ->
+            space.id to buildFavouriteLibraryUiState(
+                snapshot = snapshot,
+                params = FavouriteLibraryParams(spaceId = space.id),
+                spaceContentPolicy = spaceContentPolicy,
+            ).categoryCounts
+        }
+    }.flowOn(Dispatchers.Default).stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = emptyMap<SpaceId, Map<Long, Int>>(),
+    )
+
+    fun setCategoryShown(spaceId: SpaceId, categoryId: Long, isShown: Boolean) {
+        categoryDisplayPreferences.setCategoryHidden(spaceId, categoryId, isHidden = !isShown)
+    }
+
+    fun showAllCategories(spaceId: SpaceId) = categoryDisplayPreferences.showAll(spaceId)
 }

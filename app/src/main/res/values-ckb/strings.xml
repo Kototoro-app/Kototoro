@@ -833,10 +833,6 @@
     <string name="canceled">هەڵوەشایەوە</string>
     <string name="account_already_exists">هەژمارەکە پێشتر هەیە</string>
     <string name="back">گەڕانەوە</string>
-    <string name="badge_top_left">نیشانەی سەرەوە-چەپ</string>
-    <string name="badge_top_right">نیشانەی سەرەوە-ڕاست</string>
-    <string name="badge_bottom_left">نیشانەی خوارەوە-چەپ</string>
-    <string name="badge_bottom_right">نیشانەی خوارەوە-ڕاست</string>
     <string name="badge_tracker">وێنۆچکەکانی ماڵپەڕی بەدواداچوون</string>
     <string name="badge_score">نمرە (لە بەدواداچوونکەرەوە)</string>
     <string name="filter_group_reading_status">خوێندنەوە</string>
@@ -1280,7 +1276,6 @@
     <string name="external_import_result_uninstalled_header">سووچەکان نەستێنراون — دڵخوازەکان وەک خۆیان هاوردەکران. پاشکۆی گونجاو دابمەزرێنە بۆ گرێدانەوەیان:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d تۆمار</string>
     <string name="external_import_result_failed">%1$d تۆمار ناتوانرێت لەگەڵ هیچ سووچێک بگونجێنرێن و پشتگوێ خران.</string>
-    <string name="external_import_result_consolidation_pending">هەندێک کارە دووبارەبووەکان هێشتا ناتوانرێت تێکەڵ بکرێن؛ ڕەنگە چەند جارێک لە پۆلەکاندا دەركەون. دووبارە هەوڵدانەوە لە دەستپێکردنی داهاتووی ئەپلیکەیشنەکەدا بەخۆکار کارا دەبێت.</string>
     <string name="packages_recommended_header">پێشنیارکراو</string>
     <string name="packages_recommended_count">%1$d پاکەت</string>
     <string name="packages_recommended_missing_count">%1$d سووچی ونبوو</string>
@@ -3979,7 +3974,6 @@
     <string name="mangabaka_token_hint">پاشگرێکی دەستپێگەیشتنی کەسایەتی لە ڕێکخستنەکانی هەژماری MangaBaka دروست بکە و لێرە دابنێ. ئەم پاشگرە دەستپێگەیشتنی تەواو بە هەژماری MangaBaka دەدات.</string>
     <string name="mangabaka_auth_failed">نەتوانرا بچێتە ژوورەوە یان کتێبخانەکەت باربکرێت. پاشگر، دەسەڵاتەکان و پەیوەندییەکەت پشکنە و دووبارە هەوڵ بدەرەوە.</string>
     <string name="favourite_categories_in_space">پۆلەکان بۆ نیشاندان لەم بۆشاییەدا</string>
-    <string name="favourite_categories_in_space_hint">پۆلەکان لە هەموو بۆشایییەکدا هاوبەشن. ئەمە تەنها دەستکاری ئەوە دەکات کامیان لێرە دەردەکەون، بۆیە هەمان پۆل دەکرێت لە بۆشایییەکدا نیشان بدرێت و لە بۆشایییەکی تردا بششاردرێتەوە. بۆشایییەک کە هەموو پۆلێک بششارێتەوە، هەموویان وەک خۆی دەهێڵێتەوە.</string>
     <string name="choose_categories_to_show">پۆلەکان بۆ پیشاندان</string>
     <string name="show_all_categories">پیشاندانی هەموو پۆلەکان</string>
     <string name="category_hidden_from_shelf">شاراوە لە ڕەفە</string>

@@ -832,10 +832,6 @@
     <string name="canceled">اتلغى</string>
     <string name="account_already_exists">الحساب موجود قبل كدة</string>
     <string name="back">رجوع</string>
-    <string name="badge_top_left">شارات فوق-شمال</string>
-    <string name="badge_top_right">شارات فوق-يمين</string>
-    <string name="badge_bottom_left">شارات تحت-شمال</string>
-    <string name="badge_bottom_right">شارات تحت-يمين</string>
     <string name="badge_tracker">أيقونات مواقع التتبع</string>
     <string name="badge_score">التقييم (من المتتبع)</string>
     <string name="filter_group_reading_status">القراءة</string>
@@ -1279,7 +1275,6 @@
     <string name="external_import_result_uninstalled_header">L-masadir machi msbtīn — l-mufaddalat t-thmlat kif ma hiya. Sbt l-imtidad l-munasib bach trjjeɛ trbithum:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d d l-mudakhalat</string>
     <string name="external_import_result_failed">Ma qdrnash nmatchiw %1$d d l-mudakhalat mɛa ay masdar w t-thwlu.</string>
-    <string name="external_import_result_consolidation_pending">Baɛd l-aɛmal l-mutakarrira ma tqdrush ytmdmju daba; ymken ybanu bzzaf d l-marrat f l-fiat. WaHd iɛadat l-muhawala katwqiɛ otomatik f l-bdaia d l-app l-jayya.</string>
     <string name="packages_recommended_header">Muqtarah</string>
     <string name="packages_recommended_count">%1$d d l-pakiyat</string>
     <string name="packages_recommended_missing_count">%1$d d l-masadir naqsa</string>
@@ -3994,7 +3989,6 @@
     <string name="mangabaka_token_hint">أنشئ رمز وصول شخصي في إعدادات حساب MangaBaka والزقه هنا. الرمز ده بيمنحك صلاحية كاملة لحسابك على MangaBaka.</string>
     <string name="mangabaka_auth_failed">مقدرناش نسجل الدخول أو نحمل مكتبتك. اتأكد من الرمز، والصلاحيات، والاتصال، بعدين جرب تاني.</string>
     <string name="favourite_categories_in_space">التصنيفات اللي هتتعرض في المساحة دي</string>
-    <string name="favourite_categories_in_space_hint">الكتيجوريز بتتشير بين كل الأسبايسز. دي بتغير بس إيه اللي بيبان هنا، فممكن الكتيجوري تظهر في أسبايس وتتخفى في تاني. الأسبايس اللي هتخفي كل الكتيجوريز هتفضل تظهرهم كلهم.</string>
     <string name="choose_categories_to_show">الكتيجوريز الظاهرة</string>
     <string name="show_all_categories">عرض كل الكتيجوريز</string>
     <string name="category_hidden_from_shelf">مخفي من الرف</string>

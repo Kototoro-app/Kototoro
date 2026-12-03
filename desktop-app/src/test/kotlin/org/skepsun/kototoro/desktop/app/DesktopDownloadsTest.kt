@@ -67,7 +67,7 @@ class DesktopDownloadsTest {
         val longPages = (0..256).map { pages[0].copy(id = Long.MIN_VALUE + it, url = "/$it") }
         FileSourcePreferenceStore(directory.resolve("prefs")).use { preferences ->
             val store = DesktopDownloadStore(preferences)
-            val cache = DesktopReaderImages(files.directory, preferences.open("cache")) { artifact(files, it) }
+            val cache = DesktopReaderImages(files.directory, preferences.open("cache"), maximumRecords = 256) { artifact(files, it) }
             longPages.forEach { cache.load(it, revision) }
             val queue = DesktopDownloads(store, this, { revision }, { longPages },
                 { page, hash, known -> cache.prepareDownload(page, hash, known) }, serialQueueSettings())

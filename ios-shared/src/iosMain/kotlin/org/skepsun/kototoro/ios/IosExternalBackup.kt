@@ -12,12 +12,13 @@ import androidx.sqlite.driver.bundled.SQLITE_OPEN_READONLY
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.protobuf.ProtoBuf
+import okio.EOFException
 import okio.FileSystem
 import okio.Path.Companion.toPath
-import okio.Buffer
+import okio.buffer
+import okio.use
 import org.skepsun.kototoro.backups.domain.BackupSection
-import org.skepsun.kototoro.backups.external.AniyomiBackup
+import org.skepsun.kototoro.backups.external.DEFAULT_MAX_USAGI_BACKUP_ENTRY_BYTES
 import org.skepsun.kototoro.backups.external.ExternalBackupApp
 import org.skepsun.kototoro.backups.external.ExternalBackupPayload
 import org.skepsun.kototoro.backups.external.ExternalImportTransaction
@@ -26,14 +27,17 @@ import org.skepsun.kototoro.backups.external.ExternalSourceCandidate
 import org.skepsun.kototoro.backups.external.ExternalSourceKind
 import org.skepsun.kototoro.backups.external.VeneraBackupDecoding
 import org.skepsun.kototoro.backups.external.VeneraDatabase
-import org.skepsun.kototoro.backups.external.decodeMihonOrAniyomiBackup
-import org.skepsun.kototoro.backups.external.readExternalBackupBytes
+import org.skepsun.kototoro.backups.external.decodeMihonOrAniyomiBackupAutoDetect
+import org.skepsun.kototoro.backups.external.decodeUsagiBackupSections
+import org.skepsun.kototoro.backups.external.isUsagiBackupAppId
+import org.skepsun.kototoro.backups.external.parseUsagiBackupAppId
+import org.skepsun.kototoro.backups.external.usagiBackupEntryName
 import kotlin.random.Random
 
 /** Another app's backup, decoded and counted; nothing is written until [IosLibrary.importExternalBackup]. */
 class IosExternalBackupPreview internal constructor(
     internal val payload: ExternalBackupPayload,
-    /** Mihon, Aniyomi or Venera. */
+    /** Mihon, Aniyomi, Venera or Usagi. */
     val app: String,
     val filename: String,
 ) {
@@ -63,19 +67,33 @@ internal class IosExternalBackupService(private val library: IosLibrary) {
     } catch (_: IllegalArgumentException) { false }
 
     suspend fun preview(path: String): IosExternalBackupPreview = withContext(Dispatchers.IO) {
-        val raw = readFile(path, BackupZipReader.MAX_ARCHIVE_BYTES)
+        val filePath = path.toPath()
         val filename = path.substringAfterLast('/')
-        val bytes = readExternalBackupBytes(Buffer().write(raw))
-        if (bytes.size >= 4 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()) {
-            IosExternalBackupPreview(decodeVenera(bytes), "Venera", filename)
+        val isZip = FileSystem.SYSTEM.source(filePath).buffer().use { source ->
+            source.request(4) && source.readByte() == 'P'.code.toByte() && source.readByte() == 'K'.code.toByte()
+        }
+        if (isZip) {
+            val zip = BackupZipReader.parse(readFile(path, BackupZipReader.MAX_ARCHIVE_BYTES), strict = false)
+            val sections = usagiSections(zip)
+            if (sections != null) {
+                IosExternalBackupPreview(decodeUsagiBackupSections(sections), "Usagi", filename)
+            } else {
+                IosExternalBackupPreview(decodeVenera(zip), "Venera", filename)
+            }
         } else {
-            // Aniyomi writes its anime under its own fields; a backup without them is a Mihon-family one.
-            val aniyomi = runCatching { ProtoBuf.decodeFromByteArray(AniyomiBackup.serializer(), bytes) }.getOrNull()
-            val app = if (aniyomi != null && (aniyomi.backupAnime.isNotEmpty() || aniyomi.backupAnimeSources.isNotEmpty()))
-                ExternalBackupApp.ANIYOMI else ExternalBackupApp.MIHON
-            val payload = decodeMihonOrAniyomiBackup(bytes, app)
-                ?: throw IllegalArgumentException(localized("无法识别的备份文件：支持 Kototoro/Kotatsu、Mihon/Tachiyomi、Aniyomi 和 Venera 备份"))
-            IosExternalBackupPreview(payload, if (app == ExternalBackupApp.ANIYOMI) "Aniyomi" else "Mihon", filename)
+            val decoded = try {
+                decodeMihonOrAniyomiBackupAutoDetect(
+                    source = FileSystem.SYSTEM.source(filePath).buffer(),
+                    maxBytes = BackupZipReader.MAX_ARCHIVE_BYTES,
+                )
+            } catch (_: EOFException) {
+                null
+            } ?: throw IllegalArgumentException(localized("无法识别的备份文件：支持 Kototoro/Kotatsu、Mihon/Tachiyomi、Aniyomi、Venera 和 Usagi 备份"))
+            IosExternalBackupPreview(
+                payload = decoded.payload,
+                app = if (decoded.app == ExternalBackupApp.ANIYOMI) "Aniyomi" else "Mihon",
+                filename = filename,
+            )
         }
     }
 
@@ -114,9 +132,29 @@ internal class IosExternalBackupService(private val library: IosLibrary) {
             ExternalSourceCandidate(source.name, source.title, kind))
     }
 
+    /**
+     * Usagi's imported sections when the ZIP is a Usagi backup, identified by `app_id` in `index`;
+     * null otherwise. The decision is the same [isUsagiBackupAppId] the Android decoder uses, so a debug
+     * build's `org.draken.usagi.debug` is recognised here too;
+     * an index that cannot be parsed is simply "not Usagi".
+     * Each entry is bounded by the same 64 MiB per-entry limit as Android (#747).
+     */
+    private fun usagiSections(zip: BackupZipReader): Map<String, String>? {
+        val sections = LinkedHashMap<String, String>()
+        for (entry in zip.entries) {
+            val name = usagiBackupEntryName(entry.name) ?: continue
+            if (name in sections) continue
+            require(entry.size <= DEFAULT_MAX_USAGI_BACKUP_ENTRY_BYTES) {
+                localized("Usagi 备份单节超过 64 MiB 限制")
+            }
+            sections[name] = zip.read(entry).decodeToString()
+        }
+        val index = sections["index"] ?: return null
+        return sections.takeIf { isUsagiBackupAppId(parseUsagiBackupAppId(index)) }
+    }
+
     /** Venera's databases are copied out of the ZIP and read with the bundled SQLite, then removed again. */
-    private fun decodeVenera(bytes: ByteArray): ExternalBackupPayload {
-        val zip = BackupZipReader.parse(bytes, strict = false)
+    private fun decodeVenera(zip: BackupZipReader): ExternalBackupPayload {
         val directory = FileSystem.SYSTEM_TEMPORARY_DIRECTORY / "venera-${Random.nextLong().toULong()}"
         FileSystem.SYSTEM.createDirectories(directory)
         val connections = mutableMapOf<String, SQLiteConnection>()

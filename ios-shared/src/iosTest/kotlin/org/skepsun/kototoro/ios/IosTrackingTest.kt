@@ -119,6 +119,28 @@ class IosTrackingTest {
     }
 
     @Test
+    fun bindingTwoSitesKeepsDisplayChoiceAndLinkNeedsAnAccount() = withDatabase { path ->
+        val library = IosLibrary(path)
+        try {
+            val work = sourceWork()
+            val bangumi = IosTrackingItem(metadata(5, 301, "Bangumi 资料"), detailed = true)
+            val anilist = IosTrackingItem(metadata(1, 302, "AniList 资料"), detailed = true)
+            val tracking = library.tracking
+            tracking.bind(work, bangumi, true)
+            tracking.bind(work, anilist, false)
+            assertEquals(2, tracking.bindings(work).size)
+            assertEquals("301", tracking.selected(work)?.remoteId?.toString(), "Binding without metadata keeps the display choice")
+            assertFalse(tracking.accounts.link(work, anilist), "Nothing to attach without a connected account")
+            assertFalse(tracking.accounts.isTracked(work, anilist))
+            tracking.select(work, anilist)
+            assertEquals("AniList 资料", tracking.decorate(work).title)
+            tracking.select(work, null)
+            assertEquals(work.title, tracking.decorate(work).title)
+            assertEquals(2, tracking.bindings(work).size)
+        } finally { library.close() }
+    }
+
+    @Test
     fun bindingReopensWithoutChangingSourceRequestsChaptersOrProgress() = withDatabase { path ->
         val original = sourceWork()
         val target = metadata(5, 101, "网站作品 D")

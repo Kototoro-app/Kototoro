@@ -835,10 +835,6 @@
     <string name="canceled">Dibatalake</string>
     <string name="account_already_exists">Akun wis ana</string>
     <string name="back">Bali</string>
-    <string name="badge_top_left">Lencana kiwa dhuwur</string>
-    <string name="badge_top_right">Lencana tengen dhuwur</string>
-    <string name="badge_bottom_left">Lencana kiwa ngisor</string>
-    <string name="badge_bottom_right">Lencana tengen ngisor</string>
     <string name="badge_tracker">Ikon situs pelacak</string>
     <string name="badge_score">Skor (saka pelacak)</string>
     <string name="filter_group_reading_status">Maca</string>
@@ -1282,7 +1278,6 @@
     <string name="external_import_result_uninstalled_header">Sumber ora diinstal — favorit diimpor apa anane. Instal ekstensi sing cocog kanggo nyambung maneh:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d entri</string>
     <string name="external_import_result_failed">%1$d entri ora cocog karo sumber apa wae lan dilewati.</string>
-    <string name="external_import_result_consolidation_pending">Sawetara karya sing kembar durung bisa digabung; bisa katon ping piro-piro ing kategori. Bakal otomatis dicoba maneh nalika app dibukak.</string>
     <string name="packages_recommended_header">Disaranake</string>
     <string name="packages_recommended_count">%1$d paket</string>
     <string name="packages_recommended_missing_count">%1$d sumber sing kurang</string>
@@ -3979,7 +3974,6 @@
     <string name="mangabaka_token_hint">Nggawe token aksès pribadi ing setelan akun MangaBaka banjur tempel ing kene. Token iki menehi aksès total menyang akun MangaBaka sampeyan.</string>
     <string name="mangabaka_auth_failed">Gagal mlebu utawa ngemot pustaka. Priksa token, ijin, lan sambungan, banjur coba maneh.</string>
     <string name="favourite_categories_in_space">Kategori sing ditampilake ing Ruang iki</string>
-    <string name="favourite_categories_in_space_hint">Kategori disebar déning saben Ruang. Iki mung ngowahi endi sing diandharake kéné, dadi kategori sing padha bisa katon ing sawijining Ruang lan disingit ing liyané. Ruang sing nolak kabèh kategori tetep nuduhaké kabèh.</string>
     <string name="show_all_categories">Tuduhaké kabèh kategori</string>
     <string name="category_hidden_from_shelf">Disingit saka rak</string>
     <string name="custom_cover">Sampul kustom</string>

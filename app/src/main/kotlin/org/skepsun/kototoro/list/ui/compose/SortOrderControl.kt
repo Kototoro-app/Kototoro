@@ -39,7 +39,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.skepsun.kototoro.R
-import org.skepsun.kototoro.core.ui.buttons.IconButton
+import org.skepsun.kototoro.core.ui.chips.CompactChoicePill
 import org.skepsun.kototoro.list.domain.ListSortOrder
 import org.skepsun.kototoro.list.domain.titleResId
 import org.skepsun.kototoro.main.ui.compose.CompactDropdownMenuItem
@@ -93,21 +93,23 @@ internal fun SortOrderControl(
         verticalAlignment = Alignment.CenterVertically) {
         Box(modifier = if (compact) Modifier else Modifier.weight(1f)) {
             if (compact) {
-                IconButton(
+                // Same pill as the quick-filter chips beside it (group dropdowns use this exact shape).
+                val description = "${stringResource(R.string.sort_order)}: $label, " +
+                    stringResource(if (descending) R.string.sort_order_desc else R.string.sort_order_asc)
+                CompactChoicePill(
+                    selected = false,
                     onClick = { expanded = true },
+                    label = label,
                     modifier = Modifier
-                        .size(32.dp)
                         .then(focusModifier)
-                        .tvFocusable(shape = CircleShape, addFocusTarget = false),
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_sort),
-                        contentDescription = "${stringResource(R.string.sort_order)}: $label, " +
-                            stringResource(if (descending) R.string.sort_order_desc else R.string.sort_order_asc),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
+                        .semantics { contentDescription = description },
+                    leadingIcon = {
+                        Icon(painterResource(R.drawable.ic_sort), null, Modifier.size(16.dp))
+                    },
+                    trailingIcon = {
+                        Icon(painterResource(R.drawable.ic_expand_more), null, Modifier.size(16.dp))
+                    },
+                )
             } else {
                 // The sheet form: the leading button of a connected group whose other buttons are the directions.
                 ToggleButton(

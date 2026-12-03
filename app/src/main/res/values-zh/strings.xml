@@ -265,6 +265,7 @@
         <item quantity="other">%d 个源</item>
     </plurals>
     <string name="select_all">全选</string>
+    <string name="select_loaded_entries">选择已加载的 %1$d 项</string>
     <string name="deselect_all">全不选</string>
 <string name="extensions">APK拓展管理</string>
 <string name="extension_management">拓展管理</string>
@@ -489,8 +490,6 @@
     <string name="backup_tg_check">检查 API 是否可用</string>
     <string name="backup_tg_echo">测试消息</string>
     <string name="backup_tg_id_not_set">未设置聊天ID</string>
-    <string name="badge_bottom_left">左下角标记</string>
-    <string name="badge_bottom_right">右下角标记</string>
     <string name="badge_favorite">收藏</string>
     <string name="badge_invalid">无效</string>
     <string name="badge_language">语言</string>
@@ -500,8 +499,6 @@
     <string name="badge_score">打分</string>
     <string name="badge_search_only">仅搜索</string>
     <string name="badge_source_icon">内容源图标</string>
-    <string name="badge_top_left">左上角标记</string>
-    <string name="badge_top_right">右上角标记</string>
     <string name="badge_tracker">追踪网站图标</string>
     <string name="badge_valid">有效</string>
     <string name="badges_in_lists">显示漫画标记</string>
@@ -580,6 +577,8 @@
     <string name="chapters_empty">此作品没有章节</string>
     <string name="chapters_grid_view">网格视图</string>
     <string name="hide_read_chapters">隐藏已读章节</string>
+    <string name="keep_read_chapters_dimmed">保持已读章节变暗</string>
+    <string name="keep_watched_episodes_dimmed">保持已看剧集变暗</string>
     <string name="merge_branch_chapters">合并分支章节</string>
     <string name="chapters_left">剩余章节数</string>
     <string name="chapters_load_failed">加载章节列表失败</string>
@@ -1806,6 +1805,9 @@
     <string name="reader_settings_group_controls">阅读控件</string>
     <string name="reader_settings_group_display">显示与信息</string>
     <string name="reader_settings_group_performance">性能与网络</string>
+    <string name="reader_settings_group_reading_progress">阅读进度</string>
+    <string name="auto_mark_completed">读完自动标记为已完成</string>
+    <string name="auto_mark_completed_summary">读到最后一页或点击「标记为已读」时把阅读状态改为「已读完」；你自己选过的「搁置」「弃坑」「重读」「已读完」不会被改动。</string>
     <string name="periodical_backup_group_schedule">备份计划</string>
     <string name="network_group_proxy_mirrors">代理与镜像</string>
     <string name="network_group_security">安全与过滤</string>
@@ -2402,8 +2404,8 @@
     <string name="status_dropped">已腰斩</string>
     <string name="status_on_hold">休刊中</string>
     <string name="status_planned">想读</string>
-    <string name="status_re_reading">重读</string>
-    <string name="status_reading">在读</string>
+    <string name="status_re_reading">重温</string>
+    <string name="status_reading">在追</string>
     <string name="storage_and_network">存储与网络</string>
     <string name="storage_usage">存储占用</string>
     <string name="stuck">受限</string>
@@ -2438,6 +2440,7 @@
     <string name="sync_auto_backup_enable_summary">按计划生成本地备份；开启保留本地副本后，WebDAV 备份也会复用这些文件。</string>
     <string name="sync_complete">已同步 %1$d 项</string>
     <string name="sync_favourites">同步站点收藏</string>
+    <string name="site_favourites">站点收藏</string>
     <string name="sync_favourites_done">同步完成</string>
     <string name="sync_favourites_none_selected">未选择站点</string>
     <string name="sync_favourites_progress">正在同步 %1$s…</string>
@@ -2763,6 +2766,9 @@
     <string name="video_info_effective_super_res">实际超分模式: %s</string>
     <string name="video_info_fallback_count">回退次数: %d</string>
     <string name="video_info_fps">帧率: %s</string>
+    <string name="video_info_video_profile">视频规格: %s</string>
+    <string name="video_info_dropped_frames">丢帧数: %s</string>
+    <string name="video_info_playback_state">播放状态: %s</string>
     <string name="video_info_hits">命中: %d</string>
     <string name="video_info_hw_decoding">硬件解码</string>
     <string name="video_info_last_failure_category">最近失败分类: %s</string>
@@ -3048,13 +3054,13 @@
     <string name="space_languages_hint">留空以包含全部语言</string>
     <string name="space_source_types_hint">留空以包含全部内容源类型</string>
     <string name="space_content_types_required_hint">请至少选择一种内容类型</string>
-    <string name="filter_group_reading_status">阅读</string>
+    <string name="filter_group_reading_status">状态</string>
     <string name="filter_group_publication_status">连载</string>
     <string name="filter_group_content_rating">分级</string>
-    <string name="reading_status_planned">想读</string>
-    <string name="reading_status_reading">在读</string>
-    <string name="reading_status_re_reading">重读</string>
-    <string name="reading_status_completed">已读完</string>
+    <string name="reading_status_planned">想追</string>
+    <string name="reading_status_reading">在追</string>
+    <string name="reading_status_re_reading">重温</string>
+    <string name="reading_status_completed">已追完</string>
     <string name="reading_status_on_hold">搁置</string>
     <string name="reading_status_dropped">弃读</string>
     <!-- 外观页重构：导航与玻璃质感调节 -->
@@ -3575,7 +3581,6 @@
     <string name="external_import_result_uninstalled_header">未安装图源 — 收藏已按原样导入。请安装相应的扩展来重新关联它们：</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d 个条目</string>
     <string name="external_import_result_failed">有 %1$d 个条目无法匹配到任何图源，已被跳过。</string>
-    <string name="external_import_result_consolidation_pending">部分重复的作品暂无法合并；它们可能会在分类中多次出现。应用下次启动时将自动重试。</string>
     <string name="packages_recommended_header">推荐</string>
     <string name="packages_recommended_count">%1$d 个软件包</string>
     <string name="packages_recommended_missing_count">%1$d 个缺失图源</string>
@@ -4004,6 +4009,7 @@
     <string name="migration_confirm_replace">旧作品将从收藏和历史记录中移除。</string>
     <string name="migration_confirm_copy">旧作品将保留在您的书架中。</string>
     <string name="migration_migrating">迁移中…</string>
+    <string name="migration_run_in_background">在后台继续</string>
     <string name="migration_result">完成：成功 %1$d 个，失败 %2$d 个</string>
     <string name="migration_exit_title">放弃此次迁移？</string>
     <string name="migration_exit_message">匹配结果将会丢失。</string>
@@ -4048,6 +4054,15 @@
     <string name="library_duplicates_keep">保留</string>
     <string name="library_duplicates_chapters">%d 章</string>
     <string name="library_duplicates_merge_all_message">每个分组都会合并到其高亮的条目中。其他条目将移出收藏和历史记录，但会保留下载。</string>
+    <string name="library_duplicates_fuzzy">模糊匹配</string>
+    <string name="library_duplicates_threshold">相似度阈值</string>
+    <string name="library_duplicates_threshold_loose">宽松</string>
+    <string name="library_duplicates_threshold_strict">严格</string>
+    <string name="library_duplicates_exact_summary">标题或别名相同（忽略大小写、标点和繁简体），或在追踪站手动关联到同一条目的作品会当作重复。</string>
+    <string name="library_duplicates_fuzzy_summary">还会把相似度达到阈值的标题、去掉括号副标题后相同的标题，以及自动关联到同一追踪站条目的作品算作重复。数字（季数、卷数）不同，或只是在另一个标题后追加内容（多为续作、外传）的不会模糊匹配。阈值越低结果越多，也越容易误判。</string>
+    <string name="library_duplicates_fuzzy_badge">模糊</string>
+    <string name="library_duplicates_fuzzy_check">标题只是相近，请确认是同一部作品再合并。</string>
+    <string name="library_duplicates_none_fuzzy">没有发现重复的收藏。可以调低相似度阈值，找出写法差异更大的标题。</string>
     <string name="duplicate_read_percent">已读 %d%%</string>
     <string name="migration_match_first_hit_desc">按顺序，在第一个匹配项处停止。速度更快</string>
     <string name="migration_match_most_chapters_desc">搜索所有图源，挑选章节最多的。速度较慢</string>
@@ -4096,7 +4111,6 @@
     <string name="mangabaka_token_hint">在 MangaBaka 账户设置中创建个人访问令牌并将其粘贴到此处。此令牌授予对你的 MangaBaka 账户的完全访问权限。</string>
     <string name="mangabaka_auth_failed">无法登录或加载你的书库。请检查你的令牌、权限和连接，然后重试。</string>
     <string name="favourite_categories_in_space">在此空间中显示的分类</string>
-    <string name="favourite_categories_in_space_hint">分类由所有空间共享。这只会更改此处列出的分类，因此同一个分类可以在一个空间中显示而在另一个空间中隐藏。原本会隐藏所有分类的空间将继续显示所有分类。</string>
     <string name="choose_categories_to_show">要显示的分类</string>
     <string name="show_all_categories">显示所有分类</string>
     <string name="category_hidden_from_shelf">已从书架隐藏</string>
@@ -4169,4 +4183,8 @@
     <string name="kitsu_dub_it">意大利语配音</string>
     <string name="migration_health_banner_disable">不再显示</string>
     <string name="migration_health_banner_setting">失效源警告</string>
+    <string name="suggestion_source_picker_count">%1$d 个结果 · 已选 %2$d 个</string>
+    <string name="suggestion_source_picker_reset_filters">重置筛选</string>
+    <string name="suggestion_source_picker_clear_selection">清空选择</string>
+    <string name="suggestion_source_picker_filter_value">%1$s · %2$s</string>
 </resources>

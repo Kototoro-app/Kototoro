@@ -15,7 +15,6 @@ import org.skepsun.kototoro.core.db.entity.toEntities
 import org.skepsun.kototoro.core.db.entity.toEntity
 import org.skepsun.kototoro.core.db.entity.toContent
 import org.skepsun.kototoro.core.db.entity.toContentTagsList
-import org.skepsun.kototoro.core.model.toContentSources
 import org.skepsun.kototoro.list.domain.ListFilterOption
 import org.skepsun.kototoro.list.domain.toCriteria
 import org.skepsun.kototoro.parsers.model.Content
@@ -52,13 +51,7 @@ class SuggestionRepository @Inject constructor(
         rows.associate { it.suggestion.mangaId to (SuggestionDirection.of(it.suggestion.direction) to it.suggestion.reason) }
     }
 
-    suspend fun getRandomList(limit: Int): List<Content> {
-        return if (settings.isCommunityEnabled) {
-            filter(db.getSuggestionDao().getRandom(limit).map { it.toContent() })
-        } else {
-            observeAll().first().shuffled().take(limit)
-        }
-    }
+    suspend fun getRandomList(limit: Int): List<Content> = observeAll().first().shuffled().take(limit)
 
     suspend fun count(): Int = db.getSuggestionDao().count()
 
@@ -105,10 +98,6 @@ class SuggestionRepository @Inject constructor(
         return observeAll().first().map { it.source }.filter(accepts).mostFrequent(limit)
     }
 
-    /** When each stored suggestion was first put on the list it is still on. */
-    suspend fun getAges(): Map<Long, Long> =
-        db.getSuggestionDao().findAll().associate { it.mangaId to it.createdAt }
-
     /**
      * The library as evidence of taste: history most recently read first, then what was saved and never opened.
      * Same rows as the shared `SourceLibrary.libraryWorks`.
@@ -129,6 +118,7 @@ class SuggestionRepository @Inject constructor(
                 id = row.manga.id,
                 source = row.manga.source,
                 contentType = row.manga.contentType,
+                isAdult = row.manga.isNsfw,
             )
         } + saved.filterNot { it.manga.id in readIds }.map { row ->
             LibraryWork(
@@ -138,6 +128,7 @@ class SuggestionRepository @Inject constructor(
                 id = row.manga.id,
                 source = row.manga.source,
                 contentType = row.manga.contentType,
+                isAdult = row.manga.isNsfw,
             )
         }
     }
@@ -177,12 +168,13 @@ class SuggestionRepository @Inject constructor(
     private fun filter(items: List<Content>): List<Content> {
         val excluded = SuggestionTagBlacklist(settings.suggestionsTagsBlacklist, ::suggestionTagsMatch)
         val global = GlobalTagBlacklist(settings.globalTagBlacklist)
+        val excludedSources = settings.suggestionsExcludedSources
+        val excludeNsfw = settings.isSuggestionsExcludeNsfw || settings.isNsfwContentDisabled
         return items.filter { item ->
             (!settings.suggestionsLanguageOnly || settings.suggestionsLanguage.accepts(
                 item.source.getLocale()?.toLanguageTag(), java.util.Locale.getDefault().language,
             )) &&
-                item.source.name !in settings.suggestionsExcludedSources &&
-                (!(settings.isSuggestionsExcludeNsfw || settings.isNsfwContentDisabled) || !item.isNsfw()) &&
+                item.isAllowedSuggestion(excludedSources, excludeNsfw) &&
                 !excluded.containsAny(item.tags.map { it.title }) && item !in global
         }.sortedByDescending {
             settings.suggestionsLanguage.accepts(it.source.getLocale()?.toLanguageTag(), java.util.Locale.getDefault().language)
@@ -191,3 +183,6 @@ class SuggestionRepository @Inject constructor(
 
     private fun SuggestionWithContent.toContent() = manga.toContent(tags.toContentTagsList().toSet(), null)
 }
+
+internal fun Content.isAllowedSuggestion(excludedSources: Set<String>, excludeNsfw: Boolean): Boolean =
+    source.name !in excludedSources && (!excludeNsfw || (!source.isNsfw() && !isNsfw()))

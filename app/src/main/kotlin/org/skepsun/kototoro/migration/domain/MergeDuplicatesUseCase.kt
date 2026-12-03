@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.migration.domain
 
+import kotlinx.serialization.Serializable
 import org.skepsun.kototoro.alternatives.domain.MigrateUseCase
 import org.skepsun.kototoro.core.db.MangaDatabase
 import org.skepsun.kototoro.core.parser.ContentDataRepository
@@ -19,24 +20,50 @@ class MergeDuplicatesUseCase @Inject constructor(
 ) {
 
     suspend operator fun invoke(keep: LibraryRow, duplicates: List<LibraryRow>) {
-        val target = checkNotNull(contentDataRepository.findContentById(keep.id, withChapters = true)) {
-            "Content ${keep.id} not found"
+        merge(keep.id, plan(keep, duplicates))
+    }
+
+    suspend fun merge(
+        keepId: Long,
+        steps: List<MergeDuplicateStep>,
+        onPostCommitError: ((Throwable) -> Unit)? = null,
+        onLocalCommit: suspend (completed: Int) -> Unit = {},
+    ) {
+        val target = checkNotNull(contentDataRepository.findContentById(keepId, withChapters = true)) {
+            "Content $keepId not found"
         }
-        var furthest = keep
-        for (duplicate in duplicates) {
-            val source = checkNotNull(contentDataRepository.findContentById(duplicate.id, withChapters = true)) {
-                "Content ${duplicate.id} not found"
+        steps.forEachIndexed { index, step ->
+            val flags = if (step.takeProgress) MigrationDataFlag.ALL else MigrationDataFlag.ALL - MigrationDataFlag.PROGRESS
+            val source = checkNotNull(contentDataRepository.findContentById(step.duplicateId, withChapters = true)) {
+                "Content ${step.duplicateId} not found"
             }
-            val takeProgress = DuplicateGrouper.isFurther(duplicate, furthest)
-            if (takeProgress) furthest = duplicate
-            val flags = if (takeProgress) {
-                MigrationDataFlag.ALL
-            } else {
-                MigrationDataFlag.ALL - MigrationDataFlag.PROGRESS
+            migrateUseCase(
+                source,
+                target,
+                MigrationMode.REPLACE,
+                flags,
+                targetInLibrary = true,
+                onLocalCommit = {
+                    // A duplicate leaves history even if its progress could not be mapped.
+                    database.getHistoryDao().delete(step.duplicateId)
+                    onLocalCommit(index + 1)
+                },
+                onPostCommitError = onPostCommitError,
+            )
+        }
+    }
+
+    companion object {
+        fun plan(keep: LibraryRow, duplicates: List<LibraryRow>): List<MergeDuplicateStep> {
+            var furthest = keep
+            return duplicates.map { duplicate ->
+                val takeProgress = DuplicateGrouper.isFurther(duplicate, furthest)
+                if (takeProgress) furthest = duplicate
+                MergeDuplicateStep(duplicate.id, takeProgress)
             }
-            migrateUseCase(source, target, MigrationMode.REPLACE, flags, targetInLibrary = true)
-            // The duplicate is gone from the library; do not leave it behind in history.
-            database.getHistoryDao().delete(duplicate.id)
         }
     }
 }
+
+@Serializable
+data class MergeDuplicateStep(val duplicateId: Long, val takeProgress: Boolean)

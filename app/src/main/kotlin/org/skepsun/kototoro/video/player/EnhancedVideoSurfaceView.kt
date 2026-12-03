@@ -86,9 +86,32 @@ class EnhancedVideoSurfaceView(context: Context) : GLSurfaceView(context) {
         onPause()
     }
 
+    private val stallWatchdog = object : Runnable {
+        override fun run() {
+            if (videoRenderer.isStalled(STALL_THRESHOLD_NS)) {
+                Log.w(VIEW_TAG, "Enhanced frame pending for >1s, forcing a redraw")
+                requestRender()
+            }
+            postDelayed(this, STALL_CHECK_MS)
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        removeCallbacks(stallWatchdog)
+        postDelayed(stallWatchdog, STALL_CHECK_MS)
+    }
+
     override fun onDetachedFromWindow() {
+        removeCallbacks(stallWatchdog)
         queueEvent { videoRenderer.release() }
         super.onDetachedFromWindow()
+    }
+
+    private companion object {
+        const val VIEW_TAG = "VideoEnhancementGL"
+        const val STALL_THRESHOLD_NS = 1_000_000_000L
+        const val STALL_CHECK_MS = 1_000L
     }
 }
 
@@ -113,7 +136,9 @@ private class VideoEnhancementRenderer(
     private var displayProgram = 0
     private var fsrEasuProgram = 0
     private var fsrRcasProgram = 0
-    private var framePending = false
+    // Written by the decoder callback thread, read by the GL thread.
+    @Volatile private var framePending = false
+    @Volatile private var lastDrawNs = 0L
     private var hasLatchedFrame = false
     private var firstFrameSent = false
     private var outputWidth = 1
@@ -194,7 +219,12 @@ private class VideoEnhancementRenderer(
         releaseRenderTargets()
     }
 
+    /** True when a decoded frame has been announced but not yet latched/drawn for a while. */
+    fun isStalled(thresholdNs: Long): Boolean =
+        framePending && System.nanoTime() - lastDrawNs > thresholdNs
+
     override fun onDrawFrame(gl: GL10?) {
+        lastDrawNs = System.nanoTime()
         runCatching {
             applyPendingConfigChanges()
             val input = surfaceTexture ?: return
@@ -227,6 +257,8 @@ private class VideoEnhancementRenderer(
                 onFirstFrame()
             }
         }.onFailure(onError)
+        // A frame announced while this draw was running would otherwise wait for the next callback.
+        if (framePending) onFrameAvailable()
     }
 
     private fun applyPendingConfigChanges() {
@@ -272,6 +304,7 @@ private class VideoEnhancementRenderer(
             "NATIVE" to native,
             "MAIN" to native,
         )
+        val outputSize = sourceSize.fitInside(ShaderTextureSize(outputWidth, outputHeight))
         var executed = 0
         for (fileName in shaderFilesFor(config.anime4KPreset)) {
             val filePasses = loadShaderPasses(fileName)
@@ -279,7 +312,6 @@ private class VideoEnhancementRenderer(
                 val hookName = if (pass.hook == "PREKERNEL") "MAIN" else pass.hook
                 val hooked = textures[hookName] ?: textures["MAIN"] ?: continue
                 val sizes = textures.mapValues { ShaderTextureSize(it.value.width, it.value.height) }
-                val outputSize = ShaderTextureSize(outputWidth, outputHeight)
                 val condition = Anime4KHookExpression.evaluate(pass.conditionExpression, sizes, outputSize)
                 if (condition != null && condition == 0.0) continue
                 val width = resolvePassDimension(pass.widthExpression, hooked.width, sizes, outputSize)
@@ -320,7 +352,7 @@ private class VideoEnhancementRenderer(
         displayTexture(textures["MAIN"] ?: native)
         frameDiagnostics =
             "algorithm=Anime4K preset=${config.anime4KPreset} source=${sourceSize.width}x${sourceSize.height} " +
-                "output=${outputWidth}x$outputHeight passes=$executed"
+                "output=${outputSize.width}x${outputSize.height} passes=$executed"
     }
 
     private fun renderFsr() {

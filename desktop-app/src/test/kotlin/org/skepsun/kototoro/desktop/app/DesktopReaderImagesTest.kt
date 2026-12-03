@@ -180,4 +180,30 @@ class DesktopReaderImagesTest {
             assertTrue(preference.snapshot().isEmpty())
         }
     }
+
+    @Test
+    fun `a page the reader needs is served before queued prefetches, and promotes its own queued prefetch`() = runBlocking<Unit> {
+        val files = FileSourceImageStore(directory.resolve("images"))
+        FileSourcePreferenceStore(directory.resolve("prefs")).use { prefs ->
+            val order = java.util.Collections.synchronizedList(mutableListOf<Long>())
+            val release = CompletableDeferred<Unit>()
+            val started = CompletableDeferred<Unit>()
+            val cache = DesktopReaderImages(files.directory, prefs.open("pages"), permits = 1) { item ->
+                order += item.id
+                if (item.id == 1L) { started.complete(Unit); release.await() }
+                artifact(files, item)
+            }
+            fun pageOf(id: Long) = page.copy(id = id, url = "https://fixture.invalid/$id")
+            val holder = async(Dispatchers.Default) { cache.load(pageOf(1), "r", priority = PRIORITY_VISIBLE) }
+            started.await()
+            val queued = (2L..4L).map { id -> async(Dispatchers.Default) { cache.load(pageOf(id), "r", priority = PRIORITY_PREFETCH) } }
+            delay(200)
+            // The reader now wants page 4, which is queued last as a prefetch.
+            val visible = async(Dispatchers.Default) { cache.load(pageOf(4), "r") }
+            delay(200)
+            release.complete(Unit)
+            (listOf(holder, visible) + queued).awaitAll()
+            assertEquals(listOf(1L, 4L), order.take(2))
+        }
+    }
 }

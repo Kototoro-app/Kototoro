@@ -1145,10 +1145,6 @@
     <string name="suggestions_preferred_sources_summary">Таңдалған дереккөздерден ұсыныстарға басымдық беру</string>
     <string name="suggestions_excluded_sources">Алынған дереккөздер</string>
     <string name="suggestions_excluded_sources_summary">Таңдалған дереккөздерден ұсыныстарды алмау</string>
-    <string name="badge_top_left">Жоғарғы сол жақ белгілер</string>
-    <string name="badge_top_right">Жоғарғы оң жақ белгілер</string>
-    <string name="badge_bottom_left">Төменгі сол жақ белгілер</string>
-    <string name="badge_bottom_right">Төменгі оң жақ белгілер</string>
     <string name="badge_tracker">Трекер сайттарының белгішелері</string>
     <string name="badge_score">Бағалау (трекерден)</string>
     <string name="filter_group_reading_status">Оқылуда</string>
@@ -1406,7 +1402,6 @@
     <string name="external_import_result_uninstalled_header">Көздер орнатылмаған — таңдаулылар сол күйінде импортталды. Оларды қайта байланыстыру үшін сәйкес кеңейтімді орнатыңыз:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d жазба</string>
     <string name="external_import_result_failed">%1$d жазба ешбір көзбен сәйкестендірілмеді және өткізіп жіберілді.</string>
-    <string name="external_import_result_consolidation_pending">Кейбір телденген жұмыстар әлі біріктірілмеді; олар санаттарда бірнеше рет көрсетілуі мүмкін. Қолданбаның келесі іске қосылуында қайта әрекет автоматты түрде орындалады.</string>
     <string name="packages_recommended_header">Ұсынылатын</string>
     <string name="packages_recommended_count">%1$d пакет</string>
     <string name="packages_recommended_missing_count">%1$d жоғалған көз</string>
@@ -3998,7 +3993,6 @@
     <string name="mangabaka_token_hint">MangaBaka тіркелгісінің параметрлерінде жеке қолжетімділік токенін жасап, оны осында қойыңыз. Бұл токен MangaBaka тіркелгіңізге толық қолжетімділік береді.</string>
     <string name="mangabaka_auth_failed">Жүйеге кіру немесе кітапхананы жүктеу мүмкін емес. Токенді, рұқсаттар мен қосылымды тексеріп, қайта көріңіз.</string>
     <string name="favourite_categories_in_space">Бұл Space ішінде көрсетілетін санаттар</string>
-    <string name="favourite_categories_in_space_hint">Категориялар әр Space үшін ортақ. Бұл тек олардың қайсысы мұнда тізілетінін өзгертеді, сондықтан бірдей санат бір Space ішінде көрсетіліп, екіншісінде жасырылуы мүмкін. Барлық категорияны жасыратын Space олардың барлығын көрсетуді жалғастыра береді.</string>
     <string name="choose_categories_to_show">Көрсетілетін санаттар</string>
     <string name="show_all_categories">Барлық категорияны көру</string>
     <string name="category_hidden_from_shelf">Сөреден жасырылған</string>

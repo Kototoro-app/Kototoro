@@ -73,6 +73,7 @@ internal class ComposeReaderController(
     private var nextMessageId = 0L
     private var nextEInkRefreshId = 0L
     private var messageAction: (() -> Unit)? = null
+    private var messageSecondaryAction: (() -> Unit)? = null
     private var lastLayoutAnchor: ReaderState? = null
 
     @Composable
@@ -100,6 +101,7 @@ internal class ComposeReaderController(
                         onMessageExpired = ::hideMessage,
                         onEInkRefreshConsumed = ::consumeEInkRefresh,
                         onMessageAction = ::performMessageAction,
+                        onMessageSecondaryAction = ::performMessageSecondaryAction,
                         options = chromeCallbacks.options.copy(onDismiss = ::hideOptions),
                         onPrimaryDestination = { destination ->
                             when {
@@ -300,18 +302,28 @@ internal class ComposeReaderController(
         durationMillis: Long? = null,
         actionLabel: String? = null,
         onAction: (() -> Unit)? = null,
+        secondaryActionLabel: String? = null,
+        onSecondaryAction: (() -> Unit)? = null,
     ) {
         messageAction = onAction
+        messageSecondaryAction = onSecondaryAction
         chromeState = chromeState.copy(
-            message = ReaderMessage(++nextMessageId, text.toString(), durationMillis, actionLabel),
+            message = ReaderMessage(++nextMessageId, text.toString(), durationMillis, actionLabel, secondaryActionLabel),
         )
     }
 
     fun hideMessage(id: Long? = null) {
         if (id == null || chromeState.message?.id == id) {
             messageAction = null
+            messageSecondaryAction = null
             chromeState = chromeState.copy(message = null)
         }
+    }
+
+    private fun performMessageSecondaryAction() {
+        val action = messageSecondaryAction
+        hideMessage()
+        action?.invoke()
     }
 
     private fun performMessageAction() {

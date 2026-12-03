@@ -831,10 +831,6 @@
     <string name="canceled">રદ કર્યું</string>
     <string name="account_already_exists">એકાઉન્ટ પહેલેથી અસ્તિત્વમાં છે</string>
     <string name="back">પાછા</string>
-    <string name="badge_top_left">ટોચના-ડાબા બેજ</string>
-    <string name="badge_top_right">ટોચના-જમણા બેજ</string>
-    <string name="badge_bottom_left">તળિયે-ડાબા બેજ</string>
-    <string name="badge_bottom_right">તળિયે-જમણા બેજ</string>
     <string name="badge_tracker">ટ્રેકિંગ સાઇટ આઇકન</string>
     <string name="badge_score">સ્કોર (ટ્રેકરથી)</string>
     <string name="filter_group_reading_status">વાંચન</string>
@@ -1279,7 +1275,6 @@
     <string name="external_import_result_uninstalled_header">સોર્સ ઇન્સ્ટોલ કરેલા નથી — પસંદગીઓ જેવી છે તેવી આયાત કરવામાં આવી હતી. તેમને ફરીથી લિંક કરવા માટે અનુરૂપ એક્સટેન્શન ઇન્સ્ટોલ કરો:</string>
     <string name="external_import_result_uninstalled_item">• %1$s — %2$d એન્ટ્રીઓ</string>
     <string name="external_import_result_failed">%1$d એન્ટ્રીઓ કોઈપણ સોર્સ સાથે મેળ ખાતી ન હતી અને છોડી દેવામાં આવી હતી.</string>
-    <string name="external_import_result_consolidation_pending">કેટલાક ડુપ્લિકેટ કાર્ય હજી મર્જ થઈ શક્યા નથી; તે કેટેગરીમાં ઘણી વખત દેખાઈ શકે છે. આગલી એપ્લિકેશન શરૂઆત પર આપમેળે ફરી પ્રયાસ થાય છે.</string>
     <string name="packages_recommended_header">ભલામણ કરેલ</string>
     <string name="packages_recommended_count">%1$d પૅકેજ</string>
     <string name="packages_recommended_missing_count">%1$d ખૂટતા સોર્સ</string>
@@ -3979,7 +3974,6 @@
     <string name="mangabaka_token_hint">MangaBaka એકાઉન્ટ સેટિંગ્સમાં વ્યક્તિગત એક્સેસ ટોકન બનાવો અને તેને અહીં પેસ્ટ કરો. આ ટોકન તમારા MangaBaka એકાઉન્ટની સંપૂર્ણ ઍક્સેસ આપે છે.</string>
     <string name="mangabaka_auth_failed">સાઇન ઇન કરવામાં અથવા તમારી લાઇબ્રેરી લોડ કરવામાં અક્ષમ. તમારું ટોકન, પરવાનગીઓ અને કનેક્શન તપાસો, પછી ફરી પ્રયાસ કરો.</string>
     <string name="favourite_categories_in_space">આ Space માં બતાવવાની શ્રેણીઓ</string>
-    <string name="favourite_categories_in_space_hint">શ્રેણીઓ દરેક સ્પેસ દ્વારા શેર કરવામાં આવે છે. આ ફક્ત તે બદલે છે કે અહીં કઈ સૂચિબદ્ધ છે, જેથી એક જ શ્રેણી એક સ્પેસમાં બતાવી શકાય અને બીજામાં છુપાવી શકાય. જે સ્પેસ દરેક શ્રેણીને છુપાવશે તે બધી બતાવવાનું ચાલુ રાખશે.</string>
     <string name="choose_categories_to_show">બતાવવાની શ્રેણીઓ</string>
     <string name="show_all_categories">બધી શ્રેણીઓ બતાવો</string>
     <string name="category_hidden_from_shelf">શેલ્ફમાંથી છુપાયેલ</string>
