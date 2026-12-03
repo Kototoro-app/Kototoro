@@ -4498,4 +4498,31 @@
     <string name="suggestion_source_picker_reset_filters">Filtreleri sıfırla</string>
     <string name="suggestion_source_picker_clear_selection">Seçimi temizle</string>
     <string name="suggestion_source_picker_filter_value">%1$s · %2$s</string>
+    <string name="app_name" translatable="false">Kototoro</string>
+    <string name="about_author" translatable="false">by skepsun</string>
+    <string name="video_aspect_ratio_16_9">16:9</string>
+    <string name="video_aspect_ratio_4_3">4:3</string>
+    <string name="shikimori" translatable="false">Shikimori</string>
+    <string name="anilist" translatable="false">AniList</string>
+    <string name="bangumi" translatable="false">Bangumi</string>
+    <string name="memory_usage_pattern" translatable="false">%1$s - %2$s</string>
+    <string name="download_summary_pattern" translatable="false">%1$s · %2$s</string>
+    <string name="mal" translatable="false">MyAnimeList</string>
+    <string name="import_backup_usagi">Usagi</string>
+    <string name="kitsu" translatable="false">Kitsu</string>
+    <string name="mangaupdates" translatable="false">MangaUpdates</string>
+    <string name="simkl" translatable="false">Simkl</string>
+    <string name="tmdb" translatable="false">TMDB</string>
+    <string name="url_donate" translatable="false">https://ko-fi.com/skepsun</string>
+    <string name="url_afdian" translatable="false">https://www.ifdian.net/a/kototoro</string>
+    <string name="reader_translation_paddle_model_sha256_default"></string><!-- Empty SHA to skip verification by default -->
+    <string name="fraction_pattern" translatable="false">%1$d/%2$d</string>
+    <string name="list_ellipsize_pattern" translatable="false">(+%d)</string>
+    <string name="inline_preference_pattern" translatable="false">%1$s: %2$s</string>
+    <string name="breadcrumbs_separator" translatable="false"><![CDATA[" > "]]></string>
+    <string name="chapters_time_pattern" translatable="false">%1$s (%2$s)</string>
+    <string name="discord" translatable="false">Discord</string>
+    <string name="json_sources" translatable="false">JSON</string>
+    <string name="details_progress_below_one_percent" translatable="false">&lt;1%</string>
+    <string name="mangabaka" translatable="false">MangaBaka</string>
 </resources>

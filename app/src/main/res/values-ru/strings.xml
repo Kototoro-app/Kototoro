@@ -4462,4 +4462,51 @@
     <string name="discovery_feed_keyword_label">Ключевое слово</string>
     <string name="discovery_feed_keyword_hint">Введите поисковый запрос…</string>
     <string name="discovery_feed_display_name_label">Отображаемое имя</string>
+    <string name="app_name" translatable="false">Kototoro</string>
+    <string name="about_author" translatable="false">by skepsun</string>
+    <string name="video_info_video_profile">Профиль видео: %s</string>
+    <string name="video_info_dropped_frames">Пропущенные кадры: %s</string>
+    <string name="video_info_playback_state">Состояние воспроизведения: %s</string>
+    <string name="shikimori" translatable="false">Shikimori</string>
+    <string name="anilist" translatable="false">AniList</string>
+    <string name="bangumi" translatable="false">Bangumi</string>
+    <string name="memory_usage_pattern" translatable="false">%1$s - %2$s</string>
+    <string name="download_summary_pattern" translatable="false">%1$s · %2$s</string>
+    <string name="mal" translatable="false">MyAnimeList</string>
+    <string name="kitsu" translatable="false">Kitsu</string>
+    <string name="mangaupdates" translatable="false">MangaUpdates</string>
+    <string name="simkl" translatable="false">Simkl</string>
+    <string name="tmdb" translatable="false">TMDB</string>
+    <string name="about_donate" translatable="false">Donate</string>
+    <string name="url_donate" translatable="false">https://ko-fi.com/skepsun</string>
+    <string name="url_afdian" translatable="false">https://www.ifdian.net/a/kototoro</string>
+    <string name="about_discord" translatable="false">Discord Server</string>
+    <string name="site_favourites">Избранное сайта</string>
+    <string name="fraction_pattern" translatable="false">%1$d/%2$d</string>
+    <string name="list_ellipsize_pattern" translatable="false">(+%d)</string>
+    <string name="inline_preference_pattern" translatable="false">%1$s: %2$s</string>
+    <string name="breadcrumbs_separator" translatable="false"><![CDATA[" > "]]></string>
+    <string name="chapters_time_pattern" translatable="false">%1$s (%2$s)</string>
+    <string name="discord" translatable="false">Discord</string>
+    <string name="json_sources" translatable="false">JSON</string>
+    <string name="select_loaded_entries">Выбрать загруженные записи: %1$d</string>
+    <string name="details_progress_below_one_percent" translatable="false">&lt;1%</string>
+    <string name="migration_run_in_background">Продолжить в фоне</string>
+    <string name="mangabaka" translatable="false">MangaBaka</string>
+    <string name="pref_tablet_preview_card_style">Стиль карточки предпросмотра</string>
+    <string name="pref_tablet_preview_card_style_summary">Выберите макет карточки предпросмотра для планшета</string>
+    <string name="pref_tablet_preview_style_classic">Классический (минимализм)</string>
+    <string name="pref_tablet_preview_style_apple_books">Редакционный (Apple Books)</string>
+    <string name="pref_tablet_preview_style_apple_tv">Инспектор (Apple TV)</string>
+    <string name="pref_tablet_preview_style_apple_music">Витрина (Apple Music)</string>
+    <string name="missing_chapter_indicators">Индикаторы пропущенных глав</string>
+    <string name="missing_chapter_indicators_summary">Отмечать пропуски в нумерации глав в списках глав</string>
+    <string name="crop_and_save_page">Обрезать и сохранить</string>
+    <string name="crop_and_save_page_message">Обрезка перекодирует страницу в статичное изображение. JPEG и WebP сохраняют свой формат, всё остальное (GIF, AVIF, JXL, …) сохраняется как PNG, а анимация теряется. Нажмите «Сохранить», чтобы оставить исходный файл.</string>
+    <string name="crop_and_replace_page">Обрезать и заменить</string>
+    <string name="crop_and_replace_page_message">Страница, которую вы только что сохранили, будет заменена результатом обрезки. Обрезка перекодирует её в статичное изображение: JPEG и WebP сохраняют формат, всё остальное (GIF, AVIF, JXL, …) становится PNG, анимация теряется. Если отменить, сохранённый файл останется.</string>
+    <string name="suggestion_source_picker_count">Показано: %1$d · выбрано: %2$d</string>
+    <string name="suggestion_source_picker_reset_filters">Сбросить фильтры</string>
+    <string name="suggestion_source_picker_clear_selection">Снять выделение</string>
+    <string name="suggestion_source_picker_filter_value">%1$s · %2$s</string>
 </resources>
