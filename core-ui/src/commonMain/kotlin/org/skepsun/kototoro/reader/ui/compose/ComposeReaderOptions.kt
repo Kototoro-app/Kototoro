@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -20,9 +21,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -75,6 +78,9 @@ import org.skepsun.kototoro.reader.core.ZoomMode
 import org.skepsun.kototoro.reader.domain.ReaderColorFilter
 import org.skepsun.kototoro.reader.ui.colorfilter.ReaderColorCorrectionControls
 import org.skepsun.kototoro.reader.ui.colorfilter.ReaderColorCorrectionLabels
+import org.skepsun.kototoro.reader.ui.colorfilter.ReaderComparisonMode
+import org.skepsun.kototoro.reader.ui.colorfilter.resolveEffectiveComparisonMode
+import org.skepsun.kototoro.reader.ui.colorfilter.shouldUseTwoPaneDisplayLayout
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderChoiceChips
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderOptionDivider
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderOptionGroup
@@ -125,6 +131,7 @@ data class ComposeReaderOptionsState(
     val appearancePreviewProcessedUri: String? = null,
     val appearancePreviewLoading: Boolean = false,
     val colorFilter: ReaderColorFilter? = null,
+    val comparisonMode: ReaderComparisonMode = ReaderComparisonMode.AUTO,
     val initialDestination: ReaderMenuDestination = ReaderMenuDestination.PAGE,
     val initialSettingsTab: ReaderSettingsTab = ReaderSettingsTab.LAYOUT,
     val isBookmarked: Boolean = false,
@@ -172,6 +179,7 @@ data class ComposeReaderOptionsCallbacks(
     val onTranslation: () -> Unit = {},
     val onOpenSettings: () -> Unit = {},
     val onColorFilterChanged: (ReaderColorFilter?) -> Unit = {},
+    val onComparisonModeChanged: (ReaderComparisonMode) -> Unit = {},
     val onSaveColorFilterForManga: (ReaderColorFilter?) -> Unit = {},
     val onSaveColorFilterGlobally: (ReaderColorFilter?) -> Unit = {},
     val onOpenBrowser: () -> Unit = {},
@@ -553,8 +561,8 @@ fun ReaderLayoutOptionsPage(
 }
 
 /**
- * Colour correction (with an optional before/after [appearancePreview] placed directly above the
- * controls), saving the filter, background, super resolution and image server.
+ * Colour correction (with an optional before/after [appearancePreview] placed beside or directly above
+ * the controls), saving the filter, background, super resolution and image server.
  */
 @Composable
 fun ReaderDisplayOptionsPage(
@@ -564,86 +572,194 @@ fun ReaderDisplayOptionsPage(
     features: ReaderOptionsFeatures = ReaderOptionsFeatures(),
     appearancePreview: (@Composable () -> Unit)? = null,
 ) {
-    ReaderOptionsPageList {
-        if (appearancePreview != null) {
-            item {
-                ReaderOptionGroup {
-                    appearancePreview()
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val availableWidthDp = maxWidth.value
+        val availableHeightDp = maxHeight.value
+        val effectiveComparison = resolveEffectiveComparisonMode(
+            requested = state.comparisonMode,
+            availableWidthDp = (availableWidthDp - 48f).coerceAtLeast(0f),
+            availableHeightDp = (availableHeightDp * 0.48f).coerceAtLeast(0f),
+            imageAspectRatio = null,
+        )
+        val useTwoPane = appearancePreview != null && shouldUseTwoPaneDisplayLayout(
+            availableWidthDp = availableWidthDp,
+            availableHeightDp = availableHeightDp,
+            effectiveComparisonMode = effectiveComparison,
+        )
+
+        if (useTwoPane) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1.05f)
+                        .fillMaxSize(),
+                ) {
+                    ReaderOptionGroup(modifier = Modifier.fillMaxSize()) {
+                        appearancePreview()
+                    }
+                }
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .weight(0.95f)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    ReaderDisplayControlsListContent(
+                        state = state,
+                        callbacks = callbacks,
+                        strings = strings,
+                        features = features,
+                    )
                 }
             }
-        }
-        item {
-            ReaderColorCorrectionControls(
-                colorFilter = state.colorFilter,
-                isLoading = state.appearancePreviewLoading,
-                onColorFilterChange = callbacks.onColorFilterChanged,
-                onReset = { callbacks.onColorFilterChanged(null) },
-                labels = strings.colorCorrection,
-            )
-        }
-        if (features.saveColorFilter) item {
-            ReaderOptionGroup {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 52.dp)
-                        .padding(horizontal = 4.dp),
-                ) {
-                    Text(
-                        text = strings.save,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.weight(1f).padding(start = 12.dp),
-                    )
-                    TextButton(
-                        onClick = { callbacks.onSaveColorFilterGlobally(state.colorFilter) },
-                        modifier = Modifier.testTag("reader-options-color-save-global"),
-                    ) {
-                        Text(strings.globally)
+        } else {
+            ReaderOptionsPageList {
+                if (appearancePreview != null) {
+                    item {
+                        ReaderOptionGroup {
+                            appearancePreview()
+                        }
                     }
-                    if (features.saveColorFilterForManga) {
-                        TextButton(onClick = { callbacks.onSaveColorFilterForManga(state.colorFilter) }) {
-                            Text(strings.thisManga)
+                }
+                item {
+                    ReaderColorCorrectionControls(
+                        colorFilter = state.colorFilter,
+                        isLoading = state.appearancePreviewLoading,
+                        onColorFilterChange = callbacks.onColorFilterChanged,
+                        onReset = { callbacks.onColorFilterChanged(null) },
+                        labels = strings.colorCorrection,
+                    )
+                }
+                if (features.saveColorFilter) item {
+                    ReaderColorFilterSaveGroup(state, callbacks, strings, features)
+                }
+                item {
+                    ReaderOptionSection(strings.background) {
+                        ReaderBackgroundSwatches(
+                            selected = state.background,
+                            labels = strings.backgrounds,
+                            onSelected = callbacks.onBackgroundChanged,
+                        )
+                    }
+                }
+                if (features.superResolution) {
+                    item {
+                        ReaderOptionGroup {
+                            ReaderOptionSwitchRow(
+                                label = strings.superResolution,
+                                checked = state.superResolution,
+                                onCheckedChange = callbacks.onSuperResolutionChanged,
+                                modifier = Modifier.testTag("reader-options-super-resolution"),
+                            )
+                        }
+                    }
+                }
+                state.imageServer?.let { imageServer ->
+                    item {
+                        val labels = imageServer.entries.map { it.label ?: strings.automatic }
+                        val selected = imageServer.entries
+                            .indexOfFirst { it.value == imageServer.selectedValue }
+                            .coerceAtLeast(0)
+                        ReaderOptionGroup {
+                            SelectRow(
+                                title = strings.imageServer,
+                                selected = labels.getOrElse(selected) { strings.automatic },
+                                options = labels,
+                                onSelected = { callbacks.onImageServerChanged(imageServer.entries[it].value) },
+                            )
                         }
                     }
                 }
             }
         }
-        item {
-            ReaderOptionSection(strings.background) {
-                ReaderBackgroundSwatches(
-                    selected = state.background,
-                    labels = strings.backgrounds,
-                    onSelected = callbacks.onBackgroundChanged,
-                )
-            }
+    }
+}
+
+@Composable
+private fun ReaderDisplayControlsListContent(
+    state: ComposeReaderOptionsState,
+    callbacks: ComposeReaderOptionsCallbacks,
+    strings: ReaderOptionsStrings,
+    features: ReaderOptionsFeatures,
+) {
+    ReaderColorCorrectionControls(
+        colorFilter = state.colorFilter,
+        isLoading = state.appearancePreviewLoading,
+        onColorFilterChange = callbacks.onColorFilterChanged,
+        onReset = { callbacks.onColorFilterChanged(null) },
+        labels = strings.colorCorrection,
+    )
+    if (features.saveColorFilter) {
+        ReaderColorFilterSaveGroup(state, callbacks, strings, features)
+    }
+    ReaderOptionSection(strings.background) {
+        ReaderBackgroundSwatches(
+            selected = state.background,
+            labels = strings.backgrounds,
+            onSelected = callbacks.onBackgroundChanged,
+        )
+    }
+    if (features.superResolution) {
+        ReaderOptionGroup {
+            ReaderOptionSwitchRow(
+                label = strings.superResolution,
+                checked = state.superResolution,
+                onCheckedChange = callbacks.onSuperResolutionChanged,
+                modifier = Modifier.testTag("reader-options-super-resolution"),
+            )
         }
-        if (features.superResolution) {
-            item {
-                ReaderOptionGroup {
-                    ReaderOptionSwitchRow(
-                        label = strings.superResolution,
-                        checked = state.superResolution,
-                        onCheckedChange = callbacks.onSuperResolutionChanged,
-                        modifier = Modifier.testTag("reader-options-super-resolution"),
-                    )
-                }
-            }
+    }
+    state.imageServer?.let { imageServer ->
+        val labels = imageServer.entries.map { it.label ?: strings.automatic }
+        val selected = imageServer.entries
+            .indexOfFirst { it.value == imageServer.selectedValue }
+            .coerceAtLeast(0)
+        ReaderOptionGroup {
+            SelectRow(
+                title = strings.imageServer,
+                selected = labels.getOrElse(selected) { strings.automatic },
+                options = labels,
+                onSelected = { callbacks.onImageServerChanged(imageServer.entries[it].value) },
+            )
         }
-        state.imageServer?.let { imageServer ->
-            item {
-                val labels = imageServer.entries.map { it.label ?: strings.automatic }
-                val selected = imageServer.entries
-                    .indexOfFirst { it.value == imageServer.selectedValue }
-                    .coerceAtLeast(0)
-                ReaderOptionGroup {
-                    SelectRow(
-                        title = strings.imageServer,
-                        selected = labels.getOrElse(selected) { strings.automatic },
-                        options = labels,
-                        onSelected = { callbacks.onImageServerChanged(imageServer.entries[it].value) },
-                    )
+    }
+}
+
+@Composable
+private fun ReaderColorFilterSaveGroup(
+    state: ComposeReaderOptionsState,
+    callbacks: ComposeReaderOptionsCallbacks,
+    strings: ReaderOptionsStrings,
+    features: ReaderOptionsFeatures,
+) {
+    ReaderOptionGroup {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .padding(horizontal = 4.dp),
+        ) {
+            Text(
+                text = strings.save,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(1f).padding(start = 12.dp),
+            )
+            TextButton(
+                onClick = { callbacks.onSaveColorFilterGlobally(state.colorFilter) },
+                modifier = Modifier.testTag("reader-options-color-save-global"),
+            ) {
+                Text(strings.globally)
+            }
+            if (features.saveColorFilterForManga) {
+                TextButton(onClick = { callbacks.onSaveColorFilterForManga(state.colorFilter) }) {
+                    Text(strings.thisManga)
                 }
             }
         }

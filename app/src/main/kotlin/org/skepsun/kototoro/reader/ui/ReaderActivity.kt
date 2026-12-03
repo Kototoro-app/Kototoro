@@ -515,6 +515,10 @@ class ReaderActivity :
                     onColorFilterChanged = { colorFilter ->
                         composeReaderController.updateOptions { copy(colorFilter = colorFilter) }
                     },
+                    onComparisonModeChanged = { mode ->
+                        settings.readerComparisonMode = mode
+                        composeReaderController.updateOptions { copy(comparisonMode = mode) }
+                    },
                     onSaveColorFilterForManga = { colorFilter ->
                         val manga = viewModel.getContentOrNull()
                         if (manga != null) {
@@ -1331,6 +1335,7 @@ class ReaderActivity :
                 superResolution = settings.isReaderSuperResolutionEnabled,
                 background = settings.readerBackground,
                 colorFilter = viewModel.readerSettingsProducer.value.colorFilter,
+                comparisonMode = settings.readerComparisonMode,
                 initialDestination = initialDestination,
                 initialSettingsTab = initialSettingsTab,
                 isBookmarked = viewModel.isBookmarkAdded.value,

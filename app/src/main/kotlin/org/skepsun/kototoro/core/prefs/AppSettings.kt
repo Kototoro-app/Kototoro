@@ -2626,6 +2626,13 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
             }
         }
 
+    var readerComparisonMode: org.skepsun.kototoro.reader.ui.colorfilter.ReaderComparisonMode
+        get() = prefs.getEnumValue(
+            KEY_READER_COMPARISON_MODE,
+            org.skepsun.kototoro.reader.ui.colorfilter.ReaderComparisonMode.AUTO,
+        )
+        set(value) = prefs.edit { putEnumValue(KEY_READER_COMPARISON_MODE, value) }
+
     var imagesProxy: Int
         get() {
             val raw = prefs.getString(KEY_IMAGES_PROXY, null)?.toIntOrNull()
@@ -3767,6 +3774,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_CF_INVERTED = "cf_inverted"
         const val KEY_CF_GRAYSCALE = "cf_grayscale"
         const val KEY_CF_BOOK = "cf_book"
+        const val KEY_READER_COMPARISON_MODE = "reader_comparison_mode"
         const val KEY_PAGES_TAB = "pages_tab"
         const val KEY_DETAILS_TRANSLATE_BUTTON = "details_translate_button"
         const val KEY_MODERN_DETAILS_DOCK = "modern_details_dock"

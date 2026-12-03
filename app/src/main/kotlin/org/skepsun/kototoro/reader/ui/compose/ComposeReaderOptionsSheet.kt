@@ -230,7 +230,9 @@ internal fun ComposeReaderOptionsPanel(
                 processedPreviewModel = state.appearancePreviewProcessedUri,
                 colorFilter = state.colorFilter,
                 isLoading = state.appearancePreviewLoading,
-                modifier = Modifier.padding(8.dp),
+                comparisonMode = state.comparisonMode,
+                onComparisonModeChanged = callbacks.onComparisonModeChanged,
+                modifier = Modifier.padding(10.dp),
             )
         },
         extraSettingsTabs = listOf(

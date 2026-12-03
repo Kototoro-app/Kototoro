@@ -218,6 +218,15 @@
     <string name="reader_menu_open_chapter_browser">在浏览器中打开本章</string>
     <string name="reader_scope_this_title">仅当前作品</string>
     <string name="reader_scope_default">默认</string>
+    <string name="reader_comparison_mode_auto">自动</string>
+    <string name="reader_comparison_mode_slider">滑块对比</string>
+    <string name="reader_comparison_mode_side_by_side">并排对比</string>
+    <string name="reader_comparison_inspect">细节检视</string>
+    <string name="reader_comparison_inspect_fit">适应屏幕</string>
+    <string name="reader_comparison_inspect_preview">预览</string>
+    <string name="reader_comparison_divider_a11y">原图与效果分隔线</string>
+    <string name="reader_comparison_unavailable">预览不可用</string>
+    <string name="reader_comparison_original_unavailable">原图不可用</string>
     <string name="reader_more_tab_translation">翻译</string>
     <string name="reader_more_tab_tools">工具</string>
     <string name="double_page_mode">双页模式</string>
