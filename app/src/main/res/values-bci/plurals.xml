@@ -64,4 +64,8 @@
         <item quantity="one">%1$d title failed %2$d checks or more in a row</item>
         <item quantity="other">%1$d titles failed %2$d checks or more in a row</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">%1$d groupe de doublons possible est arrivé avec cet import.</item>
+        <item quantity="other">%1$d groupes de doublons possibles sont arrivés avec cet import.</item>
+    </plurals>
 </resources>
