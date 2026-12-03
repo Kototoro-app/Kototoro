@@ -317,10 +317,11 @@ fun ComposeScenePagedReader(
     // longer hand-rolls the prefetch request list. Lookahead narrows when the user enabled
     // preload reduction (battery/data saver).
     val transitionStyle = remember(pageAnimation) { resolveScenePageTransition(pageAnimation) }
-    val resourceWindowPlanner = remember(isPreloadReductionEnabled, transitionStyle) {
+    val resourceWindowPlanner = remember(isPreloadReductionEnabled, transitionStyle, isDoublePage) {
         PagedSceneResourceWindowStrategy(
             lookaheadSlots = if (isPreloadReductionEnabled) 1 else 2,
-            prepareAdjacentSlots = transitionStyle == ScenePageTransition.COVER,
+            prepareAdjacentSlots = transitionStyle == ScenePageTransition.COVER ||
+                (isDoublePage && !isPreloadReductionEnabled),
         )
     }
     // Gesture and decode callbacks outlive recomposition when the animation preference changes.
@@ -549,18 +550,7 @@ fun ComposeScenePagedReader(
         )
         val coverPinnedSlot = resolveActiveSceneCoverPinnedSlot(transitionStyle, transitionMotion)
 
-        // Resource needs come from the planner seam (improvement plan §8.1): active slot +
-        // transition-pinned slot are IMMEDIATE, remaining visible pages HIGH, slot lookahead
-        // prefetched. The strategy never returns null, so every call submits a window.
-        currentResourceWindowPlanner.value.plan(
-            SceneResourceWindowRequest(
-                scene = currentScene,
-                frame = frame,
-                pinnedSlotIndex = coverPinnedSlot,
-            ),
-        )?.let { adapter.updateResourceWindow(it) }
-
-        // 4. For visible Tiled pages, request intersecting lattice tiles.
+        // Request intersecting lattice tiles for visible tiled pages.
         // The screen viewport is the bound: a neighbour slot rendered at scale 1 would otherwise
         // report its whole page as visible and pin a page of level-zero tiles.
         val contentNodes = currentScene.slotsIntersecting(vp.bounds)
@@ -572,11 +562,18 @@ fun ComposeScenePagedReader(
                     offsetX = transform.offsetX,
                     offsetY = transform.offsetY,
                     isPinnedToViewport = slot.slotIndex == coverPinnedSlot,
+                    isRightToLeft = readingDirection == SceneReadingDirection.RIGHT_TO_LEFT,
                 )
             }
-        SceneImagePresentationCoordinator.coordinateVisibleTiles(
-            frame.copy(visibleNodes = contentNodes), adapter,
-        )
+        val visibleFrame = frame.copy(visibleNodes = contentNodes)
+        currentResourceWindowPlanner.value.plan(
+            SceneResourceWindowRequest(
+                scene = currentScene,
+                frame = visibleFrame,
+                pinnedSlotIndex = coverPinnedSlot,
+            ),
+        )?.let { adapter.updateResourceWindow(it) }
+        SceneImagePresentationCoordinator.coordinateVisibleTiles(visibleFrame, adapter)
     }
 
     LaunchedEffect(scrollState.offset, scene, retainedAssets, resourceWindowPlanner) {
@@ -927,6 +924,7 @@ fun ComposeScenePagedReader(
         pullEndDistancePx = 0f
     }
 
+    val reverseDoubleTapDrag = LocalReverseReaderDoubleTapDrag.current
     val doubleTapSlop = remember(context) {
         ViewConfiguration.get(context).scaledDoubleTapSlop.toFloat()
     }
@@ -942,7 +940,7 @@ fun ComposeScenePagedReader(
                 viewportWidthPx = size.width.toFloat()
                 viewportHeightPx = size.height.toFloat()
             }
-            .pointerInput(isZoomEnabled, readingDirection, scene, shouldAnimate) {
+            .pointerInput(isZoomEnabled, readingDirection, scene, shouldAnimate, reverseDoubleTapDrag) {
                 var lastTapUpAt = 0L
                 var lastTapPosition: Offset? = null
                 awaitEachGesture {
@@ -1002,7 +1000,6 @@ fun ComposeScenePagedReader(
                     )
 
                     if (isDoubleTap) {
-                        down.consume()
                         lastTapPosition = null
                         lastTapUpAt = 0L
                         // A double tap zooms the page that is actually on screen, so the turn it
@@ -1023,50 +1020,46 @@ fun ComposeScenePagedReader(
                         }
                         transitionAnchorSlot = initialSlot
                         zoomedSlotIndex = initialSlot
-                        val targetScale = if (canvasScale > 1f) 1f else 2.5f
                         val startScale = canvasScale
-                        val (startPanX, startPanY) = canvasOffsetX to canvasOffsetY
-                        val (targetPanRangeX, targetPanRangeY) = getSlotPanRanges(initialSlot, targetScale)
+                        val startPan = Offset(canvasOffsetX, canvasOffsetY)
                         val center = Offset(viewportWidthPx / 2f, viewportHeightPx / 2f)
-                        val factor = if (startScale > 0f) targetScale / startScale else 1f
-                        val focusedTranslation = (down.position - center) * (1f - factor)
-                        val targetOffsetX = if (targetScale <= 1f) {
-                            resolveSlotInitialOffsets(initialSlot).first
-                        } else {
-                            (startPanX * factor + focusedTranslation.x).coerceIn(targetPanRangeX)
-                        }
-                        val targetOffsetY = if (targetScale <= 1f) {
-                            resolveSlotInitialOffsets(initialSlot).second
-                        } else {
-                            (startPanY * factor + focusedTranslation.y).coerceIn(targetPanRangeY)
+                        fun applyScale(scale: Float) {
+                            val factor = scale / startScale
+                            val (panX, panY) = getSlotPanRanges(initialSlot, scale)
+                            val pan = if (scale <= 1f) {
+                                val (x, y) = resolveSlotInitialOffsets(initialSlot)
+                                Offset(x, y)
+                            } else {
+                                val focused = startPan * factor + (down.position - center) * (1f - factor)
+                                Offset(focused.x.coerceIn(panX), focused.y.coerceIn(panY))
+                            }
+                            canvasScale = scale
+                            canvasOffsetX = pan.x
+                            canvasOffsetY = pan.y
+                            saveSlotZoom(initialSlot, scale, pan.x, pan.y)
                         }
 
                         zoomAnimationJob?.cancel()
-                        zoomAnimationJob = coroutineScope.launch {
-                            if (shouldAnimate) {
-                                animate(
-                                    initialValue = 0f,
-                                    targetValue = 1f,
-                                    animationSpec = tween(200),
-                                ) { progress, _ ->
-                                    val curScale = startScale + (targetScale - startScale) * progress
-                                    canvasScale = curScale
-                                    val (curPanX, curPanY) = getSlotPanRanges(initialSlot, curScale)
-                                    canvasOffsetX = (startPanX + (targetOffsetX - startPanX) * progress).coerceIn(curPanX)
-                                    canvasOffsetY = (startPanY + (targetOffsetY - startPanY) * progress).coerceIn(curPanY)
-                                    saveSlotZoom(initialSlot, curScale, canvasOffsetX, canvasOffsetY)
+                        val tapped = awaitReaderDoubleTapDrag(
+                            down = down,
+                            viewportHeight = viewportHeightPx,
+                            startingScale = startScale,
+                            scaleRange = 1f..READER_MAX_ZOOM_SCALE,
+                            reverseDirection = reverseDoubleTapDrag,
+                            onScale = ::applyScale,
+                        )
+                        if (tapped) {
+                            val targetScale = if (startScale > 1f) 1f else 2.5f
+                            zoomAnimationJob = coroutineScope.launch {
+                                if (shouldAnimate) {
+                                    animate(startScale, targetScale, animationSpec = tween(200)) { scale, _ ->
+                                        applyScale(scale)
+                                    }
+                                } else {
+                                    applyScale(targetScale)
                                 }
-                            } else {
-                                canvasScale = targetScale
-                                canvasOffsetX = targetOffsetX
-                                canvasOffsetY = targetOffsetY
-                                saveSlotZoom(initialSlot, canvasScale, canvasOffsetX, canvasOffsetY)
                             }
                         }
-                        do {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            event.changes.forEach { it.consume() }
-                        } while (event.changes.any { it.pressed })
                         return@awaitEachGesture
                     }
 
@@ -1402,10 +1395,6 @@ fun ComposeScenePagedReader(
                         val frame = scene.resolve(vp)
 
                         val allVisiblePageIds = HashSet<PageId>(frame.visibleNodes.size)
-                        for (node in frame.visibleNodes) {
-                            allVisiblePageIds.add(node.pageId)
-                        }
-                        animatedBridge.updateVisiblePages(allVisiblePageIds)
 
                         val isVerticalAxis = readingDirection.isVertical
                         val isMirrored = readingDirection == SceneReadingDirection.RIGHT_TO_LEFT
@@ -1493,7 +1482,9 @@ fun ComposeScenePagedReader(
                                 offsetX = slotPanX,
                                 offsetY = slotPanY,
                                 isPinnedToViewport = slotIndex == coverPinnedSlot,
+                                isRightToLeft = isMirrored,
                             )
+                            slotNodes.forEach { allVisiblePageIds.add(it.pageId) }
                             val slotRect = Rect(
                                 left = slotScreenX,
                                 top = slotScreenY,
@@ -1616,6 +1607,7 @@ fun ComposeScenePagedReader(
                                 drawIntoCanvas { canvas -> canvas.restore() }
                             }
                         }
+                        animatedBridge.updateVisiblePages(allVisiblePageIds)
                     }
                     drawContent()
                 },

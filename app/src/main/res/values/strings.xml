@@ -1086,6 +1086,17 @@
     <string name="discard">Discard</string>
     <string name="error_no_space_left">No space left on device</string>
     <string name="reader_slider">Show page switching slider</string>
+    <string name="reader_progress_position">Side progress bar position</string>
+    <string name="reader_progress_left">Left</string>
+    <string name="reader_progress_right">Right</string>
+    <string name="reader_side_progress_modes">Use the side progress bar in</string>
+    <string name="reader_side_progress_modes_summary">Unselected reading modes use the bottom progress bar.</string>
+    <string name="reader_side_progress_height">Side progress bar height</string>
+    <string name="reader_progress_mode_paged">Paged</string>
+    <string name="reader_progress_mode_reversed">Reverse paged</string>
+    <string name="reader_progress_mode_vertical">Vertical paged</string>
+    <string name="reader_reverse_double_tap_drag">Reverse double-tap drag zoom</string>
+    <string name="reader_reverse_double_tap_drag_summary">Drag up to zoom in and down to zoom out.</string>
     <string name="webtoon_zoom">Webtoon zoom</string>
     <string name="network_unavailable">Network is not available</string>
     <string name="network_unavailable_hint">Turn on Wi-Fi or mobile network to read manga online</string>

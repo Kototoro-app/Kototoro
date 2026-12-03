@@ -410,6 +410,17 @@
     <string name="account_already_exists">帳號已存在</string>
     <string name="dns_over_https">DNS over HTTPS</string>
     <string name="reader_slider">顯示頁面切換滑塊</string>
+    <string name="reader_progress_position">側邊條位置</string>
+    <string name="reader_progress_left">左側</string>
+    <string name="reader_progress_right">右側</string>
+    <string name="reader_side_progress_modes">使用側邊條的閱讀模式</string>
+    <string name="reader_side_progress_modes_summary">未選取的模式使用底部進度條。</string>
+    <string name="reader_side_progress_height">側邊條高度</string>
+    <string name="reader_progress_mode_paged">分頁</string>
+    <string name="reader_progress_mode_reversed">反向分頁</string>
+    <string name="reader_progress_mode_vertical">縱向分頁</string>
+    <string name="reader_reverse_double_tap_drag">反轉雙擊拖曳縮放方向</string>
+    <string name="reader_reverse_double_tap_drag_summary">向上拖曳放大，向下拖曳縮小。</string>
     <string name="enable_logging_summary">紀錄一些動作用於除錯。假如您不確定您在做什麼時，不要將它開啟</string>
     <string name="show_suspicious_content">顯示可疑內容</string>
     <string name="show_in_grid_view">在網格檢視中顯示</string>

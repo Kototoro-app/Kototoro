@@ -888,6 +888,21 @@ class ReaderActivity :
         }.onEach { pinned ->
             composeReaderController.updateOptions { copy(floatingControlsPinned = pinned) }
         }.launchIn(lifecycleScope)
+        settings.observeAsFlow(AppSettings.KEY_READER_DOUBLE_TAP_DRAG_REVERSED) {
+            isReaderDoubleTapDragReversed
+        }.onEach(composeReaderController::setReverseDoubleTapDrag).launchIn(lifecycleScope)
+        settings.observeAsFlow(AppSettings.KEY_READER_PROGRESS_VISIBLE) {
+            isReaderProgressVisible
+        }.onEach(composeReaderController::setProgressVisible).launchIn(lifecycleScope)
+        settings.observeAsFlow(
+            setOf(
+                AppSettings.KEY_READER_PROGRESS_POSITION,
+                AppSettings.KEY_READER_SIDE_PROGRESS_MODES,
+                AppSettings.KEY_READER_SIDE_PROGRESS_HEIGHT,
+            ),
+        ) { readerSideProgressSettings }
+            .onEach(composeReaderController::setSideProgressSettings)
+            .launchIn(lifecycleScope)
         viewModel.translationLayerState.onEach {
             currentTranslationLayerState = it
             updateTranslationToggleButton()

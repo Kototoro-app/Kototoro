@@ -15,6 +15,7 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.skepsun.kototoro.core.prefs.ReaderMode
+import org.skepsun.kototoro.core.prefs.ReaderSideProgressSettings
 import org.skepsun.kototoro.reader.ui.ReaderErrorHost
 import org.skepsun.kototoro.reader.ui.ReaderNavigator
 import org.skepsun.kototoro.reader.ui.ReaderState
@@ -84,6 +85,7 @@ internal class ComposeReaderController(
                     state = chromeState,
                     showFloatingControlLabels = showFloatingControlLabels,
                     infoBarEmbedded = infoBarEmbedded,
+                    readerMode = readerMode,
                     chapterPanelTabId = chaptersTabId,
                     chaptersPanelContent = { selectedTabId, panelState, onSelectionStateChange, dragModifier ->
                         chaptersPanelContent(selectedTabId, panelState, onSelectionStateChange, dragModifier)
@@ -351,6 +353,18 @@ internal class ComposeReaderController(
         } else {
             showAutoScroll()
         }
+    }
+
+    fun setReverseDoubleTapDrag(reversed: Boolean) {
+        chromeState = chromeState.copy(reverseDoubleTapDrag = reversed)
+    }
+
+    fun setProgressVisible(visible: Boolean) {
+        chromeState = chromeState.copy(progressVisible = visible)
+    }
+
+    fun setSideProgressSettings(settings: ReaderSideProgressSettings) {
+        chromeState = chromeState.copy(sideProgress = settings)
     }
 
     fun updateActions(transform: ReaderActionsUiState.() -> ReaderActionsUiState) {

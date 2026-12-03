@@ -237,6 +237,7 @@ private fun ComposeTelephotoSubsamplingImage(
             colorFilter = colorFilter,
             modifier = Modifier
                 .fillMaxSize()
+                .reverseTelephotoDoubleTapDrag(zoomableState, gestures != EnabledZoomGestures.None)
                 .zoomable(
                     state = zoomableState,
                     gestures = gestures,

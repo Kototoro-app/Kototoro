@@ -3,6 +3,7 @@ package org.skepsun.kototoro.reader.ui.compose
 import android.graphics.Bitmap
 import android.net.Uri
 import android.graphics.drawable.Animatable
+import android.view.ViewConfiguration
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -11,7 +12,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
@@ -39,9 +39,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -667,7 +669,9 @@ internal fun TelephotoCoilReaderImage(
         alignment = alignment,
         colorFilter = colorFilter,
         onDoubleClick = ReaderTelephotoDoubleClickListener,
-        modifier = modifier.onSizeChanged { viewportSize = it },
+        modifier = modifier
+            .onSizeChanged { viewportSize = it }
+            .reverseTelephotoDoubleTapDrag(zoomableState, isZoomEnabled),
     )
 }
 
@@ -693,6 +697,10 @@ private fun ZoomableReaderImage(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val reverseDoubleTapDrag = LocalReverseReaderDoubleTapDrag.current
+    val doubleTapSlop = remember(context) {
+        ViewConfiguration.get(context).scaledDoubleTapSlop.toFloat()
+    }
     val zoomState = rememberSaveable(pageKey, zoomMode, saver = ReaderZoomState.Saver) { ReaderZoomState() }
     var viewportWidth by remember(pageKey) { mutableIntStateOf(0) }
     var viewportHeight by remember(pageKey) { mutableIntStateOf(0) }
@@ -784,6 +792,53 @@ private fun ZoomableReaderImage(
                 viewportHeight = size.height
                 updateGeometry()
             }
+            .then(
+                if (isZoomEnabled) {
+                    Modifier.pointerInput(uri, zoomMode, doubleTapSlop, reverseDoubleTapDrag) {
+                        var lastTapPosition: Offset? = null
+                        var lastTapUpAt = 0L
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                            val isDoubleTap = isTapGridDoubleTapCandidate(
+                                previousPosition = lastTapPosition,
+                                previousTapAt = lastTapUpAt,
+                                position = down.position,
+                                now = down.uptimeMillis,
+                                minTimeMillis = viewConfiguration.doubleTapMinTimeMillis,
+                                timeoutMillis = viewConfiguration.doubleTapTimeoutMillis,
+                                doubleTapSlop = doubleTapSlop,
+                            )
+                            lastTapPosition = null
+                            if (isDoubleTap) {
+                                zoomAnimationJob?.cancel()
+                                val tapped = awaitReaderDoubleTapDrag(
+                                    down = down,
+                                    viewportHeight = size.height.toFloat(),
+                                    startingScale = zoomState.scale,
+                                    scaleRange = 1f..READER_MAX_ZOOM_SCALE,
+                                    reverseDirection = reverseDoubleTapDrag,
+                                    onScale = { scale ->
+                                        zoomState.zoomTo(scale, focus = down.position)
+                                        transformVersion++
+                                    },
+                                )
+                                if (tapped) {
+                                    zoomAnimationJob = zoomAnimationScope.launch {
+                                        animateZoomTo(zoomState.doubleTapTargetScale())
+                                    }
+                                }
+                                return@awaitEachGesture
+                            }
+                            awaitReaderTapRelease(down)?.let { tapUpAt ->
+                                lastTapPosition = down.position
+                                lastTapUpAt = tapUpAt
+                            }
+                        }
+                    }
+                } else {
+                    Modifier
+                },
+            )
             .graphicsLayer {
                 transformVersion
                 scaleX = zoomState.scale
@@ -795,21 +850,12 @@ private fun ZoomableReaderImage(
                 if (isZoomEnabled) {
                     Modifier
                         .pointerInput(uri, zoomMode) {
-                            detectTapGestures(
-                                onDoubleTap = {
-                                    zoomAnimationJob?.cancel()
-                                    zoomAnimationJob = zoomAnimationScope.launch {
-                                        animateZoomTo(zoomState.doubleTapTargetScale())
-                                    }
-                                },
-                            )
-                        }
-                        .pointerInput(uri, zoomMode) {
                             awaitEachGesture {
                                 awaitFirstDown(requireUnconsumed = false)
                                 zoomAnimationJob?.cancel()
                                 do {
                                     val event = awaitPointerEvent()
+                                    if (event.changes.any { it.isConsumed }) continue
                                     val pressedCount = event.changes.count { it.pressed }
                                     if (pressedCount >= 2 || zoomState.scale > 1f) {
                                         val pan = event.calculatePan()

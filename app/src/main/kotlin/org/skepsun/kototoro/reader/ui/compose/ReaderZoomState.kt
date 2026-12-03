@@ -1,6 +1,7 @@
 package org.skepsun.kototoro.reader.ui.compose
 
 import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.ui.geometry.Offset
 import org.skepsun.kototoro.reader.core.ZoomMode
 import kotlin.math.abs
 import kotlin.math.min
@@ -76,8 +77,14 @@ class ReaderZoomState(
         return (scale * factor).coerceIn(MIN_SCALE, maxScale)
     }
 
-    fun zoomTo(targetScale: Float) {
-        scale = targetScale.coerceIn(MIN_SCALE, maxScale)
+    fun zoomTo(targetScale: Float, focus: Offset? = null) {
+        val nextScale = targetScale.coerceIn(MIN_SCALE, maxScale)
+        if (focus != null) {
+            val factor = nextScale / scale
+            offsetX = offsetX * factor + (focus.x - viewportWidth / 2f) * (1f - factor)
+            offsetY = offsetY * factor + (focus.y - viewportHeight / 2f) * (1f - factor)
+        }
+        scale = nextScale
         if (scale == MIN_SCALE) {
             offsetX = 0f
             offsetY = 0f
