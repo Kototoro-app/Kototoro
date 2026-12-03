@@ -64,4 +64,8 @@
         <item quantity="one">%1$d judhul gagal mriksa %2$d kali utawa luwih</item>
         <item quantity="other">%1$d judhul gagal mriksa %2$d kali utawa luwih</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">%1$d klompok duplikat bisa uga mlebu karo impor iki.</item>
+        <item quantity="other">%1$d klompok duplikat bisa uga mlebu karo impor iki.</item>
+    </plurals>
 </resources>
