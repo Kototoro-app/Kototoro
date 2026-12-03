@@ -84,22 +84,24 @@ internal fun DesktopNovelReader(controller: DesktopController, state: DesktopApp
     val chapterBreak = state.readerSettings.chapterBreak
     // Paged: the break is its own page after the last one; it never moves the page, the block or the progress.
     var breakOpen by remember(novel.chapter.id) { mutableStateOf(false) }
-    fun flipPage(forward: Boolean) {
-        if (!enabled) return
+    // Lambdas, not local funs: a `::name` reference compares equal across recompositions whatever it captures,
+    // so a remembered caller could keep one holding an earlier chapter's or window's values.
+    val flipPage: (Boolean) -> Unit = flip@{ forward ->
+        if (!enabled) return@flip
         if (chapterBreak && breakOpen) {
             // The break page sits between the last page and the next chapter: back closes it, forward reads on.
-            if (!forward) { breakOpen = false; return }
+            if (!forward) { breakOpen = false; return@flip }
         } else {
             val moved = if (forward) pager.next() else pager.previous()
-            if (moved) return
-            if (chapterBreak && forward) { breakOpen = true; return }
+            if (moved) return@flip
+            if (chapterBreak && forward) { breakOpen = true; return@flip }
         }
         when {
             forward && hasNext -> controller.changeNovelChapter(true)
             !forward && hasPrevious -> controller.changeNovelChapter(false)
         }
     }
-    fun back() {
+    val back: () -> Unit = {
         if (fullscreen) onToggleFullscreen?.invoke()
         controller.backToDetails()
     }
@@ -170,7 +172,7 @@ internal fun DesktopNovelReader(controller: DesktopController, state: DesktopApp
                 })
             }) {
                 if (paged) {
-                    DesktopNovelPagedBody(controller, novel, settings, pager, onFlip = ::flipPage,
+                    DesktopNovelPagedBody(controller, novel, settings, pager, onFlip = flipPage,
                         modifier = Modifier.fillMaxSize())
                 } else {
                     DesktopNovelScrollBody(controller, novel, settings, list, enabled, hasPrevious, hasNext, colors,
@@ -202,7 +204,7 @@ internal fun DesktopNovelReader(controller: DesktopController, state: DesktopApp
                 onToggleBookmark = { if (enabled) controller.toggleNovelBookmark() },
                 onBookmarks = { panel = NovelPanel.BOOKMARKS },
                 actions = NovelReaderChromeActions(
-                    onBack = ::back,
+                    onBack = back,
                     onChapters = { panel = NovelPanel.CHAPTERS },
                     onOptions = { panel = NovelPanel.SETTINGS },
                 onProgressSelected = { position ->

@@ -320,7 +320,9 @@ fun SearchResultsRoute(
         viewModel.getItems(selectedItemsIds)
     }
     val isAllNonLocal = selectedItems.none { it.isLocal }
-    fun submitSearch() {
+    // A lambda, not a local fun: a `::submitSearch` reference compares equal across recompositions, so the
+    // search button could keep one that still held the filters from before the last change.
+    val submitSearch: () -> Unit = submit@{
         val advancedQuery = AdvancedSearchParams(
             query = query.trim(),
             title = advancedTitle.trim(),
@@ -330,7 +332,7 @@ fun SearchResultsRoute(
             isAdvancedExpanded && (it.title.isNotBlank() || it.tags.isNotBlank() || it.author.isNotBlank())
         }
         if (query.isBlank() && advancedQuery == null) {
-            return
+            return@submit
         }
         keyboardController?.hide()
         onSubmitSearch(
@@ -356,7 +358,7 @@ fun SearchResultsRoute(
                     query = query,
                     onQueryChange = { query = it },
                     onBackClick = onBackClick,
-                    onSearchClick = ::submitSearch,
+                    onSearchClick = submitSearch,
                     onOptionsClick = {
                         keyboardController?.hide()
                         showOptionsSheet = true
