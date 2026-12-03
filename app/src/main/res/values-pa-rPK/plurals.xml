@@ -64,4 +64,8 @@
         <item quantity="one">%1$d ਟਾਈਟਲ ਲਗਾਤਾਰ %2$d ਜਾਂ ਵੱਧ ਵਾਰ ਫੇਲ੍ਹ ਹੋਇਆ</item>
         <item quantity="other">%1$d ਟਾਈਟਲ ਲਗਾਤਾਰ %2$d ਜਾਂ ਵੱਧ ਵਾਰ ਫੇਲ੍ਹ ਹੋਏ</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">%1$d ممکنہ ڈپلیکیٹ گروپ اس درآمد دے نال آیا۔</item>
+        <item quantity="other">%1$d ممکنہ ڈپلیکیٹ گروپس اس درآمد دے نال آئے۔</item>
+    </plurals>
 </resources>
