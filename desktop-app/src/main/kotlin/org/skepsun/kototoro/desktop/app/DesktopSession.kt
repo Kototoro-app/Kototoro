@@ -823,8 +823,11 @@ class DesktopSession private constructor(
         val installedVersions = installedVersions()
         val updates = linkedMapOf<String, DesktopExtensionUpdate>()
         val failures = mutableListOf<String>()
-        for (repository in repositories.saved()) {
-            val catalog = try { repositories.fetch(repository.indexUrl) } catch (error: kotlinx.coroutines.CancellationException) { throw error }
+        val saved = repositories.saved()
+        // The refresh started from this list: a repository deleted before its turn must not be written back.
+        val savedAtStart = saved.mapTo(HashSet()) { it.indexUrl }
+        for (repository in saved) {
+            val catalog = try { repositories.fetch(repository.indexUrl, savedAtStart) } catch (error: kotlinx.coroutines.CancellationException) { throw error }
                 catch (error: Exception) { failures += "${repository.name}：${error.message ?: error.javaClass.simpleName}"; continue }
             for (extension in catalog.extensions) {
                 val current = installedVersions[extension.packageName] ?: continue

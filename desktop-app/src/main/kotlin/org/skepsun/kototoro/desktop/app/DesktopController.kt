@@ -1413,10 +1413,12 @@ class DesktopController(
         mutableState.update { it.copy(extensionCatalog = null) }
         val missing = state.value.repositories.filter { saved -> known.none { it.repository.indexUrl == saved.indexUrl } }
         if (missing.isEmpty()) return
+        // The list this refresh started from; a chip deleted before its turn must not be saved again by its fetch.
+        val savedAtStart = missing.mapTo(HashSet()) { it.indexUrl }
         action {
             val failures = mutableListOf<String>()
             for (saved in missing) {
-                val catalog = try { session.repositories.fetch(saved.indexUrl) }
+                val catalog = try { session.repositories.fetch(saved.indexUrl, savedAtStart) }
                     catch (error: CancellationException) { throw error }
                     catch (error: Exception) { failures += "${saved.name}：${error.message ?: error.javaClass.simpleName}"; continue }
                 mutableState.update { it.copy(extensionCatalogs = withCatalog(it.extensionCatalogs, catalog)) }

@@ -64,6 +64,12 @@ class DesktopRepositories(
     private val inspector = MihonJarInspector()
     private val parserInspector = ParserPluginInspector()
     val errors = mutableListOf<String>()
+    /**
+     * Guards every read-modify-write of the saved list. A refresh writes its result after an arbitrary network wait,
+     * so a deletion that lands in between must not be undone by the refresh (see [storeRefreshed]).
+     */
+    private val repositoryLock = Any()
+    @Volatile
     private var repositories = try {
         val encoded = (preferences.snapshot()["repositories"] as? SourcePreferenceValue.Text)?.value
         if (encoded == null) emptyList() else SourceProtocolJson.decodeFromString<List<DesktopRepository>>(encoded).also {
@@ -81,16 +87,20 @@ class DesktopRepositories(
      * Gives a saved repository the name the user typed. The index address stays the identity: it is what a
      * refresh resolves against, and renaming must not drop the repository from the saved list.
      */
-    fun rename(indexUrl: String, name: String): Boolean {
+    fun rename(indexUrl: String, name: String): Boolean = synchronized(repositoryLock) {
         val trimmed = name.trim()
-        if (trimmed.isEmpty()) return false
-        val current = repositories.firstOrNull { it.indexUrl == indexUrl } ?: return false
-        if (current.name == trimmed) return true
-        val updated = repositories.map { if (it.indexUrl == indexUrl) it.copy(name = trimmed) else it }
-        persistRepositoryPreference(preferences, "repositories",
-            SourcePreferenceValue.Text(SourceProtocolJson.encodeToString(updated)))
-        repositories = updated
-        return true
+        val current = repositories.firstOrNull { it.indexUrl == indexUrl }
+        when {
+            trimmed.isEmpty() || current == null -> false
+            current.name == trimmed -> true
+            else -> {
+                val updated = repositories.map { if (it.indexUrl == indexUrl) it.copy(name = trimmed) else it }
+                persistRepositoryPreference(preferences, "repositories",
+                    SourcePreferenceValue.Text(SourceProtocolJson.encodeToString(updated)))
+                repositories = updated
+                true
+            }
+        }
     }
 
     /**
@@ -98,24 +108,37 @@ class DesktopRepositories(
      * them as not coming from a known repository), and no artifact is deleted here; this only drops the index
      * entry so the repository stops appearing in the list. False means the address was not saved.
      */
-    fun remove(indexUrl: String): Boolean {
+    fun remove(indexUrl: String): Boolean = synchronized(repositoryLock) {
         val remaining = repositories.filterNot { it.indexUrl == indexUrl }
-        if (remaining.size == repositories.size) return false
-        persistRepositoryPreference(preferences, "repositories",
-            SourcePreferenceValue.Text(SourceProtocolJson.encodeToString(remaining)))
-        repositories = remaining
-        return true
+        if (remaining.size == repositories.size) {
+            false
+        } else {
+            persistRepositoryPreference(preferences, "repositories",
+                SourcePreferenceValue.Text(SourceProtocolJson.encodeToString(remaining)))
+            repositories = remaining
+            true
+        }
     }
 
-    suspend fun fetch(address: String): DesktopRepositoryCatalog = withContext(Dispatchers.IO) {
+    /**
+     * [savedBefore] is the saved list a refresh started from. A repository in it that is gone when the response is
+     * written was deleted while the refresh ran, and the refresh must not recreate it; an address outside the
+     * snapshot is a new repository and is stored normally. A refreshing caller that already took its own list
+     * (`checkUpdates`, the catalog chips) passes it, so a deletion that lands before the fetch starts is caught too.
+     * The default is the list at call time.
+     */
+    suspend fun fetch(
+        address: String,
+        savedBefore: Set<String> = repositories.mapTo(HashSet()) { it.indexUrl },
+    ): DesktopRepositoryCatalog = withContext(Dispatchers.IO) {
         val input = repositoryUri(address)
         val name = input.path.substringAfterLast('/').lowercase()
         // Cloudstream repositories: a repo.json naming plugin lists, or a plugin list itself.
         if (name == "repo.json" || name == "plugins.json") {
-            fetchCloudstream(address)?.let { return@withContext it }
+            fetchCloudstream(address, savedBefore)?.let { return@withContext it }
         } else if (input.host == "raw.githubusercontent.com" && name.endsWith(".json")) {
             // Mihon indexes live on the same host; when the probe fails they are read as before.
-            try { fetchCloudstream(address)?.let { return@withContext it } }
+            try { fetchCloudstream(address, savedBefore)?.let { return@withContext it } }
             catch (error: CancellationException) { throw error }
             catch (_: Exception) { }
         }
@@ -132,7 +155,7 @@ class DesktopRepositories(
         }
         var last: Exception? = null
         for (url in candidates) {
-            try { return@withContext fetchIndex(url) }
+            try { return@withContext fetchIndex(url, savedBefore) }
             catch (error: RepositoryHttpException) {
                 if (error.status != 404) throw error
                 last = error
@@ -141,7 +164,7 @@ class DesktopRepositories(
         throw requireNotNull(last)
     }
 
-    private suspend fun fetchIndex(uri: URI): DesktopRepositoryCatalog {
+    private suspend fun fetchIndex(uri: URI, savedBefore: Set<String>): DesktopRepositoryCatalog {
         val (actual, bytes) = bytes(uri)
         val legacy = !uri.path.endsWith(".pb", ignoreCase = true) && bytes.decodeToString().trimStart().startsWith("[")
         val index = if (legacy) decodeLegacyExtensionIndex(bytes, legacyRepositoryName(actual))
@@ -172,9 +195,7 @@ class DesktopRepositories(
         // A refresh must not undo a rename: the stored name wins, the index header only names a new record.
         val savedName = repositories.firstOrNull { it.indexUrl == actual.toString() }?.name ?: index.name
         val repository = DesktopRepository(actual.toString(), savedName, index.signingKey)
-        val updated = repositories.filterNot { it.indexUrl == repository.indexUrl } + repository
-        persistRepositoryPreference(preferences, "repositories", SourcePreferenceValue.Text(SourceProtocolJson.encodeToString(updated)))
-        repositories = updated
+        storeRefreshed(repository, savedBefore)
         return DesktopRepositoryCatalog(repository, extensions, parserPluginPackages)
     }
 
@@ -182,7 +203,7 @@ class DesktopRepositories(
      * A Cloudstream repository (`{"name", "pluginLists": [...]}`) or plugin list (`[{"internalName", "url", ...}]`)
      * as an extension catalog: one entry per `.cs3`, versioned by the plugin version. Null for any other document.
      */
-    private suspend fun fetchCloudstream(address: String): DesktopRepositoryCatalog? {
+    private suspend fun fetchCloudstream(address: String, savedBefore: Set<String>): DesktopRepositoryCatalog? {
         val (_, bytes) = try { bytes(mirrored(cloudstreamMirror(address))) } catch (error: RepositoryHttpException) {
             if (error.status == 404) return null else throw error
         }
@@ -228,11 +249,27 @@ class DesktopRepositories(
         // Same rule as the Mihon index: a stored name survives a refresh.
         val savedName = repositories.firstOrNull { it.indexUrl == address }?.name ?: name
         val repository = DesktopRepository(address, savedName, CLOUDSTREAM_SIGNING_KEY)
-        val updated = repositories.filterNot { it.indexUrl == repository.indexUrl } + repository
-        persistRepositoryPreference(preferences, "repositories", SourcePreferenceValue.Text(SourceProtocolJson.encodeToString(updated)))
-        repositories = updated
+        storeRefreshed(repository, savedBefore)
         return DesktopRepositoryCatalog(repository, plugins, cloudstreamPluginPackages = plugins.mapTo(linkedSetOf()) { it.packageName })
     }
+
+    /**
+     * Saves a refreshed repository unless it was deleted while the refresh was reading. Android checks the stored row
+     * before every refresh write for the same reason; the snapshot taken when the read started is the desktop
+     * equivalent of that row, and the lock makes the check and the write atomic with [remove].
+     */
+    private fun storeRefreshed(repository: DesktopRepository, savedBefore: Set<String>): Boolean =
+        synchronized(repositoryLock) {
+            if (repository.indexUrl in savedBefore && repositories.none { it.indexUrl == repository.indexUrl }) {
+                // Deleted mid-refresh: keep the deletion, and let the caller finish with the catalog it already read.
+                false
+            } else {
+                val updated = repositories.filterNot { it.indexUrl == repository.indexUrl } + repository
+                persistRepositoryPreference(preferences, "repositories", SourcePreferenceValue.Text(SourceProtocolJson.encodeToString(updated)))
+                repositories = updated
+                true
+            }
+        }
 
     private fun kotlinx.serialization.json.JsonObject.text(key: String): String? =
         (this[key] as? kotlinx.serialization.json.JsonPrimitive)?.content?.takeIf { it.isNotBlank() && it != "null" }
