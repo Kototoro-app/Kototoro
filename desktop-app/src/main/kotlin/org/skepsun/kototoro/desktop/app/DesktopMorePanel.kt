@@ -203,7 +203,13 @@ private val MorePaneWidth = 280.dp
 private fun DesktopMoreSectionList(selected: DesktopMoreSection, enabled: Boolean, onSelect: (DesktopMoreSection) -> Unit) {
     val tokens = LocalInterfaceStyleTokens.current
     val isIosStyle = LocalDesktopInterfaceStyle.current == DesktopInterfaceStyle.IOS
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
+    // The right pane opens on a 14 sp/20 dp line inset 8 dp (SettingsSectionHeader at 8 + its leading), so its first
+    // baseline sits at 22.8 dp. This list's 16 sp/24 dp line starts after the row's 12 dp padding, giving a baseline at
+    // top + 12 + 17.5 dp: matching 22.8 dp needs a negative inset, so text baselines cannot be aligned with padding.
+    // 16 dp is used here instead so the selection container keeps clear of the window edge; the level below uses the
+    // same value so both left levels start on one line.
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+        .padding(start = 24.dp, end = 24.dp, top = 16.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         DesktopMoreSection.entries.forEach { candidate ->
             val isSelected = candidate == selected
@@ -243,7 +249,11 @@ private fun DesktopMoreEntryList(
 ) {
     val tokens = LocalInterfaceStyleTokens.current
     val isIosStyle = LocalDesktopInterfaceStyle.current == DesktopInterfaceStyle.IOS
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
+    // Same top inset as the level-1 list above, so both left levels keep their first row on one line. The back row's
+    // 14 sp/20 dp text lands lower than the breadcrumb's first baseline; a negative inset would be needed to meet it
+    // exactly, so the two columns share the 16 dp inset instead.
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+        .padding(start = 24.dp, end = 24.dp, top = 16.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(tokens.sectionCornerRadius))
