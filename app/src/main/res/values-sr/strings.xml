@@ -1590,38 +1590,47 @@
     <string name="show_empty_sources">Prikaži prazne izvore</string>
     <plurals name="library_duplicates_entries">
         <item quantity="one">%d unos</item>
+        <item quantity="few">%d unosa</item>
         <item quantity="other">%d unosa</item>
     </plurals>
     <plurals name="library_duplicates_merge_all">
         <item quantity="one">Spoji %d grupu</item>
+        <item quantity="few">Spoji %d grupe</item>
         <item quantity="other">Spoji svih %d grupa</item>
     </plurals>
     <plurals name="library_duplicates_merged">
         <item quantity="one">Spojena %d grupa. Nema više duplikata</item>
+        <item quantity="few">Spojene %d grupe. Nema više duplikata</item>
         <item quantity="other">Spojeno %d grupa. Nema više duplikata</item>
     </plurals>
     <plurals name="migration_health_banner">
         <item quantity="one">%1$d izvor je možda neispravan, što utiče na %2$d omiljenih</item>
+        <item quantity="few">%1$d izvora su možda neispravna, što utiče na %2$d omiljenih</item>
         <item quantity="other">%1$d izvora je možda neispravno, što utiče na %2$d omiljenih</item>
     </plurals>
     <plurals name="migration_health_disabled_summary">
         <item quantity="one">%d omiljeni · isključen u izvorima, i dalje se otvara i proverava ažuriranja</item>
+        <item quantity="few">%d omiljena · isključena u izvorima, i dalje se otvaraju i proveravaju ažuriranja</item>
         <item quantity="other">%d omiljenih · isključeno u izvorima, i dalje se otvara i proverava ažuriranja</item>
     </plurals>
     <plurals name="migration_health_hint">
         <item quantity="one">%d izvor je možda neispravan</item>
+        <item quantity="few">%d izvora su možda neispravna</item>
         <item quantity="other">%d izvora je možda neispravno</item>
     </plurals>
     <plurals name="pages_value">
         <item quantity="one">Svaka stranica</item>
+        <item quantity="few">Svake %1$d stranice</item>
         <item quantity="other">Svakih %1$d stranica</item>
     </plurals>
     <plurals name="source_count">
         <item quantity="one">%d izvor</item>
+        <item quantity="few">%d izvora</item>
         <item quantity="other">%d izvora</item>
     </plurals>
     <plurals name="sources_imported_successfully">
         <item quantity="one">Uspešno uvezen %d izvor</item>
+        <item quantity="few">Uspešno uvezena %d izvora</item>
         <item quantity="other">Uspešno uvezeno %d izvora</item>
     </plurals>
     <string name="theme_name_ios">iOS plava</string>
@@ -4473,14 +4482,17 @@
     <string name="suggestion_source_picker_filter_value">%1$s · %2$s</string>
     <plurals name="chapter_words_count">
         <item quantity="one">%s реч</item>
+        <item quantity="few">%s речи</item>
         <item quantity="other">%s речи</item>
     </plurals>
     <plurals name="chapter_pages_count">
         <item quantity="one">%d страница</item>
+        <item quantity="few">%d странице</item>
         <item quantity="other">%d страница</item>
     </plurals>
     <plurals name="chapters_missing">
         <item quantity="one">Недостаје %1$d поглавље</item>
+        <item quantity="few">Недостају %1$d поглавља</item>
         <item quantity="other">Недостаје %1$d поглавља</item>
     </plurals>
     <string-array name="pref_huggingface_mirror_values">

@@ -2797,39 +2797,75 @@
     <string name="source_empty_badge_short">فارغ</string>
     <string name="show_empty_sources">إظهار المصادر الفارغة</string>
     <plurals name="library_duplicates_entries">
+        <item quantity="zero">لا توجد إدخالات</item>
         <item quantity="one">إدخال %d</item>
+        <item quantity="two">إدخالان</item>
+        <item quantity="few">%d إدخالات</item>
+        <item quantity="many">%d إدخال</item>
         <item quantity="other">%d إدخالات</item>
     </plurals>
     <plurals name="library_duplicates_merge_all">
+        <item quantity="zero">لا توجد مجموعات للدمج</item>
         <item quantity="one">دمج مجموعة %d</item>
+        <item quantity="two">دمج مجموعتين</item>
+        <item quantity="few">دمج %d مجموعات</item>
+        <item quantity="many">دمج %d مجموعة</item>
         <item quantity="other">دمج جميع المجموعات الـ %d</item>
     </plurals>
     <plurals name="library_duplicates_merged">
+        <item quantity="zero">لم يتم دمج أي مجموعة. لم تبقى أي مكررات</item>
         <item quantity="one">تم دمج مجموعة %d. لم تبقى أي مكررات</item>
+        <item quantity="two">تم دمج مجموعتين. لم تبقى أي مكررات</item>
+        <item quantity="few">تم دمج %d مجموعات. لم تبقى أي مكررات</item>
+        <item quantity="many">تم دمج %d مجموعة. لم تبقى أي مكررات</item>
         <item quantity="other">تم دمج مجموعات %d. لم تبقى أي مكررات</item>
     </plurals>
     <plurals name="migration_health_banner">
+        <item quantity="zero">لا يوجد مصدر قد يكون معطلاً، مما يؤثر على %2$d مفضلة</item>
         <item quantity="one">قد يكون مصدر %1$d معطلاً، مما يؤثر على %2$d مفضلة</item>
+        <item quantity="two">قد يكون مصدران معطلين، مما يؤثر على %2$d مفضلة</item>
+        <item quantity="few">قد تكون %1$d مصادر معطلة، مما يؤثر على %2$d مفضلة</item>
+        <item quantity="many">قد يكون %1$d مصدرًا معطلاً، مما يؤثر على %2$d مفضلة</item>
         <item quantity="other">قد تكون مصادر %1$d معطلة، مما يؤثر على %2$d مفضلة</item>
     </plurals>
     <plurals name="migration_health_disabled_summary">
+        <item quantity="zero">٠ مفضلة · معطلة في المصادر، لكنها لا تزال تفتح وتحقق من التحديثات</item>
         <item quantity="one">مفضلة %d · معطل في المصادر، لكنه لا يزال يفتح ويتحقق من التحديثات</item>
+        <item quantity="two">مفضلتان · معطلتان في المصادر، لكنهما لا تزالان تفتحان وتحققان من التحديثات</item>
+        <item quantity="few">%d مفضلات · معطلة في المصادر، لكنها لا تزال تفتح وتحقق من التحديثات</item>
+        <item quantity="many">%d مفضلة · معطلة في المصادر، لكنها لا تزال تفتح وتحقق من التحديثات</item>
         <item quantity="other">مفضلات %d · معطلة في المصادر، لكنها لا تزال تفتح وتحقق من التحديثات</item>
     </plurals>
     <plurals name="migration_health_hint">
+        <item quantity="zero">لا يوجد مصدر قد يكون معطلاً</item>
         <item quantity="one">قد يكون مصدر %d معطلاً</item>
+        <item quantity="two">قد يكون مصدران معطلين</item>
+        <item quantity="few">قد تكون %d مصادر معطلة</item>
+        <item quantity="many">قد يكون %d مصدرًا معطلاً</item>
         <item quantity="other">قد تكون مصادر %d معطلة</item>
     </plurals>
     <plurals name="pages_value">
+        <item quantity="zero">لا صفحات</item>
         <item quantity="one">كل صفحة</item>
+        <item quantity="two">كل صفحتين</item>
+        <item quantity="few">كل %1$d صفحات</item>
+        <item quantity="many">كل %1$d صفحة</item>
         <item quantity="other">كل %1$d صفحات</item>
     </plurals>
     <plurals name="source_count">
+        <item quantity="zero">لا مصادر</item>
         <item quantity="one">مصدر %d</item>
+        <item quantity="two">مصدران</item>
+        <item quantity="few">%d مصادر</item>
+        <item quantity="many">%d مصدر</item>
         <item quantity="other">%d مصادر</item>
     </plurals>
     <plurals name="sources_imported_successfully">
+        <item quantity="zero">لم يتم استيراد أي مصدر بنجاح</item>
         <item quantity="one">تم استيراد مصدر %d بنجاح</item>
+        <item quantity="two">تم استيراد مصدرين بنجاح</item>
+        <item quantity="few">تم استيراد %d مصادر بنجاح</item>
+        <item quantity="many">تم استيراد %d مصدر بنجاح</item>
         <item quantity="other">تم استيراد %d مصادر بنجاح</item>
     </plurals>
     <string name="theme_name_ios">أزرق iOS</string>
@@ -4492,15 +4528,27 @@
     <string name="welcome_start_sources">إضافة مصادر</string>
     <string name="welcome_start_summary">اختر كيفية الحصول على كتابك أو مقطع الفيديو الأول. يمكنك البدء دون ضبط إعدادات التطبيق.</string>
     <plurals name="chapters_missing">
+        <item quantity="zero">لا فصول مفقودة</item>
         <item quantity="one">الفصل %1$d مفقود</item>
+        <item quantity="two">فصلان مفقودان</item>
+        <item quantity="few">%1$d فصول مفقودة</item>
+        <item quantity="many">%1$d فصلًا مفقودًا</item>
         <item quantity="other">%1$d فصول مفقودة</item>
     </plurals>
     <plurals name="chapter_words_count">
+        <item quantity="zero">لا كلمات</item>
         <item quantity="one">%s كلمة</item>
+        <item quantity="two">كلمتان</item>
+        <item quantity="few">%s كلمات</item>
+        <item quantity="many">%s كلمة</item>
         <item quantity="other">%s كلمات</item>
     </plurals>
     <plurals name="chapter_pages_count">
+        <item quantity="zero">لا صفحات</item>
         <item quantity="one">%d صفحة</item>
+        <item quantity="two">صفحتان</item>
+        <item quantity="few">%d صفحات</item>
+        <item quantity="many">%d صفحة</item>
         <item quantity="other">%d صفحات</item>
     </plurals>
     <string-array name="pref_huggingface_mirror_values">

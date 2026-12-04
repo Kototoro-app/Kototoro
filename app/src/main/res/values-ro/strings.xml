@@ -1066,38 +1066,47 @@
     <string name="enable_logging_summary">Înregistrează unele acțiuni pentru depanare. Nu activa dacă nu ești sigur</string>
     <plurals name="library_duplicates_entries">
         <item quantity="one">%d intrare</item>
+        <item quantity="few">%d intrări</item>
         <item quantity="other">%d intrări</item>
     </plurals>
     <plurals name="library_duplicates_merge_all">
         <item quantity="one">Îmbină %d grup</item>
+        <item quantity="few">Îmbină toate cele %d grupuri</item>
         <item quantity="other">Îmbină toate cele %d grupuri</item>
     </plurals>
     <plurals name="library_duplicates_merged">
         <item quantity="one">S-a imbinat %d grup. Fără duplicate</item>
+        <item quantity="few">S-au îmbinat %d grupuri. Fără duplicate</item>
         <item quantity="other">S-au îmbinat %d grupuri. Fără duplicate</item>
     </plurals>
     <plurals name="migration_health_banner">
         <item quantity="one">%1$d sursă poate fi defectă, afectând %2$d favorite</item>
+        <item quantity="few">%1$d surse pot fi defecte, afectând %2$d favorite</item>
         <item quantity="other">%1$d surse pot fi defecte, afectând %2$d favorite</item>
     </plurals>
     <plurals name="migration_health_disabled_summary">
         <item quantity="one">%d favorit · dezactivat în surse, încă se deschide și verifică actualizări</item>
+        <item quantity="few">%d favorite · dezactivate în surse, încă se deschid și verifică actualizări</item>
         <item quantity="other">%d favorite · dezactivate în surse, încă se deschid și verifică actualizări</item>
     </plurals>
     <plurals name="migration_health_hint">
         <item quantity="one">%d sursă poate fi defectă</item>
+        <item quantity="few">%d surse pot fi defecte</item>
         <item quantity="other">%d surse pot fi defecte</item>
     </plurals>
     <plurals name="pages_value">
         <item quantity="one">Fiecare pagină</item>
+        <item quantity="few">La fiecare %1$d pagini</item>
         <item quantity="other">La fiecare %1$d pagini</item>
     </plurals>
     <plurals name="source_count">
         <item quantity="one">%d sursă</item>
+        <item quantity="few">%d surse</item>
         <item quantity="other">%d surse</item>
     </plurals>
     <plurals name="sources_imported_successfully">
         <item quantity="one">S-a importat %d sursă</item>
+        <item quantity="few">S-au importat %d surse</item>
         <item quantity="other">S-au importat %d surse</item>
     </plurals>
     <string name="show_suspicious_content">Afișează conținutul suspect</string>
@@ -4466,14 +4475,17 @@
     <string name="suggestion_source_picker_filter_value">%1$s · %2$s</string>
     <plurals name="chapters_missing">
         <item quantity="one">Lipsește %1$d capitol</item>
+        <item quantity="few">Lipsesc %1$d capitole</item>
         <item quantity="other">Lipsesc %1$d capitole</item>
     </plurals>
     <plurals name="chapter_words_count">
         <item quantity="one">%s cuvânt</item>
+        <item quantity="few">%s cuvinte</item>
         <item quantity="other">%s cuvinte</item>
     </plurals>
     <plurals name="chapter_pages_count">
         <item quantity="one">%d pagină</item>
+        <item quantity="few">%d pagini</item>
         <item quantity="other">%d pagini</item>
     </plurals>
     <string-array name="pref_huggingface_mirror_values">

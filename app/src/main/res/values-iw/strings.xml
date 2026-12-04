@@ -1066,38 +1066,56 @@
     <string name="enable_logging_summary">תיעוד פעולות מסוימות לצורכי ניפוי באגים. אין להפעיל זאת אם אינך בטוח במה שאתה עושה</string>
     <plurals name="library_duplicates_entries">
         <item quantity="one">רישום %d</item>
+        <item quantity="two">שני רישומים</item>
+        <item quantity="many">%d רישומים</item>
         <item quantity="other">%d רישומים</item>
     </plurals>
     <plurals name="library_duplicates_merge_all">
         <item quantity="one">מיזוג קבוצה %d</item>
+        <item quantity="two">מיזוג שתי קבוצות</item>
+        <item quantity="many">מיזוג כל %d הקבוצות</item>
         <item quantity="other">מיזוג כל %d הקבוצות</item>
     </plurals>
     <plurals name="library_duplicates_merged">
         <item quantity="one">הושלם מיזוג קבוצה %d. אין כפילויות</item>
+        <item quantity="two">הושלם מיזוג שתי קבוצות. אין כפילויות</item>
+        <item quantity="many">הושלם מיזוג %d קבוצות. אין כפילויות</item>
         <item quantity="other">הושלם מיזוג %d קבוצות. אין כפילויות</item>
     </plurals>
     <plurals name="migration_health_banner">
         <item quantity="one">מקור %1$d עשוי להיות שבור, המשפיע על %2$d מועדפים</item>
+        <item quantity="two">שני מקורות עשויים להיות שבורים, המשפיעים על %2$d מועדפים</item>
+        <item quantity="many">%1$d מקורות עשויים להיות שבורים, המשפיעים על %2$d מועדפים</item>
         <item quantity="other">%1$d מקורות עשויים להיות שבורים, המשפיעים על %2$d מועדפים</item>
     </plurals>
     <plurals name="migration_health_disabled_summary">
         <item quantity="one">מועדף %d · כבוי במקורות, עדיין נפתח ובודק עדכונים</item>
+        <item quantity="two">שני מועדפים · כבויים במקורות, עדיין נפתחים ובודקים עדכונים</item>
+        <item quantity="many">%d מועדפים · כבויים במקורות, עדיין נפתחים ובודקים עדכונים</item>
         <item quantity="other">%d מועדפים · כבויים במקורות, עדיין נפתחים ובודקים עדכונים</item>
     </plurals>
     <plurals name="migration_health_hint">
         <item quantity="one">מקור %d עשוי להיות שבור</item>
+        <item quantity="two">שני מקורות עשויים להיות שבורים</item>
+        <item quantity="many">%d מקורות עשויים להיות שבורים</item>
         <item quantity="other">%d מקורות עשויים להיות שבורים</item>
     </plurals>
     <plurals name="pages_value">
         <item quantity="one">כל עמוד</item>
+        <item quantity="two">כל שני עמודים</item>
+        <item quantity="many">כל %1$d עמודים</item>
         <item quantity="other">כל %1$d עמודים</item>
     </plurals>
     <plurals name="source_count">
         <item quantity="one">מקור %d</item>
+        <item quantity="two">שני מקורות</item>
+        <item quantity="many">%d מקורות</item>
         <item quantity="other">%d מקורות</item>
     </plurals>
     <plurals name="sources_imported_successfully">
         <item quantity="one">יובא מקור %d בהצלחה</item>
+        <item quantity="two">יובאו שני מקורות בהצלחה</item>
+        <item quantity="many">יובאו %d מקורות בהצלחה</item>
         <item quantity="other">יובאו %d מקורות בהצלחה</item>
     </plurals>
     <string name="show_suspicious_content">הצגת תוכן חשוד</string>
@@ -4466,14 +4484,20 @@
     <string name="reader_translation_paddle_model_sha256_default"></string>
     <plurals name="chapters_missing">
         <item quantity="one">חסר פרק %1$d</item>
+        <item quantity="two">חסרים שני פרקים</item>
+        <item quantity="many">חסרים %1$d פרקים</item>
         <item quantity="other">חסרים %1$d פרקים</item>
     </plurals>
     <plurals name="chapter_words_count">
         <item quantity="one">%s מילה</item>
+        <item quantity="two">שתי מילים</item>
+        <item quantity="many">%s מילים</item>
         <item quantity="other">%s מילים</item>
     </plurals>
     <plurals name="chapter_pages_count">
         <item quantity="one">%d עמוד</item>
+        <item quantity="two">שני עמודים</item>
+        <item quantity="many">%d עמודים</item>
         <item quantity="other">%d עמודים</item>
     </plurals>
     <string-array name="pref_huggingface_mirror_values">
