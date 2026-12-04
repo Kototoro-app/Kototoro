@@ -9,6 +9,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -234,8 +235,9 @@ class DefaultComposeReaderImagePipeline @Inject constructor(
         val contentPage = page.toContentPage()
         var forceLoad = force
         while (true) {
+            val isForceAttempt = forceLoad
             val (task, myGeneration) = synchronized(requests) {
-                val acquired = pageLoader.loadPageIdentityAsync(contentPage, forceLoad)
+                val acquired = pageLoader.loadPageIdentityAsync(contentPage, isForceAttempt)
                 val current = requests[pageKey]
                 if (current?.task?.get() === acquired) {
                     acquired to current.generation
@@ -263,7 +265,10 @@ class DefaultComposeReaderImagePipeline @Inject constructor(
                 } else {
                     true
                 }
-                val isAnimated = display.isFileUri() && metadataCache.isAnimated(display.toString(), refresh = force) {
+                val isAnimated = display.isFileUri() && metadataCache.isAnimated(
+                    display.toString(),
+                    refresh = isForceAttempt,
+                ) {
                     withContext(Dispatchers.IO) { BitmapDecoderCompat.isAnimated(display.toFile()) }
                 }
                 val ready = resolveLoadedPageImageState(identity.sourceUri, display, identity.isSuperResolution, isAnimated)
@@ -290,7 +295,15 @@ class DefaultComposeReaderImagePipeline @Inject constructor(
                 currentCoroutineContext().ensureActive()
                 synchronized(requests) {
                     if (requests[pageKey]?.task?.get() === task) {
-                        ComposeReaderImageState.Failed(cachedOriginalUri(pageKey), error)
+                        if (error is CancellationException) {
+                            if (!pageLoader.loaderScope.isActive) {
+                                throw error
+                            }
+                            requests.remove(pageKey)
+                            null
+                        } else {
+                            ComposeReaderImageState.Failed(cachedOriginalUri(pageKey), error)
+                        }
                     } else {
                         images[pageKey]?.takeIf { it.generation > myGeneration }?.state
                     }

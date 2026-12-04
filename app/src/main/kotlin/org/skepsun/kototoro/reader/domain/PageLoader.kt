@@ -225,15 +225,18 @@ class PageLoader @Inject constructor(
         val currentSignature = currentTaskSignature()
         val taskKey = page.taskKey()
         return synchronized(tasks) {
-            val record = tasks[taskKey]
-                ?.takeIf { it.translationWorkSignature == currentSignature }
-                ?.takeIf { it.identityTask.isValid() }
+            val existing = tasks[taskKey]
             if (force) {
-                record?.cancel()
-            } else if (record?.identityTask?.isCancelled == false) {
-                record.consumers.incrementAndGet()
-                downloadPermits.promote(record.ticket, LOAD_PRIORITY_VISIBLE)
-                return@synchronized record.identityTask
+                existing?.cancel()
+            } else {
+                val record = existing
+                    ?.takeIf { it.translationWorkSignature == currentSignature }
+                    ?.takeIf { it.identityTask.isValid() }
+                if (record?.identityTask?.isCancelled == false) {
+                    record.consumers.incrementAndGet()
+                    downloadPermits.promote(record.ticket, LOAD_PRIORITY_VISIBLE)
+                    return@synchronized record.identityTask
+                }
             }
             val newRecord = createPageTask(
                 page = page,
@@ -257,15 +260,18 @@ class PageLoader @Inject constructor(
         val currentSignature = currentTaskSignature()
         val taskKey = page.taskKey()
         return synchronized(tasks) {
-            val record = tasks[taskKey]
-                ?.takeIf { it.translationWorkSignature == currentSignature }
-                ?.takeIf { it.identityTask.isValid() }
+            val existing = tasks[taskKey]
             if (force) {
-                record?.cancel()
-            } else if (record?.identityTask?.isCancelled == false) {
-                record.consumers.incrementAndGet()
-                downloadPermits.promote(record.ticket, LOAD_PRIORITY_VISIBLE)
-                return@synchronized record.task
+                existing?.cancel()
+            } else {
+                val record = existing
+                    ?.takeIf { it.translationWorkSignature == currentSignature }
+                    ?.takeIf { it.identityTask.isValid() }
+                if (record?.identityTask?.isCancelled == false) {
+                    record.consumers.incrementAndGet()
+                    downloadPermits.promote(record.ticket, LOAD_PRIORITY_VISIBLE)
+                    return@synchronized record.task
+                }
             }
             val newRecord = createPageTask(
                 page = page,

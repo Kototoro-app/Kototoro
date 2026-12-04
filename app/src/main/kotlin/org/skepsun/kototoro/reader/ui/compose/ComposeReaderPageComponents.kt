@@ -299,7 +299,7 @@ internal fun resolvePagedReadyRenderBinding(
     )
     is ComposeReaderImageState.EnhancedReady -> PagedReadyRenderBinding(
         uri = state.enhanced,
-        isAnimated = false,
+        isAnimated = state.isAnimated,
         onImageSizeResolved = { width, height ->
             dispatchResolvedPageImageSize(imagePipeline, page, width, height, onImageSizeResolved)
         },

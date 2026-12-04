@@ -4,13 +4,18 @@ import android.net.Uri
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.last
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -500,5 +505,190 @@ class ComposeReaderImagePipelineIdentityTest {
         } finally {
             tempFile.delete()
         }
+    }
+
+    @Test
+    fun `appearance preview refresh handles EnhancedReady without NoSuchElementException`() = runTest {
+        val sourceUri = fakeUri("file+zip", "file+zip:///tmp/fixture.cbz#010.png")
+        val enhancedUri = fakeUri("file+zip", "file+zip:///tmp/sr_cache/010_2x.png")
+        val page = testPage(id = 401L)
+        val loader = mockk<PageLoader>(relaxed = true) {
+            every { loadPageIdentityAsync(any(), true, any()) } returns ProgressDeferred(
+                CompletableDeferred(
+                    PageLoader.PageUriIdentity(
+                        sourceUri = sourceUri,
+                        displayUri = enhancedUri,
+                        isSuperResolution = true,
+                    ),
+                ),
+                MutableStateFlow(1f),
+            )
+        }
+        val pipeline = DefaultComposeReaderImagePipeline(loader, mockk(relaxed = true), mockk(relaxed = true))
+
+        val result = awaitAppearancePreviewImageState(pipeline.observe(page, force = true))
+        assertTrue(result is ComposeReaderImageState.EnhancedReady)
+
+        val initial = ComposeReaderOptionsState(
+            appearancePreviewOriginalUri = enhancedUri.toString(),
+            appearancePreviewProcessedUri = enhancedUri.toString(),
+            appearancePreviewLoading = true,
+        )
+        val updated = initial.applyAppearancePreviewImageState(result)
+        assertEquals(sourceUri.toString(), updated.appearancePreviewOriginalUri)
+        assertEquals(enhancedUri.toString(), updated.appearancePreviewProcessedUri)
+        assertFalse(updated.appearancePreviewLoading)
+    }
+
+    @Test
+    fun `appearance preview refresh handles OriginalReady, Failed, and empty stream gracefully`() = runTest {
+        val origUri = fakeUri("file+zip", "file+zip:///tmp/fixture.cbz#011.png")
+        val existingUri = "file+zip:///tmp/fixture.cbz#existing.png"
+
+        val fromOriginal = ComposeReaderOptionsState(appearancePreviewLoading = true)
+            .applyAppearancePreviewImageState(ComposeReaderImageState.OriginalReady(origUri))
+        assertEquals(origUri.toString(), fromOriginal.appearancePreviewOriginalUri)
+        assertEquals(origUri.toString(), fromOriginal.appearancePreviewProcessedUri)
+        assertFalse(fromOriginal.appearancePreviewLoading)
+
+        val fromFailed = ComposeReaderOptionsState(
+            appearancePreviewOriginalUri = existingUri,
+            appearancePreviewProcessedUri = existingUri,
+            appearancePreviewLoading = true,
+        ).applyAppearancePreviewImageState(
+            ComposeReaderImageState.Failed(original = null, cause = IllegalStateException("boom")),
+        )
+        assertEquals(existingUri, fromFailed.appearancePreviewOriginalUri)
+        assertEquals(existingUri, fromFailed.appearancePreviewProcessedUri)
+        assertFalse(fromFailed.appearancePreviewLoading)
+
+        val emptyResult = awaitAppearancePreviewImageState(emptyFlow())
+        assertNull(emptyResult)
+        val fromEmpty = ComposeReaderOptionsState(
+            appearancePreviewOriginalUri = existingUri,
+            appearancePreviewProcessedUri = existingUri,
+            appearancePreviewLoading = true,
+        ).applyAppearancePreviewImageState(emptyResult)
+        assertEquals(existingUri, fromEmpty.appearancePreviewOriginalUri)
+        assertEquals(existingUri, fromEmpty.appearancePreviewProcessedUri)
+        assertFalse(fromEmpty.appearancePreviewLoading)
+    }
+
+    @Test
+    fun `external task cancellation retries when loaderScope is still active`() = runTest {
+        val page = testPage(id = 402L)
+        val sourceUri = fakeUri("file+zip", "file+zip:///tmp/fixture.cbz#012.png")
+        val cancelledDeferred = CompletableDeferred<PageLoader.PageUriIdentity>()
+        val retryDeferred = CompletableDeferred<PageLoader.PageUriIdentity>()
+        val activeScope = CoroutineScope(SupervisorJob())
+        val loader = mockk<PageLoader>(relaxed = true) {
+            every { loaderScope } returns activeScope
+            every { loadPageIdentityAsync(any(), any(), any()) } returnsMany listOf(
+                ProgressDeferred(cancelledDeferred, MutableStateFlow(0f)),
+                ProgressDeferred(retryDeferred, MutableStateFlow(0f)),
+            )
+        }
+        val pipeline = DefaultComposeReaderImagePipeline(loader, mockk(relaxed = true), mockk(relaxed = true))
+        try {
+            val observer = async {
+                pipeline.observe(page, force = false).first {
+                    it is ComposeReaderImageState.OriginalReady || it is ComposeReaderImageState.Failed
+                }
+            }
+            testScheduler.runCurrent()
+
+            cancelledDeferred.cancel()
+            testScheduler.runCurrent()
+            assertFalse(observer.isCompleted)
+
+            retryDeferred.complete(PageLoader.PageUriIdentity(sourceUri, sourceUri, isSuperResolution = false))
+            assertEquals(ComposeReaderImageState.OriginalReady(sourceUri), observer.await())
+            verify(exactly = 2) { loader.loadPageIdentityAsync(any(), false, any()) }
+        } finally {
+            activeScope.cancel()
+        }
+    }
+
+    @Test
+    fun `external task cancellation rethrows CancellationException when loaderScope is inactive`() = runTest {
+        val page = testPage(id = 403L)
+        val cancelledDeferred = CompletableDeferred<PageLoader.PageUriIdentity>()
+        val deadScope = CoroutineScope(SupervisorJob()).apply { cancel() }
+        val loader = mockk<PageLoader>(relaxed = true) {
+            every { loaderScope } returns deadScope
+            every { loadPageIdentityAsync(any(), any(), any()) } returns ProgressDeferred(
+                cancelledDeferred,
+                MutableStateFlow(0f),
+            )
+        }
+        val pipeline = DefaultComposeReaderImagePipeline(loader, mockk(relaxed = true), mockk(relaxed = true))
+        cancelledDeferred.cancel()
+
+        val thrown = runCatching { pipeline.observe(page, force = false).last() }.exceptionOrNull()
+        assertTrue(thrown is CancellationException)
+    }
+
+    @Test
+    fun `metadata cache retries probe when the initial in-flight caller is cancelled`() = runTest {
+        val cache = ReaderImageMetadataCache()
+        val firstProbeStarted = CompletableDeferred<Unit>()
+        val firstProbeGate = CompletableDeferred<Boolean>()
+        var probeCalls = 0
+
+        val firstCaller = async {
+            cache.isAnimated("file:///tmp/anim.webp") {
+                probeCalls++
+                firstProbeStarted.complete(Unit)
+                firstProbeGate.await()
+            }
+        }
+        firstProbeStarted.await()
+
+        val secondCaller = async {
+            cache.isAnimated("file:///tmp/anim.webp") {
+                probeCalls++
+                true
+            }
+        }
+        testScheduler.runCurrent()
+
+        firstCaller.cancelAndJoin()
+        assertTrue(secondCaller.await())
+        assertEquals(2, probeCalls)
+        // Cached result is reused on subsequent lookups without probing again.
+        assertTrue(cache.isAnimated("file:///tmp/anim.webp") {
+            probeCalls++
+            false
+        })
+        assertEquals(2, probeCalls)
+    }
+
+    @Test
+    fun `paged and webtoon renderer bindings forward isAnimated for EnhancedReady`() {
+        val sourceUri = fakeUri("file+zip", "file+zip:///tmp/fixture.cbz#anim.webp")
+        val enhancedUri = fakeUri("file+zip", "file+zip:///tmp/sr_cache/anim_2x.webp")
+        val animatedEnhanced = ComposeReaderImageState.EnhancedReady(
+            original = sourceUri,
+            enhanced = enhancedUri,
+            isAnimated = true,
+        )
+        val pipeline = mockk<ComposeReaderImagePipeline>(relaxed = true)
+        val page = testPage(id = 404L)
+
+        val pagedBinding = checkNotNull(
+            resolvePagedReadyRenderBinding(animatedEnhanced, pipeline, page) { _, _ -> },
+        )
+        assertTrue(pagedBinding.isAnimated)
+
+        val webtoonBinding = checkNotNull(
+            resolveWebtoonReadyRenderBinding(
+                state = animatedEnhanced,
+                canUseSubsampling = true,
+                imagePipeline = pipeline,
+                page = page,
+            ) { _, _ -> },
+        )
+        assertTrue(webtoonBinding.isAnimated)
+        assertFalse(webtoonBinding.useSubsampling)
     }
 }

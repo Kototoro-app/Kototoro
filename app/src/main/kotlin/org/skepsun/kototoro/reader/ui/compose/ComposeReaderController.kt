@@ -12,7 +12,8 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import org.skepsun.kototoro.core.prefs.ReaderMode
 import org.skepsun.kototoro.core.prefs.ReaderSideProgressSettings
@@ -407,21 +408,8 @@ internal class ComposeReaderController(
         val page = viewModel.content.value.pages.firstOrNull { it.readerKey == currentPageKey } ?: return
         updateOptions { copy(appearancePreviewLoading = true) }
         lifecycleOwner.lifecycleScope.launch {
-            val result = imagePipeline.observe(page, force = true).first {
-                it is ComposeReaderImageState.OriginalReady || it is ComposeReaderImageState.Failed
-            }
-            updateOptions {
-                val resultUri = when (result) {
-                    is ComposeReaderImageState.OriginalReady -> result.original.toString()
-                    is ComposeReaderImageState.Failed -> result.original?.toString()
-                    else -> null
-                }
-                copy(
-                    appearancePreviewOriginalUri = appearancePreviewOriginalUri ?: resultUri,
-                    appearancePreviewProcessedUri = resultUri ?: appearancePreviewProcessedUri,
-                    appearancePreviewLoading = false,
-                )
-            }
+            val result = awaitAppearancePreviewImageState(imagePipeline.observe(page, force = true))
+            updateOptions { applyAppearancePreviewImageState(result) }
         }
     }
 
@@ -701,3 +689,30 @@ internal fun resolvePageNavigationBasePosition(
     requestedPageKey: Long?,
     settledPosition: Int,
 ): Int = resolvePageKeyPosition(pageKeys, requestedPageKey) ?: settledPosition
+
+internal suspend fun awaitAppearancePreviewImageState(
+    states: Flow<ComposeReaderImageState>,
+): ComposeReaderImageState? = states.firstOrNull {
+    it is ComposeReaderImageState.OriginalReady ||
+        it is ComposeReaderImageState.EnhancedReady ||
+        it is ComposeReaderImageState.Failed
+}
+
+internal fun ComposeReaderOptionsState.applyAppearancePreviewImageState(
+    result: ComposeReaderImageState?,
+): ComposeReaderOptionsState {
+    val (originalUri, processedUri) = when (result) {
+        is ComposeReaderImageState.EnhancedReady -> result.original.toString() to result.enhanced.toString()
+        is ComposeReaderImageState.OriginalReady -> result.original.toString() to result.original.toString()
+        is ComposeReaderImageState.Failed -> result.original?.toString() to result.original?.toString()
+        else -> null to null
+    }
+    return copy(
+        appearancePreviewOriginalUri = when (result) {
+            is ComposeReaderImageState.EnhancedReady -> originalUri
+            else -> appearancePreviewOriginalUri ?: originalUri
+        },
+        appearancePreviewProcessedUri = processedUri ?: appearancePreviewProcessedUri,
+        appearancePreviewLoading = false,
+    )
+}

@@ -1104,8 +1104,8 @@ internal fun resolveWebtoonReadyRenderBinding(
     )
     is ComposeReaderImageState.EnhancedReady -> WebtoonReadyRenderBinding(
         uri = state.enhanced,
-        useSubsampling = canUseSubsampling,
-        isAnimated = false,
+        useSubsampling = canUseSubsampling && !state.isAnimated,
+        isAnimated = state.isAnimated,
         onImageSizeResolved = { width, height ->
             dispatchResolvedPageImageSize(imagePipeline, page, width, height, onImageSizeResolved)
         },
