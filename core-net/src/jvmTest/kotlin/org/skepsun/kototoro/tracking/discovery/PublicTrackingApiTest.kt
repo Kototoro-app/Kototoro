@@ -26,8 +26,11 @@ class PublicTrackingApiTest {
             assertTrue(query.contains("sort: TIME"))
             val id = if (requests == 1) 21 else 22
             respond("""{"data":{"Page":{"pageInfo":{"hasNextPage":${requests == 1}},
-                "airingSchedules":[{"media":{"id":$id,"type":"ANIME","title":{"romaji":"Scheduled $id"}}},
-                {"media":{"id":21,"type":"ANIME","title":{"romaji":"Duplicate"}}}]}}}""")
+                "airingSchedules":[{"airingAt":${if (requests == 1) day.start else day.end - 1},
+                "media":{"id":$id,"type":"ANIME","title":{"romaji":"Scheduled $id"}}},
+                {"airingAt":${day.start},"media":{"id":21,"type":"ANIME","title":{"romaji":"Duplicate"}}},
+                {"airingAt":${day.start - 1},"media":{"id":23,"type":"ANIME","title":{"romaji":"Before"}}},
+                {"airingAt":${day.end},"media":{"id":24,"type":"ANIME","title":{"romaji":"Tomorrow"}}}]}}}""")
         }) { client ->
             val api = PublicTrackingApi(client)
             val items = api.recommendations(PublicTrackingSite.ANILIST, "VIDEO", "calendar", 2, 1, day)
@@ -124,6 +127,67 @@ class PublicTrackingApiTest {
                     api.recommendations(PublicTrackingSite.BANGUMI, "MANGA", "calendar", 2, 1)
                 }
             }
+        }
+    }
+
+    @Test
+    fun `book trends use recent activity and strictly separate manga from novels`() = runTest {
+        var requests = 0
+        withClient({ request ->
+            requests++
+            assertEquals("graphql.anilist.co", request.url.host)
+            val query = Json.parseToJsonElement((request.body as TextContent).text).jsonObject["query"]!!.jsonPrimitive.content
+            assertTrue(query.contains("sort: TRENDING_DESC"))
+            assertTrue(query.contains("type: MANGA"))
+            assertTrue(query.contains("isAdult: false"))
+            assertTrue(query.contains(if (requests == 1) "format_in: [MANGA, ONE_SHOT]" else "format: NOVEL"))
+            val rows = listOf(
+                Triple(1, "MANGA", 4), Triple(2, "ONE_SHOT", 3), Triple(3, "NOVEL", 2),
+                Triple(4, "MANGA", 0), Triple(5, "NOVEL", 0), Triple(6, "UNKNOWN", 9),
+            ).joinToString { (id, format, activity) ->
+                """{"id":$id,"type":"MANGA","format":"$format","trending":$activity,
+                    "title":{"romaji":"Book $id"},"coverImage":{"extraLarge":"https://example.invalid/$id.jpg"}}"""
+            }
+            respond("""{"data":{"Page":{"media":[$rows]}}}""")
+        }) { client ->
+            val api = PublicTrackingApi(client)
+            assertEquals(listOf(1L, 2L), api.bookTrends(PublicTrackingSite.ANILIST, "MANGA").map { it.remoteId })
+            val novels = api.bookTrends(PublicTrackingSite.ANILIST, "NOVEL")
+            assertEquals(listOf(3L), novels.map { it.remoteId })
+            assertEquals("NOVEL", novels.single().mediaKind)
+            assertTrue(api.bookTrends(PublicTrackingSite.ANILIST, "VIDEO").isEmpty())
+            assertTrue(api.bookTrends(PublicTrackingSite.BANGUMI, "MANGA").isEmpty())
+            assertEquals(2, requests)
+        }
+    }
+
+    @Test
+    fun `tracking candidates reflect exact media support`() {
+        for (kind in listOf("MANGA", "NOVEL")) {
+            assertTrue(PublicTrackingSite.MANGAUPDATES.supports(kind))
+            assertFalse(PublicTrackingSite.SIMKL.supports(kind))
+        }
+        assertTrue(PublicTrackingSite.SIMKL.supports("VIDEO"))
+        assertFalse(PublicTrackingSite.MANGAUPDATES.supports("VIDEO"))
+        assertTrue(PublicTrackingSite.entries.none { it.supports("ALL") })
+    }
+
+    @Test
+    fun `bangumi returns all Saturday subjects in provider order and switches by weekday`() = runTest {
+        withClient({
+            val saturday = (1..9).joinToString { id ->
+                val title = if (id == 1) "名侦探柯南" else "Saturday $id"
+                """{"id":$id,"type":2,"name":"$title"}"""
+            }
+            respond("""[{"weekday":{"id":6},"items":[$saturday]},
+                {"weekday":{"id":7},"items":[{"id":71,"type":2,"name":"Sunday"}]}]""")
+        }) { client ->
+            val api = PublicTrackingApi(client)
+            val saturday = api.recommendations(PublicTrackingSite.BANGUMI, "VIDEO", "calendar", 6, 1)
+            val sunday = api.recommendations(PublicTrackingSite.BANGUMI, "VIDEO", "calendar", 7, 1)
+            assertEquals((1L..9L).toList(), saturday.map { it.remoteId })
+            assertEquals("名侦探柯南", saturday.first().title)
+            assertEquals(listOf(71L), sunday.map { it.remoteId })
         }
     }
 

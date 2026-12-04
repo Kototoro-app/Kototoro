@@ -23,6 +23,8 @@ enum class PublicTrackingSite(val id: Int, val title: String, val pageSize: Int 
     fun supportsCalendar(kind: String): Boolean = kind == "VIDEO" && this in
         listOf(BANGUMI, ANILIST, SHIKIMORI, SIMKL)
 
+    fun supportsBookTrends(kind: String): Boolean = this == ANILIST && kind in listOf("MANGA", "NOVEL")
+
     fun supports(kind: String): Boolean = kind in listOf("MANGA", "NOVEL", "VIDEO") && when (this) {
         MANGAUPDATES -> kind != "VIDEO"
         SIMKL -> kind == "VIDEO"
@@ -94,6 +96,25 @@ class PublicTrackingApi(
         return browse(site, mediaKind, category == "popular", page).filter { it.mediaKind == mediaKind }
     }
 
+    /** AniList counts related activity in the past hour. Zero activity is not evidence of a trend. */
+    suspend fun bookTrends(site: PublicTrackingSite, kind: String): List<TrackingMetadata> {
+        if (!site.supportsBookTrends(kind)) return emptyList()
+        val format = anilistFormat(kind)
+        return anilist("""query { Page(perPage: 20) {
+            media(type: MANGA, isAdult: false, sort: TRENDING_DESC$format) {
+                $ANILIST_SEARCH_FIELDS trending coverImage { extraLarge }
+            } } }""").obj("Page").array("media")
+            .map { it.jsonObject }
+            .filter {
+                val format = it.text("format")
+                val matchesKind = if (kind == "NOVEL") format == "NOVEL" else format in listOf("MANGA", "ONE_SHOT")
+                it.text("type") == "MANGA" && matchesKind && (it.int("trending") ?: 0) > 0
+            }
+            .map { anilistItem(it, kind) }
+            .filter { it.remoteId > 0 && it.title.isNotBlank() && it.coverUrl != null }
+            .distinctBy { it.remoteId }
+    }
+
     private suspend fun anilistCalendar(day: TrackingScheduleDay): List<TrackingMetadata> {
         val result = ArrayList<TrackingMetadata>()
         var page = 1
@@ -102,8 +123,10 @@ class PublicTrackingApi(
             val data = anilist("""query { Page(page: $page, perPage: 50) {
                 pageInfo { hasNextPage }
                 airingSchedules(airingAt_greater: ${day.start - 1}, airingAt_lesser: ${day.end},
-                sort: TIME) { media { $ANILIST_SEARCH_FIELDS } } } }""").obj("Page")
-            result += data.array("airingSchedules").map { anilistItem(it.jsonObject.obj("media"), "VIDEO", false) }
+                sort: TIME) { airingAt media { $ANILIST_SEARCH_FIELDS coverImage { extraLarge } } } } }""").obj("Page")
+            result += data.array("airingSchedules").map { it.jsonObject }
+                .filter { (it.long("airingAt") ?: Long.MIN_VALUE) in day.start until day.end }
+                .map { anilistItem(it.obj("media"), "VIDEO") }
             page++
         } while (data.obj("pageInfo").text("hasNextPage") == "true")
         return result
@@ -136,7 +159,7 @@ class PublicTrackingApi(
             PublicTrackingSite.BANGUMI -> parse(bangumi.search(text, (page - 1) * 10, anime, bangumiBaseUrl))
                 .array("data").map { bangumiItem(it.jsonObject, mediaKind, fullCover = false) }
             PublicTrackingSite.ANILIST -> {
-                val format = if (mediaKind == "NOVEL") ", format: NOVEL" else ""
+                val format = anilistFormat(mediaKind)
                 val data = anilist("""query { Page(page: $page, perPage: 20) {
                     media(type: ${if (anime) "ANIME" else "MANGA"}, search: ${JsonPrimitive(text)},
                     sort: SEARCH_MATCH$format) { $ANILIST_SEARCH_FIELDS } } }""")
@@ -154,7 +177,7 @@ class PublicTrackingApi(
                 data.array("data").map { kitsuItem(it.jsonObject, type, mediaKind, fullCover = false) }
             }
             else -> additional.search(site, text, mediaKind, page)
-        }.filter { it.remoteId > 0 && it.title.isNotBlank() }
+        }.filter { it.remoteId > 0 && it.title.isNotBlank() && it.mediaKind == mediaKind }
     }
 
     suspend fun details(site: PublicTrackingSite, id: Long, mediaKind: String, remoteType: String = "anime"): TrackingMetadata {
@@ -206,7 +229,7 @@ class PublicTrackingApi(
                 data.array("data").map { bangumiItem(it.jsonObject, mediaKind, false) }
             }
             PublicTrackingSite.ANILIST -> {
-                val format = if (mediaKind == "NOVEL") ", format: NOVEL" else ""
+                val format = anilistFormat(mediaKind)
                 anilist("""query { Page(page: $page, perPage: 20) {
                     media(type: ${if (anime) "ANIME" else "MANGA"},
                     sort: ${if (popular) "POPULARITY_DESC" else "SCORE_DESC"}$format) { $ANILIST_SEARCH_FIELDS } } }""")
@@ -225,6 +248,12 @@ class PublicTrackingApi(
             }
             else -> additional.browse(site, mediaKind, popular, page)
         }.filter { it.remoteId > 0 && it.title.isNotBlank() }
+    }
+
+    private fun anilistFormat(kind: String): String = when (kind) {
+        "NOVEL" -> ", format: NOVEL"
+        "MANGA" -> ", format_in: [MANGA, ONE_SHOT]"
+        else -> ""
     }
 
     private suspend fun anilist(query: String): JsonObject {
@@ -250,8 +279,9 @@ class PublicTrackingApi(
             else -> emptyList()
         } }
         return TrackingMetadata(5, id, json.text("name_cn") ?: original.orEmpty(), listOfNotNull(original),
-            (if (fullCover) images.text("large") else images.text("medium"))
-                ?: images.text("common") ?: images.text("large") ?: images.text("medium"),
+            ((if (fullCover) images.text("large") else images.text("medium"))
+                ?: images.text("common") ?: images.text("large") ?: images.text("medium"))
+                ?.let { if (it.startsWith("http://lain.bgm.tv/")) "https://" + it.removePrefix("http://") else it },
             cleanTrackingDescription(json.text("summary")), json.obj("rating").float("score"),
             tags = json.array("tags").mapNotNull { it.jsonObject.text("name") }, authors = info.distinct(),
             year = json.text("date")?.take(4)?.toIntOrNull(), totalChapters = json.int("eps")?.takeIf { it > 0 },

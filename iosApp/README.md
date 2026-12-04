@@ -44,10 +44,18 @@ xcodebuild -project "iosApp/Kototoro.xcodeproj" -scheme "Kototoro" \
 浏览页是单一首页（`BrowseHomeView.swift`），自上而下为：主推头图、「接下来」、站点主栏目、「为你推荐」拼贴。
 顶部工具栏有内容空间、追踪网站菜单和「内容源」入口；原来源列表（搜索、分组、排序、布局、仓库与扩展、迁移、停用）
 整页移到「内容源」后面（`SourceCatalogView`），没有删减功能。
-主推头图只用当天的每日放送；接口给不出带明确时间范围的近期热门，没有当天放送时收起头图，不用全时期榜单顶替。
+沉浸精选最多 5 部，可横滑或用前后按钮切换。视频使用站点的当日排期，Bangumi 按当地日期的星期查
+[公开周表](https://github.com/bangumi/api/blob/master/open-api/api.yml)，表示计划放送。
+AniList、Shikimori 和 SIMKL 使用所选本地日期的起止时刻。切换下方日期只更新排期列表，精选继续显示今天的安排。
+漫画和小说当前没有已接入的可靠当日更新源。选择 AniList 时，精选使用
+[原生 `TRENDING_DESC`](https://anilist.gitbook.io/anilist-apiv2-docs/docs/reference/enum/mediasort)
+和[过去一小时的相关活动](https://anilist.gitbook.io/anilist-apiv2-docs/docs/reference/object/media)。
+漫画包含漫画和单篇，小说限 `NOVEL`。Bangumi 网页的「注目图书」依据过去 30 日标记，
+公开 API 中未采用有相同口径且可区分漫画、小说的接口。没有有效排期或近期趋势时收起精选。
 「接下来」合并阅读历史与收藏更新，同一作品一张宽卡，按最近活动排序，最多 6 张，「全部」切到记录页。
 站点主栏目在视频空间且站点有放送数据时为「每日放送」（今天起七天的日期条，SIMKL 可切动画／剧集），
-其他情况为站点的热门或高分榜，并标注「全时期」；最多 8 部，不与头图重复，「全部」进入网站推荐页。
+排期栏保留所选日期的全部作品，包括已入选精选的作品；热门或高分榜标注「全时期」，最多 8 部。
+「全部」进入网站推荐页，并将站点、作品类型、栏目和具体日历日期带入完整发现页。
 「为你推荐」只读推荐缓存（一大四小），大卡只在推荐记录里有题材或作品依据时显示理由；「全部」进入完整推荐页。
 合并、降级与栏目选择规则在 `core-domain` 的 `explore/home/BrowseHomeRules.kt`（`:core-domain:jvmTest` 覆盖），
 `ios-shared` 的 `IosBrowseHome` 只做投影。两个推荐页都使用竖向列表或网格，
@@ -63,9 +71,9 @@ xcodebuild -project "iosApp/Kototoro.xcodeproj" -scheme "Kototoro" \
 筛选仅影响显示，全部修改在偏好页保存时统一生效，取消则丢弃草稿。
 此更新检查仅在前台页面执行，没有接入系统后台任务或推荐通知。
 网站内容流可选择追踪网站与分区（热门／高分；Bangumi、AniList、Shikimori、SIMKL 视频支持每日放送及星期选择），
-选择会带入完整发现页。网站推荐页使用十五分钟内存缓存，切换网站、分区或内容空间重新请求，菜单可强制刷新。
-两个内容流都按当前内容空间过滤；书籍空间不提供视频放送分区。
-Bangumi 使用站点的每周放送表；AniList、Shikimori、SIMKL 按本周所选日期的本地时区边界查询实际排期。
+视频、漫画、小说分别保存站点，只提供支持对应类型的候选。旧全局选择仅迁移到该站支持的类型。
+没有兼容的旧选择时，视频默认 Bangumi，漫画和小说默认 AniList。「全部」空间可显式选择追踪浏览的作品类型。
+网站推荐页使用十五分钟内存缓存，切换站点、分区、类型或日期时使用对应缓存，菜单可强制刷新。
 AniList 会读取当日排期的全部分页并按作品去重；SIMKL 支持动画与剧集两个分区，使用官方 v2 月历并处理跨 UTC 月边界。
 接口依据：[AniList 排期](https://docs.anilist.co/reference/object/page)、
 [Shikimori 日历](https://github.com/shikimori/shikimori/blob/master/app/controllers/api/v1/calendars_controller.rb)、

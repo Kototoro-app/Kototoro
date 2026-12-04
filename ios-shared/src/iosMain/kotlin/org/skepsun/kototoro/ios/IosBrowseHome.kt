@@ -27,6 +27,11 @@ class IosUpNextItem internal constructor(
  * content space and adult setting first; these only merge, order and pick.
  */
 object IosBrowseHome {
+    val heroLimit: Int get() = BrowseHomeRules.HERO_LIMIT
+
+    fun trackingSite(saved: Int, legacy: Int, fallback: Int, candidates: List<IosTrackingSite>): Int =
+        BrowseHomeRules.trackingSite(saved, legacy, fallback, candidates.map { it.id })
+
     val upNextLimit: Int get() = BrowseHomeRules.UP_NEXT_LIMIT
     val railLimit: Int get() = BrowseHomeRules.RAIL_LIMIT
     val collageSize: Int get() = BrowseHomeRules.COLLAGE_SIZE
@@ -44,10 +49,7 @@ object IosBrowseHome {
         return entries.map { IosUpNextItem(historyByKey[it.key], updateByKey[it.key], it) }
     }
 
-    /**
-     * Whether the page may show the immersive lead: only today's releases qualify, since no connected site offers a
-     * chart limited to a stated recent period yet ([datedTrending] stays 0 until one does).
-     */
+    /** Only today's planned releases or a trend with a documented recent activity window qualify. */
     fun showsHero(todayAiring: Int, datedTrending: Int): Boolean =
         BrowseHomeRules.heroSource(todayAiring, datedTrending) != null
 

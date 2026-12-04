@@ -30321,34 +30321,98 @@
         }
       }
     },
-    "%@ · 今日放送": {
+    "第 %lld 页，共 %lld 页": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ · Airing today"
+            "value": "Page %lld of %lld"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ · 今日放送"
+            "value": "第 %lld 頁，共 %lld 頁"
           }
         }
       }
     },
-    "今日放送：%@": {
+    "上一部": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Airing today: %@"
+            "value": "Previous title"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "今日放送：%@"
+            "value": "上一部"
+          }
+        }
+      }
+    },
+    "下一部": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next title"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下一部"
+          }
+        }
+      }
+    },
+    "近一小时趋势": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trending in the past hour"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "近一小時趨勢"
+          }
+        }
+      }
+    },
+    "今日周排期": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today in the weekly schedule"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日週排程"
+          }
+        }
+      }
+    },
+    "今日排期": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today's schedule"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日排程"
           }
         }
       }

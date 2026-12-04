@@ -16,14 +16,20 @@ struct TrackingSitesView: View {
     var initialMediaKind = "MANGA"
     var initialService: Int? = nil
     var initialCategory: String? = nil
-    var initialWeekday: Int? = nil
+    var initialDate: Date? = nil
     var followsSpace = false
     var onChange: () -> Void = {}
     @AppStorage(ContentSpace.key) private var space = ""
     @AppStorage(ContentSpace.enabledKey) private var spacesEnabled = true
-    @AppStorage("tracking.preferredSite") private var service = 5
+    @AppStorage("tracking.preferredSite") private var metadataSite = 5
+    private var preferences = BrowseTrackingPreferences()
+    @ObservedObject private var customSpaces = CustomSpaceStore.shared
     @AppStorage("tracking.bangumi.apiBase") private var bangumiApiBase = "https://api.bgm.tv"
-    @State private var mediaKind = "MANGA"
+    @State private var catalogKind: String?
+    @State private var initialized = false
+    @State private var resultsIdentity = ""
+    @State private var date: Date?
+    @State private var today = Date()
     @State private var query = ""
     @FocusState private var queryFocused: Bool
     @State private var submittedQuery = ""
@@ -45,15 +51,42 @@ struct TrackingSitesView: View {
     @State private var weekday = 0
     @State private var videoType = "anime"
 
-    private var searchIdentity: String {
-        "\(service)|\(mediaKind)|\(submittedQuery)|\(effectiveCategory)|" +
-            "\(TrackingScheduleWindow(weekday: weekday).start)|\(section)|\(videoType)|\(bangumiApiBase)"
+    init(content: IosSourceContent? = nil, initialMediaKind: String = "MANGA", initialService: Int? = nil,
+         initialCategory: String? = nil, initialDate: Date? = nil, followsSpace: Bool = false,
+         onChange: @escaping () -> Void = {}) {
+        self.content = content
+        self.initialMediaKind = initialMediaKind
+        self.initialService = initialService
+        self.initialCategory = initialCategory
+        self.initialDate = initialDate
+        self.followsSpace = followsSpace
+        self.onChange = onChange
     }
-    private var availableSites: [IosTrackingSite] {
-        library.library?.tracking.sites.filter { $0.supports(mediaKind: mediaKind) } ?? []
+
+    private var spaceKind: String? {
+        guard followsSpace && spacesEnabled else { return nil }
+        return ContentSpace.isCustom(space) ? customSpaces.space(space)?.mediaKind : ContentSpace.kind(space)
+    }
+    private var mediaKind: String { content?.mediaKind ?? spaceKind ?? catalogKind ?? initialMediaKind }
+    private var allSites: [IosTrackingSite] { library.library?.tracking.sites ?? [] }
+    private var availableSites: [IosTrackingSite] { allSites.filter { $0.supports(mediaKind: mediaKind) } }
+    private var service: Int {
+        if content == nil { return preferences.selected(for: mediaKind, among: allSites) }
+        return availableSites.first(where: { Int($0.id) == metadataSite }).map { Int($0.id) } ??
+            availableSites.first.map { Int($0.id) } ?? 0
+    }
+    private var window: TrackingScheduleWindow {
+        if let date = date ?? initialDate { return TrackingScheduleWindow(day: date) }
+        return TrackingScheduleWindow(weekday: weekday, now: today)
+    }
+    private var searchIdentity: String {
+        let day = effectiveCategory.hasPrefix("calendar") ? window.cacheKey : "all"
+        return "\(initialized)|\(service)|\(mediaKind)|\(submittedQuery)|\(effectiveCategory)|" +
+            "\(day)|\(section)|\(videoType)|\(bangumiApiBase)"
     }
     private var catalogSections: [IosTrackingSection] {
-        library.library?.tracking.recommendationSections(service: Int32(service), mediaKind: mediaKind) ?? []
+        guard service != 0 else { return [] }
+        return library.library?.tracking.recommendationSections(service: Int32(service), mediaKind: mediaKind) ?? []
     }
     private var effectiveCategory: String { catalogSections.contains { $0.id == category } ? category : "popular" }
 
@@ -78,8 +111,11 @@ struct TrackingSitesView: View {
                 TrackingAccountRows(model: library.trackingAccounts, sites: library.library?.tracking.sites ?? [])
             } else {
                 Section {
-                    if content == nil && !(followsSpace && spacesEnabled && !space.isEmpty) {
-                        Picker("作品类型", selection: $mediaKind) {
+                    if content == nil && spaceKind == nil {
+                        Picker("作品类型", selection: Binding(get: { mediaKind }, set: { kind in
+                            catalogKind = kind
+                            if followsSpace { preferences.selectAllKind(kind) }
+                        })) {
                             Text("漫画").tag("MANGA")
                             Text("小说").tag("NOVEL")
                             Text("动画 / 影视").tag("VIDEO")
@@ -89,7 +125,10 @@ struct TrackingSitesView: View {
                     ScrollView(.horizontal) {
                         HStack(spacing: 8) {
                             ForEach(availableSites, id: \.id) { site in
-                                Button { service = Int(site.id) } label: {
+                                Button {
+                                    if content == nil { preferences.select(Int(site.id), for: mediaKind) }
+                                    else { metadataSite = Int(site.id) }
+                                } label: {
                                     Text(site.title).font(.subheadline.weight(.medium))
                                         .padding(.horizontal, 14).padding(.vertical, 8)
                                         .background(service == Int(site.id) ? Color.accentColor.opacity(0.15) : Color(.secondarySystemFill), in: .capsule)
@@ -128,14 +167,19 @@ struct TrackingSitesView: View {
                             ForEach(catalogSections, id: \.id) { Text($0.title).tag($0.id) }
                         }.pickerStyle(.segmented).accessibilityIdentifier("tracking.ranking")
                         if effectiveCategory.hasPrefix("calendar") {
-                            Picker("放送日", selection: $weekday) {
-                                ForEach(1...7, id: \.self) { Text(TrackingRecommendationsView.weekdayTitle($0)).tag($0) }
-                            }.accessibilityIdentifier("tracking.weekday")
+                            if initialDate != nil {
+                                Picker("放送日", selection: Binding(get: { window.date }, set: { date = $0 })) {
+                                    TrackingDateChoices(today: today, selected: window.date)
+                                }.accessibilityIdentifier("tracking.weekday")
+                            } else {
+                                Picker("放送日", selection: $weekday) {
+                                    Text("今天").tag(0)
+                                    ForEach(1...7, id: \.self) { Text(TrackingRecommendationsView.weekdayTitle($0)).tag($0) }
+                                }.accessibilityIdentifier("tracking.weekday")
+                            }
                             if service != 5 {
-                                Text(TrackingScheduleWindow(weekday: weekday).date,
-                                     format: .dateTime.year().month().day())
+                                Text(window.date, format: .dateTime.year().month().day())
                                     .font(.caption).foregroundStyle(.secondary)
-                                Text("按本地时区查看本周排期").font(.caption).foregroundStyle(.secondary)
                             }
                         }
                     } else if !submittedQuery.isEmpty {
@@ -151,14 +195,14 @@ struct TrackingSitesView: View {
                         }.accessibilityIdentifier("tracking.connection")
                     }
                 }
-                if let error {
+                if let error, resultsIdentity == searchIdentity {
                     Section {
                         Text(error).foregroundStyle(.red).accessibilityIdentifier("tracking.error")
                         Button("重试") { Task { await search(reset: results.isEmpty) } }
                     }
                 }
                 Section {
-                    ForEach(results, id: \.key) { item in
+                    ForEach(resultsIdentity == searchIdentity ? results : [], id: \.key) { item in
                         HStack(spacing: 10) {
                             Button {
                                 if let tracking = library.library?.tracking {
@@ -182,9 +226,9 @@ struct TrackingSitesView: View {
                         }
                     }
                     if loading { ProgressView(submittedQuery.isEmpty ? "正在读取榜单…" : "正在检索…").frame(maxWidth: .infinity) }
-                    else if !submittedQuery.isEmpty && results.isEmpty && error == nil {
+                    else if resultsIdentity == searchIdentity && !submittedQuery.isEmpty && results.isEmpty && error == nil {
                         ContentUnavailableView.search(text: submittedQuery)
-                    } else if hasMore {
+                    } else if resultsIdentity == searchIdentity && hasMore {
                         Button("加载更多") { Task { await search(reset: false) } }
                             .accessibilityIdentifier("tracking.more")
                     }
@@ -208,27 +252,26 @@ struct TrackingSitesView: View {
         }
         .interactiveDismissDisabled(mutating)
         .refreshable { await search(reset: true); await loadBindings() }
-        .task {
-            guard let tracking = library.library?.tracking else { return }
-            mediaKind = content?.mediaKind ??
-                (followsSpace && spacesEnabled && !space.isEmpty ? space : initialMediaKind)
-            if let initialService { service = initialService }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in today = Date() }
+        .task(id: allSites.map(\.id)) {
+            guard let tracking = library.library?.tracking, !initialized else { return }
+            preferences.migrate(allSites)
+            if let initialService, content == nil,
+               availableSites.contains(where: { Int($0.id) == initialService }) {
+                preferences.select(initialService, for: mediaKind)
+            }
             category = initialCategory ?? "popular"
-            weekday = initialWeekday ?? (Calendar.current.component(.weekday, from: Date()) + 5) % 7 + 1
-            ensureSite()
+            if service == 7 && category == "calendar_tv" { videoType = "tv" }
             await loadBindings()
             if let content {
                 query = bindings.first(where: { $0.key == selectedKey })?.title ?? content.title
                 submit()
             }
+            initialized = true
             await library.trackingAccounts.prepare(tracking)
         }
-        .onChange(of: mediaKind) { _, _ in ensureSite() }
         .onChange(of: effectiveCategory) { _, value in
             if service == 7 && value.hasPrefix("calendar") { videoType = value == "calendar_tv" ? "tv" : "anime" }
-        }
-        .onChange(of: space) { _, kind in
-            if followsSpace && spacesEnabled && !kind.isEmpty { mediaKind = kind }
         }
         .task(id: searchIdentity) { await search(reset: true) }
         .sheet(item: $preview, onDismiss: { Task { await library.refresh() } }) { selection in
@@ -254,12 +297,6 @@ struct TrackingSitesView: View {
         .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
     }
 
-    private func ensureSite() {
-        if !availableSites.contains(where: { Int($0.id) == service }), let first = availableSites.first {
-            service = Int(first.id)
-        }
-    }
-
     private func submit() {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
@@ -269,12 +306,14 @@ struct TrackingSitesView: View {
     }
 
     @MainActor private func search(reset: Bool) async {
-        guard section == "discover", let tracking = library.library?.tracking, reset || !loading else { return }
+        guard initialized, section == "discover", service != 0, let tracking = library.library?.tracking,
+              reset || (!loading && resultsIdentity == searchIdentity) else { return }
         let token = UUID()
         let identity = searchIdentity
         request = token
         loading = true; error = nil
         if reset { results = []; page = 0; hasMore = false }
+        resultsIdentity = identity
         let next = page + 1
         defer { if request == token { loading = false } }
         do {
@@ -282,16 +321,16 @@ struct TrackingSitesView: View {
             if service == 7 && (!submittedQuery.isEmpty || !effectiveCategory.hasPrefix("calendar")) {
                 items = try await tracking.videos(query: submittedQuery, remoteType: videoType, page: next)
             } else if submittedQuery.isEmpty {
-                let window = TrackingScheduleWindow(weekday: weekday)
+                let window = window
                 items = try await tracking.recommendations(service: Int32(service), mediaKind: mediaKind,
-                    category: effectiveCategory, weekday: Int32(weekday), page: next,
+                    category: effectiveCategory, weekday: Int32(window.weekday), page: next,
                     dayStart: window.start, dayEnd: window.end)
             } else {
                 items = try await tracking.search(service: Int32(service), query: submittedQuery, mediaKind: mediaKind, page: next)
             }
             guard !Task.isCancelled, request == token, identity == searchIdentity else { return }
             var keys = Set(results.map(\.key))
-            results += items.filter { keys.insert($0.key).inserted }
+            results += items.filter { $0.mediaKind == mediaKind && keys.insert($0.key).inserted }
             page = next
             hasMore = !(submittedQuery.isEmpty && effectiveCategory.hasPrefix("calendar")) &&
                 items.count >= Int(availableSites.first(where: { Int($0.id) == service })?.pageSize ?? 20)

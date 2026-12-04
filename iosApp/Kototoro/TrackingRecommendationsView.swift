@@ -1,34 +1,86 @@
 import KototoroShared
 import SwiftUI
 
-/// ISO weekdays select the current local week; each API receives the actual start/end instants of that day.
+/// Calendar-day windows use local midnight at each end, including DST and week/year boundaries.
 struct TrackingScheduleWindow {
-    let start: Int64
-    let end: Int64
     let date: Date
+    let endDate: Date
+    let weekday: Int
+    var start: Int64 { Int64(date.timeIntervalSince1970) }
+    var end: Int64 { Int64(endDate.timeIntervalSince1970) }
+    var cacheKey: String { "\(start)|\(end)" }
 
-    init(weekday: Int, now: Date = Date()) {
-        let calendar = Calendar.current
-        let today = calendar.startOfDay(for: now)
-        let current = (calendar.component(.weekday, from: today) + 5) % 7 + 1
-        let selected = (1...7).contains(weekday) ? weekday : current
-        date = calendar.date(byAdding: .day, value: selected - current, to: today) ?? today
-        start = Int64(date.timeIntervalSince1970)
-        end = Int64((calendar.date(byAdding: .day, value: 1, to: date) ?? date.addingTimeInterval(86400))
-            .timeIntervalSince1970)
+    init(weekday: Int, now: Date = Date(), calendar: Calendar = .current) {
+        let today = Self(day: now, calendar: calendar)
+        let offset = (1...7).contains(weekday) ? weekday - today.weekday : 0
+        self.init(day: calendar.date(byAdding: .day, value: offset, to: today.date) ?? today.date,
+                  calendar: calendar)
     }
 
-    /// The local day containing [day], for a strip of dated days that may reach into next week.
-    init(day: Date) {
-        let calendar = Calendar.current
-        date = calendar.startOfDay(for: day)
-        start = Int64(date.timeIntervalSince1970)
-        end = Int64((calendar.date(byAdding: .day, value: 1, to: date) ?? date.addingTimeInterval(86400))
-            .timeIntervalSince1970)
+    init(day: Date, calendar: Calendar = .current) {
+        let interval = calendar.dateInterval(of: .day, for: day)
+        date = interval?.start ?? calendar.startOfDay(for: day)
+        endDate = interval?.end ?? date.addingTimeInterval(86400)
+        weekday = (calendar.component(.weekday, from: date) + 5) % 7 + 1
     }
 
-    /// ISO weekday (Monday 1 … Sunday 7) of the window's day, as the sites' schedules number them.
-    var weekday: Int { (Calendar.current.component(.weekday, from: date) + 5) % 7 + 1 }
+    static func upcoming(from today: Date, calendar: Calendar = .current) -> [Date] {
+        let start = calendar.startOfDay(for: today)
+        return (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
+    }
+}
+
+struct TrackingDateChoices: View {
+    let today: Date
+    let selected: Date
+
+    var body: some View {
+        let upcoming = TrackingScheduleWindow.upcoming(from: today)
+        let days = upcoming.contains(selected) ? upcoming : ([selected] + upcoming).sorted()
+        ForEach(days, id: \.self) { day in
+            Text(day.formatted(.dateTime.month().day().weekday(.abbreviated))).tag(day)
+        }
+    }
+}
+
+/// Missing typed keys inherit a compatible legacy site before using the kind's default.
+struct BrowseTrackingPreferences: DynamicProperty {
+    @AppStorage("browse.tracking.site") private var legacy = 0
+    @AppStorage("browse.tracking.site.VIDEO") private var video = 0
+    @AppStorage("browse.tracking.site.MANGA") private var manga = 0
+    @AppStorage("browse.tracking.site.NOVEL") private var novel = 0
+    @AppStorage("browse.tracking.kind") var allKind = "VIDEO"
+
+    func selected(for kind: String, among sites: [IosTrackingSite]) -> Int {
+        let candidates = sites.filter { $0.supports(mediaKind: kind) }
+        let saved = binding(for: kind).wrappedValue
+        let fallback: Int32 = kind == "VIDEO" ? 5 : 2
+        return Int(IosBrowseHome.shared.trackingSite(saved: Int32(exactly: saved) ?? 0, legacy: Int32(exactly: legacy) ?? 0,
+                                                     fallback: fallback, candidates: candidates))
+    }
+
+    func selectAllKind(_ kind: String) {
+        allKind = kind
+    }
+
+    func select(_ value: Int, for kind: String) {
+        binding(for: kind).wrappedValue = value
+    }
+
+    func migrate(_ sites: [IosTrackingSite]) {
+        guard !sites.isEmpty else { return }
+        for kind in ["VIDEO", "MANGA", "NOVEL"] where binding(for: kind).wrappedValue == 0 {
+            select(selected(for: kind, among: sites), for: kind)
+        }
+    }
+
+    private func binding(for kind: String) -> Binding<Int> {
+        switch kind {
+        case "MANGA": $manga
+        case "NOVEL": $novel
+        default: $video
+        }
+    }
 }
 
 /// Loaded charts by selection, shared with the browse home page. Browse builds this view anew whenever its segment or the space changes, so a cache in
@@ -39,50 +91,59 @@ struct TrackingScheduleWindow {
 
 /// Website charts in Browse, scoped to the current content space.
 struct TrackingRecommendationsView: View {
-    let spaceKind: String?
+    let spaceKind: String
     let onPreview: (IosTrackingItem) -> Void
-    /// Opened from the browse home: the section and ISO weekday shown there become this page's selection.
+    /// Opened from the browse home: the section and exact date shown there become this page's selection.
     var initialCategory: String? = nil
-    var initialWeekday: Int? = nil
-    @State private var appliedInitial = false
+    var initialDate: Date? = nil
+    @State private var categoryOverride: String?
     @EnvironmentObject private var library: LibraryModel
-    @AppStorage("browse.tracking.site") private var site = 5
+    private var preferences = BrowseTrackingPreferences()
     @AppStorage("browse.tracking.category") private var category = "calendar"
-    @AppStorage("browse.tracking.weekday") private var weekday = 0
+    @State private var date: Date?
+    @State private var today = Date()
     @AppStorage("tracking.bangumi.apiBase") private var bangumiApiBase = "https://api.bgm.tv"
     @State private var items: [IosTrackingItem] = []
     @State private var loadedIdentity = ""
     @State private var loading = true
     @State private var error: String?
     @State private var request: UUID?
+    @State private var requestIdentity = ""
     @State private var loadedAt = Date.distantPast
 
-    private var mediaKind: String {
-        spaceKind ?? (availableSites.first { Int($0.id) == selectedSite }?.supports(mediaKind: "VIDEO") == true ?
-            "VIDEO" : "MANGA")
+    init(spaceKind: String, onPreview: @escaping (IosTrackingItem) -> Void,
+         initialCategory: String? = nil, initialDate: Date? = nil) {
+        self.spaceKind = spaceKind
+        self.onPreview = onPreview
+        self.initialCategory = initialCategory
+        self.initialDate = initialDate
     }
-    private var availableSites: [IosTrackingSite] {
-        let sites = library.library?.tracking.sites ?? []
-        guard let spaceKind else { return sites }
-        return sites.filter { $0.supports(mediaKind: spaceKind) }
+
+    private var mediaKind: String { spaceKind }
+    private var sites: [IosTrackingSite] { library.library?.tracking.sites ?? [] }
+    private var availableSites: [IosTrackingSite] { sites.filter { $0.supports(mediaKind: mediaKind) } }
+    private var selectedSite: Int { preferences.selected(for: mediaKind, among: sites) }
+    private var window: TrackingScheduleWindow {
+        TrackingScheduleWindow(day: date ?? initialDate ?? today)
     }
-    private var selectedSite: Int { availableSites.contains { Int($0.id) == site } ? site : 5 }
+    private var dateSelection: Binding<Date> {
+        Binding(get: { window.date }, set: { date = $0 })
+    }
     private var sections: [IosTrackingSection] {
-        library.library?.tracking.recommendationSections(service: Int32(selectedSite), mediaKind: mediaKind) ?? []
+        guard selectedSite != 0 else { return [] }
+        return library.library?.tracking.recommendationSections(service: Int32(selectedSite), mediaKind: mediaKind) ?? []
     }
     private var selectedCategory: String {
-        sections.contains { $0.id == category } ? category : "popular"
-    }
-    private var selectedWeekday: Int {
-        (1...7).contains(weekday) ? weekday : (Calendar.current.component(.weekday, from: Date()) + 5) % 7 + 1
+        let wanted = categoryOverride ?? initialCategory ?? category
+        return sections.contains { $0.id == wanted } ? wanted : "popular"
     }
     private var identity: String {
-        "\(selectedSite)|\(spaceKind ?? "ALL")|\(selectedCategory)|\(TrackingScheduleWindow(weekday: selectedWeekday).start)|" +
-            "\(bangumiApiBase)|\(library.library != nil)"
+        let day = selectedCategory.hasPrefix("calendar") ? window.cacheKey : "all"
+        return "\(selectedSite)|\(mediaKind)|\(selectedCategory)|\(day)|\(bangumiApiBase)|\(library.library != nil)"
     }
-    private var visible: [IosTrackingItem] {
-        loadedIdentity == identity ? Array(items.filter { spaceKind == nil || $0.mediaKind == spaceKind }) : []
-    }
+    private var visible: [IosTrackingItem] { loadedIdentity == identity ? items : [] }
+    private var isLoadingSelection: Bool { requestIdentity != identity || loading }
+    private var selectionError: String? { requestIdentity == identity ? error : nil }
     private var siteTitle: String { availableSites.first { Int($0.id) == selectedSite }?.title ?? "Bangumi" }
     private var categoryTitle: String {
         sections.first { $0.id == selectedCategory }?.title ?? String(localized: "热门作品")
@@ -99,13 +160,15 @@ struct TrackingRecommendationsView: View {
                     Spacer()
                     NavigationLink {
                         TrackingSitesView(initialMediaKind: mediaKind, initialService: selectedSite,
-                                          initialCategory: selectedCategory, initialWeekday: selectedWeekday, followsSpace: true)
+                                          initialCategory: selectedCategory,
+                                          initialDate: selectedCategory.hasPrefix("calendar") ? window.date : nil,
+                                          followsSpace: true)
                     } label: { Label("追踪网站", systemImage: "chevron.right") }
                         .accessibilityIdentifier("sources.tracking")
                 }
-                if loading { ProgressView("正在读取网站推荐…") }
-                if let error { Label(error, systemImage: "exclamationmark.triangle").font(.footnote) }
-                if visible.isEmpty && !loading && error == nil {
+                if isLoadingSelection { ProgressView("正在读取网站推荐…") }
+                if let error = selectionError { Label(error, systemImage: "exclamationmark.triangle").font(.footnote) }
+                if visible.isEmpty && !isLoadingSelection && selectionError == nil {
                     ContentUnavailableView("此分区暂无作品", systemImage: "chart.bar")
                 }
                 if mode.isGrid {
@@ -156,12 +219,7 @@ struct TrackingRecommendationsView: View {
             }
         }
         .refreshable { await load(force: true) }
-        .onAppear {
-            guard !appliedInitial else { return }
-            appliedInitial = true
-            if let initialCategory { category = initialCategory }
-            if let initialWeekday { weekday = initialWeekday }
-        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in today = Date() }
         .task(id: identity) { await load() }
         .onDisappear { request = nil; loading = false }
     }
@@ -174,16 +232,15 @@ struct TrackingRecommendationsView: View {
             .disabled(loading)
             .accessibilityIdentifier("recommendations.refresh")
             Divider()
-            Picker("追踪网站", selection: Binding(get: { selectedSite }, set: { site = $0 })) {
+            Picker("追踪网站", selection: Binding(get: { selectedSite }, set: { preferences.select($0, for: mediaKind) })) {
                 ForEach(availableSites, id: \.id) { Text($0.title).tag(Int($0.id)) }
             }.pickerStyle(.menu)
-            Picker("分区", selection: Binding(get: { selectedCategory }, set: { category = $0 })) {
+            Picker("分区", selection: Binding(get: { selectedCategory }, set: { categoryOverride = $0; category = $0 })) {
                 ForEach(sections, id: \.id) { Text($0.title).tag($0.id) }
             }.pickerStyle(.menu)
             if selectedCategory.hasPrefix("calendar") {
-                Picker("放送日", selection: $weekday) {
-                    Text("今天").tag(0)
-                    ForEach(1...7, id: \.self) { Text(Self.weekdayTitle($0)).tag($0) }
+                Picker("放送日", selection: dateSelection) {
+                    TrackingDateChoices(today: today, selected: window.date)
                 }.pickerStyle(.menu)
             }
         } label: {
@@ -194,7 +251,7 @@ struct TrackingRecommendationsView: View {
 
     private var selectionSubtitle: String {
         let title = selectedCategory.hasPrefix("calendar") ?
-            "\(categoryTitle) · \(Self.weekdayTitle(selectedWeekday))" : categoryTitle
+            "\(categoryTitle) · \(window.date.formatted(.dateTime.month().day().weekday(.abbreviated)))" : categoryTitle
         return title
     }
 
@@ -213,10 +270,15 @@ struct TrackingRecommendationsView: View {
     }
 
     @MainActor private func load(force: Bool = false) async {
+        let key = identity
         let token = UUID()
         request = token
-        let key = identity
-        if !force && loadedIdentity == key && Date().timeIntervalSince(loadedAt) < Self.freshness { return }
+        requestIdentity = key
+        if !force && loadedIdentity == key && Date().timeIntervalSince(loadedAt) < Self.freshness {
+            loading = false
+            error = nil
+            return
+        }
         // A chart this selection loaded a little earlier, before the view was rebuilt: shown as it was.
         if !force, let cached = TrackingRecommendationsCache.entries[key],
            Date().timeIntervalSince(cached.loadedAt) < Self.freshness {
@@ -229,7 +291,7 @@ struct TrackingRecommendationsView: View {
         }
         loading = true; error = nil
         defer { if request == token { loading = false } }
-        guard let tracking = library.library?.tracking else { return }
+        guard let tracking = library.library?.tracking, selectedSite != 0 else { return }
         do {
             let result = try await requestItems(tracking: tracking)
             guard !Task.isCancelled, request == token, identity == key else { return }
@@ -244,48 +306,10 @@ struct TrackingRecommendationsView: View {
     }
 
     @MainActor private func requestItems(tracking: IosTracking) async throws -> [IosTrackingItem] {
-        let service = Int32(selectedSite)
-        let category = selectedCategory
-        let day = Int32(selectedWeekday)
-        let window = TrackingScheduleWindow(weekday: selectedWeekday)
-        let kinds: [String]
-        if let spaceKind { kinds = [spaceKind] }
-        else if category.hasPrefix("calendar") { kinds = ["VIDEO"] }
-        else {
-            let site = availableSites.first { $0.id == service }
-            kinds = ["MANGA", "NOVEL", "VIDEO"].filter { site?.supports(mediaKind: $0) == true }
-        }
-        var batches: [Int: [IosTrackingItem]] = [:]
-        var firstError: Error?
-        await withTaskGroup(of: (Int, Result<[IosTrackingItem], Error>).self) { group in
-            for (index, kind) in kinds.enumerated() {
-                group.addTask {
-                    do {
-                        let items = try await tracking.recommendations(service: service, mediaKind: kind,
-                            category: category, weekday: day, page: 1, dayStart: window.start, dayEnd: window.end)
-                        return (index, .success(items.filter { $0.mediaKind == kind }))
-                    } catch { return (index, .failure(error)) }
-                }
-            }
-            for await (index, result) in group {
-                switch result {
-                case .success(let items): batches[index] = items
-                case .failure(let error): if firstError == nil { firstError = error }
-                }
-            }
-        }
-        if batches.isEmpty, let firstError { throw firstError }
-        // All-space charts interleave supported kinds instead of adding a second media-type switch.
-        var result: [IosTrackingItem] = []
-        var keys = Set<String>()
-        let count = batches.values.map(\.count).max() ?? 0
-        for offset in 0..<count {
-            for index in kinds.indices {
-                if let batch = batches[index], offset < batch.count, keys.insert(batch[offset].key).inserted {
-                    result.append(batch[offset])
-                }
-            }
-        }
-        return result
+        let window = window
+        let kind = mediaKind
+        return try await tracking.recommendations(service: Int32(selectedSite), mediaKind: kind,
+            category: selectedCategory, weekday: Int32(window.weekday), page: 1,
+            dayStart: window.start, dayEnd: window.end).filter { $0.mediaKind == kind }
     }
 }

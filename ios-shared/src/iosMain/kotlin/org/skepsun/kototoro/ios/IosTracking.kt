@@ -119,6 +119,13 @@ class IosTracking internal constructor(
             TrackingScheduleDay(dayStart, dayEnd)).map(::IosTrackingItem)
     }
 
+    fun supportsBookTrends(service: Int, mediaKind: String): Boolean = site(service).supportsBookTrends(mediaKind)
+
+    @Throws(Exception::class)
+    suspend fun bookTrends(service: Int, mediaKind: String): List<IosTrackingItem> = request {
+        api.bookTrends(site(service), mediaKind).map(::IosTrackingItem)
+    }
+
     @Throws(Exception::class)
     suspend fun browse(service: Int, mediaKind: String, popular: Boolean, page: Int): List<IosTrackingItem> = request {
         api.browse(site(service), mediaKind, popular, page).map(::IosTrackingItem)

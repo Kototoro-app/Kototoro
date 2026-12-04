@@ -67,6 +67,30 @@ class BrowseHomeRulesTest {
     }
 
     @Test
+    fun `five hero pages leave the entire schedule available`() {
+        val smallSchedule = listOf("one", "two", "three")
+        val fullSchedule = smallSchedule + (1..8).map { "work$it" }
+        for (schedule in listOf(smallSchedule, fullSchedule)) {
+            val hero = BrowseHomeRules.distinctRail(schedule, emptySet(), BrowseHomeRules.HERO_LIMIT) { it }
+            val rail = BrowseHomeRules.distinctRail(schedule, emptySet(), schedule.size) { it }
+            assertEquals(schedule.take(5), hero)
+            assertEquals(schedule, rail)
+        }
+    }
+
+    @Test
+    fun `typed selections override compatible legacy values and unsupported values fall back`() {
+        val video = listOf(5, 2, 7)
+        val manga = listOf(5, 2, 6)
+        assertEquals(7, BrowseHomeRules.trackingSite(0, 7, 5, video))
+        assertEquals(2, BrowseHomeRules.trackingSite(0, 7, 2, manga))
+        assertEquals(6, BrowseHomeRules.trackingSite(6, 5, 2, manga))
+        assertEquals(5, BrowseHomeRules.trackingSite(7, 5, 2, manga))
+        assertEquals(5, BrowseHomeRules.trackingSite(6, 6, 5, video))
+        assertEquals(0, BrowseHomeRules.trackingSite(0, 7, 2, emptyList()))
+    }
+
+    @Test
     fun `the main rail prefers the schedule and never invents one`() {
         val video = listOf("popular", "rating", "calendar")
         assertEquals("calendar", BrowseHomeRules.mainSection(video))

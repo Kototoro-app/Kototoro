@@ -37,6 +37,12 @@ object BrowseHomeRules {
     /** Wide cards in the "up next" rail. */
     const val UP_NEXT_LIMIT = 6
 
+    const val HERO_LIMIT = 5
+
+    /** Keep an existing per-kind selection, otherwise inherit the old site only if it supports the kind. */
+    fun trackingSite(saved: Int, legacy: Int, fallback: Int, candidates: List<Int>): Int =
+        listOf(saved, legacy, fallback).firstOrNull { it in candidates } ?: candidates.firstOrNull() ?: 0
+
     /** Works in a borderless rail. */
     const val RAIL_LIMIT = 8
 
@@ -83,7 +89,7 @@ object BrowseHomeRules {
     }
 
     /**
-     * Where the immersive lead at the top of the page comes from, best first. The lead is today's release when the
+     * Where the immersive lead at the top of the page comes from, best first. The lead is today's scheduled work when the
      * site publishes a schedule; otherwise only a chart the site itself limits to a stated recent period may lead.
      * All-time popularity or score charts never lead: with neither source the lead is left out (null).
      */
