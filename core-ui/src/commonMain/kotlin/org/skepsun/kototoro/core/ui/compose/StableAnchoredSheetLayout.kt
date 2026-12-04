@@ -130,6 +130,55 @@ fun stableSheetReadyToOpen(hostHeightPx: Float, peekHeightPx: Float?, waitForPee
 const val StableSheetMaxScrimAlpha = 0.42f
 private const val STABLE_SHEET_PEEK_WAIT_MS = 500L
 
+/**
+ * Chooses the settle anchor for a nested-scroll drag using the sheet's actual [offsetPx] rather than
+ * clamping to one step from [currentAnchor]. This ensures dragging past an intermediate anchor (for
+ * example from Full all the way down toward Hidden) settles where the user dragged instead of
+ * snapping back up.
+ */
+fun resolveStableSheetTargetAnchor(
+    anchors: List<Pair<StableSheetAnchor, Float>>,
+    currentAnchor: StableSheetAnchor,
+    offsetPx: Float,
+    velocityYPxPerSec: Float,
+    velocityThresholdPxPerSec: Float,
+    positionalThreshold: (Float) -> Float,
+): StableSheetAnchor {
+    if (anchors.isEmpty()) return currentAnchor
+    val first = anchors.first()
+    if (offsetPx <= first.second) return first.first
+    val last = anchors.last()
+    if (offsetPx >= last.second) return last.first
+
+    val upperIndex = anchors.indexOfLast { it.second <= offsetPx }.coerceAtLeast(0)
+    val lowerIndex = anchors.indexOfFirst { it.second >= offsetPx }.coerceAtLeast(upperIndex)
+    val (upperAnchor, upperOffset) = anchors[upperIndex]
+    val (lowerAnchor, lowerOffset) = anchors[lowerIndex]
+
+    if (upperIndex == lowerIndex) {
+        return when {
+            velocityYPxPerSec <= -velocityThresholdPxPerSec ->
+                anchors.getOrNull(upperIndex - 1)?.first ?: upperAnchor
+            velocityYPxPerSec >= velocityThresholdPxPerSec ->
+                anchors.getOrNull(lowerIndex + 1)?.first ?: lowerAnchor
+            else -> upperAnchor
+        }
+    }
+
+    if (velocityYPxPerSec <= -velocityThresholdPxPerSec) return upperAnchor
+    if (velocityYPxPerSec >= velocityThresholdPxPerSec) return lowerAnchor
+
+    val distance = lowerOffset - upperOffset
+    val threshold = positionalThreshold(distance)
+    val currentOffset = anchors.firstOrNull { it.first == currentAnchor }?.second
+    return when {
+        currentOffset == null -> if (offsetPx - upperOffset >= lowerOffset - offsetPx) lowerAnchor else upperAnchor
+        currentOffset <= upperOffset -> if (offsetPx - upperOffset >= threshold) lowerAnchor else upperAnchor
+        currentOffset >= lowerOffset -> if (lowerOffset - offsetPx >= threshold) upperAnchor else lowerAnchor
+        else -> if (offsetPx - upperOffset >= lowerOffset - offsetPx) lowerAnchor else upperAnchor
+    }
+}
+
 private val StableSheetAnimationSpec = spring<Float>(
     dampingRatio = Spring.DampingRatioNoBouncy,
     stiffness = Spring.StiffnessMedium,
@@ -281,25 +330,21 @@ private class StableSheetState(
     }
 
     private fun targetAnchor(velocityY: Float): StableSheetAnchor {
-        val visibleAnchors = StableSheetAnchor.entries.filter { anchoredState.anchors.positionOf(it).isFinite() }
-        val current = anchoredState.settledValue
-        val currentOffset = anchoredState.anchors.positionOf(current)
-        val currentIndex = visibleAnchors.indexOf(current)
+        val visibleAnchors = StableSheetAnchor.entries
+            .mapNotNull { anchor ->
+                val position = anchoredState.anchors.positionOf(anchor)
+                if (position.isFinite()) anchor to position else null
+            }
+            .sortedBy { it.second }
         val velocityThreshold = with(density) { 96.dp.toPx() }
-        val direction = when {
-            abs(velocityY) >= velocityThreshold -> if (velocityY < 0f) -1 else 1
-            offset < currentOffset -> -1
-            offset > currentOffset -> 1
-            else -> 0
-        }
-        val adjacent = visibleAnchors.getOrNull(currentIndex + direction) ?: return current
-        if (abs(velocityY) >= velocityThreshold) return adjacent
-        val adjacentOffset = anchoredState.anchors.positionOf(adjacent)
-        return if (abs(offset - currentOffset) >= positionalThreshold(abs(adjacentOffset - currentOffset))) {
-            adjacent
-        } else {
-            current
-        }
+        return resolveStableSheetTargetAnchor(
+            anchors = visibleAnchors,
+            currentAnchor = anchoredState.settledValue,
+            offsetPx = offset,
+            velocityYPxPerSec = velocityY,
+            velocityThresholdPxPerSec = velocityThreshold,
+            positionalThreshold = ::positionalThreshold,
+        )
     }
 
     fun positionalThreshold(distance: Float): Float {

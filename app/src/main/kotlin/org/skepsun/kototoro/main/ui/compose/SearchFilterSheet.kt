@@ -1,9 +1,24 @@
 package org.skepsun.kototoro.main.ui.compose
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.AnchoredDraggableDefaults
+import androidx.compose.foundation.gestures.AnchoredDraggableState
+import androidx.compose.foundation.gestures.DraggableAnchors
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.anchoredDraggable
+import androidx.compose.foundation.gestures.animateTo
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -14,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -45,36 +61,61 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.jsonsource.SourceType
 import org.skepsun.kototoro.core.prefs.InterfaceStyle
+import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
 import org.skepsun.kototoro.core.ui.adaptive.tvFocusable
 import org.skepsun.kototoro.core.ui.buttons.Button
 import org.skepsun.kototoro.core.ui.buttons.TextButton
 import org.skepsun.kototoro.core.ui.compose.KototoroSheetSurface
 import org.skepsun.kototoro.core.ui.compose.SheetDragHandle
-import org.skepsun.kototoro.core.ui.compose.StableAnchoredBottomSheet
+import org.skepsun.kototoro.core.ui.compose.StableSheetMaxScrimAlpha
 import org.skepsun.kototoro.core.ui.compose.rememberSafePainter
 import org.skepsun.kototoro.core.ui.glass.GlassPrefs
 import org.skepsun.kototoro.core.ui.glass.LocalGlassPrefs
@@ -93,6 +134,8 @@ import org.skepsun.kototoro.search.domain.SearchContentKind
 import org.skepsun.kototoro.search.domain.SearchFilters
 import org.skepsun.kototoro.search.domain.searchContentKindsFromNames
 import org.skepsun.kototoro.search.domain.sourceTypesFromNames
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 private val SearchFiltersSaver = listSaver<SearchFilters, Any>(
     save = {
@@ -116,6 +159,321 @@ private val SearchFiltersSaver = listSaver<SearchFilters, Any>(
 )
 
 private val FilterChipHeight = 34.dp
+
+/** Outer vertical margin around the floating filter card; included in the slide-out distance. */
+private val SearchFilterSheetVerticalPadding = 4.dp
+
+internal enum class ContentHuggingSheetAnchor {
+    Expanded,
+    Hidden,
+}
+
+internal fun resolveContentHuggingSheetTarget(
+    offsetPx: Float,
+    sheetHeightPx: Float,
+    velocityYPxPerSec: Float,
+    positionalThresholdPx: Float,
+    velocityThresholdPxPerSec: Float,
+): ContentHuggingSheetAnchor {
+    if (sheetHeightPx <= 0f) return ContentHuggingSheetAnchor.Expanded
+    return when {
+        velocityYPxPerSec >= velocityThresholdPxPerSec -> ContentHuggingSheetAnchor.Hidden
+        velocityYPxPerSec <= -velocityThresholdPxPerSec -> ContentHuggingSheetAnchor.Expanded
+        offsetPx >= positionalThresholdPx -> ContentHuggingSheetAnchor.Hidden
+        else -> ContentHuggingSheetAnchor.Expanded
+    }
+}
+
+internal fun contentHuggingSheetScrimAlpha(
+    offsetPx: Float,
+    sheetHeightPx: Float,
+    maxScrimAlpha: Float = StableSheetMaxScrimAlpha,
+): Float {
+    if (sheetHeightPx <= 0f) return 0f
+    val progress = (1f - offsetPx / sheetHeightPx).coerceIn(0f, 1f)
+    return maxScrimAlpha * progress
+}
+
+private val ContentHuggingSheetAnimationSpec = spring<Float>(
+    dampingRatio = Spring.DampingRatioNoBouncy,
+    stiffness = Spring.StiffnessMedium,
+)
+
+@OptIn(ExperimentalFoundationApi::class)
+@Stable
+private class ContentHuggingSheetState(
+    private val density: Density,
+) {
+    val anchoredState = AnchoredDraggableState(initialValue = ContentHuggingSheetAnchor.Hidden)
+
+    var sheetHeightPx by mutableFloatStateOf(0f)
+        private set
+
+    private var hasOpened by mutableStateOf(false)
+    private var nestedDragInProgress = false
+    private var scrollOnlyPointer = false
+
+    fun noteScrollInput() {
+        scrollOnlyPointer = true
+    }
+
+    fun notePressedInput() {
+        scrollOnlyPointer = false
+    }
+
+    fun isScrollOnlyPointer(): Boolean = scrollOnlyPointer
+
+    val hasAnchors: Boolean
+        get() = anchoredState.anchors.positionOf(ContentHuggingSheetAnchor.Hidden).isFinite()
+
+    val offset: Float
+        get() = anchoredState.offset.takeIf(Float::isFinite) ?: sheetHeightPx
+
+    val isHidden: Boolean
+        get() {
+            val hiddenOffset = anchoredState.anchors.positionOf(ContentHuggingSheetAnchor.Hidden)
+            return hasOpened &&
+                hiddenOffset.isFinite() &&
+                anchoredState.settledValue == ContentHuggingSheetAnchor.Hidden &&
+                anchoredState.targetValue == ContentHuggingSheetAnchor.Hidden &&
+                !anchoredState.isAnimationRunning &&
+                abs(offset - hiddenOffset) < HIDDEN_OFFSET_TOLERANCE_PX
+        }
+
+    fun updateSheetHeight(heightPx: Float) {
+        if (heightPx <= 0f || sheetHeightPx == heightPx) return
+        sheetHeightPx = heightPx
+        val target = anchoredState.targetValue
+        anchoredState.updateAnchors(
+            DraggableAnchors {
+                ContentHuggingSheetAnchor.Expanded at 0f
+                ContentHuggingSheetAnchor.Hidden at heightPx
+            },
+            target,
+        )
+    }
+
+    fun dispatchNestedDelta(deltaY: Float): Float {
+        val consumed = anchoredState.dispatchRawDelta(deltaY)
+        if (consumed != 0f) nestedDragInProgress = true
+        return consumed
+    }
+
+    fun hasNestedDrag(): Boolean = nestedDragInProgress
+
+    fun positionalThreshold(distance: Float): Float = minOf(
+        distance * POSITIONAL_THRESHOLD_FRACTION,
+        with(density) { MAX_POSITIONAL_THRESHOLD.toPx() },
+    )
+
+    suspend fun open() {
+        if (hasOpened) return
+        hasOpened = true
+        anchoredState.animateTo(
+            ContentHuggingSheetAnchor.Expanded,
+            animationSpec = ContentHuggingSheetAnimationSpec,
+        )
+    }
+
+    suspend fun settle(velocityY: Float): ContentHuggingSheetAnchor {
+        nestedDragInProgress = false
+        val target = resolveContentHuggingSheetTarget(
+            offsetPx = offset,
+            sheetHeightPx = sheetHeightPx,
+            velocityYPxPerSec = velocityY,
+            positionalThresholdPx = positionalThreshold(sheetHeightPx),
+            velocityThresholdPxPerSec = with(density) { VELOCITY_THRESHOLD.toPx() },
+        )
+        anchoredState.animateTo(target, animationSpec = ContentHuggingSheetAnimationSpec)
+        return target
+    }
+
+    suspend fun dismiss(): Boolean {
+        hasOpened = true
+        if (!hasAnchors) return false
+        anchoredState.animateTo(
+            ContentHuggingSheetAnchor.Hidden,
+            animationSpec = ContentHuggingSheetAnimationSpec,
+        )
+        return true
+    }
+
+    private companion object {
+        const val POSITIONAL_THRESHOLD_FRACTION = 0.28f
+        val MAX_POSITIONAL_THRESHOLD = 96.dp
+        val VELOCITY_THRESHOLD = 96.dp
+        const val HIDDEN_OFFSET_TOLERANCE_PX = 0.5f
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun rememberContentHuggingSheetNestedScrollConnection(
+    state: ContentHuggingSheetState,
+): NestedScrollConnection = remember(state) {
+    object : NestedScrollConnection {
+        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+            if (source != NestedScrollSource.UserInput || state.isScrollOnlyPointer()) return Offset.Zero
+            // When expanded (offset == 0), never intercept scroll so the inner list scrolls immediately.
+            // Only intercept once the sheet itself is already being dragged downward.
+            if (!state.hasNestedDrag() && state.offset <= 0f) return Offset.Zero
+            if (available.y == 0f) return Offset.Zero
+            val consumed = state.dispatchNestedDelta(available.y)
+            return Offset(0f, if (state.hasNestedDrag() && consumed == 0f) available.y else consumed)
+        }
+
+        override fun onPostScroll(
+            consumed: Offset,
+            available: Offset,
+            source: NestedScrollSource,
+        ): Offset {
+            if (source != NestedScrollSource.UserInput || state.isScrollOnlyPointer() || available.y <= 0f) {
+                return Offset.Zero
+            }
+            return Offset(0f, state.dispatchNestedDelta(available.y))
+        }
+
+        override suspend fun onPreFling(available: Velocity): Velocity {
+            if (!state.hasNestedDrag()) return Velocity.Zero
+            state.settle(available.y)
+            return Velocity(0f, available.y)
+        }
+
+        override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+            if (!state.hasNestedDrag()) return Velocity.Zero
+            val velocity = available.y.takeIf { it != 0f } ?: consumed.y
+            state.settle(velocity)
+            return Velocity(0f, velocity)
+        }
+    }
+}
+
+/**
+ * Two-state (Expanded / Hidden) content-hugging bottom sheet host.
+ *
+ * Unlike [org.skepsun.kototoro.core.ui.compose.StableAnchoredBottomSheet], which manages a full-height
+ * multi-anchor sheet with bottom padding, this host translates the card itself 1:1 from `0` to its
+ * measured height so a bottom-aligned content-hugging card never squishes or steals inner list scroll.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ContentHuggingBottomSheetHost(
+    onDismissRequest: () -> Unit,
+    scrimColor: Color = Color.Black.copy(alpha = StableSheetMaxScrimAlpha),
+    content: @Composable (
+        sheetModifier: Modifier,
+        dragModifier: Modifier,
+        dismissWithAnimation: () -> Unit,
+    ) -> Unit,
+) {
+    val density = LocalDensity.current
+    val isTv = LocalUiPresentationConfig.current.isTv
+    val receivesNestedScroll = !isTv
+    val state = remember(density) { ContentHuggingSheetState(density) }
+    val coroutineScope = rememberCoroutineScope()
+    val currentOnDismissRequest = rememberUpdatedState(onDismissRequest)
+    val nestedScrollConnection = rememberContentHuggingSheetNestedScrollConnection(state)
+    val flingBehavior = AnchoredDraggableDefaults.flingBehavior(
+        state = state.anchoredState,
+        positionalThreshold = state::positionalThreshold,
+        animationSpec = ContentHuggingSheetAnimationSpec,
+    )
+    val sheetDragModifier = Modifier.anchoredDraggable(
+        state = state.anchoredState,
+        orientation = Orientation.Vertical,
+        flingBehavior = flingBehavior,
+    )
+    val dismissWithAnimation = remember(state, coroutineScope, currentOnDismissRequest) {
+        {
+            coroutineScope.launch {
+                if (!state.dismiss()) currentOnDismissRequest.value()
+            }
+            Unit
+        }
+    }
+    val bottomMarginPx = with(density) { SearchFilterSheetVerticalPadding.toPx() }
+
+    LaunchedEffect(state) {
+        snapshotFlow { state.hasAnchors }.first { it }
+        state.open()
+    }
+    LaunchedEffect(state) {
+        snapshotFlow { state.isHidden }
+            .filter { it }
+            .first()
+        currentOnDismissRequest.value()
+    }
+
+    Dialog(
+        // Back is handled (with the hide animation) by BackHandler below.
+        onDismissRequest = {},
+        properties = DialogProperties(
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false,
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
+    ) {
+        BackHandler(onBack = dismissWithAnimation)
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(state) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            when (awaitPointerEvent(PointerEventPass.Initial).type) {
+                                PointerEventType.Scroll -> state.noteScrollInput()
+                                PointerEventType.Press -> state.notePressedInput()
+                                else -> Unit
+                            }
+                        }
+                    }
+                },
+        ) {
+            val hostHeightPx = constraints.maxHeight.toFloat()
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawBehind {
+                        drawRect(
+                            scrimColor.copy(
+                                alpha = contentHuggingSheetScrimAlpha(
+                                    offsetPx = state.offset,
+                                    sheetHeightPx = state.sheetHeightPx,
+                                    maxScrimAlpha = scrimColor.alpha,
+                                ),
+                            ),
+                        )
+                    }
+                    .focusProperties { if (isTv) canFocus = false }
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = dismissWithAnimation,
+                    ),
+            )
+            val sheetModifier = Modifier
+                .offset {
+                    val currentOffset = state.anchoredState.offset
+                        .takeIf(Float::isFinite)
+                        ?.coerceAtLeast(0f)
+                        ?: hostHeightPx
+                    IntOffset(0, currentOffset.roundToInt())
+                }
+                .onSizeChanged { size ->
+                    state.updateSheetHeight(size.height.toFloat() + bottomMarginPx)
+                }
+                .then(
+                    if (receivesNestedScroll) {
+                        Modifier.nestedScroll(nestedScrollConnection)
+                    } else {
+                        Modifier
+                    },
+                )
+            content(sheetModifier, sheetDragModifier, dismissWithAnimation)
+        }
+    }
+}
 
 /**
  * The search filter panel.
@@ -159,12 +517,9 @@ fun SearchFilterSheet(
         )
     }
 
-    StableAnchoredBottomSheet(
+    ContentHuggingBottomSheetHost(
         onDismissRequest = onDismissRequest,
-        shape = RectangleShape,
-        containerColor = Color.Transparent,
-        dragHandle = null,
-    ) { sheetDragModifier ->
+    ) { sheetModifier, sheetDragModifier, dismissWithAnimation ->
         SearchFilterSheetScaffold(
             draft = draft,
             onDraftChange = { draft = it },
@@ -178,11 +533,12 @@ fun SearchFilterSheet(
             onManageLanguagePresets = onManageLanguagePresets,
             onOpenGlobalTagBlacklist = onOpenGlobalTagBlacklist,
             dragModifier = sheetDragModifier,
+            sheetModifier = sheetModifier,
             onReset = { draft = defaultFilters },
-            onCancel = onDismissRequest,
+            onCancel = dismissWithAnimation,
             onApply = {
                 onApply(draft.normalized())
-                onDismissRequest()
+                dismissWithAnimation()
             },
         )
     }
@@ -205,6 +561,7 @@ private fun SearchFilterSheetScaffold(
     onManageLanguagePresets: (() -> Unit)?,
     onOpenGlobalTagBlacklist: (() -> Unit)?,
     dragModifier: Modifier,
+    sheetModifier: Modifier = Modifier,
     onReset: () -> Unit,
     onCancel: () -> Unit,
     onApply: () -> Unit,
@@ -216,24 +573,38 @@ private fun SearchFilterSheetScaffold(
     }
     val activeCount = draft.countActiveFilters()
     val isDefault = draft == SearchFilters()
+    val isTv = LocalUiPresentationConfig.current.isTv
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 4.dp),
+            .padding(horizontal = 12.dp, vertical = SearchFilterSheetVerticalPadding),
         contentAlignment = Alignment.BottomCenter,
     ) {
-        KototoroSheetSurface(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                SheetDragHandle(
+        KototoroSheetSurface(
+            modifier = sheetModifier
+                .fillMaxWidth()
+                .pointerInput(Unit) { detectTapGestures {} },
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (isTv) Modifier.focusGroup() else Modifier),
+            ) {
+                Box(
                     modifier = Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .then(dragModifier),
-                )
+                        .fillMaxWidth()
+                        .then(dragModifier)
+                        .padding(vertical = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    SheetDragHandle()
+                }
                 FilterSheetHeader(
                     activeCount = activeCount,
                     showTemporaryScope = temporaryScope,
+                    modifier = dragModifier,
                 )
                 Column(
                     modifier = Modifier
@@ -286,6 +657,7 @@ private fun SearchFilterSheetScaffold(
                     onReset = onReset,
                     onCancel = onCancel,
                     onApply = onApply,
+                    modifier = dragModifier,
                 )
             }
         }
@@ -297,9 +669,10 @@ private fun SearchFilterSheetScaffold(
 private fun FilterSheetHeader(
     activeCount: Int,
     showTemporaryScope: Boolean,
+    modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -622,39 +995,42 @@ private fun FilterSheetFooter(
     onReset: () -> Unit,
     onCancel: () -> Unit,
     onApply: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 40.dp) {
-            TextButton(
-                onClick = onReset,
-                contentPadding = PaddingValues(horizontal = 8.dp),
-                enabled = resetEnabled,
-                modifier = Modifier.tvFocusable(enabled = resetEnabled, shape = CircleShape, addFocusTarget = false),
-            ) {
-                Text(stringResource(R.string.reset))
-            }
-            Spacer(modifier = Modifier.weight(1f))
-            TextButton(
-                onClick = onCancel,
-                contentPadding = PaddingValues(horizontal = 8.dp),
-                modifier = Modifier.tvFocusable(shape = CircleShape, addFocusTarget = false),
-            ) {
-                Text(stringResource(android.R.string.cancel))
-            }
-            Button(
-                onClick = onApply,
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                modifier = Modifier.tvFocusable(shape = CircleShape, addFocusTarget = false),
-            ) {
-                Text(stringResource(R.string.apply))
+    Column(modifier = modifier.fillMaxWidth()) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 40.dp) {
+                TextButton(
+                    onClick = onReset,
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    enabled = resetEnabled,
+                    modifier = Modifier.tvFocusable(enabled = resetEnabled, shape = CircleShape, addFocusTarget = false),
+                ) {
+                    Text(stringResource(R.string.reset))
+                }
+                Spacer(modifier = Modifier.weight(1f))
+                TextButton(
+                    onClick = onCancel,
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    modifier = Modifier.tvFocusable(shape = CircleShape, addFocusTarget = false),
+                ) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+                Button(
+                    onClick = onApply,
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    modifier = Modifier.tvFocusable(shape = CircleShape, addFocusTarget = false),
+                ) {
+                    Text(stringResource(R.string.apply))
+                }
             }
         }
     }

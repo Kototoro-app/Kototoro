@@ -290,11 +290,15 @@ internal fun DetailsSourceOverlayDialog(
                 shadowElevation = 0.dp,
             ) {
                 Column(modifier = Modifier.fillMaxSize()) {
-                    SheetDragHandle(
+                    Box(
                         modifier = Modifier
+                            .fillMaxWidth()
                             .then(panelDragModifier)
-                            .align(Alignment.CenterHorizontally),
-                    )
+                            .padding(vertical = 4.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        SheetDragHandle()
+                    }
                     Box(
                         modifier = Modifier
                             .weight(1f)
