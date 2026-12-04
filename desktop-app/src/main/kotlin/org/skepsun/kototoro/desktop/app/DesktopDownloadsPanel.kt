@@ -24,7 +24,7 @@ import org.skepsun.kototoro.core.ui.settings.SettingsSwitchRow
 import javax.swing.JFileChooser
 
 @Composable
-internal fun DesktopDownloadsPanel(controller: DesktopController, closing: Boolean) {
+internal fun DesktopDownloadsPanel(controller: DesktopController, closing: Boolean, inline: Boolean = false) {
     val downloads by controller.downloads.state.collectAsState()
     val selection by controller.downloadSelection.collectAsState()
     val state by controller.state.collectAsState()
@@ -60,7 +60,11 @@ internal fun DesktopDownloadsPanel(controller: DesktopController, closing: Boole
             })
     }
     // The selection and batch rows float with the window's header; the usage rows lead the queue and scroll with it.
-    DesktopPageBar(modifier = Modifier.fillMaxSize(), barWidth = Modifier.desktopRailBleed().fillMaxWidth(), bar = {
+    // Inside the More shell the bar sits below the breadcrumb and the pane already ends at the rail, so it neither
+    // repeats the window inset nor bleeds into the rail.
+    DesktopPageBar(modifier = Modifier.fillMaxSize(),
+        barWidth = if (inline) Modifier.fillMaxWidth() else Modifier.desktopRailBleed().fillMaxWidth(),
+        inset = if (inline) 0.dp else LocalDesktopTopInset.current, bar = {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (downloads.isNotEmpty()) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {

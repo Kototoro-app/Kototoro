@@ -65,9 +65,8 @@ import org.skepsun.kototoro.settings.compose.SettingsMaterialIcons
 
 /**
  * Android's "更多" tab, as a master-detail page on the desktop: the sections sit on the left and their entries on the
- * right; opening an entry keeps the section's entries on the left as the level-2 master list, and settings pages are
- * shown in place instead of taking the whole window. Entries that have no page of their own (extensions, downloads,
- * backups) stay actions and open their screen; the left bar returns to the sections as they do.
+ * right; opening an entry keeps the section's entries on the left as the level-2 master list, and its page is shown in
+ * place instead of taking the whole window. Every entry has an inline page, so the left bar only moves between levels.
  */
 @Composable
 internal fun DesktopMorePanel(controller: DesktopController, enabled: Boolean, onExitRequest: () -> Unit = {}) {
@@ -81,20 +80,8 @@ internal fun DesktopMorePanel(controller: DesktopController, enabled: Boolean, o
         mutableStateOf<List<MoreSubTarget>>(emptyList())
     }
 
-    val open: (DesktopMoreEntry) -> Unit = { entry ->
-        if (entry.isAction) {
-            // An action leaves this page; the left bar is level one again when the reader comes back.
-            opened = null
-            when (entry) {
-                DesktopMoreEntry.EXTENSIONS -> controller.showExtensions()
-                DesktopMoreEntry.DOWNLOADS -> controller.showDownloads()
-                DesktopMoreEntry.BACKUPS -> controller.showBackups()
-                else -> Unit
-            }
-        } else {
-            opened = entry
-        }
-    }
+    // Every entry draws its page in the detail pane; nothing leaves this page for a screen of its own.
+    val open: (DesktopMoreEntry) -> Unit = { entry -> opened = entry }
     val topInset = Modifier.padding(top = LocalDesktopTopInset.current)
     // Read here, in composition: the AnimatedContent transitionSpec is not composable in this Compose version.
     val siblingShiftPx = with(LocalDensity.current) { MoreSiblingShift.roundToPx() }
@@ -459,8 +446,17 @@ private fun DesktopMoreInlineContent(
         DesktopMoreEntry.BROWSER -> Box(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
             BrowserPanel(controller.session, inline = true)
         }
+        // The three content pages keep their own scrolling and toolbars; the breadcrumb above is their only chrome.
+        DesktopMoreEntry.EXTENSIONS -> Box(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
+            DesktopExtensionsPanel(controller, closing = !enabled, inline = true)
+        }
+        DesktopMoreEntry.DOWNLOADS -> Box(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
+            DesktopDownloadsPanel(controller, closing = !enabled, inline = true)
+        }
+        DesktopMoreEntry.BACKUPS -> Box(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
+            DesktopBackupsPanel(controller, closing = !enabled, inline = true)
+        }
         DesktopMoreEntry.SUPPORT -> DesktopMoreSupportLinks(controller, enabled)
-        DesktopMoreEntry.EXTENSIONS, DesktopMoreEntry.DOWNLOADS, DesktopMoreEntry.BACKUPS -> Unit
     }
 }
 
@@ -681,8 +677,7 @@ private fun desktopMoreSectionLabel(section: DesktopMoreSection): String = when 
 }
 
 /**
- * One entry of a section. The ones with an inline page keep the section's entries on the left; [isAction] entries open
- * their own screen and leave this page, exactly as the old rows did.
+ * One entry of a section. Opening one keeps the section's entries on the left and draws the entry's page beside them.
  */
 private enum class DesktopMoreEntry(val section: DesktopMoreSection, val icon: String?) {
     EXTENSIONS(DesktopMoreSection.CONTENT, "icons/ic_extension.svg"),
@@ -701,9 +696,6 @@ private enum class DesktopMoreEntry(val section: DesktopMoreSection, val icon: S
     SUPPORT(DesktopMoreSection.ABOUT, null),
     BROWSER(DesktopMoreSection.ABOUT, "icons/ic_web.svg"),
     ;
-
-    val isAction: Boolean
-        get() = this == EXTENSIONS || this == DOWNLOADS || this == BACKUPS
 
     val title: String
         get() = when (this) {

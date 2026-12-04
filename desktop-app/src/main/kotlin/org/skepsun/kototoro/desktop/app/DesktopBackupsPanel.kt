@@ -27,15 +27,18 @@ import org.skepsun.kototoro.core.ui.buttons.Button
 import org.skepsun.kototoro.core.ui.buttons.OutlinedButton
 
 @Composable
-internal fun DesktopBackupsPanel(controller: DesktopController, closing: Boolean) {
+internal fun DesktopBackupsPanel(controller: DesktopController, closing: Boolean, inline: Boolean = false) {
     val state by controller.state.collectAsState()
     val preview by controller.backupPreview.collectAsState()
     val webDav by controller.webDavUi.collectAsState()
     val drive by controller.googleDriveUi.collectAsState()
     val enabled = !state.busy && !closing
+    // Inside the More shell the pane already clears the window's header and draws the breadcrumb, so the page must not
+    // inset a second time.
+    val topInset = if (inline) 0.dp else LocalDesktopTopInset.current
     Column(
         Modifier.widthIn(max = 760.dp).fillMaxWidth().verticalScroll(rememberScrollState())
-            .padding(top = LocalDesktopTopInset.current),
+            .padding(top = topInset),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         // The screen header already names the page, so the body starts with its first section instead of a title.

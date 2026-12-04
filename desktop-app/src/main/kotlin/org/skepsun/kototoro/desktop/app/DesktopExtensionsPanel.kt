@@ -62,7 +62,7 @@ import org.skepsun.kototoro.settings.compose.SettingsMaterialIcons
 
 /** The Android source/repository/package structure, using the same CMP tabs and repository cards. */
 @Composable
-internal fun DesktopExtensionsPanel(controller: DesktopController, closing: Boolean) {
+internal fun DesktopExtensionsPanel(controller: DesktopController, closing: Boolean, inline: Boolean = false) {
     val state by controller.state.collectAsState()
     var tab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
     var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
@@ -108,7 +108,10 @@ internal fun DesktopExtensionsPanel(controller: DesktopController, closing: Bool
     }
     Column(Modifier.fillMaxSize().testTag("extensions-page"),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Row(Modifier.desktopRailBleed().fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        // The tab row bleeds into the rail only when this page owns the window; inline, the More pane already stops
+        // clear of it and bleeding would push the trailing actions under the rail.
+        Row(if (inline) Modifier.fillMaxWidth() else Modifier.desktopRailBleed().fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             // The tab strip owns the space left of the actions: as a weighted box it shrinks and scrolls itself instead
             // of pushing the Settings/Add actions past the pane's right edge in the inline width.

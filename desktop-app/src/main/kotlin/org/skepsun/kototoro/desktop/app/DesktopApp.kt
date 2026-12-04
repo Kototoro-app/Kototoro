@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
@@ -384,12 +385,13 @@ internal val LocalDesktopTopInset = androidx.compose.runtime.compositionLocalOf 
 
 /**
  * A generic-header page whose toolbar rows (selection bar, tabs, actions) stay put while its list scrolls: [bar] floats
- * below the window's header at [LocalDesktopTopInset], and [content] receives the space both take as its top padding.
+ * below the window's header at [inset], and [content] receives the space both take as its top padding. A page drawn
+ * inside another shell passes the inset its own shell already applies; 0 then, so the bar does not repeat it.
  */
 @Composable
 internal fun DesktopPageBar(bar: @Composable () -> Unit, modifier: Modifier = Modifier,
-    barWidth: Modifier = Modifier.fillMaxWidth(), content: @Composable (PaddingValues) -> Unit) {
-    val inset = LocalDesktopTopInset.current
+    barWidth: Modifier = Modifier.fillMaxWidth(), inset: Dp = LocalDesktopTopInset.current,
+    content: @Composable (PaddingValues) -> Unit) {
     // The scaffold takes its size from the caller, not from the page under the bar.
     FloatingTopBarScaffold(modifier = modifier.fillMaxHeight(), backdropColor = Canvas, scrimColor = Canvas,
         topBarWidth = barWidth, topBar = {
