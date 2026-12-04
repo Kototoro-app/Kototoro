@@ -419,6 +419,8 @@ fun SettingsActionRow(
     summary: String?,
     modifier: Modifier = Modifier,
     verticalPadding: Dp = 12.dp,
+    titleTag: String? = null,
+    summaryTag: String? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
     SettingsRowTile {
@@ -427,7 +429,7 @@ fun SettingsActionRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            SettingsRowText(title, summary, Modifier.weight(1f))
+            SettingsRowText(title, summary, Modifier.weight(1f), titleTag = titleTag, summaryTag = summaryTag)
             content()
         }
     }
@@ -439,6 +441,8 @@ private fun SettingsRowText(
     summary: String?,
     modifier: Modifier = Modifier,
     stackedValue: String? = null,
+    titleTag: String? = null,
+    summaryTag: String? = null,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
@@ -448,12 +452,14 @@ private fun SettingsRowText(
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
+            modifier = if (titleTag != null) Modifier.testTag(titleTag) else Modifier,
         )
         if (!summary.isNullOrBlank()) {
             Text(
                 text = summary,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = if (summaryTag != null) Modifier.testTag(summaryTag) else Modifier,
             )
         }
         if (!stackedValue.isNullOrBlank()) {

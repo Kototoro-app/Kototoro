@@ -11,6 +11,13 @@ import androidx.compose.ui.unit.dp
 import org.skepsun.kototoro.backups.domain.BackupSection
 import org.skepsun.kototoro.core.ui.backups.BackupRestoreSection
 import org.skepsun.kototoro.core.ui.backups.BackupRestoreSectionList
+import org.skepsun.kototoro.core.ui.settings.SettingsActionRow
+import org.skepsun.kototoro.core.ui.settings.SettingsGroup
+import org.skepsun.kototoro.core.ui.settings.SettingsGroupRow
+import org.skepsun.kototoro.core.ui.settings.SettingsInfoRow
+import org.skepsun.kototoro.core.ui.settings.SettingsRowDivider
+import org.skepsun.kototoro.core.ui.settings.SettingsSectionHeader
+import org.skepsun.kototoro.core.ui.settings.SettingsValueRow
 import java.util.Date
 import java.text.DateFormat
 import java.util.Locale
@@ -26,62 +33,95 @@ internal fun DesktopBackupsPanel(controller: DesktopController, closing: Boolean
     val webDav by controller.webDavUi.collectAsState()
     val drive by controller.googleDriveUi.collectAsState()
     val enabled = !state.busy && !closing
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = LocalDesktopTopInset.current), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(desktopText("backups.title"), style = MaterialTheme.typography.titleLarge)
-        Text(desktopText("backups.exportDetail"))
-        Text(desktopText("backups.excluded"))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(onClick = {
-                val chooser = JFileChooser().apply {
-                    fileFilter = FileNameExtensionFilter(desktopText("backups.filterName"), "zip")
-                    selectedFile = java.io.File("kototoro-library-${System.currentTimeMillis()}.zip")
-                }
-                if (chooser.showSaveDialog(null) == JFileChooser.APPROVE_OPTION) {
-                    controller.exportLibraryBackup(chooser.selectedFile.toPath())
-                }
-            }, enabled = enabled, modifier = Modifier.testTag("backup-export")) { Text(desktopText("backups.export")) }
-            OutlinedButton(onClick = {
-                val chooser = JFileChooser().apply { fileFilter = FileNameExtensionFilter(desktopText("backups.filterNameBoth"), "zip") }
-                if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
-                    controller.previewLibraryBackup(chooser.selectedFile.toPath())
-                }
-            }, enabled = enabled, modifier = Modifier.testTag("backup-open")) { Text(desktopText("backups.choose")) }
+    Column(
+        Modifier.widthIn(max = 760.dp).fillMaxWidth().verticalScroll(rememberScrollState())
+            .padding(top = LocalDesktopTopInset.current),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        // The screen header already names the page, so the body starts with its first section instead of a title.
+        SettingsSectionHeader(AndroidStrings["backup_restore"])
+        SettingsGroup {
+            SettingsActionRow(
+                title = desktopText("backups.title"),
+                summary = desktopText("backups.exportDetail"),
+            ) {
+                Button(onClick = {
+                    val chooser = JFileChooser().apply {
+                        fileFilter = FileNameExtensionFilter(desktopText("backups.filterName"), "zip")
+                        selectedFile = java.io.File("kototoro-library-${System.currentTimeMillis()}.zip")
+                    }
+                    if (chooser.showSaveDialog(null) == JFileChooser.APPROVE_OPTION) {
+                        controller.exportLibraryBackup(chooser.selectedFile.toPath())
+                    }
+                }, enabled = enabled, modifier = Modifier.testTag("backup-export")) { Text(desktopText("backups.export")) }
+            }
+            SettingsRowDivider()
+            SettingsInfoRow(desktopText("backups.excluded"), null)
+            SettingsRowDivider()
+            SettingsValueRow(
+                title = AndroidStrings["restore_backup"],
+                summary = desktopText("backups.choose"),
+                value = null,
+                enabled = enabled,
+                onClick = {
+                    val chooser = JFileChooser().apply { fileFilter = FileNameExtensionFilter(desktopText("backups.filterNameBoth"), "zip") }
+                    if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
+                        controller.previewLibraryBackup(chooser.selectedFile.toPath())
+                    }
+                },
+                testTag = "backup-open",
+            )
         }
         preview?.let { archive ->
-            HorizontalDivider()
-            Text(desktopText("backups.preview"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.testTag("backup-preview"))
-            Text(desktopText("backups.file", archive.filename))
-            Text(desktopText("backups.time", DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT,
-                DesktopStrings.locale).format(Date(archive.index.createdAt))))
-            // Android's restore preview rows, with this host's entry counts under each section name. The rows are read
-            // only here: Windows restores the whole archive, so it must not offer a selection it cannot honour.
-            BackupRestoreSectionList(
-                sections = archive.counts.map { (section, count) ->
-                    BackupRestoreSection(
-                        id = section.name,
-                        title = desktopText("backups.sectionCount", label(section), count),
-                        checked = true,
+            SettingsSectionHeader(desktopText("backups.preview"), Modifier.testTag("backup-preview"))
+            SettingsGroup {
+                SettingsInfoRow(desktopText("backups.file", archive.filename), null)
+                SettingsRowDivider()
+                SettingsInfoRow(desktopText("backups.time", DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT,
+                    DesktopStrings.locale).format(Date(archive.index.createdAt))), null)
+                SettingsRowDivider()
+                // Android's restore preview rows, with this host's entry counts under each section name. The rows are
+                // read only here: Windows restores the whole archive, so it must not offer a selection it cannot honour.
+                SettingsGroupRow {
+                    BackupRestoreSectionList(
+                        sections = archive.counts.map { (section, count) ->
+                            BackupRestoreSection(
+                                id = section.name,
+                                title = desktopText("backups.sectionCount", label(section), count),
+                                checked = true,
+                            )
+                        },
+                        enabled = enabled,
+                        interactive = false,
+                        onToggle = {},
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                     )
-                },
-                enabled = enabled,
-                interactive = false,
-                onToggle = {},
-            )
-            if (archive.otherEntries.isNotEmpty()) {
-                Text(desktopText("backups.otherEntries", archive.otherEntries.size))
-                Text(archive.otherEntries.joinToString { label(BackupSection.of(it)) })
-            }
-            Text(desktopText("backups.mergeDetail"))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button({ controller.restoreLibraryBackup(archive) }, enabled = enabled,
-                    modifier = Modifier.testTag("backup-confirm")) { Text(desktopText("backups.merge")) }
-                OutlinedButton({ controller.dismissLibraryBackup() }, enabled = enabled,
-                    modifier = Modifier.testTag("backup-cancel")) { Text(desktopText("common.cancel")) }
+                }
+                if (archive.otherEntries.isNotEmpty()) {
+                    SettingsRowDivider()
+                    SettingsInfoRow(desktopText("backups.otherEntries", archive.otherEntries.size),
+                        archive.otherEntries.joinToString { label(BackupSection.of(it)) })
+                }
+                SettingsRowDivider()
+                SettingsGroupRow {
+                    Text(desktopText("backups.mergeDetail"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp))
+                }
+                SettingsRowDivider()
+                SettingsGroupRow {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Button({ controller.restoreLibraryBackup(archive) }, enabled = enabled,
+                            modifier = Modifier.testTag("backup-confirm")) { Text(desktopText("backups.merge")) }
+                        OutlinedButton({ controller.dismissLibraryBackup() }, enabled = enabled,
+                            modifier = Modifier.testTag("backup-cancel")) { Text(desktopText("common.cancel")) }
+                    }
+                }
             }
         }
-        HorizontalDivider()
         DesktopGoogleDriveSection(controller, drive, webDav.settings.configured, enabled)
-        HorizontalDivider()
         DesktopWebDavSection(controller, webDav, enabled && !drive.enabled)
     }
 }
