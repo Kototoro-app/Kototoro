@@ -1304,6 +1304,15 @@ class DesktopController(
     }
 
     /**
+     * The More shell draws the extension page in place instead of navigating to [DesktopScreen.EXTENSIONS], so
+     * nothing loaded the saved repositories before it opened; this fills the same lists without moving the screen.
+     */
+    internal fun refreshExtensionState() {
+        mutableState.update { it.copy(repositories = session.repositories.saved(),
+            installedExtensions = installedVersions(), installedEntries = session.installedEntries()) }
+    }
+
+    /**
      * Android's "add JSON source": one link may be a MacCMS API, a TVBox document or a multi-repository list, so the
      * shared importer decides how many sites it holds. Spider sites and unreadable children are reported, not stored.
      */
@@ -1411,6 +1420,32 @@ class DesktopController(
                     catch (error: CancellationException) { throw error }
                     catch (error: Exception) { failures += "${saved.name}：${error.message ?: error.javaClass.simpleName}"; continue }
                 mutableState.update { it.copy(extensionCatalogs = withCatalog(it.extensionCatalogs, catalog)) }
+            }
+            mutableState.update { it.copy(installedExtensions = installedVersions(), error = failures.firstOrNull()) }
+        }
+    }
+
+    /**
+     * The packages tab's refresh: reads every saved repository again, replacing the catalogue cached for it. A
+     * repository that fails no longer keeps a stale list on screen; its failure is reported and the others are kept.
+     */
+    fun refreshExtensionCatalog() {
+        refreshExtensionState()
+        val saved = session.repositories.saved()
+        if (saved.isEmpty()) return
+        val savedAtStart = saved.mapTo(HashSet()) { it.indexUrl }
+        action {
+            val failures = mutableListOf<String>()
+            for (repository in saved) {
+                val catalog = try { session.repositories.fetch(repository.indexUrl, savedAtStart) }
+                    catch (error: CancellationException) { throw error }
+                    catch (error: Exception) { failures += "${repository.name}：${error.message ?: error.javaClass.simpleName}"; continue }
+                mutableState.update { current ->
+                    current.copy(extensionCatalogs = withCatalog(current.extensionCatalogs, catalog),
+                        extensionCatalog = current.extensionCatalog?.let { picked ->
+                            if (picked.repository.indexUrl == catalog.repository.indexUrl) catalog else picked
+                        })
+                }
             }
             mutableState.update { it.copy(installedExtensions = installedVersions(), error = failures.firstOrNull()) }
         }

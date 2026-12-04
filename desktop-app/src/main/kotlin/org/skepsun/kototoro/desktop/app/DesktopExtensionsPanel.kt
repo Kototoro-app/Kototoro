@@ -9,7 +9,6 @@ import org.skepsun.kototoro.core.ui.extensions.ExtensionManagementTabs
 import kotlinx.coroutines.launch
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -96,14 +95,15 @@ internal fun DesktopExtensionsPanel(controller: DesktopController, closing: Bool
         }
     }
     val importedRepositories = remember(state.jsonSources) { importedSourceRepositories(state.jsonSources) }
+    // The More shell draws this page in place, so the saved repositories have not been read into the state yet.
+    androidx.compose.runtime.LaunchedEffect(Unit) { controller.refreshExtensionState() }
     androidx.compose.runtime.LaunchedEffect(state.extensionCatalog) {
         if (state.extensionCatalog != null) { tab = 2; available = true }
     }
     // "All" lists every saved repository, as Android's packages tab does; read the ones not read yet. The key also
-    // watches the repository list, because the panel opens before the saved repositories reach the state above. Both
-    // packages views draw the catalogue, so the read starts on the tab, not on the "available" pill.
-    androidx.compose.runtime.LaunchedEffect(tab, state.repositories) {
-        if (tab == 2 && controller.state.value.extensionCatalog == null &&
+    // watches the repository list, because the panel opens before the saved repositories reach the state above.
+    androidx.compose.runtime.LaunchedEffect(tab, available, state.repositories) {
+        if (tab == 2 && available && controller.state.value.extensionCatalog == null &&
             controller.state.value.repositories.isNotEmpty()) controller.selectExtensionCatalog(null)
     }
     Column(Modifier.fillMaxSize().testTag("extensions-page"),
@@ -167,7 +167,8 @@ internal fun DesktopExtensionsPanel(controller: DesktopController, closing: Bool
                     }
                 }
                 if (available) {
-                    ExtensionCatalog(controller, state, query, { query = it }, enabled, Modifier.weight(1f))
+                    ExtensionCatalog(controller, state, query, { query = it }, enabled, { tab = 1 },
+                        Modifier.weight(1f))
                 } else {
                     InstalledExtensions(controller, state, enabled, { tab = 1 },
                         Modifier.weight(1f))
@@ -215,16 +216,22 @@ private fun ExtensionCatalog(
     query: String,
     onQueryChange: (String) -> Unit,
     enabled: Boolean,
+    onOpenRepositories: () -> Unit,
     modifier: Modifier,
 ) {
     val filter = state.extensionCatalog
     val catalogs = filter?.let(::listOf) ?: state.extensionCatalogs
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        SettingsSectionHeader(
-            if (catalogs.isEmpty()) desktopText("extensions.catalog")
-            else desktopText("extensions.catalogCount", filter?.repository?.name ?: AndroidStrings["all"],
-                catalogs.sumOf { it.extensions.size }),
-        )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            SettingsSectionHeader(
+                if (catalogs.isEmpty()) desktopText("extensions.catalog")
+                else desktopText("extensions.catalogCount", filter?.repository?.name ?: AndroidStrings["all"],
+                    catalogs.sumOf { it.extensions.size }),
+                Modifier.weight(1f),
+            )
+            TextButton({ controller.refreshExtensionCatalog() }, enabled = enabled,
+                modifier = Modifier.testTag("packages-refresh")) { Text(desktopText("common.refresh")) }
+        }
         // Android's repository chips: "all" and one per saved repository; a picked one is left with "all" again.
         if (state.repositories.isNotEmpty()) androidx.compose.foundation.lazy.LazyRow(
             Modifier.fillMaxWidth().testTag("extension-repository-filter"),
@@ -259,9 +266,20 @@ private fun ExtensionCatalog(
                     extension.sources.any { it.name.contains(query, true) || it.language.contains(query, true) }
             }
             if (extensions.isEmpty()) {
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    SettingsInfoRow(if (query.isNotBlank()) desktopText("extensions.noResults")
-                        else desktopText("extensions.catalogEmpty"), null)
+                Column(Modifier.weight(1f).fillMaxWidth().padding(32.dp).testTag("packages-empty"),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        when {
+                            query.isNotBlank() -> desktopText("extensions.noResults")
+                            state.repositories.isEmpty() -> desktopText("extensions.repositoriesEmpty")
+                            else -> desktopText("extensions.catalogEmpty")
+                        },
+                    )
+                    // Nothing can be read before a repository is saved; send the user to the tab that adds one.
+                    if (query.isBlank() && state.repositories.isEmpty()) {
+                        Button(onOpenRepositories, enabled = enabled) { Text(desktopText("extensions.add")) }
+                    }
                 }
             } else {
                 LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("extension-list")) {
