@@ -874,7 +874,7 @@
     <string name="details_tracking_suggestion_summary">%1$s પર અત્યંત સમાન આઈટમ મળી: %2$s</string>
     <string name="details_tracking_suggestion_view">કૅન્ડિડેટ જુઓ</string>
     <string name="details_tracking_suggestion_ignore">સમાન કૃતિ નથી</string>
-    <string name="anime_offline_database">Anime Offline Database</string>
+    <string name="anime_offline_database">Anime ઑફલાઇન ડેટાબેઝ</string>
     <string name="anime_offline_database_summary_installed">ઇન્સ્ટોલ કરેલ %1$s • અપડેટ કરેલ %2$s</string>
     <string name="anime_offline_database_summary_installed_unknown">સ્થાનિક રીતે ઇન્સ્ટોલ કરેલ</string>
     <string name="anime_offline_database_summary_not_installed">હજી ડાઉનલોડ કર્યું નથી</string>
@@ -4066,7 +4066,7 @@
     <string name="migration_select_visible">બતાવેલ પસંદ કરો</string>
     <string name="migration_clear_visible">બતાવેલ સાફ કરો</string>
     <string name="search_retry_failed_sources">નિષ્ફળ સ્ત્રોતો ફરી પ્રયાસ કરો</string>
-    <string name="library_search_apply">Filter %1$s by “%2$s”</string>
+    <string name="library_search_apply">%1$s ને “%2$s” થી ફિલ્ટર કરો</string>
     <string name="kitsu_relation_full_story">આખી વાર્તા</string>
     <string name="migration_health_banner_disable">다이 다시 표시 안 함</string>
     <string name="migration_health_banner_setting">خلاف مكسور صدمات</string>

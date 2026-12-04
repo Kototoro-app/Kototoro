@@ -998,7 +998,7 @@
     <string name="welcome_ecosystems_summary">Kototoro stöder flera insticksprogramfamiljer för läsning och visning. Börja med de rekommenderade databaserna här och finjustera dem sedan i tilläggshanteringen.</string>
     <string name="welcome_ecosystem_manga">Manga: JAR-tolkar, Mihon, IReader, LNReader</string>
     <string name="welcome_ecosystem_novel">Roman: Legado, IReader, LNReader</string>
-    <string name="welcome_ecosystem_video">Video: Aniyomi, TVBox, Cloudstream</string>
+    <string name="welcome_ecosystem_video">Videor: Aniyomi, TVBox, Cloudstream</string>
     <string name="welcome_plugin_repositories">Plugin-databaser</string>
     <string name="welcome_plugin_acknowledge">Jag förstår att dessa tredjepartsdatabaser konfigureras på egen risk.</string>
     <string name="welcome_preferences_summary">Välj språk och innehållstyper. Du kan ändra detta senare i källinställningarna.</string>
@@ -1369,7 +1369,7 @@
     <string name="details_tracking_suggestion_summary">Hittade ett mycket liknande objekt på %1$s: %2$s</string>
     <string name="details_tracking_suggestion_view">Visa kandidat</string>
     <string name="details_tracking_suggestion_ignore">Inte samma verk</string>
-    <string name="anime_offline_database">Anime Offline Database</string>
+    <string name="anime_offline_database">Anime offline-databas</string>
     <string name="anime_offline_database_summary_installed">Installerad %1$s • uppdaterad %2$s</string>
     <string name="anime_offline_database_summary_installed_unknown">Installerad lokalt</string>
     <string name="anime_offline_database_summary_not_installed">Inte hämtad än</string>
@@ -2317,7 +2317,7 @@
     <string name="main_screen_fab">Visa flytande Fortsätt-knapp</string>
     <string name="main_screen_fab_summary">Gör det möjligt att fortsätta läsa med ett klick. Knappen visas inte i inkognitoläge eller när historiken är tom</string>
     <string name="error_corrupted_zip">Skadat ZIP-arkiv (%s)</string>
-    <string name="discord_rpc">Discord Rich Presence</string>
+    <string name="discord_rpc">Discord utökad närvaro</string>
     <string name="discord_token">Discord-token</string>
     <string name="discord_token_summary">Logga in med Discord för att aktivera Rich Presence</string>
     <string name="discord_token_description">Ange din Discord-token eller klicka på %s för att hämta den via webbläsaren</string>
@@ -4339,7 +4339,7 @@
     <string name="pref_tablet_preview_card_style">Stil för förhandskort</string>
     <string name="pref_tablet_preview_card_style_summary">Välj layout för förhandskortet på surfplattor</string>
     <string name="pref_tablet_preview_style_apple_books">Redaktionell (Apple Books)</string>
-    <string name="pref_tablet_preview_style_apple_music">Showcase (Apple Music)</string>
+    <string name="pref_tablet_preview_style_apple_music">Visning (Apple Music)</string>
     <string name="pref_tablet_preview_style_apple_tv">Inspektör (Apple TV)</string>
     <string name="pref_tablet_preview_style_classic">Klassisk (Minimalistisk)</string>
     <string name="reader_chapter_break">Kapitelpauskort</string>

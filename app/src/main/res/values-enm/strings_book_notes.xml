@@ -45,7 +45,7 @@
     <string name="book_notes_save_markdown_summary">Use þe system file picker to saven it localy</string>
     <string name="book_notes_make_excerpt">Make excerpte</string>
     <string name="book_notes_copy_content">Copia contekst</string>
-    <string name="book_notes_copied_markdown">Notes copied as Markdown</string>
+    <string name="book_notes_copied_markdown">Notes been copied as Markdown</string>
     <string name="book_notes_share_title">Share notes fram &quot;%1$s&quot;</string>
     <string name="book_notes_share_failed">Sharing failed: %1$s</string>
     <string name="book_notes_saved">Notes saved to file</string>
@@ -53,7 +53,7 @@
     <string name="book_notes_markdown_title"># %1$s — Redynge notes</string>
     <string name="book_notes_markdown_author">&gt; **Auctor**: %1$s</string>
     <string name="book_notes_markdown_source">&gt; **Exported fram**: Kototoro Notes</string>
-    <string name="book_notes_markdown_time">&gt; **Exported at**: %1$s</string>
+    <string name="book_notes_markdown_time">&gt; **Y-exported at**: %1$s</string>
     <string name="book_notes_markdown_total">&gt; **Al notes**: %1$d</string>
     <string name="book_notes_markdown_thought">💭 **Þoght**: %1$s</string>
     <string name="book_notes_markdown_bookmark">🔖 **Mark**: Page %1$d%2$s</string>

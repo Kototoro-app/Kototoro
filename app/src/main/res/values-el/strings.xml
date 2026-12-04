@@ -1172,7 +1172,7 @@
     <string name="details_tracking_suggestion_summary">Βρέθηκε παρόμοιο στοιχείο στο %1$s: %2$s</string>
     <string name="details_tracking_suggestion_view">Προβολή υποψηφίου</string>
     <string name="details_tracking_suggestion_ignore">Δεν είναι το ίδιο έργο</string>
-    <string name="anime_offline_database">Anime Offline Database</string>
+    <string name="anime_offline_database">Βάση δεδομένων anime εκτός σύνδεσης</string>
     <string name="anime_offline_database_summary_installed">Εγκατεστημένο %1$s • ενημ. %2$s</string>
     <string name="anime_offline_database_summary_installed_unknown">Εγκατεστημένο τοπικά</string>
     <string name="anime_offline_database_summary_not_installed">Δεν έχει ληφθεί ακόμη</string>
@@ -2321,7 +2321,7 @@
     <string name="main_screen_fab">Εμφάνιση αιωρούμενου κουμπιού Συνέχεια</string>
     <string name="main_screen_fab_summary">Επιτρέπει τη συνέχιση της ανάγνωσης με ένα κλικ. Αυτό το κουμπί δεν θα εμφανίζεται στη λειτουργία ανώνυμης περιήγησης ή όταν το ιστορικό είναι κενό</string>
     <string name="error_corrupted_zip">Κατεστραμμένο αρχείο ZIP (%s)</string>
-    <string name="discord_rpc">Discord Rich Presence</string>
+    <string name="discord_rpc">Πλούσια παρουσία Discord</string>
     <string name="discord_token">Discord Token</string>
     <string name="discord_token_summary">Συνδεθείτε με το Discord για ενεργοποίηση του Rich Presence</string>
     <string name="discord_token_description">Εισαγάγετε το Discord Token ή πατήστε %s για λήψη</string>
@@ -3377,11 +3377,11 @@
     <string name="glass_material_cupertino_thin">Cupertino Λεπτό</string>
     <string name="glass_material_cupertino_regular">Cupertino Κανονικό</string>
     <string name="glass_material_cupertino_thick">Cupertino Παχύ</string>
-    <string name="glass_material_fluent_accent_acrylic_base">Fluent Accent Acrylic Base</string>
-    <string name="glass_material_fluent_accent_acrylic_default">Fluent Accent Acrylic Default</string>
+    <string name="glass_material_fluent_accent_acrylic_base">Fluent Accent Acrylic βάση</string>
+    <string name="glass_material_fluent_accent_acrylic_default">Fluent Accent Acrylic προεπιλογή</string>
     <string name="glass_material_fluent_thin_acrylic">Fluent Thin Acrylic</string>
     <string name="glass_material_fluent_acrylic_base">Fluent Acrylic Base</string>
-    <string name="glass_material_fluent_acrylic_default">Fluent Acrylic Default</string>
+    <string name="glass_material_fluent_acrylic_default">Fluent Acrylic προεπιλογή</string>
     <string name="glass_material_fluent_mica">Fluent Mica</string>
     <string name="glass_material_fluent_mica_alt">Fluent Mica Alt</string>
     <string name="mark_as_safe">Σήμανση ως μη NSFW</string>

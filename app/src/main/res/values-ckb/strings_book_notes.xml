@@ -51,7 +51,7 @@
     <string name="book_notes_saved">Notes saved</string>
     <string name="book_notes_save_failed">پاشەکەوت نەکرا: %1$s</string>
     <string name="book_notes_markdown_title"># %1$s — Notes</string>
-    <string name="book_notes_markdown_author">&gt; **Author**: %1$s</string>
+    <string name="book_notes_markdown_author">&gt; **نووسەر**: %1$s</string>
     <string name="book_notes_markdown_source">&gt; **Source**: Kototoro</string>
     <string name="book_notes_markdown_time">&gt; **Time**: %1$s</string>
     <string name="book_notes_markdown_total">&gt; **Total**: %1$d</string>

@@ -49,9 +49,9 @@
     <string name="book_notes_saved">Notas enregistrâyes dens un fichiér</string>
     <string name="book_notes_save_failed">Fuèt l\'enregistrament: %1$s</string>
     <string name="book_notes_markdown_title"># %1$s — Notas de lèura</string>
-    <string name="book_notes_markdown_author">&gt; **Author**: %1$s</string>
+    <string name="book_notes_markdown_author">&gt; **Ôtor**: %1$s</string>
     <string name="book_notes_markdown_source">&gt; **Èxportat de**: Kototoro Notes</string>
-    <string name="book_notes_markdown_time">&gt; **Exported at**: %1$s</string>
+    <string name="book_notes_markdown_time">&gt; **Èxportâ lo**: %1$s</string>
     <string name="book_notes_markdown_total">&gt; **Totâl de les notas**: %1$d</string>
     <string name="book_notes_markdown_thought">💭 **Thought**: %1$s</string>
     <string name="book_notes_markdown_bookmark">🔖 **Marcam-pige**: Pâgina %1$d%2$s</string>

@@ -557,7 +557,7 @@
     <string name="welcome_ecosystems_summary">Kototoro støtter flere utvidelseskildeamilier for lesing og titting. Start med de anbefalte repositoriene her, og finjuster dem senere i utvidelsesbehandling.</string>
     <string name="welcome_ecosystem_manga">Manga: JAR-parsere, Mihon, IReader, LNReader</string>
     <string name="welcome_ecosystem_novel">Roman: Legado, IReader, LNReader</string>
-    <string name="welcome_ecosystem_video">Video: Aniyomi, TVBox, Cloudstream</string>
+    <string name="welcome_ecosystem_video">Videoer: Aniyomi, TVBox, Cloudstream</string>
     <string name="welcome_plugin_repositories">Utvidelsesarkiver</string>
     <string name="welcome_plugin_acknowledge">Jeg forstår at disse tredjepartsarkivene konfigureres på egen risiko.</string>
     <string name="welcome_preferences_summary">Velg språk og innholdstyper. Du kan endre dette senere i kildeinnstillingene.</string>
@@ -932,7 +932,7 @@
     <string name="details_tracking_suggestion_summary">Fant et svært likt element på %1$s: %2$s</string>
     <string name="details_tracking_suggestion_view">Vis kandidat</string>
     <string name="details_tracking_suggestion_ignore">Ikke samme verk</string>
-    <string name="anime_offline_database">Anime Offline Database</string>
+    <string name="anime_offline_database">Anime offline-database</string>
     <string name="anime_offline_database_summary_installed">Installert %1$s • oppdatert %2$s</string>
     <string name="anime_offline_database_summary_installed_unknown">Installert lokalt</string>
     <string name="anime_offline_database_summary_not_installed">Ikke lastet ned ennå</string>
@@ -2317,7 +2317,7 @@
     <string name="main_screen_fab">Vis flytende Fortsett-knapp</string>
     <string name="main_screen_fab_summary">Lar deg fortsette å lese med ett klikk. Denne knappen vises ikke i inkognitomodus eller når historikken er tom</string>
     <string name="error_corrupted_zip">Korrupt ZIP-arkiv (%s)</string>
-    <string name="discord_rpc">Discord Rich Presence</string>
+    <string name="discord_rpc">Discord utvidet tilstedeværelse</string>
     <string name="discord_token">Discord-token</string>
     <string name="discord_token_summary">Logg på med Discord for å aktivere Rich Presence</string>
     <string name="discord_token_description">Skriv inn Discord-tokenet ditt eller klikk %s for å hente det via nettleseren</string>
@@ -3057,7 +3057,7 @@
     <string name="reader_translation_ocr_pipeline_hybrid">Hybrid</string>
     <string name="reader_translation_pipeline_mode">Rørledningsmodus</string>
     <string name="reader_translation_pipeline_mode_two_stage">To trinn (Lokal OCR + API-oversettelse)</string>
-    <string name="reader_translation_pipeline_mode_end_to_end_api">End-to-End API (Vision GenAI)</string>
+    <string name="reader_translation_pipeline_mode_end_to_end_api">Ende-til-ende-API (Vision GenAI)</string>
     <string name="reader_translation_settings_advanced">Avanserte innstillinger</string>
     <string name="reader_translation_bubble_detector_enabled">Bruk snakkeblokkdetektor som OCR-hjelper</string>
     <string name="reader_translation_bubble_detector_enabled_summary">Kjør den valgfrie detektoren etter side-OCR for å hjelpe med å tildele tekstblokker til snakkeblokker for oversettelse og gjengivelse. Dette er ikke det primære OCR-inngangspunktet.</string>
@@ -3185,7 +3185,7 @@
     <string name="unknown_author">Ukjent forfatter</string>
     <string name="epub_ebook_description">EPUB-e-bok: %s</string>
     <string name="rank">Rangering</string>
-    <string name="episode_number_format">Episode %1$s\n\n%2$s</string>
+    <string name="episode_number_format">Ep. %1$s\n\n%2$s</string>
     <string name="source_type_ireader">IReader</string>
     <string name="source_type_lnreader">LNReader</string>
     <string name="lnreader_plugins">LNReader-tillegg</string>
@@ -4022,7 +4022,7 @@
     <string name="kitsu_info_age_rating">Aldersgrense</string>
     <string name="kitsu_info_episodes">Episoder</string>
     <string name="kitsu_info_episode_length">Varighet</string>
-    <string name="kitsu_episode_length_value">%1$d min per episode</string>
+    <string name="kitsu_episode_length_value">%1$d min. per episode</string>
     <string name="kitsu_info_average_rating">Snittkarakter</string>
     <string name="kitsu_info_popularity_rank">Populæritet</string>
     <string name="kitsu_info_rating_rank">Rangering</string>

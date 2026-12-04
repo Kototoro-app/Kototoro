@@ -1005,7 +1005,7 @@
     <string name="incognito_mode">രഹസ്യ മോഡ്</string>
     <string name="no_chapters">അധ്യായങ്ങളില്ല</string>
     <string name="automatic_scroll">ഓട്ടോമാറ്റിക് സ്ക്രോളുകൾ</string>
-    <string name="reader_info_pattern">Ch. %1$d/%2$d Pg. %3$d/%4$d</string>
+    <string name="reader_info_pattern">ਅਧਿ. %1$d/%2$d ਪੰ. %3$d/%4$d</string>
     <string name="reader_info_bar">റീഡറിൽ വിവര ബാർ കാണിക്കുക</string>
     <string name="reader_info_bar_layout">വിവര ബാർ ലേഔട്ട്</string>
     <string name="reader_info_bar_layout_centered">ਵਿਚਕਾਰਲਾ</string>
@@ -3245,7 +3245,7 @@
     <string name="reader_translation_task_stat_hit">હિટ</string>
     <string name="reader_translation_task_stat_miss">مِس</string>
     <string name="reader_translation_task_bench_title">[باب بیس لائن]</string>
-    <string name="reader_translation_task_bench_sampled">Sampled: %1$d/%2$d pg</string>
+    <string name="reader_translation_task_bench_sampled">نمونہ: %1$d/%2$d ص.</string>
     <string name="reader_translation_task_bench_dist_total">کل وقت</string>
     <string name="reader_translation_task_bench_dist_ocr">او سی آر</string>
     <string name="reader_translation_task_bench_dist_trans">ترجمہ</string>
@@ -3375,7 +3375,7 @@
     <string name="glass_material_cupertino_thin">Cupertino پتلا</string>
     <string name="glass_material_cupertino_regular">Cupertino باقاعدہ</string>
     <string name="glass_material_cupertino_thick">Cupertino موٹا</string>
-    <string name="glass_material_fluent_accent_acrylic_base">Fluent Accent Acrylic Base</string>
+    <string name="glass_material_fluent_accent_acrylic_base">Fluent Accent Acrylic بنیاد</string>
     <string name="glass_material_fluent_accent_acrylic_default">ف्लूয়েন্ট ایکسینٹ ایکریلک ڈیفالٹ</string>
     <string name="glass_material_fluent_thin_acrylic">ف्लूয়েন্ট پتلا ایکریلک</string>
     <string name="glass_material_fluent_acrylic_base">ف्लूয়েন্ট ایکریلک بیس</string>

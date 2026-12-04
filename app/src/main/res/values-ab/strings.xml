@@ -53,7 +53,7 @@
     <string name="ireader_extension_repositories">IReader аҭҵаарақәа ррепозиториқәа</string>
     <string name="loading_">Loading…</string>
     <string name="computing_">Computing…</string>
-    <string name="chapter_d_of_d">Chapter %1$d of %2$d</string>
+    <string name="chapter_d_of_d">Ахәҭа %1$d / %2$d</string>
     <string name="close">Close</string>
     <string name="try_again">Иҭарҵәа</string>
     <string name="open_in_reader_browser">Иаҿакны аҧхьаҩ абраузер аҟны</string>
@@ -2315,7 +2315,7 @@
     <string name="main_screen_fab">Иааԥshau Аҵыхәаҧshara аҵәаҳәa</string>
     <string name="main_screen_fab_summary">Аԥхьaҩшara аҽаҧsra уаҧsharo. Ари аҵәаҳәa аинкогнито режим аҟны ма аҭорых аҵaaитwа мариоузароуп</string>
     <string name="error_corrupted_zip">Иаԥsrahoу ZIP аҧsara (%s)</string>
-    <string name="discord_rpc">Discord Rich Presence</string>
+    <string name="discord_rpc">Discord астатус</string>
     <string name="discord_token">Discord Token</string>
     <string name="discord_token_summary">Rich Presence аҟaҵаразы Discord ала аҭwara</string>
     <string name="discord_token_description">Иҭaҩ Discord Token ма абраузер ала аҭwaraзы %s aлҳәa</string>
@@ -3245,7 +3245,7 @@
     <string name="download_max_active_series_warning_message">Аурыцәара аҽыцәымҽбашь зҽыԥшым аҭагаларақәа аиҿкаара ажьарацәа рсаит-даҟьа ахь ахьыԥшым акыр аҭахрақәа аанагоит. Ари аҟазшьа DDoS ақәлара ҳәа аԥхьаӡоит еиҳагьы иазыхиоуп:\n\n1. Архәара аглокациа зҽаԥсахра\n2. Асаит аҟынтә ИП-адаҟьақәа ршьара\n3. Иахьыруа ахәҭақәа рыӡхра.\n\nУаҟәыҵырц уҽазымшәа аҽазышәарақәа урыдыркылозар ала сыӡхыр шаҿу адыруазар акәхоит.</string>
     <string name="reader_translation_task_stat_miss">Ахьам</string>
     <string name="reader_translation_task_bench_title">[Ахаҳәарга Аҵыс]</string>
-    <string name="reader_translation_task_bench_sampled">Sampled: %1$d/%2$d pg</string>
+    <string name="reader_translation_task_bench_sampled">Адаҟьа: %1$d/%2$d</string>
     <string name="reader_translation_task_bench_dist_total">Зегьы иҟоу Аамҭа</string>
     <string name="reader_translation_task_bench_dist_ocr">OCR</string>
     <string name="reader_translation_task_bench_dist_trans">Translation</string>

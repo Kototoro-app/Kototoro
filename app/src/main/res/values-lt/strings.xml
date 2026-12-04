@@ -2333,7 +2333,7 @@
     <string name="main_screen_fab">Rodyti plaukiojantį Tęsti mygtuką</string>
     <string name="main_screen_fab_summary">Leidžia tęsti skaitymą vienu paspaudimu. Šis mygtukas nebus rodomas incognito režimu arba kai istorija tuščia</string>
     <string name="error_corrupted_zip">Pažeistas ZIP archyvas (%s)</string>
-    <string name="discord_rpc">Discord Rich Presence</string>
+    <string name="discord_rpc">Išplėstinė Discord būsena</string>
     <string name="discord_token">Discord raktas</string>
     <string name="discord_token_summary">Prisijunkite su Discord, kad įjungtumėte Rich Presence</string>
     <string name="discord_token_description">Įveskite savo Discord prieigos raktą arba spustelėkite %s, kad jį gautumėte per naršyklę</string>
@@ -3037,7 +3037,7 @@
     <string name="panorama_settings_style">Viršelio efektas</string>
     <string name="panorama_settings_advanced">Išplėstiniai nustatymai</string>
     <string name="panorama_settings_restore_default">Atkurti subalansuotą efektą</string>
-    <string name="panorama_settings_entry_summary">%1$s · %2$s effect · %3$s</string>
+    <string name="panorama_settings_entry_summary">%1$s · %2$s efektas · %3$s</string>
     <string name="panorama_settings_disabled">Disabled</string>
     <string name="panorama_preset_clear">Clear</string>
     <string name="panorama_preset_balanced">Balanced</string>

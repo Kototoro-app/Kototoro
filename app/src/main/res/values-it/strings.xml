@@ -840,7 +840,7 @@
     <string name="main_screen_fab">Mostra il pulsante fluttuante Continua</string>
     <string name="main_screen_fab_summary">Permette di continuare la lettura con un solo tocco. Questo pulsante non apparirà in modalità in incognito o quando la cronologia è vuota</string>
     <string name="error_corrupted_zip">Archivio ZIP danneggato (%s)</string>
-    <string name="discord_rpc">Discord Rich Presence</string>
+    <string name="discord_rpc">Presenza avanzata di Discord</string>
     <string name="discord_token">Token Discord</string>
     <string name="discord_rpc_summary">Mostra il tuo stato di lettura su Discord</string>
     <string name="obtain">Ottieni</string>
@@ -1146,7 +1146,7 @@
     <string name="welcome_ecosystems_summary">Kototoro supporta molteplici famiglie di fonti tramite plugin per la lettura e la riproduzione. Inizia con i repository consigliati qui, poi modificali nella gestione delle estensioni.</string>
     <string name="welcome_ecosystem_manga">Manga: parser JAR, Mihon, IReader, LNReader</string>
     <string name="welcome_ecosystem_novel">Romanzi: Legado, IReader, LNReader</string>
-    <string name="welcome_ecosystem_video">Video: Aniyomi, TVBox, Cloudstream</string>
+    <string name="welcome_ecosystem_video">Contenuti video: Aniyomi, TVBox, Cloudstream</string>
     <string name="welcome_plugin_repositories">Repository di plugin</string>
     <string name="welcome_plugin_acknowledge">Comprendo che questi repository di terze parti sono configurati a mio rischio e pericolo.</string>
     <string name="welcome_preferences_summary">Scegli le lingue e i tipi di contenuto. Potrai modificarli in seguito nelle impostazioni delle fonti.</string>
@@ -1516,7 +1516,7 @@
     <string name="details_tracking_suggestion_summary">Trovato elemento molto simile su %1$s: %2$s</string>
     <string name="details_tracking_suggestion_view">Visualizza candidato</string>
     <string name="details_tracking_suggestion_ignore">Non è la stessa opera</string>
-    <string name="anime_offline_database">Anime Offline Database</string>
+    <string name="anime_offline_database">Database anime offline</string>
     <string name="anime_offline_database_summary_installed">Installato %1$s • aggiornato %2$s</string>
     <string name="anime_offline_database_summary_installed_unknown">Installato localmente</string>
     <string name="anime_offline_database_summary_not_installed">Non ancora scaricato</string>
@@ -3383,11 +3383,11 @@
     <string name="glass_material_cupertino_thin">Cupertino Sottile</string>
     <string name="glass_material_cupertino_regular">Cupertino Normale</string>
     <string name="glass_material_cupertino_thick">Cupertino Spesso</string>
-    <string name="glass_material_fluent_accent_acrylic_base">Fluent Accent Acrylic Base</string>
-    <string name="glass_material_fluent_accent_acrylic_default">Fluent Accent Acrylic Default</string>
+    <string name="glass_material_fluent_accent_acrylic_base">Fluent Accent Acrylic base</string>
+    <string name="glass_material_fluent_accent_acrylic_default">Fluent Accent Acrylic predefinito</string>
     <string name="glass_material_fluent_thin_acrylic">Fluent Thin Acrylic</string>
     <string name="glass_material_fluent_acrylic_base">Fluent Acrylic Base</string>
-    <string name="glass_material_fluent_acrylic_default">Fluent Acrylic Default</string>
+    <string name="glass_material_fluent_acrylic_default">Fluent Acrylic predefinito</string>
     <string name="glass_material_fluent_mica">Fluent Mica</string>
     <string name="glass_material_fluent_mica_alt">Fluent Mica Alt</string>
     <string name="mark_as_safe">Segna come non NSFW</string>

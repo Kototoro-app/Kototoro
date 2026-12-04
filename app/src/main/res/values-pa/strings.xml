@@ -875,7 +875,7 @@
     <string name="details_tracking_suggestion_summary">%1$s \'ਤੇ ਬਹੁਤ ਮਿਲਦਾ-ਜੁਲਦਾ ਆਈਟਮ ਮਿਲਿਆ: %2$s</string>
     <string name="details_tracking_suggestion_view">ਉਮੀਦਵਾਰ ਦੇਖੋ</string>
     <string name="details_tracking_suggestion_ignore">ਇਹ ਉਹੀ ਰਚਨਾ ਨਹੀਂ ਹੈ</string>
-    <string name="anime_offline_database">Anime Offline Database</string>
+    <string name="anime_offline_database">Anime ਆਫ਼ਲਾਈਨ ਡੈਟਾਬੇਸ</string>
     <string name="anime_offline_database_summary_installed">%1$s ਇੰਸਟਾਲ • %2$s ਨੂੰ ਅੱਪਡੇਟ ਕੀਤਾ</string>
     <string name="anime_offline_database_summary_installed_unknown">స్థानीय ਤੌਰ \'ਤੇ ਇੰਸਟਾਲ ਹੈ</string>
     <string name="anime_offline_database_summary_not_installed">ਅਜੇ ਡਾਊਨਲੋਡ ਨਹੀਂ ਕੀਤਾ</string>
@@ -2315,7 +2315,7 @@
     <string name="main_screen_fab">ਫਲੋਟਿੰਗ ਜਾਰੀ ਰੱਖੋ ਬਟਨ ਦਿਖਾਓ</string>
     <string name="main_screen_fab_summary">ਇੱਕ ਕਲਿੱਕ ਵਿੱਚ ਪੜ੍ਹਨਾ ਜਾਰੀ ਰੱਖਣ ਦੀ ਇਜਾਜ਼ਤ ਦਿੰਦਾ ਹੈ। ਇਹ ਬਟਨ ਗੁਪਤ ਮੋਡ ਵਿੱਚ ਜਾਂ ਇਤਿਹਾਸ ਖਾਲੀ ਹੋਣ ਤੇ ਦਿਖਾਈ ਨਹੀਂ ਦੇਵੇਗਾ</string>
     <string name="error_corrupted_zip">ਖਰਾਬ ਹੋਈ ZIP ਆਰਕਾਈਵ (%s)</string>
-    <string name="discord_rpc">Discord Rich Presence</string>
+    <string name="discord_rpc">Discord ਭਰਪੂਰ ਮੌਜੂਦਗੀ</string>
     <string name="discord_token">Discord ਟੋਕਨ</string>
     <string name="discord_token_summary">Rich Presence ਸਮਰੱਥ ਕਰਨ ਲਈ Discord ਨਾਲ ਸਾਈਨ ਇਨ ਕਰੋ</string>
     <string name="discord_token_description">ਆਪਣਾ Discord ਟੋਕਨ ਦਰਜ ਕਰੋ ਜਾਂ ਬ੍ਰਾਊਜ਼ਰ ਦੀ ਵਰਤੋਂ ਕਰਕੇ ਇਸਨੂੰ ਪ੍ਰਾਪਤ ਕਰਨ ਲਈ %s \'ਤੇ ਕਲیک ਕਰੋ</string>

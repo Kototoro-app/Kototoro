@@ -1144,7 +1144,7 @@
     <string name="welcome_ecosystems_summary">Kototoro hỗ trợ nhiều nhóm nguồn plugin để đọc và xem. Bắt đầu với các kho lưu trữ được đề xuất ở đây, sau đó tinh chỉnh chúng trong quản lý tiện ích mở rộng.</string>
     <string name="welcome_ecosystem_manga">Manga: Trình phân tích cú pháp JAR, Mihon, IReader, LNReader</string>
     <string name="welcome_ecosystem_novel">Tiểu thuyết: Legado, IReader, LNReader</string>
-    <string name="welcome_ecosystem_video">Video: Aniyomi, TVBox, Cloudstream</string>
+    <string name="welcome_ecosystem_video">Nội dung video: Aniyomi, TVBox, Cloudstream</string>
     <string name="welcome_plugin_repositories">Kho lưu trữ plugin</string>
     <string name="welcome_plugin_acknowledge">Tôi hiểu rằng các kho lưu trữ của bên thứ ba này được định cấu hình theo rủi ro của riêng tôi.</string>
     <string name="welcome_preferences_summary">Chọn ngôn ngữ và loại nội dung. Bạn có thể thay đổi điều này sau trong cài đặt nguồn.</string>
@@ -1514,7 +1514,7 @@
     <string name="details_tracking_suggestion_summary">Tìm thấy mục rất giống trên %1$s: %2$s</string>
     <string name="details_tracking_suggestion_view">Xem ứng viên</string>
     <string name="details_tracking_suggestion_ignore">Không phải tác phẩm này</string>
-    <string name="anime_offline_database">Anime Offline Database</string>
+    <string name="anime_offline_database">Cơ sở dữ liệu anime ngoại tuyến</string>
     <string name="anime_offline_database_summary_installed">Đã cài %1$s • cập nhật %2$s</string>
     <string name="anime_offline_database_summary_installed_unknown">Đã cài cục bộ</string>
     <string name="anime_offline_database_summary_not_installed">Chưa tải xuống</string>

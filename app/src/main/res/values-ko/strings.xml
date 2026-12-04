@@ -976,7 +976,7 @@
     <string name="details_tracking_suggestion_summary">%1$s에서 유사도가 매우 높은 항목을 찾았습니다: %2$s</string>
     <string name="details_tracking_suggestion_view">후보 보기</string>
     <string name="details_tracking_suggestion_ignore">동일한 작품이 아님</string>
-    <string name="anime_offline_database">Anime Offline Database</string>
+    <string name="anime_offline_database">애니 오프라인 데이터베이스</string>
     <string name="anime_offline_database_summary_installed">%1$s 설치됨 • %2$s 업데이트됨</string>
     <string name="anime_offline_database_summary_installed_unknown">로컬에 설치됨</string>
     <string name="anime_offline_database_summary_not_installed">아직 다운로드되지 않음</string>
@@ -2317,7 +2317,7 @@
     <string name="main_screen_fab">플로팅 이어보기 버튼 표시</string>
     <string name="main_screen_fab_summary">클릭 한 번으로 이어서 읽을 수 있습니다. 이 버튼은 시크릿 모드이거나 기록이 비어 있을 때 표시되지 않습니다</string>
     <string name="error_corrupted_zip">손상된 ZIP 압축파일 (%s)</string>
-    <string name="discord_rpc">Discord Rich Presence</string>
+    <string name="discord_rpc">Discord 리치 프레즌스</string>
     <string name="discord_token">Discord 토큰</string>
     <string name="discord_token_summary">Discord로 로그인하여 Rich Presence 활성화</string>
     <string name="discord_token_description">Discord 토큰을 입력하거나 %s을(를) 눌러 브라우저에서 가져오세요</string>

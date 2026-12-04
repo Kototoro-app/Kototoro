@@ -527,7 +527,7 @@
     <string name="welcome_ecosystems_summary">Kototoro tukee useita liitännäislähdeperheitä lukemiseen ja katseluun. Aloita suositelluilla tietovarastoilla täällä ja hienosäädä niitä myöhemmin laajennusten hallinnassa.</string>
     <string name="welcome_ecosystem_manga">Manga: JAR-jäsennys, Mihon, IReader, LNReader</string>
     <string name="welcome_ecosystem_novel">Romaanit: Legado, IReader, LNReader</string>
-    <string name="welcome_ecosystem_video">Video: Aniyomi, TVBox, Cloudstream</string>
+    <string name="welcome_ecosystem_video">Videot: Aniyomi, TVBox, Cloudstream</string>
     <string name="welcome_plugin_repositories">Liitännäisten tietovarastot</string>
     <string name="welcome_plugin_acknowledge">Ymmärrän, että näiden kolmansien osapuolten tietovarastojen käyttö tapahtuu omalla vastuullani.</string>
     <string name="welcome_preferences_summary">Valitse kielet ja sisällön tyypit. Voit muuttaa näitä myöhemmin lähteen asetuksissa.</string>
@@ -904,7 +904,7 @@
     <string name="details_tracking_suggestion_summary">Löytyi erittäin samankaltainen kohde palvelusta %1$s: %2$s</string>
     <string name="details_tracking_suggestion_view">Näytä ehdokas</string>
     <string name="details_tracking_suggestion_ignore">Ei sama teos</string>
-    <string name="anime_offline_database">Anime Offline Database</string>
+    <string name="anime_offline_database">Anime-offline-tietokanta</string>
     <string name="anime_offline_database_summary_installed">Asennettu %1$s • päivitetty %2$s</string>
     <string name="anime_offline_database_summary_installed_unknown">Asennettu paikallisesti</string>
     <string name="anime_offline_database_summary_not_installed">Ei ladattu vielä</string>
@@ -2317,7 +2317,7 @@
     <string name="main_screen_fab">Näytä kelluva Jatka-painike</string>
     <string name="main_screen_fab_summary">Mahdollistaa lukemisen jatkamisen yhdellä klikkauksella. Painike ei näy incognito-tilassa tai historian ollessa tyhjä</string>
     <string name="error_corrupted_zip">Vioittunut ZIP-arkisto (%s)</string>
-    <string name="discord_rpc">Discord Rich Presence</string>
+    <string name="discord_rpc">Discord-monipuolinen läsnäolo</string>
     <string name="discord_token">Discord-tunnus</string>
     <string name="discord_token_summary">Kirjaudu Discordiin ottaaksesi Rich Presencen käyttöön</string>
     <string name="discord_token_description">Kirjoita Discord-tunnuksesi tai hae se selaimella klikkaamalla %s</string>
@@ -3366,15 +3366,15 @@
     <string name="glass_material_haze_regular">Haze Regular</string>
     <string name="glass_material_haze_thick">Haze Thick</string>
     <string name="glass_material_haze_ultra_thick">Haze Ultra Thick</string>
-    <string name="glass_material_cupertino_ultra_thin">Cupertino Ultra Thin</string>
+    <string name="glass_material_cupertino_ultra_thin">Cupertino erittäin ohut</string>
     <string name="glass_material_cupertino_thin">Cupertino Thin</string>
     <string name="glass_material_cupertino_regular">Cupertino Regular</string>
     <string name="glass_material_cupertino_thick">Cupertino Thick</string>
-    <string name="glass_material_fluent_accent_acrylic_base">Fluent Accent Acrylic Base</string>
-    <string name="glass_material_fluent_accent_acrylic_default">Fluent Accent Acrylic Default</string>
+    <string name="glass_material_fluent_accent_acrylic_base">Fluent Accent Acrylic -perus</string>
+    <string name="glass_material_fluent_accent_acrylic_default">Fluent Accent Acrylic -oletus</string>
     <string name="glass_material_fluent_thin_acrylic">Fluent Thin Acrylic</string>
     <string name="glass_material_fluent_acrylic_base">Fluent Acrylic Base</string>
-    <string name="glass_material_fluent_acrylic_default">Fluent Acrylic Default</string>
+    <string name="glass_material_fluent_acrylic_default">Fluent Acrylic -oletus</string>
     <string name="glass_material_fluent_mica">Fluent Mica</string>
     <string name="glass_material_fluent_mica_alt">Fluent Mica Alt</string>
     <string name="mark_as_safe">Merkitse ei-NSFW:ksi</string>

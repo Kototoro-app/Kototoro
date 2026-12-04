@@ -2333,7 +2333,7 @@
     <string name="main_screen_fab">הצגת לחצן המשך צף</string>
     <string name="main_screen_fab_summary">מאפשר להמשיך לקרוא בלחיצה אחת. לחצן זה לא יופיע במצב גלישה בסתר או כאשר ההיסטוריה ריקה</string>
     <string name="error_corrupted_zip">ארכיון ZIP פגום (%s)</string>
-    <string name="discord_rpc">Discord Rich Presence</string>
+    <string name="discord_rpc">נוכחות עשירה של Discord</string>
     <string name="discord_token">אסימון Discord</string>
     <string name="discord_token_summary">התחברות ל-Discord כדי להפעיל Rich Presence</string>
     <string name="discord_token_description">הזן את אסימון ה-Discord שלך או לחץ על %s כדי לקבל אותו באמצעות הדפדפן</string>
@@ -3038,7 +3038,7 @@
     <string name="panorama_settings_style">אפקט הכריכה</string>
     <string name="panorama_settings_advanced">הגדרות מתקדמות</string>
     <string name="panorama_settings_restore_default">שחזר אפקט מאוזן</string>
-    <string name="panorama_settings_entry_summary">%1$s · %2$s effect · %3$s</string>
+    <string name="panorama_settings_entry_summary">%1$s · אפקט %2$s · %3$s</string>
     <string name="panorama_settings_disabled">Disabled</string>
     <string name="panorama_preset_clear">Clear</string>
     <string name="panorama_preset_balanced">Balanced</string>

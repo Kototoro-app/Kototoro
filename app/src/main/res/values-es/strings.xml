@@ -1239,7 +1239,7 @@
     <string name="video_enhancement_enabled">Activar para este vídeo</string>
     <string name="video_enhancement_algorithm">Algoritmo</string>
     <string name="video_enhancement_algorithm_anime4k">Anime4K (animación)</string>
-    <string name="video_enhancement_algorithm_fsr">AMD FSR 1.0 (general)</string>
+    <string name="video_enhancement_algorithm_fsr">AMD FSR 1.0 (genérico)</string>
     <string name="video_enhancement_anime4k_preset">Preajuste Anime4K</string>
     <string name="video_enhancement_anime4k_fast">Eficiencia</string>
     <string name="video_enhancement_anime4k_quality">Calidad</string>
@@ -1498,7 +1498,7 @@
     <string name="details_tracking_suggestion_summary">Se encontró un elemento muy similar en %1$s: %2$s</string>
     <string name="details_tracking_suggestion_view">Ver candidato</string>
     <string name="details_tracking_suggestion_ignore">No es la misma obra</string>
-    <string name="anime_offline_database">Anime Offline Database</string>
+    <string name="anime_offline_database">Base de datos de anime sin conexión</string>
     <string name="anime_offline_database_summary_installed">Instalado el %1$s • actualizado el %2$s</string>
     <string name="anime_offline_database_summary_installed_unknown">Instalado localmente</string>
     <string name="anime_offline_database_summary_not_installed">Aún no descargado</string>
@@ -3385,11 +3385,11 @@
     <string name="glass_material_cupertino_thin">Cupertino delgado</string>
     <string name="glass_material_cupertino_regular">Cupertino normal</string>
     <string name="glass_material_cupertino_thick">Cupertino grueso</string>
-    <string name="glass_material_fluent_accent_acrylic_base">Fluent Accent Acrylic Base</string>
-    <string name="glass_material_fluent_accent_acrylic_default">Fluent Accent Acrylic Default</string>
+    <string name="glass_material_fluent_accent_acrylic_base">Fluent Accent Acrylic base</string>
+    <string name="glass_material_fluent_accent_acrylic_default">Fluent Accent Acrylic predeterminado</string>
     <string name="glass_material_fluent_thin_acrylic">Fluent Thin Acrylic</string>
     <string name="glass_material_fluent_acrylic_base">Fluent Acrylic Base</string>
-    <string name="glass_material_fluent_acrylic_default">Fluent Acrylic Default</string>
+    <string name="glass_material_fluent_acrylic_default">Fluent Acrylic predeterminado</string>
     <string name="glass_material_fluent_mica">Fluent Mica</string>
     <string name="glass_material_fluent_mica_alt">Fluent Mica Alt</string>
     <string name="mark_as_safe">Marcar como no NSFW</string>
@@ -4458,8 +4458,8 @@
     <string name="pref_tablet_preview_card_style">Estilo de la tarjeta de vista previa</string>
     <string name="pref_tablet_preview_card_style_summary">Elige el diseño de la tarjeta de vista previa de la tableta</string>
     <string name="pref_tablet_preview_style_classic">Clásico (minimalista)</string>
-    <string name="pref_tablet_preview_style_apple_books">Editorial (Apple Books)</string>
-    <string name="pref_tablet_preview_style_apple_tv">Inspector (Apple TV)</string>
+    <string name="pref_tablet_preview_style_apple_books">Estilo editorial (Apple Books)</string>
+    <string name="pref_tablet_preview_style_apple_tv">Vista de inspección (Apple TV)</string>
     <string name="pref_tablet_preview_style_apple_music">Escaparate (Apple Music)</string>
     <string name="missing_chapter_indicators">Indicadores de capítulos faltantes</string>
     <string name="missing_chapter_indicators_summary">Marcar los huecos en la numeración de capítulos en las listas de capítulos</string>

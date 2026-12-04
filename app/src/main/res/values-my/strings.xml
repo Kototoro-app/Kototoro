@@ -875,7 +875,7 @@
     <string name="details_tracking_suggestion_summary">%1$s တွင် အလွန်ဆင်တူသော အရာတစ်ခုကို တွေ့ရှိသည်: %2$s</string>
     <string name="details_tracking_suggestion_view">အဆိုပြုချက်ကို ကြည့်ရန်</string>
     <string name="details_tracking_suggestion_ignore">လက်ရာ တူတူမဟုတ်ပါ</string>
-    <string name="anime_offline_database">Anime Offline Database</string>
+    <string name="anime_offline_database">Anime အော့ဖ်လိုင်း ဒေတာဘေ့စ်</string>
     <string name="anime_offline_database_summary_installed">%1$s ထည့်သွင်း • %2$s တွင် အပ်ဒိတ်</string>
     <string name="anime_offline_database_summary_installed_unknown">စက်တွင်း၌ ထည့်သွင်းပြီး</string>
     <string name="anime_offline_database_summary_not_installed">မဒေါင်းရသေးပါ</string>
@@ -2315,7 +2315,7 @@
     <string name="main_screen_fab">ပေါ်နေသော ဆက်ဖတ်ရန် ခလုတ်ကို ပြသရန်</string>
     <string name="main_screen_fab_summary">တစ်ချက်နှိပ်ရုံဖြင့် ဆက်ဖတ်နိုင်စေသည်။ ဤခလုတ်သည် လျှို့ဝှက်မုဒ်တွင် သို့မဟုတ် မှတ်တမ်းမရှိသည့်အခါ ပေါ်လာမည် မဟုတ်ပါ</string>
     <string name="error_corrupted_zip">ပျက်စီးနေသော ZIP ဖိုင် (%s)</string>
-    <string name="discord_rpc">Discord Rich Presence</string>
+    <string name="discord_rpc">Discord ကြွယ်ဝသော တည်ရှိမှု</string>
     <string name="discord_token">Discord တိုကင်</string>
     <string name="discord_token_summary">Rich Presence ကို ဖွင့်ရန် Discord ဖြင့် ဝင်ရောက်ပါ</string>
     <string name="discord_token_description">သင့် Discord တိုကင်ကို ထည့်ပါ သို့မဟုတ် ဘရောက်ဆာကို အသုံးပြု၍ ရယူရန် %s ကို နှိပ်ပါ</string>
@@ -3926,7 +3926,7 @@
     <string name="migration_config_family">%1$s · %2$d entries</string>
     <string name="migration_selected_count">%d selected</string>
     <string name="migration_config_categories_locked">Categories always kept</string>
-    <string name="migration_selected_of">%1$d of %2$d selected</string>
+    <string name="migration_selected_of">%1$d / %2$d ရွေးချယ်ပြီး</string>
     <string name="migration_next_with_count">Next · %d</string>
     <string name="migration_filter_selected">Selected</string>
     <string name="migration_filter_unselected">မရွေးရသေး</string>
@@ -3947,7 +3947,7 @@
     <string name="search_displayed_results">%1$d shown</string>
     <string name="search_source_type_count">ရင်းမြစ်အမျိုးအစား %1$d ခု</string>
     <string name="library_search_placeholder">%1$s တွင် ရှာရန်</string>
-    <string name="library_search_apply">Filter %1$s by “%2$s”</string>
+    <string name="library_search_apply">%1$s ကို “%2$s” ဖြင့် စစ်ထုတ်ပါ</string>
     <string name="library_search_show_all">%1$s ၏ အားလုံးကို ပြရန်</string>
     <string name="library_search_matches">In %1$s</string>
     <string name="library_search_no_matches">Nothing in %1$s.</string>

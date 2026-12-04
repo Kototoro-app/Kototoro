@@ -1301,7 +1301,7 @@
     <string name="details_tracking_suggestion_summary">%1$s पर अत्यधिक समान आइटम मिला: %2$s</string>
     <string name="details_tracking_suggestion_view">उम्मीदवार देखें</string>
     <string name="details_tracking_suggestion_ignore">समान कृति नहीं है</string>
-    <string name="anime_offline_database">Anime Offline Database</string>
+    <string name="anime_offline_database">Anime ऑफ़लाइन डेटाबेस</string>
     <string name="anime_offline_database_summary_installed">इंस्टॉल किया गया %1$s • अपडेट किया गया %2$s</string>
     <string name="anime_offline_database_summary_installed_unknown">स्थानीय रूप से इंस्टॉल</string>
     <string name="anime_offline_database_summary_not_installed">अभी तक डाउनलोड नहीं हुआ</string>
@@ -2324,7 +2324,7 @@
     <string name="main_screen_fab">फ्लोटिंग जारी रखें बटन दिखाएं</string>
     <string name="main_screen_fab_summary">एक क्लिक में पढ़ना जारी रखने की अनुमति देता है। यह बटन गुप्त मोड में या इतिहास खाली होने पर दिखाई नहीं देगा</string>
     <string name="error_corrupted_zip">दूषित ZIP फ़ाइल (%s)</string>
-    <string name="discord_rpc">Discord Rich Presence</string>
+    <string name="discord_rpc">Discord समृद्ध उपस्थिति</string>
     <string name="discord_token">Discord टोकन</string>
     <string name="discord_token_summary">Rich Presence सक्षम करने के लिए Discord से साइन इन करें</string>
     <string name="discord_token_description">अपना Discord टोकन दर्ज करें या ब्राउज़र से पाने के लिए %s पर क्लिक करें</string>
@@ -3380,15 +3380,15 @@
     <string name="glass_material_haze_regular">हेज़ रेगुलर</string>
     <string name="glass_material_haze_thick">हेज़ थिक</string>
     <string name="glass_material_haze_ultra_thick">हेज़ अल्ट्रा थिक</string>
-    <string name="glass_material_cupertino_ultra_thin">Cupertino Ultra Thin</string>
+    <string name="glass_material_cupertino_ultra_thin">Cupertino अति पतला</string>
     <string name="glass_material_cupertino_thin">Cupertino Thin</string>
     <string name="glass_material_cupertino_regular">Cupertino Regular</string>
     <string name="glass_material_cupertino_thick">Cupertino Thick</string>
-    <string name="glass_material_fluent_accent_acrylic_base">Fluent Accent Acrylic Base</string>
-    <string name="glass_material_fluent_accent_acrylic_default">Fluent Accent Acrylic Default</string>
+    <string name="glass_material_fluent_accent_acrylic_base">Fluent Accent Acrylic आधार</string>
+    <string name="glass_material_fluent_accent_acrylic_default">Fluent Accent Acrylic डिफ़ॉल्ट</string>
     <string name="glass_material_fluent_thin_acrylic">Fluent Thin Acrylic</string>
     <string name="glass_material_fluent_acrylic_base">Fluent Acrylic Base</string>
-    <string name="glass_material_fluent_acrylic_default">Fluent Acrylic Default</string>
+    <string name="glass_material_fluent_acrylic_default">Fluent Acrylic डिफ़ॉल्ट</string>
     <string name="glass_material_fluent_mica">Fluent Mica</string>
     <string name="glass_material_fluent_mica_alt">Fluent Mica Alt</string>
     <string name="mark_as_safe">सुरक्षित करें</string>

@@ -852,7 +852,7 @@
     <string name="telegram_integration">Integração com Telegram</string>
     <string name="discord_token">Token do Discord</string>
     <string name="discord_token_summary">Insira seu Token do Discord para habilitar a Rich Presence</string>
-    <string name="discord_rpc">Discord Rich Presence</string>
+    <string name="discord_rpc">Presença avançada do Discord</string>
     <string name="discord_token_description">Insira seu Token do Discord ou clique em %s para obtê-lo usando o navegador</string>
     <string name="read_on_s">Leia em %s</string>
     <string name="saved_filters">Filtros salvos</string>
@@ -1145,7 +1145,7 @@
     <string name="welcome_ecosystems_title">Ecossistema de fontes</string>
     <string name="welcome_ecosystems_summary">O Kototoro aceita várias famílias de fontes de plugins para leitura e exibição. Comece com os repositórios recomendados aqui e ajuste-os depois no gerenciamento de extensões.</string>
     <string name="welcome_ecosystem_manga">Mangá: parsers JAR, Mihon, IReader, LNReader</string>
-    <string name="welcome_ecosystem_novel">Novel: Legado, IReader, LNReader</string>
+    <string name="welcome_ecosystem_novel">Romance: Legado, IReader, LNReader</string>
     <string name="welcome_ecosystem_video">Vídeo: Aniyomi, TVBox, Cloudstream</string>
     <string name="welcome_plugin_repositories">Repositórios de plugins</string>
     <string name="welcome_plugin_acknowledge">Entendo que estes repositórios de terceiros são configurados por minha conta e risco.</string>
@@ -1514,7 +1514,7 @@
     <string name="details_tracking_suggestion_summary">Encontrado um item muito semelhante em %1$s: %2$s</string>
     <string name="details_tracking_suggestion_view">Ver candidato</string>
     <string name="details_tracking_suggestion_ignore">Não é a mesma obra</string>
-    <string name="anime_offline_database">Anime Offline Database</string>
+    <string name="anime_offline_database">Banco de dados de anime offline</string>
     <string name="anime_offline_database_summary_installed">Instalado em %1$s • atualizado em %2$s</string>
     <string name="anime_offline_database_summary_installed_unknown">Instalado localmente</string>
     <string name="anime_offline_database_summary_not_installed">Ainda não baixado</string>
@@ -3379,11 +3379,11 @@
     <string name="glass_material_cupertino_thin">Cupertino Fino</string>
     <string name="glass_material_cupertino_regular">Cupertino Regular</string>
     <string name="glass_material_cupertino_thick">Cupertino Grosso</string>
-    <string name="glass_material_fluent_accent_acrylic_base">Fluent Accent Acrylic Base</string>
-    <string name="glass_material_fluent_accent_acrylic_default">Fluent Accent Acrylic Default</string>
+    <string name="glass_material_fluent_accent_acrylic_base">Fluent Accent Acrylic base</string>
+    <string name="glass_material_fluent_accent_acrylic_default">Fluent Accent Acrylic padrão</string>
     <string name="glass_material_fluent_thin_acrylic">Fluent Thin Acrylic</string>
     <string name="glass_material_fluent_acrylic_base">Fluent Acrylic Base</string>
-    <string name="glass_material_fluent_acrylic_default">Fluent Acrylic Default</string>
+    <string name="glass_material_fluent_acrylic_default">Fluent Acrylic padrão</string>
     <string name="glass_material_fluent_mica">Fluent Mica</string>
     <string name="glass_material_fluent_mica_alt">Fluent Mica Alt</string>
     <string name="mark_as_safe">Marcar como não-NSFW</string>
@@ -4455,7 +4455,7 @@
     <string name="pref_tablet_preview_card_style">Estilo do cartão de pré-visualização</string>
     <string name="pref_tablet_preview_card_style_summary">Escolha o layout do cartão de pré-visualização do tablet</string>
     <string name="pref_tablet_preview_style_classic">Clássico (minimalista)</string>
-    <string name="pref_tablet_preview_style_apple_books">Editorial (Apple Books)</string>
+    <string name="pref_tablet_preview_style_apple_books">Estilo editorial (Apple Books)</string>
     <string name="pref_tablet_preview_style_apple_tv">Inspetor (Apple TV)</string>
     <string name="pref_tablet_preview_style_apple_music">Vitrine (Apple Music)</string>
     <string name="missing_chapter_indicators">Indicadores de capítulos ausentes</string>

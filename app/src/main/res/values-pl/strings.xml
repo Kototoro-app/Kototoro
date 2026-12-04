@@ -1474,7 +1474,7 @@
     <string name="details_tracking_suggestion_summary">Znaleziono bardzo podobny element w %1$s: %2$s</string>
     <string name="details_tracking_suggestion_view">Wyświetl kandydata</string>
     <string name="details_tracking_suggestion_ignore">To nie ten tytuł</string>
-    <string name="anime_offline_database">Anime Offline Database</string>
+    <string name="anime_offline_database">Baza anime offline</string>
     <string name="anime_offline_database_summary_installed">Zainstalowano %1$s • zaktualizowano %2$s</string>
     <string name="anime_offline_database_summary_installed_unknown">Zainstalowano lokalnie</string>
     <string name="anime_offline_database_summary_not_installed">Nie pobrano</string>
@@ -2346,7 +2346,7 @@
     <string name="local_storage_cleanup">Czyszczenie pamięci lokalnej</string>
     <string name="main_screen_fab">Pokaż pływający przycisk Kontynuuj</string>
     <string name="error_corrupted_zip">Uszkodzone archiwum ZIP (%s)</string>
-    <string name="discord_rpc">Discord Rich Presence</string>
+    <string name="discord_rpc">Rozszerzona obecność Discord</string>
     <string name="discord_token">Token Discord</string>
     <string name="discord_token_summary">Zaloguj się przez Discord, aby włączyć Rich Presence</string>
     <string name="discord_token_description">Wpisz token Discord lub kliknij %s, aby pobrać go przez przeglądarkę</string>

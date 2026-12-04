@@ -1517,7 +1517,7 @@
     <string name="details_tracking_suggestion_summary">Знайдено дуже схожий елемент на %1$s: %2$s</string>
     <string name="details_tracking_suggestion_view">Переглянути кандидат</string>
     <string name="details_tracking_suggestion_ignore">Це інший твір</string>
-    <string name="anime_offline_database">Anime Offline Database</string>
+    <string name="anime_offline_database">Офлайн-база аніме</string>
     <string name="anime_offline_database_summary_installed">Інстальовано %1$s • оновлено %2$s</string>
     <string name="anime_offline_database_summary_installed_unknown">Інстальовано локально</string>
     <string name="anime_offline_database_summary_not_installed">Ще не завантажено</string>
@@ -3406,7 +3406,7 @@
     <string name="glass_material_fluent_accent_acrylic_default">Fluent Acrylic Default (акцентний)</string>
     <string name="glass_material_fluent_thin_acrylic">Fluent Thin Acrylic</string>
     <string name="glass_material_fluent_acrylic_base">Fluent Acrylic Base</string>
-    <string name="glass_material_fluent_acrylic_default">Fluent Acrylic Default</string>
+    <string name="glass_material_fluent_acrylic_default">Fluent Acrylic (типовий)</string>
     <string name="glass_material_fluent_mica">Fluent Mica</string>
     <string name="glass_material_fluent_mica_alt">Fluent Mica Alt</string>
     <string name="mark_as_safe">Позначити як безпеч.</string>

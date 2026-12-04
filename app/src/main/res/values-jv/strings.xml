@@ -442,8 +442,8 @@
     <string name="welcome_ecosystems_title">Ekosistem sumber</string>
     <string name="welcome_ecosystems_summary">Kototoro ndhukung sawetara kulawarga sumber plugin kanggo maca lan nonton. Mulai karo gudang sing disaranake ing kene, banjur setel maneh mengko ing manajemen ekstensi.</string>
     <string name="welcome_ecosystem_manga">Manga: Parser JAR, Mihon, IReader, LNReader</string>
-    <string name="welcome_ecosystem_novel">Novel: Legado, IReader, LNReader</string>
-    <string name="welcome_ecosystem_video">Video: Aniyomi, TVBox, Cloudstream</string>
+    <string name="welcome_ecosystem_novel">Cariyos: Legado, IReader, LNReader</string>
+    <string name="welcome_ecosystem_video">Film: Aniyomi, TVBox, Cloudstream</string>
     <string name="welcome_plugin_repositories">Gudang plugin</string>
     <string name="welcome_plugin_acknowledge">Aku ngerti yen gudang pihak katelu iki dikonfigurasi kanthi resiko tanggung jawabku dhewe.</string>
     <string name="welcome_preferences_summary">Pilih basa lan jinis konten. Sampeyan bisa ngowahi iki mengko ing setelan sumber.</string>
@@ -2317,7 +2317,7 @@
     <string name="main_screen_fab">Tuduhake tombol Terusake ngambang</string>
     <string name="main_screen_fab_summary">Ngidini nerusake maca mung siji klik. Tombol iki ora bakal katon ing mode penyamaran utawa nalika riwayat kosong</string>
     <string name="error_corrupted_zip">Arsip ZIP rusak (%s)</string>
-    <string name="discord_rpc">Discord Rich Presence</string>
+    <string name="discord_rpc">Rich Presence Discord</string>
     <string name="discord_token">Token Discord</string>
     <string name="discord_token_summary">Mlebu nganggo Discord kanggo mengaktifake Rich Presence</string>
     <string name="discord_token_description">Ketik Token Discord utawa klik %s kanggo njupuk nggunakake pangotak</string>
@@ -3183,7 +3183,7 @@
     <string name="unknown_author">Pangripta ewuh</string>
     <string name="epub_ebook_description">EPUB Ebook: %s</string>
     <string name="rank">Peringkat</string>
-    <string name="episode_number_format">Episode %1$s\n\n%2$s</string>
+    <string name="episode_number_format">Episod %1$s\n\n%2$s</string>
     <string name="source_type_ireader">IReader</string>
     <string name="source_type_lnreader">LNReader</string>
     <string name="lnreader_plugins">Plugin LNReader</string>
@@ -3220,7 +3220,7 @@
     <string name="reader_translation_task_diag_ocr_param">Konfigurasi OCR: %1$s</string>
     <string name="reader_translation_task_diag_ocr_attempt">Sartaning OCR: %1$s</string>
     <string name="reader_translation_task_diag_local_stat">Terjemahan Lokal: Panyuwunan %1$d, Rampung %2$d/%3$d</string>
-    <string name="reader_translation_task_diag_render_bubble">Render Bubbles: %1$d</string>
+    <string name="reader_translation_task_diag_render_bubble">Render gelembung: %1$d</string>
     <string name="reader_translation_task_diag_perf">Métricas Kinerja:</string>
     <string name="reader_translation_task_diag_fail_code">Kode Gagal: %1$s</string>
     <string name="reader_translation_task_diag_fail_reason">Alesan Gagal: %1$s</string>
@@ -3375,11 +3375,11 @@
     <string name="glass_material_cupertino_thin">Cupertino Tipis</string>
     <string name="glass_material_cupertino_regular">Cupertino Biasa</string>
     <string name="glass_material_cupertino_thick">Cupertino Kandel</string>
-    <string name="glass_material_fluent_accent_acrylic_base">Fluent Accent Acrylic Base</string>
-    <string name="glass_material_fluent_accent_acrylic_default">Fluent Accent Acrylic Default</string>
+    <string name="glass_material_fluent_accent_acrylic_base">Fluent Accent Acrylic dhasar</string>
+    <string name="glass_material_fluent_accent_acrylic_default">Fluent Accent Acrylic gawan</string>
     <string name="glass_material_fluent_thin_acrylic">Fluent Thin Acrylic</string>
     <string name="glass_material_fluent_acrylic_base">Fluent Acrylic Base</string>
-    <string name="glass_material_fluent_acrylic_default">Fluent Acrylic Default</string>
+    <string name="glass_material_fluent_acrylic_default">Fluent Acrylic gawan</string>
     <string name="glass_material_fluent_mica">Fluent Mica</string>
     <string name="glass_material_fluent_mica_alt">Fluent Mica Alt</string>
     <string name="mark_as_safe">Tandhani aman</string>
@@ -4451,7 +4451,7 @@
     <string name="pref_tablet_preview_card_style">Gaya kartu pratinjau</string>
     <string name="pref_tablet_preview_card_style_summary">Pilih tata letak kartu pratinjau ing tablèt</string>
     <string name="pref_tablet_preview_style_classic">Klasik (Minimalis)</string>
-    <string name="pref_tablet_preview_style_apple_books">Editorial (Apple Books)</string>
+    <string name="pref_tablet_preview_style_apple_books">Edhitorial (Apple Books)</string>
     <string name="pref_tablet_preview_style_apple_tv">Inspektur (Apple TV)</string>
     <string name="pref_tablet_preview_style_apple_music">Pajangan (Apple Music)</string>
     <string name="missing_chapter_indicators">Pananda bab sing ilang</string>

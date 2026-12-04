@@ -859,7 +859,7 @@
     <string name="chapters_load_failed">Neuspjelo učitavanje popisa poglavlja</string>
     <string name="telegram_integration">Telegram integracija</string>
     <string name="test_parser">Testiraj izvor mange</string>
-    <string name="discord_rpc">Discord Rich Presence</string>
+    <string name="discord_rpc">Discord obogaćena prisutnost</string>
     <string name="discord_token_summary">Unesi svoj Discord token za uključivanje Rich Presence podataka</string>
     <string name="saved_filters">Spremljeni filtri</string>
     <string name="enter_name">Upiši ime</string>
@@ -1144,7 +1144,7 @@
     <string name="welcome_ecosystems_summary">Kototoro podržava više obitelji izvora dodataka za čitanje i gledanje. Počni s preporučenim spremištima ovdje, a kasnije ih prilagodi u upravljanju proširenjima.</string>
     <string name="welcome_ecosystem_manga">Manga: JAR raspršivači, Mihon, IReader, LNReader</string>
     <string name="welcome_ecosystem_novel">Roman: Legado, IReader, LNReader</string>
-    <string name="welcome_ecosystem_video">Video: Aniyomi, TVBox, Cloudstream</string>
+    <string name="welcome_ecosystem_video">Videozapisi: Aniyomi, TVBox, Cloudstream</string>
     <string name="welcome_plugin_repositories">Spremišta dodataka</string>
     <string name="welcome_plugin_acknowledge">Razumijem da ova spremišta trećih strana konfiguriram na vlastitu odgovornost.</string>
     <string name="welcome_preferences_summary">Odaberi jezike i vrste sadržaja. To možeš promijeniti kasnije u postavkama izvora.</string>
@@ -1511,7 +1511,7 @@
     <string name="details_tracking_suggestion_summary">Pronađen vrlo sličan sadržaj na %1$s: %2$s</string>
     <string name="details_tracking_suggestion_view">Prikaži kandidata</string>
     <string name="details_tracking_suggestion_ignore">Nije isto djelo</string>
-    <string name="anime_offline_database">Anime Offline Database</string>
+    <string name="anime_offline_database">Izvanmrežna baza animea</string>
     <string name="anime_offline_database_summary_installed">Instalirano %1$s • ažurirano %2$s</string>
     <string name="anime_offline_database_summary_installed_unknown">Instalirano lokalno</string>
     <string name="anime_offline_database_summary_not_installed">Još nije preuzeto</string>

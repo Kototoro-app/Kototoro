@@ -1079,7 +1079,7 @@
     <string name="details_tracking_suggestion_summary">พบรายการที่คล้ายกันมากบน %1$s: %2$s</string>
     <string name="details_tracking_suggestion_view">ดูรายการที่ตรงกัน</string>
     <string name="details_tracking_suggestion_ignore">ไม่ใช่เรื่องเดียวกัน</string>
-    <string name="anime_offline_database">Anime Offline Database</string>
+    <string name="anime_offline_database">ฐานข้อมูลอนิเมะออฟไลน์</string>
     <string name="anime_offline_database_summary_installed">ติดตั้งแล้ว %1$s • อัปเดตเมื่อ %2$s</string>
     <string name="anime_offline_database_summary_installed_unknown">ติดตั้งในเครื่องแล้ว</string>
     <string name="anime_offline_database_summary_not_installed">ยังไม่ได้ดาวน์โหลด</string>
@@ -2318,7 +2318,7 @@
     <string name="main_screen_fab">แสดงปุ่มอ่านต่อลอย</string>
     <string name="main_screen_fab_summary">ช่วยให้คุณอ่านต่อได้ในคลิกเดียว ปุ่มนี้จะไม่ปรากฏในโหมดไม่ระบุตัวตนหรือเมื่อประวัติการอ่านว่างเปล่า</string>
     <string name="error_corrupted_zip">ไฟล์ ZIP เสียหาย (%s)</string>
-    <string name="discord_rpc">Discord Rich Presence</string>
+    <string name="discord_rpc">สถานะที่สมบูรณ์ของ Discord</string>
     <string name="discord_token">Discord Token</string>
     <string name="discord_token_summary">ลงชื่อเข้าใช้ด้วย Discord เพื่อเปิดใช้งาน Rich Presence</string>
     <string name="discord_token_description">ป้อน Discord Token ของคุณหรือคลิก %s เพื่อรับผ่านเบราว์เซอร์</string>
@@ -3023,7 +3023,7 @@
     <string name="panorama_settings_style">เอฟเฟกต์ปก</string>
     <string name="panorama_settings_advanced">ตั้งค่าขั้นสูง</string>
     <string name="panorama_settings_restore_default">คืนค่าเอฟเฟกต์ที่สมดุล</string>
-    <string name="panorama_settings_entry_summary">%1$s · %2$s effect · %3$s</string>
+    <string name="panorama_settings_entry_summary">%1$s · เอฟเฟกต์ %2$s · %3$s</string>
     <string name="panorama_settings_disabled">Disabled</string>
     <string name="panorama_preset_clear">Clear</string>
     <string name="panorama_preset_balanced">Balanced</string>

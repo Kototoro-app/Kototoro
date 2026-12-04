@@ -659,7 +659,7 @@
     <string name="welcome_ecosystems_summary">Kototoro støttar fleire utvidingskjeldefamiliar for lesing og titting. Start med dei tilrådde arkiva her, og finjuster dei seinare i utvidingseininga.</string>
     <string name="welcome_ecosystem_manga">Manga: JAR-tolkarar, Mihon, IReader, LNReader</string>
     <string name="welcome_ecosystem_novel">Roman: Legado, IReader, LNReader</string>
-    <string name="welcome_ecosystem_video">Video: Aniyomi, TVBox, Cloudstream</string>
+    <string name="welcome_ecosystem_video">Videoar: Aniyomi, TVBox, Cloudstream</string>
     <string name="welcome_plugin_repositories">Utvidingslager</string>
     <string name="welcome_plugin_acknowledge">Eg er innforstått med at desse tredjepartsarkiva blir sette opp på eige ansvar.</string>
     <string name="welcome_preferences_summary">Vel språk og innhaldstypar. Du kan endre dette seinare i kjeldeinnstillingane.</string>
@@ -1030,7 +1030,7 @@
     <string name="details_tracking_suggestion_summary">Fann eit svært likt element på %1$s: %2$s</string>
     <string name="details_tracking_suggestion_view">Vis kandidat</string>
     <string name="details_tracking_suggestion_ignore">Ikkje same verket</string>
-    <string name="anime_offline_database">Anime Offline Database</string>
+    <string name="anime_offline_database">Anime-database utan nett</string>
     <string name="anime_offline_database_summary_installed">Installert %1$s • oppdatert %2$s</string>
     <string name="anime_offline_database_summary_installed_unknown">Installert lokalt</string>
     <string name="anime_offline_database_summary_not_installed">Ikkje lasta ned enno</string>
@@ -2317,7 +2317,7 @@
     <string name="main_screen_fab">Vis flytande «Hald fram»-knapp</string>
     <string name="main_screen_fab_summary">Gjer det mogleg å halda fram med å lesa med eitt klikk. Denne knappen vil ikkje syna i inkognitomodus eller når historikken er tom</string>
     <string name="error_corrupted_zip">Felta ZIP-arkiv (%s)</string>
-    <string name="discord_rpc">Discord Rich Presence</string>
+    <string name="discord_rpc">Discord rik tilstades</string>
     <string name="discord_token">Discord-feilretting</string>
     <string name="discord_token_summary">Logg inn med Discord for å aktivera Rich Presence</string>
     <string name="discord_token_description">Skriv inn Discord-polletten din eller trykk på %s for å henta han via nettlesaren</string>
@@ -3022,7 +3022,7 @@
     <string name="panorama_settings_style">Omslagseffekt</string>
     <string name="panorama_settings_advanced">Avanserte innstillingar</string>
     <string name="panorama_settings_restore_default">Gjenopprett balanseeffekt</string>
-    <string name="panorama_settings_entry_summary">%1$s · %2$s effect · %3$s</string>
+    <string name="panorama_settings_entry_summary">%1$s · %2$s-effekt · %3$s</string>
     <string name="panorama_settings_disabled">Disabled</string>
     <string name="panorama_preset_clear">Clear</string>
     <string name="panorama_preset_balanced">Balanced</string>
@@ -3185,7 +3185,7 @@
     <string name="unknown_author">Ukjent forfattar</string>
     <string name="epub_ebook_description">EPUB-e-bok: %s</string>
     <string name="rank">Rangering</string>
-    <string name="episode_number_format">Episode %1$s\n\n%2$s</string>
+    <string name="episode_number_format">Ep. %1$s\n\n%2$s</string>
     <string name="source_type_ireader">IReader</string>
     <string name="source_type_lnreader">LNReader</string>
     <string name="lnreader_plugins">LNReader-tillegg</string>
@@ -4023,7 +4023,7 @@
     <string name="kitsu_info_age_rating">Aldersgrense</string>
     <string name="kitsu_info_episodes">Episodar</string>
     <string name="kitsu_info_episode_length">Varighet</string>
-    <string name="kitsu_episode_length_value">%1$d min per episode</string>
+    <string name="kitsu_episode_length_value">%1$d min. per episode</string>
     <string name="kitsu_info_average_rating">Gjennomsnitt</string>
     <string name="kitsu_info_popularity_rank">Popularitetsrang</string>
     <string name="kitsu_info_rating_rank">Rangering</string>

@@ -840,7 +840,7 @@
     <string name="main_screen_fab">Показать плавающую кнопку «Продолжить»</string>
     <string name="main_screen_fab_summary">Позволяет продолжить чтение одним кликом. Эта кнопка не отображается в режиме инкогнито или при пустой истории</string>
     <string name="error_corrupted_zip">Повреждённый ZIP-архив (%s)</string>
-    <string name="discord_rpc">Discord Rich Presence</string>
+    <string name="discord_rpc">Расширенный статус Discord</string>
     <string name="discord_token">Токен Discord</string>
     <string name="discord_token_summary">Введите свой токен Discord, чтобы включить Rich Presence</string>
     <string name="discord_token_description">Введите свой токен Discord или нажмите %s, чтобы получить его через браузер</string>
@@ -1515,7 +1515,7 @@
     <string name="details_tracking_suggestion_summary">Найдено похожее на %1$s: %2$s</string>
     <string name="details_tracking_suggestion_view">Посмотреть</string>
     <string name="details_tracking_suggestion_ignore">Не то произведение</string>
-    <string name="anime_offline_database">Anime Offline Database</string>
+    <string name="anime_offline_database">Офлайн-база аниме</string>
     <string name="anime_offline_database_summary_installed">Установлено %1$s • обн. %2$s</string>
     <string name="anime_offline_database_summary_installed_unknown">Установлено локально</string>
     <string name="anime_offline_database_summary_not_installed">Еще не загружено</string>
@@ -3398,15 +3398,15 @@
     <string name="glass_material_haze_regular">Haze Regular</string>
     <string name="glass_material_haze_thick">Haze Thick</string>
     <string name="glass_material_haze_ultra_thick">Haze Ultra Thick</string>
-    <string name="glass_material_cupertino_ultra_thin">Cupertino Ultra Thin</string>
+    <string name="glass_material_cupertino_ultra_thin">Cupertino сверхтонкий</string>
     <string name="glass_material_cupertino_thin">Cupertino Thin</string>
     <string name="glass_material_cupertino_regular">Cupertino Regular</string>
     <string name="glass_material_cupertino_thick">Cupertino Thick</string>
-    <string name="glass_material_fluent_accent_acrylic_base">Fluent Accent Acrylic Base</string>
-    <string name="glass_material_fluent_accent_acrylic_default">Fluent Accent Acrylic Default</string>
+    <string name="glass_material_fluent_accent_acrylic_base">Fluent Accent Acrylic (база)</string>
+    <string name="glass_material_fluent_accent_acrylic_default">Fluent Accent Acrylic (по умолчанию)</string>
     <string name="glass_material_fluent_thin_acrylic">Fluent Thin Acrylic</string>
     <string name="glass_material_fluent_acrylic_base">Fluent Acrylic Base</string>
-    <string name="glass_material_fluent_acrylic_default">Fluent Acrylic Default</string>
+    <string name="glass_material_fluent_acrylic_default">Fluent Acrylic (по умолчанию)</string>
     <string name="glass_material_fluent_mica">Fluent Mica</string>
     <string name="glass_material_fluent_mica_alt">Fluent Mica Alt</string>
     <string name="mark_as_safe">Без NSFW</string>

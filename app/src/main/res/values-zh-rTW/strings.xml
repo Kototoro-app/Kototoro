@@ -434,7 +434,7 @@
     <string name="enabled_d_of_d">%2$d 之 %1$d 啟用</string>
     <string name="user_agent">UserAgent 標頭</string>
     <string name="sync_host_description">您可以使用自建同步伺服器或預設伺服器。如果您不確定您在做什麼，請勿變更此項。</string>
-    <string name="reader_info_pattern">Ch. %1$d/%2$d Pg. %3$d/%4$d</string>
+    <string name="reader_info_pattern">章 %1$d/%2$d 頁 %3$d/%4$d</string>
     <string name="download_option_all_chapters">所有 %s 翻譯的章節</string>
     <string name="download_option_next_unread_n_chapters">下一個未讀 %s</string>
     <string name="download_option_first_n_chapters">最初 %s</string>

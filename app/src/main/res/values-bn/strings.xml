@@ -1082,7 +1082,7 @@
     <string name="incognito_mode">ইনকগনিটো মোড</string>
     <string name="no_chapters">No chapters</string>
     <string name="automatic_scroll">স্বয়ংক্রিয় স্ক্রোল</string>
-    <string name="reader_info_pattern">Ch. %1$d/%2$d Pg. %3$d/%4$d</string>
+    <string name="reader_info_pattern">অধ্যা. %1$d/%2$d পৃ. %3$d/%4$d</string>
     <string name="reader_info_bar">রিডারে তথ্য বার দেখান</string>
     <string name="reader_info_bar_layout">তথ্য বারের লেআউট</string>
     <string name="reader_info_bar_layout_centered">Centered</string>
@@ -2316,7 +2316,7 @@
     <string name="main_screen_fab">ভাসমান \'চালিয়ে যান\' বাটন দেখান</string>
     <string name="main_screen_fab_summary">এক ক্লিকে পড়া চালিয়ে যেতে দেয়। ইনকগনিটো মোডে বা ইতিহাস খালি থাকলে এই বাটনটি প্রদর্শিত হবে না</string>
     <string name="error_corrupted_zip">ত্রুটিপূর্ণ ZIP আর্কাইভ (%s)</string>
-    <string name="discord_rpc">Discord Rich Presence</string>
+    <string name="discord_rpc">Discord সমৃদ্ধ উপস্থিতি</string>
     <string name="discord_token">Discord টোকেন</string>
     <string name="discord_token_summary">Rich Presence সক্ষম করতে Discord-এ সাইন ইন করুন</string>
     <string name="discord_token_description">আপনার Discord টোকেন লিখুন অথবা ব্রাউজার ব্যবহার করে এটি পেতে %s-এ ক্লিক করুন</string>
@@ -3245,7 +3245,7 @@
     <string name="reader_translation_task_stat_hit">হিট</string>
     <string name="reader_translation_task_stat_miss">মিস</string>
     <string name="reader_translation_task_bench_title">[চ্যাপ্টার বেসলাইন]</string>
-    <string name="reader_translation_task_bench_sampled">Sampled: %1$d/%2$d pg</string>
+    <string name="reader_translation_task_bench_sampled">নমুনা: %1$d/%2$d পৃ.</string>
     <string name="reader_translation_task_bench_dist_total">মোট সময়</string>
     <string name="reader_translation_task_bench_dist_ocr">OCR</string>
     <string name="reader_translation_task_bench_dist_trans">অনুবাদ</string>

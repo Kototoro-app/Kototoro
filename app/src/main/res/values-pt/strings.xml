@@ -1511,7 +1511,7 @@
     <string name="details_tracking_suggestion_summary">Encontrado um item muito semelhante no %1$s: %2$s</string>
     <string name="details_tracking_suggestion_view">Ver candidato</string>
     <string name="details_tracking_suggestion_ignore">Não é a mesma obra</string>
-    <string name="anime_offline_database">Anime Offline Database</string>
+    <string name="anime_offline_database">Base de dados de anime offline</string>
     <string name="anime_offline_database_summary_installed">Instalado em %1$s • atualizado em %2$s</string>
     <string name="anime_offline_database_summary_installed_unknown">Instalado localmente</string>
     <string name="anime_offline_database_summary_not_installed">Ainda não baixado</string>
@@ -4457,7 +4457,7 @@
     <string name="pref_tablet_preview_card_style">Estilo do cartão de pré-visualização</string>
     <string name="pref_tablet_preview_card_style_summary">Escolha o esquema do cartão de pré-visualização do tablet</string>
     <string name="pref_tablet_preview_style_classic">Clássico (minimalista)</string>
-    <string name="pref_tablet_preview_style_apple_books">Editorial (Apple Books)</string>
+    <string name="pref_tablet_preview_style_apple_books">Estilo editorial (Apple Books)</string>
     <string name="pref_tablet_preview_style_apple_tv">Inspetor (Apple TV)</string>
     <string name="pref_tablet_preview_style_apple_music">Montra (Apple Music)</string>
     <string name="missing_chapter_indicators">Indicadores de capítulos em falta</string>

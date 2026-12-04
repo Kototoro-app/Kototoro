@@ -874,7 +874,7 @@
     <string name="details_tracking_suggestion_summary">Oso antzeko elementu bat aurkitu da hemen: %1$s: %2$s</string>
     <string name="details_tracking_suggestion_view">Ikusi hautagaia</string>
     <string name="details_tracking_suggestion_ignore">Ez da lan bera</string>
-    <string name="anime_offline_database">Anime Offline Database</string>
+    <string name="anime_offline_database">Anime lineaz kanpoko datu-basea</string>
     <string name="anime_offline_database_summary_installed">Instalatuta: %1$s • eguneratuta: %2$s</string>
     <string name="anime_offline_database_summary_installed_unknown">Lokalki instalatuta</string>
     <string name="anime_offline_database_summary_not_installed">Deskargatu gabe oraindik</string>
@@ -2315,7 +2315,7 @@
     <string name="main_screen_fab">Erakutsi Jarraitu botoi flotatzailea</string>
     <string name="main_screen_fab_summary">Klik bakar batean irakurtzen jarraitzea ahalbidetzen du. Botoi hau ez da agertuko modu inkognitoan edo historia hutsik dagoenean</string>
     <string name="error_corrupted_zip">Hondatutako ZIP artxiboa (%s)</string>
-    <string name="discord_rpc">Discord Rich Presence</string>
+    <string name="discord_rpc">Discord presentzia aberatsa</string>
     <string name="discord_token">Discord tokena</string>
     <string name="discord_token_summary">Hasi saioa Discord-ekin Rich Presence aktibatzeko</string>
     <string name="discord_token_description">Sartu zure Discord tokena edo egin klik %s hemen nabigatzailea erabiliz lortzeko</string>
@@ -2872,7 +2872,7 @@
     <string name="welcome_install_plan_summary">Pakete %1$d instalatuko dira: %2$s.</string>
     <string name="welcome_install_start">Hasi instalazioa</string>
     <string name="welcome_install_cancel">Utzi</string>
-    <string name="welcome_install_progress">Installed %1$d / %2$d</string>
+    <string name="welcome_install_progress">Instalatuta %1$d / %2$d</string>
     <string name="welcome_install_state_queued">Ilaran</string>
     <string name="welcome_install_state_downloading">Deskargatzen</string>
     <string name="welcome_install_state_installing">Instalatzen</string>
@@ -3352,12 +3352,12 @@
     <string name="glass_material_haze_regular">Haze Regular</string>
     <string name="glass_material_haze_thick">Haze Thick</string>
     <string name="glass_material_haze_ultra_thick">Haze Ultra Thick</string>
-    <string name="glass_material_cupertino_ultra_thin">Cupertino Ultra Thin</string>
+    <string name="glass_material_cupertino_ultra_thin">Cupertino ultra fina</string>
     <string name="glass_material_cupertino_thin">Cupertino Thin</string>
     <string name="glass_material_cupertino_regular">Cupertino Regular</string>
     <string name="glass_material_cupertino_thick">Cupertino Thick</string>
-    <string name="glass_material_fluent_accent_acrylic_base">Fluent Accent Acrylic Base</string>
-    <string name="glass_material_fluent_accent_acrylic_default">Fluent Accent Acrylic Default</string>
+    <string name="glass_material_fluent_accent_acrylic_base">Fluent Accent Acrylic oinarria</string>
+    <string name="glass_material_fluent_accent_acrylic_default">Fluent Accent Acrylic lehenetsia</string>
     <string name="glass_material_fluent_thin_acrylic">Fluent akriliko fina</string>
     <string name="glass_material_fluent_acrylic_base">Fluent akriliko oinarria</string>
     <string name="glass_material_fluent_acrylic_default">Fluent akriliko lehenetsia</string>

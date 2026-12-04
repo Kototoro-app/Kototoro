@@ -3038,7 +3038,7 @@
     <string name="panorama_settings_style">Ефекат корице</string>
     <string name="panorama_settings_advanced">Напредна подешавања</string>
     <string name="panorama_settings_restore_default">Врати уравнотежени ефекат</string>
-    <string name="panorama_settings_entry_summary">%1$s · %2$s effect · %3$s</string>
+    <string name="panorama_settings_entry_summary">%1$s · %2$s ефекат · %3$s</string>
     <string name="panorama_settings_disabled">Disabled</string>
     <string name="panorama_preset_clear">Clear</string>
     <string name="panorama_preset_balanced">Balanced</string>

@@ -802,7 +802,7 @@
     <string name="welcome_ecosystems_summary">Kototoro toetab lugemiseks ja vaatamiseks mitut pluginaallikate perekonda. Alusta siinsetest soovitatud hoidlatest ja häälesta need hiljem laienduste halduses täpsemalt.</string>
     <string name="welcome_ecosystem_manga">Manga: JAR-parserid, Mihon, IReader, LNReader</string>
     <string name="welcome_ecosystem_novel">Romaan: Legado, IReader, LNReader</string>
-    <string name="welcome_ecosystem_video">Video: Aniyomi, TVBox, Cloudstream</string>
+    <string name="welcome_ecosystem_video">Videod: Aniyomi, TVBox, Cloudstream</string>
     <string name="welcome_plugin_repositories">Pluginate hoidlad</string>
     <string name="welcome_plugin_acknowledge">Mõistan, et nende kolmanda osapoole hoidlate konfigureerimine toimub minu enda vastutusel.</string>
     <string name="welcome_preferences_summary">Vali keeled ja sisutüübid. Seda saad hiljem allika sätetes muuta.</string>
@@ -1173,7 +1173,7 @@
     <string name="details_tracking_suggestion_summary">Leiti väga sarnane kirje asukohast %1$s: %2$s</string>
     <string name="details_tracking_suggestion_view">Vaata kandidaati</string>
     <string name="details_tracking_suggestion_ignore">Pole sama teos</string>
-    <string name="anime_offline_database">Anime Offline Database</string>
+    <string name="anime_offline_database">Anime võrguühenduseta andmebaas</string>
     <string name="anime_offline_database_summary_installed">Installitud %1$s • uuendatud %2$s</string>
     <string name="anime_offline_database_summary_installed_unknown">Installitud kohapealt</string>
     <string name="anime_offline_database_summary_not_installed">Pole veel alla laaditud</string>
@@ -2319,7 +2319,7 @@
     <string name="main_screen_fab">Näita ujuvat jätkamise nuppu</string>
     <string name="main_screen_fab_summary">Võimaldab lugemist jätkata ühe klõpsuga. Seda nuppu ei kuvata inkognitorežiimis ega siis, kui ajalugu on tühi</string>
     <string name="error_corrupted_zip">Vigane ZIP-arhiiv (%s)</string>
-    <string name="discord_rpc">Discord Rich Presence</string>
+    <string name="discord_rpc">Discordi rikkalik kohalolu</string>
     <string name="discord_token">Discordi luba</string>
     <string name="discord_token_summary">Rich Presence\'i lubamiseks logi sisse Discordiga</string>
     <string name="discord_token_description">Sisesta oma Discordi luba või klõpsa brauseris hankimiseks %s</string>
@@ -3374,15 +3374,15 @@
     <string name="glass_material_haze_regular">Haze Regular</string>
     <string name="glass_material_haze_thick">Haze Thick</string>
     <string name="glass_material_haze_ultra_thick">Haze Ultra Thick</string>
-    <string name="glass_material_cupertino_ultra_thin">Cupertino Ultra Thin</string>
+    <string name="glass_material_cupertino_ultra_thin">Cupertino üliõhuke</string>
     <string name="glass_material_cupertino_thin">Cupertino Thin</string>
     <string name="glass_material_cupertino_regular">Cupertino Regular</string>
     <string name="glass_material_cupertino_thick">Cupertino Thick</string>
-    <string name="glass_material_fluent_accent_acrylic_base">Fluent Accent Acrylic Base</string>
-    <string name="glass_material_fluent_accent_acrylic_default">Fluent Accent Acrylic Default</string>
+    <string name="glass_material_fluent_accent_acrylic_base">Fluent Accent Acrylic baas</string>
+    <string name="glass_material_fluent_accent_acrylic_default">Fluent Accent Acrylic vaikeväärtus</string>
     <string name="glass_material_fluent_thin_acrylic">Fluent Thin Acrylic</string>
     <string name="glass_material_fluent_acrylic_base">Fluent Acrylic Base</string>
-    <string name="glass_material_fluent_acrylic_default">Fluent Acrylic Default</string>
+    <string name="glass_material_fluent_acrylic_default">Fluent Acrylic vaikeväärtus</string>
     <string name="glass_material_fluent_mica">Fluent Mica</string>
     <string name="glass_material_fluent_mica_alt">Fluent Mica Alt</string>
     <string name="mark_as_safe">Märgi ohutuks</string>

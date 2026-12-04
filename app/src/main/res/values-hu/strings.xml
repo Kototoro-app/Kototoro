@@ -1270,7 +1270,7 @@
     <string name="details_tracking_suggestion_summary">Nagyon hasonló elem található itt: %1$s: %2$s</string>
     <string name="details_tracking_suggestion_view">Jelölt megtekintése</string>
     <string name="details_tracking_suggestion_ignore">Nem ugyanaz a mű</string>
-    <string name="anime_offline_database">Anime Offline Database</string>
+    <string name="anime_offline_database">Anime offline adatbázis</string>
     <string name="anime_offline_database_summary_installed">Telepítve: %1$s • frissítve: %2$s</string>
     <string name="anime_offline_database_summary_installed_unknown">Helyileg telepítve</string>
     <string name="anime_offline_database_summary_not_installed">Még nincs letöltve</string>
@@ -2323,7 +2323,7 @@
     <string name="main_screen_fab">Lebegő Folytatás gomb megjelenítése</string>
     <string name="main_screen_fab_summary">Lehetővé teszi az olvasás folytatását egyetlen kattintással. Ez a gomb nem jelenik meg inkognitómódban vagy üres előzmények esetén</string>
     <string name="error_corrupted_zip">Sérült ZIP-archívum (%s)</string>
-    <string name="discord_rpc">Discord Rich Presence</string>
+    <string name="discord_rpc">Discord gazdag jelenlét</string>
     <string name="discord_token">Discord-token</string>
     <string name="discord_token_summary">Jelentkezzen be a Discorddal a Rich Presence engedélyezéséhez</string>
     <string name="discord_token_description">Adja meg a Discord-tokenjét, vagy kattintson ide (%s) a böngészőn keresztüli beszerzéséhez</string>
@@ -3027,7 +3027,7 @@
     <string name="panorama_settings_style">Borító effektus</string>
     <string name="panorama_settings_advanced">Speciális beállítások</string>
     <string name="panorama_settings_restore_default">Kiegyensúlyozott effektus visszaállítása</string>
-    <string name="panorama_settings_entry_summary">%1$s · %2$s effect · %3$s</string>
+    <string name="panorama_settings_entry_summary">%1$s · %2$s effektus · %3$s</string>
     <string name="panorama_settings_disabled">Disabled</string>
     <string name="panorama_preset_clear">Clear</string>
     <string name="panorama_preset_balanced">Balanced</string>
