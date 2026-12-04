@@ -61,6 +61,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -269,6 +270,8 @@ data class ReaderOptionsStrings(
     val pageInfoSplitRegion: String = "",
     val pageInfoPending: String = "",
     val pageInfoUnavailable: String = "",
+    val pageInfoLeft: String = "",
+    val pageInfoRight: String = "",
 ) {
     fun mode(mode: ReaderMode): String = when (mode) {
         ReaderMode.STANDARD -> modeStandard
@@ -836,9 +839,14 @@ private fun ReaderPageResolutionEntry(
             .fillMaxWidth()
             .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
-        if (!info.pageLabel.isNullOrBlank()) {
+        val slotLabel = when (info.pageSlot) {
+            ReaderPageSlot.LEFT -> strings.pageInfoLeft
+            ReaderPageSlot.RIGHT -> strings.pageInfoRight
+            null -> ""
+        }
+        if (slotLabel.isNotBlank()) {
             Text(
-                text = info.pageLabel,
+                text = slotLabel,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = colors.accent,
@@ -878,7 +886,9 @@ private fun ResolutionMetricRow(
     Row(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {},
     ) {
         Text(
             text = label,

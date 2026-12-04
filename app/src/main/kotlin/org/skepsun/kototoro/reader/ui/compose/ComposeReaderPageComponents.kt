@@ -557,6 +557,7 @@ private fun PagedReaderImage(
             onImageError = onImageError,
             onZoomedChanged = onZoomedChanged,
             contentAlignmentOverride = pageAlignment,
+            isEnhanced = isEnhanced,
             modifier = modifier,
         )
     }
@@ -583,7 +584,7 @@ internal fun TelephotoCoilReaderImage(
     val context = LocalContext.current
     val metricsStore = LocalReaderPageMetricsStore.current
     val externalScale = LocalReaderExternalScale.current
-    val slotLabel = LocalReaderPageSlotLabel.current
+    val pageSlot = LocalReaderPageSlot.current
     val currentOnImageSizeResolved by rememberUpdatedState(onImageSizeResolved)
     val currentOnImageError by rememberUpdatedState(onImageError)
     val currentOnZoomedChanged by rememberUpdatedState(onZoomedChanged)
@@ -615,13 +616,14 @@ internal fun TelephotoCoilReaderImage(
     }
     val metricsObserved = metricsStore?.isObserved?.collectAsState()?.value == true
     if (metricsObserved && metricsStore != null && imageSize != IntSize.Zero) {
-        LaunchedEffect(metricsStore, pageKey, uri, imageSize, viewportSize, externalScale, slotLabel, zoomableState) {
+        LaunchedEffect(metricsStore, pageKey, uri, imageSize, viewportSize, pageSlot, zoomableState) {
             snapshotFlow {
+                val scale = externalScale()
                 val tx = zoomableState.contentTransformation
                 if (tx.isSpecified && tx.contentSize.width > 0f && tx.contentSize.height > 0f) {
                     IntSize(
-                        width = (tx.contentSize.width * tx.scale.scaleX * externalScale).roundToInt().coerceAtLeast(1),
-                        height = (tx.contentSize.height * tx.scale.scaleY * externalScale).roundToInt().coerceAtLeast(1),
+                        width = (tx.contentSize.width * tx.scale.scaleX * scale).roundToInt().coerceAtLeast(1),
+                        height = (tx.contentSize.height * tx.scale.scaleY * scale).roundToInt().coerceAtLeast(1),
                     )
                 } else {
                     computeProjectedPageSizePx(
@@ -630,7 +632,7 @@ internal fun TelephotoCoilReaderImage(
                         sourceWidth = imageSize.width,
                         sourceHeight = imageSize.height,
                         zoomMode = zoomMode ?: ZoomMode.FIT_WIDTH,
-                        zoomScale = externalScale,
+                        zoomScale = scale,
                     )
                 }
             }.distinctUntilChanged().collect { displayed ->
@@ -644,7 +646,7 @@ internal fun TelephotoCoilReaderImage(
                             originalHeightPx = null,
                             displayedWidthPx = displayed.width,
                             displayedHeightPx = displayed.height,
-                            pageLabel = slotLabel,
+                            pageSlot = pageSlot,
                             decodedWidthPx = imageSize.width,
                             decodedHeightPx = imageSize.height,
                             rendererName = "TelephotoCoil",
@@ -742,6 +744,7 @@ private fun ZoomableReaderImage(
     onImageError: (Throwable) -> Unit,
     onZoomedChanged: (Boolean) -> Unit,
     contentAlignmentOverride: Alignment? = null,
+    isEnhanced: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -751,7 +754,7 @@ private fun ZoomableReaderImage(
     }
     val metricsStore = LocalReaderPageMetricsStore.current
     val externalScale = LocalReaderExternalScale.current
-    val slotLabel = LocalReaderPageSlotLabel.current
+    val pageSlot = LocalReaderPageSlot.current
     val zoomState = rememberSaveable(pageKey, zoomMode, saver = ReaderZoomState.Saver) { ReaderZoomState() }
     var viewportWidth by remember(pageKey) { mutableIntStateOf(0) }
     var viewportHeight by remember(pageKey) { mutableIntStateOf(0) }
@@ -778,39 +781,44 @@ private fun ZoomableReaderImage(
             imageHeight,
             zoomMode,
             isCropEnabled,
+            isEnhanced,
             split,
-            externalScale,
-            slotLabel,
+            pageSlot,
             transformVersion,
         ) {
-            val displayed = computeProjectedPageSizePx(
-                viewportWidth = viewportWidth,
-                viewportHeight = viewportHeight,
-                sourceWidth = imageWidth,
-                sourceHeight = imageHeight,
-                zoomMode = zoomMode,
-                zoomScale = zoomState.scale * externalScale,
-            ) ?: return@LaunchedEffect
             val isSplit = split != ReaderPageSplit.NONE
-            metricsStore.report(
-                ReaderPageResolutionInfo(
-                    pageKey = pageKey,
-                    // Coil's decoded drawable may be downsampled or enhanced; never treat it as
-                    // authoritative Original dimensions.
-                    originalWidthPx = null,
-                    originalHeightPx = null,
-                    regionWidthPx = if (isCropEnabled || isSplit) imageWidth else null,
-                    regionHeightPx = if (isCropEnabled || isSplit) imageHeight else null,
-                    displayedWidthPx = displayed.width,
-                    displayedHeightPx = displayed.height,
-                    isCropped = isCropEnabled,
-                    isSplit = isSplit,
-                    pageLabel = slotLabel,
-                    decodedWidthPx = imageWidth,
-                    decodedHeightPx = imageHeight,
-                    rendererName = "CoilZoomable",
-                ),
-            )
+            snapshotFlow {
+                computeProjectedPageSizePx(
+                    viewportWidth = viewportWidth,
+                    viewportHeight = viewportHeight,
+                    sourceWidth = imageWidth,
+                    sourceHeight = imageHeight,
+                    zoomMode = zoomMode,
+                    zoomScale = zoomState.scale * externalScale(),
+                )
+            }.distinctUntilChanged().collect { displayed ->
+                if (displayed == null) return@collect
+                metricsStore.report(
+                    ReaderPageResolutionInfo(
+                        pageKey = pageKey,
+                        // Coil's decoded drawable may be downsampled or enhanced; never treat it as
+                        // authoritative Original dimensions.
+                        originalWidthPx = null,
+                        originalHeightPx = null,
+                        regionWidthPx = if (isCropEnabled || isSplit) imageWidth else null,
+                        regionHeightPx = if (isCropEnabled || isSplit) imageHeight else null,
+                        displayedWidthPx = displayed.width,
+                        displayedHeightPx = displayed.height,
+                        isCropped = isCropEnabled,
+                        isSplit = isSplit,
+                        isEnhancedSource = isEnhanced,
+                        pageSlot = pageSlot,
+                        decodedWidthPx = imageWidth,
+                        decodedHeightPx = imageHeight,
+                        rendererName = "CoilZoomable",
+                    ),
+                )
+            }
         }
     }
     DisposableEffect(uri, pageKey) {

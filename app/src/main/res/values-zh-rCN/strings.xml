@@ -234,6 +234,8 @@
     <string name="reader_page_info_split_region">分页区域</string>
     <string name="reader_page_info_pending">计算中…</string>
     <string name="reader_page_info_unavailable">不可用</string>
+    <string name="reader_page_info_left">左页</string>
+    <string name="reader_page_info_right">右页</string>
     <string name="reader_more_tab_translation">翻译</string>
     <string name="reader_more_tab_tools">工具</string>
     <string name="double_page_mode">双页模式</string>

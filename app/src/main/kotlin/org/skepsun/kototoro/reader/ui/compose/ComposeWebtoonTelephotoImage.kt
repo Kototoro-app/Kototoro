@@ -144,7 +144,7 @@ private fun ComposeTelephotoSubsamplingImage(
     val context = androidx.compose.ui.platform.LocalContext.current
     val metricsStore = LocalReaderPageMetricsStore.current
     val externalScale = LocalReaderExternalScale.current
-    val slotLabel = LocalReaderPageSlotLabel.current
+    val pageSlot = LocalReaderPageSlot.current
     val currentOnImageSizeResolved by rememberUpdatedState(onImageSizeResolved)
     val currentOnImageError by rememberUpdatedState(onImageError)
     val currentOnZoomedChanged by rememberUpdatedState(onZoomedChanged)
@@ -228,8 +228,7 @@ private fun ComposeTelephotoSubsamplingImage(
             imageSize,
             uncroppedOriginalSize,
             viewportSize,
-            externalScale,
-            slotLabel,
+            pageSlot,
             zoomableState,
         ) {
             val isRegionCropped = cropBounds != null
@@ -241,11 +240,12 @@ private fun ComposeTelephotoSubsamplingImage(
                 else -> null
             }
             snapshotFlow {
+                val scale = externalScale()
                 val tx = zoomableState.contentTransformation
                 val projected = if (tx.isSpecified && tx.contentSize.width > 0f && tx.contentSize.height > 0f) {
                     IntSize(
-                        width = (tx.contentSize.width * tx.scale.scaleX * externalScale).roundToInt().coerceAtLeast(1),
-                        height = (tx.contentSize.height * tx.scale.scaleY * externalScale).roundToInt().coerceAtLeast(1),
+                        width = (tx.contentSize.width * tx.scale.scaleX * scale).roundToInt().coerceAtLeast(1),
+                        height = (tx.contentSize.height * tx.scale.scaleY * scale).roundToInt().coerceAtLeast(1),
                     )
                 } else if (viewportSize.width > 0 && viewportSize.height > 0) {
                     computeProjectedPageSizePx(
@@ -254,7 +254,7 @@ private fun ComposeTelephotoSubsamplingImage(
                         sourceWidth = imageSize.width,
                         sourceHeight = imageSize.height,
                         zoomMode = initialZoomMode ?: ZoomMode.FIT_WIDTH,
-                        zoomScale = externalScale,
+                        zoomScale = scale,
                     )
                 } else {
                     null
@@ -269,11 +269,16 @@ private fun ComposeTelephotoSubsamplingImage(
                             originalHeightPx = originalSize?.height,
                             regionWidthPx = if (isRegionCropped || isRegionSplit) imageSize.width else null,
                             regionHeightPx = if (isRegionCropped || isRegionSplit) imageSize.height else null,
+                            // The region is cut from the decoder's full image, which is the SR output when
+                            // enhanced; the store rescales it into original space.
+                            regionSourceWidthPx = uncroppedOriginalSize?.width,
+                            regionSourceHeightPx = uncroppedOriginalSize?.height,
+                            isEnhancedSource = isEnhanced,
                             displayedWidthPx = displayed.width,
                             displayedHeightPx = displayed.height,
                             isCropped = isRegionCropped,
                             isSplit = isRegionSplit,
-                            pageLabel = slotLabel,
+                            pageSlot = pageSlot,
                             rendererName = "TelephotoSubsampling",
                         ),
                     )

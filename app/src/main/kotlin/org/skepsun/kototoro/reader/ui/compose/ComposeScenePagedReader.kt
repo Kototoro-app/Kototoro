@@ -825,6 +825,9 @@ fun ComposeScenePagedReader(
             } ?: (scrollState.offset / pe).roundToInt().coerceIn(0, (currentScene.slotCount - 1).coerceAtLeast(0))
             val slot = currentScene.allSlots.getOrNull(settledSlotIdx) ?: return@LaunchedEffect
             val slotScale = resolveSlotTransform(settledSlotIdx).scale
+            // Placements follow reading order, so an RTL spread lists its right page first; label by
+            // where each page is actually drawn.
+            val pageSlots = resolveSpreadPageSlots(slot.placements.map { it.boundsInSlot.left })
             slot.placements.forEachIndexed { placementIdx, placement ->
                 val pageObj = currentPageMap.value[placement.pageId.value]
                 if (pageObj != null && !pageObj.isChapterBreak) {
@@ -834,6 +837,9 @@ fun ComposeScenePagedReader(
                         is ReaderImageAsset.Tiled -> asset.grid.pageSize
                         else -> null
                     }
+                    // Tiled regions are measured in the decoded image (the SR output when enhanced); keep its full
+                    // oriented size so the store can project the region back into original pixel space.
+                    val regionSourceSize = (asset as? ReaderImageAsset.Tiled)?.grid?.geometry?.orientedSize()
                     val isSplit = pageObj.split != ReaderPageSplit.NONE
                     val displayedW = (placement.boundsInSlot.width * slotScale).roundToInt().coerceAtLeast(1)
                     val displayedH = (placement.boundsInSlot.height * slotScale).roundToInt().coerceAtLeast(1)
@@ -844,15 +850,13 @@ fun ComposeScenePagedReader(
                             originalHeightPx = imagePipeline.cachedSourceDimensions(pageObj.readerKey)?.height,
                             regionWidthPx = if (isCropEnabled || isSplit) regionDims?.width else null,
                             regionHeightPx = if (isCropEnabled || isSplit) regionDims?.height else null,
+                            regionSourceWidthPx = regionSourceSize?.width,
+                            regionSourceHeightPx = regionSourceSize?.height,
                             displayedWidthPx = displayedW,
                             displayedHeightPx = displayedH,
                             isCropped = isCropEnabled,
                             isSplit = isSplit,
-                            pageLabel = if (slot.placements.size > 1) {
-                                if (placementIdx == 0) "Left" else "Right"
-                            } else {
-                                null
-                            },
+                            pageSlot = pageSlots.getOrNull(placementIdx),
                             decodedWidthPx = decodedSize?.width,
                             decodedHeightPx = decodedSize?.height,
                             rendererName = if (asset is ReaderImageAsset.Tiled) {

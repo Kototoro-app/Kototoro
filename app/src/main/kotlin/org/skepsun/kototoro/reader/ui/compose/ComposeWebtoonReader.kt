@@ -831,7 +831,8 @@ fun ComposeWebtoonReader(
                     transformOrigin = TransformOrigin.Center
                 },
         ) {
-            CompositionLocalProvider(LocalReaderExternalScale provides canvasScale) {
+            val externalScaleReader = remember(defaultScale) { { canvasScale } }
+            CompositionLocalProvider(LocalReaderExternalScale provides externalScaleReader) {
                 LazyColumn(
                     state = listState,
                     contentPadding = PaddingValues(horizontal = horizontalContentPadding),
@@ -1065,6 +1066,7 @@ private fun ComposeWebtoonPage(
                             isPageVisible = isPageVisible,
                             isReaderOptimizationEnabled = isReaderOptimizationEnabled,
                             onImageError = { renderError = it },
+                            isEnhanced = binding.isEnhanced,
                         )
                     }
                 }
@@ -1139,6 +1141,7 @@ private fun WebtoonImage(
     isPageVisible: Boolean,
     isReaderOptimizationEnabled: Boolean,
     onImageError: (Throwable) -> Unit,
+    isEnhanced: Boolean = false,
 ) {
     if (isAnimated) {
         TelephotoCoilReaderImage(
@@ -1173,29 +1176,32 @@ private fun WebtoonImage(
             uri,
             layoutSize,
             decodedSize,
-            externalScale,
             isCropEnabled,
+            isEnhanced,
             split,
         ) {
             if (layoutSize.width > 0 && layoutSize.height > 0 && decodedSize.width > 0 && decodedSize.height > 0) {
                 val isSplit = split != ReaderPageSplit.NONE
-                metricsStore.report(
-                    ReaderPageResolutionInfo(
-                        pageKey = pageKey,
-                        // Coil may sample large strips or render an enhanced output; never overwrite Original.
-                        originalWidthPx = null,
-                        originalHeightPx = null,
-                        regionWidthPx = if (isCropEnabled || isSplit) decodedSize.width else null,
-                        regionHeightPx = if (isCropEnabled || isSplit) decodedSize.height else null,
-                        displayedWidthPx = kotlin.math.round(layoutSize.width * externalScale).toInt().coerceAtLeast(1),
-                        displayedHeightPx = kotlin.math.round(layoutSize.height * externalScale).toInt().coerceAtLeast(1),
-                        isCropped = isCropEnabled,
-                        isSplit = isSplit,
-                        decodedWidthPx = decodedSize.width,
-                        decodedHeightPx = decodedSize.height,
-                        rendererName = "WebtoonCoil",
-                    ),
-                )
+                snapshotFlow { externalScale() }.distinctUntilChanged().collect { scale ->
+                    metricsStore.report(
+                        ReaderPageResolutionInfo(
+                            pageKey = pageKey,
+                            // Coil may sample large strips or render an enhanced output; never overwrite Original.
+                            originalWidthPx = null,
+                            originalHeightPx = null,
+                            regionWidthPx = if (isCropEnabled || isSplit) decodedSize.width else null,
+                            regionHeightPx = if (isCropEnabled || isSplit) decodedSize.height else null,
+                            displayedWidthPx = kotlin.math.round(layoutSize.width * scale).toInt().coerceAtLeast(1),
+                            displayedHeightPx = kotlin.math.round(layoutSize.height * scale).toInt().coerceAtLeast(1),
+                            isCropped = isCropEnabled,
+                            isSplit = isSplit,
+                            isEnhancedSource = isEnhanced,
+                            decodedWidthPx = decodedSize.width,
+                            decodedHeightPx = decodedSize.height,
+                            rendererName = "WebtoonCoil",
+                        ),
+                    )
+                }
             } else {
                 metricsStore.clearPageGeometry(pageKey)
             }

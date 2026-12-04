@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -18,13 +19,13 @@ import org.skepsun.kototoro.core.util.ContentZipArchive
 import org.skepsun.kototoro.core.util.ext.isContentZipUri
 import org.skepsun.kototoro.core.util.ext.isFileUri
 import org.skepsun.kototoro.core.util.ext.isZipUri
+import org.skepsun.kototoro.reader.core.ImageSourceGeometry
 import org.skepsun.kototoro.reader.core.PageId
 import org.skepsun.kototoro.reader.core.ZoomMode
 import org.skepsun.kototoro.reader.image.ReaderImageAsset
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.InputStream
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.zip.ZipFile
@@ -41,11 +42,17 @@ import kotlin.math.roundToInt
  * while reading with the menu closed.
  */
 @Stable
-internal class ReaderPageMetricsStore {
+internal class ReaderPageMetricsStore(
+    private val maxTrackedPages: Int = MAX_TRACKED_PAGES,
+    private val maxTrackedOriginals: Int = MAX_TRACKED_ORIGINALS,
+) {
 
-    private val entries = ConcurrentHashMap<Long, ReaderPageResolutionInfo>()
-    private val authoritativeOriginals = ConcurrentHashMap<Long, IntSize>()
-    private val unavailableOriginals = ConcurrentHashMap.newKeySet<Long>()
+    // All three maps are access-ordered LRU maps guarded by [lock]: a plain ConcurrentHashMap iterates in
+    // hash order, so "evict the oldest" used to drop an arbitrary page instead of the least recently used.
+    private val lock = Any()
+    private val entries = BoundedLruMap<Long, ReaderPageResolutionInfo>(maxTrackedPages)
+    private val authoritativeOriginals = BoundedLruMap<Long, IntSize>(maxTrackedOriginals)
+    private val unavailableOriginals = BoundedLruMap<Long, Unit>(maxTrackedOriginals)
     private val revisionCounter = AtomicLong(0L)
     private val _revision = MutableStateFlow(0L)
     val revision: StateFlow<Long> = _revision.asStateFlow()
@@ -70,25 +77,31 @@ internal class ReaderPageMetricsStore {
         }
     }
 
+    private fun bumpRevision() {
+        _revision.value = revisionCounter.incrementAndGet()
+    }
+
     /**
      * Records authoritative oriented source dimensions (from original file header or original
      * un-enhanced decoder) that cannot be overwritten by SR enhancement or reduced-size decodes.
      */
     fun recordAuthoritativeOriginal(pageKey: Long, size: IntSize) {
         if (size.width <= 0 || size.height <= 0) return
-        val clearedUnavailable = unavailableOriginals.remove(pageKey)
-        val prev = authoritativeOriginals[pageKey]
-        if (prev == size && !clearedUnavailable) return
-        authoritativeOriginals[pageKey] = size
-        val existing = entries[pageKey]
-        if (existing != null) {
-            entries[pageKey] = existing.copy(
-                originalWidthPx = size.width,
-                originalHeightPx = size.height,
-                isOriginalUnavailable = false,
-            )
+        synchronized(lock) {
+            val clearedUnavailable = unavailableOriginals.remove(pageKey) != null
+            val prev = authoritativeOriginals[pageKey]
+            if (prev == size && !clearedUnavailable) return
+            authoritativeOriginals[pageKey] = size
+            val existing = entries[pageKey]
+            if (existing != null) {
+                entries[pageKey] = existing.copy(
+                    originalWidthPx = size.width,
+                    originalHeightPx = size.height,
+                    isOriginalUnavailable = false,
+                )
+            }
         }
-        _revision.value = revisionCounter.incrementAndGet()
+        bumpRevision()
     }
 
     /**
@@ -97,16 +110,19 @@ internal class ReaderPageMetricsStore {
      * instead of staying in Pending… indefinitely while keeping Displayed live.
      */
     fun markOriginalUnavailable(pageKey: Long) {
-        if (authoritativeOriginals.containsKey(pageKey)) return
-        val existing = entries[pageKey]
-        if (existing?.hasOriginalDimensions == true) return
-        val added = unavailableOriginals.add(pageKey)
-        if (existing != null && !existing.isOriginalUnavailable) {
-            entries[pageKey] = existing.copy(isOriginalUnavailable = true)
-            _revision.value = revisionCounter.incrementAndGet()
-        } else if (added) {
-            _revision.value = revisionCounter.incrementAndGet()
+        val changed = synchronized(lock) {
+            if (authoritativeOriginals.containsKey(pageKey)) return
+            val existing = entries[pageKey]
+            if (existing?.hasOriginalDimensions == true) return
+            val added = unavailableOriginals.put(pageKey, Unit) == null
+            if (existing != null && !existing.isOriginalUnavailable) {
+                entries[pageKey] = existing.copy(isOriginalUnavailable = true)
+                true
+            } else {
+                added
+            }
         }
+        if (changed) bumpRevision()
     }
 
     /**
@@ -115,10 +131,12 @@ internal class ReaderPageMetricsStore {
      * unavailable/pending state until the new active renderer reports a measurement.
      */
     fun invalidateDisplayed() {
-        if (entries.isEmpty()) return
-        entries.clear()
+        synchronized(lock) {
+            if (entries.isEmpty()) return
+            entries.clear()
+        }
         lastLoggedDiagKey = null
-        _revision.value = revisionCounter.incrementAndGet()
+        bumpRevision()
     }
 
     /**
@@ -126,61 +144,58 @@ internal class ReaderPageMetricsStore {
      * cannot produce a measurement) while preserving any authoritative source dimensions.
      */
     fun clearPageGeometry(pageKey: Long) {
-        if (entries.remove(pageKey) != null) {
-            _revision.value = revisionCounter.incrementAndGet()
-        }
+        val removed = synchronized(lock) { entries.remove(pageKey) != null }
+        if (removed) bumpRevision()
     }
 
     fun report(info: ReaderPageResolutionInfo) {
         if (!_isObserved.value) return
         val pageKey = info.pageKey ?: return
-        val existing = entries[pageKey]
-        val authoritative = authoritativeOriginals[pageKey]
-        val sameRendererAndRegionMode = existing != null &&
-            existing.rendererName == info.rendererName &&
-            existing.isCropped == info.isCropped &&
-            existing.isSplit == info.isSplit
+        val normalized: ReaderPageResolutionInfo
+        val displayChanged: Boolean
+        synchronized(lock) {
+            val existing = entries[pageKey]
+            val authoritative = authoritativeOriginals[pageKey]
+            val sameRendererAndRegionMode = existing != null &&
+                existing.rendererName == info.rendererName &&
+                existing.isCropped == info.isCropped &&
+                existing.isSplit == info.isSplit
 
-        val resolvedOriginalW = authoritative?.width
-            ?: info.originalWidthPx
-            ?: existing?.originalWidthPx
-        val resolvedOriginalH = authoritative?.height
-            ?: info.originalHeightPx
-            ?: existing?.originalHeightPx
+            val resolvedOriginalW = authoritative?.width
+                ?: info.originalWidthPx
+                ?: existing?.originalWidthPx
+            val resolvedOriginalH = authoritative?.height
+                ?: info.originalHeightPx
+                ?: existing?.originalHeightPx
 
-        val resolvedRegionW = if (info.isCropped || info.isSplit) {
-            info.regionWidthPx ?: if (sameRendererAndRegionMode) existing.regionWidthPx else null
-        } else {
-            null
-        }
-        val resolvedRegionH = if (info.isCropped || info.isSplit) {
-            info.regionHeightPx ?: if (sameRendererAndRegionMode) existing.regionHeightPx else null
-        } else {
-            null
-        }
+            val keepsRegion = info.isCropped || info.isSplit
+            val reuseExistingRegion = keepsRegion && info.regionWidthPx == null && sameRendererAndRegionMode
+            val resolvedRegionW = if (keepsRegion) info.regionWidthPx ?: existing?.regionWidthPx?.takeIf { reuseExistingRegion } else null
+            val resolvedRegionH = if (keepsRegion) info.regionHeightPx ?: existing?.regionHeightPx?.takeIf { reuseExistingRegion } else null
+            val resolvedRegionSourceW = if (reuseExistingRegion) existing?.regionSourceWidthPx else info.regionSourceWidthPx
+            val resolvedRegionSourceH = if (reuseExistingRegion) existing?.regionSourceHeightPx else info.regionSourceHeightPx
 
-        val hasResolvedOriginal = (resolvedOriginalW ?: 0) > 0 && (resolvedOriginalH ?: 0) > 0
-        if (hasResolvedOriginal) {
-            unavailableOriginals.remove(pageKey)
-        }
-        val normalized = info.copy(
-            originalWidthPx = resolvedOriginalW,
-            originalHeightPx = resolvedOriginalH,
-            isOriginalUnavailable = !hasResolvedOriginal &&
-                (info.isOriginalUnavailable || unavailableOriginals.contains(pageKey)),
-            regionWidthPx = resolvedRegionW,
-            regionHeightPx = resolvedRegionH,
-        )
-        if (normalized == existing) return
-        entries[pageKey] = normalized
-        if (entries.size > MAX_TRACKED_PAGES) {
-            val iterator = entries.keys.iterator()
-            while (entries.size > MAX_TRACKED_PAGES && iterator.hasNext()) {
-                val oldest = iterator.next()
-                if (oldest != pageKey) iterator.remove()
+            val hasResolvedOriginal = (resolvedOriginalW ?: 0) > 0 && (resolvedOriginalH ?: 0) > 0
+            if (hasResolvedOriginal) {
+                unavailableOriginals.remove(pageKey)
             }
+            normalized = info.copy(
+                originalWidthPx = resolvedOriginalW,
+                originalHeightPx = resolvedOriginalH,
+                isOriginalUnavailable = !hasResolvedOriginal &&
+                    (info.isOriginalUnavailable || unavailableOriginals.containsKey(pageKey)),
+                regionWidthPx = resolvedRegionW,
+                regionHeightPx = resolvedRegionH,
+                regionSourceWidthPx = resolvedRegionSourceW,
+                regionSourceHeightPx = resolvedRegionSourceH,
+            )
+            if (normalized == existing) return
+            // Diagnostic-only fields (decoded LOD size, renderer name) are kept current for logging but never
+            // advance the UI revision: an LOD swap would otherwise recompose the open sheet for nothing.
+            displayChanged = existing == null || normalized.withoutDiagnostics() != existing.withoutDiagnostics()
+            entries[pageKey] = normalized
         }
-        _revision.value = revisionCounter.incrementAndGet()
+        if (displayChanged) bumpRevision()
         if (BuildConfig.DEBUG) {
             logScalingDiagnostic(normalized)
         }
@@ -193,37 +208,49 @@ internal class ReaderPageMetricsStore {
         secondaryAuthoritativeOriginalSize: IntSize? = null,
     ): ReaderPageResolutionInfo? {
         if (primaryPageKey == null) return null
-        val primary = resolveSingle(primaryPageKey, authoritativeOriginalSize)
-        val companion = secondaryPageKey
-            ?.takeIf { it != primaryPageKey }
-            ?.let { key ->
-                val hasEntry = entries.containsKey(key) ||
-                    authoritativeOriginals.containsKey(key) ||
-                    secondaryAuthoritativeOriginalSize != null
-                if (hasEntry) resolveSingle(key, secondaryAuthoritativeOriginalSize) else null
+        return synchronized(lock) {
+            val primary = resolveSingle(primaryPageKey, authoritativeOriginalSize)
+            val companion = secondaryPageKey
+                ?.takeIf { it != primaryPageKey }
+                ?.let { key ->
+                    val hasEntry = entries.containsKey(key) ||
+                        authoritativeOriginals.containsKey(key) ||
+                        secondaryAuthoritativeOriginalSize != null
+                    if (hasEntry) resolveSingle(key, secondaryAuthoritativeOriginalSize) else null
+                }
+            if (companion != null) {
+                primary.copy(secondaryPage = companion)
+            } else {
+                primary
             }
-        return if (companion != null) {
-            primary.copy(secondaryPage = companion)
-        } else {
-            primary
         }
     }
+
+    @VisibleForTesting
+    internal fun trackedPageKeys(): List<Long> = synchronized(lock) { entries.keys.toList() }
+
+    @VisibleForTesting
+    internal fun trackedOriginalKeys(): List<Long> = synchronized(lock) { authoritativeOriginals.keys.toList() }
+
+    @VisibleForTesting
+    internal fun trackedUnavailableKeys(): List<Long> = synchronized(lock) { unavailableOriginals.keys.toList() }
 
     private fun resolveSingle(
         pageKey: Long,
         authoritativeOverride: IntSize?,
     ): ReaderPageResolutionInfo {
         val authoritative = authoritativeOverride ?: authoritativeOriginals[pageKey]
+        val isUnavailable = unavailableOriginals.containsKey(pageKey)
         val entry = entries[pageKey]
         if (entry == null) {
             return ReaderPageResolutionInfo(
                 pageKey = pageKey,
                 originalWidthPx = authoritative?.width,
                 originalHeightPx = authoritative?.height,
-                isOriginalUnavailable = authoritative == null && unavailableOriginals.contains(pageKey),
+                isOriginalUnavailable = authoritative == null && isUnavailable,
             )
         }
-        return if (authoritative != null &&
+        val merged = if (authoritative != null &&
             (
                 entry.originalWidthPx != authoritative.width ||
                     entry.originalHeightPx != authoritative.height ||
@@ -236,12 +263,13 @@ internal class ReaderPageMetricsStore {
                 isOriginalUnavailable = false,
             )
         } else if (authoritative == null && !entry.hasOriginalDimensions &&
-            entry.isOriginalUnavailable != unavailableOriginals.contains(pageKey)
+            entry.isOriginalUnavailable != isUnavailable
         ) {
-            entry.copy(isOriginalUnavailable = unavailableOriginals.contains(pageKey))
+            entry.copy(isOriginalUnavailable = isUnavailable)
         } else {
             entry
         }
+        return merged.withRegionInOriginalSpace()
     }
 
     private fun logScalingDiagnostic(info: ReaderPageResolutionInfo) {
@@ -268,15 +296,26 @@ internal class ReaderPageMetricsStore {
         )
     }
 
-    private companion object {
+    internal companion object {
         const val MAX_TRACKED_PAGES = 24
+        const val MAX_TRACKED_ORIGINALS = 256
         const val SCALING_DIAG_TAG = "ReaderScalingDiag"
     }
 }
 
+/** Access-ordered map that drops its least recently used entry once it grows past [maxSize]. Not thread-safe. */
+private class BoundedLruMap<K, V>(private val maxSize: Int) : LinkedHashMap<K, V>(16, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>?): Boolean = size > maxSize
+}
+
 internal val LocalReaderPageMetricsStore = staticCompositionLocalOf<ReaderPageMetricsStore?> { null }
-internal val LocalReaderExternalScale = compositionLocalOf { 1f }
-internal val LocalReaderPageSlotLabel = compositionLocalOf<String?> { null }
+/**
+ * Reads the reader's external (canvas/spread) zoom on demand. A lambda behind a static local rather than a
+ * Float behind `compositionLocalOf`, so a pinch does not recompose every visible page image each frame;
+ * metric reporters call it inside `snapshotFlow` only while the page information sheet is open.
+ */
+internal val LocalReaderExternalScale = staticCompositionLocalOf<() -> Float> { { 1f } }
+internal val LocalReaderPageSlot = compositionLocalOf<ReaderPageSlot?> { null }
 
 /**
  * Extracts decoded bitmap / active tile pyramid pixel dimensions from a [ReaderImageAsset] for
@@ -295,6 +334,14 @@ internal fun extractSceneDecodedSize(asset: ReaderImageAsset?): IntSize? = when 
     }
     else -> null
 }
+
+/** Full encoded image size after EXIF orientation (before crop or split). */
+internal fun ImageSourceGeometry.orientedSize(): org.skepsun.kototoro.reader.core.IntSize =
+    if (orientationDegrees == 90 || orientationDegrees == 270) {
+        org.skepsun.kototoro.reader.core.IntSize(encodedSize.height, encodedSize.width)
+    } else {
+        encodedSize
+    }
 
 /**
  * Header-only oriented pixel dimension probe for any local, archive (`file+zip`, `zip`, `cbz`,

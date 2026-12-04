@@ -186,6 +186,8 @@
     <string name="reader_page_info_split_region">Split page</string>
     <string name="reader_page_info_pending">Pending…</string>
     <string name="reader_page_info_unavailable">Unavailable</string>
+    <string name="reader_page_info_left">Left page</string>
+    <string name="reader_page_info_right">Right page</string>
     <string name="reader_more_tab_translation">Translation</string>
     <string name="reader_more_tab_tools">Tools</string>
     <string name="double_page_mode">Two-page mode</string>

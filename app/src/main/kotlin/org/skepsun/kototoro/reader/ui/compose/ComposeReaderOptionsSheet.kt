@@ -406,6 +406,8 @@ internal fun rememberReaderOptionsStrings() = ReaderOptionsStrings(
     pageInfoSplitRegion = stringResource(R.string.reader_page_info_split_region),
     pageInfoPending = stringResource(R.string.reader_page_info_pending),
     pageInfoUnavailable = stringResource(R.string.reader_page_info_unavailable),
+    pageInfoLeft = stringResource(R.string.reader_page_info_left),
+    pageInfoRight = stringResource(R.string.reader_page_info_right),
 )
 
 private val AndroidReaderOptionsFeatures = ReaderOptionsFeatures(

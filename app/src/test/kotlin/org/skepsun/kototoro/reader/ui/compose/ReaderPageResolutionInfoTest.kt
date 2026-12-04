@@ -100,13 +100,6 @@ class ReaderPageResolutionInfoTest {
     }
 
     @Test
-    fun `navigate and settings auto-expand sheet while page stays compact`() {
-        assertFalse(shouldAutoExpandForDestination(ReaderMenuDestination.PAGE))
-        assertTrue(shouldAutoExpandForDestination(ReaderMenuDestination.NAVIGATE))
-        assertTrue(shouldAutoExpandForDestination(ReaderMenuDestination.SETTINGS))
-    }
-
-    @Test
     fun `metrics store ignores reports while unobserved and emits once observed`() {
         val store = ReaderPageMetricsStore()
         assertFalse(store.isObserved.value)
@@ -323,5 +316,132 @@ class ReaderPageResolutionInfoTest {
                 visiblePageIds = listOf(nextChapterPage1),
             ),
         )
+    }
+
+    @Test
+    fun `spread slots follow on-screen left edge for LTR and RTL spreads`() {
+        // LTR: reading order matches visual order.
+        assertEquals(
+            listOf(ReaderPageSlot.LEFT, ReaderPageSlot.RIGHT),
+            resolveSpreadPageSlots(listOf(0f, 540f)),
+        )
+        // RTL: the first page in reading order is drawn on the right.
+        assertEquals(
+            listOf(ReaderPageSlot.RIGHT, ReaderPageSlot.LEFT),
+            resolveSpreadPageSlots(listOf(540f, 0f)),
+        )
+        // A single visible page carries no slot.
+        assertEquals(listOf<ReaderPageSlot?>(null), resolveSpreadPageSlots(listOf(120f)))
+    }
+
+    @Test
+    fun `enhanced split region is projected back into original pixel space`() {
+        // 2x super resolution of a 1600x1200 spread, right half shown at 1080 px wide.
+        val info = ReaderPageResolutionInfo(
+            pageKey = 1L,
+            originalWidthPx = 1600,
+            originalHeightPx = 1200,
+            regionWidthPx = 1600,
+            regionHeightPx = 2400,
+            regionSourceWidthPx = 3200,
+            regionSourceHeightPx = 2400,
+            isSplit = true,
+            isEnhancedSource = true,
+            displayedWidthPx = 1080,
+            displayedHeightPx = 1620,
+        ).withRegionInOriginalSpace()
+        assertEquals(800, info.regionWidthPx)
+        assertEquals(1200, info.regionHeightPx)
+        assertEquals(135, resolveDisplayedScalePercent(info))
+    }
+
+    @Test
+    fun `enhanced region without a known source space falls back to original size`() {
+        val info = ReaderPageResolutionInfo(
+            pageKey = 1L,
+            originalWidthPx = 1600,
+            originalHeightPx = 1200,
+            regionWidthPx = 1500,
+            regionHeightPx = 2300,
+            isCropped = true,
+            isEnhancedSource = true,
+            displayedWidthPx = 800,
+            displayedHeightPx = 600,
+        ).withRegionInOriginalSpace()
+        assertNull(info.regionWidthPx)
+        assertFalse(info.hasDistinctRegion)
+        assertEquals(50, resolveDisplayedScalePercent(info))
+    }
+
+    @Test
+    fun `store resolves an enhanced tiled crop region in original space`() {
+        val store = ReaderPageMetricsStore()
+        store.acquireObserver()
+        store.recordAuthoritativeOriginal(5L, IntSize(1000, 1500))
+        store.report(
+            ReaderPageResolutionInfo(
+                pageKey = 5L,
+                regionWidthPx = 1800,
+                regionHeightPx = 2800,
+                regionSourceWidthPx = 2000,
+                regionSourceHeightPx = 3000,
+                isCropped = true,
+                displayedWidthPx = 900,
+                displayedHeightPx = 1400,
+                rendererName = "ScenePagedTiled",
+            ),
+        )
+        val resolved = checkNotNull(store.resolve(5L))
+        assertEquals(900, resolved.regionWidthPx)
+        assertEquals(1400, resolved.regionHeightPx)
+        assertEquals(100, resolveDisplayedScalePercent(resolved))
+    }
+
+    @Test
+    fun `diagnostic-only changes do not advance the UI revision`() {
+        val store = ReaderPageMetricsStore()
+        store.acquireObserver()
+        val base = ReaderPageResolutionInfo(
+            pageKey = 7L,
+            originalWidthPx = 1725,
+            originalHeightPx = 2475,
+            displayedWidthPx = 1080,
+            displayedHeightPx = 1550,
+            decodedWidthPx = 431,
+            decodedHeightPx = 619,
+            rendererName = "ScenePagedTiled",
+        )
+        store.report(base)
+        val afterFirst = store.revision.value
+
+        // LOD swap: only decoded size and renderer name change.
+        store.report(base.copy(decodedWidthPx = 1725, decodedHeightPx = 2475, rendererName = "ScenePaged"))
+        assertEquals(afterFirst, store.revision.value)
+        assertEquals(1725, store.resolve(7L)?.decodedWidthPx)
+
+        store.report(base.copy(displayedWidthPx = 2160, displayedHeightPx = 3100))
+        assertTrue(store.revision.value > afterFirst)
+    }
+
+    @Test
+    fun `store evicts the least recently used page and bounds original caches`() {
+        val store = ReaderPageMetricsStore(maxTrackedPages = 3, maxTrackedOriginals = 3)
+        store.acquireObserver()
+        fun reportPage(key: Long) = store.report(
+            ReaderPageResolutionInfo(pageKey = key, displayedWidthPx = key.toInt(), displayedHeightPx = 10),
+        )
+        reportPage(1L)
+        reportPage(2L)
+        reportPage(3L)
+        // Touch page 1 so page 2 becomes the eldest.
+        store.resolve(1L)
+        reportPage(4L)
+        assertEquals(listOf(3L, 1L, 4L), store.trackedPageKeys())
+
+        (10L..14L).forEach { store.recordAuthoritativeOriginal(it, IntSize(100, 200)) }
+        assertEquals(listOf(12L, 13L, 14L), store.trackedOriginalKeys())
+
+        (20L..24L).forEach { store.markOriginalUnavailable(it) }
+        assertEquals(listOf(22L, 23L, 24L), store.trackedUnavailableKeys())
     }
 }

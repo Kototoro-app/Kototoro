@@ -669,6 +669,9 @@ fun ComposeDoublePageReader(
             val spreadBackground = resolveSpreadBackground(spreadIndex)
             val orderedPositions = spread.orderedPositions(reverseLayout)
             val currentTransform = spreadTransform(spreadIndex)
+            val spreadScaleReader = remember(spreadTransforms, spreadIndex) {
+                { spreadTransform(spreadIndex).scale }
+            }
             val simulationTargetSpreadIndex = if (
                 pageAnimation == ReaderAnimation.SIMULATION && pagerState.isScrollInProgress
             ) {
@@ -735,14 +738,15 @@ fun ComposeDoublePageReader(
                         if (page == null) {
                             Box(modifier = Modifier.weight(1f).fillMaxSize())
                         } else {
-                            val slotLabel = if (orderedPositions.size > 1) {
-                                if (index == 0) "Left" else "Right"
+                            // orderedPositions is already in visual (left-to-right) order, RTL included.
+                            val pageSlot = if (orderedPositions.size > 1) {
+                                if (index == 0) ReaderPageSlot.LEFT else ReaderPageSlot.RIGHT
                             } else {
                                 null
                             }
                             CompositionLocalProvider(
-                                LocalReaderExternalScale provides currentTransform.scale,
-                                LocalReaderPageSlotLabel provides slotLabel,
+                                LocalReaderExternalScale provides spreadScaleReader,
+                                LocalReaderPageSlot provides pageSlot,
                             ) {
                                 ComposeReaderPage(
                                     pageAlignment = spreadFoldAlignment(spread, index, reverseLayout),

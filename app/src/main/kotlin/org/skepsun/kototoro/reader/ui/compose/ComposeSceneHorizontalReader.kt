@@ -682,6 +682,9 @@ fun ComposeSceneHorizontalReader(
             val asset = retainedAssets[targetId]
             val decodedSize = extractSceneDecodedSize(asset)
             val regionDims = (asset as? org.skepsun.kototoro.reader.image.ReaderImageAsset.Tiled)?.grid?.pageSize
+            // Tiled regions are measured in the decoded image (the SR output when enhanced); keep its full
+            // oriented size so the store can project the region back into original pixel space.
+            val regionSourceSize = (asset as? ReaderImageAsset.Tiled)?.grid?.geometry?.orientedSize()
             val isSplit = pageObj.split != org.skepsun.kototoro.reader.ui.pager.ReaderPageSplit.NONE
             val displayedW = kotlin.math.round(node.sceneBounds.width * canvasScale).toInt().coerceAtLeast(1)
             val displayedH = kotlin.math.round(node.sceneBounds.height * canvasScale).toInt().coerceAtLeast(1)
@@ -692,6 +695,8 @@ fun ComposeSceneHorizontalReader(
                     originalHeightPx = imagePipeline.cachedSourceDimensions(pageObj.readerKey)?.height,
                     regionWidthPx = if (isCropEnabled || isSplit) regionDims?.width else null,
                     regionHeightPx = if (isCropEnabled || isSplit) regionDims?.height else null,
+                    regionSourceWidthPx = regionSourceSize?.width,
+                    regionSourceHeightPx = regionSourceSize?.height,
                     displayedWidthPx = displayedW,
                     displayedHeightPx = displayedH,
                     isCropped = isCropEnabled,
