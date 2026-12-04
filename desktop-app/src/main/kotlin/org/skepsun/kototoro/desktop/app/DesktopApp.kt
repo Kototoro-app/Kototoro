@@ -609,14 +609,18 @@ private fun SourceResults(controller: DesktopController, state: DesktopAppState,
     val tagGroups = state.browseTagGroups.orEmpty()
     if (tagCatalog && tagGroups.isNotEmpty()) BrowseTagCatalog(tagGroups, state.browseTags, enabled,
         controller::toggleBrowseTag, { controller.clearBrowseTags() }, { tagCatalog = false })
-    // Android's floating results bar keeps the search row and the tag chips over the grid; the source's own controls
-    // (back, sort, filters, settings) are the vertical strip on the right, so the page never draws beneath them.
+    // Android's floating results bar keeps the search row and the tag chips over the grid. The source's own controls
+    // (back, sort, filters, settings) are a fixed strip on the window's edge, inside the strip the floating rail
+    // reserves; the grid keeps the rail's end inset, so it stays clear of the strip without shrinking the page.
     val inset = LocalDesktopTopInset.current
-    Row(Modifier.fillMaxSize()) {
-    Column(Modifier.weight(1f).fillMaxHeight()) {
+    // The strip's footprint from the window edge: its 12dp lead-in plus one 44dp control capsule. The bar's text keeps
+    // this much clear so it never runs under the buttons, while the bar itself still reaches the edge.
+    val actionStripWidth = 12.dp + 44.dp
+    Box(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize()) {
     FloatingTopBarScaffold(modifier = Modifier.fillMaxSize(), backdropColor = Canvas, scrimColor = Canvas,
         topBarWidth = Modifier.desktopRailBleed().fillMaxWidth(), topBar = {
-    Column(Modifier.fillMaxWidth().padding(top = inset, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = inset, end = actionStripWidth, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             // The source's name left the bar with its buttons; it leads the search row, as on the source grid.
             TopBarTitleBlock(source.displayName)
@@ -669,12 +673,16 @@ private fun SourceResults(controller: DesktopController, state: DesktopAppState,
     }
     }
     }
-    // Android's source-results bar, turned on its side: the same back button and action capsule stacked at the page's
-    // top right. The strip owns its width, so the grid beside it never runs beneath the buttons.
+    // Android's source-results bar, turned on its side: the same back button and action capsule stacked at the
+    // window's top right. The bleed carries the fixed strip past the page's rail inset to the edge; the page beside it
+    // keeps that inset, so the grid still stops clear of the rail.
     val orders = state.descriptor?.sortOrders.orEmpty()
     val popular = state.descriptor == null || "POPULARITY" in orders
     val latest = "UPDATED" in orders
     val currentOrder = state.browseOrder ?: state.descriptor?.defaultSortOrder.orEmpty()
+    // Fills with the bleed so the strip's right edge lands on the window's edge; the reported width stays inside the
+    // page, so the page beside it keeps its rail inset.
+    Box(Modifier.desktopRailBleed().fillMaxWidth(), contentAlignment = Alignment.TopEnd) {
     SourceResultsActionRail(
         onBack = { if (enabled) controller.exitSource() },
         // Android's forward arrow, mirrored.
@@ -748,6 +756,7 @@ private fun SourceResults(controller: DesktopController, state: DesktopAppState,
         modifier = Modifier.padding(top = inset, start = 12.dp),
         backModifier = Modifier.testTag("source-back"),
     )
+    }
     }
 }
 
