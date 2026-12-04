@@ -395,7 +395,7 @@ fun ContentCardBottomProgressBar(
     modifier: Modifier = Modifier,
 ) {
     if (!progress.isValid()) return
-    ContentCardBottomProgressBar(progress.percent, modifier)
+    ContentCardBottomProgressBar(progress.percent, modifier, completed = progress.isCompleted())
 }
 
 @Composable

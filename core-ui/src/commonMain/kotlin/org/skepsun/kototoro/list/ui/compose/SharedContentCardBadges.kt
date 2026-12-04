@@ -502,9 +502,11 @@ val ContentCardBottomProgressBarHeight: Dp = 4.dp
 fun ContentCardBottomProgressBar(
     percent: Float,
     modifier: Modifier = Modifier,
+    completed: Boolean = false,
 ) {
     if (percent !in 0f..1f || percent <= 0f) return
-    val strokeColor = MaterialTheme.colorScheme.primary
+    // A read-through work keeps the green that has always marked it as done.
+    val strokeColor = if (completed) Color(0xFF34C759) else MaterialTheme.colorScheme.primary
     val displayPercent = percent.coerceIn(0.04f, 1f)
     Box(
         modifier = modifier
