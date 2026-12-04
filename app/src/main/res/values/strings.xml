@@ -161,6 +161,14 @@
     <string name="reader_panel_section_performance">Performance</string>
     <string name="novel_reader_tab_translation_tools">Translation &amp; tools</string>
     <string name="reader_more_tab_page">Page</string>
+    <string name="reader_menu_tab_navigate">Navigate</string>
+    <string name="reader_menu_tab_navigate_a11y">Navigate chapters, pages and bookmarks</string>
+    <string name="reader_menu_section_page_actions">This page</string>
+    <string name="reader_menu_section_chapter_actions">Chapter &amp; reader</string>
+    <string name="reader_menu_download_chapter">Download chapter</string>
+    <string name="reader_menu_open_chapter_browser">Open chapter in browser</string>
+    <string name="reader_scope_this_title">This title</string>
+    <string name="reader_scope_default">Default</string>
     <string name="reader_more_tab_translation">Translation</string>
     <string name="reader_more_tab_tools">Tools</string>
     <string name="double_page_mode">Two-page mode</string>
@@ -1414,7 +1422,7 @@
     <string name="tracker_webhook_test_success">Test message accepted by the webhook</string>
     <string name="tracker_webhook_test_http_error">The webhook refused the message (HTTP %1$d)</string>
     <string name="tracker_webhook_test_network_error">Could not reach the webhook</string>
-    <string name="search_hint">Enter manga title, genre or source name</string>
+    <string name="search_hint">Search by title, author, tag or source</string>
     <string name="progress">Progress</string>
     <string name="reader_progress_template">Chapter %1$d/%2$d · %3$d%%</string>
     <string name="reader_font_size">Font size</string>
@@ -4611,4 +4619,18 @@
     <string name="suggestion_source_picker_reset_filters">Reset filters</string>
     <string name="suggestion_source_picker_clear_selection">Clear selection</string>
     <string name="suggestion_source_picker_filter_value">%1$s · %2$s</string>
+    <string name="search_chip_advanced">Advanced</string>
+    <string name="search_chip_filters">Filters</string>
+    <string name="search_advanced_title_hint">Any title</string>
+    <string name="search_advanced_author_hint">Any author</string>
+    <string name="search_advanced_tags_hint">action, comedy, -horror</string>
+    <string name="search_advanced_tags_syntax">Separate tags with commas · prefix with “-” to exclude</string>
+    <string name="search_advanced_chip">%1$s: %2$s</string>
+    <string name="search_advanced_chip_remove">Remove %1$s</string>
+    <string name="search_starting">Searching your library…</string>
+    <string name="search_preparing_sources">Preparing sources</string>
+    <string name="search_see_all">See all</string>
+    <string name="search_empty_hint">Try different keywords or loosen the filters</string>
+    <string name="search_adjust_filters">Adjust filters</string>
+    <string name="search_include_disabled">Include disabled sources</string>
 </resources>

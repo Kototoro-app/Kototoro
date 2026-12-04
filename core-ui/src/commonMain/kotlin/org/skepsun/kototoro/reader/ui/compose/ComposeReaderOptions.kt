@@ -31,14 +31,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,7 +50,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -64,7 +61,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.skepsun.kototoro.core.prefs.ReaderAnimation
 import org.skepsun.kototoro.core.prefs.ReaderBackground
@@ -73,7 +69,6 @@ import org.skepsun.kototoro.core.prefs.ReaderOcrMode
 import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
 import org.skepsun.kototoro.core.ui.adaptive.tvFocusable
 import org.skepsun.kototoro.core.ui.adaptive.tvHorizontalEdgeGuard
-import org.skepsun.kototoro.core.ui.adaptive.tvVerticalEdgeGuard
 import org.skepsun.kototoro.core.ui.buttons.IconButton
 import org.skepsun.kototoro.core.ui.buttons.TextButton
 import org.skepsun.kototoro.reader.core.ZoomMode
@@ -81,7 +76,6 @@ import org.skepsun.kototoro.reader.domain.ReaderColorFilter
 import org.skepsun.kototoro.reader.ui.colorfilter.ReaderColorCorrectionControls
 import org.skepsun.kototoro.reader.ui.colorfilter.ReaderColorCorrectionLabels
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderChoiceChips
-import org.skepsun.kototoro.reader.ui.compose.design.ReaderIconChoiceBar
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderOptionDivider
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderOptionGroup
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderOptionSection
@@ -89,8 +83,6 @@ import org.skepsun.kototoro.reader.ui.compose.design.ReaderOptionSwitchRow
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderOptionValueRow
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderPanelIcons
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderPanelTabBar
-import org.skepsun.kototoro.reader.ui.compose.design.ReaderQuickAction
-import org.skepsun.kototoro.reader.ui.compose.design.ReaderQuickActionGrid
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderSliderRow
 import org.skepsun.kototoro.reader.ui.compose.design.currentReaderPanelColors
 import org.skepsun.kototoro.reader.ui.compose.panel.LocalReaderSheetActions
@@ -133,6 +125,9 @@ data class ComposeReaderOptionsState(
     val appearancePreviewProcessedUri: String? = null,
     val appearancePreviewLoading: Boolean = false,
     val colorFilter: ReaderColorFilter? = null,
+    val initialDestination: ReaderMenuDestination = ReaderMenuDestination.PAGE,
+    val initialSettingsTab: ReaderSettingsTab = ReaderSettingsTab.LAYOUT,
+    val isBookmarked: Boolean = false,
     val background: ReaderBackground = ReaderBackground.DEFAULT,
     val imageServer: ImageServerOptions? = null,
     val translationEnabled: Boolean = false,
@@ -256,6 +251,8 @@ data class ReaderOptionsStrings(
     val automatic: String,
     val colorCorrection: ReaderColorCorrectionLabels,
     val chaptersReversed: String = "",
+    val scopeThisTitle: String = "",
+    val scopeDefault: String = "",
 ) {
     fun mode(mode: ReaderMode): String = when (mode) {
         ReaderMode.STANDARD -> modeStandard
@@ -266,94 +263,9 @@ data class ReaderOptionsStrings(
     }
 }
 
-/** How many frames a reveal waits for the detail row to be placed before leaving the ring behind. */
-private const val PEEK_REVEAL_FRAMES = 8
-
 /** One page of the detail tabs. */
 @Immutable
 class ReaderOptionsTab(val label: String, val content: @Composable () -> Unit)
-
-/** The quick layer: the reading-mode bar and the quick actions. */
-@Composable
-fun ReaderMangaQuickLayer(
-    state: ComposeReaderOptionsState,
-    callbacks: ComposeReaderOptionsCallbacks,
-    strings: ReaderOptionsStrings,
-    features: ReaderOptionsFeatures,
-    actions: List<ReaderQuickAction>,
-    actionIcon: @Composable (ReaderQuickAction) -> Painter,
-    actionLabel: @Composable (ReaderQuickAction) -> String,
-    onAction: (ReaderQuickAction) -> Unit,
-    firstActionFocusRequester: FocusRequester? = null,
-) {
-    Column(
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-    ) {
-        val modes = features.modes
-        val isTv = LocalUiPresentationConfig.current.isTv
-        val sheetActions = LocalReaderSheetActions.current
-        // The peek ends right below this grid, so DOWN from here has nowhere visible left to go: the
-        // detail page underneath is clipped at the screen edge. Reveal the sheet on that press and hand
-        // the page its ring, because the header that held the ring stops being focusable on the way up.
-        var revealPending by remember { mutableStateOf(false) }
-        LaunchedEffect(revealPending) {
-            if (!revealPending) return@LaunchedEffect
-            sheetActions.expand()
-            repeat(PEEK_REVEAL_FRAMES) {
-                withFrameNanos { }
-                if (sheetActions.focusDetailRow()) {
-                    revealPending = false
-                    return@LaunchedEffect
-                }
-                delay(60)
-            }
-            revealPending = false
-        }
-        ReaderIconChoiceBar(
-            options = modes.map(strings::mode),
-            selectedIndex = modes.indexOf(state.mode),
-            onSelected = { callbacks.onModeChanged(modes[it]) },
-            icon = { index ->
-                Icon(
-                    imageVector = modes[index].icon(),
-                    contentDescription = null,
-                    modifier = Modifier.size(22.dp),
-                )
-            },
-            // This is the top row of the options sheet's peek: the detail page sits under it, clipped
-            // to a sliver at the screen edge while the sheet is collapsed, so an UP press from here
-            // moves the ring onto a control nobody can see and the next press finds no candidate at
-            // all. Keep the press on the row that is drawn.
-            modifier = Modifier
-                .testTag("reader-options-modes")
-                .tvVerticalEdgeGuard(blockUp = true),
-        )
-        Box(
-            modifier = if (!isTv) {
-                Modifier
-            } else {
-                Modifier.onPreviewKeyEvent { event ->
-                    val leavingPeek = event.type == KeyEventType.KeyDown &&
-                        event.key == Key.DirectionDown &&
-                        !sheetActions.isExpanded()
-                    if (leavingPeek) revealPending = true
-                    leavingPeek
-                }
-            },
-        ) {
-            ReaderQuickActionGrid(
-                actions = actions,
-                onClick = onAction,
-                icon = actionIcon,
-                label = actionLabel,
-                firstItemFocusRequester = firstActionFocusRequester,
-            )
-        }
-    }
-}
 
 /** The detail tabs under the quick layer, with an optional host settings button. */
 @Composable
@@ -459,6 +371,7 @@ fun ReaderLayoutOptionsPage(
                 ReaderOptionGroup {
                     ReaderOptionSwitchRow(
                         label = strings.chaptersReversed,
+                        subtitle = strings.scopeThisTitle.takeIf { it.isNotBlank() },
                         checked = state.chaptersReversed,
                         onCheckedChange = callbacks.onChaptersReversedChanged,
                         modifier = Modifier.testTag("reader-options-chapters-reversed"),
@@ -640,8 +553,8 @@ fun ReaderLayoutOptionsPage(
 }
 
 /**
- * Background, colour correction (with an optional before/after [appearancePreview]), saving the filter, super
- * resolution and the image server.
+ * Colour correction (with an optional before/after [appearancePreview] placed directly above the
+ * controls), saving the filter, background, super resolution and image server.
  */
 @Composable
 fun ReaderDisplayOptionsPage(
@@ -652,15 +565,6 @@ fun ReaderDisplayOptionsPage(
     appearancePreview: (@Composable () -> Unit)? = null,
 ) {
     ReaderOptionsPageList {
-        item {
-            ReaderOptionSection(strings.background) {
-                ReaderBackgroundSwatches(
-                    selected = state.background,
-                    labels = strings.backgrounds,
-                    onSelected = callbacks.onBackgroundChanged,
-                )
-            }
-        }
         if (appearancePreview != null) {
             item {
                 ReaderOptionGroup {
@@ -706,6 +610,15 @@ fun ReaderDisplayOptionsPage(
                 }
             }
         }
+        item {
+            ReaderOptionSection(strings.background) {
+                ReaderBackgroundSwatches(
+                    selected = state.background,
+                    labels = strings.backgrounds,
+                    onSelected = callbacks.onBackgroundChanged,
+                )
+            }
+        }
         if (features.superResolution) {
             item {
                 ReaderOptionGroup {
@@ -721,7 +634,9 @@ fun ReaderDisplayOptionsPage(
         state.imageServer?.let { imageServer ->
             item {
                 val labels = imageServer.entries.map { it.label ?: strings.automatic }
-                val selected = imageServer.entries.indexOfFirst { it.value == imageServer.selectedValue }.coerceAtLeast(0)
+                val selected = imageServer.entries
+                    .indexOfFirst { it.value == imageServer.selectedValue }
+                    .coerceAtLeast(0)
                 ReaderOptionGroup {
                     SelectRow(
                         title = strings.imageServer,
@@ -732,6 +647,30 @@ fun ReaderDisplayOptionsPage(
                 }
             }
         }
+    }
+}
+
+/** Small inline badge indicating whether a control applies to this title or globally as default. */
+@Composable
+fun ReaderScopeBadge(
+    label: String,
+    accent: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    if (label.isBlank()) return
+    val colors = currentReaderPanelColors()
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (accent) colors.selectedContainer else colors.card)
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (accent) colors.content else colors.contentSecondary,
+            maxLines = 1,
+        )
     }
 }
 

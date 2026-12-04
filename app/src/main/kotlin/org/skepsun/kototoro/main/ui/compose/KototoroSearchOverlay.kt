@@ -29,9 +29,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.core.animateFloat
@@ -39,23 +36,16 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
 import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -73,7 +63,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -83,7 +72,6 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -91,19 +79,22 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.layout.ime
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.unit.max
+import org.skepsun.kototoro.core.prefs.InterfaceStyle
+import org.skepsun.kototoro.core.ui.theme.LocalInterfaceStyle
+import org.skepsun.kototoro.search.ui.compose.SearchAdvancedValues
+import org.skepsun.kototoro.search.ui.compose.SearchPillTopBar
+import org.skepsun.kototoro.search.ui.compose.resolveSearchRequest
+import org.skepsun.kototoro.search.ui.compose.searchFilterSummaryLabels
+import org.skepsun.kototoro.search.ui.compose.searchPillColor
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.jsonsource.SourceType
-import org.skepsun.kototoro.core.ui.buttons.FilledIconButton
 import org.skepsun.kototoro.core.ui.buttons.IconButton
-import org.skepsun.kototoro.core.ui.buttons.TextButton
-import org.skepsun.kototoro.core.ui.progress.CircularProgressIndicator
 import org.skepsun.kototoro.explore.data.SourcePreset
 import org.skepsun.kototoro.core.model.titleResId
 import org.skepsun.kototoro.core.ui.compose.ContentSourceIcon
-import org.skepsun.kototoro.core.ui.compose.CompactTopBarHorizontalPadding
-import org.skepsun.kototoro.core.ui.compose.CompactTopBarIconSize
-import org.skepsun.kototoro.core.ui.compose.CompactTopBarItemSpacing
-import org.skepsun.kototoro.core.ui.compose.CompactTopBarPillHeight
 import org.skepsun.kototoro.core.ui.compose.rememberResolvedSourceTitle
 import org.skepsun.kototoro.core.ui.compose.performSelectionHapticFeedback
 import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
@@ -152,8 +143,6 @@ private fun searchSuggestionCardWidth(): Dp = if (LocalUiPresentationConfig.curr
 
 private data class SearchOverlayStyle(
     val collapsedCornerRadius: Dp,
-    val inputHeight: Dp,
-    val inputCornerRadius: Dp,
     val inputContainerColor: Color,
     val panelContainerColor: Color,
     val listHorizontalPadding: Dp,
@@ -174,8 +163,6 @@ private fun rememberSearchOverlayStyle(): SearchOverlayStyle {
     return if (expressive) {
         SearchOverlayStyle(
             collapsedCornerRadius = 28.dp,
-            inputHeight = CompactTopBarPillHeight,
-            inputCornerRadius = 26.dp,
             inputContainerColor = colorScheme.surfaceContainerHigh.copy(alpha = if (isArtworkBackground) 1f else colorScheme.surfaceContainerHigh.alpha),
             panelContainerColor = colorScheme.surfaceContainerLowest.copy(alpha = if (isArtworkBackground) 1f else colorScheme.surfaceContainerLowest.alpha),
             listHorizontalPadding = 12.dp,
@@ -190,8 +177,6 @@ private fun rememberSearchOverlayStyle(): SearchOverlayStyle {
     } else {
         SearchOverlayStyle(
             collapsedCornerRadius = 16.dp,
-            inputHeight = CompactTopBarPillHeight,
-            inputCornerRadius = 12.dp,
             inputContainerColor = colorScheme.surfaceVariant.copy(alpha = if (isArtworkBackground) 1f else 0.72f),
             panelContainerColor = colorScheme.surface.copy(alpha = if (isArtworkBackground) 1f else colorScheme.surface.alpha),
             listHorizontalPadding = 12.dp,
@@ -250,6 +235,8 @@ fun KototoroSearchOverlay(
     onLibraryScopeSelected: (Boolean) -> Unit = {},
     onActiveLibraryScopeChange: (LibrarySearchScope?) -> Unit = {},
     onApplyLibrarySearch: (String) -> Unit = {},
+    /** The criteria of the advanced search being edited, when the overlay opens on one. */
+    initialAdvancedQuery: AdvancedSearchParams? = null,
 ) {
     val keyboardController = LocalSoftwareKeyboardController.current
     val hapticFeedback = LocalHapticFeedback.current
@@ -263,7 +250,7 @@ fun KototoroSearchOverlay(
     val focusRequester = remember { FocusRequester() }
     var animatedVisible by remember { mutableStateOf(false) }
     var showFilterSheet by remember { mutableStateOf(false) }
-    var showAdvanced by remember { mutableStateOf(initialSearchKind == SearchKind.ADVANCED) }
+    var showAdvanced by rememberSaveable { mutableStateOf(initialSearchKind == SearchKind.ADVANCED) }
     var selectedSourceTypes by remember(initialSourceTypes) { mutableStateOf(initialSourceTypes.ifEmpty { ALL_SOURCE_TYPES }) }
     var selectedContentKinds by remember(initialContentKinds) { mutableStateOf(initialContentKinds.ifEmpty { ALL_SEARCH_CONTENT_KINDS }) }
     // Tier 2: the overlay edits the same persisted search scope as the results screen, and never the global
@@ -274,9 +261,9 @@ fun KototoroSearchOverlay(
     var languagePresetId by remember {
         mutableStateOf(storedSearchScope?.languagePresetId ?: SearchFilters.PRESET_FOLLOW_GLOBAL)
     }
-    var advancedTitle by remember { mutableStateOf("") }
-    var advancedTags by remember { mutableStateOf("") }
-    var advancedAuthor by remember { mutableStateOf("") }
+    var advancedValues by rememberSaveable(stateSaver = SearchAdvancedValues.Saver) {
+        mutableStateOf(SearchAdvancedValues.from(initialAdvancedQuery))
+    }
     var libraryScopeSelected by remember { mutableStateOf(libraryScope != null && initialLibraryScope) }
     val activeLibraryScope = libraryScope?.takeIf { libraryScopeSelected }
     val libraryTitle = libraryScope?.let { stringResource(it.titleResId) }.orEmpty()
@@ -332,17 +319,7 @@ fun KototoroSearchOverlay(
             onApplyLibrarySearch(searchQuery.trim())
             return
         }
-        val kind = searchKind ?: if (showAdvanced) SearchKind.ADVANCED else initialSearchKind.takeUnless {
-            it == SearchKind.ADVANCED
-        } ?: SearchKind.SIMPLE
-        val advancedQuery = AdvancedSearchParams(
-            query = searchQuery.trim(),
-            title = advancedTitle.trim(),
-            tags = advancedTags.trim(),
-            author = advancedAuthor.trim(),
-        ).takeIf {
-            kind == SearchKind.ADVANCED && (it.title.isNotBlank() || it.tags.isNotBlank() || it.author.isNotBlank())
-        }
+        val request = resolveSearchRequest(searchQuery, advancedValues, initialSearchKind, searchKind)
         // Persist to the search scope only (tier 2): the global browsing preset is owned by Explore/Home/top bar.
         appSettings.searchScopePrefs.save(
             SearchFilters(
@@ -354,11 +331,11 @@ fun KototoroSearchOverlay(
             ),
         )
         onSearchWithOptions(
-            searchQuery,
-            kind,
+            request.query,
+            request.kind,
             selectedSourceTypes,
             selectedContentKinds,
-            advancedQuery,
+            request.advanced,
             pinnedOnly,
             hideEmpty,
         )
@@ -453,118 +430,58 @@ fun KototoroSearchOverlay(
                     .fillMaxWidth()
                     .statusBarsPadding(),
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = CompactTopBarHorizontalPadding),
-                    horizontalArrangement = Arrangement.spacedBy(CompactTopBarItemSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TopBarControlSurface(allowBackdrop = false) {
-                        IconButton(
-                            onClick = onDismissRequest,
-                            modifier = Modifier
-                                .size(CompactTopBarPillHeight)
-                                .tvFocusable(shape = RoundedCornerShape(style.inputCornerRadius), addFocusTarget = false),
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = stringResource(R.string.back),
-                                modifier = Modifier.size(CompactTopBarIconSize),
-                                tint = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    }
-                    SearchInputField(
-                        value = query,
-                        onValueChange = onQueryChanged,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(horizontal = 2.dp)
-                            .height(style.inputHeight)
-                            .background(
-                                color = style.inputContainerColor,
-                                shape = RoundedCornerShape(style.inputCornerRadius),
-                            )
-                            .focusRequester(focusRequester)
-                            .tvTextInputFocusEscape(horizontalWhenIdle = true),
-                        placeholder = {
-                            Text(
-                                text = if (activeLibraryScope != null) {
-                                    stringResource(R.string.library_search_placeholder, libraryTitle)
-                                } else {
-                                    stringResource(R.string.search_content)
-                                },
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Filled.Search,
-                                contentDescription = stringResource(R.string.search),
-                                modifier = Modifier.size(20.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        },
-                        trailingIcon = {
-                            if (query.isNotEmpty()) {
-                                IconButton(
-                                    onClick = { onQueryChanged("") },
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .tvFocusable(shape = CircleShape, addFocusTarget = false),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Clear,
-                                        contentDescription = stringResource(R.string.clear),
-                                        modifier = Modifier.size(20.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                        },
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(
-                            onSearch = {
-                                submitSearch(query)
-                            },
-                        ),
-                    )
-                    FilledIconButton(
-                        onClick = {
-                            keyboardController?.hide()
-                            submitSearch(query)
-                        },
-                        enabled = query.isNotBlank() || if (activeLibraryScope != null) {
-                            // An empty submit on the page tab clears the page filter.
-                            libraryQuery.isNotEmpty()
+                val isIosStyle = LocalInterfaceStyle.current == InterfaceStyle.IOS
+                SearchPillTopBar(
+                    query = query,
+                    onQueryChange = onQueryChanged,
+                    onBackClick = onDismissRequest,
+                    onSubmit = {
+                        keyboardController?.hide()
+                        submitSearch(query)
+                    },
+                    placeholder = if (activeLibraryScope != null) {
+                        stringResource(R.string.library_search_placeholder, libraryTitle)
+                    } else {
+                        stringResource(R.string.search_content)
+                    },
+                    submitEnabled = query.isNotBlank() || if (activeLibraryScope != null) {
+                        // An empty submit on the page tab clears the page filter.
+                        libraryQuery.isNotEmpty()
+                    } else {
+                        !advancedValues.isBlank
+                    },
+                    fieldModifier = Modifier
+                        .focusRequester(focusRequester)
+                        .tvTextInputFocusEscape(horizontalWhenIdle = true),
+                    pillColor = if (isIosStyle) style.inputContainerColor else searchPillColor(),
+                    backContainer = { button ->
+                        if (isIosStyle) {
+                            TopBarControlSurface(allowBackdrop = false) { button() }
                         } else {
-                            showAdvanced &&
-                                (advancedTitle.isNotBlank() || advancedTags.isNotBlank() || advancedAuthor.isNotBlank())
-                        },
-                        modifier = Modifier
-                            .size(48.dp)
-                            .tvFocusable(shape = CircleShape, addFocusTarget = false),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Search,
-                            contentDescription = stringResource(R.string.search),
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
-                }
+                            button()
+                        }
+                    },
+                )
                 SearchToolsRow(
                     advancedExpanded = showAdvanced,
                     onAdvancedClick = { showAdvanced = !showAdvanced },
-                    hasActiveFilters = selectedSourceTypes.size < ALL_SOURCE_TYPES.size ||
-                        selectedContentKinds.size < ALL_SEARCH_CONTENT_KINDS.size || pinnedOnly || hideEmpty ||
-                        languagePresetId != SearchFilters.PRESET_FOLLOW_GLOBAL || activeLanguagePresetId > 0L,
+                    advancedValues = advancedValues,
+                    onRemoveCriterion = { advancedValues = advancedValues.with(it, "") },
                     onFiltersClick = {
                         keyboardController?.hide()
                         showFilterSheet = true
                     },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    filterSummary = searchFilterSummaryLabels(
+                        sourceTypes = selectedSourceTypes,
+                        contentKinds = selectedContentKinds,
+                        pinnedOnly = pinnedOnly,
+                        hideEmpty = hideEmpty,
+                        languagePresetTitle = languagePresets.firstOrNull {
+                            it.id == SearchFilters(languagePresetId = languagePresetId)
+                                .resolveLanguagePresetId(activeLanguagePresetId)
+                        }?.title,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
                     scopeLabel = libraryScope?.let { stringResource(R.string.library_search_scope_chip, libraryTitle) },
                     scopeSelected = activeLibraryScope != null,
                     onScopeClick = {
@@ -572,18 +489,6 @@ fun KototoroSearchOverlay(
                         setLibraryScopeSelected(!libraryScopeSelected)
                     },
                 )
-                if (showAdvanced && activeLibraryScope == null) {
-                    SearchAdvancedFields(
-                        title = advancedTitle,
-                        onTitleChange = { advancedTitle = it },
-                        tags = advancedTags,
-                        onTagsChange = { advancedTags = it },
-                        author = advancedAuthor,
-                        onAuthorChange = { advancedAuthor = it },
-                        onSearch = { submitSearch(query) },
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                    )
-                }
             }
             HorizontalDivider(
                 modifier = Modifier.padding(top = 4.dp),
@@ -601,7 +506,23 @@ fun KototoroSearchOverlay(
                     submitSearch(it, ignoreLibraryScope = true)
                 },
                 onRetrySuggestions = onRetrySuggestions,
-                bottomPadding = navigationBarPadding.calculateBottomPadding(),
+                bottomPadding = max(
+                    navigationBarPadding.calculateBottomPadding(),
+                    WindowInsets.ime.asPaddingValues().calculateBottomPadding(),
+                ),
+                // Scrolls with the suggestions, so the panel never crowds them out under an open keyboard.
+                header = if (showAdvanced && activeLibraryScope == null) {
+                    {
+                        SearchAdvancedFields(
+                            values = advancedValues,
+                            onValuesChange = { advancedValues = it },
+                            onSearch = { submitSearch(query) },
+                            searchEnabled = query.isNotBlank() || !advancedValues.isBlank,
+                        )
+                    }
+                } else {
+                    null
+                },
                 modifier = Modifier.graphicsLayer { alpha = suggestionsAlpha },
                 onRecentQueryClick = { recentQuery ->
                     onQueryChanged(recentQuery)
@@ -661,70 +582,6 @@ fun KototoroSearchOverlay(
 
 
 @Composable
-private fun SearchInputField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    placeholder: @Composable () -> Unit,
-    leadingIcon: @Composable () -> Unit,
-    trailingIcon: @Composable (() -> Unit)?,
-    keyboardOptions: KeyboardOptions,
-    keyboardActions: KeyboardActions,
-) {
-    val textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface)
-
-    BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
-        modifier = modifier,
-        singleLine = true,
-        textStyle = textStyle,
-        keyboardOptions = keyboardOptions,
-        keyboardActions = keyboardActions,
-        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-        decorationBox = { innerTextField ->
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(start = 14.dp, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier.size(20.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    leadingIcon()
-                }
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 10.dp),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    if (value.isEmpty()) {
-                        Box(
-                            modifier = Modifier.matchParentSize(),
-                            contentAlignment = Alignment.CenterStart,
-                        ) {
-                            placeholder()
-                        }
-                    }
-                    innerTextField()
-                }
-                if (trailingIcon != null) {
-                    Box(
-                        modifier = Modifier.size(40.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        trailingIcon()
-                    }
-                }
-            }
-        },
-    )
-}
-
-@Composable
 private fun SuggestionList(
     state: SearchSuggestionState,
     libraryTitle: String,
@@ -746,11 +603,12 @@ private fun SuggestionList(
     onSourceSuggestionClick: (ContentSource) -> Unit,
     onSourceToggle: (ContentSource, Boolean) -> Unit,
     onDeleteQuery: (String) -> Unit,
+    header: (@Composable () -> Unit)? = null,
 ) {
     val hapticFeedback = LocalHapticFeedback.current
     val listState = rememberLazyListState()
     val sections = remember(state.items) { state.items.toSuggestionSections() }
-    LaunchedEffect(state.query) {
+    LaunchedEffect(state.query, header != null) {
         listState.scrollToItem(0)
     }
 
@@ -767,6 +625,9 @@ private fun SuggestionList(
         ),
         verticalArrangement = Arrangement.spacedBy(style.listVerticalSpacing),
     ) {
+        if (header != null) {
+            item(key = "header", contentType = "header") { header() }
+        }
         if (state.libraryScope != null) {
             val actionQuery = state.query
             if (actionQuery.isNotEmpty() || activeLibraryQuery.isNotEmpty()) {

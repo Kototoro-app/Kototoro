@@ -45,6 +45,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -77,6 +78,10 @@ fun ReaderPanelTabBar(
     // Hosts whose panel body is rebuilt on a tab change can lose the ring right after it switches;
     // they pass a requester pinned to the selected tab and put the ring back themselves.
     selectedFocusRequester: FocusRequester? = null,
+    /** Optional per-tab accessibility descriptions applied only to the corresponding tab node. */
+    contentDescriptions: List<String?> = emptyList(),
+    /** Optional per-tab test tags applied to each individual tab node. */
+    tabTestTags: List<String?> = emptyList(),
 ) {
     val colors = currentReaderPanelColors()
     Row(
@@ -97,6 +102,8 @@ fun ReaderPanelTabBar(
             ) {
                 labels.forEachIndexed { index, label ->
                     val selected = index == selectedIndex
+                    val tabDescription = contentDescriptions.getOrNull(index)
+                    val tabTag = tabTestTags.getOrNull(index)
                     val background by animateColorAsState(
                         targetValue = if (selected) colors.selectedContainer else Color.Transparent,
                         label = "readerPanelTab",
@@ -106,6 +113,16 @@ fun ReaderPanelTabBar(
                         modifier = Modifier
                             .clip(Capsule())
                             .background(background)
+                            .then(
+                                if (tabTag != null) Modifier.testTag(tabTag) else Modifier,
+                            )
+                            .then(
+                                if (!tabDescription.isNullOrBlank()) {
+                                    Modifier.semantics { contentDescription = tabDescription }
+                                } else {
+                                    Modifier
+                                },
+                            )
                             .then(
                                 if (selected && selectedFocusRequester != null) {
                                     Modifier.focusRequester(selectedFocusRequester)

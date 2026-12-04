@@ -1055,8 +1055,10 @@ class LocalContentParser {
         if (isZip) {
             builder.scheme(URI_SCHEME_ZIP)
         }
-        if (isZip || !resolve) {
+        if (isZip) {
             builder.fragment(path.toString().removePrefix(Path.DIRECTORY_SEPARATOR))
+        } else if (!resolve) {
+            builder.fragment(path.entryNameUnder(file.toOkioPath()).ifEmpty { null })
         } else {
             builder.appendEncodedPath(path.relativeTo(file.toOkioPath()).toString())
         }
@@ -1273,15 +1275,7 @@ class LocalContentParser {
         private fun String?.takeIfLocalUrl(): String? = this?.takeIf { it.isNotBlank() && !it.toUri().isNetworkUri() }
 
         private fun File.buildChildUriString(path: Path, resolve: Boolean, isZip: Boolean = isZipArchive): String {
-            // Directory listings yield absolute paths; archive file systems are rooted at "/".
-            val ownPath = if (isZip) null else toOkioPath()
-            val relative = if (ownPath != null && path.isAbsolute && path.segments.take(ownPath.segments.size) == ownPath.segments &&
-                path.root == ownPath.root
-            ) {
-                path.relativeTo(ownPath).toString()
-            } else {
-                path.toString().removePrefix(Path.DIRECTORY_SEPARATOR)
-            }
+            val relative = path.entryNameUnder(if (isZip) null else toOkioPath())
             return if (isZip) {
                 toZipUri(relative).toString()
             } else if (!resolve) {
@@ -1293,6 +1287,20 @@ class LocalContentParser {
             } else {
                 resolve(relative).toURI().toString()
             }
+        }
+
+        /**
+         * Names [this] inside [directory]. Directory listings yield absolute paths, which would be resolved
+         * under the directory a second time if kept whole; archive file systems (null) are rooted at "/".
+         * The directory itself has an empty name.
+         */
+        private fun Path.entryNameUnder(directory: Path?): String = if (
+            directory != null && isAbsolute && root == directory.root &&
+            segments.take(directory.segments.size) == directory.segments
+        ) {
+            segments.drop(directory.segments.size).joinToString(Path.DIRECTORY_SEPARATOR)
+        } else {
+            toString().removePrefix(Path.DIRECTORY_SEPARATOR)
         }
 
         @Blocking

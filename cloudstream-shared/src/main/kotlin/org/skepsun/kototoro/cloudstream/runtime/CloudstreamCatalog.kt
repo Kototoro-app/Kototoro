@@ -114,13 +114,23 @@ class CloudstreamCatalog(
         )
     }
 
+    suspend fun getPages(chapter: ContentChapter): List<ContentPage> =
+        getPlaybackLinks(chapter).map { it.page }
+
     /** Playable links of an episode; a direct media URL stands in when the plugin resolves none. */
-    suspend fun getPages(chapter: ContentChapter): List<ContentPage> {
-        val links = resolveVideoPages(chapter)
+    suspend fun getPlaybackLinks(chapter: ContentChapter): List<CloudstreamPlaybackEvent.Link> {
+        val links = resolveVideoLinks(chapter)
         if (links.isNotEmpty()) return links
         if (chapter.url.isDirectPlayableUrl()) {
             platform.debug("loadLinks empty, falling back to direct url source=${source.displayName} url=${chapter.url}")
-            return listOf(ContentPage(id = chapter.id, url = chapter.url, preview = null, source = source))
+            val page = ContentPage(id = chapter.id, url = chapter.url, preview = null, source = source)
+            val path = page.url.substringBefore('?').substringBefore('#')
+            val type = when {
+                path.endsWith(".mpd", ignoreCase = true) -> ExtractorLinkType.DASH
+                path.endsWith(".m3u8", ignoreCase = true) -> ExtractorLinkType.M3U8
+                else -> ExtractorLinkType.VIDEO
+            }
+            return listOf(CloudstreamPlaybackEvent.Link(page, type))
         }
         platform.warn("loadLinks resolved no playable links source=${source.displayName} url=${chapter.url}")
         return emptyList()
@@ -128,7 +138,7 @@ class CloudstreamCatalog(
 
     /** Links and subtitles as the plugin finds them, for players that start before `loadLinks` returns. */
     fun playbackEvents(chapter: ContentChapter, clearCache: Boolean = false): Flow<CloudstreamPlaybackEvent> =
-        channelFlow { resolveVideoPages(chapter, clearCache) { event -> trySend(event) } }
+        channelFlow { resolveVideoLinks(chapter, clearCache) { event -> trySend(event) } }
 
     /** The provider's home sections, offered as one exclusive tag group. */
     fun getFilterOptions(): ContentListFilterOptions {
@@ -225,11 +235,11 @@ class CloudstreamCatalog(
     private fun parseSectionTagIndex(key: String): Int? =
         if (!key.startsWith(SECTION_TAG_PREFIX)) null else key.removePrefix(SECTION_TAG_PREFIX).toIntOrNull()
 
-    private suspend fun resolveVideoPages(
+    private suspend fun resolveVideoLinks(
         chapter: ContentChapter,
         clearCache: Boolean = false,
         onEvent: ((CloudstreamPlaybackEvent) -> Unit)? = null,
-    ): List<ContentPage> {
+    ): List<CloudstreamPlaybackEvent.Link> {
         platform.debug(
             "loadLinks start source=${source.displayName} chapterId=${chapter.id} chapterTitle=${chapter.title} " +
                 "locator=${chapter.url} branch=${chapter.branch}",
@@ -255,8 +265,9 @@ class CloudstreamCatalog(
                 playbackLabel = chapter.title,
                 source = source,
             )
-            onEvent?.invoke(CloudstreamPlaybackEvent.Link(page, directLinkType))
-            return listOf(page)
+            val link = CloudstreamPlaybackEvent.Link(page, directLinkType)
+            onEvent?.invoke(link)
+            return listOf(link)
         }
         // Chapter IDs are scoped to a title, while this cache is shared across all titles.
         val cacheKey = Triple(source.name, chapter.id, chapter.url)
@@ -266,25 +277,29 @@ class CloudstreamCatalog(
             snapshot.links.filterNot { it.url.isMissingCloudstreamUrl() }.forEach { put(it.url, it) }
         }
         fun SubtitleFile.toTrack() = ContentExternalTrack(url = url, lang = lang, headers = headers)
-        fun ExtractorLink.toPage(): ContentPage = ContentPage(
-            id = cloudstreamStableId("${chapter.id}|$name|$url"),
-            url = url,
-            preview = null,
-            headers = getAllHeaders().toMutableMap().apply {
-                if (keys.none { it.equals("User-Agent", ignoreCase = true) }) put("User-Agent", USER_AGENT)
+        fun ExtractorLink.toPlaybackLink() = CloudstreamPlaybackEvent.Link(
+            page = ContentPage(
+                id = cloudstreamStableId("${chapter.id}|$name|$url"),
+                url = url,
+                preview = null,
+                headers = getAllHeaders().withDefaultUserAgent(),
+                externalSubtitleTracks = subtitles.values.map { it.toTrack() },
+                playbackLabel = name.takeIf { it.isNotBlank() },
+                playbackQuality = quality.takeIf { it > 0 },
+                // ExtractorLink has its own `source` (a provider name).
+                source = this@CloudstreamCatalog.source,
+            ),
+            type = type,
+            audioTracks = audioTracks.filterNot { it.url.isMissingCloudstreamUrl() }.map {
+                ContentExternalTrack(url = it.url, lang = "", headers = it.headers.orEmpty().withDefaultUserAgent())
             },
-            externalSubtitleTracks = subtitles.values.map { it.toTrack() },
-            playbackLabel = name.takeIf { it.isNotBlank() },
-            playbackQuality = quality.takeIf { it > 0 },
-            // ExtractorLink has its own `source` (a provider name).
-            source = this@CloudstreamCatalog.source,
         )
         snapshot.links.filter { it.type in PLAYABLE_LINK_TYPES }
-            .forEach { onEvent?.invoke(CloudstreamPlaybackEvent.Link(it.toPage(), it.type)) }
+            .forEach { onEvent?.invoke(it.toPlaybackLink()) }
         snapshot.subtitles.forEach { onEvent?.invoke(CloudstreamPlaybackEvent.Subtitle(it.toTrack())) }
         if (snapshot.saturated) {
             platform.debug("loadLinks using saturated cache source=${source.displayName} chapterId=${chapter.id}")
-            return links.values.filter { it.type in PLAYABLE_LINK_TYPES }.map { it.toPage() }
+            return links.values.filter { it.type in PLAYABLE_LINK_TYPES }.map { it.toPlaybackLink() }
         }
         var detectedChallenge: Throwable? = null
         suspend fun loadLinksOnce(): Boolean {
@@ -306,7 +321,7 @@ class CloudstreamCatalog(
                     if (!playbackCache.addLink(cacheKey, link.url, link)) return@loadLinks
                     links[link.url] = link
                     if (link.type in PLAYABLE_LINK_TYPES) {
-                        onEvent?.invoke(CloudstreamPlaybackEvent.Link(link.toPage(), link.type))
+                        onEvent?.invoke(link.toPlaybackLink())
                     }
                     platform.debug(
                         "loadLinks link source=${source.displayName} name=${link.name} type=${link.type} " +
@@ -357,19 +372,19 @@ class CloudstreamCatalog(
             }
         }
         if (completed) playbackCache.finish(cacheKey)
-        val pages = links.values.filter { it.type in PLAYABLE_LINK_TYPES }.map { it.toPage() }
+        val playbackLinks = links.values.filter { it.type in PLAYABLE_LINK_TYPES }.map { it.toPlaybackLink() }
         // An empty list would only say "no links"; a plugin that needs NewPipe can never find any here.
         val missingNewPipe = lastError?.takeIf { it.isMissingNewPipe() }
-        if (pages.isEmpty() && missingNewPipe != null && !chapter.url.isDirectPlayableUrl()) {
+        if (playbackLinks.isEmpty() && missingNewPipe != null && !chapter.url.isDirectPlayableUrl()) {
             throw CloudstreamMissingNewPipeException(missingNewPipe)
         }
         if (platform.isDebug) {
             platform.debug(
-                "loadLinks done source=${source.displayName} success=$success links=${pages.size} " +
+                "loadLinks done source=${source.displayName} success=$success links=${playbackLinks.size} " +
                     "subtitles=${subtitles.size} rawLinks=${links.size} types=${links.values.groupingBy { it.type }.eachCount()}",
             )
         }
-        return pages
+        return playbackLinks
     }
 
     private fun String.isDirectPlayableUrl(): Boolean {
@@ -552,8 +567,16 @@ fun mapCloudstreamChapters(response: LoadResponse, source: CloudstreamSource): L
 }
 
 sealed interface CloudstreamPlaybackEvent {
-    data class Link(val page: ContentPage, val type: ExtractorLinkType) : CloudstreamPlaybackEvent
+    data class Link(
+        val page: ContentPage,
+        val type: ExtractorLinkType,
+        val audioTracks: List<ContentExternalTrack> = emptyList(),
+    ) : CloudstreamPlaybackEvent
     data class Subtitle(val track: ContentExternalTrack) : CloudstreamPlaybackEvent
+}
+
+private fun Map<String, String>.withDefaultUserAgent(): Map<String, String> = toMutableMap().apply {
+    if (keys.none { it.equals("User-Agent", ignoreCase = true) }) put("User-Agent", USER_AGENT)
 }
 
 fun resolveCloudstreamEpisodeTitle(name: String?, episodeNumber: Int): String {

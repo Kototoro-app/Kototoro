@@ -67,4 +67,22 @@
     <plurals name="external_import_result_duplicates">
         <item quantity="other">本次匯入帶來了 %1$d 組可能重複的作品。</item>
     </plurals>
+    <plurals name="search_result_count">
+        <item quantity="other">%d 項結果</item>
+    </plurals>
+    <plurals name="search_result_count_so_far">
+        <item quantity="other">已找到 %d 項結果</item>
+    </plurals>
+    <plurals name="search_source_progress">
+        <item quantity="other">%1$d/%2$d 個來源</item>
+    </plurals>
+    <plurals name="search_failure_count">
+        <item quantity="other">%d 個失敗</item>
+    </plurals>
+    <plurals name="search_sources_searched">
+        <item quantity="other">已搜尋 %d 個來源</item>
+    </plurals>
+    <plurals name="search_retrying_sources">
+        <item quantity="other">正在重試 %d 個來源…</item>
+    </plurals>
 </resources>

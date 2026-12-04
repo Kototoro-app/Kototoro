@@ -17,6 +17,7 @@ import org.skepsun.kototoro.core.parser.RelatedContentSearchFallback
 import org.skepsun.kototoro.core.source.MihonModelRules
 import org.skepsun.kototoro.mihon.compat.MihonRequestContext
 import org.skepsun.kototoro.mihon.model.MihonMangaSource
+import org.skepsun.kototoro.mihon.model.getPublicChapterUrl
 import org.skepsun.kototoro.mihon.model.getPublicContentUrl
 import org.skepsun.kototoro.mihon.model.toKotoChapter
 import org.skepsun.kototoro.mihon.model.toKotoContent
@@ -224,8 +225,18 @@ class MihonMangaRepository(
         return details to chapters
     }
 
+    suspend fun getChapterBrowserUrl(chapter: ContentChapter): String? {
+        val httpSource = mihonSource as? HttpSource ?: return null
+        return withContext(Dispatchers.IO) {
+            withMihonSourceContext { httpSource.getPublicChapterUrl(mihonChapter(chapter)) }
+        }
+    }
+
+    private fun mihonChapter(chapter: ContentChapter): SChapter =
+        chapterSnapshots[chapter.id.toString()]?.snapshot() ?: chapter.toMihonChapter()
+
     override suspend fun getPagesImpl(chapter: ContentChapter, nextChapterUrl: String?): List<ContentPage> = withContext(Dispatchers.IO) {
-        val sChapter = chapterSnapshots[chapter.id.toString()]?.snapshot() ?: chapter.toMihonChapter()
+        val sChapter = mihonChapter(chapter)
         val pages = rethrowMihonWrappedExceptions {
             withMihonSourceContext {
                 mihonSource.getPageList(sChapter)

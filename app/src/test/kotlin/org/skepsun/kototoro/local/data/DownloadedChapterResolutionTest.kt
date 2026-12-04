@@ -114,6 +114,38 @@ class DownloadedChapterResolutionTest {
     }
 
     @Test
+    fun `a downloaded folder opened by file URI addresses each chapter archive once`() = runBlocking {
+        val source = ContentSource("TEST_MANGA")
+        val chapter = sampleChapter(1L, source)
+        val index = ContentIndex(null).apply {
+            setContentInfo(sampleContent(42L, "Sample Manga", source))
+            addChapter(IndexedValue(0, chapter), "0_Ch_1.cbz")
+        }
+        writeArchive(File(tempDir, "0_Ch_1.cbz"), mapOf("001.jpg" to "page"))
+        File(tempDir, "index.json").writeText(index.toString())
+        withTestApp {
+            val byUri = LocalContentParser(Uri.fromFile(tempDir)).getContent(withDetails = true)
+            val url = byUri.manga.chapters.orEmpty().single().url
+
+            assertEquals("0_Ch_1.cbz", URI(url).fragment)
+            val byFile = LocalContentParser(tempDir).getContent(withDetails = true)
+            assertEquals(byFile.manga.chapters.orEmpty().single().url, url)
+        }
+    }
+
+    private suspend fun withTestApp(block: suspend () -> Unit) {
+        val previousApp = App.getInstance()
+        object : App() {
+            override fun getCacheDir() = tempDir
+        }
+        try {
+            block()
+        } finally {
+            App::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, previousApp)
+        }
+    }
+
+    @Test
     fun `single CBZ needs a matching page entry even when the chapter URL is local`() = runBlocking {
         val source = ContentSource("TEST_MANGA")
         val missing = sampleChapter(1L, source).copy(url = "file+zip:///books/book.cbz")
@@ -178,7 +210,8 @@ class DownloadedChapterResolutionTest {
         coEvery { localIndex.get(manga.id, false) } returns cached
         coEvery { localIndex.delete(manga.id) } returns Unit
         val changes = MutableSharedFlow<LocalContent?>(replay = 1)
-        val repository = LocalMangaRepository(mockk(), mockk(), localIndex, changes, mockk(), ContentLock(), mockk())
+        val storageManager = mockk<LocalStorageManager> { every { linkedVideoDirectoryUris } returns emptySet() }
+        val repository = LocalMangaRepository(storageManager, mockk(), localIndex, changes, mockk(), ContentLock(), mockk())
         val previousApp = App.getInstance()
         object : App() {
             override fun getCacheDir() = tempDir

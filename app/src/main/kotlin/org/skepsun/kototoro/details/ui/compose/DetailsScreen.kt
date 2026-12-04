@@ -17,6 +17,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -67,6 +68,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.zIndex
@@ -1877,6 +1879,18 @@ private fun DetailsScreenContent(
                     }
                 }
                 if (isWorkDetails) {
+                    if (compactPaneAnchor == CompactDetailsPaneAnchor.Hovered) {
+                        // The pane sits above this layer, so its drag and scroll gestures hit it first.
+                        Box(
+                            Modifier
+                                .matchParentSize()
+                                .pointerInput(detailsPaneState) {
+                                    detectTapGestures {
+                                        detailsPaneState.animateTo(CompactDetailsPaneAnchor.Collapsed)
+                                    }
+                                },
+                        )
+                    }
                     val isVideoHeroPlayVisible by remember(
                         mediaStylePolicy,
                         panoramaPrefs.isEnabled,
