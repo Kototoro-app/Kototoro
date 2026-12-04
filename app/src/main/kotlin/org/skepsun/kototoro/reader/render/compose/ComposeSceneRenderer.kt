@@ -81,6 +81,7 @@ fun ComposeSceneRenderer(
     imageColorFilter: ColorFilter? = null,
     scalingConfig: ReaderScalingConfig = ReaderScalingConfig.Default,
     canvasScale: Float = 1f,
+    isZoomInteracting: Boolean = false,
     assetProvider: (PageId) -> ImageBitmap? = { null },
     readerAssetProvider: ((PageId) -> ReaderImageAsset?)? = null,
     tileStore: TileStore? = null,
@@ -115,7 +116,7 @@ fun ComposeSceneRenderer(
     DisposableEffect(scaledCache) {
         onDispose { scaledCache?.clear() }
     }
-    val scaledCacheRevision = scaledCache?.revision?.collectAsState()?.value ?: 0L
+    val scaledCacheRevisionState = scaledCache?.revision?.collectAsState()
     var flingJob by remember { mutableStateOf<Job?>(null) }
     val density = LocalDensity.current
     val decaySpec = remember(density) { splineBasedDecay<Float>(density) }
@@ -267,10 +268,10 @@ fun ComposeSceneRenderer(
             }
             .drawWithContent {
                 scaledCache?.beginDraw()
-                // DRAW PHASE: Read scrollState.scrollY here.
-                // Modifying scrollState schedules a redraw without triggering Composition or Layout!
+                // DRAW PHASE: Read scrollState.scrollY and scaledCacheRevisionState here.
+                // Modifying either schedules a redraw without triggering Composition or Layout!
                 @Suppress("UNUSED_EXPRESSION")
-                scaledCacheRevision
+                scaledCacheRevisionState?.value
                 val currentY = scrollState.scrollY
                 val vWidth = size.width
                 val vHeight = size.height
@@ -295,7 +296,7 @@ fun ComposeSceneRenderer(
                         animatedBridge = animatedBridge,
                         scalingConfig = scalingConfig,
                         scaledCache = scaledCache,
-                        isInteracting = scrollState.isDragging || scrollState.isFlinging,
+                        isInteracting = scrollState.isDragging || scrollState.isFlinging || isZoomInteracting,
                         canvasScale = canvasScale,
                     )
                 }

@@ -450,11 +450,7 @@ internal fun ReaderComparisonInspectContent(
     val scaledCache = remember(inspectScope, scalingConfig.isDefault) {
         if (scalingConfig.isDefault) null else ReaderScaledBitmapCache(inspectScope)
     }
-    val scaledCacheRevision = if (scaledCache != null) {
-        scaledCache.revision.collectAsState().value
-    } else {
-        0L
-    }
+    val scaledCacheRevisionState = scaledCache?.revision?.collectAsState()
     DisposableEffect(scaledCache) {
         onDispose { scaledCache?.clear() }
     }
@@ -668,9 +664,10 @@ internal fun ReaderComparisonInspectContent(
                         colorFilter = composeColorFilter,
                         scalingConfig = scalingConfig,
                         scaledCache = scaledCache,
-                        scaledCacheRevision = scaledCacheRevision,
+                        scaledCacheRevisionState = scaledCacheRevisionState,
                         isInteracting = isGestureActive,
                         canvasScale = zoomScale,
+                        contentDescription = stringResource(R.string.image_post_processing_result),
                         modifier = transformModifier.testTag("reader-comparison-inspect-result"),
                     )
                 } else {
@@ -695,8 +692,8 @@ internal fun ReaderComparisonInspectContent(
                         val drawingView = LocalView.current
                         Canvas(modifier = overlayModifier) {
                             scaledCache.beginDraw(drawingView.drawingTime)
-                            @Suppress("UNUSED_VARIABLE")
-                            val rev = scaledCacheRevision
+                            @Suppress("UNUSED_EXPRESSION")
+                            scaledCacheRevisionState?.value
                             val dstW = size.width.roundToInt().coerceAtLeast(1)
                             val dstH = size.height.roundToInt().coerceAtLeast(1)
                             drawScaledReaderImage(
@@ -708,6 +705,7 @@ internal fun ReaderComparisonInspectContent(
                                 scaledCache = scaledCache,
                                 isInteracting = isGestureActive,
                                 canvasScale = 1f,
+                                defaultFilterQuality = overlayFilterQuality,
                             )
                         }
                     } else {

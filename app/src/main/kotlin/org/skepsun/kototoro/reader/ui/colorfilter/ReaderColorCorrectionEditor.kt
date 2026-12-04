@@ -35,6 +35,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -75,6 +76,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
@@ -368,11 +370,7 @@ internal fun ReaderImageComparisonSurface(
     val scaledCache = remember(previewScope, scalingConfig.isDefault) {
         if (scalingConfig.isDefault) null else ReaderScaledBitmapCache(previewScope)
     }
-    val scaledCacheRevision = if (scaledCache != null) {
-        scaledCache.revision.collectAsState().value
-    } else {
-        0L
-    }
+    val scaledCacheRevisionState = scaledCache?.revision?.collectAsState()
     DisposableEffect(scaledCache) {
         onDispose { scaledCache?.clear() }
     }
@@ -465,7 +463,7 @@ internal fun ReaderImageComparisonSurface(
                             processedBitmap = processedBitmap,
                             scalingConfig = scalingConfig,
                             scaledCache = scaledCache,
-                            scaledCacheRevision = scaledCacheRevision,
+                            scaledCacheRevisionState = scaledCacheRevisionState,
                             intrinsicSize = intrinsicSize,
                             resultColorFilter = composeColorFilter,
                             originalLabel = originalLabel,
@@ -504,7 +502,7 @@ internal fun ReaderImageComparisonSurface(
                                 bitmap = processedBitmap,
                                 scalingConfig = scalingConfig,
                                 scaledCache = scaledCache,
-                                scaledCacheRevision = scaledCacheRevision,
+                                scaledCacheRevisionState = scaledCacheRevisionState,
                                 label = resultLabel,
                                 colorFilter = composeColorFilter,
                                 tag = "reader-comparison-cell-result",
@@ -585,7 +583,7 @@ private fun FitComparisonCell(
     bitmap: ImageBitmap? = null,
     scalingConfig: ReaderScalingConfig = ReaderScalingConfig.Default,
     scaledCache: ReaderScaledBitmapCache? = null,
-    scaledCacheRevision: Long = 0L,
+    scaledCacheRevisionState: State<Long>? = null,
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(12.dp)
@@ -615,9 +613,10 @@ private fun FitComparisonCell(
                     colorFilter = colorFilter,
                     scalingConfig = scalingConfig,
                     scaledCache = scaledCache,
-                    scaledCacheRevision = scaledCacheRevision,
+                    scaledCacheRevisionState = scaledCacheRevisionState,
                     isInteracting = false,
                     canvasScale = 1f,
+                    contentDescription = label,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
@@ -647,7 +646,7 @@ private fun SliderComparisonCanvas(
     processedBitmap: ImageBitmap?,
     scalingConfig: ReaderScalingConfig,
     scaledCache: ReaderScaledBitmapCache?,
-    scaledCacheRevision: Long,
+    scaledCacheRevisionState: State<Long>?,
     intrinsicSize: Size,
     resultColorFilter: androidx.compose.ui.graphics.ColorFilter?,
     originalLabel: String,
@@ -807,9 +806,10 @@ private fun SliderComparisonCanvas(
                     colorFilter = resultColorFilter,
                     scalingConfig = scalingConfig,
                     scaledCache = scaledCache,
-                    scaledCacheRevision = scaledCacheRevision,
+                    scaledCacheRevisionState = scaledCacheRevisionState,
                     isInteracting = false,
                     canvasScale = 1f,
+                    contentDescription = resultLabel,
                     modifier = Modifier
                         .matchParentSize()
                         .drawWithContent {
@@ -947,16 +947,25 @@ internal fun ScaledFitResultImage(
     colorFilter: androidx.compose.ui.graphics.ColorFilter?,
     scalingConfig: ReaderScalingConfig,
     scaledCache: ReaderScaledBitmapCache,
-    scaledCacheRevision: Long,
+    scaledCacheRevisionState: State<Long>?,
     isInteracting: Boolean,
     canvasScale: Float,
+    contentDescription: String? = null,
     modifier: Modifier = Modifier,
 ) {
     val drawingView = LocalView.current
-    Canvas(modifier = modifier) {
+    val semanticsModifier = if (contentDescription != null) {
+        Modifier.semantics {
+            this.contentDescription = contentDescription
+            role = Role.Image
+        }
+    } else {
+        Modifier
+    }
+    Canvas(modifier = modifier.then(semanticsModifier)) {
         scaledCache.beginDraw(drawingView.drawingTime)
-        @Suppress("UNUSED_VARIABLE")
-        val rev = scaledCacheRevision
+        @Suppress("UNUSED_EXPRESSION")
+        scaledCacheRevisionState?.value
         if (size.width <= 0f || size.height <= 0f) return@Canvas
         val fit = computeFitImageRect(
             containerWidth = size.width,

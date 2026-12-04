@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.reader.ui.scaling
 
+import org.skepsun.kototoro.reader.image.ReaderLodPolicy
 import kotlin.math.abs
 
 /**
@@ -81,7 +82,7 @@ fun resolveReaderScalingDirection(
  * `0.15f` default tolerance unchanged.
  */
 fun resolveLodResolutionTolerance(downsamplingMode: ReaderDownsamplingMode): Float = when (downsamplingMode) {
-    ReaderDownsamplingMode.DEFAULT -> 0.15f
+    ReaderDownsamplingMode.DEFAULT -> ReaderLodPolicy.DEFAULT_RESOLUTION_TOLERANCE_FRACTION
     ReaderDownsamplingMode.AREA,
     ReaderDownsamplingMode.LANCZOS3,
     -> 0.0f

@@ -282,6 +282,8 @@ fun ComposeSceneWebtoonReader(
     var canvasOffsetX by remember { mutableFloatStateOf(0f) }
     var canvasOffsetY by remember { mutableFloatStateOf(0f) }
     val zoomAnimationScope = rememberCoroutineScope()
+    var isZoomGestureActive by remember { mutableStateOf(false) }
+    var isZoomAnimating by remember { mutableStateOf(false) }
     val webtoonNavigationScope = rememberCoroutineScope()
     val reverseDoubleTapDrag = LocalReverseReaderDoubleTapDrag.current
     val doubleTapSlop = remember(context) {
@@ -517,22 +519,27 @@ fun ComposeSceneWebtoonReader(
 
     suspend fun flingCanvas(velocity: Velocity) {
         if (canvasScale <= 1f || maxOf(kotlin.math.abs(velocity.x), kotlin.math.abs(velocity.y)) < 50f) return
-        coroutineScope {
-            launch {
-                animateDecay(canvasOffsetX, velocity.x, webtoonDecay) { value, _ ->
-                    canvasOffsetX = clampCanvasOffset(canvasScale, value, canvasOffsetY).x
+        isZoomAnimating = true
+        try {
+            coroutineScope {
+                launch {
+                    animateDecay(canvasOffsetX, velocity.x, webtoonDecay) { value, _ ->
+                        canvasOffsetX = clampCanvasOffset(canvasScale, value, canvasOffsetY).x
+                    }
+                }
+                launch {
+                    var previousValue = canvasOffsetY
+                    animateDecay(canvasOffsetY, velocity.y, webtoonDecay) { value, _ ->
+                        val desiredY = canvasOffsetY + (value - previousValue)
+                        val bounded = clampCanvasOffset(canvasScale, canvasOffsetX, desiredY)
+                        canvasOffsetY = bounded.y
+                        dispatchWebtoonScroll(resolveWebtoonBoundaryHandoff(canvasScale, desiredY, bounded.y).toFloat())
+                        previousValue = value
+                    }
                 }
             }
-            launch {
-                var previousValue = canvasOffsetY
-                animateDecay(canvasOffsetY, velocity.y, webtoonDecay) { value, _ ->
-                    val desiredY = canvasOffsetY + (value - previousValue)
-                    val bounded = clampCanvasOffset(canvasScale, canvasOffsetX, desiredY)
-                    canvasOffsetY = bounded.y
-                    dispatchWebtoonScroll(resolveWebtoonBoundaryHandoff(canvasScale, desiredY, bounded.y).toFloat())
-                    previousValue = value
-                }
-            }
+        } finally {
+            isZoomAnimating = false
         }
     }
 
@@ -544,12 +551,17 @@ fun ComposeSceneWebtoonReader(
             applyCanvasScaleAtFocus(targetScale, focus)
             return
         }
-        animate(
-            initialValue = canvasScale,
-            targetValue = targetScale,
-            animationSpec = tween(ZOOM_ANIMATION_DURATION_MS),
-        ) { value, _ ->
-            applyCanvasScaleAtFocus(value, focus)
+        isZoomAnimating = true
+        try {
+            animate(
+                initialValue = canvasScale,
+                targetValue = targetScale,
+                animationSpec = tween(ZOOM_ANIMATION_DURATION_MS),
+            ) { value, _ ->
+                applyCanvasScaleAtFocus(value, focus)
+            }
+        } finally {
+            isZoomAnimating = false
         }
     }
 
@@ -920,14 +932,19 @@ fun ComposeSceneWebtoonReader(
                         if (isDoubleTapCandidate) {
                             lastTapPosition = null
                             webtoonZoomAnimationJob?.cancel()
-                            val tapped = awaitReaderDoubleTapDrag(
-                                down = down,
-                                viewportHeight = viewportHeightPx,
-                                startingScale = canvasScale,
-                                scaleRange = 0.5f..READER_WEBTOON_MAX_ZOOM_SCALE,
-                                reverseDirection = reverseDoubleTapDrag,
-                                onScale = { applyCanvasScaleAtFocus(it, down.position) },
-                            )
+                            isZoomGestureActive = true
+                            val tapped = try {
+                                awaitReaderDoubleTapDrag(
+                                    down = down,
+                                    viewportHeight = viewportHeightPx,
+                                    startingScale = canvasScale,
+                                    scaleRange = 0.5f..READER_WEBTOON_MAX_ZOOM_SCALE,
+                                    reverseDirection = reverseDoubleTapDrag,
+                                    onScale = { applyCanvasScaleAtFocus(it, down.position) },
+                                )
+                            } finally {
+                                isZoomGestureActive = false
+                            }
                             if (tapped) {
                                 val baseScale = defaultScale.coerceIn(0.5f, 1f)
                                 val targetScale = if (kotlin.math.abs(canvasScale - baseScale) > 0.001f) {
@@ -985,37 +1002,42 @@ fun ComposeSceneWebtoonReader(
                         velocityTracker.addPosition(down.uptimeMillis, down.position)
                         var singlePointerTransformed = false
                         var hadMultiplePointers = false
-                        do {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            val pressedCount = event.changes.count { it.pressed }
-                            if (pressedCount >= 2) {
-                                hadMultiplePointers = true
-                                event.changes.forEach { it.consume() }
-                                webtoonZoomAnimationJob?.cancel()
-                                val centroid = event.calculateCentroid(useCurrent = false)
-                                val pan = event.calculatePan()
-                                val zoom = event.calculateZoom()
-                                if (centroid.x.isFinite() && centroid.y.isFinite() &&
-                                    pan.x.isFinite() && pan.y.isFinite() && zoom.isFinite()
-                                ) {
-                                    val previousScale = canvasScale
-                                    val nextScale = (previousScale * zoom)
-                                        .coerceIn(0.5f, READER_WEBTOON_MAX_ZOOM_SCALE)
-                                    applyCanvasScaleAtFocus(nextScale, centroid, isTransformGesture = true)
-                                    applyCanvasPan(pan, isTransformGesture = true)
-                                }
-                            } else if (pressedCount == 1 && canvasScale > 1f) {
-                                if (event.changes.any { it.isConsumed }) continue
-                                val change = event.changes.first { it.pressed }
-                                velocityTracker.addPosition(change.uptimeMillis, change.position)
-                                val pan = event.calculatePan()
-                                if (pan.x.isFinite() && pan.y.isFinite()) {
-                                    applyCanvasPan(pan, isTransformGesture = false)
+                        try {
+                            do {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                val pressedCount = event.changes.count { it.pressed }
+                                if (pressedCount >= 2) {
+                                    hadMultiplePointers = true
+                                    isZoomGestureActive = true
                                     event.changes.forEach { it.consume() }
-                                    singlePointerTransformed = true
+                                    webtoonZoomAnimationJob?.cancel()
+                                    val centroid = event.calculateCentroid(useCurrent = false)
+                                    val pan = event.calculatePan()
+                                    val zoom = event.calculateZoom()
+                                    if (centroid.x.isFinite() && centroid.y.isFinite() &&
+                                        pan.x.isFinite() && pan.y.isFinite() && zoom.isFinite()
+                                    ) {
+                                        val previousScale = canvasScale
+                                        val nextScale = (previousScale * zoom)
+                                            .coerceIn(0.5f, READER_WEBTOON_MAX_ZOOM_SCALE)
+                                        applyCanvasScaleAtFocus(nextScale, centroid, isTransformGesture = true)
+                                        applyCanvasPan(pan, isTransformGesture = true)
+                                    }
+                                } else if (pressedCount == 1 && canvasScale > 1f) {
+                                    if (event.changes.any { it.isConsumed }) continue
+                                    val change = event.changes.first { it.pressed }
+                                    velocityTracker.addPosition(change.uptimeMillis, change.position)
+                                    val pan = event.calculatePan()
+                                    if (pan.x.isFinite() && pan.y.isFinite()) {
+                                        applyCanvasPan(pan, isTransformGesture = false)
+                                        event.changes.forEach { it.consume() }
+                                        singlePointerTransformed = true
+                                    }
                                 }
-                            }
-                        } while (event.changes.any { it.pressed })
+                            } while (event.changes.any { it.pressed })
+                        } finally {
+                            isZoomGestureActive = false
+                        }
                         if (shouldFlingAfterTransform(singlePointerTransformed, hadMultiplePointers)) {
                             webtoonFlingJob = zoomAnimationScope.launch {
                                 flingCanvas(velocityTracker.calculateVelocity())
@@ -1118,6 +1140,7 @@ fun ComposeSceneWebtoonReader(
                     imageColorFilter = imageColorFilter,
                     scalingConfig = scalingConfig,
                     canvasScale = canvasScale,
+                    isZoomInteracting = isZoomGestureActive || isZoomAnimating,
                     readerAssetProvider = { id ->
                         retainedAssets[id]
                     },

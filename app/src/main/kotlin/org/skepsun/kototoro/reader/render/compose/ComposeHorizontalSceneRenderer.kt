@@ -60,6 +60,7 @@ fun ComposeHorizontalSceneRenderer(
     imageColorFilter: ColorFilter? = null,
     scalingConfig: ReaderScalingConfig = ReaderScalingConfig.Default,
     canvasScale: Float = 1f,
+    isZoomInteracting: Boolean = false,
     assetProvider: (PageId) -> ImageBitmap? = { null },
     readerAssetProvider: ((PageId) -> ReaderImageAsset?)? = null,
     tileStore: TileStore? = null,
@@ -94,7 +95,7 @@ fun ComposeHorizontalSceneRenderer(
     DisposableEffect(scaledCache) {
         onDispose { scaledCache?.clear() }
     }
-    val scaledCacheRevision = scaledCache?.revision?.collectAsState()?.value ?: 0L
+    val scaledCacheRevisionState = scaledCache?.revision?.collectAsState()
     var flingJob by remember { mutableStateOf<Job?>(null) }
     val density = LocalDensity.current
     val decaySpec = remember(density) { splineBasedDecay<Float>(density) }
@@ -248,10 +249,10 @@ fun ComposeHorizontalSceneRenderer(
             }
             .drawWithContent {
                 scaledCache?.beginDraw()
-                // DRAW PHASE: Read scrollState.offset here.
-                // Modifying scrollState schedules a redraw without triggering Composition or Layout!
+                // DRAW PHASE: Read scrollState.offset and scaledCacheRevisionState here.
+                // Modifying either schedules a redraw without triggering Composition or Layout!
                 @Suppress("UNUSED_EXPRESSION")
-                scaledCacheRevision
+                scaledCacheRevisionState?.value
                 val currentX = scrollState.offset
                 val vWidth = size.width
                 val vHeight = size.height
@@ -277,7 +278,7 @@ fun ComposeHorizontalSceneRenderer(
                         animatedBridge = animatedBridge,
                         scalingConfig = scalingConfig,
                         scaledCache = scaledCache,
-                        isInteracting = scrollState.isDragging || scrollState.isFlinging,
+                        isInteracting = scrollState.isDragging || scrollState.isFlinging || isZoomInteracting,
                         canvasScale = canvasScale,
                     )
                 }

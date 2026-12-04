@@ -241,7 +241,7 @@
     <string name="reader_scaling_downsampling">缩小采样</string>
     <string name="reader_scaling_mode_default">默认</string>
     <string name="reader_scaling_mode_bilinear">双线性</string>
-    <string name="reader_scaling_mode_bicubic_ar">双三次 (防振铃)</string>
+    <string name="reader_scaling_mode_bicubic_ar">双三次（防振铃）</string>
     <string name="reader_scaling_mode_nearest">最近邻</string>
     <string name="reader_scaling_mode_area">区域平均</string>
     <string name="reader_scaling_mode_lanczos3">Lanczos3</string>

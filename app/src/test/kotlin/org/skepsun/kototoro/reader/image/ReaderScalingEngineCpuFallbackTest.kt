@@ -11,6 +11,7 @@ import io.mockk.verify
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.reader.ui.scaling.ReaderDownsamplingMode
 import org.skepsun.kototoro.reader.ui.scaling.ReaderResampleFilter
 import org.skepsun.kototoro.reader.ui.scaling.ReaderScalingResampler
 import org.skepsun.kototoro.reader.ui.scaling.ReaderUpsamplingMode
@@ -199,6 +200,52 @@ class ReaderScalingEngineCpuFallbackTest {
                 intermediateGrayCount >= srcEdge,
                 "Expected interpolated diagonal gray pixels (>=$srcEdge) for ${srcEdge}x$srcEdge -> " +
                     "${target.width}x${target.height}, got $intermediateGrayCount",
+            )
+        }
+    }
+
+    @Test
+    fun `upsampling with DEFAULT mode preserves caller defaultFilterQuality None when only downsampling is enabled`() {
+        val scalingConfig = ReaderScalingConfig(
+            upsampling = ReaderUpsamplingMode.DEFAULT,
+            downsampling = ReaderDownsamplingMode.LANCZOS3,
+        )
+        val source = mockk<ImageBitmap>(relaxed = true) {
+            every { width } returns 200
+            every { height } returns 200
+        }
+        val cache = mockk<ReaderScaledBitmapCache>(relaxed = true)
+        val drawScope = mockk<DrawScope>(relaxed = true)
+
+        drawScope.drawScaledReaderImage(
+            image = source,
+            srcOffset = IntOffset.Zero,
+            srcSize = IntSize(200, 200),
+            dstOffset = IntOffset.Zero,
+            dstSize = IntSize(400, 400),
+            colorFilter = null,
+            scalingConfig = scalingConfig,
+            scaledCache = cache,
+            isInteracting = false,
+            canvasScale = 1f,
+            defaultFilterQuality = FilterQuality.None,
+        )
+
+        verify(exactly = 0) {
+            cache.getOrSchedule(any(), any(), any(), any(), any(), any())
+        }
+        verify(exactly = 1) {
+            drawScope.drawImage(
+                image = source,
+                srcOffset = IntOffset.Zero,
+                srcSize = IntSize(200, 200),
+                dstOffset = IntOffset.Zero,
+                dstSize = IntSize(400, 400),
+                alpha = any(),
+                style = any(),
+                colorFilter = null,
+                blendMode = any(),
+                filterQuality = FilterQuality.None,
             )
         }
     }

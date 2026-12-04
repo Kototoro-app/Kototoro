@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.prefs.ReaderMode
 import org.skepsun.kototoro.core.prefs.ReaderOcrMode
 import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
 import org.skepsun.kototoro.details.ui.compose.DETAILS_TAB_BOOKMARKS
@@ -42,6 +43,7 @@ import org.skepsun.kototoro.details.ui.pager.chapters.compose.ChapterSelectionUi
 import org.skepsun.kototoro.reader.image.ReaderScalingConfig
 import org.skepsun.kototoro.reader.ui.colorfilter.ReaderImageComparisonPreview
 import org.skepsun.kototoro.reader.ui.colorfilter.rememberReaderColorCorrectionLabels
+import org.skepsun.kototoro.reader.ui.config.resolveSceneReaderEnabled
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderChapterPanelHeader
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderChoiceChips
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderOptionDivider
@@ -79,6 +81,7 @@ internal fun ComposeReaderOptionsPanel(
     translationAvailable: Boolean,
     translationActive: Boolean,
     eInkMode: Boolean,
+    isDoublePage: Boolean = false,
     chapterPanelTabId: Int = DETAILS_TAB_CHAPTERS,
     chapterPanelState: ReaderChapterPanelUiState = ReaderChapterPanelUiState(),
     chapterPanelCallbacks: ReaderChapterPanelCallbacks = ReaderChapterPanelCallbacks(),
@@ -119,12 +122,26 @@ internal fun ComposeReaderOptionsPanel(
     val displayOptionsLabel = stringResource(R.string.display_options)
     val translationTabLabel = stringResource(R.string.reader_more_tab_translation)
 
+    val sceneScalingActive = (!isDoublePage && state.mode == ReaderMode.CONTINUOUS_HORIZONTAL) ||
+        resolveSceneReaderEnabled(
+            mode = state.mode,
+            isDoublePage = isDoublePage,
+            webtoonSceneReader = state.webtoonSceneReader,
+            pagedSceneReader = state.pagedSceneReader,
+        )
+    val optionsFeatures = remember(sceneScalingActive) {
+        ReaderOptionsFeatures(
+            chaptersReversed = true,
+            imageScaling = sceneScalingActive,
+        )
+    }
+
     ReaderDestinationOptionsSheet(
         state = state,
         callbacks = callbacks,
         strings = strings,
         destinationStrings = destinationStrings,
-        features = AndroidReaderOptionsFeatures,
+        features = optionsFeatures,
         colors = if (eInkMode) colors.forEInk() else colors,
         surfaceMode = rememberReaderPanelSurfaceMode(eInkMode),
         title = title,
@@ -427,11 +444,6 @@ internal fun rememberReaderOptionsStrings() = ReaderOptionsStrings(
         stringResource(R.string.reader_scaling_mode_area),
         stringResource(R.string.reader_scaling_mode_lanczos3),
     ),
-)
-
-private val AndroidReaderOptionsFeatures = ReaderOptionsFeatures(
-    chaptersReversed = true,
-    imageScaling = true,
 )
 
 private enum class TranslationPageTab {

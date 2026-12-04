@@ -267,7 +267,7 @@ fun ComposeScenePagedReader(
     DisposableEffect(scaledCache) {
         onDispose { scaledCache?.clear() }
     }
-    val scaledCacheRevision = scaledCache?.revision?.collectAsState()?.value ?: 0L
+    val scaledCacheRevisionState = scaledCache?.revision?.collectAsState()
 
     DisposableEffect(adapter) {
         onDispose { adapter.close() }
@@ -413,6 +413,8 @@ fun ComposeScenePagedReader(
 
     var snapAnimationJob by remember { mutableStateOf<Job?>(null) }
     var zoomAnimationJob by remember { mutableStateOf<Job?>(null) }
+    var isZoomGestureActive by remember { mutableStateOf(false) }
+    var isZoomAnimating by remember { mutableStateOf(false) }
     var canvasFlingJob by remember { mutableStateOf<Job?>(null) }
     // Pointer input is a long-lived coroutine. Keep the jobs behind updated state holders so a
     // gesture that starts after recomposition sees the current animation, not a stale captured job.
@@ -967,18 +969,23 @@ fun ComposeScenePagedReader(
         zoomAnimationJob?.cancel()
         if (shouldAnimate) {
             zoomAnimationJob = coroutineScope.launch {
-                animate(
-                    initialValue = canvasScale,
-                    targetValue = targetScale,
-                    animationSpec = tween(200),
-                ) { value, _ ->
-                    canvasScale = value
-                    if (value <= 1f) {
-                        val (initX, initY) = resolveSlotInitialOffsets(currentSlot)
-                        canvasOffsetX = initX
-                        canvasOffsetY = initY
+                isZoomAnimating = true
+                try {
+                    animate(
+                        initialValue = canvasScale,
+                        targetValue = targetScale,
+                        animationSpec = tween(200),
+                    ) { value, _ ->
+                        canvasScale = value
+                        if (value <= 1f) {
+                            val (initX, initY) = resolveSlotInitialOffsets(currentSlot)
+                            canvasOffsetX = initX
+                            canvasOffsetY = initY
+                        }
+                        saveSlotZoom(currentSlot, canvasScale, canvasOffsetX, canvasOffsetY)
                     }
-                    saveSlotZoom(currentSlot, canvasScale, canvasOffsetX, canvasOffsetY)
+                } finally {
+                    isZoomAnimating = false
                 }
             }
         } else {
@@ -1130,20 +1137,30 @@ fun ComposeScenePagedReader(
                         }
 
                         zoomAnimationJob?.cancel()
-                        val tapped = awaitReaderDoubleTapDrag(
-                            down = down,
-                            viewportHeight = viewportHeightPx,
-                            startingScale = startScale,
-                            scaleRange = 1f..READER_MAX_ZOOM_SCALE,
-                            reverseDirection = reverseDoubleTapDrag,
-                            onScale = ::applyScale,
-                        )
+                        isZoomGestureActive = true
+                        val tapped = try {
+                            awaitReaderDoubleTapDrag(
+                                down = down,
+                                viewportHeight = viewportHeightPx,
+                                startingScale = startScale,
+                                scaleRange = 1f..READER_MAX_ZOOM_SCALE,
+                                reverseDirection = reverseDoubleTapDrag,
+                                onScale = ::applyScale,
+                            )
+                        } finally {
+                            isZoomGestureActive = false
+                        }
                         if (tapped) {
                             val targetScale = if (startScale > 1f) 1f else 2.5f
                             zoomAnimationJob = coroutineScope.launch {
                                 if (shouldAnimate) {
-                                    animate(startScale, targetScale, animationSpec = tween(200)) { scale, _ ->
-                                        applyScale(scale)
+                                    isZoomAnimating = true
+                                    try {
+                                        animate(startScale, targetScale, animationSpec = tween(200)) { scale, _ ->
+                                            applyScale(scale)
+                                        }
+                                    } finally {
+                                        isZoomAnimating = false
                                     }
                                 } else {
                                     applyScale(targetScale)
@@ -1162,6 +1179,7 @@ fun ComposeScenePagedReader(
                     var moved = false
                     var eventTime = down.uptimeMillis
 
+                    try {
                     do {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
                         event.changes.maxByOrNull { it.uptimeMillis }?.let { eventTime = it.uptimeMillis }
@@ -1226,6 +1244,7 @@ fun ComposeScenePagedReader(
                                 pullEndDistancePx = 0f
                             }
                             isZoomGesture = true
+                            isZoomGestureActive = true
                             zoomedSlotIndex = initialSlot
                             event.changes.forEach { it.consume() }
                             val pan = event.calculatePan()
@@ -1320,6 +1339,9 @@ fun ComposeScenePagedReader(
                             }
                         }
                     } while (event.changes.any { it.pressed })
+                    } finally {
+                        isZoomGestureActive = false
+                    }
 
                     val heldTooLong = eventTime - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis
                     if (!turnAnimationInFlight &&
@@ -1608,7 +1630,7 @@ fun ComposeScenePagedReader(
                                         scale(slotScale, slotScale, pivot = slotCenter)
                                     }) {
                                         @Suppress("UNUSED_EXPRESSION")
-                                        scaledCacheRevision
+                                        scaledCacheRevisionState?.value
                                         drawFrameNodes(
                                             frame = frame.copy(visibleNodes = slotNodes),
                                             seamPolicy = PageSeamPolicy.Zero,
@@ -1620,7 +1642,10 @@ fun ComposeScenePagedReader(
                                             animatedBridge = animatedBridge,
                                             scalingConfig = scalingConfig,
                                             scaledCache = scaledCache,
-                                            isInteracting = scrollState.isDragging || scrollState.isFlinging,
+                                            isInteracting = scrollState.isDragging ||
+                                                scrollState.isFlinging ||
+                                                isZoomGestureActive ||
+                                                isZoomAnimating,
                                             canvasScale = slotScale,
                                             screenPositionProvider = if (isMirrored) {
                                                 { node: VisibleNode ->
