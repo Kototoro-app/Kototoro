@@ -224,84 +224,43 @@ internal fun ComposeReaderPage(
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize(),
                 )
-            is ComposeReaderImageState.OriginalReady -> PagedReaderImage(
-                uri = value.original,
-                imageLoader = imageLoader,
-                onImageSizeResolved = { width, height ->
-                    imagePipeline.onImageDecoded(page, width, height)
-                    onImageSizeResolved(width, height)
-                },
-                pageKey = page.readerKey,
-                split = page.split,
-                zoomCommand = zoomCommand,
-                isZoomEnabled = isZoomEnabled,
-                isAnimationEnabled = isAnimationEnabled,
-                colorFilter = imageColorFilter,
-                bitmapConfig = bitmapConfig,
-                cropBounds = cropBounds,
-                isCropEnabled = isCropEnabled,
-                zoomMode = zoomMode,
-                isAnimated = value.isAnimated,
-                isPageVisible = isPageVisible,
-                isReaderOptimizationEnabled = isReaderOptimizationEnabled,
-                forceCoil = forceCoil,
-                onZoomedChanged = onZoomedChanged,
-                onSubsamplingError = { forceCoil = true },
-                onImageError = { renderError = it },
-                pageAlignment = pageAlignment,
-                modifier = Modifier.fillMaxSize(),
-            )
-            is ComposeReaderImageState.Enhancing -> PagedReaderImage(
-                uri = value.original,
-                imageLoader = imageLoader,
-                onImageSizeResolved = { width, height ->
-                    imagePipeline.onImageDecoded(page, width, height)
-                    onImageSizeResolved(width, height)
-                },
-                pageKey = page.readerKey,
-                split = page.split,
-                zoomCommand = zoomCommand,
-                isZoomEnabled = isZoomEnabled,
-                isAnimationEnabled = isAnimationEnabled,
-                colorFilter = imageColorFilter,
-                bitmapConfig = bitmapConfig,
-                cropBounds = cropBounds,
-                isCropEnabled = isCropEnabled,
-                zoomMode = zoomMode,
-                isAnimated = false,
-                isPageVisible = isPageVisible,
-                isReaderOptimizationEnabled = isReaderOptimizationEnabled,
-                forceCoil = forceCoil,
-                onZoomedChanged = onZoomedChanged,
-                onSubsamplingError = { forceCoil = true },
-                onImageError = { renderError = it },
-                pageAlignment = pageAlignment,
-                modifier = Modifier.fillMaxSize(),
-            )
-            is ComposeReaderImageState.EnhancedReady -> PagedReaderImage(
-                uri = value.enhanced,
-                imageLoader = imageLoader,
-                onImageSizeResolved = onImageSizeResolved,
-                pageKey = page.readerKey,
-                split = page.split,
-                zoomCommand = zoomCommand,
-                isZoomEnabled = isZoomEnabled,
-                isAnimationEnabled = isAnimationEnabled,
-                colorFilter = imageColorFilter,
-                bitmapConfig = bitmapConfig,
-                cropBounds = cropBounds,
-                isCropEnabled = isCropEnabled,
-                zoomMode = zoomMode,
-                isAnimated = false,
-                isPageVisible = isPageVisible,
-                isReaderOptimizationEnabled = isReaderOptimizationEnabled,
-                forceCoil = forceCoil,
-                onZoomedChanged = onZoomedChanged,
-                onSubsamplingError = { forceCoil = true },
-                onImageError = { renderError = it },
-                pageAlignment = pageAlignment,
-                modifier = Modifier.fillMaxSize(),
-            )
+            is ComposeReaderImageState.OriginalReady,
+            is ComposeReaderImageState.Enhancing,
+            is ComposeReaderImageState.EnhancedReady,
+            -> {
+                val binding = resolvePagedReadyRenderBinding(
+                    state = value,
+                    imagePipeline = imagePipeline,
+                    page = page,
+                    onImageSizeResolved = onImageSizeResolved,
+                )
+                if (binding != null) {
+                    PagedReaderImage(
+                        uri = binding.uri,
+                        imageLoader = imageLoader,
+                        onImageSizeResolved = binding.onImageSizeResolved,
+                        pageKey = page.readerKey,
+                        split = page.split,
+                        zoomCommand = zoomCommand,
+                        isZoomEnabled = isZoomEnabled,
+                        isAnimationEnabled = isAnimationEnabled,
+                        colorFilter = imageColorFilter,
+                        bitmapConfig = bitmapConfig,
+                        cropBounds = cropBounds,
+                        isCropEnabled = isCropEnabled,
+                        zoomMode = zoomMode,
+                        isAnimated = binding.isAnimated,
+                        isPageVisible = isPageVisible,
+                        isReaderOptimizationEnabled = isReaderOptimizationEnabled,
+                        forceCoil = forceCoil,
+                        onZoomedChanged = onZoomedChanged,
+                        onSubsamplingError = { forceCoil = true },
+                        onImageError = { renderError = it },
+                        pageAlignment = pageAlignment,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
             is ComposeReaderImageState.Failed -> ReaderPageError(
                 cause = value.cause,
                 onRetry = { onRetryError(value.cause) { retryKey++ } },
@@ -312,6 +271,42 @@ internal fun ComposeReaderPage(
         }
     }
 }
+internal data class PagedReadyRenderBinding(
+    val uri: Uri,
+    val isAnimated: Boolean,
+    val onImageSizeResolved: (Int, Int) -> Unit,
+)
+
+internal fun resolvePagedReadyRenderBinding(
+    state: ComposeReaderImageState,
+    imagePipeline: ComposeReaderImagePipeline,
+    page: ReaderPage,
+    onImageSizeResolved: (Int, Int) -> Unit,
+): PagedReadyRenderBinding? = when (state) {
+    is ComposeReaderImageState.OriginalReady -> PagedReadyRenderBinding(
+        uri = state.original,
+        isAnimated = state.isAnimated,
+        onImageSizeResolved = { width, height ->
+            dispatchResolvedPageImageSize(imagePipeline, page, width, height, onImageSizeResolved)
+        },
+    )
+    is ComposeReaderImageState.Enhancing -> PagedReadyRenderBinding(
+        uri = state.original,
+        isAnimated = false,
+        onImageSizeResolved = { width, height ->
+            dispatchResolvedPageImageSize(imagePipeline, page, width, height, onImageSizeResolved)
+        },
+    )
+    is ComposeReaderImageState.EnhancedReady -> PagedReadyRenderBinding(
+        uri = state.enhanced,
+        isAnimated = state.isAnimated,
+        onImageSizeResolved = { width, height ->
+            dispatchResolvedPageImageSize(imagePipeline, page, width, height, onImageSizeResolved)
+        },
+    )
+    else -> null
+}
+
 @Composable
 internal fun ReaderPageError(
     cause: Throwable,

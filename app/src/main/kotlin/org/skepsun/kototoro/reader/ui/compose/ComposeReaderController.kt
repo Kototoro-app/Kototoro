@@ -15,7 +15,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import org.skepsun.kototoro.core.prefs.ReaderMode
 import org.skepsun.kototoro.core.prefs.ReaderSideProgressSettings
@@ -513,11 +514,7 @@ internal class ComposeReaderController(
         }
         val requestId = ++appearancePreviewRequestId
         updateOptions { copy(appearancePreviewLoading = true) }
-        val terminal = imagePipeline.observe(activePage, force = false).first {
-            it is ComposeReaderImageState.OriginalReady ||
-                it is ComposeReaderImageState.EnhancedReady ||
-                it is ComposeReaderImageState.Failed
-        }
+        val terminal = awaitAppearancePreviewImageState(imagePipeline.observe(activePage, force = false))
         if (
             !chromeState.options.visible ||
             requestId != appearancePreviewRequestId ||
@@ -531,34 +528,20 @@ internal class ComposeReaderController(
 
     private fun applyTerminalAppearancePreview(
         pageKey: Long,
-        terminal: ComposeReaderImageState,
+        terminal: ComposeReaderImageState?,
     ) {
-        if (terminal is ComposeReaderImageState.Failed) {
-            failedPreviewPageKey = pageKey
-        } else {
-            failedPreviewPageKey = null
-        }
-        val terminalOriginal = when (terminal) {
-            is ComposeReaderImageState.EnhancedReady -> terminal.original.toString()
-            is ComposeReaderImageState.OriginalReady -> terminal.original.toString()
-            is ComposeReaderImageState.Failed -> terminal.original?.toString()
-            else -> null
-        }
-        val terminalProcessed = when (terminal) {
-            is ComposeReaderImageState.EnhancedReady -> terminal.enhanced.toString()
-            is ComposeReaderImageState.OriginalReady -> terminal.original.toString()
-            is ComposeReaderImageState.Failed -> terminal.original?.toString()
-            else -> null
-        }
+        failedPreviewPageKey = if (terminal is ComposeReaderImageState.Failed) pageKey else null
         val samePage = appearancePreviewOwnerPageKey == pageKey
         updateOptions {
-            val preservedOriginal = if (samePage) appearancePreviewOriginalUri else null
-            val preservedProcessed = if (samePage) appearancePreviewProcessedUri else null
-            copy(
-                appearancePreviewOriginalUri = preservedOriginal ?: terminalOriginal,
-                appearancePreviewProcessedUri = terminalProcessed ?: preservedProcessed,
-                appearancePreviewLoading = false,
-            )
+            val baseState = if (samePage) {
+                this
+            } else {
+                copy(
+                    appearancePreviewOriginalUri = null,
+                    appearancePreviewProcessedUri = null,
+                )
+            }
+            baseState.applyAppearancePreviewImageState(terminal)
         }
     }
 
@@ -582,11 +565,7 @@ internal class ComposeReaderController(
             )
         }
         appearanceRefreshJob = lifecycleOwner.lifecycleScope.launch {
-            val result = imagePipeline.observe(page, force = true).first {
-                it is ComposeReaderImageState.OriginalReady ||
-                    it is ComposeReaderImageState.EnhancedReady ||
-                    it is ComposeReaderImageState.Failed
-            }
+            val result = awaitAppearancePreviewImageState(imagePipeline.observe(page, force = true))
             if (
                 !chromeState.options.visible ||
                 requestId != appearancePreviewRequestId ||
@@ -896,3 +875,30 @@ internal fun resolvePageNavigationBasePosition(
     requestedPageKey: Long?,
     settledPosition: Int,
 ): Int = resolvePageKeyPosition(pageKeys, requestedPageKey) ?: settledPosition
+
+internal suspend fun awaitAppearancePreviewImageState(
+    states: Flow<ComposeReaderImageState>,
+): ComposeReaderImageState? = states.firstOrNull {
+    it is ComposeReaderImageState.OriginalReady ||
+        it is ComposeReaderImageState.EnhancedReady ||
+        it is ComposeReaderImageState.Failed
+}
+
+internal fun ComposeReaderOptionsState.applyAppearancePreviewImageState(
+    result: ComposeReaderImageState?,
+): ComposeReaderOptionsState {
+    val (originalUri, processedUri) = when (result) {
+        is ComposeReaderImageState.EnhancedReady -> result.original.toString() to result.enhanced.toString()
+        is ComposeReaderImageState.OriginalReady -> result.original.toString() to result.original.toString()
+        is ComposeReaderImageState.Failed -> result.original?.toString() to result.original?.toString()
+        else -> null to null
+    }
+    return copy(
+        appearancePreviewOriginalUri = when (result) {
+            is ComposeReaderImageState.EnhancedReady -> originalUri
+            else -> appearancePreviewOriginalUri ?: originalUri
+        },
+        appearancePreviewProcessedUri = processedUri ?: appearancePreviewProcessedUri,
+        appearancePreviewLoading = false,
+    )
+}
