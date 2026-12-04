@@ -169,6 +169,16 @@
     <string name="reader_menu_open_chapter_browser">Open chapter in browser</string>
     <string name="reader_scope_this_title">This title</string>
     <string name="reader_scope_default">Default</string>
+    <string name="reader_comparison_mode_auto">Auto</string>
+    <string name="reader_comparison_mode_slider">Slider</string>
+    <string name="reader_comparison_mode_side_by_side">Side by side</string>
+    <string name="reader_comparison_inspect">Inspect</string>
+    <string name="reader_comparison_inspect_fit">Fit</string>
+    <string name="reader_comparison_inspect_actual" translatable="false">1:1</string>
+    <string name="reader_comparison_inspect_preview">Preview</string>
+    <string name="reader_comparison_divider_a11y">Original and result divider</string>
+    <string name="reader_comparison_unavailable">Preview unavailable</string>
+    <string name="reader_comparison_original_unavailable">Original unavailable</string>
     <string name="reader_more_tab_translation">Translation</string>
     <string name="reader_more_tab_tools">Tools</string>
     <string name="double_page_mode">Two-page mode</string>

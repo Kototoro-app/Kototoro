@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
@@ -11,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -22,11 +24,14 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.core.prefs.ReaderMode
+import org.skepsun.kototoro.core.util.progress.ProgressDeferred
 import org.skepsun.kototoro.parsers.model.ContentSource
+import org.skepsun.kototoro.reader.domain.PageLoader
 import org.skepsun.kototoro.reader.ui.ReaderContent
 import org.skepsun.kototoro.reader.ui.ReaderState
 import org.skepsun.kototoro.reader.ui.ReaderViewModel
 import org.skepsun.kototoro.reader.ui.pager.ReaderPage
+import java.io.File
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ComposeReaderControllerPreviewTest {
@@ -51,9 +56,15 @@ class ComposeReaderControllerPreviewTest {
         source = source,
     )
 
-    private fun uri(label: String): Uri = mockk {
-        every { this@mockk.scheme } returns "file+zip"
-        every { this@mockk.toString() } returns "file+zip:///book#$label"
+    private fun uri(label: String, scheme: String = "file+zip"): Uri = mockk {
+        every { this@mockk.scheme } returns scheme
+        every { this@mockk.toString() } returns "$scheme:///book#$label"
+    }
+
+    private fun fileUri(file: File): Uri = mockk {
+        every { this@mockk.scheme } returns "file"
+        every { this@mockk.path } returns file.absolutePath
+        every { this@mockk.toString() } returns "file://${file.absolutePath}"
     }
 
     private fun testLifecycleOwner(): LifecycleOwner = object : LifecycleOwner {
@@ -70,6 +81,36 @@ class ComposeReaderControllerPreviewTest {
     }
 
     @Test
+    fun openingOptionsWithOnlyEnhancedOutputPreservesMissingOriginal() {
+        val page = ReaderPage(
+            id = 42,
+            url = "file+zip:///book#page",
+            preview = null,
+            headers = null,
+            chapterId = 1,
+            index = 0,
+            source = source,
+        )
+        val enhanced = uri("enhanced")
+        val model = mockk<ReaderViewModel> {
+            every { getCurrentState() } returns null
+            every { readerMode } returns MutableStateFlow(ReaderMode.STANDARD)
+            every { content } returns MutableStateFlow(ReaderContent(listOf(page), null))
+        }
+        val pipeline = mockk<DefaultComposeReaderImagePipeline>(relaxed = true) {
+            every { cachedOriginalUri(any()) } returns null
+            every { cachedDisplayUri(any()) } returns enhanced
+            every { cachedSourceDimensions(any()) } returns null
+        }
+        val controller = ComposeReaderController(mockk(), model, pipeline, mockk(), mockk(), false)
+        controller.showOptions(ComposeReaderOptionsState())
+        lateinit var observed: ComposeReaderOptionsState
+        controller.updateOptions { also { observed = it } }
+        assertEquals(enhanced.toString(), observed.appearancePreviewProcessedUri)
+        assertNull(observed.appearancePreviewOriginalUri)
+    }
+
+    @Test
     fun `switching to cached page B while options stay open updates both Original and Result to B`() = runTest {
         val uriA = uri("pageA")
         val uriB = uri("pageB")
@@ -80,8 +121,12 @@ class ComposeReaderControllerPreviewTest {
             every { content } returns MutableStateFlow(ReaderContent(listOf(pageA, pageB), null))
         }
         val pipeline = mockk<DefaultComposeReaderImagePipeline>(relaxed = true) {
-            every { cachedDisplay(pageA.readerKey) } returns uriA
-            every { cachedDisplay(pageB.readerKey) } returns uriB
+            every { cachedOriginalUri(pageA.readerKey) } returns uriA
+            every { cachedDisplayUri(pageA.readerKey) } returns uriA
+            coEvery { resolveAvailableOriginalUri(pageA.readerKey) } returns uriA
+            every { cachedOriginalUri(pageB.readerKey) } returns uriB
+            every { cachedDisplayUri(pageB.readerKey) } returns uriB
+            coEvery { resolveAvailableOriginalUri(pageB.readerKey) } returns uriB
         }
         val controller = ComposeReaderController(testLifecycleOwner(), model, pipeline, mockk(), mockk(), false)
 
@@ -112,8 +157,12 @@ class ComposeReaderControllerPreviewTest {
             every { content } returns MutableStateFlow(ReaderContent(listOf(pageA, pageB), null))
         }
         val pipeline = mockk<DefaultComposeReaderImagePipeline>(relaxed = true) {
-            every { cachedDisplay(pageA.readerKey) } returns uriA
-            every { cachedDisplay(pageB.readerKey) } returns null
+            every { cachedOriginalUri(pageA.readerKey) } returns uriA
+            every { cachedDisplayUri(pageA.readerKey) } returns uriA
+            coEvery { resolveAvailableOriginalUri(pageA.readerKey) } returns uriA
+            every { cachedOriginalUri(pageB.readerKey) } returns null
+            every { cachedDisplayUri(pageB.readerKey) } returns null
+            coEvery { resolveAvailableOriginalUri(pageB.readerKey) } returns null
             every { observe(pageB, false) } returns flow {
                 emit(ComposeReaderImageState.LoadingOriginal)
                 emit(delayedB.await())
@@ -154,8 +203,12 @@ class ComposeReaderControllerPreviewTest {
             every { content } returns MutableStateFlow(ReaderContent(listOf(pageA, pageB), null))
         }
         val pipeline = mockk<DefaultComposeReaderImagePipeline>(relaxed = true) {
-            every { cachedDisplay(pageA.readerKey) } returns null
-            every { cachedDisplay(pageB.readerKey) } returns uriB
+            every { cachedOriginalUri(pageA.readerKey) } returns null
+            every { cachedDisplayUri(pageA.readerKey) } returns null
+            coEvery { resolveAvailableOriginalUri(pageA.readerKey) } returns null
+            every { cachedOriginalUri(pageB.readerKey) } returns uriB
+            every { cachedDisplayUri(pageB.readerKey) } returns uriB
+            coEvery { resolveAvailableOriginalUri(pageB.readerKey) } returns uriB
             every { observe(pageA, false) } returns flow {
                 emit(ComposeReaderImageState.LoadingOriginal)
                 emit(delayedA.await())
@@ -167,13 +220,11 @@ class ComposeReaderControllerPreviewTest {
         val syncA = launch { controller.syncAppearancePreview(pageA.readerKey, listOf(pageA, pageB)) }
         testScheduler.runCurrent()
 
-        // Switch to cached page B before page A finishes loading.
         currentState = ReaderState(chapterId = 1L, page = 1, scroll = 0)
         controller.syncAppearancePreview(pageB.readerKey, listOf(pageA, pageB))
         assertEquals(uriB.toString(), readOptions(controller).appearancePreviewOriginalUri)
         assertEquals(uriB.toString(), readOptions(controller).appearancePreviewProcessedUri)
 
-        // Late completion for A must never clobber B.
         delayedA.complete(ComposeReaderImageState.OriginalReady(uriA))
         syncA.join()
 
@@ -184,43 +235,130 @@ class ComposeReaderControllerPreviewTest {
     }
 
     @Test
-    fun `reprocessing the same page preserves genuine original while updating result`() = runTest {
-        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        try {
-            val uriOrig = uri("pageA-orig")
-            val uriEnhanced = uri("pageA-enhanced")
-            val refreshDeferred = CompletableDeferred<ComposeReaderImageState>()
-            val model = mockk<ReaderViewModel> {
-                every { getCurrentState() } returns ReaderState(chapterId = 1L, page = 0, scroll = 0)
-                every { readerMode } returns MutableStateFlow(ReaderMode.STANDARD)
-                every { content } returns MutableStateFlow(ReaderContent(listOf(pageA, pageB), null))
+    fun `real pipeline keeps genuine original, handles evicted original across open recovery refresh, and shares unenhanced URI`() =
+        runTest {
+            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            val origFile = File.createTempFile("kototoro-preview-orig-", ".png").apply {
+                writeBytes(byteArrayOf(1, 2, 3, 4))
+                deleteOnExit()
             }
-            val pipeline = mockk<DefaultComposeReaderImagePipeline>(relaxed = true) {
-                every { cachedDisplay(pageA.readerKey) } returns uriOrig
-                every { observe(pageA, true) } returns flow {
-                    emit(ComposeReaderImageState.LoadingOriginal)
-                    emit(refreshDeferred.await())
+            val enhancedUri = uri("enhanced-2x")
+            val origUri = fileUri(origFile)
+            try {
+                var srEnabled = false
+                val loader = mockk<PageLoader>(relaxed = true) {
+                    every { loadPageIdentityAsync(any(), any(), any()) } answers {
+                        val identity = if (srEnabled) {
+                            PageLoader.PageUriIdentity(origUri, enhancedUri, isSuperResolution = true)
+                        } else {
+                            PageLoader.PageUriIdentity(origUri, origUri, isSuperResolution = false)
+                        }
+                        ProgressDeferred(CompletableDeferred(identity), MutableStateFlow(1f))
+                    }
                 }
+                val pipeline = DefaultComposeReaderImagePipeline(loader, mockk(relaxed = true), mockk(relaxed = true))
+                val model = mockk<ReaderViewModel> {
+                    every { getCurrentState() } returns ReaderState(chapterId = 1L, page = 0, scroll = 0)
+                    every { readerMode } returns MutableStateFlow(ReaderMode.STANDARD)
+                    every { content } returns MutableStateFlow(ReaderContent(listOf(pageA), null))
+                }
+                val controller = ComposeReaderController(testLifecycleOwner(), model, pipeline, mockk(), mockk(), false)
+
+                // 1. Ordinary unenhanced page shares one URI across Original and Result.
+                pipeline.observe(pageA, force = false).last()
+                controller.showOptions(ComposeReaderOptionsState())
+                val unenhanced = readOptions(controller)
+                assertEquals(origUri.toString(), unenhanced.appearancePreviewOriginalUri)
+                assertEquals(origUri.toString(), unenhanced.appearancePreviewProcessedUri)
+
+                // 2. Enable SR and refresh: genuine Original stays origUri while Result becomes enhancedUri.
+                srEnabled = true
+                controller.refreshAppearancePreview()
+                controller.awaitAppearanceRefreshForTest()
+                val withGenuineOrig = readOptions(controller)
+                assertEquals(origUri.toString(), withGenuineOrig.appearancePreviewOriginalUri)
+                assertEquals(enhancedUri.toString(), withGenuineOrig.appearancePreviewProcessedUri)
+                assertFalse(withGenuineOrig.appearancePreviewLoading)
+
+                // 3. Evict original cache file while enhanced output remains valid:
+                // syncAppearancePreview verifies on IO and clears Original while keeping Result.
+                assertTrue(origFile.delete())
+                controller.syncAppearancePreview(pageA.readerKey, listOf(pageA))
+                val afterEvictionSync = readOptions(controller)
+                assertNull(afterEvictionSync.appearancePreviewOriginalUri)
+                assertEquals(enhancedUri.toString(), afterEvictionSync.appearancePreviewProcessedUri)
+                assertFalse(afterEvictionSync.appearancePreviewLoading)
+
+                // 4. Refresh with evicted original still keeps Result and never substitutes enhanced or unverified original.
+                controller.refreshAppearancePreview()
+                controller.awaitAppearanceRefreshForTest()
+                val afterEvictionRefresh = readOptions(controller)
+                assertNull(afterEvictionRefresh.appearancePreviewOriginalUri)
+                assertEquals(enhancedUri.toString(), afterEvictionRefresh.appearancePreviewProcessedUri)
+                assertFalse(afterEvictionRefresh.appearancePreviewLoading)
+            } finally {
+                origFile.delete()
+                Dispatchers.resetMain()
             }
-            val controller = ComposeReaderController(testLifecycleOwner(), model, pipeline, mockk(), mockk(), false)
-
-            controller.showOptions(ComposeReaderOptionsState())
-            controller.refreshAppearancePreview()
-            testScheduler.runCurrent()
-
-            val whileRefreshing = readOptions(controller)
-            assertEquals(uriOrig.toString(), whileRefreshing.appearancePreviewOriginalUri)
-            assertTrue(whileRefreshing.appearancePreviewLoading)
-
-            refreshDeferred.complete(ComposeReaderImageState.OriginalReady(uriEnhanced))
-            testScheduler.runCurrent()
-
-            val afterRefresh = readOptions(controller)
-            assertEquals(uriOrig.toString(), afterRefresh.appearancePreviewOriginalUri)
-            assertEquals(uriEnhanced.toString(), afterRefresh.appearancePreviewProcessedUri)
-            assertFalse(afterRefresh.appearancePreviewLoading)
-        } finally {
-            Dispatchers.resetMain()
         }
-    }
+
+    @Test
+    fun `cacheRevision-driven sync during an in-flight refresh keeps Result loading instead of falling back`() =
+        runTest {
+            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            val origFile = File.createTempFile("kototoro-preview-refresh-", ".png").apply {
+                writeBytes(byteArrayOf(1, 2, 3, 4))
+                deleteOnExit()
+            }
+            val enhancedUri = uri("enhanced-refresh")
+            val origUri = fileUri(origFile)
+            try {
+                var srEnabled = false
+                val enhancedGate = CompletableDeferred<PageLoader.PageUriIdentity>()
+                val loader = mockk<PageLoader>(relaxed = true) {
+                    every { loadPageIdentityAsync(any(), any(), any()) } answers {
+                        val deferred = if (srEnabled) {
+                            enhancedGate
+                        } else {
+                            CompletableDeferred(PageLoader.PageUriIdentity(origUri, origUri, isSuperResolution = false))
+                        }
+                        ProgressDeferred(deferred, MutableStateFlow(1f))
+                    }
+                }
+                val pipeline = DefaultComposeReaderImagePipeline(loader, mockk(relaxed = true), mockk(relaxed = true))
+                val model = mockk<ReaderViewModel> {
+                    every { getCurrentState() } returns ReaderState(chapterId = 1L, page = 0, scroll = 0)
+                    every { readerMode } returns MutableStateFlow(ReaderMode.STANDARD)
+                    every { content } returns MutableStateFlow(ReaderContent(listOf(pageA), null))
+                }
+                val controller = ComposeReaderController(testLifecycleOwner(), model, pipeline, mockk(), mockk(), false)
+                pipeline.observe(pageA, force = false).last()
+                controller.showOptions(ComposeReaderOptionsState())
+
+                srEnabled = true
+                val revisionBefore = pipeline.cacheRevision.value
+                controller.refreshAppearancePreview()
+                testScheduler.runCurrent()
+                // refresh invalidates the display state, which re-triggers the LaunchedEffect sync.
+                assertTrue(pipeline.cacheRevision.value > revisionBefore)
+                controller.syncAppearancePreview(pageA.readerKey, listOf(pageA))
+
+                val duringRefresh = readOptions(controller)
+                assertTrue(duringRefresh.appearancePreviewLoading)
+                assertEquals(origUri.toString(), duringRefresh.appearancePreviewOriginalUri)
+                // Result keeps the pre-refresh image under the loading indicator; it is never reset to a
+                // settled "processed = null, loading = false" state that renders the original as Result.
+                assertEquals(origUri.toString(), duringRefresh.appearancePreviewProcessedUri)
+
+                enhancedGate.complete(PageLoader.PageUriIdentity(origUri, enhancedUri, isSuperResolution = true))
+                controller.awaitAppearanceRefreshForTest()
+                val afterRefresh = readOptions(controller)
+                assertEquals(origUri.toString(), afterRefresh.appearancePreviewOriginalUri)
+                assertEquals(enhancedUri.toString(), afterRefresh.appearancePreviewProcessedUri)
+                assertFalse(afterRefresh.appearancePreviewLoading)
+            } finally {
+                origFile.delete()
+                Dispatchers.resetMain()
+            }
+        }
 }

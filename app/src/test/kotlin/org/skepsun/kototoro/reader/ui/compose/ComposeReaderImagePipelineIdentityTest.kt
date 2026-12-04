@@ -534,10 +534,20 @@ class ComposeReaderImagePipelineIdentityTest {
             appearancePreviewProcessedUri = enhancedUri.toString(),
             appearancePreviewLoading = true,
         )
-        val updated = initial.applyAppearancePreviewImageState(result)
-        assertEquals(sourceUri.toString(), updated.appearancePreviewOriginalUri)
-        assertEquals(enhancedUri.toString(), updated.appearancePreviewProcessedUri)
-        assertFalse(updated.appearancePreviewLoading)
+        // Without a verified source, EnhancedReady.original must not stand in for Original.
+        val unverified = initial.applyAppearancePreviewImageState(result)
+        assertNull(unverified.appearancePreviewOriginalUri)
+        assertEquals(enhancedUri.toString(), unverified.appearancePreviewProcessedUri)
+        assertFalse(unverified.appearancePreviewLoading)
+
+        val verified = initial.applyAppearancePreviewImageState(
+            result = result,
+            verifiedOriginalUri = sourceUri.toString(),
+            cachedDisplayUri = enhancedUri.toString(),
+        )
+        assertEquals(sourceUri.toString(), verified.appearancePreviewOriginalUri)
+        assertEquals(enhancedUri.toString(), verified.appearancePreviewProcessedUri)
+        assertFalse(verified.appearancePreviewLoading)
     }
 
     @Test
@@ -558,8 +568,9 @@ class ComposeReaderImagePipelineIdentityTest {
         ).applyAppearancePreviewImageState(
             ComposeReaderImageState.Failed(original = null, cause = IllegalStateException("boom")),
         )
-        assertEquals(existingUri, fromFailed.appearancePreviewOriginalUri)
-        assertEquals(existingUri, fromFailed.appearancePreviewProcessedUri)
+        // A failed load with no verified source clears the stale cells instead of posing as the page.
+        assertNull(fromFailed.appearancePreviewOriginalUri)
+        assertNull(fromFailed.appearancePreviewProcessedUri)
         assertFalse(fromFailed.appearancePreviewLoading)
 
         val emptyResult = awaitAppearancePreviewImageState(emptyFlow())

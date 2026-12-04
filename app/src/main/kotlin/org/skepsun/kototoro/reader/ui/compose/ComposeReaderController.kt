@@ -1,6 +1,7 @@
 package org.skepsun.kototoro.reader.ui.compose
 
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -105,8 +106,13 @@ internal class ComposeReaderController(
         } else {
             emptyList()
         }
+        val pipelineRevision = if (optionsVisible) {
+            imagePipeline.cacheRevision.collectAsState().value
+        } else {
+            0L
+        }
         val activePageKey = if (optionsVisible) resolveActivePageKey(contentPages) else null
-        LaunchedEffect(optionsVisible, activePageKey, contentPages.size) {
+        LaunchedEffect(optionsVisible, activePageKey, pipelineRevision, contentPages.size) {
             if (!optionsVisible) return@LaunchedEffect
             syncAppearancePreview(activePageKey, contentPages)
         }
@@ -421,6 +427,19 @@ internal class ComposeReaderController(
         }
     }
 
+    private fun resolveCachedAppearancePreview(pageKey: Long?): AppearancePreviewUris =
+        AppearancePreviewUris(
+            originalUri = imagePipeline.cachedOriginalUri(pageKey)?.toString(),
+            processedUri = imagePipeline.cachedDisplayUri(pageKey)?.toString(),
+        )
+
+    private suspend fun resolveVerifiedAppearancePreview(pageKey: Long): AppearancePreviewUris =
+        resolveAppearancePreviewUris(
+            verifiedOriginalUri = imagePipeline.resolveAvailableOriginalUri(pageKey)?.toString(),
+            cachedDisplayUri = imagePipeline.cachedDisplayUri(pageKey)?.toString(),
+            terminal = null,
+        )
+
     fun showOptions(state: ComposeReaderOptionsState) {
         activeOptionsDestination = state.initialDestination
         activeOptionsSettingsTab = state.initialSettingsTab
@@ -430,13 +449,13 @@ internal class ComposeReaderController(
         val pages = viewModel.content.value.pages
         val activeKey = resolveActivePageKey(pages)
         appearancePreviewOwnerPageKey = activeKey
-        val previewUri = imagePipeline.cachedDisplay(activeKey)?.toString()
+        val resolved = resolveCachedAppearancePreview(activeKey)
         chromeState = chromeState.copy(
             options = state.copy(
                 visible = true,
-                appearancePreviewOriginalUri = previewUri,
-                appearancePreviewProcessedUri = previewUri,
-                appearancePreviewLoading = activeKey != null && previewUri == null,
+                appearancePreviewOriginalUri = resolved.originalUri,
+                appearancePreviewProcessedUri = resolved.processedUri,
+                appearancePreviewLoading = activeKey != null && !resolved.hasAnyUri,
             ),
             autoScroll = chromeState.autoScroll.copy(visible = false),
             toolsVisible = false,
@@ -470,25 +489,46 @@ internal class ComposeReaderController(
             return
         }
         val pageChanged = appearancePreviewOwnerPageKey != activePageKey
+        if (!pageChanged && appearanceRefreshJob?.isActive == true) {
+            // refreshAppearancePreview() invalidates the display state, which bumps cacheRevision and
+            // re-runs this sync. The in-flight refresh owns the preview: resolving now would publish the
+            // cleared display (processed = null, loading = false) and briefly show the original as Result.
+            return
+        }
         if (pageChanged) {
             appearanceRefreshJob?.cancel()
             appearancePreviewRequestId++
             appearancePreviewOwnerPageKey = activePageKey
             failedPreviewPageKey = null
+            val quickCached = resolveCachedAppearancePreview(activePageKey)
+            updateOptions {
+                copy(
+                    appearancePreviewOriginalUri = quickCached.originalUri,
+                    appearancePreviewProcessedUri = quickCached.processedUri,
+                    appearancePreviewLoading = !quickCached.hasAnyUri,
+                )
+            }
         }
-        val cached = imagePipeline.cachedDisplay(activePageKey)?.toString()
-        if (cached != null) {
-            val preservedOriginal = if (pageChanged) null else chromeState.options.appearancePreviewOriginalUri
-            val nextOriginal = preservedOriginal ?: cached
+        val verifyRequestId = appearancePreviewRequestId
+        val verified = resolveVerifiedAppearancePreview(activePageKey)
+        if (
+            !chromeState.options.visible ||
+            verifyRequestId != appearancePreviewRequestId ||
+            appearancePreviewOwnerPageKey != activePageKey ||
+            resolveActivePageKey() != activePageKey
+        ) {
+            return
+        }
+        if (verified.hasAnyUri) {
             if (
-                chromeState.options.appearancePreviewOriginalUri != nextOriginal ||
-                chromeState.options.appearancePreviewProcessedUri != cached ||
+                chromeState.options.appearancePreviewOriginalUri != verified.originalUri ||
+                chromeState.options.appearancePreviewProcessedUri != verified.processedUri ||
                 chromeState.options.appearancePreviewLoading
             ) {
                 updateOptions {
                     copy(
-                        appearancePreviewOriginalUri = nextOriginal,
-                        appearancePreviewProcessedUri = cached,
+                        appearancePreviewOriginalUri = verified.originalUri,
+                        appearancePreviewProcessedUri = verified.processedUri,
                         appearancePreviewLoading = false,
                     )
                 }
@@ -523,25 +563,31 @@ internal class ComposeReaderController(
         ) {
             return
         }
-        applyTerminalAppearancePreview(activePageKey, terminal)
+        applyTerminalAppearancePreview(activePageKey, requestId, terminal)
     }
 
-    private fun applyTerminalAppearancePreview(
+    private suspend fun applyTerminalAppearancePreview(
         pageKey: Long,
+        requestId: Long,
         terminal: ComposeReaderImageState?,
     ) {
+        val verifiedOriginal = terminal?.let { imagePipeline.resolveAvailableOriginalUri(pageKey)?.toString() }
+        if (
+            !chromeState.options.visible ||
+            requestId != appearancePreviewRequestId ||
+            appearancePreviewOwnerPageKey != pageKey ||
+            resolveActivePageKey() != pageKey
+        ) {
+            return
+        }
         failedPreviewPageKey = if (terminal is ComposeReaderImageState.Failed) pageKey else null
-        val samePage = appearancePreviewOwnerPageKey == pageKey
+        val cachedDisplay = imagePipeline.cachedDisplayUri(pageKey)?.toString()
         updateOptions {
-            val baseState = if (samePage) {
-                this
-            } else {
-                copy(
-                    appearancePreviewOriginalUri = null,
-                    appearancePreviewProcessedUri = null,
-                )
-            }
-            baseState.applyAppearancePreviewImageState(terminal)
+            applyAppearancePreviewImageState(
+                result = terminal,
+                verifiedOriginalUri = verifiedOriginal,
+                cachedDisplayUri = cachedDisplay,
+            )
         }
     }
 
@@ -557,15 +603,17 @@ internal class ComposeReaderController(
         appearancePreviewOwnerPageKey = activeKey
         val requestId = ++appearancePreviewRequestId
         failedPreviewPageKey = null
+        imagePipeline.invalidateDisplayState(page.readerKey)
+        val cachedOriginal = imagePipeline.cachedOriginalUri(activeKey)?.toString()
         updateOptions {
             copy(
-                appearancePreviewOriginalUri = if (pageChanged) null else appearancePreviewOriginalUri,
+                appearancePreviewOriginalUri = cachedOriginal,
                 appearancePreviewProcessedUri = if (pageChanged) null else appearancePreviewProcessedUri,
                 appearancePreviewLoading = true,
             )
         }
         appearanceRefreshJob = lifecycleOwner.lifecycleScope.launch {
-            val result = awaitAppearancePreviewImageState(imagePipeline.observe(page, force = true))
+            val result = awaitAppearancePreviewImageState(imagePipeline.observe(page, force = false))
             if (
                 !chromeState.options.visible ||
                 requestId != appearancePreviewRequestId ||
@@ -574,8 +622,13 @@ internal class ComposeReaderController(
             ) {
                 return@launch
             }
-            applyTerminalAppearancePreview(page.readerKey, result)
+            applyTerminalAppearancePreview(page.readerKey, requestId, result)
         }
+    }
+
+    @VisibleForTesting
+    internal suspend fun awaitAppearanceRefreshForTest() {
+        appearanceRefreshJob?.join()
     }
 
     fun showTools() {
@@ -884,21 +937,54 @@ internal suspend fun awaitAppearancePreviewImageState(
         it is ComposeReaderImageState.Failed
 }
 
+internal data class AppearancePreviewUris(
+    val originalUri: String?,
+    val processedUri: String?,
+) {
+    val hasAnyUri: Boolean
+        get() = originalUri != null || processedUri != null
+}
+
+/**
+ * The Original cell only ever shows a source verified to still exist on disk; an evicted source
+ * shows "Original unavailable" instead of an unverified or enhanced URI standing in for it.
+ */
+internal fun resolveAppearancePreviewUris(
+    verifiedOriginalUri: String?,
+    cachedDisplayUri: String?,
+    terminal: ComposeReaderImageState?,
+): AppearancePreviewUris {
+    if (verifiedOriginalUri != null || cachedDisplayUri != null) {
+        return AppearancePreviewUris(verifiedOriginalUri, cachedDisplayUri)
+    }
+    return when (terminal) {
+        is ComposeReaderImageState.OriginalReady -> {
+            val uri = terminal.original.toString()
+            AppearancePreviewUris(originalUri = uri, processedUri = uri)
+        }
+        // Never substitute an unverified EnhancedReady.original or the enhanced URI as Original.
+        is ComposeReaderImageState.EnhancedReady -> AppearancePreviewUris(
+            originalUri = null,
+            processedUri = terminal.enhanced.toString(),
+        )
+        else -> AppearancePreviewUris(originalUri = null, processedUri = null)
+    }
+}
+
+/**
+ * Applies a terminal preview state. A `null` terminal means the stream completed without a terminal
+ * state (e.g. the request was superseded): only the loading flag is cleared and nothing is marked failed.
+ */
 internal fun ComposeReaderOptionsState.applyAppearancePreviewImageState(
     result: ComposeReaderImageState?,
+    verifiedOriginalUri: String? = null,
+    cachedDisplayUri: String? = null,
 ): ComposeReaderOptionsState {
-    val (originalUri, processedUri) = when (result) {
-        is ComposeReaderImageState.EnhancedReady -> result.original.toString() to result.enhanced.toString()
-        is ComposeReaderImageState.OriginalReady -> result.original.toString() to result.original.toString()
-        is ComposeReaderImageState.Failed -> result.original?.toString() to result.original?.toString()
-        else -> null to null
-    }
+    if (result == null) return copy(appearancePreviewLoading = false)
+    val resolved = resolveAppearancePreviewUris(verifiedOriginalUri, cachedDisplayUri, result)
     return copy(
-        appearancePreviewOriginalUri = when (result) {
-            is ComposeReaderImageState.EnhancedReady -> originalUri
-            else -> appearancePreviewOriginalUri ?: originalUri
-        },
-        appearancePreviewProcessedUri = processedUri ?: appearancePreviewProcessedUri,
+        appearancePreviewOriginalUri = resolved.originalUri,
+        appearancePreviewProcessedUri = resolved.processedUri,
         appearancePreviewLoading = false,
     )
 }
