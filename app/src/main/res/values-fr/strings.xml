@@ -305,7 +305,7 @@
     <string name="incognito_mode">Mode incognito</string>
     <string name="no_chapters">Aucun chapitre</string>
     <string name="automatic_scroll">Défilement automatique</string>
-    <string name="reader_info_pattern">Ch. %1$d/%2$d Pg. %3$d/%4$d</string>
+    <string name="reader_info_pattern">Ch. %1$d/%2$d P. %3$d/%4$d</string>
     <string name="reader_info_bar">Afficher la barre d\'infos dans le lecteur</string>
     <string name="comics_archive">Archives des BD</string>
     <string name="folder_with_images">Dossier avec des images</string>
@@ -3422,15 +3422,15 @@
     <string name="glass_material_haze_regular">Haze Regular</string>
     <string name="glass_material_haze_thick">Haze Thick</string>
     <string name="glass_material_haze_ultra_thick">Haze Ultra Thick</string>
-    <string name="glass_material_cupertino_ultra_thin">Cupertino Ultra Thin</string>
+    <string name="glass_material_cupertino_ultra_thin">Cupertino Ultra Fin</string>
     <string name="glass_material_cupertino_thin">Cupertino Thin</string>
     <string name="glass_material_cupertino_regular">Cupertino Regular</string>
     <string name="glass_material_cupertino_thick">Cupertino Thick</string>
-    <string name="glass_material_fluent_accent_acrylic_base">Fluent Accent Acrylic Base</string>
-    <string name="glass_material_fluent_accent_acrylic_default">Fluent Accent Acrylic Default</string>
+    <string name="glass_material_fluent_accent_acrylic_base">Fluent Accent Acrylique (base)</string>
+    <string name="glass_material_fluent_accent_acrylic_default">Fluent Accent Acrylique (par défaut)</string>
     <string name="glass_material_fluent_thin_acrylic">Fluent Thin Acrylic</string>
     <string name="glass_material_fluent_acrylic_base">Fluent Acrylic Base</string>
-    <string name="glass_material_fluent_acrylic_default">Fluent Acrylic Default</string>
+    <string name="glass_material_fluent_acrylic_default">Fluent Acrylique (par défaut)</string>
     <string name="glass_material_fluent_mica">Fluent Mica</string>
     <string name="glass_material_fluent_mica_alt">Fluent Mica Alt</string>
     <string name="pref_list_to_details_transition">Transition liste-détails</string>
@@ -3447,7 +3447,7 @@
     <string name="no_reading_record">Aucun journal de lecture</string>
     <string name="no_jump_points">Aucun point de saut</string>
     <string name="restore_jump_point">Appuyer pour restaurer la position avant ce saut</string>
-    <string name="reading_chapter_record_format">%1$d sessions · %2$s</string>
+    <string name="reading_chapter_record_format">%1$d séances · %2$s</string>
     <string name="space_switcher_content_description">Actuel : %1$s. Changer d\'espace</string>
     <string name="space_recent_context">Récent : %1$s</string>
     <string name="space_continue_content_description">Continuer %1$s</string>

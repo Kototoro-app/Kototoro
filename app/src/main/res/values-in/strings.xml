@@ -1145,8 +1145,8 @@
     <string name="welcome_ecosystems_title">Ekosistem sumber</string>
     <string name="welcome_ecosystems_summary">Kototoro mendukung beberapa keluarga sumber plugin untuk membaca dan menonton. Mulailah dengan repositori yang direkomendasikan di sini, lalu sesuaikan nanti di manajemen ekstensi.</string>
     <string name="welcome_ecosystem_manga">Manga: Parser JAR, Mihon, IReader, LNReader</string>
-    <string name="welcome_ecosystem_novel">Novel: Legado, IReader, LNReader</string>
-    <string name="welcome_ecosystem_video">Video: Aniyomi, TVBox, Cloudstream</string>
+    <string name="welcome_ecosystem_novel">Bacaan: Legado, IReader, LNReader</string>
+    <string name="welcome_ecosystem_video">Aplikasi video: Aniyomi, TVBox, Cloudstream</string>
     <string name="welcome_plugin_repositories">Repositori plugin</string>
     <string name="welcome_plugin_acknowledge">Saya paham bahwa repositori pihak ketiga ini dikonfigurasi atas risiko saya sendiri.</string>
     <string name="welcome_preferences_summary">Pilih bahasa dan jenis konten. Anda dapat mengubahnya nanti di pengaturan sumber.</string>
@@ -1511,7 +1511,7 @@
     <string name="details_tracking_suggestion_summary">Item sangat mirip ditemukan di %1$s: %2$s</string>
     <string name="details_tracking_suggestion_view">Lihat kandidat</string>
     <string name="details_tracking_suggestion_ignore">Bukan karya yang sama</string>
-    <string name="anime_offline_database">Anime Offline Database</string>
+    <string name="anime_offline_database">Basis data anime offline</string>
     <string name="anime_offline_database_summary_installed">Terpasang %1$s • diperbarui %2$s</string>
     <string name="anime_offline_database_summary_installed_unknown">Terpasang secara lokal</string>
     <string name="anime_offline_database_summary_not_installed">Belum diunduh</string>
@@ -3191,7 +3191,7 @@
     <string name="unknown_author">Penulis tidak dikenal</string>
     <string name="epub_ebook_description">Ebook EPUB: %s</string>
     <string name="rank">Peringkat</string>
-    <string name="episode_number_format">Episode %1$s\n\n%2$s</string>
+    <string name="episode_number_format">Bagian %1$s\n\n%2$s</string>
     <string name="source_type_ireader">IReader</string>
     <string name="source_type_lnreader">LNReader</string>
     <string name="lnreader_plugins">Plugin LNReader</string>

@@ -1175,7 +1175,7 @@
     <string name="details_tracking_suggestion_summary">%1$s сайтынан ұқсас элемент табылды: %2$s</string>
     <string name="details_tracking_suggestion_view">Үміткерді көру</string>
     <string name="details_tracking_suggestion_ignore">Басқа шығарма</string>
-    <string name="anime_offline_database">Anime Offline Database</string>
+    <string name="anime_offline_database">Anime офлайн дерекқоры</string>
     <string name="anime_offline_database_summary_installed">Орнатылды: %1$s • жаңартылды: %2$s</string>
     <string name="anime_offline_database_summary_installed_unknown">Жергілікті орнатылған</string>
     <string name="anime_offline_database_summary_not_installed">Әлі жүктелмеген</string>
@@ -2319,7 +2319,7 @@
     <string name="main_screen_fab">Қалқымалы «Жалғастыру» батырмасын көрсету</string>
     <string name="main_screen_fab_summary">Бір шертумен оқуды жалғастыруға мүмкіндік береді. Бұл батырма жасырын режимде немесе тарих бос болғанда көрсетілмейді</string>
     <string name="error_corrupted_zip">Зақымдалған ZIP архиві (%s)</string>
-    <string name="discord_rpc">Discord Rich Presence</string>
+    <string name="discord_rpc">Discord бай қатысуы</string>
     <string name="discord_token">Discord токені</string>
     <string name="discord_token_summary">Rich Presence іске қосу үшін Discord арқылы кіріңіз</string>
     <string name="discord_token_description">Discord токенін енгізіңіз немесе браузер арқылы алу үшін %s түймесін басыңыз</string>
@@ -3375,15 +3375,15 @@
     <string name="glass_material_haze_regular">Haze Regular</string>
     <string name="glass_material_haze_thick">Haze Thick</string>
     <string name="glass_material_haze_ultra_thick">Haze Ultra Thick</string>
-    <string name="glass_material_cupertino_ultra_thin">Cupertino Ultra Thin</string>
+    <string name="glass_material_cupertino_ultra_thin">Cupertino өте жұқа</string>
     <string name="glass_material_cupertino_thin">Cupertino Thin</string>
     <string name="glass_material_cupertino_regular">Cupertino Regular</string>
     <string name="glass_material_cupertino_thick">Cupertino Қалың</string>
-    <string name="glass_material_fluent_accent_acrylic_base">Fluent Accent Acrylic Base</string>
-    <string name="glass_material_fluent_accent_acrylic_default">Fluent Accent Acrylic Default</string>
+    <string name="glass_material_fluent_accent_acrylic_base">Fluent Accent Acrylic негізі</string>
+    <string name="glass_material_fluent_accent_acrylic_default">Fluent Accent Acrylic әдепкі</string>
     <string name="glass_material_fluent_thin_acrylic">Fluent Thin Acrylic</string>
     <string name="glass_material_fluent_acrylic_base">Fluent Acrylic Base</string>
-    <string name="glass_material_fluent_acrylic_default">Fluent Acrylic Default</string>
+    <string name="glass_material_fluent_acrylic_default">Fluent Acrylic әдепкі</string>
     <string name="glass_material_fluent_mica">Fluent Mica</string>
     <string name="glass_material_fluent_mica_alt">Fluent Mica Alt</string>
     <string name="mark_as_safe">Mark as safe</string>

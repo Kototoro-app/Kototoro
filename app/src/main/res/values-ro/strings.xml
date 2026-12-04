@@ -440,7 +440,7 @@
     <string name="welcome_ecosystems_summary">Kototoro acceptă mai multe familii de surse plugin pentru citire și vizionare. Începe cu depozitele recomandate de aici, apoi ajustează-le ulterior în gestionarea extensiilor.</string>
     <string name="welcome_ecosystem_manga">Manga: motoare JAR, Mihon, IReader, LNReader</string>
     <string name="welcome_ecosystem_novel">Roman: Legado, IReader, LNReader</string>
-    <string name="welcome_ecosystem_video">Video: Aniyomi, TVBox, Cloudstream</string>
+    <string name="welcome_ecosystem_video">Conținut video: Aniyomi, TVBox, Cloudstream</string>
     <string name="welcome_plugin_repositories">Depozite de pluginuri</string>
     <string name="welcome_plugin_acknowledge">Înțeleg că aceste depozite terțe sunt configurate pe propriul meu risc.</string>
     <string name="welcome_preferences_summary">Alege limbile și tipurile de conținut. Poți schimba acest lucru mai târziu în setările sursei.</string>
@@ -578,7 +578,7 @@
     <string name="video_enhancement_enabled">Activează pentru acest video</string>
     <string name="video_enhancement_algorithm">Algoritm</string>
     <string name="video_enhancement_algorithm_anime4k">Anime4K (animație)</string>
-    <string name="video_enhancement_algorithm_fsr">AMD FSR 1.0 (general)</string>
+    <string name="video_enhancement_algorithm_fsr">AMD FSR 1.0 (generic)</string>
     <string name="video_enhancement_anime4k_preset">Presetare Anime4K</string>
     <string name="video_enhancement_anime4k_fast">Eficiență</string>
     <string name="video_enhancement_anime4k_quality">Calitate</string>
@@ -2324,7 +2324,7 @@
     <string name="main_screen_fab">Afișează butonul plutitor Continuare</string>
     <string name="main_screen_fab_summary">Permite continuarea lecturii dintr-un singur clic. Acest buton nu va apărea în modul incognito sau când istoricul este gol</string>
     <string name="error_corrupted_zip">Arhivă ZIP coruptă (%s)</string>
-    <string name="discord_rpc">Discord Rich Presence</string>
+    <string name="discord_rpc">Prezență îmbogățită Discord</string>
     <string name="discord_token">Token Discord</string>
     <string name="discord_token_summary">Conectează-te cu Discord pentru a activa Rich Presence</string>
     <string name="discord_token_description">Introdu tokenul Discord sau apasă %s pentru a-l obține folosind browserul</string>
@@ -3382,8 +3382,8 @@
     <string name="glass_material_cupertino_thin">Cupertino Subțire</string>
     <string name="glass_material_cupertino_regular">Cupertino Normal</string>
     <string name="glass_material_cupertino_thick">Cupertino Gros</string>
-    <string name="glass_material_fluent_accent_acrylic_base">Fluent Accent Acrylic Base</string>
-    <string name="glass_material_fluent_accent_acrylic_default">Fluent Accent Acrylic Default</string>
+    <string name="glass_material_fluent_accent_acrylic_base">Fluent Accent Acrylic de bază</string>
+    <string name="glass_material_fluent_accent_acrylic_default">Fluent Accent Acrylic implicit</string>
     <string name="glass_material_fluent_thin_acrylic">Fluent Thin Acrylic</string>
     <string name="glass_material_fluent_acrylic_base">Fluent Acrylic Base</string>
     <string name="glass_material_fluent_acrylic_default">Fluent Acrylic Implicit</string>
@@ -4460,8 +4460,8 @@
     <string name="pref_tablet_preview_card_style">Stilul cardului de previzualizare</string>
     <string name="pref_tablet_preview_card_style_summary">Alege aspectul cardului de previzualizare pentru tabletă</string>
     <string name="pref_tablet_preview_style_classic">Clasic (minimalist)</string>
-    <string name="pref_tablet_preview_style_apple_books">Editorial (Apple Books)</string>
-    <string name="pref_tablet_preview_style_apple_tv">Inspector (Apple TV)</string>
+    <string name="pref_tablet_preview_style_apple_books">Stil editorial (Apple Books)</string>
+    <string name="pref_tablet_preview_style_apple_tv">Vizualizare inspector (Apple TV)</string>
     <string name="pref_tablet_preview_style_apple_music">Vitrină (Apple Music)</string>
     <string name="missing_chapter_indicators">Indicatori de capitole lipsă</string>
     <string name="missing_chapter_indicators_summary">Marchează golurile în numerotarea capitolelor în listele de capitole</string>

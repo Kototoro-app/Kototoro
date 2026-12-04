@@ -875,7 +875,7 @@
     <string name="details_tracking_suggestion_summary">%1$s ত অতি সাদৃশ্যপূৰ্ণ আইটেম পোৱا গ\'ল: %2$s</string>
     <string name="details_tracking_suggestion_view">প্ৰাৰ্থী চাওক</string>
     <string name="details_tracking_suggestion_ignore">একে কাম নহয়</string>
-    <string name="anime_offline_database">Anime Offline Database</string>
+    <string name="anime_offline_database">Anime অফলাইন ডেটাবেছ</string>
     <string name="anime_offline_database_summary_installed">ইনষ্টল কৰা হৈছে %1$s • আপডেটেড %2$s</string>
     <string name="anime_offline_database_summary_installed_unknown">স্থানীয়ভাৱে ইনষ্টল কৰা</string>
     <string name="anime_offline_database_summary_not_installed">এতিয়াও ডাউনলোড কৰা হোৱা নাই</string>
@@ -2315,7 +2315,7 @@
     <string name="main_screen_fab">ফ্লোটিং পঢ়া অব্যাহত ৰাখক বুটাম দেখুৱাওক</string>
     <string name="main_screen_fab_summary">একলিক ক্লিপত পঢ়া অব্যাহত ৰাখিবলৈ অনুমতি দিয়ে। ইনকগনিটো ম’ডত বা ইতিহাস খালী হ’লে এই বুটামটো নেদেখুৱাব</string>
     <string name="error_corrupted_zip">ক্ষতিগ্ৰস্ত ZIP আৰ্কাইভ (%s)</string>
-    <string name="discord_rpc">Discord Rich Presence</string>
+    <string name="discord_rpc">Discord সমৃদ্ধ উপস্থিতি</string>
     <string name="discord_token">Discord ট’কেন</string>
     <string name="discord_token_summary">Rich Presence সক্ৰিয় কৰিবলৈ Discord-ত ছাইন ইন কৰক</string>
     <string name="discord_token_description">আপোনাৰ Discord ট’কেন প্ৰৱেশ কৰক বা ব্ৰাউজাৰ ব্যৱহাৰ কৰি ইয়াৰ বাবে %s ত ক্লিক কৰক</string>
@@ -3371,11 +3371,11 @@
     <string name="glass_material_haze_regular">Haze Regular</string>
     <string name="glass_material_haze_thick">Haze Thick</string>
     <string name="glass_material_haze_ultra_thick">Haze Ultra Thick</string>
-    <string name="glass_material_cupertino_ultra_thin">Cupertino Ultra Thin</string>
+    <string name="glass_material_cupertino_ultra_thin">Cupertino অতি পাতল</string>
     <string name="glass_material_cupertino_thin">Cupertino Thin</string>
     <string name="glass_material_cupertino_regular">Cupertino Regular</string>
     <string name="glass_material_cupertino_thick">Cupertino Thick</string>
-    <string name="glass_material_fluent_accent_acrylic_base">Fluent Accent Acrylic Base</string>
+    <string name="glass_material_fluent_accent_acrylic_base">Fluent Accent Acrylic ভিত্তি</string>
     <string name="glass_material_fluent_accent_acrylic_default">ফ্লুয়েণ্ট একচেণ্ট এক্ৰিলিক ডিফল্ট</string>
     <string name="glass_material_fluent_thin_acrylic">ফ্লুয়েণ্ট থিন এক্ৰিলিক</string>
     <string name="glass_material_fluent_acrylic_base">ফ্লুয়েণ্ট এক্ৰিলিক বেচ</string>

@@ -670,7 +670,7 @@
     <string name="interface_style">界面风格</string>
     <string name="interface_style_material3">md3 (legacy)</string>
     <string name="interface_style_material3_summary">保留 Android 原生的控件、间距和表面层级</string>
-    <string name="interface_style_material3_expressive">Material 3 Expressive</string>
+    <string name="interface_style_material3_expressive">Material 3 表现力</string>
     <string name="interface_style_material3_expressive_summary">更大的自适应控件、更强调的形状和更鲜明的字体层级</string>
     <string name="interface_style_ios">iOS (现代)</string>
     <string name="interface_style_ios_summary">更圆润的控件、更克制的表面、Backdrop 玻璃和柔和菜单</string>

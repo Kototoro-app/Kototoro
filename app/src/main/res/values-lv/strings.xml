@@ -440,7 +440,7 @@
     <string name="welcome_ecosystems_summary">Kototoro atbalsta vairākas spraudņu avotu saimes lasīšanai un skatīšanai. Sāciet ar ieteiktajām krātuvēm šeit, pēc tam precizējiet tās paplašinājumu pārvaldībā.</string>
     <string name="welcome_ecosystem_manga">Manga: JAR parsētāji, Mihon, IReader, LNReader</string>
     <string name="welcome_ecosystem_novel">Romāni: Legado, IReader, LNReader</string>
-    <string name="welcome_ecosystem_video">Video: Aniyomi, TVBox, Cloudstream</string>
+    <string name="welcome_ecosystem_video">Videoklipi: Aniyomi, TVBox, Cloudstream</string>
     <string name="welcome_plugin_repositories">Spraudņu krātuves</string>
     <string name="welcome_plugin_acknowledge">Es saprotu, ka šīs trešo pušu krātuves tiek konfigurētas uz manu paša risku.</string>
     <string name="welcome_preferences_summary">Izvēlieties valodas un satura veidus. To vēlāk varat mainīt avota iestatījumos.</string>
@@ -2323,7 +2323,7 @@
     <string name="main_screen_fab">Rādīt peldošo pogu Turpināt</string>
     <string name="main_screen_fab_summary">Ļauj turpināt lasīšanu ar vienu klikšķi. Šī poga neparādīsies inkognito režīmā vai ja vēsture ir tukša</string>
     <string name="error_corrupted_zip">Bojāts ZIP arhīvs (%s)</string>
-    <string name="discord_rpc">Discord Rich Presence</string>
+    <string name="discord_rpc">Discord bagātinātā klātbūtne</string>
     <string name="discord_token">Discord pilnvara</string>
     <string name="discord_token_summary">Pierakstieties ar Discord, lai iespējotu Rich Presence</string>
     <string name="discord_token_hint">Ielīmējiet savu Discord pilnvaru šeit</string>
@@ -2978,7 +2978,7 @@
     <string name="panorama_settings_style">Vāka efekts</string>
     <string name="panorama_settings_advanced">Papildu iestatījumi</string>
     <string name="panorama_settings_restore_default">Atjaunot sabalansēto efektu</string>
-    <string name="panorama_settings_entry_summary">%1$s · %2$s effect · %3$s</string>
+    <string name="panorama_settings_entry_summary">%1$s · %2$s efekts · %3$s</string>
     <string name="panorama_settings_disabled">Disabled</string>
     <string name="panorama_preset_clear">Clear</string>
     <string name="panorama_preset_balanced">Balanced</string>

@@ -3375,11 +3375,11 @@
     <string name="glass_material_cupertino_thin">Cupertino رفيع</string>
     <string name="glass_material_cupertino_regular">Cupertino عاد</string>
     <string name="glass_material_cupertino_thick">Cupertino سميك</string>
-    <string name="glass_material_fluent_accent_acrylic_base">Fluent Accent Acrylic Base</string>
-    <string name="glass_material_fluent_accent_acrylic_default">Fluent Accent Acrylic Default</string>
+    <string name="glass_material_fluent_accent_acrylic_base">Fluent Accent Acrylic الأساس</string>
+    <string name="glass_material_fluent_accent_acrylic_default">Fluent Accent Acrylic الافتراضي</string>
     <string name="glass_material_fluent_thin_acrylic">Fluent Thin Acrylic</string>
     <string name="glass_material_fluent_acrylic_base">Fluent Acrylic Base</string>
-    <string name="glass_material_fluent_acrylic_default">Fluent Acrylic Default</string>
+    <string name="glass_material_fluent_acrylic_default">Fluent Acrylic الافتراضي</string>
     <string name="glass_material_fluent_mica">Fluent Mica</string>
     <string name="glass_material_fluent_mica_alt">Fluent Mica Alt</string>
     <string name="mark_as_safe">تعليم كغير NSFW</string>

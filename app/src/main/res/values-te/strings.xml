@@ -875,7 +875,7 @@
     <string name="details_tracking_suggestion_summary">%1$sలో అత్యంత పోలి ఉన్న అంశం కనుగొనబడింది: %2$s</string>
     <string name="details_tracking_suggestion_view">అభ్యర్థిని వీక్షించండి</string>
     <string name="details_tracking_suggestion_ignore">ఒకే రచన కాదు</string>
-    <string name="anime_offline_database">Anime Offline Database</string>
+    <string name="anime_offline_database">Anime ఆఫ్లైన్ డేటాబేస్</string>
     <string name="anime_offline_database_summary_installed">%1$s • %2$s నవీకరించబడింది</string>
     <string name="anime_offline_database_summary_installed_unknown">స్థానికంగా ఉంది</string>
     <string name="anime_offline_database_summary_not_installed">ఇంకా డౌన్‌లోడ్ చేయలేదు</string>
@@ -1005,7 +1005,7 @@
     <string name="incognito_mode">ఇన్‌కాగ్నిటో మోడ్</string>
     <string name="no_chapters">చాప్టర్‌లు లేవు</string>
     <string name="automatic_scroll">ఆటోమేటిక్ స్క్రోల్</string>
-    <string name="reader_info_pattern">Ch. %1$d/%2$d Pg. %3$d/%4$d</string>
+    <string name="reader_info_pattern">అధ్యా. %1$d/%2$d పే. %3$d/%4$d</string>
     <string name="reader_info_bar">రీడర్‌లో సమాచార బార్‌ను చూపించు</string>
     <string name="reader_info_bar_layout">సమాచార బార్ లేఅవుట్</string>
     <string name="reader_info_bar_layout_centered">కేంద్రీకృత</string>
@@ -2315,7 +2315,7 @@
     <string name="main_screen_fab">ఫ్లోటింగ్ Continue బటన్‌ను చూపు</string>
     <string name="main_screen_fab_summary">ఒకే క్లిక్‌తో చదవడం కొనసాగించడానికి అనుమతిస్తుంది. ఇంకోగ్నిటో మోడ్‌లో లేదా హిస్టరీ ఖాళీగా ఉన్నప్పుడు ఈ బటన్ కనిపించదు</string>
     <string name="error_corrupted_zip">పాడైపోయిన ZIP ఆర్కైవ్ (%s)</string>
-    <string name="discord_rpc">Discord Rich Presence</string>
+    <string name="discord_rpc">Discord సంపన్న ప్రసన్నత</string>
     <string name="discord_token">Discord టోకెన్</string>
     <string name="discord_token_summary">Rich Presence ప్రారంభించడానికి Discordతో సైన్ ఇన్ చేయండి</string>
     <string name="discord_token_description">మీ Discord టోకెన్‌ను నమోదు చేయండి లేదా బ్రౌజర్‌ని ఉపయోగించి పొందడానికి %s క్లిక్ చేయండి</string>

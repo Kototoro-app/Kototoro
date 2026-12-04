@@ -578,7 +578,7 @@
     <string name="video_enhancement_enabled">Activa per a aquest vídeo</string>
     <string name="video_enhancement_algorithm">Algorisme</string>
     <string name="video_enhancement_algorithm_anime4k">Anime4K (animació)</string>
-    <string name="video_enhancement_algorithm_fsr">AMD FSR 1.0 (general)</string>
+    <string name="video_enhancement_algorithm_fsr">AMD FSR 1.0 (genèric)</string>
     <string name="video_enhancement_anime4k_preset">Preajust d\'Anime4K</string>
     <string name="video_enhancement_anime4k_fast">Eficiència</string>
     <string name="video_enhancement_anime4k_quality">Qualitat</string>
@@ -874,7 +874,7 @@
     <string name="details_tracking_suggestion_summary">S\'ha trobat un element molt similar a %1$s: %2$s</string>
     <string name="details_tracking_suggestion_view">Visualitza el candidat</string>
     <string name="details_tracking_suggestion_ignore">No és la mateixa obra</string>
-    <string name="anime_offline_database">Anime Offline Database</string>
+    <string name="anime_offline_database">Base de dades d\'anime fora de línia</string>
     <string name="anime_offline_database_summary_installed">Instal·lat %1$s • actualitzat %2$s</string>
     <string name="anime_offline_database_summary_installed_unknown">Instal·lat localment</string>
     <string name="anime_offline_database_summary_not_installed">Encara no descarregat</string>
@@ -2315,7 +2315,7 @@
     <string name="main_screen_fab">Mostra el botó flotant Continua</string>
     <string name="main_screen_fab_summary">Permet continuar llegint amb un sol clic. Aquest botó no apareixerà en mode d\'incògnit o si l\'historial és buit</string>
     <string name="error_corrupted_zip">Arxiu ZIP corrupte (%s)</string>
-    <string name="discord_rpc">Discord Rich Presence</string>
+    <string name="discord_rpc">Presència enriquida de Discord</string>
     <string name="discord_token">Token de Discord</string>
     <string name="discord_token_summary">Inicia sessió amb Discord per activar el Rich Presence</string>
     <string name="discord_token_description">Introduïu el vostre token de Discord o feu clic a %s per obtenir-lo mitjançant el navegador</string>
@@ -3375,7 +3375,7 @@
     <string name="glass_material_cupertino_thin">Cupertino Fí</string>
     <string name="glass_material_cupertino_regular">Cupertino Regular</string>
     <string name="glass_material_cupertino_thick">Cupertino Gruixut</string>
-    <string name="glass_material_fluent_accent_acrylic_base">Fluent Accent Acrylic Base</string>
+    <string name="glass_material_fluent_accent_acrylic_base">Fluent Accent Acrylic base</string>
     <string name="glass_material_fluent_accent_acrylic_default">Fluent Accent Acrylic Per defecte</string>
     <string name="glass_material_fluent_thin_acrylic">Fluent Thin Acrylic</string>
     <string name="glass_material_fluent_acrylic_base">Fluent Acrylic Base</string>
@@ -3425,7 +3425,7 @@
     <string name="no_reading_record">Sense registre de lectura</string>
     <string name="no_jump_points">Sense punts de salt</string>
     <string name="restore_jump_point">Toca per restaurar la posició anterior</string>
-    <string name="reading_chapter_record_format">%1$d sessions · %2$s</string>
+    <string name="reading_chapter_record_format">%1$d lectures · %2$s</string>
     <string name="space_switcher_title">Canvia d\'espai</string>
     <string name="space_switcher_content_description">Actual: %1$s. Canvia d\'espai</string>
     <string name="space_recent_context">Recent: %1$s</string>
@@ -4316,9 +4316,9 @@
     <string name="pref_startup_page_summary">Quina pàgina s\'obre en iniciar l\'aplicació</string>
     <string name="pref_tablet_preview_card_style">Estil de la targeta de previsualització</string>
     <string name="pref_tablet_preview_card_style_summary">Trieu el disseny de la targeta de previsualització a la tauleta</string>
-    <string name="pref_tablet_preview_style_apple_books">Editorial (Apple Books)</string>
+    <string name="pref_tablet_preview_style_apple_books">Disseny editorial (Apple Books)</string>
     <string name="pref_tablet_preview_style_apple_music">Aparador (Apple Music)</string>
-    <string name="pref_tablet_preview_style_apple_tv">Inspector (Apple TV)</string>
+    <string name="pref_tablet_preview_style_apple_tv">Inspecció (Apple TV)</string>
     <string name="pref_tablet_preview_style_classic">Clàssic (minimalista)</string>
     <string name="reader_chapter_break">Targetes de salt entre capítols</string>
     <string name="reader_chapter_break_summary">Mostra una pàgina de transició entre capítols, amb els títols del capítol acabat i del següent</string>

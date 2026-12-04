@@ -439,7 +439,7 @@
     <string name="welcome_ecosystems_summary">Kototoro ondersteunt meerdere plug-inbronfamilies om te lezen en te kijken. Begin hier met de aanbevolen repositories en pas ze later aan bij extensiebeheer.</string>
     <string name="welcome_ecosystem_manga">Manga: JAR-parsers, Mihon, IReader, LNReader</string>
     <string name="welcome_ecosystem_novel">Roman: Legado, IReader, LNReader</string>
-    <string name="welcome_ecosystem_video">Video: Aniyomi, TVBox, Cloudstream</string>
+    <string name="welcome_ecosystem_video">Video\'s: Aniyomi, TVBox, Cloudstream</string>
     <string name="welcome_plugin_repositories">Plug-in-repositories</string>
     <string name="welcome_plugin_acknowledge">Ik begrijp dat deze repositories van derden op eigen risico worden geconfigureerd.</string>
     <string name="welcome_preferences_summary">Kies talen en inhoudstypen. Dit kun je later wijzigen in de broninstellingen.</string>
@@ -874,7 +874,7 @@
     <string name="details_tracking_suggestion_summary">Zeer vergelijkbaar item gevonden op %1$s: %2$s</string>
     <string name="details_tracking_suggestion_view">Kandidaat bekijken</string>
     <string name="details_tracking_suggestion_ignore">Niet hetzelfde werk</string>
-    <string name="anime_offline_database">Anime Offline Database</string>
+    <string name="anime_offline_database">Anime offline database</string>
     <string name="anime_offline_database_summary_installed">Geïnstalleerd %1$s • bijgewerkt %2$s</string>
     <string name="anime_offline_database_summary_installed_unknown">Lokaal geïnstalleerd</string>
     <string name="anime_offline_database_summary_not_installed">Nog niet gedownload</string>
@@ -2315,7 +2315,7 @@
     <string name="main_screen_fab">Zwevende Doorgaan-knop tonen</string>
     <string name="main_screen_fab_summary">Hiermee kun je met één klik doorlezen. Deze knop verschijnt niet in de incognitomodus of wanneer de geschiedenis leeg is</string>
     <string name="error_corrupted_zip">Beschadigd ZIP-archief (%s)</string>
-    <string name="discord_rpc">Discord Rich Presence</string>
+    <string name="discord_rpc">Discord rijke aanwezigheid</string>
     <string name="discord_token">Discord-token</string>
     <string name="discord_token_summary">Log in met Discord om Rich Presence in te schakelen</string>
     <string name="discord_token_description">Voer je Discord-token in of klik op %s om deze via de browser te verkrijgen</string>
@@ -3020,7 +3020,7 @@
     <string name="panorama_settings_style">Hoeseffect</string>
     <string name="panorama_settings_advanced">Geavanceerde instellingen</string>
     <string name="panorama_settings_restore_default">Gebalanceerd effect herstellen</string>
-    <string name="panorama_settings_entry_summary">%1$s · %2$s effect · %3$s</string>
+    <string name="panorama_settings_entry_summary">%1$s · %2$s-effect · %3$s</string>
     <string name="panorama_settings_disabled">Uitgeschakeld</string>
     <string name="panorama_preset_clear">Helder</string>
     <string name="panorama_preset_balanced">Gebalanceerd</string>
@@ -4339,8 +4339,8 @@
     <string name="pref_tablet_preview_card_style">Stijl van voorbeeldkaart</string>
     <string name="pref_tablet_preview_card_style_summary">Kies de indeling van de voorbeeldkaart op tablets</string>
     <string name="pref_tablet_preview_style_apple_books">Redactioneel (Apple Books)</string>
-    <string name="pref_tablet_preview_style_apple_music">Showcase (Apple Music)</string>
-    <string name="pref_tablet_preview_style_apple_tv">Inspector (Apple TV)</string>
+    <string name="pref_tablet_preview_style_apple_music">Vitrine (Apple Music)</string>
+    <string name="pref_tablet_preview_style_apple_tv">Inspecteur (Apple TV)</string>
     <string name="pref_tablet_preview_style_classic">Klassiek (Minimalistisch)</string>
     <string name="reader_chapter_break">Hoofdstukpauzekaarten</string>
     <string name="reader_chapter_break_summary">Toon een overgangspagina tussen hoofdstukken, met de titels van het afgelopen en het volgende hoofdstuk</string>

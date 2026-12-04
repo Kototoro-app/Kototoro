@@ -2315,7 +2315,7 @@
     <string name="main_screen_fab">ଭାସମାନ ଜାରିରଖନ୍ତୁ ବଟନ୍ ଦେଖାନ୍ତୁ</string>
     <string name="main_screen_fab_summary">ଗୋଟିଏ କ୍ଲିକ୍ରେ ପଢ଼ିବା ଜାରି ରଖିବାକୁ ଅନୁମତି ଦିଏ। ଏହି ବଟନ୍ ଇନକଗ୍ନିଟୋ ମୋଡରେ କିମ୍ବା ଇତିହାସ ଖାଲି ଥିବାବେଳେ ଦୃଶ୍ୟମାନ ହେବ ନାହିଁ</string>
     <string name="error_corrupted_zip">କ୍ଷତିଗ୍ରସ୍ତ ZIP ଆର୍ଟାଇଭ୍ (%s)</string>
-    <string name="discord_rpc">Discord Rich Presence</string>
+    <string name="discord_rpc">Discord ସମୃଦ୍ଧ ଉପସ୍ଥିତି</string>
     <string name="discord_token">Discord ଟୋକନ୍</string>
     <string name="discord_token_summary">Rich Presence ସକ୍ରିୟ କରିବାକୁ Discord ସହିତ ସାଇନ୍ ଇନ୍ କରନ୍ତୁ</string>
     <string name="discord_token_description">ଆପଣଙ୍କର Discord ଟୋକନ୍ ଦିଅନ୍ତୁ କିମ୍ବା ବ୍ରାଉଜରରେ ପାଇବା ପାଇଁ %s ରେ କ୍ଲିକ୍ କରନ୍ତୁ</string>
@@ -3959,7 +3959,7 @@
     <string name="search_displayed_results">%1$d shown</string>
     <string name="search_source_type_count">%1$dଟି ସୋର୍ସ ପ୍ରକାର</string>
     <string name="library_search_placeholder">%1$s ରେ ଖୋଜନ୍ତୁ</string>
-    <string name="library_search_apply">Filter %1$s by “%2$s”</string>
+    <string name="library_search_apply">%1$s କୁ “%2$s” ଦ୍ୱାରା ଫିଲ୍ଟର କରନ୍ତୁ</string>
     <string name="library_search_show_all">%1$s ର ସବୁ ଦେଖାନ୍ତୁ</string>
     <string name="library_search_matches">%1$s ରେ ମେଳ</string>
     <string name="library_search_no_matches">%1$s ରେ କିଛି ମେଳ ହେଉନାହିଁ। କମ୍ ଶବ୍ଦ ବ୍ୟବହାର କରି ଚେଷ୍ଟା କରନ୍ତୁ, କିମ୍ବା ଏହାର ବଦଳରେ କଣ୍ଟେଣ୍ଟ ସୋର୍ସ ସନ୍ଧାନ କରନ୍ତୁ।</string>

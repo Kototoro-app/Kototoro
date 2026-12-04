@@ -916,7 +916,7 @@
     <string name="welcome_ecosystems_summary">Kototoro unterstützt mehrere Plugin-Quellen für das Lesen und Anschauen. Beginne hier mit den empfohlenen Repositories und passe sie später in der Erweiterungsverwaltung an.</string>
     <string name="welcome_ecosystem_manga">Manga: JAR-Parser, Mihon, IReader, LNReader</string>
     <string name="welcome_ecosystem_novel">Roman: Legado, IReader, LNReader</string>
-    <string name="welcome_ecosystem_video">Video: Aniyomi, TVBox, Cloudstream</string>
+    <string name="welcome_ecosystem_video">Videos: Aniyomi, TVBox, Cloudstream</string>
     <string name="welcome_plugin_repositories">Plugin-Repositories</string>
     <string name="welcome_plugin_acknowledge">Mir ist bewusst, dass die Nutzung dieser Drittanbieter-Repositories auf eigene Gefahr erfolgt.</string>
     <string name="welcome_preferences_summary">Wähle Sprachen und Inhaltstypen. Du kannst dies später in den Quelleneinstellungen ändern.</string>
@@ -1287,7 +1287,7 @@
     <string name="details_tracking_suggestion_summary">Sehr ähnlicher Eintrag auf %1$s gefunden: %2$s</string>
     <string name="details_tracking_suggestion_view">Kandidat anzeigen</string>
     <string name="details_tracking_suggestion_ignore">Nicht dasselbe Werk</string>
-    <string name="anime_offline_database">Anime Offline Database</string>
+    <string name="anime_offline_database">Offline-Anime-Datenbank</string>
     <string name="anime_offline_database_summary_installed">Installiert: %1$s • Aktualisiert: %2$s</string>
     <string name="anime_offline_database_summary_installed_unknown">Lokal installiert</string>
     <string name="anime_offline_database_summary_not_installed">Noch nicht heruntergeladen</string>
@@ -2323,7 +2323,7 @@
     <string name="main_screen_fab">Schwebenden „Weiterlesen“-Button anzeigen</string>
     <string name="main_screen_fab_summary">Ermöglicht Fortsetzen mit einem Klick. Diese Schaltfläche erscheint nicht im Inkognitomodus oder bei leerem Verlauf</string>
     <string name="error_corrupted_zip">Beschädigtes ZIP-Archiv (%s)</string>
-    <string name="discord_rpc">Discord Rich Presence</string>
+    <string name="discord_rpc">Discord-Statusanzeige</string>
     <string name="discord_token">Discord-Token</string>
     <string name="discord_token_summary">Mit Discord anmelden, um Rich Presence zu aktivieren</string>
     <string name="discord_token_description">Gib deinen Discord-Token ein oder klicke auf %s, um ihn über den Browser zu erhalten</string>
@@ -3190,7 +3190,7 @@
     <string name="unknown_author">Unbekannter Autor</string>
     <string name="epub_ebook_description">EPUB-E-Book: %s</string>
     <string name="rank">Rang</string>
-    <string name="episode_number_format">Episode %1$s\n\n%2$s</string>
+    <string name="episode_number_format">Folge %1$s\n\n%2$s</string>
     <string name="source_type_ireader">IReader</string>
     <string name="source_type_lnreader">LNReader</string>
     <string name="lnreader_plugins">LNReader-Plugins</string>

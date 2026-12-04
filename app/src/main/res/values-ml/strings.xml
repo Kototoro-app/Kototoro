@@ -1002,7 +1002,7 @@
     <string name="incognito_mode">രഹസ്യ മോഡ്</string>
     <string name="no_chapters">ചാപ്റ്ററുകളില്ല</string>
     <string name="automatic_scroll">ഓട്ടോമാറ്റിക് സ്ക്രോളുകൾ</string>
-    <string name="reader_info_pattern">Ch. %1$d/%2$d Pg. %3$d/%4$d</string>
+    <string name="reader_info_pattern">അധ്യാ. %1$d/%2$d പേ. %3$d/%4$d</string>
     <string name="reader_info_bar">റീഡറിൽ വിവര ബാർ കാണിക്കുക</string>
     <string name="reader_info_bar_layout">വിവര ബാർ ലേഔട്ട്</string>
     <string name="reader_info_bar_layout_centered">നടുവിൽ</string>

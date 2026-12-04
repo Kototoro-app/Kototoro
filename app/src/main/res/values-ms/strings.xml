@@ -1122,8 +1122,8 @@
     <string name="welcome_ecosystems_title">Ekosistem sumber</string>
     <string name="welcome_ecosystems_summary">Kototoro menyokong berbilang keluarga sumber palam untuk membaca dan menonton. Mulakan dengan repositori disyorkan di sini, kemudian selaraskannya dalam pengurusan sambungan.</string>
     <string name="welcome_ecosystem_manga">Manga: Penganalisis JAR, Mihon, IReader, LNReader</string>
-    <string name="welcome_ecosystem_novel">Novel: Legado, IReader, LNReader</string>
-    <string name="welcome_ecosystem_video">Video: Aniyomi, TVBox, Cloudstream</string>
+    <string name="welcome_ecosystem_novel">Bacaan novel: Legado, IReader, LNReader</string>
+    <string name="welcome_ecosystem_video">Aplikasi video: Aniyomi, TVBox, Cloudstream</string>
     <string name="welcome_plugin_repositories">Repositori palam</string>
     <string name="welcome_plugin_acknowledge">Saya faham repositori pihak ketiga ini dikonfigurasikan atas risiko saya sendiri.</string>
     <string name="welcome_preferences_summary">Pilih bahasa dan jenis kandungan. Anda boleh mengubahnya kemudian dalam tetapan sumber.</string>
@@ -3378,8 +3378,8 @@
     <string name="glass_material_cupertino_thin">Cupertino Nipis</string>
     <string name="glass_material_cupertino_regular">Cupertino Biasa</string>
     <string name="glass_material_cupertino_thick">Cupertino Tebal</string>
-    <string name="glass_material_fluent_accent_acrylic_base">Fluent Accent Acrylic Base</string>
-    <string name="glass_material_fluent_accent_acrylic_default">Fluent Accent Acrylic Default</string>
+    <string name="glass_material_fluent_accent_acrylic_base">Fluent Accent Acrylic asas</string>
+    <string name="glass_material_fluent_accent_acrylic_default">Fluent Accent Acrylic lalai</string>
     <string name="glass_material_fluent_thin_acrylic">Fluent Akrilik Nipis</string>
     <string name="glass_material_fluent_acrylic_base">Fluent Akrilik Asas</string>
     <string name="glass_material_fluent_acrylic_default">Fluent Akrilik Lalai</string>
@@ -4452,7 +4452,7 @@
     <string name="pref_tablet_preview_card_style">Gaya kad pratonton</string>
     <string name="pref_tablet_preview_card_style_summary">Pilih susun atur untuk kad pratonton tablet</string>
     <string name="pref_tablet_preview_style_classic">Klasik (Minimalis)</string>
-    <string name="pref_tablet_preview_style_apple_books">Editorial (Apple Books)</string>
+    <string name="pref_tablet_preview_style_apple_books">Suntingan (Apple Books)</string>
     <string name="pref_tablet_preview_style_apple_tv">Pemeriksa (Apple TV)</string>
     <string name="pref_tablet_preview_style_apple_music">Pameran (Apple Music)</string>
     <string name="missing_chapter_indicators">Penunjuk bab hilang</string>

@@ -851,7 +851,7 @@
     <string name="main_screen_fab">Zobrazit plovoucí tlačítko Pokračovat</string>
     <string name="main_screen_fab_summary">Umožňuje pokračovat ve čtení jedním kliknutím. Toto tlačítko se nezobrazí v režimu inkognito nebo když je historie prázdná</string>
     <string name="error_corrupted_zip">Poškozený ZIP archiv (%s)</string>
-    <string name="discord_rpc">Discord Rich Presence</string>
+    <string name="discord_rpc">Rozšířená přítomnost Discord</string>
     <string name="discord_token">Discord token</string>
     <string name="discord_token_summary">Zadejte svůj Discord Token, abyste zapnuli Rich Presence</string>
     <string name="discord_token_description">Zadejte svůj Discord Token nebo klikněte na %s, abyste ho získali pomocí prohlížeče</string>
@@ -1145,7 +1145,7 @@
     <string name="welcome_ecosystems_summary">Kototoro podporuje několik rodin pluginových zdrojů pro čtení a sledování. Začněte zde s doporučenými úložišti a později je upravte ve správě rozšíření.</string>
     <string name="welcome_ecosystem_manga">Manga: JAR parsery, Mihon, IReader, LNReader</string>
     <string name="welcome_ecosystem_novel">Romány: Legado, IReader, LNReader</string>
-    <string name="welcome_ecosystem_video">Video: Aniyomi, TVBox, Cloudstream</string>
+    <string name="welcome_ecosystem_video">Videa: Aniyomi, TVBox, Cloudstream</string>
     <string name="welcome_plugin_repositories">Úložiště pluginů</string>
     <string name="welcome_plugin_acknowledge">Rozumím, že tyto úložiště třetích stran jsou nakonfigurována na moje vlastní riziko.</string>
     <string name="welcome_preferences_summary">Zvolte jazyky a typy obsahu. To můžete později změnit v nastavení zdrojů.</string>
@@ -1515,7 +1515,7 @@
     <string name="details_tracking_suggestion_summary">Nalezena velmi podobná položka na %1$s: %2$s</string>
     <string name="details_tracking_suggestion_view">Zobrazit kandidáta</string>
     <string name="details_tracking_suggestion_ignore">Nejedná se o totéž dílo</string>
-    <string name="anime_offline_database">Anime Offline Database</string>
+    <string name="anime_offline_database">Offline databáze anime</string>
     <string name="anime_offline_database_summary_installed">Nainstalováno %1$s • aktualizováno %2$s</string>
     <string name="anime_offline_database_summary_installed_unknown">Nainstalováno lokálně</string>
     <string name="anime_offline_database_summary_not_installed">Zatím nestaženo</string>
@@ -3402,11 +3402,11 @@
     <string name="glass_material_cupertino_thin">Cupertino tenké</string>
     <string name="glass_material_cupertino_regular">Cupertino běžné</string>
     <string name="glass_material_cupertino_thick">Cupertino silné</string>
-    <string name="glass_material_fluent_accent_acrylic_base">Fluent Accent Acrylic Base</string>
-    <string name="glass_material_fluent_accent_acrylic_default">Fluent Accent Acrylic Default</string>
+    <string name="glass_material_fluent_accent_acrylic_base">Fluent Accent Acrylic základ</string>
+    <string name="glass_material_fluent_accent_acrylic_default">Fluent Accent Acrylic výchozí</string>
     <string name="glass_material_fluent_thin_acrylic">Fluent Thin Acrylic</string>
     <string name="glass_material_fluent_acrylic_base">Fluent Acrylic Base</string>
-    <string name="glass_material_fluent_acrylic_default">Fluent Acrylic Default</string>
+    <string name="glass_material_fluent_acrylic_default">Fluent Acrylic výchozí</string>
     <string name="glass_material_fluent_mica">Fluent Mica</string>
     <string name="glass_material_fluent_mica_alt">Fluent Mica Alt</string>
     <string name="mark_as_safe">Nenásilné (SFW)</string>

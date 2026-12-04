@@ -578,7 +578,7 @@
     <string name="video_enhancement_enabled">Activar per ceti vidèo</string>
     <string name="video_enhancement_algorithm">Algoritmo</string>
     <string name="video_enhancement_algorithm_anime4k">Anime4K (animacion)</string>
-    <string name="video_enhancement_algorithm_fsr">AMD FSR 1.0 (general)</string>
+    <string name="video_enhancement_algorithm_fsr">AMD FSR 1.0 (g·ènèral)</string>
     <string name="video_enhancement_anime4k_preset">Prèrègllâjo Anime4K</string>
     <string name="video_enhancement_anime4k_fast">Eficacitât</string>
     <string name="video_enhancement_anime4k_quality">Qualitât</string>
@@ -2315,7 +2315,7 @@
     <string name="main_screen_fab">Montré bouton Kontinyen flòtan</string>
     <string name="main_screen_fab_summary">Pèrmèt kontinyen lèrèdè an on klik. Bouton-la pa pou apètr an mòd inkognito ni kan listorik i lé vid</string>
     <string name="error_corrupted_zip">Archiv ZIP koroupi (%s)</string>
-    <string name="discord_rpc">Discord Rich Presence</string>
+    <string name="discord_rpc">Présence enrièchie Discord</string>
     <string name="discord_token">Jeton Discord</string>
     <string name="discord_token_summary">Konèkt-ou avek Discord pou aktivé Rich Presence</string>
     <string name="discord_token_description">Antr ton jeton Discord oubyen kliké %s pou gen l avek lo navigatò</string>
@@ -3363,15 +3363,15 @@
     <string name="glass_material_haze_regular">Haze Regular</string>
     <string name="glass_material_haze_thick">Haze Thick</string>
     <string name="glass_material_haze_ultra_thick">Haze Ultra Thick</string>
-    <string name="glass_material_cupertino_ultra_thin">Cupertino Ultra Thin</string>
+    <string name="glass_material_cupertino_ultra_thin">Cupertino Ultra Fina</string>
     <string name="glass_material_cupertino_thin">Cupertino Thin</string>
     <string name="glass_material_cupertino_regular">Cupertino Regular</string>
     <string name="glass_material_cupertino_thick">Cupertino Thick</string>
-    <string name="glass_material_fluent_accent_acrylic_base">Fluent Accent Acrylic Base</string>
-    <string name="glass_material_fluent_accent_acrylic_default">Fluent Accent Acrylic Default</string>
+    <string name="glass_material_fluent_accent_acrylic_base">Fluent Accent Acrylic bâsa</string>
+    <string name="glass_material_fluent_accent_acrylic_default">Fluent Accent Acrylic par dèfôt</string>
     <string name="glass_material_fluent_thin_acrylic">Fluent Thin Acrylic</string>
     <string name="glass_material_fluent_acrylic_base">Fluent Acrylic Base</string>
-    <string name="glass_material_fluent_acrylic_default">Fluent Acrylic Default</string>
+    <string name="glass_material_fluent_acrylic_default">Fluent Acrylic par dèfôt</string>
     <string name="glass_material_fluent_mica">Fluent Mica</string>
     <string name="glass_material_fluent_mica_alt">Fluent Mica Alt</string>
     <string name="mark_as_safe">Marquer non-NSFW</string>

@@ -840,7 +840,7 @@
     <string name="main_screen_fab">Show Continue button</string>
     <string name="main_screen_fab_summary">Tek bir tıklamayla okumaya devam ettirir. Bu buton gizli moddayken veya geçmiş açık değilken gözükmeyecek</string>
     <string name="error_corrupted_zip">Bozuk ZIP arşivi (%s)</string>
-    <string name="discord_rpc">Discord Rich Presence</string>
+    <string name="discord_rpc">Discord zengin durumu</string>
     <string name="discord_token">Discord Token</string>
     <string name="discord_token_summary">Sign in for Rich Presence</string>
     <string name="discord_token_description">Enter Discord Token or click %s</string>
@@ -1066,7 +1066,7 @@
     <string name="home_quick_action_wizard">Sihirbaz</string>
     <string name="welcome_ecosystems_summary">Kototoro, okuma ve izleme için birden fazla eklenti kaynak ailesini destekler. Buradaki önerilen depolarla başlayın, ardından eklenti yönetiminden bunlara ince ayar yapın.</string>
     <string name="welcome_ecosystem_novel">Roman: Legado, IReader, LNReader</string>
-    <string name="welcome_ecosystem_video">Video: Aniyomi, TVBox, Cloudstream</string>
+    <string name="welcome_ecosystem_video">Video kaynakları: Aniyomi, TVBox, Cloudstream</string>
     <string name="welcome_plugin_repositories">Eklenti depoları</string>
     <string name="welcome_spaces_title">Alanlarınızı ayırın</string>
     <string name="welcome_jar_install_success">Kototoro: Bulut ağından en son %1$d ayrıştırıcı motoru başarıyla alındı ve yüklendi!</string>

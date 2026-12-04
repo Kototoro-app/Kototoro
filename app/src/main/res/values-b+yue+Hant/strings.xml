@@ -2315,7 +2315,7 @@
     <string name="main_screen_fab">顯示懸浮繼續閱讀按鈕</string>
     <string name="main_screen_fab_summary">允許一鍵繼續閱讀。呢個按鈕喺無痕模式或歷史記錄清空時唔會顯示</string>
     <string name="error_corrupted_zip">損壞嘅 ZIP 壓縮檔 (%s)</string>
-    <string name="discord_rpc">Discord Rich Presence</string>
+    <string name="discord_rpc">Discord 豐富狀態</string>
     <string name="discord_token">Discord Token</string>
     <string name="discord_token_summary">登入 Discord 以啟用 Rich Presence</string>
     <string name="discord_token_description">輸入你嘅 Discord Token 或點擊 %s 使用瀏覽器取得</string>
