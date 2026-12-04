@@ -4209,7 +4209,7 @@
     <string name="chapter_break_next">Далей</string>
     <string name="chapter_break_last">Гэта апошні раздзел</string>
     <string name="reader_floating_controls_pinned">Трымаць плаваючыя кнопкі на экране</string>
-    <string name="reader_floating_controls_pinned_summary">Плаваючыя кнопкі застаюцца, калі чыталка хавае іншыя элементы кіравання; калі выключана, яны з'яўляюцца пасля націску на старонку, як і астатнія</string>
+    <string name="reader_floating_controls_pinned_summary">Плаваючыя кнопкі застаюцца, калі чыталка хавае іншыя элементы кіравання; калі выключана, яны з\'яўляюцца пасля націску на старонку, як і астатнія</string>
     <string name="chapter_volumes_expand_all">Разгарнуць усе</string>
     <string name="chapter_volumes_collapse_all">Згарнуць усе</string>
     <string name="discord_rpc_novel_description">Чытанне раманаў у Kototoro</string>
@@ -4226,7 +4226,7 @@
     <string name="reader_settings_group_reading_progress">Прагрэс чытання</string>
     <string name="auto_mark_completed">Пазначаць як скончанае пасля прачытання</string>
     <string name="auto_mark_completed_summary">Дасягненне апошняй старонкі або націск «Пазначыць як прачытанае» ставіць статус чытання «скончана» — калі вы самі не выбралі «Адкладзена», «Кінута», «Перачытваю» ці «Скончана».</string>
-    <string name="reader_translation_bubble_unavailable">Рэдагаванне булбачак патрабуе тэксту з канвеера OCR. Паўтарыце гэтую старонку, калі яна была перакладзена да з'яўлення рэдагавання булбачак.</string>
+    <string name="reader_translation_bubble_unavailable">Рэдагаванне булбачак патрабуе тэксту з канвеера OCR. Паўтарыце гэтую старонку, калі яна была перакладзена да з\'яўлення рэдагавання булбачак.</string>
     <string name="reader_translation_edit_bubble">Рэдагаваць распазнаны тэкст булбачкі</string>
     <string name="reader_translation_retranslate_bubble">Перакласці булбачку зноў</string>
     <string name="reader_translation_bubble_failed">Не ўдалося перакласці гэтую булбачку зноў.</string>
@@ -4242,7 +4242,7 @@
     <string name="desktop_ocr_model_invalid">Кантрольная сума мадэлі OCR не супала: %1$s</string>
     <string name="desktop_translation_manga_translate">Распазнаць і перакласці праз API</string>
     <string name="desktop_translation_manga_model_help">OCR праз API адпраўляе выяву старонкі мадэлі, здольнай працаваць з выявамі. Выберыце распазнаную булбачку, каб рэдагаваць тэкст і перакласці яе зноў.</string>
-    <string name="desktop_translation_manga_page_too_large">Гэтая старонка занадта вялікая для сродку рэндэрынгу перакладу на камп'ютары.</string>
+    <string name="desktop_translation_manga_page_too_large">Гэтая старонка занадта вялікая для сродку рэндэрынгу перакладу на камп\'ютары.</string>
     <string name="desktop_translation_manga_no_bubbles">На гэтай старонцы не распазнана прыдатных булбачак.</string>
     <string name="desktop_translation_settings">API перакладу</string>
     <string name="desktop_translation_config_help">Увядзіце эндпоінт завяршэнняў чата, сумяшчальны з OpenAI. Ключ API застаецца ў памяці на гэты сеанс.</string>
@@ -4276,7 +4276,7 @@
     <string name="library_duplicates_exact_summary">Дублікатамі лічацца назвы або альтэрнатыўныя назвы, што супадаюць (без уліку рэгістру, пунктуацыі і традыцыйнай/спрошчанай кітайскай), або творы, уручную звязаныя з тым жа запісам трэкера.</string>
     <string name="library_duplicates_fuzzy_summary">Таксама лічацца назвы, падобныя не менш за парог, назвы, што супадаюць пасля адкідання падзагалоўка ў дужках, і творы, аўтаматычна звязаныя з тым жа запісам трэкера. Назвы з рознымі лічбамі (сезон, том) або тыя, што проста падаўжаюць іншую назву (звычайна сіквелы ці спін-офы), не супастаўляюцца нядакладна. Ніжэйшы парог знаходзіць больш, але і часцей памыляецца.</string>
     <string name="library_duplicates_fuzzy_badge">Нядакладна</string>
-    <string name="library_duplicates_fuzzy_check">Назвы толькі падобныя. Пераканайцеся, што гэта той самы твор, перад аб'яднаннем.</string>
+    <string name="library_duplicates_fuzzy_check">Назвы толькі падобныя. Пераканайцеся, што гэта той самы твор, перад аб\'яднаннем.</string>
     <string name="library_duplicates_none_fuzzy">Дублікатаў не знойдзена. Знізьце парог падабенства, каб знайсці назвы з большай розніцай у напісанні.</string>
     <string name="space_categories_group">Выбраныя катэгорыі для кожнай прасторы</string>
     <string name="space_categories_all_shown">Усе катэгорыі паказаны</string>
@@ -4424,7 +4424,7 @@
     <string name="community_rated_note">Пакуль занадта мала ацэнак для графіка; гэта ўсе творы, якія ацанілі чытачы</string>
     <string name="community_chart_empty">Нічога не пабудавана ў гэтым перыядзе</string>
     <string name="community_picks_empty_title">Пакуль няма выбару супольнасці</string>
-    <string name="community_picks_empty_summary">Выбар паходзіць ад чытачоў, якія ацанілі тыя ж творы, што і вы. Ацэньвайце прачытанае на старонцы твора; выбар з'явіцца пасля абнаўлення індэкса.</string>
+    <string name="community_picks_empty_summary">Выбар паходзіць ад чытачоў, якія ацанілі тыя ж творы, што і вы. Ацэньвайце прачытанае на старонцы твора; выбар з\'явіцца пасля абнаўлення індэкса.</string>
     <string name="community_rating_count">%1$d ацэнак</string>
     <string name="community_rating_be_first">Ацаніце першым</string>
     <string name="community_rating_fresh">%1$d новых ацэнак будуць улічаны пасля наступнага абнаўлення індэкса</string>

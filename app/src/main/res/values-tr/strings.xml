@@ -4262,7 +4262,7 @@
     <string name="details_summary_cards_summary">Eserin künyesini ve açıklamasını yuvarlak köşeli kartlarda göster</string>
     <string name="reader_settings_group_reading_progress">Okuma ilerlemesi</string>
     <string name="auto_mark_completed">Sonuna kadar okununca bitti olarak işaretle</string>
-    <string name="auto_mark_completed_summary">Son sayfaya ulaşmak veya "Okundu olarak işaretle"ye dokunmak okuma durumunu bittiye ayarlar — siz Beklemede, Bıraktım, Yeniden okuyorum veya Bitti seçmediyseniz.</string>
+    <string name="auto_mark_completed_summary">Son sayfaya ulaşmak veya \"Okundu olarak işaretle\"ye dokunmak okuma durumunu bittiye ayarlar — siz Beklemede, Bıraktım, Yeniden okuyorum veya Bitti seçmediyseniz.</string>
     <string name="reader_translation_bubble_unavailable">Balon düzenleme, OCR hattından gelen metni gerektirir. Bu sayfa balon düzenleme kullanıma açılmadan önce çevrildiyse yeniden deneyin.</string>
     <string name="reader_translation_edit_bubble">Tanınan balon metnini düzenle</string>
     <string name="reader_translation_retranslate_bubble">Balonu yeniden çevir</string>

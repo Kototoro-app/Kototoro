@@ -4199,7 +4199,7 @@
     <string name="discord_rpc_novel_description">Romānu lasīšana lietotnē Kototoro</string>
     <string name="discord_rpc_video_description">Video skatīšanās lietotnē Kototoro</string>
     <string name="watching_s">Skatās: %s</string>
-    <string name="watch_on_s">Skatīties "%s"</string>
+    <string name="watch_on_s">Skatīties \"%s\"</string>
     <string name="episode_d_of_d">Sērija %1$d no %2$d</string>
     <string name="unified_sources_empty_none_desc">Pievienojiet krātuves saiti vai importējiet paplašinājuma failu, lai iegūtu pirmo avotu</string>
     <string name="eighteen_plus">18+</string>

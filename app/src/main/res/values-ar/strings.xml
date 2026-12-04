@@ -920,7 +920,7 @@
     <string name="bangumi">بانغومي</string>
     <string name="basic_info">معلومات أساسية</string>
     <string name="batch_no_selection">يرجى اختيار مصدر أولاً</string>
-    <string name="bind_manga_success">تم الربط بـ \\"%s\\" بنجاح</string>
+    <string name="bind_manga_success">تم الربط بـ \"%s\" بنجاح</string>
     <string name="book_effect">خلفية مصفرة (فلتر أزرق)</string>
     <string name="bookmark_position">موضع الإشارة المرجعية</string>
     <string name="bookmark_preview_unavailable">تعذر تحميل معاينة الإشارة المرجعية</string>
@@ -1250,7 +1250,7 @@
     <string name="filter_invalid">غير صالح</string>
     <string name="filter_need_login">يتطلب تسجيل الدخول</string>
     <string name="filter_no_group">بدون مجموعة</string>
-    <string name="filter_overwrite_confirm">يوجد مرشح باسم \\"%s\\" بالفعل. هل تريد استبداله؟</string>
+    <string name="filter_overwrite_confirm">يوجد مرشح باسم \"%s\" بالفعل. هل تريد استبداله؟</string>
     <string name="folder_multiple_manga">مجلد (مانجا متعددة)</string>
     <string name="folder_multiple_manga_import_description">اختر مجلدًا يحتوي على مانجا متعددة. سيتم استيراد كل مجلد فرعي كمانجا منفصلة.</string>
     <string name="folder_multiple_novel">مجلد (روايات متعددة)</string>
@@ -1656,7 +1656,7 @@
     <string name="reader_super_resolution_summary">يكبر الصور باستخدام RealCUGAN (قد يستهلك بطارية وأداءً أكبر بشكل ملحوظ)</string>
     <string name="reader_translation_advanced_settings">إعدادات النموذج المتقدمة</string>
     <string name="reader_translation_api_custom_headers">رؤوس مخصصة (JSON)</string>
-    <string name="reader_translation_api_custom_headers_summary">أضف رؤوس HTTP مخصصة بتنسيق JSON (مثال: {\\"Model\\": \\"gpt-4\\"})</string>
+    <string name="reader_translation_api_custom_headers_summary">أضف رؤوس HTTP مخصصة بتنسيق JSON (مثال: {\"Model\": \"gpt-4\"})</string>
     <string name="reader_translation_api_endpoint">نقطة نهاية واجهة برمجة التطبيقات للترجمة</string>
     <string name="reader_translation_api_endpoint_missing">يرجى تعيين نقطة نهاية واجهة برمجة التطبيقات للترجمة أولاً</string>
     <string name="reader_translation_api_endpoint_summary">نقطة نهاية متوافقة مع LibreTranslate، مثل https://example.com/translate</string>

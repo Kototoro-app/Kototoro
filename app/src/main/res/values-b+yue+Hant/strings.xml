@@ -1035,7 +1035,7 @@
     <string name="brightness">亮度</string>
     <string name="contrast">對比</string>
     <string name="reset">重設</string>
-    <string name="text_unsaved_changes_prompt">要儲存還是捨棄未儲存的變更\？</string>
+    <string name="text_unsaved_changes_prompt">要儲存還是捨棄未儲存的變更？</string>
     <string name="discard">捨棄</string>
     <string name="error_no_space_left">裝置空間不足</string>
     <string name="reader_slider">顯示翻頁滑桿</string>

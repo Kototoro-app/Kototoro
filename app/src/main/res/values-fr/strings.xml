@@ -974,7 +974,7 @@
     <string name="bangumi">Bangumi</string>
     <string name="basic_info">Infos de base</string>
     <string name="batch_no_selection">Veuillez d\'abord sélectionner une source</string>
-    <string name="bind_manga_success">Lié à \\"%s\\" avec succès</string>
+    <string name="bind_manga_success">Lié à \"%s\" avec succès</string>
     <string name="bookmark_position">Position du marque-page</string>
     <string name="bookmark_preview_unavailable">Impossible de charger l\'aperçu du marque-page</string>
     <string name="breadcrumbs_separator"><![CDATA[" > "]]></string>
@@ -1667,7 +1667,7 @@
     <string name="reader_super_resolution_summary">Agrandit les images avec RealCUGAN (peut consommer plus de batterie et de performances)</string>
     <string name="reader_translation_advanced_settings">Paramètres avancés du modèle</string>
     <string name="reader_translation_api_custom_headers">En-têtes personnalisés (JSON)</string>
-    <string name="reader_translation_api_custom_headers_summary">Ajouter des en-têtes HTTP personnalisés au format JSON (ex. {\\"Model\\": \\"gpt-4\\"})</string>
+    <string name="reader_translation_api_custom_headers_summary">Ajouter des en-têtes HTTP personnalisés au format JSON (ex. {\"Model\": \"gpt-4\"})</string>
     <string name="reader_translation_api_endpoint">Point de terminaison de l\'API de traduction</string>
     <string name="reader_translation_api_endpoint_missing">Veuillez d\'abord définir le point de terminaison de l\'API de traduction</string>
     <string name="reader_translation_api_endpoint_summary">Point de terminaison compatible LibreTranslate, ex. https://example.com/translate</string>

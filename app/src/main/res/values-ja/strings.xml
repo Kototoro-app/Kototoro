@@ -1661,7 +1661,7 @@
     <string name="reader_super_resolution_summary">RealCUGANを使用して画像を拡大します（バッテリーとパフォーマンスを大幅に消費する可能性があります）</string>
     <string name="reader_translation_advanced_settings">高度なモデル設定</string>
     <string name="reader_translation_api_custom_headers">カスタムヘッダー（JSON）</string>
-    <string name="reader_translation_api_custom_headers_summary">JSON形式でカスタムHTTPヘッダーを追加（例：{\\"Model\\": \\"gpt-4\\"}）</string>
+    <string name="reader_translation_api_custom_headers_summary">JSON形式でカスタムHTTPヘッダーを追加（例：{\"Model\": \"gpt-4\"}）</string>
     <string name="reader_translation_api_endpoint">翻訳APIエンドポイント</string>
     <string name="reader_translation_api_endpoint_missing">最初に翻訳APIエンドポイントを設定してください</string>
     <string name="reader_translation_api_endpoint_summary">LibreTranslate互換のエンドポイント（例：https://example.com/translate）</string>

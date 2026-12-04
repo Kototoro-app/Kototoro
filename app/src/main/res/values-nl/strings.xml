@@ -4503,7 +4503,7 @@
     </plurals>
     <plurals name="chapter_pages_count">
         <item quantity="one">%d pagina</item>
-        <item quantity="other">%d pagina's</item>
+        <item quantity="other">%d pagina\'s</item>
     </plurals>
     <string-array name="pref_huggingface_mirror_values">
         <item>native</item>
