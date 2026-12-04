@@ -218,6 +218,12 @@ fun SettingsValueRow(
     modifier: Modifier = Modifier,
     testTag: String? = null,
     leadingIcon: Painter? = null,
+    /**
+     * Replaces the chevron when the row's own control sits at the right edge instead — a fold arrow for a package
+     * group, for instance. The slot keeps the row's insets, typography and tile, so such a header reads as one of the
+     * rows under it rather than as a card of its own.
+     */
+    trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
     SettingsRowTile {
         BoxWithConstraints {
@@ -257,11 +263,15 @@ fun SettingsValueRow(
                         modifier = Modifier.widthIn(max = valueColumnCap),
                     )
                 }
-                Icon(
-                    imageVector = SettingsMaterialIcons.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = settingsChevronColor().copy(alpha = if (enabled) 1f else .4f),
-                )
+                if (trailing != null) {
+                    trailing()
+                } else {
+                    Icon(
+                        imageVector = SettingsMaterialIcons.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = settingsChevronColor().copy(alpha = if (enabled) 1f else .4f),
+                    )
+                }
             }
         }
     }

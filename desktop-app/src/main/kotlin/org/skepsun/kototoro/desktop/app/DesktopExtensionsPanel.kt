@@ -738,45 +738,60 @@ private fun ManagedSources(
                             val members = row.members
                             val memberNames = members.mapTo(LinkedHashSet(members.size)) { it.source.name }
                             val allMembersSelected = memberNames.all { it in selected }
-                            // One header for both modes: selection adds the group checkbox to the row's trailing
-                            // content slot, beside the collapse arrow. The arrow owns its tap, so pressing it folds
-                            // the group instead of selecting it; the rest of the row is the group toggle.
-                            SettingsActionRow(
-                                title = row.packageInfo.label,
-                                summary = AndroidStrings.format("extension_source_count", row.sourceCount),
-                                modifier = Modifier
-                                    .toggleable(
-                                        value = if (selecting) allMembersSelected else !row.collapsed,
-                                        enabled = enabled,
-                                        role = if (selecting) Role.Checkbox else Role.Button,
-                                    ) {
-                                        if (selecting) {
+                            if (selecting) {
+                                // Selection mode needs the group checkbox, which the value row has no slot for, so the
+                                // action row keeps it; the checkbox follows the action gate while a tap on the row
+                                // joins or leaves the whole group. The arrow keeps its own tap so a group can still be
+                                // folded to select a single member.
+                                SettingsActionRow(
+                                    title = row.packageInfo.label,
+                                    summary = AndroidStrings.format("extension_source_count", row.sourceCount),
+                                    modifier = Modifier
+                                        .toggleable(
+                                            value = allMembersSelected,
+                                            enabled = enabled,
+                                            role = Role.Checkbox,
+                                        ) {
                                             selected = if (allMembersSelected) selected - memberNames
                                             else selected + memberNames
-                                        } else {
-                                            onTogglePackage(row.packageInfo.id)
                                         }
-                                    }
-                                    .testTag(
-                                        if (selecting) "source-package-selected:${row.packageInfo.id}"
-                                        else "source-package:${row.packageInfo.id}",
-                                    ),
-                            ) {
-                                if (selecting) {
-                                    Checkbox(checked = allMembersSelected, onCheckedChange = null, enabled = enabled)
-                                }
-                                IconButton(
-                                    onClick = { onTogglePackage(row.packageInfo.id) },
-                                    enabled = enabled,
-                                    modifier = Modifier.testTag("source-package-toggle:${row.packageInfo.id}"),
+                                        .testTag("source-package-selected:${row.packageInfo.id}"),
                                 ) {
-                                    Icon(
-                                        imageVector = SettingsMaterialIcons.KeyboardArrowDown,
-                                        contentDescription = AndroidStrings[if (row.collapsed) "expand" else "collapse"],
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.rotate(if (row.collapsed) -90f else 0f),
-                                    )
+                                    Checkbox(checked = allMembersSelected, onCheckedChange = null, enabled = enabled)
+                                    IconButton(
+                                        onClick = { onTogglePackage(row.packageInfo.id) },
+                                        modifier = Modifier.testTag("source-package-toggle:${row.packageInfo.id}"),
+                                    ) {
+                                        Icon(
+                                            imageVector = SettingsMaterialIcons.KeyboardArrowDown,
+                                            contentDescription = AndroidStrings[if (row.collapsed) "expand" else "collapse"],
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.rotate(if (row.collapsed) -90f else 0f),
+                                        )
+                                    }
                                 }
+                            } else {
+                                // The group header is a settings row like the sources under it: title, the package's
+                                // source count underneath, and the fold arrow at the right edge. The arrow replaces
+                                // the row's chevron in the trailing slot so it can turn with the fold.
+                                SettingsValueRow(
+                                    title = row.packageInfo.label,
+                                    summary = AndroidStrings.format("extension_source_count", row.sourceCount),
+                                    value = null,
+                                    // Folding a group only changes this screen's view, so a running action never
+                                    // leaves its header dead.
+                                    enabled = true,
+                                    onClick = { onTogglePackage(row.packageInfo.id) },
+                                    testTag = "source-package:${row.packageInfo.id}",
+                                    trailing = {
+                                        Icon(
+                                            imageVector = SettingsMaterialIcons.KeyboardArrowDown,
+                                            contentDescription = AndroidStrings[if (row.collapsed) "expand" else "collapse"],
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.rotate(if (row.collapsed) -90f else 0f),
+                                        )
+                                    },
+                                )
                             }
                         }
                         is DesktopSourceListRow.SourceRow -> {
