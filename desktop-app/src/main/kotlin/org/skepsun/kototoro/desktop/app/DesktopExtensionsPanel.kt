@@ -721,17 +721,15 @@ private fun ManagedSources(
                 ) { Text(desktopText("common.cancel")) }
             }
         }
-        SettingsGroup(Modifier.weight(1f).fillMaxWidth()) {
+        // Composed on demand like the installed list above: a lazy viewport nested in this page left the rows under a
+        // package header out of the layout, so the header drew an open arrow over an empty group.
+        SettingsGroup(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+            .testTag("source-enable-list")) {
             if (entries.isEmpty()) {
                 SettingsInfoRow(if (state.sources.isEmpty()) desktopText("extensions.sourcesEmpty")
                     else desktopText("sourceList.empty"), null)
             } else {
-            LazyColumn(Modifier.fillMaxWidth().weight(1f)
-                .testTag("source-enable-list"),
-                verticalArrangement = Arrangement.spacedBy(
-                    org.skepsun.kototoro.core.ui.theme.LocalInterfaceStyleTokens.current.settingsItemGap,
-                )) {
-                itemsIndexed(rows, key = { _, row -> row.key }) { index, row ->
+                rows.forEachIndexed { index, row ->
                     if (index > 0) SettingsRowDivider()
                     when (row) {
                         is DesktopSourceListRow.PackageHeader -> {
@@ -838,7 +836,6 @@ private fun ManagedSources(
                         }
                     }
                 }
-            }
             }
         }
     }
