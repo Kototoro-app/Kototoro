@@ -29,7 +29,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -113,7 +112,7 @@ internal fun DesktopExtensionsPanel(controller: DesktopController, closing: Bool
                     ExtensionManagementTab(
                         AndroidStrings.format("packages_tab_title", state.installedEntries.size), state.installedEntries.size,
                         state.extensionUpdates.size),
-                    ExtensionManagementTab("Groups", 0),
+                    ExtensionManagementTab(desktopText("backups.section.EXTENSION_GROUPS"), 0),
                 ),
                 selectedTab = tab,
                 onTabClick = { tab = it },
@@ -237,17 +236,9 @@ private fun ExtensionCatalog(
                 )
             }
         }
+        DesktopSearchField(query, onQueryChange, desktopText("extensions.search"),
+            modifier = Modifier.fillMaxWidth(), enabled = catalogs.isNotEmpty(), tag = "extension-search")
         SettingsGroup(Modifier.weight(1f)) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                label = { Text(desktopText("extensions.search")) },
-                singleLine = true,
-                enabled = catalogs.isNotEmpty(),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
-                    .testTag("extension-search"),
-            )
-            SettingsRowDivider()
             val extensions = catalogs.flatMap { catalog -> catalog.extensions.map { catalog to it } }.filter { (_, extension) ->
                 query.isBlank() || extension.name.contains(query, true) ||
                     extension.packageName.contains(query, true) ||
@@ -618,13 +609,8 @@ private fun ManagedSources(
         selected = emptySet(); selectMode = false
     }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            label = { Text(desktopText("sourceList.search")) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth().testTag("source-list-query"),
-        )
+        DesktopSearchField(query, { query = it }, desktopText("sourceList.search"),
+            modifier = Modifier.fillMaxWidth(), tag = "source-list-query")
         // Filtering and bulk controls share one toolbar; the source list owns the remaining viewport.
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {

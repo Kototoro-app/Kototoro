@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import org.skepsun.kototoro.core.ui.buttons.Button
 import org.skepsun.kototoro.core.ui.buttons.TextButton
 import org.skepsun.kototoro.core.ui.extensions.ExtensionRepositoryCard
+import org.skepsun.kototoro.core.ui.settings.SettingsSectionHeader
 import org.skepsun.kototoro.desktop.runtime.DesktopJsonSource
 import org.skepsun.kototoro.desktop.runtime.DesktopRepository
 import org.skepsun.kototoro.tvbox.TvBoxStoredConfig
@@ -46,7 +47,10 @@ internal fun DesktopExtensionRepositories(
     var renameText by remember { mutableStateOf("") }
     val repositories = state.repositories.filter { query.isBlank() || it.name.contains(query, true) || it.indexUrl.contains(query, true) }
     val configs = imported.filter { query.isBlank() || it.title.contains(query, true) || it.address.contains(query, true) }
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        SettingsSectionHeader(
+            AndroidStrings.format("repositories_tab_title", state.repositories.size + imported.size),
+        )
         DesktopSearchField(query, { query = it }, desktopText("extensions.findRepository"),
             modifier = Modifier.fillMaxWidth(), tag = "repository-search")
         LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("repository-list"),
