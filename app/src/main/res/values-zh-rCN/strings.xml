@@ -881,7 +881,7 @@
     <string name="directories">存储目录</string>
     <string name="manage_categories">分类管理</string>
     <string name="color_light">浅色</string>
-    <string name="search_hint">输入作品标题、类别或内容源名称</string>
+    <string name="search_hint">输入标题、作者、标签或来源名称</string>
     <string name="main_screen_sections">主页底部导航栏</string>
     <string name="pref_startup_page">启动页面</string>
     <string name="pref_startup_page_summary">应用启动时打开的页面</string>
@@ -4556,4 +4556,18 @@
     <string name="suggestion_source_picker_reset_filters">重置筛选</string>
     <string name="suggestion_source_picker_clear_selection">清空选择</string>
     <string name="suggestion_source_picker_filter_value">%1$s · %2$s</string>
+    <string name="search_chip_advanced">高级</string>
+    <string name="search_chip_filters">筛选</string>
+    <string name="search_advanced_title_hint">不限标题</string>
+    <string name="search_advanced_author_hint">不限作者</string>
+    <string name="search_advanced_tags_hint">用逗号分隔，-排除</string>
+    <string name="search_advanced_tags_syntax">多个标签用逗号分隔 · 前缀“-”表示排除</string>
+    <string name="search_advanced_chip">%1$s：%2$s</string>
+    <string name="search_advanced_chip_remove">移除%1$s</string>
+    <string name="search_starting">正在搜索书库…</string>
+    <string name="search_preparing_sources">正在准备来源</string>
+    <string name="search_see_all">查看全部</string>
+    <string name="search_empty_hint">换个关键词，或放宽筛选条件</string>
+    <string name="search_adjust_filters">调整筛选</string>
+    <string name="search_include_disabled">包含已停用的来源</string>
 </resources>

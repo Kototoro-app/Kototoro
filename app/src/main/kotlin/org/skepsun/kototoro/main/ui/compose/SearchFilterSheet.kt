@@ -1,10 +1,5 @@
 package org.skepsun.kototoro.main.ui.compose
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -515,21 +510,9 @@ private fun SourceTypeSection(
                         .heightIn(min = FilterControlMinHeight)
                         .tvFocusable(shape = CircleShape, addFocusTarget = false),
                 ) {
-                    AnimatedVisibility(
-                        visible = checked,
-                        enter = expandHorizontally() + fadeIn(),
-                        exit = shrinkHorizontally() + fadeOut(),
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_check),
-                            contentDescription = null,
-                            modifier = Modifier
-                                .size(ToggleButtonDefaults.IconSize)
-                                .padding(end = ToggleButtonDefaults.IconSpacing),
-                        )
-                    }
+                    // The check takes the source icon's place, so selecting a chip never changes its width.
                     Icon(
-                        painter = rememberSafePainter(option.iconRes),
+                        painter = if (checked) painterResource(R.drawable.ic_check) else rememberSafePainter(option.iconRes),
                         contentDescription = null,
                         modifier = Modifier.size(ToggleButtonDefaults.IconSize),
                     )
@@ -728,21 +711,26 @@ private fun SectionTitle(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f, fill = false),
-        )
-        if (subtitle != null) {
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Text(
-                text = subtitle,
-                style = MaterialTheme.typography.labelMedium,
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f, fill = false),
             )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
-        Spacer(modifier = Modifier.weight(1f))
         action?.invoke()
     }
 }
