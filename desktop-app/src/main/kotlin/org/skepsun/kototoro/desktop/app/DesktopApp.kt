@@ -50,6 +50,7 @@ import org.skepsun.kototoro.desktop.runtime.isNsfwSource
 import org.skepsun.kototoro.core.ui.compose.CompactPosterCardStyle
 import org.skepsun.kototoro.core.ui.compose.posterGridRowSpacing
 import org.skepsun.kototoro.list.ui.compose.ContentCardBadgeGroups
+import org.skepsun.kototoro.list.ui.compose.contentCardCounterLabel
 import org.skepsun.kototoro.list.ui.compose.ContentCardBottomProgressBarHeight
 import org.skepsun.kototoro.list.domain.ReadingProgress
 import org.skepsun.kototoro.list.ui.compose.ContentCardBadgePill
@@ -753,7 +754,7 @@ internal fun ContentGrid(contents: List<SourceContent>, enabled: Boolean, covers
                     }
                     ContentCardBadgeGroups(
                         shown = shown,
-                        counter = newChapters.takeIf { it > 0 }?.toString(),
+                        counter = contentCardCounterLabel(newChapters),
                         isIosStyle = isIosStyle,
                         metrics = metrics,
                         edgePadding = 5.dp,
