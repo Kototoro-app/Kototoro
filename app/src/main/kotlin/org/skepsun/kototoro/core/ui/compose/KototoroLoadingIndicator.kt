@@ -44,6 +44,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.android.awaitFrame
+import kotlinx.coroutines.delay
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.ui.theme.LocalMaterialExpressiveComponentsEnabled
@@ -52,6 +53,16 @@ private const val IndicatorProgressMax = 10_000
 private const val PullRefreshResistance = 0.52f
 private const val PullRefreshMaxDistanceMultiplier = 1.65f
 private val PullRefreshThreshold = 80.dp
+
+/**
+ * How long the expressive morph indicator may animate inside one refresh.
+ *
+ * The morph indicator rebuilds its path from a fresh cubic list every frame; on a long refresh
+ * that per-frame allocation walks a 512 MB heap into `OutOfMemoryError` inside
+ * `ShapeUtilKt.toPath` (see reports/crash-oom-loading-indicator.md). The morph look stays for the
+ * opening window, then the app's own indicator continues in the same slot so long work is safe.
+ */
+private const val ExpressiveIndicatorWindowMillis = 2_500L
 
 @Composable
 fun KototoroLoadingIndicator(
@@ -203,6 +214,33 @@ fun KototoroPullToRefreshBox(
         }
     }
 
+    // First frame of a refresh shows the morph indicator; once the window closes it steps aside.
+    var isExpressiveWindowElapsed by remember(isRefreshing) { mutableStateOf(false) }
+    LaunchedEffect(isRefreshing) {
+        if (!isRefreshing) {
+            return@LaunchedEffect
+        }
+        delay(ExpressiveIndicatorWindowMillis)
+        isExpressiveWindowElapsed = true
+    }
+
+    // A refresh that runs behind a paused screen must not keep drawing frames.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isWindowResumed by remember(lifecycleOwner) {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> isWindowResumed = true
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> isWindowResumed = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     val nestedScrollConnection = remember(thresholdPx, maxPullDistancePx) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -270,7 +308,7 @@ fun KototoroPullToRefreshBox(
     ) {
         content()
 
-        if (isRefreshing || displayedDistancePx > 0.5f) {
+        if ((isRefreshing || displayedDistancePx > 0.5f) && (!isRefreshing || isWindowResumed)) {
             val indicatorModifier = Modifier
                 .align(Alignment.TopCenter)
                 .offset(
@@ -278,12 +316,18 @@ fun KototoroPullToRefreshBox(
                         with(density) { (displayedDistancePx * indicatorOffsetFactor).toDp() },
                 )
             if (LocalMaterialExpressiveComponentsEnabled.current) {
-                // Expressive: the morphing loading indicator instead of the spinning arrow.
-                PullToRefreshDefaults.LoadingIndicator(
-                    state = indicatorState,
-                    isRefreshing = isRefreshing,
-                    modifier = indicatorModifier,
-                )
+                if (isRefreshing && isExpressiveWindowElapsed) {
+                    // Long refresh: the morph indicator's per-frame path allocation is bounded by
+                    // handing the same slot to the app's own indicator.
+                    KototoroLoadingIndicator(modifier = indicatorModifier)
+                } else {
+                    // Expressive: the morphing loading indicator instead of the spinning arrow.
+                    PullToRefreshDefaults.LoadingIndicator(
+                        state = indicatorState,
+                        isRefreshing = isRefreshing,
+                        modifier = indicatorModifier,
+                    )
+                }
             } else {
                 PullToRefreshDefaults.Indicator(
                     state = indicatorState,
