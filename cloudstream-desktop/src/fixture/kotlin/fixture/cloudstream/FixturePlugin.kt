@@ -11,6 +11,7 @@ import com.lagradost.cloudstream3.SearchResponse
 import com.lagradost.cloudstream3.SubtitleFile
 import com.lagradost.cloudstream3.TvType
 import com.lagradost.cloudstream3.mainPageOf
+import com.lagradost.cloudstream3.newAudioFile
 import com.lagradost.cloudstream3.newEpisode
 import com.lagradost.cloudstream3.newHomePageResponse
 import com.lagradost.cloudstream3.newMovieLoadResponse
@@ -91,6 +92,11 @@ class FixtureProvider : MainAPI() {
             quality = 1080
             referer = mainUrl
             headers = mapOf("X-Fixture" to id)
+            audioTracks = listOf(
+                newAudioFile("$mainUrl/audio/$id.m4a") {
+                    headers = mapOf("Referer" to "$mainUrl/audio", "User-Agent" to "Fixture audio")
+                },
+            )
         })
         return true
     }
