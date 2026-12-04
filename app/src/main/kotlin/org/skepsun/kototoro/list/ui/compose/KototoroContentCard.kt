@@ -600,9 +600,11 @@ private fun ContentCardCornerBadges(
         isIosStyle = isIosStyle,
         metrics = metrics,
         modifier = modifier,
-        counter = item.counter.takeIf { showCounter }?.toString(),
+        counter = if (showCounter) contentCardCounterLabel(item.counter) else null,
         neutral = if (ordered.isEmpty()) null else { color ->
-            ordered.forEach { key -> ContentCardBadgeItem(key, item, sourceMetadata, metrics, color, isIosStyle) }
+            ordered.forEach { key ->
+                ContentCardBadgeCell(metrics) { ContentCardBadgeItem(key, item, sourceMetadata, metrics, color, isIosStyle) }
+            }
         },
     )
 }
@@ -629,7 +631,7 @@ fun BoxScope.ContentCardCoverBadges(
     }
     ContentCardBadgeGroups(
         shown = shown,
-        counter = item.counter.takeIf { it > 0 }?.toString(),
+        counter = contentCardCounterLabel(item.counter),
         isIosStyle = isIosStyle,
         metrics = metrics,
         edgePadding = edgePadding,
@@ -666,6 +668,12 @@ private fun shownCardBadges(
     }
 }
 
+/**
+ * Share of the round source cell the artwork fills. At 0.8 a square icon with the usual 4dp corners
+ * stays inside the circle; at full size the circle cut its corners off.
+ */
+private const val ContentCardSourceArtworkScale = 0.8f
+
 /** Draws one badge [key] of [item] inside a group; [contentColor] is the group's plate content colour. */
 @Composable
 private fun ContentCardBadgeItem(
@@ -700,30 +708,40 @@ private fun ContentCardBadgeItem(
             modifier = Modifier.size(metrics.iconSize),
         )
         "source" -> sourceMetadata?.resolvedSource?.let { source ->
-            // Real artwork carries its own background and is drawn bare; the letter/glyph stand-in
-            // of a source without one would vanish on a busy cover, so it gets a small round plate
-            // of the capsule's height, with the glyph at the capsule's icon size.
+            // A round cell on the neutral plate with the icon inside it. Artwork is drawn at
+            // [ContentCardSourceArtworkScale] of the cell, so a rounded-square app icon keeps its
+            // corners inside the circle instead of being cut by it; a source without artwork shows
+            // its letter/glyph stand-in at the capsule's icon size. On its own (no capsule beside
+            // it) the plate makes it a small round chip that still reads on a busy cover.
             var showsArtwork by remember(source.name) { mutableStateOf(false) }
             val slot = contentCardBadgeHeight(metrics)
             val plate = contentCardBadgeColors(ContentCardBadgeTone.NEUTRAL, isIosStyle).container
             Box(
                 modifier = Modifier
                     .size(slot)
-                    .then(if (showsArtwork) Modifier else Modifier.background(plate, CircleShape)),
+                    .clip(CircleShape)
+                    .background(plate),
                 contentAlignment = Alignment.Center,
             ) {
                 ContentSourceResolvedIcon(
                     source = source,
                     contentDescription = source.name,
-                    modifier = Modifier.size(if (showsArtwork) slot else metrics.iconSize),
+                    modifier = Modifier.size(if (showsArtwork) slot * ContentCardSourceArtworkScale else metrics.iconSize),
                     onArtworkChange = { showsArtwork = it },
                 )
             }
         }
         "language" -> sourceMetadata?.languageText?.let { ContentCardBadgeText(it, contentColor, metrics) }
         "score" -> item.scoreText?.let { ContentCardBadgeText(it, contentColor, metrics) }
-        // The NSFW label keeps its warning colour on the shared neutral plate.
-        "nsfw" -> ContentCardBadgeText(stringResource(R.string.badge_nsfw), contentCardNsfwLabelColor(isIosStyle), metrics)
+        // The NSFW mark is the app's NSFW glyph (the one on the rating filter), sized like the other
+        // icon badges and kept in its warning colour. As text, "18+" was the widest item of the
+        // capsule and read as a second number beside the unread counter.
+        "nsfw" -> Icon(
+            painter = painterResource(id = R.drawable.ic_nsfw),
+            contentDescription = stringResource(R.string.badge_nsfw),
+            tint = contentCardNsfwLabelColor(isIosStyle),
+            modifier = Modifier.size(metrics.iconSize),
+        )
         "pin" -> Icon(
             painter = painterResource(id = R.drawable.ic_pin),
             contentDescription = stringResource(R.string.pin),
