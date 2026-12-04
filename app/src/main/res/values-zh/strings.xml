@@ -2411,10 +2411,10 @@
     <string name="statistics_pending_short">统计待接入</string>
     <string name="stats_cleared">统计记录已清除</string>
     <string name="status">状态</string>
-    <string name="status_completed">已完结</string>
-    <string name="status_dropped">已腰斩</string>
-    <string name="status_on_hold">休刊中</string>
-    <string name="status_planned">想读</string>
+    <string name="status_completed">已追完</string>
+    <string name="status_dropped">弃追</string>
+    <string name="status_on_hold">搁置</string>
+    <string name="status_planned">想追</string>
     <string name="status_re_reading">重温</string>
     <string name="status_reading">在追</string>
     <string name="storage_and_network">存储与网络</string>
@@ -3073,7 +3073,7 @@
     <string name="reading_status_re_reading">重温</string>
     <string name="reading_status_completed">已追完</string>
     <string name="reading_status_on_hold">搁置</string>
-    <string name="reading_status_dropped">弃读</string>
+    <string name="reading_status_dropped">弃追</string>
     <!-- 外观页重构：导航与玻璃质感调节 -->
     <string name="pref_nav_labels_always_visible">始终显示导航标签</string>
     <string name="pref_nav_labels_always_visible_summary">为每个导航项显示标签，而不只显示当前项</string>
