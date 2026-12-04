@@ -60,6 +60,8 @@ struct ContentView: View {
         .spaceSwitcherPresentation { resumed = $0 }
         .continueReadingPresentation(opened: $resumed)
         .environment(\.openContinueReading) { resumed = $0 }
+        // The browse home's “接下来 · 全部” opens the full reading and update records.
+        .environment(\.openRecords) { selectedTab = .records }
         .task(id: "\(library.recordsRevision)|\(library.history.count)|\(sources.runtime != nil)") {
             await WidgetSnapshot.write(history: library.history, runtime: sources.runtime)
         }

@@ -32,7 +32,7 @@ final class TrackingSitesTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
-        app.mainTab("浏览").tap()
+        app.openBrowseSection("browse.site.all")
         let entry = app.buttons["sources.tracking"]
         XCTAssertTrue(entry.waitForExistence(timeout: 20))
         entry.tap()

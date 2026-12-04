@@ -5,7 +5,7 @@ final class RepositoryManagementTests: XCTestCase {
     func testNativeRepositoryFlowSearchFiltersAndExtensionDetails() throws {
         let app = XCUIApplication()
         app.launch()
-        app.tabBars.buttons["浏览"].tap()
+        app.openSourceCatalog()
         XCTAssertTrue(app.buttons["sources.repositories"].waitForExistence(timeout: 30))
         app.buttons["sources.repositories"].tap()
         let tabs = app.segmentedControls["repository.tabs"]
@@ -201,7 +201,7 @@ final class RepositoryManagementTests: XCTestCase {
 
     @MainActor
     private func openRepositories(_ app: XCUIApplication) {
-        app.tabBars.buttons["浏览"].tap()
+        app.openSourceCatalog()
         XCTAssertTrue(app.buttons["sources.repositories"].waitForExistence(timeout: 30))
         app.buttons["sources.repositories"].tap()
         XCTAssertTrue(app.segmentedControls["repository.tabs"].waitForExistence(timeout: 30))

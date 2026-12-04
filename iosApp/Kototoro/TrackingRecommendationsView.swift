@@ -17,11 +17,23 @@ struct TrackingScheduleWindow {
         end = Int64((calendar.date(byAdding: .day, value: 1, to: date) ?? date.addingTimeInterval(86400))
             .timeIntervalSince1970)
     }
+
+    /// The local day containing [day], for a strip of dated days that may reach into next week.
+    init(day: Date) {
+        let calendar = Calendar.current
+        date = calendar.startOfDay(for: day)
+        start = Int64(date.timeIntervalSince1970)
+        end = Int64((calendar.date(byAdding: .day, value: 1, to: date) ?? date.addingTimeInterval(86400))
+            .timeIntervalSince1970)
+    }
+
+    /// ISO weekday (Monday 1 … Sunday 7) of the window's day, as the sites' schedules number them.
+    var weekday: Int { (Calendar.current.component(.weekday, from: date) + 5) % 7 + 1 }
 }
 
-/// Loaded charts by selection. Browse builds this view anew whenever its segment or the space changes, so a cache in
+/// Loaded charts by selection, shared with the browse home page. Browse builds this view anew whenever its segment or the space changes, so a cache in
 /// the view's own state lasted only until the reader looked at another segment and every return reloaded the chart.
-@MainActor private enum TrackingRecommendationsCache {
+@MainActor enum TrackingRecommendationsCache {
     static var entries: [String: (items: [IosTrackingItem], loadedAt: Date)] = [:]
 }
 
@@ -29,6 +41,10 @@ struct TrackingScheduleWindow {
 struct TrackingRecommendationsView: View {
     let spaceKind: String?
     let onPreview: (IosTrackingItem) -> Void
+    /// Opened from the browse home: the section and ISO weekday shown there become this page's selection.
+    var initialCategory: String? = nil
+    var initialWeekday: Int? = nil
+    @State private var appliedInitial = false
     @EnvironmentObject private var library: LibraryModel
     @AppStorage("browse.tracking.site") private var site = 5
     @AppStorage("browse.tracking.category") private var category = "calendar"
@@ -140,6 +156,12 @@ struct TrackingRecommendationsView: View {
             }
         }
         .refreshable { await load(force: true) }
+        .onAppear {
+            guard !appliedInitial else { return }
+            appliedInitial = true
+            if let initialCategory { category = initialCategory }
+            if let initialWeekday { weekday = initialWeekday }
+        }
         .task(id: identity) { await load() }
         .onDisappear { request = nil; loading = false }
     }

@@ -64,6 +64,7 @@
 		B00000000000000000000001 /* Native/KototoroJVM.cpp in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000011 /* Native/KototoroJVM.cpp */; };
 		B00000000000000000000002 /* NativeSourceTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000012 /* NativeSourceTransport.swift */; };
 		B00000000000000000000003 /* SourcesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000013 /* SourcesView.swift */; };
+		B0E0B0E00000000000000001 /* BrowseHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0E0B0E00000000000000002 /* BrowseHomeView.swift */; };
 		B00000000000000000000004 /* SourceRuntimeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000014 /* SourceRuntimeTests.swift */; };
 		C00000000000000000000001 /* SourceDetailsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000011 /* SourceDetailsView.swift */; };
 		CF0000000000000000000021 /* CommunityDetailsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0000000000000000000022 /* CommunityDetailsSection.swift */; };
@@ -240,6 +241,7 @@
 		B00000000000000000000011 /* Native/KototoroJVM.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = Native/KototoroJVM.cpp; sourceTree = SOURCE_ROOT; };
 		B00000000000000000000012 /* NativeSourceTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeSourceTransport.swift; sourceTree = "<group>"; };
 		B00000000000000000000013 /* SourcesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourcesView.swift; sourceTree = "<group>"; };
+		B0E0B0E00000000000000002 /* BrowseHomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowseHomeView.swift; sourceTree = "<group>"; };
 		B00000000000000000000014 /* SourceRuntimeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceRuntimeTests.swift; sourceTree = "<group>"; };
 		C00000000000000000000011 /* SourceDetailsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceDetailsView.swift; sourceTree = "<group>"; };
 		CF0000000000000000000022 /* CommunityDetailsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommunityDetailsSection.swift; sourceTree = "<group>"; };
@@ -443,6 +445,7 @@
 				B00000000000000000000012 /* NativeSourceTransport.swift */,
 				F80000000000000000000023 /* ExtensionWebKit.swift */,
 				B00000000000000000000013 /* SourcesView.swift */,
+				B0E0B0E00000000000000002 /* BrowseHomeView.swift */,
 				C00000000000000000000011 /* SourceDetailsView.swift */,
 				CF0000000000000000000022 /* CommunityDetailsSection.swift */,
 				CF0000000000000000000024 /* CommunityHighlightsSection.swift */,
@@ -766,6 +769,7 @@
 				B00000000000000000000002 /* NativeSourceTransport.swift in Sources */,
 				F80000000000000000000022 /* ExtensionWebKit.swift in Sources */,
 				B00000000000000000000003 /* SourcesView.swift in Sources */,
+				B0E0B0E00000000000000001 /* BrowseHomeView.swift in Sources */,
 				C00000000000000000000001 /* SourceDetailsView.swift in Sources */,
 				CF0000000000000000000021 /* CommunityDetailsSection.swift in Sources */,
 				CF0000000000000000000023 /* CommunityHighlightsSection.swift in Sources */,

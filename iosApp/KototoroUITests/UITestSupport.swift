@@ -19,6 +19,28 @@ extension XCUIApplication {
         }
     }
 
+    /// Browse → 内容源: the installed sources, one tap behind the browse home's toolbar. A resumed work's cover is
+    /// closed first, as it would hide the browse page.
+    func openSourceCatalog(file: StaticString = #filePath, line: UInt = #line) {
+        mainTab("浏览").tap()
+        if navigationBars.buttons["关闭"].exists { navigationBars.buttons["关闭"].tap() }
+        if navigationBars["内容源"].exists { return }
+        let entry = buttons["browse.sources"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 30), debugDescription, file: file, line: line)
+        entry.tap()
+        XCTAssertTrue(navigationBars["内容源"].waitForExistence(timeout: 10), debugDescription, file: file, line: line)
+    }
+
+    /// Browse home → a section's “全部” (`browse.site.all` website charts, `browse.suggestions.all` suggestions),
+    /// scrolling the home until the entry can be tapped.
+    func openBrowseSection(_ identifier: String, file: StaticString = #filePath, line: UInt = #line) {
+        mainTab("浏览").tap()
+        let entry = buttons[identifier]
+        XCTAssertTrue(entry.waitForExistence(timeout: 30), debugDescription, file: file, line: line)
+        for _ in 0..<6 where !entry.isHittable { swipeUp() }
+        entry.tap()
+    }
+
     /// Records → Bookmarks → the notes overview of every work.
     func openNotes(file: StaticString = #filePath, line: UInt = #line) {
         mainTab("记录").tap()

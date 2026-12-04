@@ -15,8 +15,7 @@ final class SuggestionsTests: XCTestCase {
             "-browse.tracking.site", "5", "-browse.tracking.category", "calendar", "-browse.tracking.weekday", "2",
             "-tracking.bangumi.apiBase", "http://127.0.0.1:8765/tracking"]
         app.launch()
-        app.mainTab("浏览").tap()
-        app.segmentedControls["browse.page"].buttons["网站推荐"].tap()
+        app.openBrowseSection("browse.site.all")
         let work = app.buttons["tracking.preview.201"]
         XCTAssertTrue(work.waitForExistence(timeout: 20))
         work.tap()
@@ -263,8 +262,7 @@ final class SuggestionsTests: XCTestCase {
         app.launch()
         importVideoSite(app, url: "http://127.0.0.1:8765/binding/api.php/provide/vod/", title: "关联搜索测试源")
         app.terminate(); app.launch()
-        app.mainTab("浏览").tap()
-        app.segmentedControls["browse.page"].buttons["网站推荐"].tap()
+        app.openBrowseSection("browse.site.all")
         let work = app.buttons["tracking.preview.201"]
         XCTAssertTrue(work.waitForExistence(timeout: 20))
         work.tap()
@@ -321,8 +319,7 @@ final class SuggestionsTests: XCTestCase {
             "-browse.tracking.site", "5", "-browse.tracking.category", "calendar", "-browse.tracking.weekday", "2",
             "-tracking.bangumi.apiBase", "http://127.0.0.1:8765/tracking"]
         app.launch()
-        app.mainTab("浏览").tap()
-        app.segmentedControls["browse.page"].buttons["网站推荐"].tap()
+        app.openBrowseSection("browse.site.all")
         XCTAssertTrue(app.buttons["tracking.preview.201"].waitForExistence(timeout: 20))
         let before = try await requestCount()
         app.buttons["recommendations.more"].tap()
@@ -352,8 +349,7 @@ final class SuggestionsTests: XCTestCase {
         importVideoSite(app, url: "http://127.0.0.1:8765/api.php/provide/vod/", title: "推荐筛选测试")
         app.terminate()
         app.launch()
-        app.mainTab("浏览").tap()
-        app.segmentedControls["browse.page"].buttons["为你推荐"].tap()
+        app.openBrowseSection("browse.suggestions.all")
         app.buttons["suggestions.settings"].tap()
         let tags = app.textFields["suggestions.preferredTags"]
         XCTAssertTrue(tags.waitForExistence(timeout: 10))
@@ -409,12 +405,10 @@ final class SuggestionsTests: XCTestCase {
         app.launchArguments = ["-suggestions", "NO",
             "-browse.tracking.site", "5", "-tracking.bangumi.apiBase", "http://127.0.0.1:8765/tracking"]
         app.launch()
-        app.mainTab("浏览").tap()
-        let pages = app.segmentedControls["browse.page"]
-        let personal = pages.buttons["为你推荐"]
-        let website = pages.buttons["网站推荐"]
-        XCTAssertTrue(personal.waitForExistence(timeout: 10))
-        personal.tap()
+        // Both full pages are reached from the browse home's “全部”; each keeps its own display mode.
+        func personal() { app.openBrowseSection("browse.suggestions.all") }
+        func website() { app.openBrowseSection("browse.site.all") }
+        personal()
         func choose(_ mode: String) {
             app.buttons["list.mode"].tap()
             let option = app.buttons["list.options.mode.\(mode)"]
@@ -423,13 +417,13 @@ final class SuggestionsTests: XCTestCase {
             app.buttons["list.options.done"].tap()
         }
         choose("list")
-        website.tap()
+        website()
         choose("grid")
-        personal.tap()
+        personal()
         app.buttons["list.mode"].tap()
         XCTAssertTrue(app.buttons["list.options.mode.list"].isSelected)
         app.buttons["list.options.done"].tap()
-        website.tap()
+        website()
         app.buttons["list.mode"].tap()
         XCTAssertTrue(app.buttons["list.options.mode.grid"].isSelected)
     }
@@ -448,9 +442,8 @@ final class SuggestionsTests: XCTestCase {
                       "-browse.tracking.weekday", "2", "-tracking.bangumi.apiBase", "http://127.0.0.1:8765/tracking"]
         app.launchArguments = common + ["-space.kind", "VIDEO"]
         app.launch()
-        app.mainTab("浏览").tap()
         func showWebsiteShelf() {
-            app.segmentedControls["browse.page"].buttons["网站推荐"].tap()
+            app.openBrowseSection("browse.site.all")
         }
         showWebsiteShelf()
         let calendarWork = app.buttons["tracking.preview.201"]
@@ -466,13 +459,12 @@ final class SuggestionsTests: XCTestCase {
 
         app.launchArguments = common + ["-space.kind", "MANGA"]
         app.launch()
-        app.mainTab("浏览").tap()
         showWebsiteShelf()
         let manga = app.buttons["tracking.preview.901"]
         XCTAssertTrue(manga.waitForExistence(timeout: 25), app.debugDescription)
         XCTAssertTrue(manga.label.contains("推荐漫画"))
         XCTAssertFalse(app.buttons["tracking.preview.201"].exists, "Video calendar must disappear in manga space")
-        app.segmentedControls["browse.page"].buttons["为你推荐"].tap()
+        app.openBrowseSection("browse.suggestions.all")
         XCTAssertTrue(app.buttons["suggestions.settings"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
                                                       "suggestion.", "测试动画")).firstMatch.exists)
@@ -485,8 +477,12 @@ final class SuggestionsTests: XCTestCase {
         app.terminate()
         app.launchArguments = common.map { $0 == "calendar" ? "popular" : $0 } + ["-space.kind", ""]
         app.launch()
-        app.mainTab("浏览").tap()
         showWebsiteShelf()
+        // The home opens the full charts on the section it shows (the video schedule in the all-kinds space);
+        // the stored popular chart is chosen again from the page's menu.
+        app.buttons["recommendations.more"].tap()
+        app.buttons["分区"].tap()
+        app.buttons["热门作品"].tap()
         for id in [901, 1901, 2901] {
             XCTAssertTrue(app.buttons["tracking.preview.\(id)"].waitForExistence(timeout: 20), app.debugDescription)
         }
@@ -500,8 +496,9 @@ final class SuggestionsTests: XCTestCase {
         app.launchArguments = ["-suggestions", "NO", "-sources.layout", "list"]
         app.launch()
         app.mainTab("浏览").tap()
-        let entry = app.segmentedControls["browse.page"].buttons["为你推荐"]
+        let entry = app.buttons["browse.suggestions.all"]
         XCTAssertTrue(entry.waitForExistence(timeout: 20), app.debugDescription)
+        for _ in 0..<6 where !entry.isHittable { app.swipeUp() }
         for title in ["作品库", "浏览", "记录", "设置"] { XCTAssertTrue(app.tabBars.buttons[title].exists) }
         XCTAssertFalse(app.tabBars.buttons["为你推荐"].exists)
         attach(app, "浏览页推荐入口")
@@ -536,10 +533,7 @@ final class SuggestionsTests: XCTestCase {
         app.launch()
         importVideoSite(app, url: "http://127.0.0.1:8765/recommendation-sites.json", title: nil)
         app.terminate(); app.launch()
-        app.mainTab("浏览").tap()
-        let entry = app.segmentedControls["browse.page"].buttons["为你推荐"]
-        XCTAssertTrue(entry.waitForExistence(timeout: 20))
-        entry.tap()
+        app.openBrowseSection("browse.suggestions.all")
         let work = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "suggestion.")).firstMatch
         XCTAssertTrue(work.waitForExistence(timeout: 60), app.debugDescription)
         let openedAt = Date()
@@ -575,10 +569,7 @@ final class SuggestionsTests: XCTestCase {
         importVideoSite(app, url: "http://127.0.0.1:8765/api.php/provide/vod/", title: "推荐测试来源")
         app.terminate()
         app.launch()
-        app.mainTab("浏览").tap()
-        let entry = app.segmentedControls["browse.page"].buttons["为你推荐"]
-        XCTAssertTrue(entry.waitForExistence(timeout: 20))
-        entry.tap()
+        app.openBrowseSection("browse.suggestions.all")
         let work = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
                                                     "suggestion.", "测试动画")).firstMatch
         XCTAssertTrue(work.waitForExistence(timeout: 90), app.debugDescription)
