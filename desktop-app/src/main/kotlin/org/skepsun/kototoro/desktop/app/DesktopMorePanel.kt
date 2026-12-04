@@ -67,7 +67,7 @@ import org.skepsun.kototoro.settings.compose.SettingsMaterialIcons
  * Android's "更多" tab, as a master-detail page on the desktop: the sections sit on the left and their entries on the
  * right; opening an entry keeps the section's entries on the left as the level-2 master list, and settings pages are
  * shown in place instead of taking the whole window. Entries that have no page of their own (extensions, downloads,
- * backups, the browser) stay actions and open their screen; the left bar returns to the sections as they do.
+ * backups) stay actions and open their screen; the left bar returns to the sections as they do.
  */
 @Composable
 internal fun DesktopMorePanel(controller: DesktopController, enabled: Boolean, onExitRequest: () -> Unit = {}) {
@@ -89,7 +89,6 @@ internal fun DesktopMorePanel(controller: DesktopController, enabled: Boolean, o
                 DesktopMoreEntry.EXTENSIONS -> controller.showExtensions()
                 DesktopMoreEntry.DOWNLOADS -> controller.showDownloads()
                 DesktopMoreEntry.BACKUPS -> controller.showBackups()
-                DesktopMoreEntry.BROWSER -> controller.browser()
                 else -> Unit
             }
         } else {
@@ -203,13 +202,9 @@ private val MorePaneWidth = 280.dp
 private fun DesktopMoreSectionList(selected: DesktopMoreSection, enabled: Boolean, onSelect: (DesktopMoreSection) -> Unit) {
     val tokens = LocalInterfaceStyleTokens.current
     val isIosStyle = LocalDesktopInterfaceStyle.current == DesktopInterfaceStyle.IOS
-    // The right pane opens on a 14 sp/20 dp line inset 8 dp (SettingsSectionHeader at 8 + its leading), so its first
-    // baseline sits at 22.8 dp. This list's 16 sp/24 dp line starts after the row's 12 dp padding, giving a baseline at
-    // top + 12 + 17.5 dp: matching 22.8 dp needs a negative inset, so text baselines cannot be aligned with padding.
-    // 16 dp is used here instead so the selection container keeps clear of the window edge; the level below uses the
-    // same value so both left levels start on one line.
+    // The 8 dp top matches SettingsSectionHeader, so the left list and the right pane start on the same line.
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-        .padding(start = 24.dp, end = 24.dp, top = 16.dp),
+        .padding(start = 24.dp, end = 24.dp, top = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         DesktopMoreSection.entries.forEach { candidate ->
             val isSelected = candidate == selected
@@ -249,11 +244,9 @@ private fun DesktopMoreEntryList(
 ) {
     val tokens = LocalInterfaceStyleTokens.current
     val isIosStyle = LocalDesktopInterfaceStyle.current == DesktopInterfaceStyle.IOS
-    // Same top inset as the level-1 list above, so both left levels keep their first row on one line. The back row's
-    // 14 sp/20 dp text lands lower than the breadcrumb's first baseline; a negative inset would be needed to meet it
-    // exactly, so the two columns share the 16 dp inset instead.
+    // Same 8 dp top as the level-1 list above, so both left levels keep their first row on one line.
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-        .padding(start = 24.dp, end = 24.dp, top = 16.dp),
+        .padding(start = 24.dp, end = 24.dp, top = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(tokens.sectionCornerRadius))
@@ -463,9 +456,11 @@ private fun DesktopMoreInlineContent(
         DesktopMoreEntry.CRASH_LOGS -> Box(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
             DesktopCrashLogsPage(controller, state, inline = true)
         }
+        DesktopMoreEntry.BROWSER -> Box(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
+            BrowserPanel(controller.session, inline = true)
+        }
         DesktopMoreEntry.SUPPORT -> DesktopMoreSupportLinks(controller, enabled)
-        DesktopMoreEntry.EXTENSIONS, DesktopMoreEntry.DOWNLOADS, DesktopMoreEntry.BACKUPS,
-        DesktopMoreEntry.BROWSER -> Unit
+        DesktopMoreEntry.EXTENSIONS, DesktopMoreEntry.DOWNLOADS, DesktopMoreEntry.BACKUPS -> Unit
     }
 }
 
@@ -708,7 +703,7 @@ private enum class DesktopMoreEntry(val section: DesktopMoreSection, val icon: S
     ;
 
     val isAction: Boolean
-        get() = this == EXTENSIONS || this == DOWNLOADS || this == BACKUPS || this == BROWSER
+        get() = this == EXTENSIONS || this == DOWNLOADS || this == BACKUPS
 
     val title: String
         get() = when (this) {
