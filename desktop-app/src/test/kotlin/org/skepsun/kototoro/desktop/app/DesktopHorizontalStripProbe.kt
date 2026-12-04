@@ -83,6 +83,8 @@ internal object DesktopHorizontalStripProbe {
                 fun optionsRow(tag: String) {
                     onNodeWithTag("reader-options").performClick()
                     waitForIdle()
+                    onNodeWithTag("reader-menu-destination:SETTINGS").performClick()
+                    waitForIdle()
                     for (step in 0 until 40) {
                         if (onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()) break
                         onNodeWithTag("reader-options-list").performMouseInput { moveTo(center); scroll(10f) }

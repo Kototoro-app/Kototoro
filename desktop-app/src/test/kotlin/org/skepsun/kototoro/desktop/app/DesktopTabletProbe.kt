@@ -151,6 +151,8 @@ internal object DesktopTabletProbe {
                 onNodeWithTag("reader-page-slider").assertExists()
                 // Full screen is Android's "fullscreen mode" switch in the options panel (F11 too).
                 readerOptions {
+                    onNodeWithTag("reader-menu-destination:SETTINGS").performClick()
+                    waitForIdle()
                     // Fullscreen is below the initially composed layout items in the lazy options list.
                     val optionsList = onNode(hasScrollToIndexAction() and
                         SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange) and

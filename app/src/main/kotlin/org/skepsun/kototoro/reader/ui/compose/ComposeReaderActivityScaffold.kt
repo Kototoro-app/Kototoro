@@ -90,6 +90,7 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -281,6 +282,8 @@ internal data class ComposeReaderChromeCallbacks(
     val onGridLongTap: (TapGridArea, Offset, IntSize) -> Unit = { _, _, _ -> },
     val onBackPressed: () -> Unit = {},
     val options: ComposeReaderOptionsCallbacks = ComposeReaderOptionsCallbacks(),
+    val onOptionsDestinationChanged: (ReaderMenuDestination) -> Unit = {},
+    val onOptionsSettingsTabChanged: (ReaderSettingsTab) -> Unit = {},
     val chapterPanel: ReaderChapterPanelCallbacks = ReaderChapterPanelCallbacks(),
     val onPrimaryDestination: (ReaderControlDestination) -> Unit = {},
     val onPrimaryDestinationLongPress: (ReaderControlDestination) -> Unit = {},
@@ -303,9 +306,31 @@ private val ReaderChapterPanelTabs = listOf(
     DETAILS_TAB_BOOKMARKS to R.string.bookmarks,
 )
 
+/**
+ * Shared Back unwind order for the chapter directory (used by both the standalone Chapters sheet
+ * and the Options sheet's Navigate destination): clears multi-select first, then closes chapter
+ * search, before allowing Back to dismiss the sheet.
+ */
+internal fun handleChapterPanelBackOverride(
+    chapterPanelTabId: Int,
+    chapterSelectionState: ChapterSelectionUiState?,
+    searchVisible: Boolean,
+    onSearchToggle: () -> Unit,
+): Boolean = when {
+    chapterPanelTabId == DETAILS_TAB_CHAPTERS && chapterSelectionState != null -> {
+        chapterSelectionState.onClearSelection()
+        true
+    }
+    searchVisible -> {
+        onSearchToggle()
+        true
+    }
+    else -> false
+}
+
 /** Search and list options for the chapters tab, at the end of the chapter panel header. */
 @Composable
-private fun ReaderChapterPanelActions(
+internal fun ReaderChapterPanelActions(
     state: ReaderChapterPanelUiState,
     callbacks: ReaderChapterPanelCallbacks,
 ) {
@@ -760,6 +785,14 @@ internal fun ComposeReaderActivityScaffold(
                     colors = if (state.eInkModeEnabled) chapterPanelColors.forEInk() else chapterPanelColors,
                     surfaceMode = rememberReaderPanelSurfaceMode(state.eInkModeEnabled),
                     onDismissRequest = callbacks.onBackPressed,
+                    onBackOverride = {
+                        handleChapterPanelBackOverride(
+                            chapterPanelTabId = chapterPanelTabId,
+                            chapterSelectionState = chapterSelectionState,
+                            searchVisible = state.chapterPanel.searchVisible,
+                            onSearchToggle = callbacks.chapterPanel.onSearchToggle,
+                        )
+                    },
                     header = {
                         val selectionState = chapterSelectionState
                         if (chapterPanelTabId == DETAILS_TAB_CHAPTERS && selectionState != null) {
@@ -773,6 +806,7 @@ internal fun ComposeReaderActivityScaffold(
                                 subtitle = readerChapterPanelSubtitle(
                                     listOf(state.subtitle, state.infoBar.text, state.infoBar.progressText),
                                 ),
+                                modifier = Modifier.testTag("reader-chapter-panel-header"),
                                 actions = {
                                     if (chapterPanelTabId == DETAILS_TAB_CHAPTERS) {
                                         ReaderChapterPanelActions(state.chapterPanel, callbacks.chapterPanel)
@@ -801,8 +835,9 @@ internal fun ComposeReaderActivityScaffold(
                                         }
                                     }
                                 },
-                                // The search and options buttons sit in the same row, past the tabs.
-                                guardLastTabRight = false,
+                                modifier = Modifier.testTag("reader-chapter-panel-tabs"),
+                                // Tabs sit on their own row below the header actions.
+                                guardLastTabRight = true,
                                 selectedFocusRequester = chapterTabsFocusRequester,
                             )
                         }
@@ -822,10 +857,21 @@ internal fun ComposeReaderActivityScaffold(
                 ComposeReaderOptionsPanel(
                     state = state.options,
                     callbacks = callbacks.options,
+                    title = state.title,
+                    subtitle = state.subtitle,
+                    infoBarText = state.infoBar.text,
+                    infoBarProgressText = state.infoBar.progressText,
+                    isBookmarked = state.actions.bookmarkAdded,
                     translationAvailable = state.actions.translateRequestedVisible,
                     translationActive = state.actions.translateActive,
                     eInkMode = state.eInkModeEnabled,
+                    chapterPanelTabId = chapterPanelTabId,
+                    chapterPanelState = state.chapterPanel,
+                    chapterPanelCallbacks = callbacks.chapterPanel,
+                    chaptersPanelContent = chaptersPanelContent,
                     translationTaskPanelContent = translationTaskPanelContent,
+                    onDestinationChanged = callbacks.onOptionsDestinationChanged,
+                    onSettingsTabChanged = callbacks.onOptionsSettingsTabChanged,
                 )
         }
 
