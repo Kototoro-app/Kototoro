@@ -21,6 +21,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -222,6 +223,7 @@ fun ComposeScenePagedReader(
 
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+    val metricsStore = LocalReaderPageMetricsStore.current
 
     var viewportWidthPx by remember { mutableFloatStateOf(0f) }
     var viewportHeightPx by remember { mutableFloatStateOf(0f) }
@@ -796,6 +798,76 @@ fun ComposeScenePagedReader(
                 }
             }
             updateResourceWindow(currentScene, scrollState.offset)
+        }
+    }
+
+    // Observation-gated resolution reporting: installed ONLY while the options/display sheet is
+    // open, keeping per-frame work, effect restarts, and allocations strictly zero while reading.
+    val metricsObserved = metricsStore?.isObserved?.collectAsState()?.value == true
+    if (metricsObserved && metricsStore != null) {
+        LaunchedEffect(
+            metricsStore,
+            scene,
+            sceneRevision,
+            statusPageId,
+            canvasScale,
+            zoomedSlotIndex,
+            retainedAssets,
+            isCropEnabled,
+            viewportWidthPx,
+            viewportHeightPx,
+        ) {
+            val currentScene = scene ?: return@LaunchedEffect
+            val pe = if (readingDirection.isHorizontal) viewportWidthPx else viewportHeightPx
+            if (pe <= 0f) return@LaunchedEffect
+            val settledSlotIdx = statusPageId?.let { id ->
+                currentScene.slotIndexOf(id).takeIf { it >= 0 }
+            } ?: (scrollState.offset / pe).roundToInt().coerceIn(0, (currentScene.slotCount - 1).coerceAtLeast(0))
+            val slot = currentScene.allSlots.getOrNull(settledSlotIdx) ?: return@LaunchedEffect
+            val slotScale = resolveSlotTransform(settledSlotIdx).scale
+            // Placements follow reading order, so an RTL spread lists its right page first; label by
+            // where each page is actually drawn.
+            val pageSlots = resolveSpreadPageSlots(slot.placements.map { it.boundsInSlot.left })
+            slot.placements.forEachIndexed { placementIdx, placement ->
+                val pageObj = currentPageMap.value[placement.pageId.value]
+                if (pageObj != null && !pageObj.isChapterBreak) {
+                    val asset = retainedAssets[placement.pageId]
+                    val decodedSize = extractSceneDecodedSize(asset)
+                    val regionDims = when (asset) {
+                        is ReaderImageAsset.Tiled -> asset.grid.pageSize
+                        else -> null
+                    }
+                    // Tiled regions are measured in the decoded image (the SR output when enhanced); keep its full
+                    // oriented size so the store can project the region back into original pixel space.
+                    val regionSourceSize = (asset as? ReaderImageAsset.Tiled)?.grid?.geometry?.orientedSize()
+                    val isSplit = pageObj.split != ReaderPageSplit.NONE
+                    val displayedW = (placement.boundsInSlot.width * slotScale).roundToInt().coerceAtLeast(1)
+                    val displayedH = (placement.boundsInSlot.height * slotScale).roundToInt().coerceAtLeast(1)
+                    metricsStore.report(
+                        ReaderPageResolutionInfo(
+                            pageKey = pageObj.readerKey,
+                            originalWidthPx = imagePipeline.cachedSourceDimensions(pageObj.readerKey)?.width,
+                            originalHeightPx = imagePipeline.cachedSourceDimensions(pageObj.readerKey)?.height,
+                            regionWidthPx = if (isCropEnabled || isSplit) regionDims?.width else null,
+                            regionHeightPx = if (isCropEnabled || isSplit) regionDims?.height else null,
+                            regionSourceWidthPx = regionSourceSize?.width,
+                            regionSourceHeightPx = regionSourceSize?.height,
+                            displayedWidthPx = displayedW,
+                            displayedHeightPx = displayedH,
+                            isCropped = isCropEnabled,
+                            isSplit = isSplit,
+                            pageSlot = pageSlots.getOrNull(placementIdx),
+                            decodedWidthPx = decodedSize?.width,
+                            decodedHeightPx = decodedSize?.height,
+                            rendererName = if (asset is ReaderImageAsset.Tiled) {
+                                "ScenePagedTiled"
+                            } else {
+                                "ScenePaged"
+                            },
+                        ),
+                    )
+                }
+            }
         }
     }
 

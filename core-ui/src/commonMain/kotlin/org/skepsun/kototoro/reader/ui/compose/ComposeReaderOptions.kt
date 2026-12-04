@@ -61,6 +61,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -132,6 +133,7 @@ data class ComposeReaderOptionsState(
     val appearancePreviewLoading: Boolean = false,
     val colorFilter: ReaderColorFilter? = null,
     val comparisonMode: ReaderComparisonMode = ReaderComparisonMode.AUTO,
+    val pageResolution: ReaderPageResolutionInfo? = null,
     val initialDestination: ReaderMenuDestination = ReaderMenuDestination.PAGE,
     val initialSettingsTab: ReaderSettingsTab = ReaderSettingsTab.LAYOUT,
     val isBookmarked: Boolean = false,
@@ -261,6 +263,15 @@ data class ReaderOptionsStrings(
     val chaptersReversed: String = "",
     val scopeThisTitle: String = "",
     val scopeDefault: String = "",
+    val pageInfoTitle: String = "",
+    val pageInfoOriginal: String = "",
+    val pageInfoDisplayed: String = "",
+    val pageInfoCroppedRegion: String = "",
+    val pageInfoSplitRegion: String = "",
+    val pageInfoPending: String = "",
+    val pageInfoUnavailable: String = "",
+    val pageInfoLeft: String = "",
+    val pageInfoRight: String = "",
 ) {
     fun mode(mode: ReaderMode): String = when (mode) {
         ReaderMode.STANDARD -> modeStandard
@@ -562,7 +573,7 @@ fun ReaderLayoutOptionsPage(
 
 /**
  * Colour correction (with an optional before/after [appearancePreview] placed beside or directly above
- * the controls), saving the filter, background, super resolution and image server.
+ * the controls), saving the filter, page resolution readout, background, super resolution and image server.
  */
 @Composable
 fun ReaderDisplayOptionsPage(
@@ -575,11 +586,16 @@ fun ReaderDisplayOptionsPage(
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val availableWidthDp = maxWidth.value
         val availableHeightDp = maxHeight.value
+        val imageAspectRatio = state.pageResolution?.let { info ->
+            val w = info.regionWidthPx ?: info.originalWidthPx
+            val h = info.regionHeightPx ?: info.originalHeightPx
+            if (w != null && h != null && w > 0 && h > 0) w.toFloat() / h.toFloat() else null
+        }
         val effectiveComparison = resolveEffectiveComparisonMode(
             requested = state.comparisonMode,
             availableWidthDp = (availableWidthDp - 48f).coerceAtLeast(0f),
             availableHeightDp = (availableHeightDp * 0.48f).coerceAtLeast(0f),
-            imageAspectRatio = null,
+            imageAspectRatio = imageAspectRatio,
         )
         val useTwoPane = appearancePreview != null && shouldUseTwoPaneDisplayLayout(
             availableWidthDp = availableWidthDp,
@@ -637,6 +653,14 @@ fun ReaderDisplayOptionsPage(
                 }
                 if (features.saveColorFilter) item {
                     ReaderColorFilterSaveGroup(state, callbacks, strings, features)
+                }
+                if (state.pageResolution != null && strings.pageInfoTitle.isNotBlank()) {
+                    item {
+                        ReaderPageResolutionCard(
+                            info = state.pageResolution,
+                            strings = strings,
+                        )
+                    }
                 }
                 item {
                     ReaderOptionSection(strings.background) {
@@ -696,6 +720,12 @@ private fun ReaderDisplayControlsListContent(
     )
     if (features.saveColorFilter) {
         ReaderColorFilterSaveGroup(state, callbacks, strings, features)
+    }
+    if (state.pageResolution != null && strings.pageInfoTitle.isNotBlank()) {
+        ReaderPageResolutionCard(
+            info = state.pageResolution,
+            strings = strings,
+        )
     }
     ReaderOptionSection(strings.background) {
         ReaderBackgroundSwatches(
@@ -763,6 +793,115 @@ private fun ReaderColorFilterSaveGroup(
                 }
             }
         }
+    }
+}
+
+/** Compact card showing original source resolution and projected displayed resolution in physical pixels. */
+@Composable
+fun ReaderPageResolutionCard(
+    info: ReaderPageResolutionInfo,
+    strings: ReaderOptionsStrings,
+    modifier: Modifier = Modifier,
+) {
+    ReaderOptionGroup(
+        title = strings.pageInfoTitle.takeIf { it.isNotBlank() },
+        modifier = modifier.testTag("reader-page-resolution-card"),
+    ) {
+        ReaderPageResolutionEntry(info = info, strings = strings)
+        info.secondaryPage?.let { companion ->
+            ReaderOptionDivider()
+            ReaderPageResolutionEntry(info = companion, strings = strings)
+        }
+    }
+}
+
+@Composable
+private fun ReaderPageResolutionEntry(
+    info: ReaderPageResolutionInfo,
+    strings: ReaderOptionsStrings,
+) {
+    val colors = currentReaderPanelColors()
+    val originalText = when {
+        info.hasOriginalDimensions -> formatPixelDimensions(info.originalWidthPx!!, info.originalHeightPx!!)
+        info.isOriginalUnavailable || info.pageKey == null -> strings.pageInfoUnavailable.ifBlank { "Unavailable" }
+        else -> strings.pageInfoPending.ifBlank { "Pending…" }
+    }
+    val scalePercent = resolveDisplayedScalePercent(info)
+    val displayedText = if (info.hasDisplayedDimensions) {
+        val dims = formatPixelDimensions(info.displayedWidthPx!!, info.displayedHeightPx!!)
+        if (scalePercent != null) "$dims ($scalePercent%)" else dims
+    } else {
+        strings.pageInfoPending.ifBlank { "Pending…" }
+    }
+    Column(
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+    ) {
+        val slotLabel = when (info.pageSlot) {
+            ReaderPageSlot.LEFT -> strings.pageInfoLeft
+            ReaderPageSlot.RIGHT -> strings.pageInfoRight
+            null -> ""
+        }
+        if (slotLabel.isNotBlank()) {
+            Text(
+                text = slotLabel,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.accent,
+            )
+        }
+        ResolutionMetricRow(
+            label = strings.pageInfoOriginal.ifBlank { "Original" },
+            value = originalText,
+            valueTag = "reader-page-info-original",
+        )
+        if (info.hasDistinctRegion) {
+            val regionLabel = when {
+                info.isSplit -> strings.pageInfoSplitRegion.ifBlank { "Split page" }
+                else -> strings.pageInfoCroppedRegion.ifBlank { "Cropped region" }
+            }
+            ResolutionMetricRow(
+                label = regionLabel,
+                value = formatPixelDimensions(info.regionWidthPx!!, info.regionHeightPx!!),
+                valueTag = "reader-page-info-region",
+            )
+        }
+        ResolutionMetricRow(
+            label = strings.pageInfoDisplayed.ifBlank { "Displayed" },
+            value = displayedText,
+            valueTag = "reader-page-info-displayed",
+        )
+    }
+}
+
+@Composable
+private fun ResolutionMetricRow(
+    label: String,
+    value: String,
+    valueTag: String,
+) {
+    val colors = currentReaderPanelColors()
+    Row(
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {},
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.contentSecondary,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Medium,
+            color = colors.content,
+            modifier = Modifier.testTag(valueTag),
+        )
     }
 }
 

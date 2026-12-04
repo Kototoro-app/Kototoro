@@ -211,6 +211,14 @@ internal fun ComposeReaderOptionsPanel(
                 )
             }
         },
+        pageInfoContent = state.pageResolution?.let { resolution ->
+            {
+                ReaderPageResolutionCard(
+                    info = resolution,
+                    strings = strings,
+                )
+            }
+        },
         navigateContent = { dragModifier ->
             ReaderNavigateDestinationContent(
                 title = title,
@@ -225,6 +233,15 @@ internal fun ComposeReaderOptionsPanel(
             )
         },
         displayPreview = {
+            val origSize = state.pageResolution?.let { res ->
+                val w = res.originalWidthPx
+                val h = res.originalHeightPx
+                if (w != null && h != null && w > 0 && h > 0) {
+                    androidx.compose.ui.unit.IntSize(w, h)
+                } else {
+                    null
+                }
+            }
             ReaderImageComparisonPreview(
                 originalPreviewModel = state.appearancePreviewOriginalUri,
                 processedPreviewModel = state.appearancePreviewProcessedUri,
@@ -232,6 +249,7 @@ internal fun ComposeReaderOptionsPanel(
                 isLoading = state.appearancePreviewLoading,
                 comparisonMode = state.comparisonMode,
                 onComparisonModeChanged = callbacks.onComparisonModeChanged,
+                authoritativeSourceSize = origSize,
                 modifier = Modifier.padding(10.dp),
             )
         },
@@ -381,6 +399,15 @@ internal fun rememberReaderOptionsStrings() = ReaderOptionsStrings(
     chaptersReversed = stringResource(R.string.reader_chapters_reversed),
     scopeThisTitle = stringResource(R.string.reader_scope_this_title),
     scopeDefault = stringResource(R.string.reader_scope_default),
+    pageInfoTitle = stringResource(R.string.reader_page_info_title),
+    pageInfoOriginal = stringResource(R.string.reader_page_info_original),
+    pageInfoDisplayed = stringResource(R.string.reader_page_info_displayed),
+    pageInfoCroppedRegion = stringResource(R.string.reader_page_info_cropped_region),
+    pageInfoSplitRegion = stringResource(R.string.reader_page_info_split_region),
+    pageInfoPending = stringResource(R.string.reader_page_info_pending),
+    pageInfoUnavailable = stringResource(R.string.reader_page_info_unavailable),
+    pageInfoLeft = stringResource(R.string.reader_page_info_left),
+    pageInfoRight = stringResource(R.string.reader_page_info_right),
 )
 
 private val AndroidReaderOptionsFeatures = ReaderOptionsFeatures(

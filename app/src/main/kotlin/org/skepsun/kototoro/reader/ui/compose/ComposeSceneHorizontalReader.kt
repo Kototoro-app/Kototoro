@@ -22,6 +22,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -646,6 +647,72 @@ fun ComposeSceneHorizontalReader(
     }
 
     // Initial positioning and viewport priming
+    val metricsStore = LocalReaderPageMetricsStore.current
+    val metricsObserved = metricsStore?.isObserved?.collectAsState()?.value == true
+    if (metricsObserved && metricsStore != null) {
+        LaunchedEffect(
+            metricsStore,
+            activeScene,
+            pageMap,
+            statusPageId,
+            lastReportedPages,
+            canvasScale,
+            viewportWidthPx,
+            viewportHeightPx,
+            retainedAssets,
+            isCropEnabled,
+        ) {
+            val currentScene = activeScene ?: return@LaunchedEffect
+            if (viewportWidthPx <= 0f || viewportHeightPx <= 0f) return@LaunchedEffect
+            val anchorX = Snapshot.withoutReadObservation { scrollState.offset }
+            val vp = ReaderViewport(
+                FloatRect.fromLtwh(anchorX, 0f, viewportWidthPx, currentScene.availableHeight.toFloat()),
+            )
+            val frame = currentScene.resolve(vp)
+            val reportedActiveKey = lastReportedPages?.third?.let { sceneReportedKey(it, pages) }
+            val targetId = resolveContinuousSceneMetricsPageId(
+                reportedActiveKey = reportedActiveKey,
+                statusPageId = statusPageId,
+                frameActivePageId = frame.progress.activePageId,
+                visiblePageIds = frame.visibleNodes.map { it.pageId },
+            ) ?: return@LaunchedEffect
+            val node = frame.visibleNodes.firstOrNull { it.pageId == targetId } ?: return@LaunchedEffect
+            val pageObj = pageMap[targetId.value] ?: return@LaunchedEffect
+            if (pageObj.isChapterBreak) return@LaunchedEffect
+            val asset = retainedAssets[targetId]
+            val decodedSize = extractSceneDecodedSize(asset)
+            val regionDims = (asset as? org.skepsun.kototoro.reader.image.ReaderImageAsset.Tiled)?.grid?.pageSize
+            // Tiled regions are measured in the decoded image (the SR output when enhanced); keep its full
+            // oriented size so the store can project the region back into original pixel space.
+            val regionSourceSize = (asset as? ReaderImageAsset.Tiled)?.grid?.geometry?.orientedSize()
+            val isSplit = pageObj.split != org.skepsun.kototoro.reader.ui.pager.ReaderPageSplit.NONE
+            val displayedW = kotlin.math.round(node.sceneBounds.width * canvasScale).toInt().coerceAtLeast(1)
+            val displayedH = kotlin.math.round(node.sceneBounds.height * canvasScale).toInt().coerceAtLeast(1)
+            metricsStore.report(
+                ReaderPageResolutionInfo(
+                    pageKey = pageObj.readerKey,
+                    originalWidthPx = imagePipeline.cachedSourceDimensions(pageObj.readerKey)?.width,
+                    originalHeightPx = imagePipeline.cachedSourceDimensions(pageObj.readerKey)?.height,
+                    regionWidthPx = if (isCropEnabled || isSplit) regionDims?.width else null,
+                    regionHeightPx = if (isCropEnabled || isSplit) regionDims?.height else null,
+                    regionSourceWidthPx = regionSourceSize?.width,
+                    regionSourceHeightPx = regionSourceSize?.height,
+                    displayedWidthPx = displayedW,
+                    displayedHeightPx = displayedH,
+                    isCropped = isCropEnabled,
+                    isSplit = isSplit,
+                    decodedWidthPx = decodedSize?.width,
+                    decodedHeightPx = decodedSize?.height,
+                    rendererName = if (asset is org.skepsun.kototoro.reader.image.ReaderImageAsset.Tiled) {
+                        "SceneHorizontalTiled"
+                    } else {
+                        "SceneHorizontal"
+                    },
+                ),
+            )
+        }
+    }
+
     LaunchedEffect(activeScene, viewportWidthPx, viewportHeightPx) {
         if (activeScene != null && viewportWidthPx > 0f && viewportHeightPx > 0f) {
             if (!hasAppliedInitialPosition) {

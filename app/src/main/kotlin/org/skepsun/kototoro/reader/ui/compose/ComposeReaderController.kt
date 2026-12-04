@@ -4,6 +4,8 @@ import android.util.Log
 import androidx.annotation.VisibleForTesting
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
@@ -51,6 +53,7 @@ internal class ComposeReaderController(
 
     private var currentPageKey: Long? by mutableStateOf(null)
     private var currentInternalScroll by mutableIntStateOf(viewModel.getCurrentState()?.scroll ?: 0)
+    private val pageMetricsStore = ReaderPageMetricsStore()
     private var requestedPageKey by mutableStateOf<Long?>(null)
     private var requestedPositionSmooth by mutableStateOf(false)
     private var scrollRequest: ComposeReaderScrollRequest? by mutableStateOf(null)
@@ -101,6 +104,14 @@ internal class ComposeReaderController(
         val infoBarEmbedded = !readerMode.isContinuous
         val systemStatus = if (infoBarEmbedded) rememberReaderSystemStatus() else null
         val optionsVisible = chromeState.options.visible
+        DisposableEffect(optionsVisible) {
+            if (optionsVisible) {
+                pageMetricsStore.acquireObserver()
+                onDispose { pageMetricsStore.releaseObserver() }
+            } else {
+                onDispose {}
+            }
+        }
         val contentPages = if (optionsVisible) {
             viewModel.content.collectAsState().value.pages
         } else {
@@ -111,132 +122,160 @@ internal class ComposeReaderController(
         } else {
             0L
         }
-        val activePageKey = if (optionsVisible) resolveActivePageKey(contentPages) else null
-        LaunchedEffect(optionsVisible, activePageKey, pipelineRevision, contentPages.size) {
-            if (!optionsVisible) return@LaunchedEffect
-            syncAppearancePreview(activePageKey, contentPages)
+        val activePageKeyForMetrics = if (optionsVisible) resolveActivePageKey(contentPages) else null
+        val companionPageKeyForMetrics = if (optionsVisible) {
+            resolveSpreadCompanionPageKey(activePageKeyForMetrics, contentPages)
+        } else {
+            null
         }
-        ComposeReaderActivityScaffold(
-                    state = chromeState,
-                    showFloatingControlLabels = showFloatingControlLabels,
-                    infoBarEmbedded = infoBarEmbedded,
-                    readerMode = readerMode,
-                    chapterPanelTabId = chaptersTabId,
-                    chaptersPanelContent = { selectedTabId, panelState, onSelectionStateChange, dragModifier ->
-                        chaptersPanelContent(selectedTabId, panelState, onSelectionStateChange, dragModifier)
-                    },
-                    translationTaskPanelContent = {
-                        ComposeTranslationTaskPanelContent(
-                            viewModel = viewModel,
-                            modifier = Modifier.fillMaxSize(),
-                            showTitle = false,
-                        )
-                    },
-                    callbacks = chromeCallbacks.copy(
-                        onZoomIn = ::onZoomIn,
-                        onZoomOut = ::onZoomOut,
-                        onMessageExpired = ::hideMessage,
-                        onEInkRefreshConsumed = ::consumeEInkRefresh,
-                        onMessageAction = ::performMessageAction,
-                        onMessageSecondaryAction = ::performMessageSecondaryAction,
-                        options = chromeCallbacks.options.copy(onDismiss = ::hideOptions),
-                        onOptionsDestinationChanged = { activeOptionsDestination = it },
-                        onOptionsSettingsTabChanged = { activeOptionsSettingsTab = it },
-                        onPrimaryDestination = { destination ->
-                            when {
-                                destination == org.skepsun.kototoro.reader.ui.compose.design.ReaderControlDestination.DISPLAY &&
-                                    chromeState.options.visible -> hideOptions()
-                                destination == org.skepsun.kototoro.reader.ui.compose.design.ReaderControlDestination.TOOLS &&
-                                    chromeState.toolsVisible -> hideTools()
-                                else -> chromeCallbacks.onPrimaryDestination(destination)
-                            }
-                        },
-                    ),
-                ) {
-                    ComposeReaderScreenRoot(
+        LaunchedEffect(optionsVisible, activePageKeyForMetrics, companionPageKeyForMetrics, pipelineRevision, contentPages.size) {
+            if (!optionsVisible) return@LaunchedEffect
+            syncAppearancePreview(activePageKeyForMetrics, contentPages)
+            syncPageSourceDimensions(activePageKeyForMetrics, companionPageKeyForMetrics)
+        }
+        val metricsRevision by pageMetricsStore.revision.collectAsState()
+        val effectiveChromeState = if (optionsVisible) {
+            @Suppress("UNUSED_EXPRESSION")
+            metricsRevision
+            @Suppress("UNUSED_EXPRESSION")
+            pipelineRevision
+            val liveResolution = pageMetricsStore.resolve(
+                primaryPageKey = activePageKeyForMetrics,
+                secondaryPageKey = companionPageKeyForMetrics,
+                authoritativeOriginalSize = imagePipeline.cachedSourceDimensions(activePageKeyForMetrics),
+                secondaryAuthoritativeOriginalSize = imagePipeline.cachedSourceDimensions(companionPageKeyForMetrics),
+            )
+            if (chromeState.options.pageResolution != liveResolution) {
+                chromeState.copy(options = chromeState.options.copy(pageResolution = liveResolution))
+            } else {
+                chromeState
+            }
+        } else {
+            chromeState
+        }
+        CompositionLocalProvider(LocalReaderPageMetricsStore provides pageMetricsStore) {
+            ComposeReaderActivityScaffold(
+                state = effectiveChromeState,
+                showFloatingControlLabels = showFloatingControlLabels,
+                infoBarEmbedded = infoBarEmbedded,
+                readerMode = readerMode,
+                chapterPanelTabId = chaptersTabId,
+                chaptersPanelContent = { selectedTabId, panelState, onSelectionStateChange, dragModifier ->
+                    chaptersPanelContent(selectedTabId, panelState, onSelectionStateChange, dragModifier)
+                },
+                translationTaskPanelContent = {
+                    ComposeTranslationTaskPanelContent(
                         viewModel = viewModel,
-                        imageLoader = imagePipeline.imageLoader,
-                        imagePipeline = imagePipeline,
-                        requestedPageKey = requestedPageKey,
-                        requestedPageSmooth = requestedPositionSmooth,
-                        webtoonScrollRequest = scrollRequest,
-                        webtoonPageTurnRequest = webtoonPageTurnRequest,
-                        zoomCommand = zoomCommand,
-                        webtoonZoomCommand = webtoonZoomCommand,
-                        animationsEnabled = !chromeState.eInkModeEnabled,
-                        isDoublePage = isDoublePage,
-                        layoutGeneration = readerLayoutGeneration,
-                        pageOverlay = {
-                            systemStatus?.let {
-                                    ReaderPageInfoBar(
-                                        state = chromeState.infoBar,
-                                        controlsVisible = chromeState.controlsVisible,
-                                        systemStatus = it,
-                                        animationsEnabled = !chromeState.eInkModeEnabled,
-                                    )
-                                }
-                            },
-                            shouldAcceptReaderPosition = { position -> shouldAcceptPosition(position) },
-                            shouldAcceptReaderPageKey = { pageKey -> shouldAcceptPageKey(pageKey) },
-                        onShowErrorDetails = errorHost::showReaderErrorDetails,
-                        onRetryError = errorHost::resolveReaderError,
-                        resolveErrorStringId = errorHost::getReaderErrorActionStringId,
-                            onReaderPositionChanged = positionChanged@ { position, internalScroll ->
-                            val pendingPosition = resolveRequestedPosition()
-                            val statePosition = resolveReaderInitialPagePosition(
-                                viewModel.content.value.pages,
-                                viewModel.getCurrentState(),
+                        modifier = Modifier.fillMaxSize(),
+                        showTitle = false,
+                    )
+                },
+                callbacks = chromeCallbacks.copy(
+                    onZoomIn = ::onZoomIn,
+                    onZoomOut = ::onZoomOut,
+                    onMessageExpired = ::hideMessage,
+                    onEInkRefreshConsumed = ::consumeEInkRefresh,
+                    onMessageAction = ::performMessageAction,
+                    onMessageSecondaryAction = ::performMessageSecondaryAction,
+                    options = chromeCallbacks.options.copy(onDismiss = ::hideOptions),
+                    onOptionsDestinationChanged = { activeOptionsDestination = it },
+                    onOptionsSettingsTabChanged = { activeOptionsSettingsTab = it },
+                    onPrimaryDestination = { destination ->
+                        when {
+                            destination == org.skepsun.kototoro.reader.ui.compose.design.ReaderControlDestination.DISPLAY &&
+                                chromeState.options.visible -> hideOptions()
+                            destination == org.skepsun.kototoro.reader.ui.compose.design.ReaderControlDestination.TOOLS &&
+                                chromeState.toolsVisible -> hideTools()
+                            else -> chromeCallbacks.onPrimaryDestination(destination)
+                        }
+                    },
+                ),
+            ) {
+                ComposeReaderScreenRoot(
+                    viewModel = viewModel,
+                    imageLoader = imagePipeline.imageLoader,
+                    imagePipeline = imagePipeline,
+                    requestedPageKey = requestedPageKey,
+                    requestedPageSmooth = requestedPositionSmooth,
+                    webtoonScrollRequest = scrollRequest,
+                    webtoonPageTurnRequest = webtoonPageTurnRequest,
+                    zoomCommand = zoomCommand,
+                    webtoonZoomCommand = webtoonZoomCommand,
+                    animationsEnabled = !chromeState.eInkModeEnabled,
+                    isDoublePage = isDoublePage,
+                    layoutGeneration = readerLayoutGeneration,
+                    pageOverlay = {
+                        systemStatus?.let {
+                            ReaderPageInfoBar(
+                                state = chromeState.infoBar,
+                                controlsVisible = chromeState.controlsVisible,
+                                systemStatus = it,
+                                animationsEnabled = !chromeState.eInkModeEnabled,
                             )
-                            if (pendingPosition == null && currentPageKey == null && position != statePosition) {
-                                Log.d(
-                                    READER_DEBUG_TAG,
-                                    "Ignore stale initial page callback position=$position statePosition=$statePosition " +
-                                        "state=${viewModel.getCurrentState()}",
-                                )
-                                return@positionChanged
-                            }
+                        }
+                    },
+                    shouldAcceptReaderPosition = { position -> shouldAcceptPosition(position) },
+                    shouldAcceptReaderPageKey = { pageKey -> shouldAcceptPageKey(pageKey) },
+                    onShowErrorDetails = errorHost::showReaderErrorDetails,
+                    onRetryError = errorHost::resolveReaderError,
+                    resolveErrorStringId = errorHost::getReaderErrorActionStringId,
+                    onReaderPositionChanged = positionChanged@ { position, internalScroll ->
+                        val pendingPosition = resolveRequestedPosition()
+                        val statePosition = resolveReaderInitialPagePosition(
+                            viewModel.content.value.pages,
+                            viewModel.getCurrentState(),
+                        )
+                        if (pendingPosition == null && currentPageKey == null && position != statePosition) {
                             Log.d(
                                 READER_DEBUG_TAG,
-                                "positionCallback mode=$readerMode double=$isDoublePage position=$position " +
-                                    "pending=$pendingPosition currentKey=$currentPageKey state=${viewModel.getCurrentState()} " +
-                                    "pages=${viewModel.content.value.pages.size}",
+                                "Ignore stale initial page callback position=$position statePosition=$statePosition " +
+                                    "state=${viewModel.getCurrentState()}",
                             )
-                            if (!shouldAcceptReaderPosition(position, pendingPosition, allowAdjacent = isDoublePage)) {
-                                Log.d(
-                                    READER_DEBUG_TAG,
-                                    "Ignore transitional page callback position=$position pending=$pendingPosition",
-                                )
-                                return@positionChanged
-                            }
-                            currentPageKey = viewModel.content.value.pages.getOrNull(position)?.readerKey
-                            currentInternalScroll = internalScroll
-                            if (
-                                pendingPosition != null &&
+                            return@positionChanged
+                        }
+                        Log.d(
+                            READER_DEBUG_TAG,
+                            "positionCallback mode=$readerMode double=$isDoublePage position=$position " +
+                                "pending=$pendingPosition currentKey=$currentPageKey state=${viewModel.getCurrentState()} " +
+                                "pages=${viewModel.content.value.pages.size}",
+                        )
+                        if (!shouldAcceptReaderPosition(position, pendingPosition, allowAdjacent = isDoublePage)) {
+                            Log.d(
+                                READER_DEBUG_TAG,
+                                "Ignore transitional page callback position=$position pending=$pendingPosition",
+                            )
+                            return@positionChanged
+                        }
+                        currentPageKey = viewModel.content.value.pages.getOrNull(position)?.readerKey
+                        currentInternalScroll = internalScroll
+                        if (
+                            pendingPosition != null &&
                                 shouldAcceptReaderPosition(position, pendingPosition, allowAdjacent = isDoublePage)
-                            ) {
-                                requestedPageKey = null
-                            }
-                            },
-                            onReaderPageKeyChanged = { pageKey, internalScroll ->
-                                currentPageKey = pageKey
-                                currentInternalScroll = internalScroll
-                                val pendingPageKey = requestedPageKey
-                                if (pageKey == pendingPageKey) {
-                                    requestedPageKey = null
-                                }
-                            },
-                        onReaderInternalScrollChanged = { pageKey, internalScroll ->
-                            if (pageKey == currentPageKey) {
-                                currentInternalScroll = internalScroll
-                            }
-                        },
-                        onReaderInteraction = chromeCallbacks.onReaderInteraction,
-                        onGridTap = chromeCallbacks.onGridTap,
-                        onGridLongTap = chromeCallbacks.onGridLongTap,
-                    )
-                }
-        selectionDialog?.let { state ->
-            ComposeReaderSelectionDialog(state = state, onDismiss = ::hideSelectionDialog)
+                        ) {
+                            requestedPageKey = null
+                        }
+                    },
+                    onReaderPageKeyChanged = { pageKey, internalScroll ->
+                        currentPageKey = pageKey
+                        currentInternalScroll = internalScroll
+                        val pendingPageKey = requestedPageKey
+                        if (pageKey == pendingPageKey) {
+                            requestedPageKey = null
+                        }
+                    },
+                    onReaderInternalScrollChanged = { pageKey, internalScroll ->
+                        if (pageKey == currentPageKey) {
+                            currentInternalScroll = internalScroll
+                        }
+                    },
+                    onReaderInteraction = chromeCallbacks.onReaderInteraction,
+                    onGridTap = chromeCallbacks.onGridTap,
+                    onGridLongTap = chromeCallbacks.onGridLongTap,
+                )
+            }
+            selectionDialog?.let { state ->
+                ComposeReaderSelectionDialog(state = state, onDismiss = ::hideSelectionDialog)
+            }
         }
     }
 
@@ -280,6 +319,7 @@ internal class ComposeReaderController(
         }
         readerMode = mode
         isDoublePage = nextDoublePage
+        pageMetricsStore.invalidateDisplayed()
         layoutGeneration++
     }
 
@@ -448,14 +488,22 @@ internal class ComposeReaderController(
         failedPreviewPageKey = null
         val pages = viewModel.content.value.pages
         val activeKey = resolveActivePageKey(pages)
+        val companionKey = resolveSpreadCompanionPageKey(activeKey, pages)
         appearancePreviewOwnerPageKey = activeKey
         val resolved = resolveCachedAppearancePreview(activeKey)
+        val resolution = pageMetricsStore.resolve(
+            primaryPageKey = activeKey,
+            secondaryPageKey = companionKey,
+            authoritativeOriginalSize = imagePipeline.cachedSourceDimensions(activeKey),
+            secondaryAuthoritativeOriginalSize = imagePipeline.cachedSourceDimensions(companionKey),
+        )
         chromeState = chromeState.copy(
             options = state.copy(
                 visible = true,
                 appearancePreviewOriginalUri = resolved.originalUri,
                 appearancePreviewProcessedUri = resolved.processedUri,
                 appearancePreviewLoading = activeKey != null && !resolved.hasAnyUri,
+                pageResolution = resolution,
             ),
             autoScroll = chromeState.autoScroll.copy(visible = false),
             toolsVisible = false,
@@ -595,6 +643,25 @@ internal class ComposeReaderController(
         return currentPageKey ?: pages.getOrNull(resolveCurrentPosition())?.readerKey
     }
 
+    private fun resolveSpreadCompanionPageKey(
+        primaryKey: Long?,
+        pages: List<org.skepsun.kototoro.reader.ui.pager.ReaderPage> = viewModel.content.value.pages,
+    ): Long? {
+        if (!isDoublePage || primaryKey == null) return null
+        if (pages.isEmpty()) return null
+        val displayItems = buildDoublePageDisplayItems(
+            pages = pages,
+            coverPage = viewModel.readerSettingsProducer.value.isReaderDoubleCoverPage,
+        )
+        val spreadModel = DoublePageSpreadModel.create(displayItems, viewModel.widePageIdsFlow.value)
+        val displayPos = displayItems.indexOfFirst { it.page?.readerKey == primaryKey }
+        if (displayPos < 0) return null
+        val spread = spreadModel.spreads.getOrNull(spreadModel.spreadIndexForPage(displayPos)) ?: return null
+        return spread.positions
+            .mapNotNull { displayItems[it].page?.readerKey }
+            .firstOrNull { it != primaryKey }
+    }
+
     fun refreshAppearancePreview() {
         val activeKey = resolveActivePageKey() ?: return
         val page = viewModel.content.value.pages.firstOrNull { it.readerKey == activeKey } ?: return
@@ -623,8 +690,54 @@ internal class ComposeReaderController(
                 return@launch
             }
             applyTerminalAppearancePreview(page.readerKey, requestId, result)
+            syncPageSourceDimensions(page.readerKey)
         }
     }
+
+    internal suspend fun syncPageSourceDimensions(
+        primaryPageKey: Long?,
+        companionPageKey: Long? = null,
+    ) {
+        if (!chromeState.options.visible) return
+        primaryPageKey?.let { resolveSourceDimensionsForPage(it) }
+        companionPageKey?.takeIf { it != primaryPageKey }?.let { resolveSourceDimensionsForPage(it) }
+    }
+
+    private suspend fun resolveSourceDimensionsForPage(pageKey: Long) {
+        imagePipeline.cachedSourceDimensions(pageKey)?.let { cachedSize ->
+            pageMetricsStore.recordAuthoritativeOriginal(pageKey, cachedSize)
+            return
+        }
+        val availableOriginal = imagePipeline.resolveAvailableOriginalUri(pageKey)
+        if (availableOriginal != null) {
+            val probed = imagePipeline.resolveSourceDimensions(pageKey)
+            if (probed != null) {
+                pageMetricsStore.recordAuthoritativeOriginal(pageKey, probed)
+            } else {
+                pageMetricsStore.markOriginalUnavailable(pageKey)
+            }
+        } else if (
+            imagePipeline.cachedDisplayUri(pageKey) != null ||
+            failedPreviewPageKey == pageKey
+        ) {
+            pageMetricsStore.markOriginalUnavailable(pageKey)
+        }
+    }
+
+    @VisibleForTesting
+    internal val pageMetricsStoreForTest: ReaderPageMetricsStore
+        get() = pageMetricsStore
+
+    @VisibleForTesting
+    internal fun resolveLivePageResolutionForTest(
+        primaryPageKey: Long?,
+        companionPageKey: Long? = null,
+    ): ReaderPageResolutionInfo? = pageMetricsStore.resolve(
+        primaryPageKey = primaryPageKey,
+        secondaryPageKey = companionPageKey,
+        authoritativeOriginalSize = imagePipeline.cachedSourceDimensions(primaryPageKey),
+        secondaryAuthoritativeOriginalSize = imagePipeline.cachedSourceDimensions(companionPageKey),
+    )
 
     @VisibleForTesting
     internal suspend fun awaitAppearanceRefreshForTest() {

@@ -361,4 +361,76 @@ class ComposeReaderControllerPreviewTest {
                 Dispatchers.resetMain()
             }
         }
+
+    @Test
+    fun `production controller distinguishes delayed source dimension lookup from terminal absence while keeping Displayed`() =
+        runTest {
+            val origUri = uri("pageA-orig")
+            val enhancedB = uri("pageB-enhanced")
+            val delayedBounds = CompletableDeferred<androidx.compose.ui.unit.IntSize?>()
+            val model = mockk<ReaderViewModel> {
+                every { getCurrentState() } returns ReaderState(chapterId = 1L, page = 0, scroll = 0)
+                every { readerMode } returns MutableStateFlow(ReaderMode.STANDARD)
+                every { content } returns MutableStateFlow(ReaderContent(listOf(pageA, pageB), null))
+            }
+            val pipeline = mockk<DefaultComposeReaderImagePipeline>(relaxed = true) {
+                every { cachedOriginalUri(pageA.readerKey) } returns origUri
+                every { cachedDisplayUri(pageA.readerKey) } returns origUri
+                every { cachedSourceDimensions(pageA.readerKey) } returns null
+                coEvery { resolveAvailableOriginalUri(pageA.readerKey) } returns origUri
+                coEvery { resolveSourceDimensions(pageA.readerKey) } coAnswers { delayedBounds.await() }
+
+                // Page B: original evicted, enhanced display still cached, source dimensions never cached.
+                every { cachedOriginalUri(pageB.readerKey) } returns null
+                every { cachedDisplayUri(pageB.readerKey) } returns enhancedB
+                every { cachedSourceDimensions(pageB.readerKey) } returns null
+                coEvery { resolveAvailableOriginalUri(pageB.readerKey) } returns null
+                coEvery { resolveSourceDimensions(pageB.readerKey) } returns null
+            }
+            val controller = ComposeReaderController(testLifecycleOwner(), model, pipeline, mockk(), mockk(), false)
+            controller.pageMetricsStoreForTest.acquireObserver()
+            controller.pageMetricsStoreForTest.report(
+                ReaderPageResolutionInfo(
+                    pageKey = pageA.readerKey,
+                    displayedWidthPx = 1080,
+                    displayedHeightPx = 1550,
+                    rendererName = "ScenePaged",
+                ),
+            )
+            controller.pageMetricsStoreForTest.report(
+                ReaderPageResolutionInfo(
+                    pageKey = pageB.readerKey,
+                    displayedWidthPx = 1080,
+                    displayedHeightPx = 1550,
+                    rendererName = "ScenePaged",
+                ),
+            )
+
+            controller.showOptions(ComposeReaderOptionsState())
+
+            // 1. Page A starts Pending while header probe is still in flight; Displayed is live.
+            val syncA = launch { controller.syncPageSourceDimensions(pageA.readerKey) }
+            testScheduler.runCurrent()
+            val pendingA = checkNotNull(controller.resolveLivePageResolutionForTest(pageA.readerKey))
+            assertFalse(pendingA.hasOriginalDimensions)
+            assertFalse(pendingA.isOriginalUnavailable)
+            assertEquals(1080, pendingA.displayedWidthPx)
+
+            // Delayed probe completes -> Original resolves and Displayed % becomes available.
+            delayedBounds.complete(androidx.compose.ui.unit.IntSize(1725, 2475))
+            syncA.join()
+            val resolvedA = checkNotNull(controller.resolveLivePageResolutionForTest(pageA.readerKey))
+            assertEquals(1725, resolvedA.originalWidthPx)
+            assertEquals(2475, resolvedA.originalHeightPx)
+            assertFalse(resolvedA.isOriginalUnavailable)
+            assertEquals(63, resolveDisplayedScalePercent(resolvedA))
+
+            // 2. Page B has evicted original + valid enhanced output -> transitions to Unavailable, NOT stuck Pending.
+            controller.syncPageSourceDimensions(pageB.readerKey)
+            val unavailableB = checkNotNull(controller.resolveLivePageResolutionForTest(pageB.readerKey))
+            assertFalse(unavailableB.hasOriginalDimensions)
+            assertTrue(unavailableB.isOriginalUnavailable)
+            assertEquals(1080, unavailableB.displayedWidthPx)
+            assertEquals(1550, unavailableB.displayedHeightPx)
+        }
 }
