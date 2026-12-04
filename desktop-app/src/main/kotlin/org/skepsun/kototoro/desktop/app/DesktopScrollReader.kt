@@ -30,6 +30,11 @@ import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.isTertiaryPressed
+import androidx.compose.ui.input.pointer.isCtrlPressed
+import androidx.compose.ui.input.pointer.keyboardModifiers
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -72,6 +77,8 @@ internal fun DesktopScrollReader(controller: DesktopController, state: DesktopAp
         val baseZoom = if (verticalStrip) state.readerSettings.webtoonWidthScale else 1f
         val minZoom = if (verticalStrip) MIN_WEBTOON_WIDTH_PERCENT / 100f else 1f
         var zoom by remember { mutableFloatStateOf(1f) }
+        // The middle button grabs the strip: while it is held the pointer pans the content and shows a hand cursor.
+        var middlePanning by remember { mutableStateOf(false) }
         val totalZoom = baseZoom * zoom
         val contentWidth = if (horizontal) width else (width * totalZoom).roundToInt().coerceAtLeast(1)
         val contentHeight = if (horizontal) (height * totalZoom).roundToInt().coerceAtLeast(1) else height
@@ -236,13 +243,26 @@ internal fun DesktopScrollReader(controller: DesktopController, state: DesktopAp
         }
         Column {
             Box(Modifier.fillMaxWidth().height(viewportHeight).background(LocalDesktopReaderPageStyle.current.background).clipToBounds()
+                .pointerHoverIcon(if (middlePanning) PointerIcon.Hand else PointerIcon.Default)
                 .nestedScroll(boundaryConnection)
-                .pointerInput(list, horizontal) {
+                .pointerInput(list, horizontal, baseZoom, minZoom) {
                     awaitPointerEventScope {
                         while (true) {
                             val event = awaitPointerEvent(PointerEventPass.Initial)
                             if (event.type != PointerEventType.Scroll) continue
                             autoScroll.interacted()
+                            // Ctrl turns the wheel into the strip's zoom: up (a negative delta) scales in with the
+                            // keyboard's step, down scales out; the normal wheel path below is left untouched.
+                            if (event.keyboardModifiers.isCtrlPressed) {
+                                val zoomChange = event.changes.firstOrNull { !it.isConsumed } ?: continue
+                                val wheel = zoomChange.scrollDelta.y
+                                if (wheel == 0f) continue
+                                zoom = stripZoomMultiplier(baseZoom * zoom, if (wheel < 0f) 1.25f else 1f / 1.25f,
+                                    baseZoom, minZoom)
+                                focus.requestFocus()
+                                zoomChange.consume()
+                                continue
+                            }
                             val change = event.changes.firstOrNull { !it.isConsumed } ?: continue
                             // A mouse only has a vertical wheel, so it moves the horizontal strip too; a touchpad's
                             // sideways swipe adds to it.
@@ -297,6 +317,8 @@ internal fun DesktopScrollReader(controller: DesktopController, state: DesktopAp
                 .pointerInput(list, restored, closing, horizontal, reversed) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
+                        // The middle button pans instead: the block below owns that drag.
+                        if (currentEvent.buttons.isTertiaryPressed) return@awaitEachGesture
                         if (down.type != androidx.compose.ui.input.pointer.PointerType.Mouse || !restored || closing) return@awaitEachGesture
                         val velocity = androidx.compose.ui.input.pointer.util.VelocityTracker()
                         velocity.addPosition(down.uptimeMillis, down.position)
@@ -332,6 +354,50 @@ internal fun DesktopScrollReader(controller: DesktopController, state: DesktopAp
                             return@awaitEachGesture
                         }
                         scope.launch { list.scroll { with(fling) { performFling(speed) } } }
+                    }
+                }
+                // A held middle button grabs the strip and drags it: the content follows the pointer on both axes, so a
+                // downward drag moves the pages down (the offset back) and the hand cursor shows while it is held.
+                .pointerInput(list, horizontal, reversed, restored, closing, panState) {
+                    try {
+                        awaitPointerEventScope {
+                            var panning = false
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                when (event.type) {
+                                    PointerEventType.Press -> if (event.buttons.isTertiaryPressed && restored && !closing) {
+                                        panning = true
+                                        middlePanning = true
+                                        autoScroll.interacted()
+                                        event.changes.forEach { it.consume() }
+                                    }
+                                    PointerEventType.Move -> {
+                                        if (!panning) continue
+                                        if (!event.buttons.isTertiaryPressed) {
+                                            panning = false
+                                            middlePanning = false
+                                            continue
+                                        }
+                                        val change = event.changes.firstOrNull() ?: continue
+                                        val delta = change.position - change.previousPosition
+                                        if (delta != Offset.Zero) {
+                                            list.dispatchRawDelta(if (horizontal) {
+                                                delta.x * (if (reversed) 1f else -1f)
+                                            } else -delta.y)
+                                            // A strip wider (or taller) than the window also pans across its own axis.
+                                            panState.dispatchRawDelta(if (horizontal) -delta.y else -delta.x)
+                                        }
+                                        change.consume()
+                                    }
+                                    PointerEventType.Release -> if (panning && !event.buttons.isTertiaryPressed) {
+                                        panning = false
+                                        middlePanning = false
+                                    }
+                                }
+                            }
+                        }
+                    } finally {
+                        middlePanning = false
                     }
                 }) {
                 if (horizontal) {
