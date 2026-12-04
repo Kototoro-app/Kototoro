@@ -199,20 +199,19 @@ class Media3VideoPlayerEngine(
         Log.d(TAG, "prepare request=${request.requestId} kind=${request.mediaKind} headers=${request.headers.keys}")
     }
 
-    private fun createMediaSource(request: PlaybackRequest): MediaSource {
-        val safeHeaders = request.headers.filterKeys { key ->
-            !key.equals("Host", true) &&
-                !key.equals("Connection", true) &&
-                !key.equals("Content-Length", true)
-        }
+    private fun createMediaSource(request: PlaybackRequest): MediaSource =
+        buildPlaybackMediaSource(request, ::createSubtitleMediaSource, ::createStreamMediaSource)
+
+    private fun createStreamMediaSource(item: MediaItem, headers: Map<String, String>): MediaSource {
         val httpUpstream = OkHttpDataSource.Factory(httpClient)
-            .setDefaultRequestProperties(safeHeaders)
+            .setDefaultRequestProperties(headers)
         val defaultUpstream = DefaultDataSource.Factory(appContext, httpUpstream)
         val cachedFactory = CacheDataSource.Factory()
             .setCache(cache)
             .setUpstreamDataSourceFactory(defaultUpstream)
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
-        val isNetworkUri = request.uri.scheme.equals("http", true) || request.uri.scheme.equals("https", true)
+        val scheme = item.localConfiguration?.uri?.scheme
+        val isNetworkUri = scheme.equals("http", true) || scheme.equals("https", true)
         val dataSourceFactory: DataSource.Factory = if (isNetworkUri) {
             cachedFactory
         } else {
@@ -221,25 +220,9 @@ class Media3VideoPlayerEngine(
         val extractorsFactory = DefaultExtractorsFactory()
             .setFragmentedMp4ExtractorFlags(FragmentedMp4Extractor.FLAG_MERGE_FRAGMENTED_SIDX)
             .withAssMkvSupport(subtitleParserFactory, assHandler)
-        val sourceFactory = DefaultMediaSourceFactory(dataSourceFactory, extractorsFactory)
+        return DefaultMediaSourceFactory(dataSourceFactory, extractorsFactory)
             .setLiveTargetOffsetMs(Media3PlaybackConfig.PREFERRED_LIVE_OFFSET_MS)
-        val item = MediaItem.Builder()
-            .setMediaId(request.requestId)
-            .setUri(request.uri)
-            .setMimeType(request.mediaKind.mimeType())
-            .build()
-        val primary = sourceFactory.createMediaSource(item)
-        val subtitleSources = request.subtitles.map(::createSubtitleMediaSource)
-        val audioSources = request.externalAudio.map { track ->
-            sourceFactory.createMediaSource(
-                MediaItem.Builder()
-                    .setMediaId("${request.requestId}:audio:${track.url.hashCode()}")
-                    .setUri(track.url)
-                    .build(),
-            )
-        }
-        val mergedSources = listOf(primary) + subtitleSources + audioSources
-        return if (mergedSources.size == 1) primary else MergingMediaSource(*mergedSources.toTypedArray())
+            .createMediaSource(item)
     }
 
     private fun createSubtitleDataSourceFactory(headers: Map<String, String>): DataSource.Factory {
@@ -344,7 +327,8 @@ class Media3VideoPlayerEngine(
         exoPlayer.currentTracks.groups.filter { it.type == trackType }.forEachIndexed { groupIndex, group ->
             for (index in 0 until group.length) {
                 val format = group.getTrackFormat(index)
-                val configuredId = format.id?.takeIf(String::isNotBlank)
+                // Separate audio files can use the same container track ID.
+                val configuredId = format.id?.takeIf { trackType != C.TRACK_TYPE_AUDIO && it.isNotBlank() }
                 val id = configuredId ?: "track:$trackType:${group.mediaTrackGroup.id}:$groupIndex:$index"
                 trackTargets[id] = TrackTarget(trackType, group, index)
                 result += VideoPlayerEngine.TrackInfo(
@@ -581,24 +565,50 @@ class Media3VideoPlayerEngine(
         else -> state.toString()
     }
 
-    private fun PlaybackMediaKind.mimeType(): String? = when (this) {
-        PlaybackMediaKind.HLS -> MimeTypes.APPLICATION_M3U8
-        PlaybackMediaKind.DASH -> MimeTypes.APPLICATION_MPD
-        PlaybackMediaKind.PROGRESSIVE,
-        PlaybackMediaKind.AUTO,
-        PlaybackMediaKind.TORRENT,
-        -> null
-    }
-
-    private fun Map<String, String>.filterUnsafeRequestHeaders(): Map<String, String> = filterKeys { key ->
-        !key.equals("Host", true) &&
-            !key.equals("Connection", true) &&
-            !key.equals("Content-Length", true)
-    }
-
     private companion object {
         const val TAG = "Media3Player"
         const val POSITION_TICK_MS = 250L
         const val SEEK_FRAME_DIAGNOSTIC_TIMEOUT_MS = 2_500L
     }
+}
+
+@OptIn(UnstableApi::class)
+internal fun buildPlaybackMediaSource(
+    request: PlaybackRequest,
+    createSubtitleSource: (PlaybackSubtitle) -> MediaSource,
+    createStreamSource: (MediaItem, Map<String, String>) -> MediaSource,
+): MediaSource {
+    val primaryItem = MediaItem.Builder()
+        .setMediaId(request.requestId)
+        .setUri(request.uri)
+        .setMimeType(request.mediaKind.mimeType())
+        .build()
+    val primary = createStreamSource(primaryItem, request.headers.filterUnsafeRequestHeaders())
+    if (request.subtitles.isEmpty() && request.externalAudio.isEmpty()) return primary
+
+    val subtitles = request.subtitles.map(createSubtitleSource)
+    val audio = request.externalAudio.mapIndexed { index, track ->
+        val item = MediaItem.Builder()
+            .setMediaId("${request.requestId}:audio:$index")
+            .setUri(track.url)
+            .build()
+        // Aniyomi tracks lack their own headers. Cloudstream supplies a separate header map per track.
+        createStreamSource(item, (track.headers ?: request.headers).filterUnsafeRequestHeaders())
+    }
+    return MergingMediaSource(*(listOf(primary) + subtitles + audio).toTypedArray())
+}
+
+private fun PlaybackMediaKind.mimeType(): String? = when (this) {
+    PlaybackMediaKind.HLS -> MimeTypes.APPLICATION_M3U8
+    PlaybackMediaKind.DASH -> MimeTypes.APPLICATION_MPD
+    PlaybackMediaKind.PROGRESSIVE,
+    PlaybackMediaKind.AUTO,
+    PlaybackMediaKind.TORRENT,
+    -> null
+}
+
+private fun Map<String, String>.filterUnsafeRequestHeaders(): Map<String, String> = filterKeys { key ->
+    !key.equals("Host", true) &&
+        !key.equals("Connection", true) &&
+        !key.equals("Content-Length", true)
 }

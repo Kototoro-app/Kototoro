@@ -15,6 +15,8 @@ data class SearchResultsState(
     val totalSources: Int = 0,
     val canSearchDisabledSources: Boolean = true,
     val retryingSectionKeys: Set<String> = emptySet(),
+    /** Size of the running retry batch; [completedSources] and [totalSources] keep describing the search. */
+    val retryTotal: Int = 0,
 ) {
     val failedSources: Int
         get() = sections.count { it.error != null }
@@ -40,6 +42,7 @@ data class SearchResultsState(
         isSearching = false,
         isRefreshing = false,
         retryingSectionKeys = emptySet(),
+        retryTotal = 0,
     )
 
     internal fun asListModels(hideEmpty: Boolean): List<ListModel> {

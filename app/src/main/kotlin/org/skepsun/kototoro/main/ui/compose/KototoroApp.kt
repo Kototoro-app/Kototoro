@@ -417,6 +417,7 @@ fun KototoroApp(
     val onQueryChanged = mainAppState.onQueryChanged
     val onSearch = mainAppState.onSearch
     val initialSearchKind = mainAppState.initialSearchKind
+    val initialAdvancedQuery = mainAppState.initialAdvancedQuery
     val initialSearchSourceTypes = mainAppState.initialSearchSourceTypes
     val initialSearchContentKinds = mainAppState.initialSearchContentKinds
     val onSearchWithOptions = mainAppState.onSearchWithOptions
@@ -1679,6 +1680,7 @@ fun KototoroApp(
                         suggestionState = searchSuggestionState,
                         onRetrySuggestions = mainAppState.onRetrySearchSuggestions,
                         initialSearchKind = initialSearchKind,
+                        initialAdvancedQuery = initialAdvancedQuery,
                         initialSourceTypes = initialSearchSourceTypes,
                         initialContentKinds = initialSearchContentKinds,
                         languagePresets = languagePresetEntries,

@@ -99,6 +99,7 @@ import org.skepsun.kototoro.history.domain.HistoryUpdateUseCase
 import org.skepsun.kototoro.readingrecord.data.ReadingRecordRepository
 import org.skepsun.kototoro.reader.ui.ReaderNavigationCallback
 import org.skepsun.kototoro.parsers.model.ContentChapter
+import org.skepsun.kototoro.parsers.model.ContentExternalTrack
 import org.skepsun.kototoro.parsers.model.ContentPage
 import org.skepsun.kototoro.reader.ui.pager.ReaderPage
 import org.skepsun.kototoro.bookmarks.domain.Bookmark
@@ -309,6 +310,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     private var qualityDialogVideos: List<Video>? = null
     private var cloudstreamLinkJob: Job? = null
     private var cloudstreamFallbackJob: Job? = null
+    private val cloudstreamPlaybackLinks = HashMap<String, CloudstreamPlaybackEvent.Link>()
     private var isPlaybackKeepingScreenOn = false
     private var screenOnCloudstreamPlaybackInstance: Long? = null
     private var externalTrackLoadingJob: Job? = null
@@ -2235,9 +2237,11 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         currentMediaHeaders = headers
         currentMediaForceHls = forceHls
         maybeLoadDanmaku()
+        val cloudstreamLink = cloudstreamPlaybackLinks[url]?.takeIf { it.page.source == source }
         val declaredKind = when {
             isTorrent -> PlaybackMediaKind.TORRENT
             forceHls -> PlaybackMediaKind.HLS
+            cloudstreamLink?.type == com.lagradost.cloudstream3.utils.ExtractorLinkType.DASH -> PlaybackMediaKind.DASH
             else -> PlaybackMediaKind.AUTO
         }
         val normalized = PlaybackRequestNormalizer.normalize(
@@ -2330,7 +2334,8 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                 mediaKind = mediaKind,
                 headers = playHeaders,
                 subtitles = activePlaybackSubtitles,
-                externalAudio = pendingExternalAudio,
+                externalAudio = cloudstreamLink?.audioTracks
+                    ?: pendingExternalAudio.map { ContentExternalTrack(it.url, it.lang) },
                 startPositionMs = initialStartMs ?: 0L,
             ),
         )
@@ -2734,6 +2739,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         }
         currentVideoSource = source
         availableVideos = emptyList()
+        cloudstreamPlaybackLinks.clear()
         currentVideoIndex = 0
         pendingExternalSubtitles = emptyList()
         pendingExternalAudio = emptyList()
@@ -2765,7 +2771,6 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                 .takeIf { it >= 0 }
                 ?: 0
             updateExternalSubtitleCatalog(subtitlesByUrl.values.toList())
-            pendingExternalAudio = selected.audioTracks
             Log.d(
                 "VideoPlayerActivity",
                 "Starting Cloudstream playback after link collection url=${selected.videoUrl} " +
@@ -2823,6 +2828,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                         },
                     )
                     if (videosByUrl.putIfAbsent(video.videoUrl, updatedVideo) != null) return@collect
+                    cloudstreamPlaybackLinks[video.videoUrl] = event
                     refreshVideos()
                     // Match Cloudstream's generator behavior: publish and consume links as callbacks
                     // arrive instead of waiting for every extractor to finish.

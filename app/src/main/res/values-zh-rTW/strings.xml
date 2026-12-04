@@ -370,7 +370,7 @@
     <string name="status_dropped">棄追</string>
     <string name="disable_all">全部禁用</string>
     <string name="report">報告</string>
-    <string name="show_all">選是全部</string>
+    <string name="show_all">顯示全部</string>
     <string name="invalid_domain_message">無效的網域</string>
     <string name="select_range">選擇範圍</string>
     <string name="clear_all_history">清除所有歷史紀錄</string>
@@ -477,7 +477,7 @@
     <string name="directories">目錄</string>
     <string name="manage_categories">漫畫類別</string>
     <string name="color_light">淺色</string>
-    <string name="search_hint">輸入漫畫標題、類型或名稱</string>
+    <string name="search_hint">輸入標題、作者、標籤或來源名稱</string>
     <string name="description">描述</string>
     <string name="reader_zoom_buttons">顯示縮放按鈕</string>
     <string name="main_screen_sections">主畫面欄目</string>
@@ -795,7 +795,7 @@
     <string name="additional_action_required">需要額外操作</string>
     <string name="adult">成人</string>
     <string name="adult_content_filtering">成人內容過濾</string>
-    <string name="advanced_search">高級搜索</string>
+    <string name="advanced_search">進階搜尋</string>
     <string name="ai_api_open_settings_hint">API 尚未完整配置，進入下一頁後可填寫 endpoint 和 key。</string>
     <string name="ai_api_provider_custom">自定義</string>
     <string name="ai_api_settings">API 提供商</string>
@@ -4270,4 +4270,18 @@
     <string name="suggestion_source_picker_reset_filters">重設篩選</string>
     <string name="suggestion_source_picker_clear_selection">清空選取</string>
     <string name="suggestion_source_picker_filter_value">%1$s · %2$s</string>
+    <string name="search_chip_advanced">進階</string>
+    <string name="search_chip_filters">篩選</string>
+    <string name="search_advanced_title_hint">不限標題</string>
+    <string name="search_advanced_author_hint">不限作者</string>
+    <string name="search_advanced_tags_hint">用逗號分隔，-排除</string>
+    <string name="search_advanced_tags_syntax">多個標籤用逗號分隔 · 前綴「-」表示排除</string>
+    <string name="search_advanced_chip">%1$s：%2$s</string>
+    <string name="search_advanced_chip_remove">移除%1$s</string>
+    <string name="search_starting">正在搜尋書庫…</string>
+    <string name="search_preparing_sources">正在準備來源</string>
+    <string name="search_see_all">查看全部</string>
+    <string name="search_empty_hint">換個關鍵字，或放寬篩選條件</string>
+    <string name="search_adjust_filters">調整篩選</string>
+    <string name="search_include_disabled">包含已停用的來源</string>
 </resources>

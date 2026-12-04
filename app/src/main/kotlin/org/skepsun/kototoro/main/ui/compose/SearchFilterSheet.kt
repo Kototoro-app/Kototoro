@@ -1,15 +1,9 @@
 package org.skepsun.kototoro.main.ui.compose
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -23,6 +17,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -31,11 +26,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
@@ -60,13 +55,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.jsonsource.SourceType
 import org.skepsun.kototoro.core.prefs.InterfaceStyle
@@ -116,18 +115,12 @@ private val SearchFiltersSaver = listSaver<SearchFilters, Any>(
     },
 )
 
-/** Compact control height: tall enough for a remote's focus ring, tight enough not to waste a row. */
-private val FilterControlMinHeight = 44.dp
-
-/** The unselected shape of a source-type chip; a selected one morphs into a pill. */
-private val SourceTypeChipShape = RoundedCornerShape(12.dp)
+private val FilterChipHeight = 34.dp
 
 /**
  * The search filter panel.
  *
- * The sheet hugs its content (up to [SearchFilterSheetMaxHeightFraction] of the host) instead of filling the screen, so
- * the docked footer sits right under the last group rather than below a block of dead space, and the header is pushed
- * below the status bar instead of sliding under it.
+ * The header and footer surround a content-sized body that scrolls if the sheet reaches the system bars.
  *
  * [resolvedLanguagePresetId] is what the language row highlights while the draft still follows the global browsing
  * preset ([SearchFilters.PRESET_FOLLOW_GLOBAL]); tapping any preset pins it for search only.
@@ -224,87 +217,76 @@ private fun SearchFilterSheetScaffold(
     val activeCount = draft.countActiveFilters()
     val isDefault = draft == SearchFilters()
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val sheetMaxHeight = maxHeight * SearchFilterSheetMaxHeightFraction
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                // The sheet is expanded up to 88% of the host, so the header has to stay clear of the status bar
-                // once it grows; the card itself then hugs the bottom, right above the navigation bar.
-                .statusBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            contentAlignment = Alignment.BottomCenter,
-        ) {
-            KototoroSheetSurface(
-                // Content-hugging: the card is only as tall as the groups it holds, so the docked footer sits
-                // right under them instead of below a screenful of empty sheet.
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = sheetMaxHeight),
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    SheetDragHandle(
-                        modifier = Modifier
-                            .align(Alignment.CenterHorizontally)
-                            .then(dragModifier),
-                    )
-                    FilterSheetHeader(
-                        activeCount = activeCount,
-                        showTemporaryScope = temporaryScope,
-                    )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            // fill = false lets the group column stop at its content, so a short panel does not
-                            // stretch and a long one still scrolls inside the bounded height above.
-                            .weight(1f, fill = false)
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        ContentKindSection(
-                            selected = draft.contentKinds,
-                            onToggle = { kind ->
-                                onDraftChange(
-                                    draft.copy(
-                                        contentKinds = draft.contentKinds.toggleOrAll(kind, ALL_SEARCH_CONTENT_KINDS),
-                                    ),
-                                )
-                            },
-                        )
-                        if (showLanguageSection) {
-                            LanguagePresetSection(
-                                presets = languagePresets,
-                                highlightedPresetId = highlightedPresetId,
-                                onPresetSelected = { presetId ->
-                                    onDraftChange(draft.copy(languagePresetId = presetId))
-                                },
-                                onManagePresets = onManageLanguagePresets,
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        KototoroSheetSurface(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                SheetDragHandle(
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .then(dragModifier),
+                )
+                FilterSheetHeader(
+                    activeCount = activeCount,
+                    showTemporaryScope = temporaryScope,
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        // fill = false lets the group column stop at its content, so a short panel does not
+                        // stretch and a long one still scrolls inside the bounded height above.
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    ContentKindSection(
+                        selected = draft.contentKinds,
+                        onToggle = { kind ->
+                            onDraftChange(
+                                draft.copy(
+                                    contentKinds = draft.contentKinds.toggleOrAll(kind, ALL_SEARCH_CONTENT_KINDS),
+                                ),
                             )
-                        }
-                        SourceTypeSection(
-                            selected = draft.sourceTypes,
-                            onToggle = { type ->
-                                onDraftChange(
-                                    draft.copy(sourceTypes = draft.sourceTypes.toggleOrAll(type, ALL_SOURCE_TYPES)),
-                                )
+                        },
+                    )
+                    if (showLanguageSection) {
+                        LanguagePresetSection(
+                            presets = languagePresets,
+                            highlightedPresetId = highlightedPresetId,
+                            onPresetSelected = { presetId ->
+                                onDraftChange(draft.copy(languagePresetId = presetId))
                             },
-                            onSelectAll = { onDraftChange(draft.copy(sourceTypes = ALL_SOURCE_TYPES)) },
-                        )
-                        OptionsSection(
-                            draft = draft,
-                            blacklistedTagCount = blacklistedTagCount,
-                            onDraftChange = onDraftChange,
-                            onOpenGlobalTagBlacklist = onOpenGlobalTagBlacklist,
+                            onManagePresets = onManageLanguagePresets,
                         )
                     }
-                    FilterSheetFooter(
-                        resetEnabled = !isDefault,
-                        onReset = onReset,
-                        onCancel = onCancel,
-                        onApply = onApply,
+                    SourceTypeSection(
+                        selected = draft.sourceTypes,
+                        onToggle = { type ->
+                            onDraftChange(
+                                draft.copy(sourceTypes = draft.sourceTypes.toggleOrAll(type, ALL_SOURCE_TYPES)),
+                            )
+                        },
+                        onSelectAll = { onDraftChange(draft.copy(sourceTypes = ALL_SOURCE_TYPES)) },
+                    )
+                    OptionsSection(
+                        draft = draft,
+                        blacklistedTagCount = blacklistedTagCount,
+                        onDraftChange = onDraftChange,
+                        onOpenGlobalTagBlacklist = onOpenGlobalTagBlacklist,
                     )
                 }
+                FilterSheetFooter(
+                    resetEnabled = !isDefault,
+                    onReset = onReset,
+                    onCancel = onCancel,
+                    onApply = onApply,
+                )
             }
         }
     }
@@ -319,13 +301,13 @@ private fun FilterSheetHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 6.dp),
+            .padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
             text = stringResource(R.string.filter),
-            style = MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, lineHeight = 24.sp),
             fontWeight = FontWeight.Bold,
         )
         if (activeCount > 0) {
@@ -370,46 +352,24 @@ private fun ContentKindSection(
     selected: Set<SearchContentKind>,
     onToggle: (SearchContentKind) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SectionTitle(title = stringResource(R.string.type))
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             SEARCH_CONTENT_KIND_OPTIONS.forEachIndexed { index, option ->
-                val checked = option.kind in selected
-                ToggleButton(
-                    checked = checked,
-                    onCheckedChange = { onToggle(option.kind) },
-                    shapes = when (index) {
-                        0 -> if (SEARCH_CONTENT_KIND_OPTIONS.size == 1) {
-                            singleToggleShapes()
-                        } else {
-                            ButtonGroupDefaults.connectedLeadingButtonShapes()
-                        }
-                        SEARCH_CONTENT_KIND_OPTIONS.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                    },
-                    colors = filterToggleColors(),
-                    contentPadding = PaddingValues(horizontal = 10.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = FilterControlMinHeight)
-                        .tvFocusable(shape = CircleShape, addFocusTarget = false),
-                ) {
-                    Icon(
-                        painter = painterResource(option.kind.iconRes()),
-                        contentDescription = null,
-                        modifier = Modifier.size(ToggleButtonDefaults.IconSize),
-                    )
-                    Text(
-                        text = stringResource(option.titleRes),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.padding(start = ToggleButtonDefaults.IconSpacing),
-                    )
-                }
+                val start = if (index == 0) 20.dp else 4.dp
+                val end = if (index == SEARCH_CONTENT_KIND_OPTIONS.lastIndex) 20.dp else 4.dp
+                FilterToggle(
+                    text = stringResource(option.titleRes),
+                    checked = option.kind in selected,
+                    onClick = { onToggle(option.kind) },
+                    shape = RoundedCornerShape(topStart = start, bottomStart = start, topEnd = end, bottomEnd = end),
+                    leadingIcon = painterResource(option.kind.iconRes()),
+                    minHeight = 40.dp,
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
     }
@@ -423,17 +383,10 @@ private fun LanguagePresetSection(
     onPresetSelected: (Long) -> Unit,
     onManagePresets: (() -> Unit)?,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SectionTitle(
             title = stringResource(R.string.show_language_preset_filter),
-            action = onManagePresets?.let { manage ->
-                {
-                    ManagePill(
-                        onClick = manage,
-                        modifier = Modifier.tvFocusable(shape = CircleShape, addFocusTarget = false),
-                    )
-                }
-            },
+            action = onManagePresets?.let { manage -> { ManagePill(onClick = manage) } },
         )
         val entries = listOf(SearchFilters.PRESET_ALL to stringResource(R.string.all)) +
             presets.map { preset -> preset.id to preset.title }
@@ -441,31 +394,14 @@ private fun LanguagePresetSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            entries.forEachIndexed { index, (presetId, title) ->
-                ToggleButton(
+            entries.forEach { (presetId, title) ->
+                FilterToggle(
+                    text = title,
                     checked = highlightedPresetId == presetId,
-                    onCheckedChange = { onPresetSelected(presetId) },
-                    shapes = when {
-                        entries.size == 1 -> singleToggleShapes()
-                        index == 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                        index == entries.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                    },
-                    colors = filterToggleColors(),
-                    contentPadding = PaddingValues(horizontal = 14.dp),
-                    modifier = Modifier
-                        .heightIn(min = FilterControlMinHeight)
-                        .tvFocusable(shape = CircleShape, addFocusTarget = false),
-                ) {
-                    Text(
-                        text = title,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                }
+                    onClick = { onPresetSelected(presetId) },
+                )
             }
         }
     }
@@ -478,7 +414,7 @@ private fun SourceTypeSection(
     onToggle: (SourceType) -> Unit,
     onSelectAll: () -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SectionTitle(
             title = stringResource(R.string.source_type),
             subtitle = stringResource(
@@ -491,7 +427,6 @@ private fun SourceTypeSection(
                     ManagePill(
                         onClick = onSelectAll,
                         label = stringResource(R.string.select_all),
-                        modifier = Modifier.tvFocusable(shape = CircleShape, addFocusTarget = false),
                     )
                 }
             } else {
@@ -505,42 +440,57 @@ private fun SourceTypeSection(
         ) {
             SOURCE_TYPE_OPTIONS.forEach { option ->
                 val checked = option.type in selected
-                ToggleButton(
+                FilterToggle(
+                    text = stringResource(option.titleRes),
                     checked = checked,
-                    onCheckedChange = { onToggle(option.type) },
-                    shapes = ToggleButtonShapes(SourceTypeChipShape, SourceTypeChipShape, CircleShape),
-                    colors = filterToggleColors(),
-                    contentPadding = PaddingValues(horizontal = 10.dp),
-                    modifier = Modifier
-                        .heightIn(min = FilterControlMinHeight)
-                        .tvFocusable(shape = CircleShape, addFocusTarget = false),
-                ) {
-                    AnimatedVisibility(
-                        visible = checked,
-                        enter = expandHorizontally() + fadeIn(),
-                        exit = shrinkHorizontally() + fadeOut(),
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_check),
-                            contentDescription = null,
-                            modifier = Modifier
-                                .size(ToggleButtonDefaults.IconSize)
-                                .padding(end = ToggleButtonDefaults.IconSpacing),
-                        )
-                    }
-                    Icon(
-                        painter = rememberSafePainter(option.iconRes),
-                        contentDescription = null,
-                        modifier = Modifier.size(ToggleButtonDefaults.IconSize),
-                    )
-                    Text(
-                        text = stringResource(option.titleRes),
-                        maxLines = 1,
-                        style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.padding(start = ToggleButtonDefaults.IconSpacing),
-                    )
-                }
+                    onClick = { onToggle(option.type) },
+                    // The check occupies the same slot as the source icon in both states.
+                    leadingIcon = if (checked) painterResource(R.drawable.ic_check) else rememberSafePainter(option.iconRes),
+                )
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun FilterToggle(
+    text: String,
+    checked: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    shape: Shape = CircleShape,
+    leadingIcon: Painter? = null,
+    minHeight: Dp = FilterChipHeight,
+) {
+    // Keep Material's layout reservation compact while Compose still expands the pointer target.
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides minHeight) {
+        ToggleButton(
+            checked = checked,
+            onCheckedChange = { onClick() },
+            shapes = ToggleButtonShapes(shape, shape, shape),
+            colors = filterToggleColors(),
+            contentPadding = PaddingValues(horizontal = 10.dp),
+            modifier = modifier
+                .widthIn(min = 48.dp)
+                .heightIn(min = minHeight)
+                .tvFocusable(shape = shape, addFocusTarget = false),
+        ) {
+            if (leadingIcon != null) {
+                Icon(
+                    painter = leadingIcon,
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+            Text(
+                text = text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.labelMedium,
+                letterSpacing = 0.sp,
+                modifier = Modifier.padding(start = if (leadingIcon != null) 4.dp else 0.dp),
+            )
         }
     }
 }
@@ -553,8 +503,7 @@ private fun OptionsSection(
     onDraftChange: (SearchFilters) -> Unit,
     onOpenGlobalTagBlacklist: (() -> Unit)?,
 ) {
-    val showBlacklistRow = onOpenGlobalTagBlacklist != null
-    val rowCount = if (showBlacklistRow) 3 else 2
+    val rowCount = if (onOpenGlobalTagBlacklist != null) 3 else 2
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -575,46 +524,18 @@ private fun OptionsSection(
             onCheckedChange = { onDraftChange(draft.copy(hideEmpty = it)) },
             shape = optionRowShape(1, rowCount),
         )
-        if (showBlacklistRow && onOpenGlobalTagBlacklist != null) {
-            Surface(
+        if (onOpenGlobalTagBlacklist != null) {
+            FilterOptionRow(
+                iconRes = R.drawable.ic_tag,
+                title = stringResource(R.string.blacklisted_tags),
+                subtitle = if (blacklistedTagCount > 0) {
+                    stringResource(R.string.global_tag_blacklist_active, blacklistedTagCount)
+                } else {
+                    stringResource(R.string.global_tag_blacklist_inactive)
+                },
                 shape = optionRowShape(2, rowCount),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier.fillMaxWidth(),
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 56.dp)
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_tag),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.blacklisted_tags),
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
-                        Text(
-                            text = if (blacklistedTagCount > 0) {
-                                stringResource(R.string.global_tag_blacklist_active, blacklistedTagCount)
-                            } else {
-                                stringResource(R.string.global_tag_blacklist_inactive)
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    ManagePill(
-                        onClick = onOpenGlobalTagBlacklist,
-                        modifier = Modifier.tvFocusable(shape = CircleShape, addFocusTarget = false),
-                    )
-                }
+                ManagePill(onClick = onOpenGlobalTagBlacklist)
             }
         }
     }
@@ -628,7 +549,39 @@ private fun OptionSwitchRow(
     subtitle: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
-    shape: androidx.compose.ui.graphics.Shape,
+    shape: Shape,
+) {
+    FilterOptionRow(
+        iconRes = iconRes,
+        title = title,
+        subtitle = subtitle,
+        shape = shape,
+        rowModifier = Modifier
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .tvFocusable(shape = shape, addFocusTarget = false),
+    ) {
+        Switch(
+            checked = checked,
+            onCheckedChange = null,
+            thumbContent = {
+                Icon(
+                    imageVector = if (checked) Icons.Rounded.Check else Icons.Rounded.Close,
+                    contentDescription = null,
+                    modifier = Modifier.size(SwitchDefaults.IconSize),
+                )
+            },
+        )
+    }
+}
+
+@Composable
+private fun FilterOptionRow(
+    iconRes: Int,
+    title: String,
+    subtitle: String,
+    shape: Shape,
+    rowModifier: Modifier = Modifier,
+    trailingContent: @Composable () -> Unit,
 ) {
     Surface(
         shape = shape,
@@ -638,41 +591,27 @@ private fun OptionSwitchRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
-                .tvFocusable(shape = shape, addFocusTarget = false)
-                .heightIn(min = 56.dp)
-                .padding(horizontal = 14.dp, vertical = 8.dp),
+                .then(rowModifier)
+                .heightIn(min = 52.dp)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(
                 painter = painterResource(iconRes),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(18.dp),
             )
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyLarge,
-                )
+                Text(text = title, style = MaterialTheme.typography.bodyMedium)
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Switch(
-                checked = checked,
-                onCheckedChange = null,
-                thumbContent = {
-                    Icon(
-                        imageVector = if (checked) Icons.Rounded.Check else Icons.Rounded.Close,
-                        contentDescription = null,
-                        modifier = Modifier.size(SwitchDefaults.IconSize),
-                    )
-                },
-            )
+            trailingContent()
         }
     }
 }
@@ -689,29 +628,34 @@ private fun FilterSheetFooter(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TextButton(
-            onClick = onReset,
-            enabled = resetEnabled,
-            modifier = Modifier.tvFocusable(enabled = resetEnabled, shape = CircleShape, addFocusTarget = false),
-        ) {
-            Text(stringResource(R.string.reset))
-        }
-        Spacer(modifier = Modifier.weight(1f))
-        TextButton(
-            onClick = onCancel,
-            modifier = Modifier.tvFocusable(shape = CircleShape, addFocusTarget = false),
-        ) {
-            Text(stringResource(android.R.string.cancel))
-        }
-        Button(
-            onClick = onApply,
-            modifier = Modifier.tvFocusable(shape = CircleShape, addFocusTarget = false),
-        ) {
-            Text(stringResource(R.string.apply))
+        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 40.dp) {
+            TextButton(
+                onClick = onReset,
+                contentPadding = PaddingValues(horizontal = 8.dp),
+                enabled = resetEnabled,
+                modifier = Modifier.tvFocusable(enabled = resetEnabled, shape = CircleShape, addFocusTarget = false),
+            ) {
+                Text(stringResource(R.string.reset))
+            }
+            Spacer(modifier = Modifier.weight(1f))
+            TextButton(
+                onClick = onCancel,
+                contentPadding = PaddingValues(horizontal = 8.dp),
+                modifier = Modifier.tvFocusable(shape = CircleShape, addFocusTarget = false),
+            ) {
+                Text(stringResource(android.R.string.cancel))
+            }
+            Button(
+                onClick = onApply,
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                modifier = Modifier.tvFocusable(shape = CircleShape, addFocusTarget = false),
+            ) {
+                Text(stringResource(R.string.apply))
+            }
         }
     }
 }
@@ -728,21 +672,26 @@ private fun SectionTitle(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f, fill = false),
-        )
-        if (subtitle != null) {
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Text(
-                text = subtitle,
-                style = MaterialTheme.typography.labelMedium,
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f, fill = false),
             )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
-        Spacer(modifier = Modifier.weight(1f))
         action?.invoke()
     }
 }
@@ -750,45 +699,34 @@ private fun SectionTitle(
 @Composable
 private fun ManagePill(
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
     label: String = stringResource(R.string.manage),
 ) {
-    TextButton(
-        onClick = onClick,
-        modifier = modifier,
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-    ) {
-        Text(text = label, style = MaterialTheme.typography.labelLarge)
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides FilterChipHeight) {
+        TextButton(
+            onClick = onClick,
+            modifier = Modifier
+                .heightIn(min = FilterChipHeight)
+                .tvFocusable(shape = CircleShape, addFocusTarget = false),
+            contentPadding = PaddingValues(horizontal = 8.dp),
+        ) {
+            Text(text = label, style = MaterialTheme.typography.labelMedium)
+        }
     }
 }
-
-/** `All` alone reads as a lonely circle, so a one-entry group keeps a padded pill instead of the connected shapes. */
-private fun singleToggleShapes(): ToggleButtonShapes = ToggleButtonShapes(CircleShape, CircleShape, CircleShape)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun filterToggleColors() = ToggleButtonDefaults.colors(
     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-    checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-    checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+    checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+    checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
 )
 
-/** Outer rows round by 20.dp, the seam between two rows by 6.dp: one card visually split into rows. */
-private fun optionRowShape(index: Int, count: Int): androidx.compose.ui.graphics.Shape {
-    val outer = 20.dp
-    val inner = 6.dp
-    return when {
-        count <= 1 -> RoundedCornerShape(outer)
-        index == 0 -> RoundedCornerShape(topStart = outer, topEnd = outer, bottomStart = inner, bottomEnd = inner)
-        index == count - 1 -> RoundedCornerShape(
-            topStart = inner,
-            topEnd = inner,
-            bottomStart = outer,
-            bottomEnd = outer,
-        )
-        else -> RoundedCornerShape(inner)
-    }
+private fun optionRowShape(index: Int, count: Int): Shape {
+    val top = if (index == 0) 18.dp else 4.dp
+    val bottom = if (index == count - 1) 18.dp else 4.dp
+    return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
 }
 
 private fun SearchFilters.countActiveFilters(): Int {
@@ -806,9 +744,6 @@ private fun SearchContentKind.iconRes(): Int = when (this) {
     SearchContentKind.NOVEL -> R.drawable.ic_content_novel
     SearchContentKind.VIDEO -> R.drawable.ic_content_video
 }
-
-/** How much of the host the panel may take before its body starts scrolling. */
-private const val SearchFilterSheetMaxHeightFraction = 0.88f
 
 internal fun <T> Set<T>.toggleOrAll(item: T, allItems: Set<T>): Set<T> {
     val updated = toMutableSet().apply {

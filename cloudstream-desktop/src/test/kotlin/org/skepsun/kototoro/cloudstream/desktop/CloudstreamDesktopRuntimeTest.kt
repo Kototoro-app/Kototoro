@@ -100,6 +100,9 @@ class CloudstreamDesktopRuntimeTest {
         assertEquals("https://fixture.invalid", stream.headers!!.entries.single { it.key.equals("Referer", true) }.value)
         assertTrue(stream.headers!!.containsKey("User-Agent"))
         assertEquals(listOf("https://fixture.invalid/subtitles/episode-1.vtt"), stream.externalSubtitleTracks.map { it.url })
+        val audio = stream.externalAudioTracks.single()
+        assertEquals("https://fixture.invalid/audio/episode-1.m4a", audio.url)
+        assertEquals(mapOf("Referer" to "https://fixture.invalid/audio", "User-Agent" to "Fixture audio"), audio.headers)
 
         assertTrue(registry.unload("FixtureRepo"))
         assertFalse(registry.owns(name))

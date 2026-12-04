@@ -50,6 +50,7 @@ data class MainAppState(
     val onQueryChanged: (String) -> Unit = {},
     val onSearch: (String) -> Unit = {},
     val initialSearchKind: SearchKind = SearchKind.SIMPLE,
+    val initialAdvancedQuery: AdvancedSearchParams? = null,
     val initialSearchSourceTypes: Set<SourceType> = emptySet(),
     val initialSearchContentKinds: Set<SearchContentKind> = emptySet(),
     val onSearchWithOptions: (
