@@ -272,6 +272,8 @@ data class DesktopAppState(
     val sources: List<SourceListing> = emptyList(),
     /** Sources the user turned off on the extensions page; Android keeps them installed but stops offering them. */
     val disabledSources: Set<String> = emptySet(),
+    /** Android's source lock (`SourceLockStore`): these sources keep [disabledSources]' value whatever a bulk switch asks. */
+    val lockedSources: Set<String> = emptySet(),
     /**
      * Android's `source_nsfw_overrides` / `source_sfw_overrides`: sources the user forced adult or SFW from the
      * selection bar, so the adult-content targets and the suggestion filter see the same flag Android does.
@@ -530,6 +532,7 @@ class DesktopController(
         } ?: DesktopInterfaceStyle.MATERIAL,
         language = restoredLanguage(),
         disabledSources = session.disabledSources(),
+        lockedSources = session.lockedSources(),
         sourceNsfwOverrides = session.sourceNsfwOverrides(),
         jarPriorityOrder = session.jarPriorityOrder(),
         chaptersClearAuto = session.chaptersClearAuto(),
@@ -1052,6 +1055,7 @@ class DesktopController(
 
     fun refreshSources() = action {
         mutableState.update { it.copy(sources = sourceDescriptors(), disabledSources = session.disabledSources(),
+            lockedSources = session.lockedSources(),
             sourceNsfwOverrides = session.sourceNsfwOverrides(),
             installedEntries = session.installedEntries(), error = session.startupErrors.firstOrNull()) }
     }
@@ -1073,11 +1077,23 @@ class DesktopController(
         mutableState.update { previous ->
             val hidden = previous.selectedSource?.takeIf { it.source.name in disabled }
             previous.copy(disabledSources = disabled,
+                lockedSources = session.lockedSources(),
                 selectedSource = if (hidden != null) null else previous.selectedSource,
                 descriptor = if (hidden != null) null else previous.descriptor,
                 items = if (hidden != null) emptyList() else previous.items,
                 screen = if (hidden != null) DesktopScreen.EXTENSIONS else previous.screen)
         }
+    }
+
+    /**
+     * Android's `SourceSettingsViewModel.toggleLock`: pins the source at the state it is in now, or releases it. The
+     * switch itself already holds that state, so only the lock name is stored; while it stays, [setSourceEnabled] and
+     * the bulk buttons leave the source alone.
+     */
+    fun toggleSourceLock(name: String) = action {
+        val locked = name in state.value.lockedSources
+        session.setSourceLock(name, !locked)
+        mutableState.update { it.copy(lockedSources = session.lockedSources()) }
     }
 
     /**

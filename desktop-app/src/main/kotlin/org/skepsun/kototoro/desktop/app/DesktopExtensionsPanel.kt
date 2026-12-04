@@ -482,6 +482,30 @@ private fun InstalledExtensions(
                             modifier = Modifier.testTag("extension-uninstall:${entry.id}"),
                         ) { Text(desktopText("extensions.uninstall")) }
                     }
+                    if (entry.id in expanded) {
+                        entry.sourceNames.forEach { name ->
+                            val listing = state.sources.firstOrNull { it.source.name == name }
+                            SettingsRowDivider()
+                            // Android's source row: the label opens that source's settings, the switch only enables it.
+                            SettingsSplitSwitchRow(
+                                title = listing?.displayName ?: name,
+                                summary = listing?.let {
+                                    listOf(
+                                        DesktopSourceLabels.contentType(it.source.contentType),
+                                        DesktopSourceLabels.ecosystem(it.ecosystem),
+                                        it.source.locale,
+                                    ).joinToString(" · ")
+                                },
+                                checked = name !in state.disabledSources,
+                                enabled = enabled && name !in state.lockedSources,
+                                onClick = { controller.sourceSettings(name) },
+                                onCheckedChange = { controller.setSourceEnabled(name, it) },
+                                modifier = Modifier.padding(start = SourceRowIndent),
+                                testTag = "extension-source-open:$name",
+                                switchTag = "extension-source:$name",
+                            )
+                        }
+                    }
                 }
                 // Android's package tab continues with what the repositories offer; these rows install in place.
                 installable.forEachIndexed { index, (repository, extension) ->
@@ -823,7 +847,7 @@ private fun ManagedSources(
                                     title = listing.displayName,
                                     summary = summary,
                                     checked = name !in state.disabledSources,
-                                    enabled = enabled,
+                                    enabled = enabled && name !in state.lockedSources,
                                     onCheckedChange = { controller.setSourceEnabled(name, it) },
                                     onClick = { controller.sourceSettings(name) },
                                     testTag = "source-settings:$name",

@@ -65,6 +65,8 @@ class DesktopSession private constructor(
 ) : Closeable {
     private val ids = AtomicLong()
     private val installed = storage.preferences.open("desktop_extensions")
+    /** Android's `SourceLockStore` file: one boolean per source name, exactly as the phone build writes it. */
+    private val sourceLocks = storage.preferences.open("source_locks")
     internal val repositories = DesktopRepositories(storage.paths.root,
         storage.preferences.open("desktop_repositories"), mirror = githubMirror::rewrite)
     internal val sourceDiagnostics = DesktopSourceDiagnostics(storage.paths.root)
@@ -392,17 +394,35 @@ class DesktopSession private constructor(
     fun disabledSources(): Set<String> =
         (installed.snapshot()["disabled_sources"] as? SourcePreferenceValue.TextSet)?.values.orEmpty()
 
+    /**
+     * Android's `SourceLockStore`: the `source_locks` preference file, one key per source whose switch is pinned to
+     * the state it had when the lock was set. Keeping the same file and key shape as the phone build means a synced
+     * or restored settings file describes the same sources without a translation step.
+     */
+    fun lockedSources(): Set<String> = sourceLocks.snapshot()
+        .filterValues { (it as? SourcePreferenceValue.Toggle)?.value == true }
+        .keys
+
+    /** Locks [name] at the state it has now, or removes its entry; the stored switch value is left untouched. */
+    fun setSourceLock(name: String, locked: Boolean) {
+        sourceLocks.edit(SourcePreferenceEdit(changes = mapOf(
+            name to if (locked) SourcePreferenceValue.Toggle(true) else null,
+        )))
+    }
+
     /** Stores the switch state; enabling drops the name instead of keeping a growing "false" set. */
     fun setSourceEnabled(name: String, enabled: Boolean) = setSourcesEnabled(listOf(name), enabled)
 
     /**
      * Android's `setSourcesEnabled(ids, enabled)` for the bulk buttons: one store write for the whole batch, so a
      * "disable all in the current filter" cannot leave the list half switched when the process dies mid-way.
+     * A locked source is skipped, exactly as Android's lock ignores bulk switches; only unlocking makes it writable.
      */
     fun setSourcesEnabled(names: Collection<String>, enabled: Boolean) {
-        if (names.isEmpty()) return
+        val targets = names.filterNot { it in lockedSources() }
+        if (targets.isEmpty()) return
         val disabled = disabledSources().toMutableSet()
-        if (enabled) disabled -= names.toSet() else disabled += names
+        if (enabled) disabled -= targets.toSet() else disabled += targets
         installed.edit(SourcePreferenceEdit(changes = mapOf(
             "disabled_sources" to SourcePreferenceValue.TextSet(disabled),
         )))
