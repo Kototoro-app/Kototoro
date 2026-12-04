@@ -45,6 +45,8 @@ import org.skepsun.kototoro.reader.core.IntSize
 import org.skepsun.kototoro.reader.core.ReaderModeDetection
 import java.nio.file.Files
 import java.nio.file.Path
+import org.skepsun.kototoro.desktop.runtime.DesktopInstallPhase
+import org.skepsun.kototoro.desktop.runtime.DesktopInstallProgress
 import org.skepsun.kototoro.desktop.runtime.DesktopNovelHtml
 import org.skepsun.kototoro.desktop.runtime.NovelBlock
 import org.skepsun.kototoro.desktop.runtime.bookmarkText
@@ -236,6 +238,24 @@ data class DesktopIncognitoPrompt(
     val dontAskAgain: Boolean = false,
 )
 
+/**
+ * One package install in flight, keyed by the catalogue package name (a picked file uses its file name). Android keeps
+ * the same set in `ExtensionInstallService._installing`; here it also feeds the row's stage line and cancel button.
+ */
+data class DesktopExtensionInstall(
+    val id: String,
+    val label: String,
+    val phase: DesktopInstallPhase = DesktopInstallPhase.DOWNLOADING,
+    val bytesRead: Long = 0,
+    /** The declared download size; -1 when the server sends none or the body is gzip-compressed. */
+    val contentLength: Long = -1,
+    /** Android's converter has no cancellation points, so the row hides its button while it runs. */
+    val cancellable: Boolean = true,
+) {
+    /** Null when no total is known, which the row draws as an indeterminate bar. */
+    val fraction: Float? get() = if (contentLength > 0) (bytesRead.toFloat() / contentLength).coerceIn(0f, 1f) else null
+}
+
 data class DesktopAppState(
     val screen: DesktopScreen = DesktopScreen.EXPLORE,
     val appearance: DesktopAppearance = DesktopAppearance.SYSTEM,
@@ -268,6 +288,11 @@ data class DesktopAppState(
     val extensionInstallPolicies: Map<String, ExtensionInstallPolicy> = emptyMap(),
     /** Android's `ConfirmPackageInstall`: the row waiting for "install and enable" / "install only". */
     val installPrompt: DesktopInstallRequest? = null,
+    /**
+     * Installs running right now, one entry per package. They are deliberately kept out of `busy`: an install must
+     * never disable the window's buttons or queue navigation behind the gate.
+     */
+    val extensionInstalls: Map<String, DesktopExtensionInstall> = emptyMap(),
     val repositories: List<DesktopRepository> = emptyList(),
     /**
      * The repository the available list is filtered to (Android's repository chip on the packages tab); null lists
@@ -469,6 +494,13 @@ class DesktopController(
     private val job = SupervisorJob()
     private val scope = CoroutineScope(job + Dispatchers.IO)
     private val gate = Mutex()
+    /**
+     * Installs do not take [gate]: a package download must not queue the window's navigation behind it. Their registry
+     * and preference writes still run one at a time behind [installLock], and [installState] guards the job map.
+     */
+    private val installLock = Mutex()
+    private val installState = Any()
+    private val installs = mutableMapOf<String, Job>()
     private val actionState = Any()
     private var pendingActions = 0
     private val readerPreferences = session.storage.preferences.open("desktop_reader")
@@ -1089,17 +1121,22 @@ class DesktopController(
      * user chose this file, so `ASK_EVERY_TIME` means "install it and show its sources", the question belongs to the
      * catalogue row, which is where a repository names dozens of sources at once.
      */
-    fun importJar(path: Path, destination: DesktopScreen = DesktopScreen.EXPLORE) = action {
+    fun importJar(path: Path, destination: DesktopScreen = DesktopScreen.EXPLORE): Job {
         val kind = path.installKind()
         val policy = state.value.extensionInstallPolicies.policyFor(kind)
-        val extension = session.importJar(path, policy != ExtensionInstallPolicy.INSTALL_ONLY)
-        publishInstallation(extension.label, desktopText("extensions.imported"), destination)
+        val name = path.fileName?.toString().orEmpty().ifBlank { path.toString() }
+        return startInstall(name, name, desktopText("extensions.imported"), destination) { progress ->
+            session.importJar(path, policy != ExtensionInstallPolicy.INSTALL_ONLY, progress)
+        }
     }
 
     /**
      * Android's `installPackage` for a catalogue row: the stored policy answers for the user, and `ASK_EVERY_TIME`
      * puts the same question Android's `UnifiedInstallChoiceDialog` does — unless this is an update, which Android
      * installs without asking and whose sources keep the switches they already have.
+     *
+     * The install itself runs on the controller's own scope, not through [action]: it never sets `busy`, so the page,
+     * the navigation rail and the other tabs stay usable while the package downloads.
      */
     fun installExtension(extension: ExtensionStoreIndex.Extension,
         from: DesktopRepositoryCatalog? = state.value.extensionCatalog): Job {

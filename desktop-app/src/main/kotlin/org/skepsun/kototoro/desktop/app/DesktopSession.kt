@@ -16,6 +16,8 @@ import org.skepsun.kototoro.cloudstream.desktop.CloudstreamPluginRegistry
 import org.skepsun.kototoro.cloudstream.desktop.CloudstreamSourceRuntime
 import org.skepsun.kototoro.desktop.runtime.DesktopCloudstreamRecord
 import org.skepsun.kototoro.desktop.runtime.DesktopDownloadPreferences
+import org.skepsun.kototoro.desktop.runtime.DesktopInstallPhase
+import org.skepsun.kototoro.desktop.runtime.DesktopInstallProgress
 import org.skepsun.kototoro.desktop.runtime.KEY_SOURCE_NSFW_OVERRIDES
 import org.skepsun.kototoro.desktop.runtime.KEY_SOURCE_SFW_OVERRIDES
 import org.skepsun.kototoro.desktop.runtime.desktopSourceNsfwOverrides
@@ -618,12 +620,18 @@ class DesktopSession private constructor(
      * [extensionInstallPolicies]); a picked file always installs, so a caller that asks the user first passes the
      * answer and never [org.skepsun.kototoro.extensions.install.ExtensionInstallPolicy.ASK_EVERY_TIME] itself.
      */
-    suspend fun importJar(path: Path, enableSources: Boolean? = null): InstalledExtension = withContext(Dispatchers.IO) {
+    suspend fun importJar(
+        path: Path,
+        enableSources: Boolean? = null,
+        progress: DesktopInstallProgress? = null,
+    ): InstalledExtension = withContext(Dispatchers.IO) {
         when (DesktopExtensionFiles.kind(path)) {
             // Mihon manga, Tsundoku novels and Aniyomi anime share the jar/APK pipeline; the manifest names the runtime.
-            DesktopExtensionKind.MIHON, DesktopExtensionKind.ANIYOMI -> installManaged(repositories.import(path), enableSources)
-            DesktopExtensionKind.PARSER -> installParser(repositories.importParserPlugin(path), enableSources)
-            DesktopExtensionKind.CLOUDSTREAM -> installCloudstream(repositories.importCloudstreamPlugin(path), enableSources)
+            DesktopExtensionKind.MIHON, DesktopExtensionKind.ANIYOMI ->
+                installManaged(repositories.import(path), enableSources, progress)
+            DesktopExtensionKind.PARSER -> installParser(repositories.importParserPlugin(path), enableSources, progress)
+            DesktopExtensionKind.CLOUDSTREAM ->
+                installCloudstream(repositories.importCloudstreamPlugin(path), enableSources, progress)
         }
     }
 
@@ -632,18 +640,27 @@ class DesktopSession private constructor(
         catalog: DesktopRepositoryCatalog,
         extension: ExtensionStoreIndex.Extension,
         enableSources: Boolean? = null,
+        progress: DesktopInstallProgress? = null,
     ): InstalledExtension = if (catalog.isParserPlugin(extension)) {
-        installParser(repositories.downloadParserPlugin(catalog, extension), enableSources)
+        installParser(repositories.downloadParserPlugin(catalog, extension, progress), enableSources, progress)
     } else if (catalog.isCloudstreamPlugin(extension)) {
-        installCloudstream(repositories.downloadCloudstreamPlugin(extension.resources.apkUrl, extension.packageName), enableSources)
+        installCloudstream(
+            repositories.downloadCloudstreamPlugin(extension.resources.apkUrl, extension.packageName, progress),
+            enableSources, progress,
+        )
     } else {
-        installManaged(repositories.download(catalog, extension), enableSources)
+        installManaged(repositories.download(catalog, extension, progress), enableSources, progress)
     }
 
-    private suspend fun installManaged(managed: DesktopManagedJar, enableSources: Boolean?): InstalledExtension =
+    private suspend fun installManaged(
+        managed: DesktopManagedJar,
+        enableSources: Boolean?,
+        progress: DesktopInstallProgress? = null,
+    ): InstalledExtension =
         withContext(Dispatchers.IO) {
             val context = currentCoroutineContext()
             context.ensureActive()
+            progress?.invoke(DesktopInstallPhase.INSTALLING, 0, -1)
             val local = registry.installed().firstOrNull { it.metadata.packageName == managed.identity.packageName }
             require(local == null || local.metadata.versionCode <= managed.identity.versionCode) { desktopText("error.olderExtension") }
             val extension = registry.replace(managed.path, managed.identity) {
@@ -657,10 +674,15 @@ class DesktopSession private constructor(
             InstalledExtension(extension.metadata.displayName, listings)
         }
 
-    private suspend fun installParser(managed: DesktopManagedParserPlugin, enableSources: Boolean?): InstalledExtension =
+    private suspend fun installParser(
+        managed: DesktopManagedParserPlugin,
+        enableSources: Boolean?,
+        progress: DesktopInstallProgress? = null,
+    ): InstalledExtension =
         withContext(Dispatchers.IO) {
             val context = currentCoroutineContext()
             context.ensureActive()
+            progress?.invoke(DesktopInstallPhase.INSTALLING, 0, -1)
             val plugin = parsers.replace(managed.path, managed.id, managed.sha256) {
                 context.ensureActive()
                 val record = DesktopParserRecord(managed.id, managed.path.toString(), managed.sha256, managed.versionCode)
@@ -678,9 +700,11 @@ class DesktopSession private constructor(
     internal suspend fun installCloudstream(
         managed: DesktopManagedCloudstreamPlugin,
         enableSources: Boolean?,
+        progress: DesktopInstallProgress? = null,
     ): InstalledExtension =
         withContext(Dispatchers.IO) {
             currentCoroutineContext().ensureActive()
+            progress?.invoke(DesktopInstallPhase.INSTALLING, 0, -1)
             val plugin = cloudstream.load(managed.path, managed.id, managed.sha256)
             try {
                 val record = DesktopCloudstreamRecord(managed.id, managed.path.toString(), managed.sha256)
@@ -794,7 +818,10 @@ class DesktopSession private constructor(
         return DesktopUpdateCheck(updates.values.toList(), failures)
     }
 
-    internal suspend fun applyUpdate(update: DesktopExtensionUpdate) = installExtension(update.catalog, update.extension)
+    internal suspend fun applyUpdate(
+        update: DesktopExtensionUpdate,
+        progress: DesktopInstallProgress? = null,
+    ) = installExtension(update.catalog, update.extension, progress = progress)
 
     /** Installed versions by package name (Cloudstream: plugin id and manifest version), for repository listings. */
     fun installedVersions(): Map<String, Long> =

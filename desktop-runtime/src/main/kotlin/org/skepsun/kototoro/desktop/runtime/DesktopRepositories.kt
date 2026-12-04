@@ -22,6 +22,12 @@ import java.nio.file.Path
 @Serializable
 data class DesktopRepository(val indexUrl: String, val name: String, val signingKey: String)
 
+/** The steps of a package install, in the order they happen; the window shows the latest one. */
+enum class DesktopInstallPhase { DOWNLOADING, CONVERTING, INSTALLING }
+
+/** Reports a stage with the bytes read so far and the declared total (-1 when it is unknown). */
+typealias DesktopInstallProgress = (DesktopInstallPhase, Long, Long) -> Unit
+
 data class DesktopRepositoryCatalog(
     val repository: DesktopRepository,
     val extensions: List<ExtensionStoreIndex.Extension>,
@@ -248,27 +254,30 @@ class DesktopRepositories(
     /** A download address through the user's GitHub mirror; the direct connection leaves it untouched. */
     private fun mirrored(url: String): URI = repositoryUri(mirror(url))
 
-    suspend fun download(catalog: DesktopRepositoryCatalog, extension: ExtensionStoreIndex.Extension): DesktopManagedJar {
+    suspend fun download(
+        catalog: DesktopRepositoryCatalog,
+        extension: ExtensionStoreIndex.Extension,
+        progress: DesktopInstallProgress? = null,
+    ): DesktopManagedJar {
         require(catalog.repository in repositories && extension in catalog.extensions) { DesktopRuntimeStrings.text("runtime.extension.refreshFirst", "refresh the repositories first") }
         require(!catalog.isParserPlugin(extension)) { DesktopRuntimeStrings.text("runtime.extension.parserInstall", "parser plugins must be installed with the parser flow") }
         // Prefer the repository's own JVM jar; an APK-only entry is downloaded and converted locally.
         val address = extension.resources.jarUrl.ifBlank { extension.resources.apkUrl }
         require(address.isNotBlank()) { DesktopRuntimeStrings.text("runtime.extension.noDownload", "this extension has no downloadable package") }
-        return http.read(mirrored(address), JAR_LIMIT) { _, input ->
-            stage(input, extension)
-        }
+        return stagedDownload(mirrored(address), JAR_LIMIT, progress) { temporary -> stageFile(temporary, extension, progress) }
     }
 
     suspend fun downloadParserPlugin(
         catalog: DesktopRepositoryCatalog,
         extension: ExtensionStoreIndex.Extension,
+        progress: DesktopInstallProgress? = null,
     ): DesktopManagedParserPlugin {
         require(catalog.repository in repositories && extension in catalog.extensions) { DesktopRuntimeStrings.text("runtime.extension.refreshFirst", "refresh the repositories first") }
         require(catalog.isParserPlugin(extension)) { DesktopRuntimeStrings.text("runtime.extension.notParser", "the repository item is not a parser plugin") }
         val address = extension.resources.jarUrl.ifBlank { extension.resources.apkUrl }
         require(address.isNotBlank()) { DesktopRuntimeStrings.text("runtime.extension.parserNoDownload", "this parser plugin has no downloadable package") }
-        return http.read(mirrored(address), JAR_LIMIT) { _, input ->
-            stageParserPlugin(input, extension.packageName)
+        return stagedDownload(mirrored(address), JAR_LIMIT, progress) { temporary ->
+            stageParserFile(temporary, extension.packageName, progress)
         }.copy(versionCode = extension.versionCode)
     }
 
@@ -290,16 +299,25 @@ class DesktopRepositories(
     }
 
     /** Downloads a Cloudstream plugin from its repository URL (GitHub raw links are served through jsDelivr). */
-    suspend fun downloadCloudstreamPlugin(url: String, id: String): DesktopManagedCloudstreamPlugin =
-        http.read(mirrored(cloudstreamMirror(url)), JAR_LIMIT) { _, input -> stageCloudstreamPlugin(input, id) }
+    suspend fun downloadCloudstreamPlugin(
+        url: String,
+        id: String,
+        progress: DesktopInstallProgress? = null,
+    ): DesktopManagedCloudstreamPlugin =
+        stagedDownload(mirrored(cloudstreamMirror(url)), JAR_LIMIT, progress) { temporary ->
+            stageCloudstreamFile(temporary, id, progress)
+        }
 
     private suspend fun stageCloudstreamPlugin(input: InputStream, id: String): DesktopManagedCloudstreamPlugin =
-        staged(input) { temporary ->
-            require(DesktopExtensionFiles.isCloudstreamPlugin(temporary)) { DesktopRuntimeStrings.text("runtime.extension.invalidCloudstream", "not a valid Cloudstream plugin (.cs3)") }
-            val sha256 = java.security.MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(temporary))
-                .joinToString("") { "%02x".format(it) }
-            DesktopManagedCloudstreamPlugin(publish(temporary, sha256, "cs3"), id, sha256)
-        }
+        staged(input) { temporary -> stageCloudstreamFile(temporary, id, null) }
+
+    private fun stageCloudstreamFile(temporary: Path, id: String, progress: DesktopInstallProgress?): DesktopManagedCloudstreamPlugin {
+        require(DesktopExtensionFiles.isCloudstreamPlugin(temporary)) { DesktopRuntimeStrings.text("runtime.extension.invalidCloudstream", "not a valid Cloudstream plugin (.cs3)") }
+        progress?.invoke(DesktopInstallPhase.INSTALLING, 0, -1)
+        val sha256 = java.security.MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(temporary))
+            .joinToString("") { "%02x".format(it) }
+        return DesktopManagedCloudstreamPlugin(publish(temporary, sha256, "cs3"), id, sha256)
+    }
 
     /**
      * A kototoro / kotatsu / Tsuki plugin jar: no Android manifest, identified by its factory entry point. The jars
@@ -313,60 +331,100 @@ class DesktopRepositories(
     }
 
     private suspend fun stageParserPlugin(input: InputStream, id: String): DesktopManagedParserPlugin =
-        staged(input) { temporary ->
-            var conversion: DexConversionReport? = null
-            val converted = Files.createTempFile(artifacts, ".converted-", ".tmp")
-            try {
-                val ready = try {
-                    parserInspector.inspect(temporary)
-                    temporary
-                } catch (error: ParserPluginException) {
-                    if (error.failure != ParserPluginFailure.DEX_ONLY) throw error
-                    conversion = try {
-                        DexJarConverter.convert(temporary, converted)
-                    } catch (failure: DexConversionException) {
-                        throw IOException(DesktopRuntimeStrings.text("runtime.extension.dexConvertFailed", "could not convert the Android DEX plugin to JVM class files: %s", failure.failure), failure)
-                    }
-                    converted
+        staged(input) { temporary -> stageParserFile(temporary, id, null) }
+
+    private suspend fun stageParserFile(
+        temporary: Path,
+        id: String,
+        progress: DesktopInstallProgress?,
+    ): DesktopManagedParserPlugin {
+        var conversion: DexConversionReport? = null
+        val converted = Files.createTempFile(artifacts, ".converted-", ".tmp")
+        try {
+            val ready = try {
+                parserInspector.inspect(temporary)
+                temporary
+            } catch (error: ParserPluginException) {
+                if (error.failure != ParserPluginFailure.DEX_ONLY) throw error
+                progress?.invoke(DesktopInstallPhase.CONVERTING, 0, -1)
+                conversion = try {
+                    DexJarConverter.convert(temporary, converted)
+                } catch (failure: DexConversionException) {
+                    throw IOException(DesktopRuntimeStrings.text("runtime.extension.dexConvertFailed", "could not convert the Android DEX plugin to JVM class files: %s", failure.failure), failure)
                 }
-                val metadata = parserInspector.inspect(ready)
-                val target = publish(ready, metadata.sha256)
-                parserInspector.verify(parserInspector.inspect(target), metadata.sha256)
-                DesktopManagedParserPlugin(target, id, metadata.sha256, conversion)
-            } finally { Files.deleteIfExists(converted) }
-        }
+                converted
+            }
+            val metadata = parserInspector.inspect(ready)
+            progress?.invoke(DesktopInstallPhase.INSTALLING, 0, -1)
+            val target = publish(ready, metadata.sha256)
+            parserInspector.verify(parserInspector.inspect(target), metadata.sha256)
+            return DesktopManagedParserPlugin(target, id, metadata.sha256, conversion)
+        } finally { Files.deleteIfExists(converted) }
+    }
 
     /**
      * A Keiyoushi-style JAR, or an Android APK that is first converted to the same shape (class files and a text
      * manifest decoded from the binary one). The managed artifact is always the JVM jar.
      */
     private suspend fun stage(input: InputStream, expected: ExtensionStoreIndex.Extension?): DesktopManagedJar =
-        staged(input) { temporary ->
-            val converted = Files.createTempFile(artifacts, ".converted-", ".tmp")
-            try {
-                val apk = ApkExtensionConverter.isApk(temporary)
-                val ready = if (apk) {
-                    try { ApkExtensionConverter.convert(temporary, converted) } catch (failure: DexConversionException) {
-                        throw IOException(DesktopRuntimeStrings.text("runtime.extension.apkConvertFailed", "could not convert the Android APK to JVM class files: %s", failure.failure), failure)
-                    }
-                    converted
-                } else temporary
-                val metadata = inspector.inspect(ready)
-                require(expected == null || metadata.packageName == expected.packageName &&
-                    metadata.versionCode == expected.versionCode && metadata.extensionLib == expected.extensionLib) {
-                    DesktopRuntimeStrings.text("runtime.extension.mismatch", "the downloaded extension's package, version or API does not match the repository")
+        staged(input) { temporary -> stageFile(temporary, expected, null) }
+
+    private suspend fun stageFile(
+        temporary: Path,
+        expected: ExtensionStoreIndex.Extension?,
+        progress: DesktopInstallProgress?,
+    ): DesktopManagedJar {
+        val converted = Files.createTempFile(artifacts, ".converted-", ".tmp")
+        try {
+            val apk = ApkExtensionConverter.isApk(temporary)
+            val ready = if (apk) {
+                progress?.invoke(DesktopInstallPhase.CONVERTING, 0, -1)
+                try { ApkExtensionConverter.convert(temporary, converted) } catch (failure: DexConversionException) {
+                    throw IOException(DesktopRuntimeStrings.text("runtime.extension.apkConvertFailed", "could not convert the Android APK to JVM class files: %s", failure.failure), failure)
                 }
-                val identity = MihonJarIdentity(metadata.packageName, metadata.versionCode, metadata.sha256)
-                val target = publish(ready, metadata.sha256)
-                inspector.verify(inspector.inspect(target), identity)
-                // Android shows the source with the launcher icon of its APK; the conversion drops the resources.
-                if (apk) DesktopExtensionIcons.store(temporary, target)
-                DesktopManagedJar(target, identity)
-            } finally { Files.deleteIfExists(converted) }
-        }
+                converted
+            } else temporary
+            val metadata = inspector.inspect(ready)
+            require(expected == null || metadata.packageName == expected.packageName &&
+                metadata.versionCode == expected.versionCode && metadata.extensionLib == expected.extensionLib) {
+                DesktopRuntimeStrings.text("runtime.extension.mismatch", "the downloaded extension's package, version or API does not match the repository")
+            }
+            val identity = MihonJarIdentity(metadata.packageName, metadata.versionCode, metadata.sha256)
+            progress?.invoke(DesktopInstallPhase.INSTALLING, 0, -1)
+            val target = publish(ready, metadata.sha256)
+            inspector.verify(inspector.inspect(target), identity)
+            // Android shows the source with the launcher icon of its APK; the conversion drops the resources.
+            if (apk) DesktopExtensionIcons.store(temporary, target)
+            return DesktopManagedJar(target, identity)
+        } finally { Files.deleteIfExists(converted) }
+    }
+
+    /**
+     * Downloads [uri] into an app-owned temporary file, then stages it. The HTTP layer's deadline covers the download
+     * only; APK/dex conversion, inspection and publishing run after it, so a slow conversion cannot time out the read.
+     * A cancelled install leaves no partial file: the temporary is removed on every path out of here.
+     */
+    private suspend fun <T> stagedDownload(
+        uri: URI,
+        limit: Long,
+        progress: DesktopInstallProgress?,
+        stage: suspend (Path) -> T,
+    ): T {
+        Files.createDirectories(artifacts)
+        require(Files.isDirectory(artifacts, LinkOption.NOFOLLOW_LINKS)) { DesktopRuntimeStrings.text("runtime.extension.notDirectory", "the extension directory must be a real directory") }
+        val temporary = Files.createTempFile(artifacts, ".download-", ".tmp")
+        try {
+            progress?.invoke(DesktopInstallPhase.DOWNLOADING, 0, -1)
+            http.download(uri, limit, temporary, onProgress = { read, total ->
+                progress?.invoke(DesktopInstallPhase.DOWNLOADING, read, total)
+            }) { _, _ -> }
+            currentCoroutineContext().ensureActive()
+            return stage(temporary)
+        } finally { Files.deleteIfExists(temporary) }
+    }
 
     /** Copies [input] into an app-owned temporary file within the size limit; [inspect] publishes or throws. */
-    private suspend fun <T> staged(input: InputStream, inspect: (Path) -> T): T {
+    private suspend fun <T> staged(input: InputStream, inspect: suspend (Path) -> T): T {
         Files.createDirectories(artifacts)
         require(Files.isDirectory(artifacts, LinkOption.NOFOLLOW_LINKS)) { DesktopRuntimeStrings.text("runtime.extension.notDirectory", "the extension directory must be a real directory") }
         val temporary = Files.createTempFile(artifacts, ".download-", ".tmp")

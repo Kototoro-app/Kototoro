@@ -257,8 +257,12 @@ fun DesktopApp(controller: DesktopController, closing: Boolean = false, fullscre
                     }
                     }
                 }
-                // Over everything, at the top edge, without taking room from the bars below it.
-                if (state.busy || closing) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopStart))
+                // Over everything, at the top edge, without taking room from the bars below it. An install no longer
+                // sets `busy` (the page stays usable), so its own progress keeps this edge line as a fallback for a
+                // user who navigated away from the extensions page.
+                if (state.busy || closing || state.extensionInstalls.isNotEmpty()) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopStart))
+                }
                 // Android's "captcha required" notification: a subtle corner pill so background challenges never push
                 // the top bar or page content down. It sits left of the floating rail instead of under it.
                 if (blockedSites.isNotEmpty() && challenge == null && !reading) {

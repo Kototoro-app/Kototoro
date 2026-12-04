@@ -48,6 +48,8 @@ import androidx.compose.ui.unit.dp
 import org.skepsun.kototoro.core.extensions.SelectedSourcesDeletePlan
 import org.skepsun.kototoro.core.extensions.SelectedSourcesNsfwAction
 import org.skepsun.kototoro.core.ui.buttons.IconButton
+import org.skepsun.kototoro.core.ui.progress.LinearProgressIndicator
+import org.skepsun.kototoro.desktop.runtime.DesktopInstallPhase
 import org.skepsun.kototoro.core.ui.settings.SettingsActionRow
 import org.skepsun.kototoro.core.ui.settings.SettingsGroup
 import org.skepsun.kototoro.core.ui.settings.SettingsInfoRow
@@ -182,6 +184,17 @@ internal fun DesktopExtensionsPanel(controller: DesktopController, closing: Bool
     )
 }
 
+/** Android's per-row stage line; the percentage appears only when the server declared the download's length. */
+private fun installSummary(install: DesktopExtensionInstall): String {
+    val stage = when (install.phase) {
+        DesktopInstallPhase.DOWNLOADING -> desktopText("downloads.status.DOWNLOADING")
+        DesktopInstallPhase.CONVERTING -> desktopText("extensions.converting")
+        DesktopInstallPhase.INSTALLING -> desktopText("extensions.installing")
+    }
+    val fraction = install.fraction ?: return stage
+    return "$stage · ${desktopText("extensions.installingPercent", (fraction * 100).toInt())}"
+}
+
 @Composable
 private fun ExtensionCatalog(
     controller: DesktopController,
@@ -279,20 +292,44 @@ private fun ExtensionCatalog(
                                 desktopText("extensions.installConvert")
                             else -> desktopText("extensions.install")
                         }
+                        val install = state.extensionInstalls[extension.packageName]
                         SettingsActionRow(
                             title = "${extension.name} · ${extension.versionName} · $ecosystem",
-                            summary = extension.sources.takeIf { it.isNotEmpty() }
+                            summary = install?.let(::installSummary) ?: extension.sources.takeIf { it.isNotEmpty() }
                                 ?.let { all -> all.take(6).joinToString { "${it.name} (${it.language})" } +
                                     if (all.size > 6) " +${all.size - 6}" else "" }
                                 ?: desktopText("extensions.sourcesAfterInstall"),
                             verticalPadding = 10.dp,
                         ) {
-                            Button(
-                                onClick = { controller.installExtension(extension, repository) },
-                                enabled = enabled && hasPackage && compatible &&
-                                    (installed == null || installed < extension.versionCode),
-                                modifier = Modifier.testTag("extension-install:${extension.packageName}"),
-                            ) { Text(label) }
+                            if (install != null) {
+                                // Android draws the same determinate bar when it knows the size, and an indeterminate
+                                // one when it does not; the row keeps its own cancel button instead of a disabled one.
+                                val fraction = install.fraction
+                                if (fraction == null) {
+                                    LinearProgressIndicator(Modifier.weight(1f)
+                                        .testTag("extension-install-progress:${extension.packageName}"))
+                                } else {
+                                    LinearProgressIndicator(progress = { fraction }, modifier = Modifier.weight(1f)
+                                        .testTag("extension-install-progress:${extension.packageName}"))
+                                }
+                                if (install.cancellable) {
+                                    IconButton(
+                                        onClick = { controller.cancelExtensionInstall(install.id) },
+                                        modifier = Modifier.testTag("extension-install-cancel:${extension.packageName}"),
+                                    ) {
+                                        Icon(SettingsMaterialIcons.Close,
+                                            contentDescription = desktopText("common.cancel"),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            } else {
+                                Button(
+                                    onClick = { controller.installExtension(extension, repository) },
+                                    enabled = enabled && hasPackage && compatible &&
+                                        (installed == null || installed < extension.versionCode),
+                                    modifier = Modifier.testTag("extension-install:${extension.packageName}"),
+                                ) { Text(label) }
+                            }
                         }
                     }
                 }
@@ -353,10 +390,11 @@ private fun InstalledExtensions(
                 entries.forEachIndexed { index, entry ->
                     if (index > 0) SettingsRowDivider()
                     val update = updates[entry.id]
+                    val install = state.extensionInstalls[entry.id]
                     val hidden = expanded - entry.id
                     SettingsActionRow(
                         title = entry.label,
-                        summary = desktopText(
+                        summary = install?.let(::installSummary) ?: (desktopText(
                             "extensions.entrySummary",
                             DesktopSourceLabels.ecosystem(entry.ecosystem),
                             entry.version,
@@ -365,7 +403,7 @@ private fun InstalledExtensions(
                             update?.let {
                                 " · " + desktopText("extensions.updateAvailable", it.extension.versionName)
                             } ?: ""
-                            ),
+                            )),
                         verticalPadding = 6.dp,
                     ) {
                         // Android expands the package header itself; the row here also owns update/uninstall buttons,
@@ -382,7 +420,19 @@ private fun InstalledExtensions(
                                 )
                             }
                         }
-                        if (update != null) {
+                        if (install != null) {
+                            // The update started here too; its stage is already in the row's summary.
+                            if (install.cancellable) {
+                                IconButton(
+                                    onClick = { controller.cancelExtensionInstall(install.id) },
+                                    modifier = Modifier.testTag("extension-install-cancel:${entry.id}"),
+                                ) {
+                                    Icon(SettingsMaterialIcons.Close,
+                                        contentDescription = desktopText("common.cancel"),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        } else if (update != null) {
                             TextButton(
                                 onClick = { controller.applyUpdates(listOf(update)) },
                                 enabled = enabled,
