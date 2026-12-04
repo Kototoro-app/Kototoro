@@ -660,6 +660,7 @@ internal class ComposeReaderController(
             chromeState.autoScroll.visible
         if (!isVisible) return false
         cancelAppearancePreviewWork()
+        resetChapterSearch()
         areControlsVisible = false
         chromeState = chromeState.copy(
             controlsVisible = false,

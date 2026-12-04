@@ -74,7 +74,7 @@ internal fun ComposeReaderOptionsPanel(
     subtitle: String = "",
     infoBarText: String = "",
     infoBarProgressText: String = "",
-    isBookmarked: Boolean = false,
+    isBookmarked: Boolean = state.isBookmarked,
     translationAvailable: Boolean,
     translationActive: Boolean,
     eInkMode: Boolean,
@@ -100,14 +100,13 @@ internal fun ComposeReaderOptionsPanel(
     val headerSubtitle = remember(subtitle, infoBarText, infoBarProgressText) {
         readerChapterPanelSubtitle(listOf(subtitle, infoBarText, infoBarProgressText))
     }
-    val bookmarked = isBookmarked || state.isBookmarked
 
     fun dismissAndRun(action: () -> Unit): () -> Unit = {
         callbacks.onDismiss()
         action()
     }
 
-    val bookmarkLabel = stringResource(if (bookmarked) R.string.bookmark_remove else R.string.bookmark_add)
+    val bookmarkLabel = stringResource(if (isBookmarked) R.string.bookmark_remove else R.string.bookmark_add)
     val savePageLabel = stringResource(R.string.save_page)
     val cropNoteLabel = stringResource(R.string.crop_and_annotate)
     val chaptersAndPagesLabel = stringResource(R.string.chapters_and_pages)
@@ -132,9 +131,9 @@ internal fun ComposeReaderOptionsPanel(
         primaryPageActions = {
             listOf(
                 ReaderDestinationActionItem(
-                    icon = if (bookmarked) ReaderPanelIcons.BookmarkAdded else ReaderPanelIcons.Bookmark,
+                    icon = if (isBookmarked) ReaderPanelIcons.BookmarkAdded else ReaderPanelIcons.Bookmark,
                     label = bookmarkLabel,
-                    active = bookmarked,
+                    active = isBookmarked,
                     testTag = "reader-page-action-bookmark",
                     onClick = dismissAndRun(callbacks.onBookmark),
                 ),

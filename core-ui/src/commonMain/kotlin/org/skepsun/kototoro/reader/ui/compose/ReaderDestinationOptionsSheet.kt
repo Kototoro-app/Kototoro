@@ -470,7 +470,7 @@ private fun ReaderSettingsDestinationContent(
     val scope = rememberCoroutineScope()
     LaunchedEffect(selectedTab, tabs.size) {
         val target = selectedTab.ordinal.coerceIn(0, tabs.lastIndex)
-        if (pagerState.currentPage != target) {
+        if (pagerState.currentPage != target && pagerState.targetPage != target) {
             pagerState.scrollToPage(target)
         }
     }
@@ -508,7 +508,7 @@ private fun ReaderSettingsDestinationContent(
             Text(
                 text = scopeNote,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = currentReaderPanelColors().contentSecondary,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("reader-options-scope-note")
