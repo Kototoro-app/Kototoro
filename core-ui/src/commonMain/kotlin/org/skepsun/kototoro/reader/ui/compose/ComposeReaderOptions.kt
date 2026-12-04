@@ -82,6 +82,8 @@ import org.skepsun.kototoro.reader.ui.colorfilter.ReaderColorCorrectionLabels
 import org.skepsun.kototoro.reader.ui.colorfilter.ReaderComparisonMode
 import org.skepsun.kototoro.reader.ui.colorfilter.resolveEffectiveComparisonMode
 import org.skepsun.kototoro.reader.ui.colorfilter.shouldUseTwoPaneDisplayLayout
+import org.skepsun.kototoro.reader.ui.scaling.ReaderDownsamplingMode
+import org.skepsun.kototoro.reader.ui.scaling.ReaderUpsamplingMode
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderChoiceChips
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderOptionDivider
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderOptionGroup
@@ -133,6 +135,8 @@ data class ComposeReaderOptionsState(
     val appearancePreviewLoading: Boolean = false,
     val colorFilter: ReaderColorFilter? = null,
     val comparisonMode: ReaderComparisonMode = ReaderComparisonMode.AUTO,
+    val upsamplingMode: ReaderUpsamplingMode = ReaderUpsamplingMode.DEFAULT,
+    val downsamplingMode: ReaderDownsamplingMode = ReaderDownsamplingMode.DEFAULT,
     val pageResolution: ReaderPageResolutionInfo? = null,
     val initialDestination: ReaderMenuDestination = ReaderMenuDestination.PAGE,
     val initialSettingsTab: ReaderSettingsTab = ReaderSettingsTab.LAYOUT,
@@ -182,6 +186,8 @@ data class ComposeReaderOptionsCallbacks(
     val onOpenSettings: () -> Unit = {},
     val onColorFilterChanged: (ReaderColorFilter?) -> Unit = {},
     val onComparisonModeChanged: (ReaderComparisonMode) -> Unit = {},
+    val onUpsamplingModeChanged: (ReaderUpsamplingMode) -> Unit = {},
+    val onDownsamplingModeChanged: (ReaderDownsamplingMode) -> Unit = {},
     val onSaveColorFilterForManga: (ReaderColorFilter?) -> Unit = {},
     val onSaveColorFilterGlobally: (ReaderColorFilter?) -> Unit = {},
     val onOpenBrowser: () -> Unit = {},
@@ -215,6 +221,8 @@ data class ReaderOptionsFeatures(
     val saveColorFilter: Boolean = true,
     val saveColorFilterForManga: Boolean = true,
     val superResolution: Boolean = true,
+    /** Model-free upsampling/downsampling filter selectors (off/Default unless opted in). */
+    val imageScaling: Boolean = false,
     /** Per-title chapter order override; off until a host persists it. */
     val chaptersReversed: Boolean = false,
 )
@@ -272,6 +280,11 @@ data class ReaderOptionsStrings(
     val pageInfoUnavailable: String = "",
     val pageInfoLeft: String = "",
     val pageInfoRight: String = "",
+    val sectionScaling: String = "",
+    val upsamplingLabel: String = "",
+    val upsamplingOptions: List<String> = emptyList(),
+    val downsamplingLabel: String = "",
+    val downsamplingOptions: List<String> = emptyList(),
 ) {
     fun mode(mode: ReaderMode): String = when (mode) {
         ReaderMode.STANDARD -> modeStandard
@@ -654,6 +667,14 @@ fun ReaderDisplayOptionsPage(
                 if (features.saveColorFilter) item {
                     ReaderColorFilterSaveGroup(state, callbacks, strings, features)
                 }
+                if (features.imageScaling &&
+                    strings.upsamplingOptions.size == ReaderUpsamplingMode.entries.size &&
+                    strings.downsamplingOptions.size == ReaderDownsamplingMode.entries.size
+                ) {
+                    item {
+                        ReaderImageScalingGroup(state, callbacks, strings)
+                    }
+                }
                 if (state.pageResolution != null && strings.pageInfoTitle.isNotBlank()) {
                     item {
                         ReaderPageResolutionCard(
@@ -720,6 +741,12 @@ private fun ReaderDisplayControlsListContent(
     )
     if (features.saveColorFilter) {
         ReaderColorFilterSaveGroup(state, callbacks, strings, features)
+    }
+    if (features.imageScaling &&
+        strings.upsamplingOptions.size == ReaderUpsamplingMode.entries.size &&
+        strings.downsamplingOptions.size == ReaderDownsamplingMode.entries.size
+    ) {
+        ReaderImageScalingGroup(state, callbacks, strings)
     }
     if (state.pageResolution != null && strings.pageInfoTitle.isNotBlank()) {
         ReaderPageResolutionCard(
@@ -792,6 +819,76 @@ private fun ReaderColorFilterSaveGroup(
                     Text(strings.thisManga)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ReaderImageScalingGroup(
+    state: ComposeReaderOptionsState,
+    callbacks: ComposeReaderOptionsCallbacks,
+    strings: ReaderOptionsStrings,
+) {
+    val unselectedColor = currentReaderPanelColors().container
+    ReaderOptionGroup(
+        title = strings.sectionScaling.takeIf { it.isNotBlank() },
+        modifier = Modifier.testTag("reader-options-scaling-group"),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+        ) {
+            if (strings.upsamplingLabel.isNotBlank()) {
+                Text(
+                    text = strings.upsamplingLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            // Two rows of two chips so "Bicubic (AR)" never ellipsizes on narrow cover screens
+            // or larger font scales while keeping one-tap selection.
+            val selectedUp = state.upsamplingMode.ordinal.coerceIn(0, strings.upsamplingOptions.lastIndex)
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.testTag("reader-options-upsampling-chips"),
+            ) {
+                strings.upsamplingOptions.chunked(2).forEachIndexed { rowIdx, rowOptions ->
+                    val baseIdx = rowIdx * 2
+                    ReaderChoiceChips(
+                        options = rowOptions,
+                        selectedIndex = if (selectedUp in baseIdx until (baseIdx + rowOptions.size)) {
+                            selectedUp - baseIdx
+                        } else {
+                            -1
+                        },
+                        onSelected = { localIdx ->
+                            ReaderUpsamplingMode.entries.getOrNull(baseIdx + localIdx)
+                                ?.let(callbacks.onUpsamplingModeChanged)
+                        },
+                        height = 40.dp,
+                        unselectedColor = unselectedColor,
+                    )
+                }
+            }
+            if (strings.downsamplingLabel.isNotBlank()) {
+                Text(
+                    text = strings.downsamplingLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            ReaderChoiceChips(
+                options = strings.downsamplingOptions,
+                selectedIndex = state.downsamplingMode.ordinal.coerceIn(0, strings.downsamplingOptions.lastIndex),
+                onSelected = { idx ->
+                    ReaderDownsamplingMode.entries.getOrNull(idx)?.let(callbacks.onDownsamplingModeChanged)
+                },
+                height = 40.dp,
+                unselectedColor = unselectedColor,
+                modifier = Modifier.testTag("reader-options-downsampling-chips"),
+            )
         }
     }
 }

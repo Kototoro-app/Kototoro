@@ -503,6 +503,7 @@ internal fun ComposeReaderActivityScaffold(
     showFloatingControlLabels: Boolean,
     infoBarEmbedded: Boolean = false,
     readerMode: ReaderMode = ReaderMode.STANDARD,
+    isDoublePage: Boolean = false,
     modifier: Modifier = Modifier,
     chapterPanelTabId: Int = DETAILS_TAB_CHAPTERS,
     chaptersPanelContent: @Composable (
@@ -865,6 +866,7 @@ internal fun ComposeReaderActivityScaffold(
                     translationAvailable = state.actions.translateRequestedVisible,
                     translationActive = state.actions.translateActive,
                     eInkMode = state.eInkModeEnabled,
+                    isDoublePage = isDoublePage,
                     chapterPanelTabId = chapterPanelTabId,
                     chapterPanelState = state.chapterPanel,
                     chapterPanelCallbacks = callbacks.chapterPanel,

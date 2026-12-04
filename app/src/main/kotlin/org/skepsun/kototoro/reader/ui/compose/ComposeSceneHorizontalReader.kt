@@ -137,6 +137,8 @@ fun ComposeSceneHorizontalReader(
     isCropEnabled: Boolean = false,
     bitmapConfig: Bitmap.Config = Bitmap.Config.ARGB_8888,
     imageColorFilter: ColorFilter? = null,
+    scalingConfig: org.skepsun.kototoro.reader.image.ReaderScalingConfig =
+        org.skepsun.kototoro.reader.image.ReaderScalingConfig.Default,
     modifier: Modifier = Modifier,
     readerBackgroundColor: Int = android.graphics.Color.BLACK,
 ) {
@@ -181,7 +183,8 @@ fun ComposeSceneHorizontalReader(
         0
     }
 
-    val adapter = remember(imagePipeline, imageLoader, isCropEnabled, bitmapConfig, isReaderOptimizationEnabled) {
+    val lodTolerance = org.skepsun.kototoro.reader.ui.scaling.resolveLodResolutionTolerance(scalingConfig.downsampling)
+    val adapter = remember(imagePipeline, imageLoader, isCropEnabled, bitmapConfig, isReaderOptimizationEnabled, lodTolerance) {
         KototoroImagePipelineAdapter(
             context = context,
             composePipeline = imagePipeline,
@@ -191,6 +194,11 @@ fun ComposeSceneHorizontalReader(
             isCropEnabled = isCropEnabled,
             bitmapConfig = bitmapConfig,
             isReaderOptimizationEnabled = isReaderOptimizationEnabled,
+            decodePlanner = org.skepsun.kototoro.reader.image.DecodePlanner(
+                lodPolicy = org.skepsun.kototoro.reader.image.ReaderLodPolicy(
+                    resolutionToleranceFraction = lodTolerance,
+                ),
+            ),
             viewportSizeProvider = {
                 IntSize(
                     viewportWidthPx.toInt().coerceAtLeast(100),
@@ -204,7 +212,7 @@ fun ComposeSceneHorizontalReader(
         onDispose { adapter.close() }
     }
 
-    val resourceWindowPlanner = remember(isPreloadReductionEnabled) {
+    val resourceWindowPlanner = remember(isPreloadReductionEnabled, adapter) {
         val config = if (isPreloadReductionEnabled) {
             ReaderPredictionConfig(
                 staticAheadFraction = 1.0f,
@@ -268,7 +276,7 @@ fun ComposeSceneHorizontalReader(
         key = scene,
     )
     var hasAppliedInitialPosition by remember { mutableStateOf(false) }
-    var rendererCapabilitiesReported by remember { mutableStateOf(false) }
+    var rendererCapabilitiesReported by remember(adapter) { mutableStateOf(false) }
     val retainedAssets by adapter.assets.collectAsStateWithLifecycle()
     var currentMotion by remember { mutableStateOf(ViewportMotion.Idle) }
     var lastReportedPages by remember { mutableStateOf<Triple<Long, Long, Long>?>(null) }
@@ -279,6 +287,8 @@ fun ComposeSceneHorizontalReader(
     var canvasOffsetX by remember { mutableFloatStateOf(0f) }
     var canvasOffsetY by remember { mutableFloatStateOf(0f) }
     val zoomAnimationScope = rememberCoroutineScope()
+    var isZoomGestureActive by remember { mutableStateOf(false) }
+    var isZoomAnimating by remember { mutableStateOf(false) }
     val reverseDoubleTapDrag = LocalReverseReaderDoubleTapDrag.current
     val doubleTapSlop = remember(context) {
         ViewConfiguration.get(context).scaledDoubleTapSlop.toFloat()
@@ -293,6 +303,8 @@ fun ComposeSceneHorizontalReader(
     val ratioEstimator = remember(pages.firstOrNull()?.chapterId) { ReaderChapterRatioEstimator() }
     // The asset callback outlives window expansions: it must relay out the current window with the
     // current estimator, or a relayout rebuilds the scene from the launch chapter alone.
+    val currentResourceWindowPlanner = rememberUpdatedState(resourceWindowPlanner)
+    val currentAdapter = rememberUpdatedState(adapter)
     val currentPages = rememberUpdatedState(pages)
     val currentRatioEstimator = rememberUpdatedState(ratioEstimator)
 
@@ -334,13 +346,14 @@ fun ComposeSceneHorizontalReader(
             }
         }
 
-        resourceWindowPlanner.plan(
+        val activeAdapter = currentAdapter.value
+        currentResourceWindowPlanner.value.plan(
             SceneResourceWindowRequest(scene = currentScene, frame = frame, motion = motion),
         )?.let {
-            adapter.updateResourceWindow(it)
+            activeAdapter.updateResourceWindow(it)
         }
 
-        SceneImagePresentationCoordinator.coordinateVisibleTiles(frame, adapter)
+        SceneImagePresentationCoordinator.coordinateVisibleTiles(frame, activeAdapter)
     }
 
     // Keyed on the launch position too: a window expansion landing before it is applied must replay.
@@ -468,33 +481,43 @@ fun ComposeSceneHorizontalReader(
             applyCanvasScaleAtFocus(targetScale, focus)
             return
         }
-        animate(
-            initialValue = canvasScale,
-            targetValue = targetScale,
-            animationSpec = tween(ZOOM_ANIMATION_DURATION_MS),
-        ) { value, _ ->
-            applyCanvasScaleAtFocus(value, focus)
+        isZoomAnimating = true
+        try {
+            animate(
+                initialValue = canvasScale,
+                targetValue = targetScale,
+                animationSpec = tween(ZOOM_ANIMATION_DURATION_MS),
+            ) { value, _ ->
+                applyCanvasScaleAtFocus(value, focus)
+            }
+        } finally {
+            isZoomAnimating = false
         }
     }
 
     suspend fun flingCanvas(velocity: Velocity) {
         if (canvasScale <= 1f || maxOf(kotlin.math.abs(velocity.x), kotlin.math.abs(velocity.y)) < 50f) return
-        coroutineScope {
-            launch {
-                var previousValue = canvasOffsetX
-                animateDecay(canvasOffsetX, velocity.x, flingDecay) { value, _ ->
-                    val desiredX = canvasOffsetX + (value - previousValue)
-                    val bounded = clampCanvasOffset(canvasScale, desiredX, canvasOffsetY)
-                    canvasOffsetX = bounded.x
-                    dispatchHorizontalScroll(resolveWebtoonBoundaryHandoff(canvasScale, desiredX, bounded.x).toFloat())
-                    previousValue = value
+        isZoomAnimating = true
+        try {
+            coroutineScope {
+                launch {
+                    var previousValue = canvasOffsetX
+                    animateDecay(canvasOffsetX, velocity.x, flingDecay) { value, _ ->
+                        val desiredX = canvasOffsetX + (value - previousValue)
+                        val bounded = clampCanvasOffset(canvasScale, desiredX, canvasOffsetY)
+                        canvasOffsetX = bounded.x
+                        dispatchHorizontalScroll(resolveWebtoonBoundaryHandoff(canvasScale, desiredX, bounded.x).toFloat())
+                        previousValue = value
+                    }
+                }
+                launch {
+                    animateDecay(canvasOffsetY, velocity.y, flingDecay) { value, _ ->
+                        canvasOffsetY = clampCanvasOffset(canvasScale, canvasOffsetX, value).y
+                    }
                 }
             }
-            launch {
-                animateDecay(canvasOffsetY, velocity.y, flingDecay) { value, _ ->
-                    canvasOffsetY = clampCanvasOffset(canvasScale, canvasOffsetX, value).y
-                }
-            }
+        } finally {
+            isZoomAnimating = false
         }
     }
 
@@ -625,7 +648,7 @@ fun ComposeSceneHorizontalReader(
     }
 
     // 150ms Zoom settle signal to trigger multi-LOD progressive replacement
-    LaunchedEffect(canvasScale, canvasOffsetX, canvasOffsetY, scrollState.offset, activeScene) {
+    LaunchedEffect(adapter, canvasScale, canvasOffsetX, canvasOffsetY, scrollState.offset, activeScene) {
         if (activeScene != null && viewportWidthPx > 0f && viewportHeightPx > 0f) {
             delay(150)
             val visibleBounds = SceneImagePresentationCoordinator.computeVisibleBounds(
@@ -713,7 +736,7 @@ fun ComposeSceneHorizontalReader(
         }
     }
 
-    LaunchedEffect(activeScene, viewportWidthPx, viewportHeightPx) {
+    LaunchedEffect(adapter, activeScene, viewportWidthPx, viewportHeightPx) {
         if (activeScene != null && viewportWidthPx > 0f && viewportHeightPx > 0f) {
             if (!hasAppliedInitialPosition) {
                 val maxScroll = (activeScene.totalSceneWidth - viewportWidthPx).coerceAtLeast(0f)
@@ -799,14 +822,19 @@ fun ComposeSceneHorizontalReader(
                         if (isDoubleTapCandidate) {
                             lastTapPosition = null
                             zoomAnimationJob?.cancel()
-                            val tapped = awaitReaderDoubleTapDrag(
-                                down = down,
-                                viewportHeight = viewportHeightPx,
-                                startingScale = canvasScale,
-                                scaleRange = 0.5f..READER_MAX_ZOOM_SCALE,
-                                reverseDirection = reverseDoubleTapDrag,
-                                onScale = { applyCanvasScaleAtFocus(it, down.position) },
-                            )
+                            isZoomGestureActive = true
+                            val tapped = try {
+                                awaitReaderDoubleTapDrag(
+                                    down = down,
+                                    viewportHeight = viewportHeightPx,
+                                    startingScale = canvasScale,
+                                    scaleRange = 0.5f..READER_MAX_ZOOM_SCALE,
+                                    reverseDirection = reverseDoubleTapDrag,
+                                    onScale = { applyCanvasScaleAtFocus(it, down.position) },
+                                )
+                            } finally {
+                                isZoomGestureActive = false
+                            }
                             if (tapped) {
                                 val baseScale = defaultScale.coerceIn(0.5f, 1f)
                                 val targetScale = if (kotlin.math.abs(canvasScale - baseScale) > 0.001f) {
@@ -864,36 +892,41 @@ fun ComposeSceneHorizontalReader(
                         velocityTracker.addPosition(down.uptimeMillis, down.position)
                         var singlePointerTransformed = false
                         var hadMultiplePointers = false
-                        do {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            val pressedCount = event.changes.count { it.pressed }
-                            if (pressedCount >= 2) {
-                                hadMultiplePointers = true
-                                event.changes.forEach { it.consume() }
-                                zoomAnimationJob?.cancel()
-                                val centroid = event.calculateCentroid(useCurrent = false)
-                                val pan = event.calculatePan()
-                                val zoom = event.calculateZoom()
-                                if (centroid.x.isFinite() && centroid.y.isFinite() &&
-                                    pan.x.isFinite() && pan.y.isFinite() && zoom.isFinite()
-                                ) {
-                                    val previousScale = canvasScale
-                                    val nextScale = (previousScale * zoom).coerceIn(0.5f, 5.0f)
-                                    applyCanvasScaleAtFocus(nextScale, centroid, isTransformGesture = true)
-                                    applyCanvasPan(pan, isTransformGesture = true)
-                                }
-                            } else if (pressedCount == 1 && canvasScale > 1f) {
-                                if (event.changes.any { it.isConsumed }) continue
-                                val change = event.changes.first { it.pressed }
-                                velocityTracker.addPosition(change.uptimeMillis, change.position)
-                                val pan = event.calculatePan()
-                                if (pan.x.isFinite() && pan.y.isFinite()) {
-                                    applyCanvasPan(pan, isTransformGesture = false)
+                        try {
+                            do {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                val pressedCount = event.changes.count { it.pressed }
+                                if (pressedCount >= 2) {
+                                    hadMultiplePointers = true
+                                    isZoomGestureActive = true
                                     event.changes.forEach { it.consume() }
-                                    singlePointerTransformed = true
+                                    zoomAnimationJob?.cancel()
+                                    val centroid = event.calculateCentroid(useCurrent = false)
+                                    val pan = event.calculatePan()
+                                    val zoom = event.calculateZoom()
+                                    if (centroid.x.isFinite() && centroid.y.isFinite() &&
+                                        pan.x.isFinite() && pan.y.isFinite() && zoom.isFinite()
+                                    ) {
+                                        val previousScale = canvasScale
+                                        val nextScale = (previousScale * zoom).coerceIn(0.5f, 5.0f)
+                                        applyCanvasScaleAtFocus(nextScale, centroid, isTransformGesture = true)
+                                        applyCanvasPan(pan, isTransformGesture = true)
+                                    }
+                                } else if (pressedCount == 1 && canvasScale > 1f) {
+                                    if (event.changes.any { it.isConsumed }) continue
+                                    val change = event.changes.first { it.pressed }
+                                    velocityTracker.addPosition(change.uptimeMillis, change.position)
+                                    val pan = event.calculatePan()
+                                    if (pan.x.isFinite() && pan.y.isFinite()) {
+                                        applyCanvasPan(pan, isTransformGesture = false)
+                                        event.changes.forEach { it.consume() }
+                                        singlePointerTransformed = true
+                                    }
                                 }
-                            }
-                        } while (event.changes.any { it.pressed })
+                            } while (event.changes.any { it.pressed })
+                        } finally {
+                            isZoomGestureActive = false
+                        }
                         if (shouldFlingAfterTransform(singlePointerTransformed, hadMultiplePointers)) {
                             zoomFlingJob = zoomAnimationScope.launch {
                                 flingCanvas(velocityTracker.calculateVelocity())
@@ -1000,6 +1033,9 @@ fun ComposeSceneHorizontalReader(
                     scrollState = scrollState,
                     placeholderColor = Color(readerBackgroundColor),
                     imageColorFilter = imageColorFilter,
+                    scalingConfig = scalingConfig,
+                    canvasScale = canvasScale,
+                    isZoomInteracting = isZoomGestureActive || isZoomAnimating,
                     readerAssetProvider = { id ->
                         retainedAssets[id]
                     },

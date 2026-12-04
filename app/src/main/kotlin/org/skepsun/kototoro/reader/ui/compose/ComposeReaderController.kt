@@ -159,6 +159,7 @@ internal class ComposeReaderController(
                 showFloatingControlLabels = showFloatingControlLabels,
                 infoBarEmbedded = infoBarEmbedded,
                 readerMode = readerMode,
+                isDoublePage = isDoublePage,
                 chapterPanelTabId = chaptersTabId,
                 chaptersPanelContent = { selectedTabId, panelState, onSelectionStateChange, dragModifier ->
                     chaptersPanelContent(selectedTabId, panelState, onSelectionStateChange, dragModifier)

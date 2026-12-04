@@ -1,6 +1,7 @@
 package org.skepsun.kototoro.reader.ui.colorfilter
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -29,22 +30,26 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
@@ -85,6 +90,9 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.reader.domain.ReaderColorFilter
+import org.skepsun.kototoro.reader.image.ReaderScaledBitmapCache
+import org.skepsun.kototoro.reader.image.ReaderScalingConfig
+import org.skepsun.kototoro.reader.image.drawScaledReaderImage
 import org.skepsun.kototoro.reader.ui.compose.toComposeColorFilter
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -104,9 +112,11 @@ internal fun ReaderComparisonInspectDialog(
     processedModel: Any?,
     fallbackOriginalPainter: Painter,
     fallbackProcessedPainter: Painter,
+    fallbackProcessedBitmap: ImageBitmap? = null,
     authoritativeSourceSize: IntSize?,
     imageLoader: ImageLoader,
     colorFilter: ReaderColorFilter?,
+    scalingConfig: ReaderScalingConfig = ReaderScalingConfig.Default,
     initialSplitFraction: Float,
     onSplitFractionChanged: (Float) -> Unit,
     onDismiss: () -> Unit,
@@ -167,6 +177,20 @@ internal fun ReaderComparisonInspectDialog(
         nativeProcessedPainter
     } else {
         fallbackProcessedPainter
+    }
+    val activeProcessedBitmap = remember(
+        scalingConfig.isDefault,
+        reuseSameNativePainter,
+        nativeOriginalState,
+        nativeProcessedState,
+        fallbackProcessedBitmap,
+    ) {
+        if (scalingConfig.isDefault) {
+            null
+        } else {
+            val state = if (reuseSameNativePainter) nativeOriginalState else nativeProcessedState
+            state.extractImageBitmap() ?: fallbackProcessedBitmap
+        }
     }
 
     var probedOriginalSize by remember(originalModel) { mutableStateOf<IntSize?>(null) }
@@ -364,8 +388,10 @@ internal fun ReaderComparisonInspectDialog(
         ReaderComparisonInspectContent(
             originalPainter = activeOriginalPainter,
             processedPainter = activeProcessedPainter,
+            processedBitmap = activeProcessedBitmap,
             sourceSize = resolvedDisplaySize,
             colorFilter = colorFilter,
+            scalingConfig = scalingConfig,
             initialSplitFraction = initialSplitFraction,
             onSplitFractionChanged = onSplitFractionChanged,
             onDismiss = onDismiss,
@@ -407,6 +433,8 @@ internal fun ReaderComparisonInspectContent(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     isOriginalUnavailable: Boolean = false,
+    processedBitmap: ImageBitmap? = null,
+    scalingConfig: ReaderScalingConfig = ReaderScalingConfig.Default,
     isNativeResolutionLoaded: Boolean = true,
     originalNativeOverlay: InspectNativeOverlay? = null,
     processedNativeOverlay: InspectNativeOverlay? = null,
@@ -418,6 +446,14 @@ internal fun ReaderComparisonInspectContent(
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
     var isGestureActive by remember { mutableStateOf(false) }
     val composeColorFilter = remember(colorFilter) { colorFilter.toComposeColorFilter() }
+    val inspectScope = rememberCoroutineScope()
+    val scaledCache = remember(inspectScope, scalingConfig.isDefault) {
+        if (scalingConfig.isDefault) null else ReaderScaledBitmapCache(inspectScope)
+    }
+    val scaledCacheRevisionState = scaledCache?.revision?.collectAsState()
+    DisposableEffect(scaledCache) {
+        onDispose { scaledCache?.clear() }
+    }
 
     val fitRect = remember(viewportSize, sourceSize) {
         if (viewportSize.width > 0 && viewportSize.height > 0 &&
@@ -622,29 +658,66 @@ internal fun ReaderComparisonInspectContent(
                         }
                     },
             ) {
-                Image(
-                    painter = processedPainter,
-                    contentDescription = stringResource(R.string.image_post_processing_result),
-                    contentScale = ContentScale.Fit,
-                    colorFilter = composeColorFilter,
-                    modifier = transformModifier.testTag("reader-comparison-inspect-result"),
-                )
+                if (!scalingConfig.isDefault && processedBitmap != null && scaledCache != null) {
+                    ScaledFitResultImage(
+                        bitmap = processedBitmap,
+                        colorFilter = composeColorFilter,
+                        scalingConfig = scalingConfig,
+                        scaledCache = scaledCache,
+                        scaledCacheRevisionState = scaledCacheRevisionState,
+                        isInteracting = isGestureActive,
+                        canvasScale = zoomScale,
+                        contentDescription = stringResource(R.string.image_post_processing_result),
+                        modifier = transformModifier.testTag("reader-comparison-inspect-result"),
+                    )
+                } else {
+                    Image(
+                        painter = processedPainter,
+                        contentDescription = stringResource(R.string.image_post_processing_result),
+                        contentScale = ContentScale.Fit,
+                        colorFilter = composeColorFilter,
+                        modifier = transformModifier.testTag("reader-comparison-inspect-result"),
+                    )
+                }
                 if (processedNativeOverlay != null && processedNativeOverlay.region == computedVisibleRegion) {
                     val r = processedNativeOverlay.region
-                    Image(
-                        bitmap = processedNativeOverlay.bitmap,
-                        contentDescription = null,
-                        contentScale = ContentScale.FillBounds,
-                        filterQuality = overlayFilterQuality,
-                        colorFilter = composeColorFilter,
-                        modifier = Modifier
-                            .align(AbsoluteAlignment.TopLeft)
-                            .absoluteOffset { IntOffset(r.screenLeftPx.roundToInt(), r.screenTopPx.roundToInt()) }
-                            .size(
-                                width = with(density) { r.screenWidthPx.toDp() },
-                                height = with(density) { r.screenHeightPx.toDp() },
-                            ),
-                    )
+                    val overlayModifier = Modifier
+                        .align(AbsoluteAlignment.TopLeft)
+                        .absoluteOffset { IntOffset(r.screenLeftPx.roundToInt(), r.screenTopPx.roundToInt()) }
+                        .size(
+                            width = with(density) { r.screenWidthPx.toDp() },
+                            height = with(density) { r.screenHeightPx.toDp() },
+                        )
+                    if (!scalingConfig.isDefault && scaledCache != null) {
+                        val drawingView = LocalView.current
+                        Canvas(modifier = overlayModifier) {
+                            scaledCache.beginDraw(drawingView.drawingTime)
+                            @Suppress("UNUSED_EXPRESSION")
+                            scaledCacheRevisionState?.value
+                            val dstW = size.width.roundToInt().coerceAtLeast(1)
+                            val dstH = size.height.roundToInt().coerceAtLeast(1)
+                            drawScaledReaderImage(
+                                image = processedNativeOverlay.bitmap,
+                                dstOffset = IntOffset.Zero,
+                                dstSize = IntSize(dstW, dstH),
+                                colorFilter = composeColorFilter,
+                                scalingConfig = scalingConfig,
+                                scaledCache = scaledCache,
+                                isInteracting = isGestureActive,
+                                canvasScale = 1f,
+                                defaultFilterQuality = overlayFilterQuality,
+                            )
+                        }
+                    } else {
+                        Image(
+                            bitmap = processedNativeOverlay.bitmap,
+                            contentDescription = null,
+                            contentScale = ContentScale.FillBounds,
+                            filterQuality = overlayFilterQuality,
+                            colorFilter = composeColorFilter,
+                            modifier = overlayModifier,
+                        )
+                    }
                 }
             }
         }

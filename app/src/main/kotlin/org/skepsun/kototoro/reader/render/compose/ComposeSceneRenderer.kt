@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -50,10 +52,13 @@ import org.skepsun.kototoro.reader.core.VerticalReaderScene
 import org.skepsun.kototoro.reader.core.ViewportMotion
 import org.skepsun.kototoro.reader.core.VisibleNode
 import org.skepsun.kototoro.reader.image.ReaderImageAsset
+import org.skepsun.kototoro.reader.image.ReaderScaledBitmapCache
+import org.skepsun.kototoro.reader.image.ReaderScalingConfig
 import org.skepsun.kototoro.reader.image.TileGrid
 import org.skepsun.kototoro.reader.image.TileSpec
 import org.skepsun.kototoro.reader.image.TileSplit
 import org.skepsun.kototoro.reader.image.TileStore
+import org.skepsun.kototoro.reader.image.drawScaledReaderImage
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -74,6 +79,9 @@ fun ComposeSceneRenderer(
     scrollState: ComposeSceneScrollState = rememberComposeSceneScrollState(initialScrollY),
     placeholderColor: Color = Color.DarkGray,
     imageColorFilter: ColorFilter? = null,
+    scalingConfig: ReaderScalingConfig = ReaderScalingConfig.Default,
+    canvasScale: Float = 1f,
+    isZoomInteracting: Boolean = false,
     assetProvider: (PageId) -> ImageBitmap? = { null },
     readerAssetProvider: ((PageId) -> ReaderImageAsset?)? = null,
     tileStore: TileStore? = null,
@@ -102,6 +110,13 @@ fun ComposeSceneRenderer(
     val latestOnReleaseOverScroll by rememberUpdatedState(onReleaseOverScroll)
 
     val coroutineScope = rememberCoroutineScope()
+    val scaledCache = remember(scalingConfig) {
+        if (scalingConfig.isDefault) null else ReaderScaledBitmapCache(coroutineScope)
+    }
+    DisposableEffect(scaledCache) {
+        onDispose { scaledCache?.clear() }
+    }
+    val scaledCacheRevisionState = scaledCache?.revision?.collectAsState()
     var flingJob by remember { mutableStateOf<Job?>(null) }
     val density = LocalDensity.current
     val decaySpec = remember(density) { splineBasedDecay<Float>(density) }
@@ -252,8 +267,11 @@ fun ComposeSceneRenderer(
                 }
             }
             .drawWithContent {
-                // DRAW PHASE: Read scrollState.scrollY here.
-                // Modifying scrollState schedules a redraw without triggering Composition or Layout!
+                scaledCache?.beginDraw()
+                // DRAW PHASE: Read scrollState.scrollY and scaledCacheRevisionState here.
+                // Modifying either schedules a redraw without triggering Composition or Layout!
+                @Suppress("UNUSED_EXPRESSION")
+                scaledCacheRevisionState?.value
                 val currentY = scrollState.scrollY
                 val vWidth = size.width
                 val vHeight = size.height
@@ -276,6 +294,10 @@ fun ComposeSceneRenderer(
                         assetProvider = assetProvider,
                         readerAssetProvider = readerAssetProvider,
                         animatedBridge = animatedBridge,
+                        scalingConfig = scalingConfig,
+                        scaledCache = scaledCache,
+                        isInteracting = scrollState.isDragging || scrollState.isFlinging || isZoomInteracting,
+                        canvasScale = canvasScale,
                     )
                 }
 
@@ -302,6 +324,10 @@ internal fun DrawScope.drawFrameNodes(
     readerAssetProvider: ((PageId) -> ReaderImageAsset?)? = null,
     animatedBridge: AnimatedDrawBridge? = null,
     screenPositionProvider: ((VisibleNode) -> Offset)? = null,
+    scalingConfig: ReaderScalingConfig = ReaderScalingConfig.Default,
+    scaledCache: ReaderScaledBitmapCache? = null,
+    isInteracting: Boolean = false,
+    canvasScale: Float = 1f,
 ) {
     val visiblePageIds = HashSet<PageId>(frame.visibleNodes.size)
     for (node in frame.visibleNodes) {
@@ -342,6 +368,10 @@ internal fun DrawScope.drawFrameNodes(
                 heightInt = heightInt,
                 imageColorFilter = imageColorFilter,
                 placeholderColor = placeholderColor,
+                scalingConfig = scalingConfig,
+                scaledCache = scaledCache,
+                isInteracting = isInteracting,
+                canvasScale = canvasScale,
             )
             continue
         }
@@ -371,12 +401,16 @@ internal fun DrawScope.drawFrameNodes(
 
         if (resolvedBitmap != null) {
             // Actual image loaded: draw seamlessly without any borders, dividers, or text overlays
-            drawImage(
+            drawScaledReaderImage(
                 image = resolvedBitmap,
                 dstOffset = IntOffset(leftInt, topInt),
                 dstSize = IntSize(widthInt, heightInt),
                 colorFilter = imageColorFilter,
-                filterQuality = if (authoritativeBitmap != null) FilterQuality.Medium else FilterQuality.Low,
+                scalingConfig = if (authoritativeBitmap != null) scalingConfig else ReaderScalingConfig.Default,
+                scaledCache = if (authoritativeBitmap != null) scaledCache else null,
+                isInteracting = isInteracting,
+                canvasScale = canvasScale,
+                defaultFilterQuality = if (authoritativeBitmap != null) FilterQuality.Medium else FilterQuality.Low,
             )
         } else {
             drawPlaceholder(
@@ -464,12 +498,11 @@ private fun DrawScope.drawTileLayer(
     imageColorFilter: ColorFilter?,
     tileStore: TileStore,
     drawOverview: Boolean,
-    /**
-     * Lattice areas another layer already covers at a higher density. The base layer skips them: a
-     * resident target tile paints over the same area, so uploading the base tile underneath it is
-     * pure texture traffic (a magnified page measured 42 tiles, about 98MB, per frame).
-     */
     skipLogicalRects: Set<IntRect> = emptySet(),
+    scalingConfig: ReaderScalingConfig = ReaderScalingConfig.Default,
+    scaledCache: ReaderScaledBitmapCache? = null,
+    isInteracting: Boolean = false,
+    canvasScale: Float = 1f,
 ): Boolean {
     val grid = layer.grid
     val orientation = grid.geometry.orientationDegrees
@@ -548,6 +581,10 @@ private fun DrawScope.drawTileLayer(
                 dstSize = params.dstSize,
                 orientationDegrees = orientation,
                 colorFilter = imageColorFilter,
+                scalingConfig = scalingConfig,
+                scaledCache = scaledCache,
+                isInteracting = isInteracting,
+                canvasScale = canvasScale,
             )
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && Trace.isEnabled()) {
@@ -574,6 +611,10 @@ private fun DrawScope.drawTiledPage(
     heightInt: Int,
     imageColorFilter: ColorFilter?,
     placeholderColor: Color,
+    scalingConfig: ReaderScalingConfig = ReaderScalingConfig.Default,
+    scaledCache: ReaderScaledBitmapCache? = null,
+    isInteracting: Boolean = false,
+    canvasScale: Float = 1f,
 ) {
     val renderedBase = drawTileLayer(
         layer = asset.base,
@@ -594,6 +635,10 @@ private fun DrawScope.drawTiledPage(
         skipLogicalRects = asset.target
             ?.let { residentLatticeRects(it, node, asset.tileStore) }
             ?: emptySet(),
+        scalingConfig = scalingConfig,
+        scaledCache = scaledCache,
+        isInteracting = isInteracting,
+        canvasScale = canvasScale,
     )
 
     val renderedTarget = asset.target?.let { target ->
@@ -611,6 +656,10 @@ private fun DrawScope.drawTiledPage(
             imageColorFilter = imageColorFilter,
             tileStore = asset.tileStore,
             drawOverview = false,
+            scalingConfig = scalingConfig,
+            scaledCache = scaledCache,
+            isInteracting = isInteracting,
+            canvasScale = canvasScale,
         )
     } ?: false
 
@@ -634,16 +683,23 @@ private fun DrawScope.drawBitmapTransformed(
     dstSize: IntSize,
     orientationDegrees: Int,
     colorFilter: ColorFilter?,
+    scalingConfig: ReaderScalingConfig = ReaderScalingConfig.Default,
+    scaledCache: ReaderScaledBitmapCache? = null,
+    isInteracting: Boolean = false,
+    canvasScale: Float = 1f,
 ) {
     if (orientationDegrees == 0) {
-        drawImage(
+        drawScaledReaderImage(
             image = image,
             srcOffset = srcOffset,
             srcSize = srcSize,
             dstOffset = dstOffset,
             dstSize = dstSize,
             colorFilter = colorFilter,
-            filterQuality = FilterQuality.Medium,
+            scalingConfig = scalingConfig,
+            scaledCache = scaledCache,
+            isInteracting = isInteracting,
+            canvasScale = canvasScale,
         )
     } else {
         val centerX = dstOffset.x + dstSize.width / 2f
@@ -651,14 +707,17 @@ private fun DrawScope.drawBitmapTransformed(
         withTransform({
             rotate(orientationDegrees.toFloat(), pivot = Offset(centerX, centerY))
         }) {
-            drawImage(
+            drawScaledReaderImage(
                 image = image,
                 srcOffset = srcOffset,
                 srcSize = srcSize,
                 dstOffset = dstOffset,
                 dstSize = dstSize,
                 colorFilter = colorFilter,
-                filterQuality = FilterQuality.Medium,
+                scalingConfig = scalingConfig,
+                scaledCache = scaledCache,
+                isInteracting = isInteracting,
+                canvasScale = canvasScale,
             )
         }
     }

@@ -519,6 +519,14 @@ class ReaderActivity :
                         settings.readerComparisonMode = mode
                         composeReaderController.updateOptions { copy(comparisonMode = mode) }
                     },
+                    onUpsamplingModeChanged = { mode ->
+                        settings.readerUpsamplingMode = mode
+                        composeReaderController.updateOptions { copy(upsamplingMode = mode) }
+                    },
+                    onDownsamplingModeChanged = { mode ->
+                        settings.readerDownsamplingMode = mode
+                        composeReaderController.updateOptions { copy(downsamplingMode = mode) }
+                    },
                     onSaveColorFilterForManga = { colorFilter ->
                         val manga = viewModel.getContentOrNull()
                         if (manga != null) {
@@ -1336,6 +1344,8 @@ class ReaderActivity :
                 background = settings.readerBackground,
                 colorFilter = viewModel.readerSettingsProducer.value.colorFilter,
                 comparisonMode = settings.readerComparisonMode,
+                upsamplingMode = settings.readerUpsamplingMode,
+                downsamplingMode = settings.readerDownsamplingMode,
                 initialDestination = initialDestination,
                 initialSettingsTab = initialSettingsTab,
                 isBookmarked = viewModel.isBookmarkAdded.value,
