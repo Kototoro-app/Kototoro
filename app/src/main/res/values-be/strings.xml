@@ -1588,38 +1588,56 @@
     <string name="show_empty_sources">Паказваць пустыя крыніцы</string>
     <plurals name="library_duplicates_entries">
         <item quantity="one">%d запіс</item>
+        <item quantity="few">%d запісы</item>
+        <item quantity="many">%d запісаў</item>
         <item quantity="other">%d запісаў</item>
     </plurals>
     <plurals name="library_duplicates_merge_all">
         <item quantity="one">Аб\'яднаць %d група</item>
+        <item quantity="few">Аб\'яднаць %d групы</item>
+        <item quantity="many">Аб\'яднаць усе %d груп</item>
         <item quantity="other">Аб\'яднаць усе %d груп</item>
     </plurals>
     <plurals name="library_duplicates_merged">
         <item quantity="one">Аб\'яднана %d група. Дублікатаў няма</item>
+        <item quantity="few">Аб\'яднаны %d групы. Дублікатаў няма</item>
+        <item quantity="many">Аб\'яднана %d груп. Дублікатаў няма</item>
         <item quantity="other">Аб\'яднана %d груп. Дублікатаў няма</item>
     </plurals>
     <plurals name="migration_health_banner">
         <item quantity="one">%1$d крыніца можа быць зламаная, закранута %2$d абраных</item>
+        <item quantity="few">%1$d крыніцы могуць быць зламаныя, закранута %2$d абраных</item>
+        <item quantity="many">%1$d крыніц могуць быць зламаныя, закранута %2$d абраных</item>
         <item quantity="other">%1$d крыніц могуць быць зламаныя, закранута %2$d абраных</item>
     </plurals>
     <plurals name="migration_health_disabled_summary">
         <item quantity="one">%d абранае · адключана ў крыніцах, усё яшчэ правяраецца на абнаўленні</item>
+        <item quantity="few">%d абраных · адключана ў крыніцах, усё яшчэ правяраецца на абнаўленні</item>
+        <item quantity="many">%d абраных · адключана ў крыніцах, усё яшчэ правяраецца на абнаўленні</item>
         <item quantity="other">%d абраных · адключана ў крыніцах, усё яшчэ правяраецца на абнаўленні</item>
     </plurals>
     <plurals name="migration_health_hint">
         <item quantity="one">%d крыніца можа быць зламаная</item>
+        <item quantity="few">%d крыніцы могуць быць зламаныя</item>
+        <item quantity="many">%d крыніц могуць быць зламаныя</item>
         <item quantity="other">%d крыніц могуць быць зламаныя</item>
     </plurals>
     <plurals name="pages_value">
         <item quantity="one">Кожная старонка</item>
+        <item quantity="few">Кожныя %1$d старонкі</item>
+        <item quantity="many">Кожныя %1$d старонак</item>
         <item quantity="other">Кожныя %1$d старонак</item>
     </plurals>
     <plurals name="source_count">
         <item quantity="one">%d крыніца</item>
+        <item quantity="few">%d крыніцы</item>
+        <item quantity="many">%d крыніц</item>
         <item quantity="other">%d крыніц</item>
     </plurals>
     <plurals name="sources_imported_successfully">
         <item quantity="one">Спяспешна імпартавана %d крыніца</item>
+        <item quantity="few">Спяспешна імпартавана %d крыніцы</item>
+        <item quantity="many">Паспяхова імпартавана %d крыніц</item>
         <item quantity="other">Паспяхова імпартавана %d крыніц</item>
     </plurals>
     <string name="theme_name_ios">iOS сіні</string>
@@ -4473,14 +4491,20 @@
     <string name="suggestion_source_picker_filter_value">%1$s · %2$s</string>
     <plurals name="chapters_missing">
         <item quantity="one">%1$d раздзел прапушчаны</item>
+        <item quantity="few">%1$d раздзелы прапушчаны</item>
+        <item quantity="many">%1$d раздзелаў прапушчана</item>
         <item quantity="other">%1$d раздзелаў прапушчана</item>
     </plurals>
     <plurals name="chapter_words_count">
         <item quantity="one">%s слова</item>
+        <item quantity="few">%s словы</item>
+        <item quantity="many">%s слоў</item>
         <item quantity="other">%s слоў</item>
     </plurals>
     <plurals name="chapter_pages_count">
         <item quantity="one">%d старонка</item>
+        <item quantity="few">%d старонкі</item>
+        <item quantity="many">%d старонак</item>
         <item quantity="other">%d старонак</item>
     </plurals>
     <string-array name="pref_huggingface_mirror_values">

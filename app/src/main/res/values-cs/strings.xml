@@ -1605,38 +1605,56 @@
     <string name="show_empty_sources">Zobrazit prázdné zdroje</string>
     <plurals name="library_duplicates_entries">
         <item quantity="one">%d položka</item>
+        <item quantity="few">%d položky</item>
+        <item quantity="many">%d položky</item>
         <item quantity="other">%d položek</item>
     </plurals>
     <plurals name="library_duplicates_merge_all">
         <item quantity="one">Sloučit %d skupinu</item>
+        <item quantity="few">Sloučit %d skupiny</item>
+        <item quantity="many">Sloučit %d skupiny</item>
         <item quantity="other">Sloučit všech %d skupin</item>
     </plurals>
     <plurals name="library_duplicates_merged">
         <item quantity="one">Sloučena %d skupina. Žádné duplikáty</item>
+        <item quantity="few">Sloučeny %d skupiny. Žádné duplikáty</item>
+        <item quantity="many">Sloučeno %d skupiny. Žádné duplikáty</item>
         <item quantity="other">Sloučeno %d skupin. Žádné duplikáty</item>
     </plurals>
     <plurals name="migration_health_banner">
         <item quantity="one">%1$d zdroj může být nefunkční, ovlivňuje %2$d oblíbených</item>
+        <item quantity="few">%1$d zdroje mohou být nefunkční, ovlivňuje %2$d oblíbených</item>
+        <item quantity="many">%1$d zdroje může být nefunkční, ovlivňuje %2$d oblíbených</item>
         <item quantity="other">%1$d zdrojů může být nefunkčních, ovlivňuje %2$d oblíbených</item>
     </plurals>
     <plurals name="migration_health_disabled_summary">
         <item quantity="one">%d oblíbená · vypnuto ve zdrojích, stále se otevírá a kontroluje aktualizace</item>
+        <item quantity="few">%d oblíbené · vypnuto ve zdrojích, stále se otevírá a kontroluje aktualizace</item>
+        <item quantity="many">%d oblíbené · vypnuto ve zdrojích, stále se otevírá a kontroluje aktualizace</item>
         <item quantity="other">%d oblíbených · vypnuto ve zdrojích, stále se otevírá a kontroluje aktualizace</item>
     </plurals>
     <plurals name="migration_health_hint">
         <item quantity="one">%d zdroj může být nefunkční</item>
+        <item quantity="few">%d zdroje mohou být nefunkční</item>
+        <item quantity="many">%d zdroje může být nefunkční</item>
         <item quantity="other">%d zdrojů může být nefunkčních</item>
     </plurals>
     <plurals name="pages_value">
         <item quantity="one">Každá stránka</item>
+        <item quantity="few">Každé %1$d stránky</item>
+        <item quantity="many">Každé %1$d stránky</item>
         <item quantity="other">Každých %1$d stránek</item>
     </plurals>
     <plurals name="source_count">
         <item quantity="one">%d zdroj</item>
+        <item quantity="few">%d zdroje</item>
+        <item quantity="many">%d zdroje</item>
         <item quantity="other">%d zdrojů</item>
     </plurals>
     <plurals name="sources_imported_successfully">
         <item quantity="one">Úspěšně importován %d zdroj</item>
+        <item quantity="few">Úspěšně importovány %d zdroje</item>
+        <item quantity="many">Úspěšně importováno %d zdroje</item>
         <item quantity="other">Úspěšně importováno %d zdrojů</item>
     </plurals>
     <string name="theme_name_ios">iOS modrá</string>
@@ -4498,14 +4516,20 @@
     <string name="suggestion_source_picker_filter_value">%1$s · %2$s</string>
     <plurals name="chapters_missing">
         <item quantity="one">Chybí %1$d kapitola</item>
+        <item quantity="few">Chybí %1$d kapitoly</item>
+        <item quantity="many">Chybí %1$d kapitoly</item>
         <item quantity="other">Chybí %1$d kapitol</item>
     </plurals>
     <plurals name="chapter_words_count">
         <item quantity="one">%s slovo</item>
+        <item quantity="few">%s slova</item>
+        <item quantity="many">%s slova</item>
         <item quantity="other">%s slov</item>
     </plurals>
     <plurals name="chapter_pages_count">
         <item quantity="one">%d stránka</item>
+        <item quantity="few">%d stránky</item>
+        <item quantity="many">%d stránky</item>
         <item quantity="other">%d stran</item>
     </plurals>
     <string-array name="pref_huggingface_mirror_values">

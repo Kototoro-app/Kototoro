@@ -1065,38 +1065,47 @@
     <string name="browse_display_options_summary">Šī opcija ir pārvietota uz Pārlūkošanas lapas meklēšanas joslu → Vairāk → Attēlošanas opcijas.</string>
     <string name="video_volume_boost">Skaļuma pastiprināšana</string>
     <plurals name="library_duplicates_entries">
+        <item quantity="zero">%d ierakstu</item>
         <item quantity="one">%d ieraksts</item>
         <item quantity="other">%d ieraksti</item>
     </plurals>
     <plurals name="library_duplicates_merge_all">
+        <item quantity="zero">Sapludināt %d grupas</item>
         <item quantity="one">Sapludināt %d grupu</item>
         <item quantity="other">Sapludināt visas %d grupas</item>
     </plurals>
     <plurals name="library_duplicates_merged">
+        <item quantity="zero">Sapludinātas %d grupas</item>
         <item quantity="one">Sapludināta %d grupa. Dublikātu nav</item>
         <item quantity="other">Sapludinātas %d grupas. Dublikātu nav</item>
     </plurals>
     <plurals name="migration_health_banner">
+        <item quantity="zero">%1$d avotu var būt bojāts, ietekmējot %2$d izlases</item>
         <item quantity="one">%1$d avots var būt bojāts, ietekmējot %2$d izlases</item>
         <item quantity="other">%1$d avoti var būt bojāti, ietekmējot %2$d izlases</item>
     </plurals>
     <plurals name="migration_health_disabled_summary">
+        <item quantity="zero">%d izlases · izslēgtas avotos, joprojām atver un pārbauda atjauninājumus</item>
         <item quantity="one">%d izlase · izslēgta avotos, joprojām atver un pārbauda atjauninājumus</item>
         <item quantity="other">%d izlases · izslēgtas avotos, joprojām atver un pārbauda atjauninājumus</item>
     </plurals>
     <plurals name="migration_health_hint">
+        <item quantity="zero">%d avotu var būt bojāts</item>
         <item quantity="one">%d avots var būt bojāts</item>
         <item quantity="other">%d avoti var būt bojāti</item>
     </plurals>
     <plurals name="pages_value">
+        <item quantity="zero">Katras %1$d lapas</item>
         <item quantity="one">Katra lapa</item>
         <item quantity="other">Katras %1$d lapas</item>
     </plurals>
     <plurals name="source_count">
+        <item quantity="zero">%d avotu</item>
         <item quantity="one">%d avots</item>
         <item quantity="other">%d avoti</item>
     </plurals>
     <plurals name="sources_imported_successfully">
+        <item quantity="zero">Veiksmīgi importēti %d avoti</item>
         <item quantity="one">Veiksmīgi importēts %d avots</item>
         <item quantity="other">Veiksmīgi importēti %d avoti</item>
     </plurals>

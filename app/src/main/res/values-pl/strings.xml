@@ -1564,38 +1564,56 @@
     <string name="show_empty_sources">Pokaż puste źródła</string>
     <plurals name="library_duplicates_entries">
         <item quantity="one">%d poz.</item>
+        <item quantity="few">%d poz.</item>
+        <item quantity="many">%d poz.</item>
         <item quantity="other">%d poz.</item>
     </plurals>
     <plurals name="library_duplicates_merge_all">
         <item quantity="one">Połącz %d grupę</item>
+        <item quantity="few">Połącz %d grupy</item>
+        <item quantity="many">Połącz wszystkie %d grup</item>
         <item quantity="other">Połącz wszystkie %d grupy</item>
     </plurals>
     <plurals name="library_duplicates_merged">
         <item quantity="one">Połączono %d grupę. Brak duplikatów</item>
+        <item quantity="few">Połączono %d grupy. Brak duplikatów</item>
+        <item quantity="many">Połączono %d grup. Brak duplikatów</item>
         <item quantity="other">Połączono %d grup. Brak duplikatów</item>
     </plurals>
     <plurals name="migration_health_banner">
         <item quantity="one">%1$d źródło może być uszkodzone, dotyczy to %2$d polubień</item>
+        <item quantity="few">%1$d źródła mogą być uszkodzone, dotyczy to %2$d polubień</item>
+        <item quantity="many">%1$d źródeł może być uszkodzonych, dotyczy to %2$d polubień</item>
         <item quantity="other">%1$d źródeł może być uszkodzonych, dotyczy to %2$d polubień</item>
     </plurals>
     <plurals name="migration_health_disabled_summary">
         <item quantity="one">%d polubienie · wyłączone w źródłach, nadal otwieran. i sprawdzane</item>
+        <item quantity="few">%d polubienia · wyłączone w źródłach, nadal otwieran. i sprawdzane</item>
+        <item quantity="many">%d polubień · wyłączone w źródłach, nadal otwieran. i sprawdzane</item>
         <item quantity="other">%d polubień · wyłączone w źródłach, nadal otwieran. i sprawdzane</item>
     </plurals>
     <plurals name="migration_health_hint">
         <item quantity="one">%d źródło może być uszkodzone</item>
+        <item quantity="few">%d źródła mogą być uszkodzone</item>
+        <item quantity="many">%d źródeł może być uszkodzonych</item>
         <item quantity="other">%d źródeł może być uszkodzonych</item>
     </plurals>
     <plurals name="pages_value">
         <item quantity="one">Każda strona</item>
+        <item quantity="few">Co %1$d strony</item>
+        <item quantity="many">Co %1$d stron</item>
         <item quantity="other">Co %1$d stron</item>
     </plurals>
     <plurals name="source_count">
         <item quantity="one">%d źródło</item>
+        <item quantity="few">%d źródła</item>
+        <item quantity="many">%d źródeł</item>
         <item quantity="other">%d źródeł</item>
     </plurals>
     <plurals name="sources_imported_successfully">
         <item quantity="one">Pomyślnie zaimportowano %d źródło</item>
+        <item quantity="few">Pomyślnie zaimportowano %d źródła</item>
+        <item quantity="many">Pomyślnie zaimportowano %d źródeł</item>
         <item quantity="other">Pomyślnie zaimportowano %d źródeł</item>
     </plurals>
     <string name="theme_name_ios">iOS Blue</string>
@@ -4498,14 +4516,20 @@
     <string name="suggestion_source_picker_filter_value">%1$s · %2$s</string>
     <plurals name="chapters_missing">
         <item quantity="one">Brakuje %1$d rozdziału</item>
+        <item quantity="few">Brakuje %1$d rozdziałów</item>
+        <item quantity="many">Brakuje %1$d rozdziałów</item>
         <item quantity="other">Brakuje %1$d rozdziałów</item>
     </plurals>
     <plurals name="chapter_words_count">
         <item quantity="one">%s słowo</item>
+        <item quantity="few">%s słowa</item>
+        <item quantity="many">%s słów</item>
         <item quantity="other">%s słów</item>
     </plurals>
     <plurals name="chapter_pages_count">
         <item quantity="one">%d strona</item>
+        <item quantity="few">%d strony</item>
+        <item quantity="many">%d stron</item>
         <item quantity="other">%d stron</item>
     </plurals>
     <string-array name="pref_huggingface_mirror_values">

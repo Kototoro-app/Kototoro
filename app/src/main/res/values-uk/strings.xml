@@ -1607,38 +1607,56 @@
     <string name="show_empty_sources">Показувати порожні джерела</string>
     <plurals name="library_duplicates_entries">
         <item quantity="one">%d запис</item>
+        <item quantity="few">%d записи</item>
+        <item quantity="many">%d записів</item>
         <item quantity="other">%d записів</item>
     </plurals>
     <plurals name="library_duplicates_merge_all">
         <item quantity="one">Об\'єднати %d групу</item>
+        <item quantity="few">Об\'єднати %d групи</item>
+        <item quantity="many">Об\'єднати всі %d груп</item>
         <item quantity="other">Об\'єднати всі %d груп</item>
     </plurals>
     <plurals name="library_duplicates_merged">
         <item quantity="one">Об\'єднано %d групу. Дублікатів не залишилось</item>
+        <item quantity="few">Об\'єднано %d групи. Дублікатів не залишилось</item>
+        <item quantity="many">Об\'єднано %d груп. Дублікатів не залишилось</item>
         <item quantity="other">Об\'єднано %d груп. Дублікатів не залишилось</item>
     </plurals>
     <plurals name="migration_health_banner">
         <item quantity="one">%1$d джерело може не працювати, що впливає на %2$d вибране</item>
+        <item quantity="few">%1$d джерела можуть не працювати, що впливає на %2$d вибраних</item>
+        <item quantity="many">%1$d джерел можуть не працювати, що впливає на %2$d вибраних</item>
         <item quantity="other">%1$d джерел можуть не працювати, що впливає на %2$d вибраних</item>
     </plurals>
     <plurals name="migration_health_disabled_summary">
         <item quantity="one">%d вибране · вимкнено в джерелах, все одно відкривається та перевіряється на оновлення</item>
+        <item quantity="few">%d вибраних · вимкнено в джерелах, все одно відкривається та перевіряється на оновлення</item>
+        <item quantity="many">%d вибраних · вимкнено в джерелах, все одно відкривається та перевіряється на оновлення</item>
         <item quantity="other">%d вибраних · вимкнено в джерелах, все одно відкривається та перевіряється на оновлення</item>
     </plurals>
     <plurals name="migration_health_hint">
         <item quantity="one">%d джерело може не працювати</item>
+        <item quantity="few">%d джерела можуть не працювати</item>
+        <item quantity="many">%d джерел можуть не працювати</item>
         <item quantity="other">%d джерел можуть не працювати</item>
     </plurals>
     <plurals name="pages_value">
         <item quantity="one">Кожна сторінка</item>
+        <item quantity="few">Кожні %1$d сторінки</item>
+        <item quantity="many">Кожні %1$d сторінок</item>
         <item quantity="other">Кожні %1$d сторінок</item>
     </plurals>
     <plurals name="source_count">
         <item quantity="one">%d джерело</item>
+        <item quantity="few">%d джерела</item>
+        <item quantity="many">%d джерел</item>
         <item quantity="other">%d джерел</item>
     </plurals>
     <plurals name="sources_imported_successfully">
         <item quantity="one">Успішно імпортовано %d джерело</item>
+        <item quantity="few">Успішно імпортовано %d джерела</item>
+        <item quantity="many">Успішно імпортовано %d джерел</item>
         <item quantity="other">Успішно імпортовано %d джерел</item>
     </plurals>
     <string name="theme_name_ios">iOS Blue</string>
@@ -4498,14 +4516,20 @@
     <string name="suggestion_source_picker_filter_value">%1$s · %2$s</string>
     <plurals name="chapters_missing">
         <item quantity="one">Немає %1$d розділу</item>
+        <item quantity="few">Немає %1$d розділів</item>
+        <item quantity="many">Немає %1$d розділів</item>
         <item quantity="other">Немає %1$d розділів</item>
     </plurals>
     <plurals name="chapter_words_count">
         <item quantity="one">%s слово</item>
+        <item quantity="few">%s слова</item>
+        <item quantity="many">%s слів</item>
         <item quantity="other">%s слів</item>
     </plurals>
     <plurals name="chapter_pages_count">
         <item quantity="one">%d сторінка</item>
+        <item quantity="few">%d сторінки</item>
+        <item quantity="many">%d сторінок</item>
         <item quantity="other">%d сторінок</item>
     </plurals>
     <string-array name="pref_huggingface_mirror_values">

@@ -1605,38 +1605,56 @@
     <string name="show_empty_sources">Показывать пустые источники</string>
     <plurals name="library_duplicates_entries">
         <item quantity="one">%d запись</item>
+        <item quantity="few">%d записи</item>
+        <item quantity="many">%d записей</item>
         <item quantity="other">%d записей</item>
     </plurals>
     <plurals name="library_duplicates_merge_all">
         <item quantity="one">Объединить %d группу</item>
+        <item quantity="few">Объединить %d группы</item>
+        <item quantity="many">Объединить все %d групп</item>
         <item quantity="other">Объединить все %d групп</item>
     </plurals>
     <plurals name="library_duplicates_merged">
         <item quantity="one">Объединена %d группа. Дубликатов нет</item>
+        <item quantity="few">Объединены %d группы. Дубликатов нет</item>
+        <item quantity="many">Объединено %d групп. Дубликатов нет</item>
         <item quantity="other">Объединено %d групп. Дубликатов нет</item>
     </plurals>
     <plurals name="migration_health_banner">
         <item quantity="one">%1$d источник может быть неисправен, затронуто %2$d избр.</item>
+        <item quantity="few">%1$d источника могут быть неисправны, затронуто %2$d избр.</item>
+        <item quantity="many">%1$d источников могут быть неисправны, затронуто %2$d избр.</item>
         <item quantity="other">%1$d источников могут быть неисправны, затронуто %2$d избр.</item>
     </plurals>
     <plurals name="migration_health_disabled_summary">
         <item quantity="one">%d в избранном · отключен в источниках, но проверяется</item>
+        <item quantity="few">%d в избранном · отключены в источниках, но проверяются</item>
+        <item quantity="many">%d в избранном · отключены в источниках, но проверяются</item>
         <item quantity="other">%d в избранном · отключены в источниках, но проверяются</item>
     </plurals>
     <plurals name="migration_health_hint">
         <item quantity="one">%d источник может быть неисправен</item>
+        <item quantity="few">%d источника могут быть неисправны</item>
+        <item quantity="many">%d источников могут быть неисправны</item>
         <item quantity="other">%d источников могут быть неисправны</item>
     </plurals>
     <plurals name="pages_value">
         <item quantity="one">Каждая страница</item>
+        <item quantity="few">Каждые %1$d страницы</item>
+        <item quantity="many">Каждые %1$d страниц</item>
         <item quantity="other">Каждые %1$d страниц</item>
     </plurals>
     <plurals name="source_count">
         <item quantity="one">%d источник</item>
+        <item quantity="few">%d источника</item>
+        <item quantity="many">%d источников</item>
         <item quantity="other">%d источников</item>
     </plurals>
     <plurals name="sources_imported_successfully">
         <item quantity="one">Успешно импортирован %d источник</item>
+        <item quantity="few">Успешно импортировано %d источника</item>
+        <item quantity="many">Успешно импортировано %d источников</item>
         <item quantity="other">Успешно импортировано %d источников</item>
     </plurals>
     <string name="theme_name_ios">iOS Синий</string>
@@ -4138,10 +4156,14 @@
     <string name="external_import_result_review_duplicates">Проверить дубликаты</string>
     <plurals name="chapter_words_count">
         <item quantity="one">%s слово</item>
+        <item quantity="few">%s слова</item>
+        <item quantity="many">%s слов</item>
         <item quantity="other">%s слов</item>
     </plurals>
     <plurals name="chapter_pages_count">
         <item quantity="one">%d страница</item>
+        <item quantity="few">%d страницы</item>
+        <item quantity="many">%d страниц</item>
         <item quantity="other">%d страниц</item>
     </plurals>
     <string name="tracker_webhook_group_title">Push о новых главах</string>
@@ -4511,6 +4533,8 @@
     <string name="suggestion_source_picker_filter_value">%1$s · %2$s</string>
     <plurals name="chapters_missing">
         <item quantity="one">Нет %1$d главы</item>
+        <item quantity="few">Нет %1$d глав</item>
+        <item quantity="many">Нет %1$d глав</item>
         <item quantity="other">Нет %1$d глав</item>
     </plurals>
 </resources>

@@ -73,35 +73,67 @@
         <item quantity="other">%1$d ساعة</item>
     </plurals>
     <plurals name="feed_timeline_updates">
+        <item quantity="zero">لا يوجد تحديث جديد</item>
         <item quantity="one">تحديث %1$d</item>
+        <item quantity="two">تحديثان جديدان</item>
+        <item quantity="few">%1$d تحديثات</item>
+        <item quantity="many">%1$d تحديث</item>
         <item quantity="other">%1$d تحديثات</item>
     </plurals>
     <plurals name="history_grouped_sources">
+        <item quantity="zero">لا يوجد مصدر</item>
         <item quantity="one">مصدر %1$d</item>
+        <item quantity="two">مصدران</item>
+        <item quantity="few">%1$d مصادر</item>
+        <item quantity="many">%1$d مصدر</item>
         <item quantity="other">%1$d مصادر</item>
     </plurals>
     <plurals name="home_enabled_sources">
+        <item quantity="zero">لا يوجد مصدر مفعل</item>
         <item quantity="one">مصدر مفعل %1$d</item>
+        <item quantity="two">مصدران مفعلان</item>
+        <item quantity="few">%1$d مصادر مفعلة</item>
+        <item quantity="many">%1$d مصدر مفعل</item>
         <item quantity="other">%1$d مصادر مفعلة</item>
     </plurals>
     <plurals name="home_updates_new_chapters">
+        <item quantity="zero">لا يوجد فصل جديد</item>
         <item quantity="one">فصل جديد %1$d</item>
+        <item quantity="two">فصلان جديدان</item>
+        <item quantity="few">%1$d فصول جديدة</item>
+        <item quantity="many">%1$d فصل جديد</item>
         <item quantity="other">%1$d فصول جديدة</item>
     </plurals>
     <plurals name="old_chapters_in_total">
+        <item quantity="zero">لا يوجد فصل قديم</item>
         <item quantity="one">%1$d فصل قديم بالمجمل</item>
+        <item quantity="two">فصلان قديمان</item>
+        <item quantity="few">إجمالي %1$d فصول قديمة</item>
+        <item quantity="many">إجمالي %1$d فصلًا قديمًا</item>
         <item quantity="other">إجمالي %1$d فصلًا قديمًا</item>
     </plurals>
     <plurals name="tracker_failed_in_a_row">
+        <item quantity="zero">فشل ٠ مرة على التوالي</item>
         <item quantity="one">فشل %1$d مرة على التوالي</item>
+        <item quantity="two">فشل مرتين على التوالي</item>
+        <item quantity="few">فشل %1$d مرات على التوالي</item>
+        <item quantity="many">فشل %1$d مرة على التوالي</item>
         <item quantity="other">فشل %1$d مرات على التوالي</item>
     </plurals>
     <plurals name="tracker_failing_titles_summary">
+        <item quantity="zero">لم يفشل أي عنوان في اجتياز %2$d فحوصات أو أكثر على التوالي</item>
         <item quantity="one">فشل عنوان %1$d في اجتياز %2$d فحوصات أو أكثر على التوالي</item>
+        <item quantity="two">فشل عنوانان في اجتياز %2$d فحوصات أو أكثر على التوالي</item>
+        <item quantity="few">فشلت %1$d عناوين في اجتياز %2$d فحوصات أو أكثر على التوالي</item>
+        <item quantity="many">فشل %1$d عنوانًا في اجتياز %2$d فحوصات أو أكثر على التوالي</item>
         <item quantity="other">فشلت عناوين %1$d في اجتياز %2$d فحوصات أو أكثر على التوالي</item>
     </plurals>
     <plurals name="external_import_result_duplicates">
+        <item quantity="zero">لم يجلب هذا الاستيراد أي مجموعة تكرار محتملة.</item>
         <item quantity="one">جلب هذا الاستيراد %1$d مجموعة تكرار محتملة.</item>
+        <item quantity="two">جلب هذا الاستيراد مجموعتين تكرار محتملتين.</item>
+        <item quantity="few">جلب هذا الاستيراد %1$d مجموعات تكرار محتملة.</item>
+        <item quantity="many">جلب هذا الاستيراد %1$d مجموعة تكرار محتملة.</item>
         <item quantity="other">جلب هذا الاستيراد %1$d مجموعات تكرار محتملة.</item>
     </plurals>
 </resources>

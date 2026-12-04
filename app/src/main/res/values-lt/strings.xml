@@ -1066,38 +1066,56 @@
     <string name="enable_logging_summary">Įrašyti tam tikrus veiksmus derinimo tikslais. Neįjunkite, jei nesate tikri, ką darote</string>
     <plurals name="library_duplicates_entries">
         <item quantity="one">%d įrašas</item>
+        <item quantity="few">%d įrašai</item>
+        <item quantity="many">%d įrašo</item>
         <item quantity="other">%d įrašai</item>
     </plurals>
     <plurals name="library_duplicates_merge_all">
         <item quantity="one">Sujungti %d grupę</item>
+        <item quantity="few">Sujungti visas %d grupes</item>
+        <item quantity="many">Sujungti %d grupės</item>
         <item quantity="other">Sujungti visas %d grupes</item>
     </plurals>
     <plurals name="library_duplicates_merged">
         <item quantity="one">Sujungta %d grupė. Duplikatų neliko</item>
+        <item quantity="few">Sujungtos %d grupės. Duplikatų neliko</item>
+        <item quantity="many">Sujungta %d grupės. Duplikatų neliko</item>
         <item quantity="other">Sujungtos %d grupės. Duplikatų neliko</item>
     </plurals>
     <plurals name="migration_health_banner">
         <item quantity="one">%1$d šaltinis gali būti sugadintas, tai veikia %2$d mėgstamus</item>
+        <item quantity="few">%1$d šaltiniai gali būti sugadinti, tai veikia %2$d mėgstamus</item>
+        <item quantity="many">%1$d šaltiniai gali būti sugadinti, tai veikia %2$d mėgstamus</item>
         <item quantity="other">%1$d šaltiniai gali būti sugadinti, tai veikia %2$d mėgstamus</item>
     </plurals>
     <plurals name="migration_health_disabled_summary">
         <item quantity="one">%d mėgstamas · išjungtas šaltiniuose, vis tiek atidaromas ir tikrinami atnaujinimai</item>
+        <item quantity="few">%d mėgstami · išjungti šaltiniuose, vis tiek atidaromi ir tikrinami atnaujinimai</item>
+        <item quantity="many">%d mėgstami · išjungti šaltiniuose, vis tiek atidaromi ir tikrinami atnaujinimai</item>
         <item quantity="other">%d mėgstami · išjungti šaltiniuose, vis tiek atidaromi ir tikrinami atnaujinimai</item>
     </plurals>
     <plurals name="migration_health_hint">
         <item quantity="one">%d šaltinis gali būti sugadintas</item>
+        <item quantity="few">%d šaltiniai gali būti sugadinti</item>
+        <item quantity="many">%d šaltiniai gali būti sugadinti</item>
         <item quantity="other">%d šaltiniai gali būti sugadinti</item>
     </plurals>
     <plurals name="pages_value">
         <item quantity="one">Kiekvienas puslapis</item>
+        <item quantity="few">Kas %1$d puslapius</item>
+        <item quantity="many">Kas %1$d puslapio</item>
         <item quantity="other">Kas %1$d puslapį</item>
     </plurals>
     <plurals name="source_count">
         <item quantity="one">%d šaltinis</item>
+        <item quantity="few">%d šaltiniai</item>
+        <item quantity="many">%d šaltinio</item>
         <item quantity="other">%d šaltiniai</item>
     </plurals>
     <plurals name="sources_imported_successfully">
         <item quantity="one">Sėkmingai importuotas %d šaltinis</item>
+        <item quantity="few">Sėkmingai importuoti %d šaltiniai</item>
+        <item quantity="many">Sėkmingai importuota %d šaltinio</item>
         <item quantity="other">Sėkmingai importuoti %d šaltiniai</item>
     </plurals>
     <string name="show_suspicious_content">Rodyti įtartiną turinį</string>
@@ -4467,16 +4485,19 @@
     <plurals name="chapters_missing">
         <item quantity="one">Trūksta %1$d skyriaus</item>
         <item quantity="few">Trūksta %1$d skyrių</item>
+        <item quantity="many">Trūksta %1$d skyriaus</item>
         <item quantity="other">Trūksta %1$d skyrių</item>
     </plurals>
     <plurals name="chapter_words_count">
         <item quantity="one">%s žodis</item>
         <item quantity="few">%s žodžiai</item>
+        <item quantity="many">%s žodžio</item>
         <item quantity="other">%s žodžių</item>
     </plurals>
     <plurals name="chapter_pages_count">
         <item quantity="one">%d puslapis</item>
         <item quantity="few">%d puslapiai</item>
+        <item quantity="many">%d puslapio</item>
         <item quantity="other">%d puslapių</item>
     </plurals>
     <string-array name="pref_huggingface_mirror_values">

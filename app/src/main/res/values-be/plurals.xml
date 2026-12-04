@@ -56,34 +56,50 @@
     </plurals>
     <plurals name="feed_timeline_updates">
         <item quantity="one">%1$d абнаўленне</item>
+        <item quantity="few">%1$d абнаўленні</item>
+        <item quantity="many">%1$d абнаўленняў</item>
         <item quantity="other">%1$d абнаўленняў</item>
     </plurals>
     <plurals name="history_grouped_sources">
         <item quantity="one">%1$d крыніца</item>
+        <item quantity="few">%1$d крыніцы</item>
+        <item quantity="many">%1$d крыніц</item>
         <item quantity="other">%1$d крыніц</item>
     </plurals>
     <plurals name="home_enabled_sources">
         <item quantity="one">%1$d уключаная крыніца</item>
+        <item quantity="few">%1$d уключаныя крыніцы</item>
+        <item quantity="many">%1$d уключаных крыніц</item>
         <item quantity="other">%1$d уключаных крыніц</item>
     </plurals>
     <plurals name="home_updates_new_chapters">
         <item quantity="one">%1$d новы раздзел</item>
+        <item quantity="few">%1$d новыя раздзелы</item>
+        <item quantity="many">%1$d новых раздзелаў</item>
         <item quantity="other">%1$d новых раздзелаў</item>
     </plurals>
     <plurals name="old_chapters_in_total">
         <item quantity="one">Усяго %1$d стары раздзел</item>
+        <item quantity="few">Усяго %1$d старыя раздзелы</item>
+        <item quantity="many">Усяго %1$d старых раздзелаў</item>
         <item quantity="other">Усяго %1$d старых раздзелаў</item>
     </plurals>
     <plurals name="tracker_failed_in_a_row">
         <item quantity="one">Памылка %1$d раз запар</item>
+        <item quantity="few">Памылка %1$d разы запар</item>
+        <item quantity="many">Памылак: %1$d разоў запар</item>
         <item quantity="other">Памылак: %1$d запар</item>
     </plurals>
     <plurals name="tracker_failing_titles_summary">
         <item quantity="one">%1$d назва не прайшла %2$d праверкі запар ці больш</item>
+        <item quantity="few">%1$d назвы не прайшлі %2$d праверкі запар ці больш</item>
+        <item quantity="many">%1$d назваў не прайшло %2$d праверак запар ці больш</item>
         <item quantity="other">%1$d назваў не прайшло %2$d праверак запар ці больш</item>
     </plurals>
     <plurals name="external_import_result_duplicates">
         <item quantity="one">З гэтым імпартам прыйшла %1$d магчымая група дублікатаў.</item>
+        <item quantity="few">З гэтым імпартам прыйшлі %1$d магчымыя групы дублікатаў.</item>
+        <item quantity="many">З гэтым імпартам прыйшло %1$d магчымых груп дублікатаў.</item>
         <item quantity="other">З гэтым імпартам прыйшло %1$d магчымых груп дублікатаў.</item>
     </plurals>
 </resources>
