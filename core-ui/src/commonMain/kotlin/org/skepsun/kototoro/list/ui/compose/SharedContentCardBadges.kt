@@ -495,8 +495,8 @@ fun ContentCardReadingStatusBadge(
 val ContentCardBottomProgressBarHeight: Dp = 4.dp
 
 /**
- * The 4dp bar along the cover's bottom edge, in the theme accent; a full bar already says the
- * work is completed, so it does not switch to a colour of its own.
+ * The 4dp bar along the cover's bottom edge uses green when [completed] is true and the theme
+ * primary colour while reading is in progress.
  */
 @Composable
 fun ContentCardBottomProgressBar(
