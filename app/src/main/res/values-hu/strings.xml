@@ -4603,4 +4603,6 @@
     <string name="search_preparing_sources">Források előkészítése</string>
     <string name="search_see_all">Összes megtekintése</string>
     <string name="search_starting">Keresés a könyvtáradban…</string>
+    <string name="favourites_shelf_title_watching">Nézés folytatása</string>
+    <string name="favourites_shelf_toggle_watching">Nézés folytatása polc mutatása</string>
 </resources>

@@ -4582,4 +4582,6 @@
     <string name="search_preparing_sources">Sagatavo avotus</string>
     <string name="search_see_all">Skatīt visu</string>
     <string name="search_starting">Meklē jūsu bibliotēkā…</string>
+    <string name="favourites_shelf_title_watching">Turpināt skatīties</string>
+    <string name="favourites_shelf_toggle_watching">Rādīt sadaļu Turpināt skatīties</string>
 </resources>

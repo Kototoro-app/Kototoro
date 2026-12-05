@@ -4570,4 +4570,6 @@
     <string name="search_preparing_sources">Valmistellaan lähteitä</string>
     <string name="search_see_all">Näytä kaikki</string>
     <string name="search_starting">Haetaan kirjastostasi…</string>
+    <string name="favourites_shelf_title_watching">Jatka katsomista</string>
+    <string name="favourites_shelf_toggle_watching">Näytä Jatka katsomista -hylly</string>
 </resources>

@@ -4584,4 +4584,6 @@
     <string name="search_preparing_sources">Priprema izvora</string>
     <string name="search_see_all">Prikaži sve</string>
     <string name="search_starting">Pretraživanje tvoje biblioteke…</string>
+    <string name="favourites_shelf_title_watching">Nastavi gledati</string>
+    <string name="favourites_shelf_toggle_watching">Prikaži policu nastavka gledanja</string>
 </resources>

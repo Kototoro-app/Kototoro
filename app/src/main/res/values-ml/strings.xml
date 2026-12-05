@@ -4570,4 +4570,6 @@
     <string name="search_preparing_sources">സ്രോതസ്സുകൾ തയ്യാറാക്കുന്നു</string>
     <string name="search_see_all">എല്ലാം കാണുക</string>
     <string name="search_starting">നിങ്ങളുടെ ലൈബ്രറിയിൽ തിരയുന്നു…</string>
+    <string name="favourites_shelf_title_watching">തുടർന്ന് കാണുക</string>
+    <string name="favourites_shelf_toggle_watching">തുടർന്ന് കാണൽ കാണിക്കുക</string>
 </resources>
