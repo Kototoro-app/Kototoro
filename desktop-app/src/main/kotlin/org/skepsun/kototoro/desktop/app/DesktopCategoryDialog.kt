@@ -5,6 +5,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -23,7 +24,7 @@ import org.skepsun.kototoro.desktop.runtime.DesktopLibraryCategory
 internal fun DesktopCategoryDialog(controller: DesktopController, state: DesktopAppState, onDismiss: () -> Unit) {
     val categories = state.library.categories
     val enabled = !state.busy
-    var newTitle by remember { mutableStateOf("") }
+    var newTitle by rememberSaveable { mutableStateOf("") }
     var editingId by remember { mutableStateOf<Long?>(null) }
     var editingTitle by remember { mutableStateOf("") }
     val submitNew = {

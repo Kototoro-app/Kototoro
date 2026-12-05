@@ -4,6 +4,7 @@ import org.skepsun.kototoro.core.ui.chips.CompactChoicePill
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -27,8 +28,8 @@ internal fun DesktopExtensionImportDialog(
     onSource: (String, String) -> Unit,
     onFile: (Path) -> Unit,
 ) {
-    var address by remember { mutableStateOf("") }
-    var name by remember { mutableStateOf("") }
+    var address by rememberSaveable { mutableStateOf("") }
+    var name by rememberSaveable { mutableStateOf("") }
     var sourceConfig by remember { mutableStateOf(false) }
     // The two chips ask the user to classify the address; the shared rules do it whenever the address says so, and the
     // chips stay as an override for the addresses that genuinely look alike.
