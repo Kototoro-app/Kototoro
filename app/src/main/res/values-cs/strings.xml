@@ -4626,4 +4626,6 @@
     <string name="search_preparing_sources">Příprava zdrojů</string>
     <string name="search_see_all">Zobrazit vše</string>
     <string name="search_starting">Prohledávání vaší knihovny…</string>
+    <string name="favourites_shelf_title_watching">Pokračovat ve sledování</string>
+    <string name="favourites_shelf_toggle_watching">Zobrazit panel pokračování ve sledování</string>
 </resources>

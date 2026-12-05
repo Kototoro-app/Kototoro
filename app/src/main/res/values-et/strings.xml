@@ -4572,4 +4572,6 @@
     <string name="search_preparing_sources">Allikate ettevalmistamine</string>
     <string name="search_see_all">Vaata kõiki</string>
     <string name="search_starting">Otsin sinu teegist…</string>
+    <string name="favourites_shelf_title_watching">Jätka vaatamist</string>
+    <string name="favourites_shelf_toggle_watching">Näita vaatamise riiulit</string>
 </resources>

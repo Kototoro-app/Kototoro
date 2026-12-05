@@ -4570,4 +4570,6 @@
     <string name="search_preparing_sources">Preparant les fonts</string>
     <string name="search_see_all">Vegeu-ho tot</string>
     <string name="search_starting">S\'està cercant a la vostra biblioteca…</string>
+    <string name="favourites_shelf_title_watching">Continua mirant</string>
+    <string name="favourites_shelf_toggle_watching">Mostra el prestatge de continuar mirant</string>
 </resources>

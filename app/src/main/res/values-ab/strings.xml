@@ -4569,4 +4569,6 @@
     <string name="search_preparing_sources">Аҭыҵхырҭақәа рыхьчара</string>
     <string name="search_see_all">Зегьы ашәахәара</string>
     <string name="search_starting">Ашәҟәыԥш аҟны аԥшаара…</string>
+    <string name="favourites_shelf_title_watching">Ахәаҧшра аҵара</string>
+    <string name="favourites_shelf_toggle_watching">Ахәаҧшра аҵара ахәҍара</string>
 </resources>

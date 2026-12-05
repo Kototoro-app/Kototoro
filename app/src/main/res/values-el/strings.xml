@@ -4575,4 +4575,6 @@
     <string name="search_preparing_sources">Προετοιμασία πηγών</string>
     <string name="search_see_all">Δείτε όλα</string>
     <string name="search_starting">Γίνεται αναζήτηση στη βιβλιοθήκη σας…</string>
+    <string name="favourites_shelf_title_watching">Συνέχεια παρακολούθησης</string>
+    <string name="favourites_shelf_toggle_watching">Εμφάνιση ραφιού παρακολούθησης</string>
 </resources>

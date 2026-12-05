@@ -4570,4 +4570,6 @@
     <string name="search_preparing_sources">آماده‌سازی منابع</string>
     <string name="search_see_all">مشاهده همه</string>
     <string name="search_starting">جستجو در کتابخانه شما…</string>
+    <string name="favourites_shelf_title_watching">ادامه تماشا</string>
+    <string name="favourites_shelf_toggle_watching">نمایش قفسه ادامه تماشا</string>
 </resources>
