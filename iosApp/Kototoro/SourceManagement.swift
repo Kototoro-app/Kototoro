@@ -106,8 +106,12 @@ enum ContentSpace {
 struct SpaceMenu: View {
     var accessibilityID = "space.menu"
     var compact = false
+    /// Replaces the "全部" title of the all-content space (the library reads "全部媒体"); other pages keep "全部".
+    var allTitle: String? = nil
     @AppStorage(ContentSpace.key) private var kind = ""
     @Environment(\.openSpaceSwitcher) private var open
+
+    private var title: String { kind.isEmpty ? allTitle ?? ContentSpace.title(kind) : ContentSpace.title(kind) }
 
     var body: some View {
         Button(action: open) {
@@ -115,7 +119,7 @@ struct SpaceMenu: View {
                 if compact {
                     Image(systemName: ContentSpace.icon(kind))
                 } else {
-                    Text(ContentSpace.title(kind))
+                    Text(title)
                 }
                 if !compact {
                     Image(systemName: "chevron.down")
@@ -126,7 +130,7 @@ struct SpaceMenu: View {
             .frame(minWidth: compact ? 44 : nil, minHeight: 44)
             .contentShape(Rectangle())
         }
-        .accessibilityLabel("当前：\(ContentSpace.title(kind))，切换内容空间")
+        .accessibilityLabel("当前：\(title)，切换内容空间")
         .accessibilityIdentifier(accessibilityID)
     }
 }
