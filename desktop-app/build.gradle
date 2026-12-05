@@ -33,6 +33,12 @@ def prepareDesktopIcons = tasks.register('prepareDesktopIcons') {
         def target = desktopIconResources.get().dir('icons').asFile
         target.mkdirs()
         vectors.each { vectorFile ->
+            // A few source icons are <bitmap> wrappers around a PNG mask; the SVG export below only understands
+            // <vector>, so leave them out and let the runtime icon fallback stand in.
+            if (!vectorFile.getText('UTF-8').contains('<vector')) {
+                logger.info("Skipping non-vector icon ${vectorFile.name}")
+                return
+            }
             def vector = new groovy.xml.XmlParser(false, false).parse(vectorFile)
             def render
             render = { node ->
