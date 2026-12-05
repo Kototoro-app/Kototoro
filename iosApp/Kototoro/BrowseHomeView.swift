@@ -236,7 +236,7 @@ struct BrowseHomeView: View {
                 : IosBrowseHome.shared.trackingRail(items: source, shown: Array(shown), limit: IosBrowseHome.shared.railLimit)
             shown.formUnion(items.map(\.key))
             var style = preferredStyle(for: section, index: index)
-            if style == previousStyle {
+            if style != .coverWall && style == previousStyle {
                 switch style {
                 case .featuredMix:
                     style = siteKind == "VIDEO" ? .movieWide : .immersivePoster
@@ -244,6 +244,8 @@ struct BrowseHomeView: View {
                     style = .immersivePoster
                 case .immersivePoster:
                     style = siteKind == "VIDEO" && index % 2 == 1 ? .movieWide : .featuredMix
+                case .coverWall:
+                    break
                 }
             }
             previousStyle = style
@@ -252,14 +254,14 @@ struct BrowseHomeView: View {
     }
 
     private func preferredStyle(for section: IosTrackingDiscoverySection, index: Int) -> HomeRailStyle {
+        if section.isAllTime {
+            return .coverWall
+        }
         let id = section.id
         let movieSections: Set<String> = [
             "now_playing", "trending_movies", "upcoming", "weekly", "global_tv", "best", "best_tv",
         ]
-        if siteKind == "VIDEO" && (movieSections.contains(id) || id == "rating") {
-            return .movieWide
-        }
-        if id == "rating" && selectedSite?.id == 10 {
+        if siteKind == "VIDEO" && movieSections.contains(id) {
             return .movieWide
         }
         if index == 0 || ["trending", "trending_tv", "recent_heat", "new_releases", "releases",
@@ -685,6 +687,11 @@ struct BrowseHomeView: View {
                 .padding(.horizontal, 16)
             } else if items.isEmpty {
                 Text("此分区暂无作品").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
+            } else if style == .coverWall {
+                CompactCoverWall(items: Array(items.prefix(8)), columns: sizeClass == .regular ? 6 : 4, onPreview: onPreview)
+                    .padding(.horizontal, 16)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel(section.title)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: style == .movieWide ? 12 : 10) {
@@ -846,8 +853,8 @@ struct BrowseHomeView: View {
 
     @ViewBuilder
     private func suggestionsSection(excluding shown: Set<String>) -> some View {
-        let collage = Array(suggestions.filter { !shown.contains(ContentMarks.key($0)) }
-            .prefix(Int(IosBrowseHome.shared.collageSize)))
+        let wallLimit = max(Int(IosBrowseHome.shared.collageSize), sizeClass == .regular ? 6 : 8)
+        let collage = Array(suggestions.filter { !shown.contains(ContentMarks.key($0)) }.prefix(wallLimit))
         VStack(alignment: .leading, spacing: 8) {
             SectionHeader(title: String(localized: "为你推荐"), caption: String(localized: "本地推荐")) {
                 NavigationLink { SuggestionsView().navigationTitle("为你推荐") } label: { AllLabel() }
@@ -862,9 +869,8 @@ struct BrowseHomeView: View {
             } else if collage.isEmpty {
                 Text("暂无推荐作品").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
             } else if let runtime = model.runtime {
-                SuggestionCollage(runtime: runtime, items: collage)
+                SuggestionCollage(runtime: runtime, items: collage, columns: sizeClass == .regular ? 6 : 4)
                     .padding(.horizontal, 16)
-                    .frame(maxWidth: sizeClass == .regular ? 760 : .infinity, alignment: .leading)
             }
         }
     }
@@ -1092,6 +1098,46 @@ private enum HomeRailStyle {
     case movieWide
     /// Standard 2:3 vertical immersive poster cards reusing ContentCollection's compact grid overlay styling.
     case immersivePoster
+    /// High-density textless cover wall (4×2 on compact, 6 columns on regular) for all-time charts.
+    case coverWall
+}
+
+/// High-density textless cover wall for all-time charts: pure rounded posters with tight spacing.
+private struct CompactCoverWall: View {
+    let items: [IosTrackingItem]
+    let columns: Int
+    let onPreview: (IosTrackingItem) -> Void
+
+    private var gridColumns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: 6), count: max(columns, 1))
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        LazyVGrid(columns: gridColumns, spacing: 6) {
+            ForEach(items, id: \.key) { item in
+                Button { onPreview(item) } label: {
+                    Color.clear
+                        .aspectRatio(2 / 3, contentMode: .fit)
+                        .overlay {
+                            TrackingCoverImage(urlString: item.coverUrl, maxPixelSize: 400) {
+                                Rectangle().fill(.quaternary)
+                                    .overlay { Image(systemName: "photo").font(.caption).foregroundStyle(.secondary) }
+                            }
+                        }
+                        .clipShape(shape)
+                        .overlay { shape.strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
+                        .background {
+                            shape.fill(Color(uiColor: .secondarySystemBackground))
+                                .shadow(color: .black.opacity(0.1), radius: 2, y: 1)
+                        }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(item.title)
+                .accessibilityIdentifier("tracking.preview.\(item.key)")
+            }
+        }
+    }
 }
 
 /// Immersive work card for browse home rails: title over a bottom gradient scrim, top-right score capsule when rated,
@@ -1116,7 +1162,7 @@ private struct ImmersiveTrackingCard: View {
         case .movieWide:
             let width = min(movieWidth, 264)
             return CGSize(width: width, height: width * 9 / 16)
-        case .immersivePoster:
+        case .immersivePoster, .coverWall:
             let width = min(posterWidth, 140)
             return CGSize(width: width, height: width * 1.5)
         }
@@ -1223,97 +1269,35 @@ private struct ImmersiveTrackingCard: View {
     }
 }
 
-/// One large card with its recorded reason and four small posters.
+/// High-density textless cover wall for local taste suggestions.
 private struct SuggestionCollage: View {
     let runtime: IosSources
     let items: [IosSourceContent]
+    let columns: Int
 
-    @State private var width: CGFloat = 0
-
-    var body: some View {
-        let lead = items.first
-        let rest = Array(items.dropFirst())
-        // The design's columns: 2.2 parts for the large card, one part for each small column.
-        let leadWidth = max(0, (width - 16) * 2.2 / 4.2)
-        HStack(alignment: .top, spacing: 8) {
-            if let lead {
-                LeadSuggestion(runtime: runtime, content: lead)
-                    .frame(width: width > 0 ? leadWidth : nil)
-                    .frame(maxHeight: .infinity)
-            }
-            VStack(spacing: 9) {
-                HStack(alignment: .top, spacing: 8) {
-                    smallCard(rest, 0)
-                    smallCard(rest, 1)
-                }
-                HStack(alignment: .top, spacing: 8) {
-                    smallCard(rest, 2)
-                    smallCard(rest, 3)
-                }
-            }
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { value in
-            if abs(value - width) > 0.5 { width = value }
-        }
+    private var gridColumns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: 6), count: max(columns, 1))
     }
 
-    @ViewBuilder
-    private func smallCard(_ list: [IosSourceContent], _ index: Int) -> some View {
-        if index < list.count {
-            let content = list[index]
-            NavigationLink { SourceDetailsView(runtime: runtime, content: content) } label: {
-                VStack(alignment: .leading, spacing: 5) {
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        LazyVGrid(columns: gridColumns, spacing: 6) {
+            ForEach(items, id: \.id) { content in
+                NavigationLink { SourceDetailsView(runtime: runtime, content: content) } label: {
                     Color.clear
                         .aspectRatio(2 / 3, contentMode: .fit)
                         .overlay { CoverImage(runtime: runtime, content: content) }
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .shadow(color: .black.opacity(0.12), radius: 4, y: 2)
-                        .accessibilityHidden(true)
-                    Text(content.title).font(.caption.weight(.medium)).lineLimit(1)
+                        .clipShape(shape)
+                        .overlay { shape.strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
+                        .background {
+                            shape.fill(Color(uiColor: .secondarySystemBackground))
+                                .shadow(color: .black.opacity(0.1), radius: 2, y: 1)
+                        }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .buttonStyle(.plain)
+                .accessibilityLabel(content.title)
+                .accessibilityIdentifier("browse.suggestion.\(content.id)")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(content.title)
-            .accessibilityIdentifier("browse.suggestion.\(content.id)")
-        } else {
-            Color.clear.frame(maxWidth: .infinity)
         }
-    }
-}
-
-private struct LeadSuggestion: View {
-    let runtime: IosSources
-    let content: IosSourceContent
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 15, style: .continuous)
-        let reason = SuggestionsView.reason(content, strict: true)
-        NavigationLink { SourceDetailsView(runtime: runtime, content: content) } label: {
-            VStack(alignment: .leading, spacing: 0) {
-                Color.clear
-                    .frame(maxWidth: .infinity, minHeight: 80, maxHeight: .infinity)
-                    .overlay(alignment: .top) { CoverImage(runtime: runtime, content: content) }
-                    .clipped()
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(content.title).font(.subheadline.weight(.semibold)).lineLimit(2)
-                    if let reason {
-                        Text(reason).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
-                    }
-                }
-                .padding(EdgeInsets(top: 9, leading: 10, bottom: 10, trailing: 10))
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .background(shape.fill(Color(uiColor: .secondarySystemGroupedBackground)))
-            .clipShape(shape)
-            .shadow(color: .black.opacity(0.08), radius: 8, y: 3)
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel([content.title, reason].compactMap { $0 }.joined(separator: "，"))
-        .accessibilityIdentifier("browse.suggestion.\(content.id)")
     }
 }
