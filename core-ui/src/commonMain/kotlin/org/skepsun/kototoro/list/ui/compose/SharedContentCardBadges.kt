@@ -495,16 +495,18 @@ fun ContentCardReadingStatusBadge(
 val ContentCardBottomProgressBarHeight: Dp = 4.dp
 
 /**
- * The 4dp bar along the cover's bottom edge, in the theme accent; a full bar already says the
- * work is completed, so it does not switch to a colour of its own.
+ * The 4dp bar along the cover's bottom edge uses green when [completed] is true and the theme
+ * primary colour while reading is in progress.
  */
 @Composable
 fun ContentCardBottomProgressBar(
     percent: Float,
     modifier: Modifier = Modifier,
+    completed: Boolean = false,
 ) {
     if (percent !in 0f..1f || percent <= 0f) return
-    val strokeColor = MaterialTheme.colorScheme.primary
+    // A read-through work keeps the green that has always marked it as done.
+    val strokeColor = if (completed) Color(0xFF34C759) else MaterialTheme.colorScheme.primary
     val displayPercent = percent.coerceIn(0.04f, 1f)
     Box(
         modifier = modifier
