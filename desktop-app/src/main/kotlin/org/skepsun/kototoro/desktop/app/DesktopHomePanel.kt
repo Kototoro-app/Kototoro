@@ -407,7 +407,8 @@ private fun HomeSearchDialog(controller: DesktopController, state: DesktopAppSta
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 DesktopSearchField(query, { query = it }, desktopText("globalSearch.open"),
-                    modifier = Modifier.fillMaxWidth(), enabled = enabled, tag = "home-search-dialog-query")
+                    modifier = Modifier.fillMaxWidth(), enabled = enabled, tag = "home-search-dialog-query",
+                    autofocus = true)
                 val recent = state.globalSearch.recent
                 if (recent.isNotEmpty()) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

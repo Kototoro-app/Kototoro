@@ -237,12 +237,13 @@ internal fun desktopCanvasBrush(): Brush = Brush.verticalGradient(listOf(
 
 @Composable
 internal fun DesktopSearchField(value: String, onValueChange: (String) -> Unit, placeholder: String,
-    modifier: Modifier = Modifier, enabled: Boolean = true, tag: String? = null, onCard: Boolean = false) {
+    modifier: Modifier = Modifier, enabled: Boolean = true, tag: String? = null, onCard: Boolean = false,
+    autofocus: Boolean = false) {
     val height = LocalInterfaceStyleTokens.current.topBarButtonSize
     val shape = RoundedCornerShape(percent = 50)
     org.skepsun.kototoro.core.ui.settings.SettingsSearchField(
         query = value, onQueryChange = onValueChange, placeholder = placeholder, enabled = enabled,
-        modifier = modifier, height = height,
+        modifier = modifier, height = height, autofocus = autofocus,
         inputModifier = if (tag != null) Modifier.testTag(tag) else Modifier,
         surface = { bounds, content ->
             if (onCard) DesktopOutlinedControlSurface(bounds, shape) { content() }
