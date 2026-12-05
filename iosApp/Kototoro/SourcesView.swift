@@ -323,7 +323,8 @@ struct SourcesView: View {
     /// Held without observing here: the home page observes what it shows, and the preview sheet only reads it.
     let library: LibraryModel
     @ObservedObject var model: SourcesModel
-    @State private var trackingPreview: TrackingPreviewSelection?
+    /// The tracking work opened from the home, pushed as a full details page.
+    @State private var trackingWork: TrackingPreviewSelection?
     /// Content types hidden by the former display-menu toggles; migrated once into the page's kind switch.
     @AppStorage("sources.hiddenKinds") private var hiddenKinds = ""
     @AppStorage("sources.kind") private var pageKind = ""
@@ -336,17 +337,15 @@ struct SourcesView: View {
                         SourceBrowseView(runtime: runtime, source: route.source)
                     }
                 }
+                // Presentation belongs to the screen, not a row that can be recreated as source usage changes.
+                .trackingWorkDestination($trackingWork)
                 .onAppear(perform: migrateHiddenKinds)
-        }
-        // Presentation belongs to the screen, not a row that can be recreated as source usage changes.
-        .sheet(item: $trackingPreview, onDismiss: { Task { await library.refresh() } }) { selection in
-            TrackingItemPreview(item: selection.item, tracking: selection.tracking, content: nil, onBound: {})
         }
     }
 
     private func previewTracking(_ item: IosTrackingItem) {
         guard let tracking = library.library?.tracking else { return }
-        trackingPreview = TrackingPreviewSelection(item: item, tracking: tracking)
+        trackingWork = TrackingPreviewSelection(item: item, tracking: tracking)
     }
 
     /// The former menu hid kinds; one remaining kind becomes the switch's selection, anything else shows all.

@@ -130,6 +130,7 @@ internal class DoubanSections(private val client: HttpClient) {
     }
 
     private suspend fun novelPage(query: TrackingQuery): TrackingPage = when (query.sectionId) {
+        Ids.NEW_RELEASES -> recommend("/book/recommend", "小说", "R", "NOVEL", query.page, BOOK_REFERER)
         Ids.TRENDING -> collection("book_fiction", "NOVEL", query.page, BOOK_REFERER)
         Ids.LIGHT_NOVELS -> recommend("/book/recommend", "轻小说", "T", "NOVEL", query.page, BOOK_REFERER)
         Ids.POPULAR -> collection("book_bestseller", "NOVEL", query.page, BOOK_REFERER)

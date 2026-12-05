@@ -62,7 +62,7 @@ final class LocalImportTests: XCTestCase {
         for _ in 0..<3 {
             app.scrollViews.firstMatch.swipeUp()
             XCTAssertFalse(collapsed.exists, "Scrolling must keep the high-frequency navigation available")
-            for title in ["作品库", "浏览", "记录", "设置"] {
+            for title in ["浏览", "作品库", "记录", "设置"] {
                 XCTAssertTrue(app.tabBars.buttons[title].isHittable, app.debugDescription)
             }
         }

@@ -2,10 +2,12 @@ import KototoroShared
 import SwiftUI
 
 /// Capture the selected item and service once so parent refreshes do not replace an open preview's navigation.
-struct TrackingPreviewSelection: Identifiable {
+struct TrackingPreviewSelection: Identifiable, Hashable {
     let item: IosTrackingItem
     let tracking: IosTracking
     var id: String { item.key }
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
+    func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }
 
 /// Public catalog search and the metadata authority of a source work share the same picker.
@@ -898,7 +900,7 @@ struct TmdbApiKeyView: View {
     }
 }
 
-private struct TrackingLocalWorkPicker: View {
+struct TrackingLocalWorkPicker: View {
     let mediaKind: String
     let onSelect: (IosSourceContent) -> Void
     @EnvironmentObject private var library: LibraryModel

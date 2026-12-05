@@ -31,7 +31,13 @@ final class SuggestionsTests: XCTestCase {
         let work = app.buttons["tracking.preview.\(fixtureAiringID())"]
         XCTAssertTrue(work.waitForExistence(timeout: 20))
         work.tap()
+        // The work opens as a full details page that already names its site and matches sources on its own.
+        XCTAssertTrue(app.descendants(matching: .any)["tracking.preview.title"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.descendants(matching: .any)["tracking.work.linkedSite"].waitForExistence(timeout: 10),
+                      app.debugDescription)
+        XCTAssertTrue(app.buttons["tracking.work.primary"].exists, app.debugDescription)
         let searchWork = app.buttons["tracking.searchWork"]
+        for _ in 0..<4 where !(searchWork.exists && searchWork.isHittable) { app.swipeUp() }
         XCTAssertTrue(searchWork.waitForExistence(timeout: 10))
         searchWork.tap()
         let field = app.searchFields["搜索全部来源中的作品"]
@@ -281,6 +287,7 @@ final class SuggestionsTests: XCTestCase {
         let searchWork = app.buttons["tracking.searchWork"]
         XCTAssertTrue(searchWork.waitForExistence(timeout: 15), app.debugDescription)
         attach(app, "网站作品详情信息卡")
+        for _ in 0..<4 where !searchWork.isHittable { app.swipeUp() }
         searchWork.tap()
         let search = app.searchFields["搜索全部来源中的作品"]
         XCTAssertTrue(search.waitForExistence(timeout: 10), app.debugDescription)
@@ -521,12 +528,13 @@ final class SuggestionsTests: XCTestCase {
         XCTAssertTrue(next.waitForExistence(timeout: 20), app.debugDescription)
         let position = app.staticTexts["browse.hero.position"]
         XCTAssertTrue(position.label.contains("1"))
-        XCTAssertTrue(position.label.contains("8"))
+        XCTAssertTrue(position.label.contains("12"), "The lead holds all 12 fixture works (limit 20)")
         next.tap()
         XCTAssertTrue(position.label.contains("2"))
         app.buttons["browse.hero.details"].firstMatch.tap()
         let search = app.buttons["tracking.searchWork"]
         XCTAssertTrue(search.waitForExistence(timeout: 15), app.debugDescription)
+        for _ in 0..<4 where !search.isHittable { app.swipeUp() }
         search.tap()
         let field = app.searchFields["搜索全部来源中的作品"]
         XCTAssertTrue(field.waitForExistence(timeout: 10))
@@ -613,14 +621,22 @@ final class SuggestionsTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-suggestions", "NO", "-sources.layout", "list"]
         app.launch()
-        app.mainTab("浏览").tap()
+        // The app opens on 浏览, the first tab, without a tap.
+        let browseTab = app.mainTab("浏览")
+        XCTAssertTrue(browseTab.waitForExistence(timeout: 30), app.debugDescription)
+        XCTAssertTrue(browseTab.isSelected, "The app should launch on the browse tab")
+        XCTAssertTrue(app.buttons["browse.sources"].waitForExistence(timeout: 30), app.debugDescription)
+        let frames = ["浏览", "作品库", "记录", "设置"].map { app.tabBars.buttons[$0].frame }
+        // A bottom tab bar lays tabs out in a row; a sidebar (iPad) stacks them in the same order top to bottom.
+        let positions = Set(frames.map(\.minY)).count == 1 ? frames.map(\.minX) : frames.map(\.minY)
+        XCTAssertEqual(positions, positions.sorted(), "浏览 should lead the tab bar")
         let entry = app.buttons["browse.suggestions.all"]
         if !entry.waitForExistence(timeout: 8) {
             for _ in 0..<12 where !entry.exists { app.swipeUp() }
         }
         XCTAssertTrue(entry.waitForExistence(timeout: 20), app.debugDescription)
         for _ in 0..<10 where !entry.isHittable { app.swipeUp() }
-        for title in ["作品库", "浏览", "记录", "设置"] { XCTAssertTrue(app.tabBars.buttons[title].exists) }
+        for title in ["浏览", "作品库", "记录", "设置"] { XCTAssertTrue(app.tabBars.buttons[title].exists) }
         XCTAssertFalse(app.tabBars.buttons["为你推荐"].exists)
         attach(app, "浏览页推荐入口")
         entry.tap()

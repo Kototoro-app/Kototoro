@@ -87,9 +87,10 @@ class TrackingDiscoveryCatalogTest {
         assertTrue(C.sections(C.TMDB, "NOVEL").isEmpty())
         assertTrue(C.section(C.TMDB, "VIDEO", C.TRENDING)!!.canLeadHero)
         assertEquals(setOf(C.NOW_PLAYING, C.WEEKLY, C.TRENDING, C.GLOBAL_TV, C.RATING, C.GENRE), ids(C.DOUBAN, "VIDEO"))
-        assertEquals(setOf(C.TRENDING, C.LIGHT_NOVELS, C.POPULAR, C.RATING, C.GENRE), ids(C.DOUBAN, "NOVEL"))
+        assertEquals(setOf(C.NEW_RELEASES, C.TRENDING, C.LIGHT_NOVELS, C.POPULAR, C.RATING, C.GENRE), ids(C.DOUBAN, "NOVEL"))
         assertEquals(setOf(C.NEW_RELEASES, C.POPULAR, C.RATING, C.GENRE), ids(C.DOUBAN, "MANGA"))
         assertTrue(C.section(C.DOUBAN, "VIDEO", C.NOW_PLAYING)!!.canLeadHero)
         assertTrue(C.section(C.DOUBAN, "MANGA", C.NEW_RELEASES)!!.canLeadHero)
+        assertTrue(C.section(C.DOUBAN, "NOVEL", C.NEW_RELEASES)!!.canLeadHero)
     }
 }

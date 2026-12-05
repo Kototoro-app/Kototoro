@@ -338,6 +338,7 @@ object TrackingDiscoveryCatalog {
         section(DOUBAN, GENRE, video, "影视分类", genre, Time.CATALOG, note = "按豆瓣热度排序",
             options = doubanVideoGenres)
 
+        section(DOUBAN, NEW_RELEASES, novel, "小说最新", timeliness = Time.RECENT, note = "豆瓣小说标签最新出版")
         section(DOUBAN, TRENDING, novel, "最受关注虚构", timeliness = Time.SITE_TRENDING, note = "豆瓣最受关注虚构类图书")
         section(DOUBAN, LIGHT_NOVELS, novel, "轻小说热门", timeliness = Time.SITE_TRENDING, note = "豆瓣轻小说标签热门图书")
         section(DOUBAN, POPULAR, novel, "畅销图书", timeliness = Time.CURRENT, note = "豆瓣畅销图书榜")

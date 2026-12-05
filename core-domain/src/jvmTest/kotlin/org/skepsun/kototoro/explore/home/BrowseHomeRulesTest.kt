@@ -69,13 +69,13 @@ class BrowseHomeRulesTest {
     }
 
     @Test
-    fun `eight hero pages leave the entire schedule available`() {
+    fun `twenty hero pages leave the entire schedule available`() {
         val smallSchedule = listOf("one", "two", "three")
-        val fullSchedule = smallSchedule + (1..10).map { "work$it" }
+        val fullSchedule = smallSchedule + (1..30).map { "work$it" }
         for (schedule in listOf(smallSchedule, fullSchedule)) {
             val hero = BrowseHomeRules.distinctRail(schedule, emptySet(), BrowseHomeRules.HERO_LIMIT) { it }
             val rail = BrowseHomeRules.distinctRail(schedule, emptySet(), schedule.size) { it }
-            assertEquals(schedule.take(8), hero)
+            assertEquals(schedule.take(20), hero)
             assertEquals(schedule, rail)
         }
     }
@@ -140,10 +140,10 @@ class BrowseHomeRulesTest {
     }
 
     @Test
-    fun `a full day needs no filling and the lead holds eight volumes`() {
+    fun `a full day needs no filling and the lead holds twenty volumes`() {
         val releases = BrowseHomeRules.newReleases(
-            listOf(volume("before", "2026-12-04")) + (1..10).map { volume("t$it", "2026-12-05") }, "2026-12-05")!!
-        assertEquals((1..8).map { "t$it" }, releases.entries.map { it.key })
+            listOf(volume("before", "2026-12-04")) + (1..30).map { volume("t$it", "2026-12-05") }, "2026-12-05")!!
+        assertEquals((1..20).map { "t$it" }, releases.entries.map { it.key })
     }
 
     @Test
@@ -202,7 +202,7 @@ class BrowseHomeRulesTest {
             home(c.TMDB, "VIDEO"),
         )
         assertEquals(listOf(c.NOW_PLAYING, c.WEEKLY, c.TRENDING, c.GLOBAL_TV, c.RATING), home(c.DOUBAN, "VIDEO"))
-        assertEquals(listOf(c.TRENDING, c.LIGHT_NOVELS, c.POPULAR, c.RATING), home(c.DOUBAN, "NOVEL"))
+        assertEquals(listOf(c.NEW_RELEASES, c.TRENDING, c.LIGHT_NOVELS, c.POPULAR, c.RATING), home(c.DOUBAN, "NOVEL"))
         assertEquals(listOf(c.NEW_RELEASES, c.POPULAR, c.RATING), home(c.DOUBAN, "MANGA"))
         assertTrue(home(c.SIMKL, "MANGA").isEmpty())
     }
@@ -235,7 +235,7 @@ class BrowseHomeRulesTest {
         assertEquals(c.TRENDING, hero(c.TMDB, "VIDEO"))
         assertEquals(c.NOW_PLAYING, hero(c.DOUBAN, "VIDEO"))
         assertEquals(c.NEW_RELEASES, hero(c.DOUBAN, "MANGA"))
-        assertNull(hero(c.DOUBAN, "NOVEL"))
+        assertEquals(c.NEW_RELEASES, hero(c.DOUBAN, "NOVEL"))
         assertNull(hero(c.KITSU, "VIDEO"))
         assertNull(hero(c.MAL, "VIDEO"))
         assertNull(hero(c.SHIKIMORI, "NOVEL"))
@@ -274,7 +274,7 @@ class BrowseHomeRulesTest {
             assertTrue(rails.size <= BrowseHomeRules.HOME_SECTION_LIMIT)
             assertTrue(lead(site, kind, series) !in rails)
         }
-        assertEquals(8, BrowseHomeRules.HERO_LIMIT)
+        assertEquals(20, BrowseHomeRules.HERO_LIMIT)
         assertEquals(8, BrowseHomeRules.HOME_SECTION_LIMIT)
     }
 }

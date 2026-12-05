@@ -388,7 +388,6 @@ private struct TrackingDiscoveryMemory: DynamicProperty {
 /// asks for (a day, a season or one of its options), what the section ranks, and its works page by page.
 struct TrackingDiscoveryView: View {
     let mediaKind: String
-    let onPreview: (IosTrackingItem) -> Void
     private let initialService: Int
     private let initialSection: String?
     private let initialDate: Date?
@@ -410,6 +409,7 @@ struct TrackingDiscoveryView: View {
     @State private var options: [String: String] = [:]
     @State private var today = Date()
     @State private var feeds: [TrackingSectionRequest: Feed] = [:]
+    @State private var openedWork: TrackingPreviewSelection?
 
     private struct Feed {
         var items: [IosTrackingItem] = []
@@ -428,14 +428,19 @@ struct TrackingDiscoveryView: View {
 
     /// Opened from the browse home's “全部” or a genre card: the site, the section, and any day, season or option.
     init(service: Int, mediaKind: String, sectionId: String? = nil, date: Date? = nil, season: String? = nil,
-         option: String? = nil, onPreview: @escaping (IosTrackingItem) -> Void) {
+         option: String? = nil) {
         initialService = service
         self.mediaKind = mediaKind
         initialSection = sectionId
         initialDate = date
         initialSeason = season
         initialOption = option
-        self.onPreview = onPreview
+    }
+
+    /// Opens a work as the full tracking work page, pushed on this page's navigation stack.
+    private func onPreview(_ item: IosTrackingItem) {
+        guard let tracking else { return }
+        openedWork = TrackingPreviewSelection(item: item, tracking: tracking)
     }
 
     // MARK: Selection
@@ -519,6 +524,7 @@ struct TrackingDiscoveryView: View {
             guard let request, feeds[request]?.page ?? 0 == 0 else { return }
             await load(request, page: 1, force: false)
         }
+        .trackingWorkDestination($openedWork)
     }
 
     // MARK: Sections and controls

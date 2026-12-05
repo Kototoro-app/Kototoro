@@ -479,6 +479,10 @@ class TrackingSectionsTest {
             assertEquals("https://book.douban.com/subject/37348589/", manga.items.single().url)
             assertFalse(manga.hasMore)
 
+            val novels = api.sectionPage(PublicTrackingSite.DOUBAN, "NOVEL", TrackingQuery(Ids.NEW_RELEASES))
+            assertEquals("NOVEL", novels.items.single().mediaKind)
+            assertEquals("book", novels.items.single().remoteType)
+
             val search = api.searchPage(PublicTrackingSite.DOUBAN, "芙莉莲", "VIDEO", 1)
             assertEquals(listOf(36093351L), search.items.map { it.remoteId })
             assertEquals("tv", search.items.single().remoteType)
@@ -497,6 +501,9 @@ class TrackingSectionsTest {
         assertEquals("20", requests[0].url.parameters["count"])
         assertEquals("动画", requests[2].url.parameters["tags"])
         assertEquals("漫画,日漫", requests[3].url.parameters["tags"])
+        assertEquals("/rexxar/api/v2/book/recommend", requests[4].url.encodedPath)
+        assertEquals("小说", requests[4].url.parameters["tags"])
+        assertEquals("R", requests[4].url.parameters["sort"])
     }
 
     private fun body(request: HttpRequestData) = Json.parseToJsonElement((request.body as TextContent).text).jsonObject

@@ -65,7 +65,7 @@ object BrowseHomeRules {
     const val UP_NEXT_LIMIT = 6
 
     /** Works in the immersive lead at the top of the page. */
-    const val HERO_LIMIT = 8
+    const val HERO_LIMIT = 20
 
     /** Keep an existing per-kind selection, otherwise inherit the old site only if it supports the kind. */
     fun trackingSite(saved: Int, legacy: Int, fallback: Int, candidates: List<Int>): Int =

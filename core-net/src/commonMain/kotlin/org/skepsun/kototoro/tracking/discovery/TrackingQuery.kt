@@ -135,7 +135,7 @@ object TrackingSectionIds {
                 POPULAR, RATING, GENRE)
             PublicTrackingSite.DOUBAN -> when (kind) {
                 "VIDEO" -> setOf(NOW_PLAYING, WEEKLY, TRENDING, GLOBAL_TV, POPULAR, RATING, GENRE)
-                "NOVEL" -> setOf(TRENDING, LIGHT_NOVELS, POPULAR, RATING, GENRE)
+                "NOVEL" -> setOf(NEW_RELEASES, TRENDING, LIGHT_NOVELS, POPULAR, RATING, GENRE)
                 else -> setOf(NEW_RELEASES, POPULAR, RATING, GENRE)
             }
         }

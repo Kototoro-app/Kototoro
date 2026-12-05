@@ -163,7 +163,7 @@ class IosTrackingDiscoveryTest {
         assertEquals(listOf("calendar", "recent_heat", "rating"),
             IosBrowseHome.homeSections(bangumiVideo, preferSeries = false, excluding = null).map { it.id })
         assertEquals("calendar_tv", IosBrowseHome.heroSection(IosTrackingDiscovery.sections(7, "VIDEO"), true)?.id)
-        assertEquals(8, IosBrowseHome.heroLimit)
+        assertEquals(20, IosBrowseHome.heroLimit)
     }
 
     @Test

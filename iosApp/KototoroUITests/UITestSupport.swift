@@ -78,11 +78,23 @@ extension XCUIApplication {
         return buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", identifier, title)).firstMatch
     }
 
-    /// Opens an action nested inside the library's top-right More menu (e.g. category.add / category.manage).
+    /// The app launches on 浏览 (the first tab); this selects 作品库 and waits for its toolbar.
+    @discardableResult
+    func openLibraryTab(file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let tab = mainTab("作品库")
+        XCTAssertTrue(tab.waitForExistence(timeout: 30), debugDescription, file: file, line: line)
+        if !tab.isSelected { tab.tap() }
+        let more = buttons["library.more"]
+        XCTAssertTrue(more.waitForExistence(timeout: 30), debugDescription, file: file, line: line)
+        return more
+    }
+
+    /// Opens an action nested inside the library's top-right More menu (e.g. category.add / category.manage),
+    /// selecting the library tab first since the app launches on 浏览.
     /// Actions stay disabled while the library loads; the menu shows the state it opened with, so it is
     /// closed and reopened until the action is enabled.
     func openLibraryMenuItem(_ identifier: String, file: StaticString = #filePath, line: UInt = #line) {
-        let more = buttons["library.more"]
+        let more = openLibraryTab(file: file, line: line)
         XCTAssertTrue(more.waitForExistence(timeout: 30), debugDescription, file: file, line: line)
         let item = libraryMenuItem(identifier)
         let deadline = Date().addingTimeInterval(30)
