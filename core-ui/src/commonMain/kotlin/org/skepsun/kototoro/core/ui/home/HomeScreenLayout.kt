@@ -3,6 +3,7 @@ package org.skepsun.kototoro.core.ui.home
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -49,6 +50,12 @@ fun HomeScreenLayout(
     hero: @Composable (Modifier, TabletLayoutClass) -> Unit,
     highlights: @Composable () -> Unit,
     quickActions: @Composable (expanded: Boolean) -> Unit,
+    /**
+     * Shelves that belong under the expanded quick-access block instead of beside it. A host that drops the reading
+     * cap passes the rails that may use the full pane width here, so they are not confined to the column left of
+     * quick access.
+     */
+    belowQuickActions: @Composable () -> Unit = {},
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
     listModifier: Modifier = Modifier,
@@ -89,25 +96,25 @@ fun HomeScreenLayout(
                 } else item(key = "home_greeting") { greeting() }
                 item(key = "home_highlights") {
                     if (expanded) {
-                        // Android splits the 1200dp reading page 62/38 between shelves and quick access. A host that
-                        // removes the cap (contentMaxWidth == null) wants the whole pane: the shelves take every extra
-                        // pixel and quick access keeps the width it has at the cap, so the shelves reach the content's
-                        // right edge instead of stopping half way across the window. 0.34 keeps quick access's three
-                        // columns and leaves the shelves the rest of the pane.
+                        // At the reading cap the shelves share the 1200dp page 62/38 with quick access. A host that
+                        // removes the cap gives the shelves every extra pixel and quick access the width it has at the
+                        // cap; rails handed in through belowQuickActions then run at full pane width under both.
                         val quickActionsWidth = if (contentMaxWidth == null) {
                             minOf(maxWidth, HomeContentMaxWidth) * 0.34f
                         } else null
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                            Box(
-                                Modifier.weight(if (quickActionsWidth == null) 0.62f else 1f)
-                                    .testTag("home-highlights"),
-                            ) { highlights() }
-                            Box(
-                                Modifier.then(
-                                    if (quickActionsWidth == null) Modifier.weight(0.38f)
-                                    else Modifier.width(quickActionsWidth),
-                                ).padding(top = 8.dp),
-                            ) { quickActions(true) }
+                        if (quickActionsWidth == null) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                                Box(Modifier.weight(0.62f).testTag("home-highlights")) { highlights() }
+                                Box(Modifier.weight(0.38f).padding(top = 8.dp)) { quickActions(true) }
+                            }
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(HomeScreenSectionGap)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                                    Box(Modifier.weight(1f).testTag("home-highlights")) { highlights() }
+                                    Box(Modifier.width(quickActionsWidth).padding(top = 8.dp)) { quickActions(true) }
+                                }
+                                belowQuickActions()
+                            }
                         }
                     } else Box(Modifier.testTag("home-highlights")) { highlights() }
                 }

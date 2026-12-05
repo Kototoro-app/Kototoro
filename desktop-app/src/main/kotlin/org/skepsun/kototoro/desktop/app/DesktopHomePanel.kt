@@ -142,13 +142,15 @@ internal fun DesktopHomePanel(controller: DesktopController, state: DesktopAppSt
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(HomeScreenSectionGap)) {
                     if (history.isNotEmpty()) HistoryRail(controller, history, open)
                     if (updates.isNotEmpty()) UpdatesRail(controller, updates)
-                    RecommendationsRail(controller, recommendations, state.suggestionSettings.enabled,
-                        state.suggestionsGenerating, enabled, open, state.suggestionNotice)
                     if (history.isEmpty() && updates.isEmpty()) Text(desktopText("home.empty"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             },
             quickActions = { expanded -> QuickAccess(controller, enabled, expanded) },
+            belowQuickActions = {
+                RecommendationsRail(controller, recommendations, state.suggestionSettings.enabled,
+                    state.suggestionsGenerating, enabled, open, state.suggestionNotice)
+            },
         )
     }
 }
