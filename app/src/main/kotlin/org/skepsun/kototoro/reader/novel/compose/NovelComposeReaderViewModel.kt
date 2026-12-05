@@ -65,6 +65,7 @@ data class NovelComposeReaderUiState(
     val ttsControlsVisible: Boolean = false,
     val ttsState: TtsState = TtsState.IDLE,
     val ttsSpeed: Float = TtsPlaybackSpeed.DEFAULT,
+    val ttsHighlightChapterId: Long? = null,
     val ttsHighlightRange: IntRange? = null,
     val progressValue: Float = 0f,
     val progressMax: Float = 0f,
@@ -198,6 +199,7 @@ class NovelComposeReaderViewModel : ViewModel {
     private var nextBookmarkRequestId = 0L
     private var continuousScrollDispatcher: ((Float) -> Float)? = null
     private var continuousScrollPositionFlusher: (() -> Unit)? = null
+    private var visibleTtsAnchorProvider: (() -> NovelTtsVisibleAnchor?)? = null
 
     fun bindContinuousScrollDispatcher(
         dispatcher: ((Float) -> Float)?,
@@ -206,6 +208,12 @@ class NovelComposeReaderViewModel : ViewModel {
         continuousScrollDispatcher = dispatcher
         continuousScrollPositionFlusher = flushPosition
     }
+
+    fun bindVisibleTtsAnchorProvider(provider: (() -> NovelTtsVisibleAnchor?)?) {
+        visibleTtsAnchorProvider = provider
+    }
+
+    fun resolveVisibleTtsAnchor(): NovelTtsVisibleAnchor? = visibleTtsAnchorProvider?.invoke()
 
     fun flushContinuousScrollPosition() {
         continuousScrollPositionFlusher?.invoke()
@@ -705,6 +713,7 @@ class NovelComposeReaderViewModel : ViewModel {
     fun publishTtsState(state: TtsState) {
         _uiState.value = _uiState.value.copy(
             ttsState = state,
+            ttsHighlightChapterId = if (state == TtsState.IDLE) null else _uiState.value.ttsHighlightChapterId,
             ttsHighlightRange = if (state == TtsState.IDLE) null else _uiState.value.ttsHighlightRange,
         )
     }
@@ -713,8 +722,11 @@ class NovelComposeReaderViewModel : ViewModel {
         _uiState.value = _uiState.value.copy(ttsSpeed = speed)
     }
 
-    fun publishTtsHighlight(range: IntRange?) {
-        _uiState.value = _uiState.value.copy(ttsHighlightRange = range)
+    fun publishTtsHighlight(range: IntRange?, chapterId: Long? = _uiState.value.ttsHighlightChapterId) {
+        _uiState.value = _uiState.value.copy(
+            ttsHighlightChapterId = if (range == null) null else chapterId,
+            ttsHighlightRange = range,
+        )
     }
 
     fun publishNovelMarkings(markings: List<NovelMarkingEntity>) {
