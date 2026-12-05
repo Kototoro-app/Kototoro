@@ -4625,4 +4625,6 @@
     <string name="search_preparing_sources">Przygotowywanie źródeł</string>
     <string name="search_see_all">Zobacz wszystko</string>
     <string name="search_starting">Przeszukiwanie biblioteki…</string>
+    <string name="favourites_shelf_title_watching">Kontynuuj oglądanie</string>
+    <string name="favourites_shelf_toggle_watching">Pokaż półkę kontynuowania oglądania</string>
 </resources>

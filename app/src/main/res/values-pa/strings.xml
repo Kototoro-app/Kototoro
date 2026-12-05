@@ -4569,4 +4569,6 @@
     <string name="search_preparing_sources">ਸਰੋਤ ਤਿਆਰ ਹੋ ਰਹੇ ਹਨ</string>
     <string name="search_see_all">ਸਭ ਵੇਖੋ</string>
     <string name="search_starting">ਤੁਹਾਡੀ ਲਾਇਬ੍ਰੇਰੀ ਖੋਜੀ ਜਾ ਰਹੀ ਹੈ…</string>
+    <string name="favourites_shelf_title_watching">ਵੇਖਣਾ ਜਾਰੀ ਰੱਖੋ</string>
+    <string name="favourites_shelf_toggle_watching">ਵੇਖਣਾ ਜਾਰੀ ਰੱਖੋ ਸ਼ੈਲਫ ਦਿਖਾਓ</string>
 </resources>

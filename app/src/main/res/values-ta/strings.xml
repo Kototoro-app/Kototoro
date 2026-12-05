@@ -4569,4 +4569,6 @@
     <string name="search_preparing_sources">மூலங்கள் தயாராகின்றன</string>
     <string name="search_see_all">அனைத்தையும் காட்டு</string>
     <string name="search_starting">உங்கள் நூலகத்தில் தேடுகிறது…</string>
+    <string name="favourites_shelf_title_watching">தொடர்ந்து பார்க்க</string>
+    <string name="favourites_shelf_toggle_watching">தொடர்ந்து பார்க்கும் அலமாரியைக் காட்டு</string>
 </resources>

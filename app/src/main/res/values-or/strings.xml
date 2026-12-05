@@ -4569,4 +4569,6 @@
     <string name="search_preparing_sources">ଉତ୍ସଗୁଡ଼ିକ ପ୍ରସ୍ତୁତ ହେଉଛି</string>
     <string name="search_see_all">ସବୁ ଦେଖନ୍ତୁ</string>
     <string name="search_starting">ଆପଣଙ୍କ ଲାଇବ୍ରେରୀ ଖୋଜାଯାଉଛି…</string>
+    <string name="favourites_shelf_title_watching">ଦେଖିବା ଜାରି ରଖନ୍ତୁ</string>
+    <string name="favourites_shelf_toggle_watching">ଦେଖିବା ଜାରି ରଖିବା ସେଲ୍ଫ ଦେଖାନ୍ତୁ</string>
 </resources>

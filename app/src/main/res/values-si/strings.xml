@@ -4569,4 +4569,6 @@
     <string name="search_preparing_sources">මූලාශ්‍ර සූදානම් කරමින්</string>
     <string name="search_see_all">සියල්ල බලන්න</string>
     <string name="search_starting">ඔබේ පුස්තකාලය සොයමින්…</string>
+    <string name="favourites_shelf_title_watching">දිගටම නරඹන්න</string>
+    <string name="favourites_shelf_toggle_watching">නැරඹීම පෙන්වන්න</string>
 </resources>

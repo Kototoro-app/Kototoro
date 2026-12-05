@@ -4598,4 +4598,6 @@
     <string name="search_preparing_sources">Förbereder källor</string>
     <string name="search_see_all">Visa alla</string>
     <string name="search_starting">Söker i ditt bibliotek…</string>
+    <string name="favourites_shelf_title_watching">Fortsätt titta</string>
+    <string name="favourites_shelf_toggle_watching">Visa hyllan Fortsätt titta</string>
 </resources>

@@ -4581,4 +4581,6 @@
     <string name="search_preparing_sources">Se pregătesc sursele</string>
     <string name="search_see_all">Vezi tot</string>
     <string name="search_starting">Se caută în biblioteca ta…</string>
+    <string name="favourites_shelf_title_watching">Continuă vizionarea</string>
+    <string name="favourites_shelf_toggle_watching">Arată raftul Continuă vizionarea</string>
 </resources>

@@ -4570,4 +4570,6 @@
     <string name="search_preparing_sources">Førebur kjelder</string>
     <string name="search_see_all">Sjå alle</string>
     <string name="search_starting">Søkjer i biblioteket…</string>
+    <string name="favourites_shelf_title_watching">Hald fram med å sjå</string>
+    <string name="favourites_shelf_toggle_watching">Vis hylla Hald fram med å sjå</string>
 </resources>

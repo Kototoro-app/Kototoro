@@ -4588,4 +4588,6 @@
     <string name="search_preparing_sources">Припрема извора</string>
     <string name="search_see_all">Прикажи све</string>
     <string name="search_starting">Претражујем твоју библиотеку…</string>
+    <string name="favourites_shelf_title_watching">Nastavi gledanje</string>
+    <string name="favourites_shelf_toggle_watching">Prikaži policu nastavka gledanja</string>
 </resources>

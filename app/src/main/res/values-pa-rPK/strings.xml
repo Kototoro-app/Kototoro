@@ -4569,4 +4569,6 @@
     <string name="search_preparing_sources">سورس تیار ہو رہے نیں</string>
     <string name="search_see_all">سب ویکھو</string>
     <string name="search_starting">تواڈی لائبریری وچ لبھ رہے آں…</string>
+    <string name="favourites_shelf_title_watching">ਵੇਖਣਾ ਜਾਰੀ ਰੱਖੋ</string>
+    <string name="favourites_shelf_toggle_watching">ਵੇਖਣਾ ਜਾਰੀ ਰੱਖੋ ਸ਼ੈਲਫ ਦਿਖਾਓ</string>
 </resources>
