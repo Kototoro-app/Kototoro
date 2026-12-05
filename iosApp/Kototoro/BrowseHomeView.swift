@@ -29,6 +29,7 @@ struct BrowseHomeView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @ObservedObject private var customSpaces = CustomSpaceStore.shared
+    @ObservedObject private var trackingAccounts = LibraryModel.shared.trackingAccounts
 
     @AppStorage(ContentSpace.key) private var space = ""
     @AppStorage(ContentSpace.enabledKey) private var spacesEnabled = true
@@ -73,6 +74,9 @@ struct BrowseHomeView: View {
     @State private var releases: [String: ReleaseSelection] = [:]
     @State private var heroSelection: String?
     @State private var heroTint: (identity: String, color: Color)?
+    /// Account-specific recommendations kept only in memory and cleared immediately on account changes.
+    @State private var personalRecommendations: [String: [IosTrackingItem]] = [:]
+    @State private var personalRecommendationTokens: [String: UUID] = [:]
     @State private var suggestions: [IosSourceContent] = []
     @State private var accountSheetSite: AccountSheetTarget?
     @State private var topInset: CGFloat = 0
@@ -236,6 +240,10 @@ struct BrowseHomeView: View {
             "\(todayWindow.start)|\(todayWindow.end)|\(bangumiApiBase)|\(tmdbApiKey)|\(tracking != nil)"
     }
 
+    private var personalRecommendationIdentity: String {
+        "\(selectedSite?.id ?? 0)|\(siteKind)|\(trackingAccounts.revision)"
+    }
+
     // MARK: Derived sections
 
     private var newReleases: IosNewReleases? {
@@ -259,10 +267,21 @@ struct BrowseHomeView: View {
         return IosBrowseHome.shared.trackingRail(items: source, shown: [], limit: IosBrowseHome.shared.heroLimit)
     }
 
+    private func personalItems(excluding heroes: [IosTrackingItem]) -> [IosTrackingItem] {
+        guard let site = selectedSite,
+              trackingAccounts.accounts[site.id] != nil,
+              trackingAccounts.supportsRecommendations(service: site.id, kind: siteKind),
+              let raw = personalRecommendations[personalRecommendationIdentity],
+              !raw.isEmpty else { return [] }
+        let filtered = IosBrowseHome.shared.trackingRail(items: raw, shown: Array(Set(heroes.map(\.key))),
+                                                         limit: IosBrowseHome.shared.railLimit)
+        return filtered.isEmpty ? Array(raw.prefix(Int(IosBrowseHome.shared.railLimit))) : filtered
+    }
+
     /// The works of each home section in order. A calendar keeps the whole selected day; a chart drops what the lead
     /// or an earlier rail already shows and stops at the rail limit.
-    private func railItems(leading heroes: [IosTrackingItem]) -> [HomeRail] {
-        var shown = Set(heroes.map(\.key))
+    private func railItems(leading heroes: [IosTrackingItem], personal: [IosTrackingItem]) -> [HomeRail] {
+        var shown = Set(heroes.map(\.key)).union(personal.map(\.key))
         var previousStyle: HomeRailStyle?
         return homeSections(leading: heroes).enumerated().map { index, section in
             let source = rails[railRequest(section)]?.items ?? []
@@ -349,6 +368,7 @@ struct BrowseHomeView: View {
         let lead = items.first(where: { $0.key == heroSelection }) ?? items.first
         let tintIdentity = lead.map { baseIdentity + "|" + $0.key }
         let next = upNext
+        let personal = personalItems(excluding: items)
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 22) {
                 if let lead {
@@ -369,7 +389,10 @@ struct BrowseHomeView: View {
                 }
                 status
                 if !next.isEmpty { upNextSection(next) }
-                ForEach(railItems(leading: items)) { rail in
+                if let selectedSite, !personal.isEmpty {
+                    personalRecommendationSection(site: selectedSite, items: personal)
+                }
+                ForEach(railItems(leading: items, personal: personal)) { rail in
                     siteSection(rail.section, items: rail.items, primary: rail.primary, style: rail.style)
                 }
                 if let genreSection, let selectedSite {
@@ -410,12 +433,17 @@ struct BrowseHomeView: View {
             async let rail = loadRails(force: true)
             async let recent = loadTrends(force: true)
             async let volumes = loadReleases(force: true)
-            _ = await (rail, recent, volumes)
+            async let personal = loadPersonalRecommendations(force: true)
+            _ = await (rail, recent, volumes, personal)
         }
         .onChange(of: allSites.map(\.id), initial: true) { _, _ in preferences.migrate(allSites) }
         .onChange(of: baseIdentity, initial: true) { _, _ in
             heroSelection = nil
             restoreCachedHome()
+        }
+        .onChange(of: trackingAccounts.accounts) { _, _ in
+            personalRecommendations.removeAll()
+            personalRecommendationTokens.removeAll()
         }
         .onChange(of: scenePhase) { _, phase in if phase == .active { today = Date() } }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
@@ -437,6 +465,7 @@ struct BrowseHomeView: View {
             }
         }
         .task(id: suggestionIdentity) { await loadSuggestions() }
+        .task(id: personalRecommendationIdentity) { await loadPersonalRecommendations(force: false) }
         .task(id: tracking != nil) { await library.trackingAccounts.prepare(tracking) }
         .task(id: tintIdentity) { await loadTint(lead, identity: tintIdentity) }
         .sheet(item: $accountSheetSite) { target in
@@ -687,6 +716,57 @@ struct BrowseHomeView: View {
             .scrollTargetBehavior(.viewAligned)
             .accessibilityElement(children: .contain)
             .accessibilityLabel("接下来")
+        }
+    }
+
+    // MARK: Personal recommendations
+
+    private static func personalRecommendationCaption(for site: IosTrackingSite) -> String {
+        switch site.id {
+        case 2: return String(localized: "基于你的 AniList 列表")
+        case 3: return String(localized: "基于你的 MAL 观看记录")
+        case 9: return String(localized: "基于你的 TMDB 评分")
+        default: return String(localized: "基于你的 \(site.title) 列表")
+        }
+    }
+
+    private func personalRecommendationSection(site: IosTrackingSite, items: [IosTrackingItem]) -> some View {
+        let caption = Self.personalRecommendationCaption(for: site)
+        return VStack(alignment: .leading, spacing: 8) {
+            SectionHeader(title: String(localized: "专属推荐"), caption: caption) {
+                NavigationLink {
+                    TrackingPersonalRecommendationsView(site: site, mediaKind: siteKind, caption: caption,
+                                                        accounts: trackingAccounts)
+                } label: { AllLabel() }
+                    .allEntry(String(localized: "专属推荐"), identifier: "browse.personal.all")
+            }
+            FeaturedMixRail(items: items, identifierPrefix: "browse.personal", onPreview: onPreview)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(String(localized: "专属推荐"))
+        }
+    }
+
+    @MainActor private func loadPersonalRecommendations(force: Bool) async {
+        let identity = personalRecommendationIdentity
+        guard let site = selectedSite,
+              trackingAccounts.accounts[site.id] != nil,
+              trackingAccounts.supportsRecommendations(service: site.id, kind: siteKind) else {
+            personalRecommendations.removeValue(forKey: identity)
+            return
+        }
+        if !force, personalRecommendations[identity] != nil { return }
+        let token = UUID()
+        personalRecommendationTokens[identity] = token
+        do {
+            let page = try await trackingAccounts.recommendations(service: site.id, kind: siteKind, page: 1)
+            guard !Task.isCancelled, personalRecommendationTokens[identity] == token,
+                  identity == personalRecommendationIdentity else { return }
+            personalRecommendations[identity] = page.items.filter { $0.mediaKind == siteKind }
+        } catch {
+            guard !Task.isCancelled, personalRecommendationTokens[identity] == token else { return }
+            if !force {
+                personalRecommendations.removeValue(forKey: identity)
+            }
         }
     }
 
@@ -1222,6 +1302,7 @@ private enum HomeRailStyle {
 /// Left 1 large 2:3 poster aligned flush with a 2-row horizontal grid of small 2:3 immersive posters on the right.
 private struct FeaturedMixRail: View {
     let items: [IosTrackingItem]
+    var identifierPrefix = "browse.site"
     let onPreview: (IosTrackingItem) -> Void
 
     @ScaledMetric(relativeTo: .caption) private var smallWidthBase: CGFloat = 84
@@ -1250,7 +1331,7 @@ private struct FeaturedMixRail: View {
                         )
                     }
                     .buttonStyle(.plain)
-                    .accessibilityIdentifier("browse.site.\(first.remoteId)")
+                    .accessibilityIdentifier("\(identifierPrefix).\(first.remoteId)")
                 }
                 if items.count > 1 {
                     LazyHGrid(rows: rows, spacing: 8) {
@@ -1266,7 +1347,7 @@ private struct FeaturedMixRail: View {
                                 )
                             }
                             .buttonStyle(.plain)
-                            .accessibilityIdentifier("browse.site.\(item.remoteId)")
+                            .accessibilityIdentifier("\(identifierPrefix).\(item.remoteId)")
                         }
                     }
                 }
@@ -1790,6 +1871,142 @@ private struct SuggestionCollage: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(content.title)
                 .accessibilityIdentifier("browse.suggestion.\(content.id)")
+            }
+        }
+    }
+}
+
+/// Paged full view for an account's personalized recommendations; kept in memory only and cleared on sign-out.
+private struct TrackingPersonalRecommendationsView: View {
+    let site: IosTrackingSite
+    let mediaKind: String
+    let caption: String
+    @ObservedObject var accounts: TrackingAccountsModel
+    @EnvironmentObject private var library: LibraryModel
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @State private var items: [IosTrackingItem] = []
+    @State private var page: Int32 = 0
+    @State private var hasMore = false
+    @State private var loading = false
+    @State private var error: String?
+    @State private var request: UUID?
+    @State private var openedWork: TrackingPreviewSelection?
+
+    private var identity: String { "\(site.id)|\(mediaKind)|\(accounts.revision)" }
+    private var posterWidth: CGFloat { sizeClass == .regular ? 132 : 108 }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text(caption)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 16)
+                if accounts.accounts[site.id] == nil {
+                    ContentUnavailableView("请先连接账号", systemImage: "person.crop.circle.badge.exclamationmark",
+                                           description: Text("登录 \(site.title) 后即可查看专属推荐。"))
+                        .padding(.horizontal, 16)
+                } else if items.isEmpty && loading {
+                    ProgressView("正在读取…")
+                        .frame(maxWidth: .infinity, minHeight: 160)
+                } else if items.isEmpty, let error {
+                    VStack(spacing: 10) {
+                        Text(error).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center)
+                        Button("重试") { Task { await load(reset: true) } }
+                            .buttonStyle(.bordered)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 160)
+                    .padding(.horizontal, 16)
+                } else if items.isEmpty {
+                    ContentUnavailableView("暂无专属推荐", systemImage: "sparkles",
+                                           description: Text("在 \(site.title) 记录更多作品或评分后，这里会为你生成推荐。"))
+                        .padding(.horizontal, 16)
+                } else {
+                    let size = CGSize(width: posterWidth, height: posterWidth * 1.5)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: posterWidth), spacing: 10, alignment: .top)],
+                              spacing: 12) {
+                        ForEach(items, id: \.key) { item in
+                            Button {
+                                if let tracking = library.library?.tracking {
+                                    openedWork = TrackingPreviewSelection(item: item, tracking: tracking)
+                                }
+                            } label: {
+                                ImmersiveTrackingPoster(
+                                    item: item,
+                                    size: size,
+                                    cornerRadius: 10,
+                                    titleFont: .caption.weight(.semibold),
+                                    showsSubtitle: false,
+                                    compactBadge: true
+                                )
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("tracking.preview.\(item.remoteId)")
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    if loading {
+                        ProgressView().frame(maxWidth: .infinity).padding(.vertical, 12)
+                    } else if let error {
+                        VStack(spacing: 8) {
+                            Text(error).font(.footnote).foregroundStyle(.red)
+                            Button("重试") { Task { await load(reset: false) } }
+                                .buttonStyle(.bordered)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                    } else if hasMore {
+                        Button("加载更多") { Task { await load(reset: false) } }
+                            .buttonStyle(.bordered)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                            .accessibilityIdentifier("browse.personal.loadMore")
+                    }
+                }
+            }
+            .padding(.vertical, 12)
+        }
+        .background(Color(uiColor: .systemGroupedBackground))
+        .navigationTitle("专属推荐")
+        .navigationBarTitleDisplayMode(.inline)
+        .refreshable { await load(reset: true) }
+        .onChange(of: accounts.accounts) { _, _ in
+            items = []
+            page = 0
+            hasMore = false
+            error = nil
+            request = nil
+        }
+        .task(id: identity) { await load(reset: true) }
+        .navigationDestination(item: $openedWork) { selection in
+            SourceDetailsView(trackingItem: selection.item, tracking: selection.tracking)
+        }
+    }
+
+    @MainActor private func load(reset: Bool) async {
+        guard accounts.accounts[site.id] != nil,
+              accounts.supportsRecommendations(service: site.id, kind: mediaKind) else {
+            items = []; page = 0; hasMore = false; error = nil
+            return
+        }
+        guard reset || (!loading && hasMore) else { return }
+        let token = UUID()
+        request = token
+        loading = true
+        error = nil
+        if reset { items = []; page = 0; hasMore = false }
+        defer { if request == token { loading = false } }
+        do {
+            let next = page + 1
+            let result = try await accounts.recommendations(service: site.id, kind: mediaKind, page: next)
+            guard !Task.isCancelled, request == token else { return }
+            var keys = Set(items.map(\.key))
+            items += result.items.filter { $0.mediaKind == mediaKind && keys.insert($0.key).inserted }
+            page = next
+            hasMore = result.hasMore
+        } catch {
+            if !Task.isCancelled, request == token {
+                self.error = error.localizedDescription
             }
         }
     }

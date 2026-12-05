@@ -40,12 +40,12 @@ final class TrackingSitesTests: XCTestCase {
         XCTAssertTrue(tabs.waitForExistence(timeout: 20))
         XCTAssertTrue(app.textFields["tracking.query"].exists)
         tabs.buttons["我的账号"].tap()
-        for id in [5, 2, 3, 4, 1, 6, 7] {
+        for id in [5, 2, 3, 4, 1, 6, 7, 9] {
             let account = app.buttons["tracking.account.\(id)"]
             if !account.isHittable { app.swipeUp() }
             XCTAssertTrue(account.exists, "Missing site \(id)")
         }
-        for id in [9, 10] {
+        for id in [10] {
             XCTAssertFalse(app.buttons["tracking.account.\(id)"].exists,
                            "Discovery-only site \(id) must not show an account login row")
         }

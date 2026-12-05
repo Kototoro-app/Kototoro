@@ -175,8 +175,9 @@ class PublicTrackingApiTest {
         assertFalse(PublicTrackingSite.MANGAUPDATES.supports("VIDEO"))
         assertTrue(PublicTrackingSite.entries.none { it.supports("ALL") })
         for (site in PublicTrackingSite.entries) {
-            val expectedAccount = site !in listOf(PublicTrackingSite.TMDB, PublicTrackingSite.DOUBAN)
+            val expectedAccount = site != PublicTrackingSite.DOUBAN
             assertEquals(expectedAccount, site.supportsAccount, "$site supportsAccount")
+            assertEquals(expectedAccount && site != PublicTrackingSite.TMDB, site.supportsProgress, "$site supportsProgress")
         }
     }
 

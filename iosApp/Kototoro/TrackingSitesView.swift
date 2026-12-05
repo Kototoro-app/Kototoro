@@ -796,7 +796,9 @@ private struct TrackingAccountRows: View {
                             .frame(width: 40, height: 40).background(.tint.opacity(0.12), in: .rect(cornerRadius: 12))
                         VStack(alignment: .leading, spacing: 4) {
                             Text(site.title).font(.headline)
-                            Text(model.accounts[site.id] ?? String(localized: "连接账号以同步进度"))
+                            Text(model.accounts[site.id] ?? (site.supportsProgress
+                                 ? String(localized: "连接账号以同步进度")
+                                 : String(localized: "连接账号以同步想看与评分")))
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
@@ -1020,9 +1022,14 @@ struct TrackingBindingsPanel: View {
         library.library?.tracking.sites.first(where: { $0.id == service })?.supportsAccount == true
     }
 
+    private func supportsProgress(_ service: Int32) -> Bool {
+        library.library?.tracking.sites.first(where: { $0.id == service })?.supportsProgress == true
+    }
+
     private func syncCaption(_ item: IosTrackingItem) -> String? {
         guard supportsAccount(item.service) else { return nil }
         if model.accounts[item.service] == nil { return String(localized: "未登录") }
+        if !supportsProgress(item.service) { return String(localized: "已登录") }
         return model.automatic(item.service) ? String(localized: "自动同步") : String(localized: "同步已关闭")
     }
 
@@ -1039,7 +1046,7 @@ struct TrackingBindingsPanel: View {
     private func tile(_ item: IosTrackingItem) -> some View {
         Button { select(item) } label: {
             tileLabel(selected: selectedKey == item.key, caption: item.siteTitle, title: item.title,
-                      sync: model.accounts[item.service] != nil && model.automatic(item.service),
+                      sync: model.accounts[item.service] != nil && supportsProgress(item.service) && model.automatic(item.service),
                       rating: score(item)) {
                 TrackingCoverImage(urlString: item.coverUrl) {
                     Rectangle().fill(.quaternary)

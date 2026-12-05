@@ -28,7 +28,13 @@ enum class PublicTrackingSite(
 ) {
     SHIKIMORI(1, "Shikimori"), ANILIST(2, "AniList"), MAL(3, "MyAnimeList"),
     KITSU(4, "Kitsu"), BANGUMI(5, "Bangumi", 10), MANGAUPDATES(6, "MangaUpdates"), SIMKL(7, "SIMKL", 10),
-    TMDB(9, "TMDB", supportsAccount = false), DOUBAN(10, "豆瓣", supportsAccount = false);
+    TMDB(9, "TMDB"), DOUBAN(10, "豆瓣", supportsAccount = false);
+
+    /**
+     * Whether a connected account keeps watched/read progress. TMDB accounts only hold a watchlist and ratings, so
+     * progress edits and automatic progress sync do not apply there.
+     */
+    val supportsProgress: Boolean get() = supportsAccount && this != TMDB
 
     fun supportsCalendar(kind: String): Boolean = kind == "VIDEO" && this in
         listOf(BANGUMI, ANILIST, SHIKIMORI, SIMKL)
@@ -300,6 +306,9 @@ class PublicTrackingApi(
         PublicTrackingSite.KITSU -> kitsuItem(json, if (kind == "VIDEO") "anime" else "manga", kind)
         else -> additional.catalogItem(site, json, kind)
     }
+
+    /** A TMDB movie (`isTv = false`) or show row, with the shared movie/TV identity encoding; null without identity. */
+    internal fun tmdbItem(json: JsonObject, isTv: Boolean): TrackingMetadata? = tmdbSections.toMetadata(json, isTv)
 
     suspend fun search(
         site: PublicTrackingSite,

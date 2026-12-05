@@ -21,7 +21,11 @@ class IosTrackingAccount internal constructor(
     val username: String,
     val userId: String,
     val avatarUrl: String? = null,
-)
+) {
+    /** False on TMDB: its account keeps only a watchlist and ratings. */
+    val supportsProgress: Boolean
+        get() = PublicTrackingSite.entries.firstOrNull { it.id == service }?.supportsProgress == true
+}
 
 class IosTrackingProgress internal constructor(internal val value: TrackingEntry, val exists: Boolean) {
     val status: String get() = value.status
@@ -37,6 +41,7 @@ class IosTrackingCollectionItem internal constructor(value: TrackingCollectionIt
     val item = IosTrackingItem(value.item)
     val progress = value.entry.progress
     val status = value.entry.status
+    val score = value.entry.score
 }
 
 /** Swift persists only session JSON in Keychain; passwords and authorization codes are never retained. */
@@ -64,10 +69,11 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
         sessions.values.map { IosTrackingAccount(it.service, it.username, it.userId, it.avatarUrl) }
     }
 
+    /** Suspends: TMDB fetches a request token before its sign-in page exists. Its redirect returns `request_token`. */
     @Throws(Exception::class)
-    fun authorizationUrl(service: Int, state: String, verifier: String): String {
+    suspend fun authorizationUrl(service: Int, state: String, verifier: String): String {
         requireAccountSupport(service)
-        return api.authorizationUrl(service, state, verifier)
+        return friendly { api.authorizationUrl(service, state, verifier) }
     }
 
     @Throws(Exception::class)
@@ -104,6 +110,17 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
     suspend fun collection(service: Int, mediaKind: String, status: String, page: Int): List<IosTrackingCollectionItem> {
         if (!supportsAccount(service)) return emptyList()
         return authenticated(service) { api.collection(it, mediaKind, status, page).map(::IosTrackingCollectionItem) }
+    }
+
+    /** Whether [recommendations] can serve this site and media kind; it still needs a connected account. */
+    fun supportsRecommendations(service: Int, mediaKind: String): Boolean =
+        supportsAccount(service) && api.supportsPersonalizedRecommendations(service, mediaKind)
+
+    /** Recommendations from the connected account's own list (AniList, MyAnimeList, TMDB). */
+    @Throws(Exception::class)
+    suspend fun recommendations(service: Int, mediaKind: String, page: Int): IosTrackingPage {
+        require(supportsRecommendations(service, mediaKind)) { localized("此网站暂不支持账号推荐") }
+        return authenticated(service) { IosTrackingPage(api.personalizedRecommendations(it, mediaKind, page)) }
     }
 
     @Throws(Exception::class)
@@ -152,7 +169,7 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
             require(item.mediaKind == content.mediaKind) { localized("作品类型不匹配") }
             val kind = accountKind(content.mediaKind, item.remoteType)
             val entry = api.entry(session, item.value.remoteId, kind) ?: run {
-                val local = if (kind == "VIDEO_MOVIE") 0 else localProgress(content)
+                val local = if (kind == "VIDEO_MOVIE" || !supportsProgress(item.service)) 0 else localProgress(content)
                 api.update(session, kind, TrackingEntry(item.value.remoteId)
                     .copy(status = if (local > 0) "READING" else "PLANNED", progress = local), false)
             }
@@ -199,7 +216,7 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
     /** Called after reading only for sites explicitly opted into automatic progress updates. */
     @Throws(Exception::class)
     suspend fun syncProgress(content: IosSourceContent, service: Int): Boolean {
-        if (!supportsAccount(service)) return false
+        if (!supportsProgress(service)) return false
         return authenticated(service) { session ->
             val local = localProgress(content)
             if (local <= 0) return@authenticated false
@@ -219,6 +236,9 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
     private fun supportsAccount(service: Int): Boolean =
         PublicTrackingSite.entries.firstOrNull { it.id == service }?.supportsAccount == true
 
+    private fun supportsProgress(service: Int): Boolean =
+        PublicTrackingSite.entries.firstOrNull { it.id == service }?.supportsProgress == true
+
     private fun requireAccountSupport(service: Int) {
         require(supportsAccount(service)) { localized("此网站暂不支持账号登录") }
     }
@@ -230,6 +250,8 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
             entry.remoteId, api.wireStatus(service, entry.status, content.mediaKind), entry.progress, entry.note, entry.score / 10f,
             if (service == 7) when { item?.siteUrl?.contains("/movies/") == true -> "movies"
                 item?.siteUrl?.contains("/tv/") == true -> "tv"; else -> "anime" }
+            // Android's TMDB media type; odd ids are shows.
+            else if (service == 9) if (entry.remoteId and 1L == 1L) "tv" else "movie"
             else if (content.mediaKind == "VIDEO") "anime" else "manga", item?.title, item?.coverUrl, item?.siteUrl)
         library.database.useWriterConnection { connection -> connection.immediateTransaction {
             library.database.getScrobblingDao().deleteByLocalManga(service, content.value.id)
@@ -238,7 +260,7 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
     }
 
     private fun accountKind(kind: String, remoteType: String?): String = when (remoteType) {
-        "tv" -> "VIDEO_TV"; "movies" -> "VIDEO_MOVIE"; else -> kind
+        "tv" -> "VIDEO_TV"; "movies", "movie" -> "VIDEO_MOVIE"; else -> kind
     }
 
     private suspend fun <T> authenticated(service: Int, action: suspend (TrackingSession) -> T): T = friendly { mutex.withLock {

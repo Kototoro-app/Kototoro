@@ -121,9 +121,21 @@ class IosTrackingDiscoveryTest {
         val library = IosLibrary("$dir/library.db")
         try {
             val sitesById = library.tracking.sites.associateBy { it.id }
-            assertFalse(sitesById.getValue(9).supportsAccount)
+            assertTrue(sitesById.getValue(9).supportsAccount)
+            assertFalse(sitesById.getValue(9).supportsProgress)
+            assertFalse(sitesById.getValue(9).supportsNotes)
             assertFalse(sitesById.getValue(10).supportsAccount)
+            assertFalse(sitesById.getValue(10).supportsProgress)
             assertTrue(sitesById.getValue(5).supportsAccount)
+            assertTrue(sitesById.getValue(5).supportsProgress)
+            val accounts = library.tracking.accounts
+            assertTrue(accounts.supportsRecommendations(9, "VIDEO"))
+            assertFalse(accounts.supportsRecommendations(9, "MANGA"))
+            assertTrue(accounts.supportsRecommendations(2, "NOVEL"))
+            assertTrue(accounts.supportsRecommendations(3, "VIDEO"))
+            assertFalse(accounts.supportsRecommendations(3, "MANGA"))
+            assertFalse(accounts.supportsRecommendations(5, "VIDEO"))
+            assertFalse(accounts.supportsRecommendations(10, "VIDEO"))
             val content = IosSourceContent(
                 SourceContent(1L, "测试", emptySet(), "/1", "https://example.invalid/1", 0f, null, null, emptySet(), null, emptySet(),
                     SourceRef("SRC", "zh", "VIDEO")),
@@ -135,9 +147,12 @@ class IosTrackingDiscoveryTest {
             assertFalse(library.tracking.accounts.link(content, tmdbTv))
             assertFalse(library.tracking.accounts.rate(content, 10, 8f))
             assertFalse(library.tracking.accounts.syncProgress(content, 9))
-            assertFalse(library.tracking.accounts.progress(content, tmdbTv).exists)
+            // TMDB is an account site now, so without a connected account these ask the reader to connect it.
+            assertFailsWith<IllegalStateException> { library.tracking.accounts.progress(content, tmdbTv) }
+            assertFailsWith<IllegalStateException> { library.tracking.accounts.recommendations(9, "VIDEO", 1) }
+            assertFailsWith<IllegalArgumentException> { library.tracking.accounts.recommendations(5, "VIDEO", 1) }
             assertFailsWith<IllegalArgumentException> {
-                library.tracking.accounts.authorizationUrl(9, "s", "v")
+                library.tracking.accounts.authorizationUrl(10, "s", "v")
             }
         } finally {
             library.close()

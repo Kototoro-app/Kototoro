@@ -34256,6 +34256,262 @@
           }
         }
       }
+    },
+    "此网站暂不支持账号推荐": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This site doesn't support account recommendations yet"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此網站暫不支援帳號推薦"
+          }
+        }
+      }
+    },
+    "连接后，可在作品详情关联条目，并同步想看列表与个人评分。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Once connected, you can link titles from details and sync your watchlist and personal ratings."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "連接後，可在作品詳情關聯條目，並同步想看清單與個人評分。"
+          }
+        }
+      }
+    },
+    "TMDB 账号仅同步想看列表与个人评分，不记录播放进度。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TMDB accounts only sync your watchlist and personal ratings, not watch progress."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TMDB 帳號僅同步想看清單與個人評分，不記錄播放進度。"
+          }
+        }
+      }
+    },
+    "已评分": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rated"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已評分"
+          }
+        }
+      }
+    },
+    "我的评分 %@ / 10": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My rating %@ / 10"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我的評分 %@ / 10"
+          }
+        }
+      }
+    },
+    "保存后写入 TMDB 的想看列表与个人评分。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved changes update your TMDB watchlist and personal rating."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "儲存後寫入 TMDB 的想看清單與個人評分。"
+          }
+        }
+      }
+    },
+    "连接账号以同步想看与评分": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect account to sync watchlist & ratings"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "連接帳號以同步想看與評分"
+          }
+        }
+      }
+    },
+    "专属推荐": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picked for You"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "專屬推薦"
+          }
+        }
+      }
+    },
+    "基于你的 AniList 列表": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Based on your AniList list"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "基於你的 AniList 清單"
+          }
+        }
+      }
+    },
+    "基于你的 MAL 观看记录": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Based on your MyAnimeList history"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "基於你的 MAL 觀看記錄"
+          }
+        }
+      }
+    },
+    "基于你的 TMDB 评分": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Based on your TMDB ratings"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "基於你的 TMDB 評分"
+          }
+        }
+      }
+    },
+    "基于你的 %@ 列表": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Based on your %@ list"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "基於你的 %@ 清單"
+          }
+        }
+      }
+    },
+    "登录 %@ 后即可查看专属推荐。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in to %@ to view recommendations picked for you."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登入 %@ 後即可檢視專屬推薦。"
+          }
+        }
+      }
+    },
+    "暂无专属推荐": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No personal recommendations yet"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暫無專屬推薦"
+          }
+        }
+      }
+    },
+    "在 %@ 记录更多作品或评分后，这里会为你生成推荐。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Track or rate more titles on %@ to get personalized recommendations here."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 %@ 記錄更多作品或評分後，這裡會為你產生推薦。"
+          }
+        }
+      }
+    },
+    "已登录": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signed in"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已登入"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
