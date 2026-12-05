@@ -4571,4 +4571,6 @@
     <string name="search_preparing_sources">Menyediakan sumber</string>
     <string name="search_see_all">Lihat semua</string>
     <string name="search_starting">Mencari dalam pustaka anda…</string>
+    <string name="favourites_shelf_title_watching">Teruskan menonton</string>
+    <string name="favourites_shelf_toggle_watching">Tunjuk rak teruskan menonton</string>
 </resources>

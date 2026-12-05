@@ -4595,4 +4595,6 @@
     <string name="search_preparing_sources">מכין מקורות</string>
     <string name="search_see_all">ראה הכול</string>
     <string name="search_starting">מחפש בספרייה שלך…</string>
+    <string name="favourites_shelf_title_watching">המשך צפייה</string>
+    <string name="favourites_shelf_toggle_watching">הצגת מדף המשך צפייה</string>
 </resources>

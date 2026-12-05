@@ -4573,4 +4573,6 @@
     <string name="search_preparing_sources">Дереккөздер дайындалуда</string>
     <string name="search_see_all">Барлығын көр</string>
     <string name="search_starting">Кітапханаңнан іздеу…</string>
+    <string name="favourites_shelf_title_watching">Көруді жалғастыру</string>
+    <string name="favourites_shelf_toggle_watching">Көруді жалғастыру сөресін көрсету</string>
 </resources>

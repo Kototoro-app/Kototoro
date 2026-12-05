@@ -4571,4 +4571,6 @@
     <string name="search_preparing_sources">Nyiapake sumber</string>
     <string name="search_see_all">Deleng kabeh</string>
     <string name="search_starting">Nggoleki ing pustakamu…</string>
+    <string name="favourites_shelf_title_watching">Terusake nonton</string>
+    <string name="favourites_shelf_toggle_watching">Tampilake rak terusake nonton</string>
 </resources>

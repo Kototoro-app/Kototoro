@@ -4576,4 +4576,6 @@
     <string name="search_preparing_sources">Inihahanda ang mga source</string>
     <string name="search_see_all">Tingnan lahat</string>
     <string name="search_starting">Hinahanap sa library…</string>
+    <string name="favourites_shelf_title_watching">Ipagpatuloy ang panonood</string>
+    <string name="favourites_shelf_toggle_watching">Ipakita ang shelf ng patuloy na panonood</string>
 </resources>

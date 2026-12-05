@@ -4594,4 +4594,6 @@
     <string name="search_preparing_sources">Ruošiami šaltiniai</string>
     <string name="search_see_all">Rodyti viską</string>
     <string name="search_starting">Ieškoma bibliotekoje…</string>
+    <string name="favourites_shelf_title_watching">Tęsti žiūrėjimą</string>
+    <string name="favourites_shelf_toggle_watching">Rodyti tęstinio žiūrėjimo lentyną</string>
 </resources>

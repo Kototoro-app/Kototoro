@@ -4569,4 +4569,6 @@
     <string name="search_preparing_sources">Preparing sources</string>
     <string name="search_see_all">See all</string>
     <string name="search_starting">Searching your library…</string>
+    <string name="favourites_shelf_title_watching">Continue watching</string>
+    <string name="favourites_shelf_toggle_watching">Show continue watching shelf</string>
 </resources>

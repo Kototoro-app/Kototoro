@@ -4569,4 +4569,6 @@
     <string name="search_preparing_sources">Prèparacion des sôrces</string>
     <string name="search_see_all">Vêre tot</string>
     <string name="search_starting">Recèrche dens voutra bibliotèca…</string>
+    <string name="favourites_shelf_title_watching">Continuar a regârdar</string>
+    <string name="favourites_shelf_toggle_watching">Afficher la section regârdar</string>
 </resources>

@@ -4570,4 +4570,6 @@
     <string name="search_preparing_sources">備源中</string>
     <string name="search_see_all">見全部</string>
     <string name="search_starting">搜爾書庫…</string>
+    <string name="favourites_shelf_title_watching">續觀</string>
+    <string name="favourites_shelf_toggle_watching">示續觀架</string>
 </resources>

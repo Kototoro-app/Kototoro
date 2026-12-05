@@ -4576,4 +4576,6 @@
     <string name="search_preparing_sources">स्रोत तैयार किए जा रहे हैं</string>
     <string name="search_see_all">सभी देखें</string>
     <string name="search_starting">आपकी लाइब्रेरी में खोज रहे हैं…</string>
+    <string name="favourites_shelf_title_watching">देखना जारी रखें</string>
+    <string name="favourites_shelf_toggle_watching">देखना जारी रखें शेल्फ़ दिखाएं</string>
 </resources>
