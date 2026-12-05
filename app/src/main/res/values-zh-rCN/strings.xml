@@ -875,6 +875,7 @@
     <string name="no_access_to_file">没有权限访问该文件或目录</string>
     <string name="local_manga_directories">本地漫画目录</string>
     <string name="local_content_directories">本地作品目录</string>
+    <string name="local_source_alias">本地图源</string>
     <string name="port">端口</string>
     <string name="download_option_all_unread">所有未读章节</string>
     <string name="pick_custom_directory">选择自定义目录</string>

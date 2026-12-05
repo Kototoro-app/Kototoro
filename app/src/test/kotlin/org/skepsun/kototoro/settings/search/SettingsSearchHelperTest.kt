@@ -185,6 +185,22 @@ class SettingsSearchHelperTest {
 	}
 
 	@Test
+	fun `local content directories are found when searching local source aliases`() {
+		val index = SettingsSearchHelper(context).inflatePreferences()
+
+		listOf(
+			"local source",
+			"string-${R.string.local_source_alias}",
+			"string-${R.string.local_manga_directories}",
+			"string-${R.string.local_storage}",
+		).forEach { query ->
+			val hits = index.searchSettings(query)
+			hits.map { it.key } shouldContainExactly listOf("local_content_directories")
+			hits.single().destination shouldBe SettingsDestination.DownloadsSettings
+		}
+	}
+
+	@Test
 	fun `panorama advanced rows are indexed for their collapsed group`() {
 		val settings = SettingsSearchHelper(context).inflatePreferences().associateBy { it.key }
 

@@ -1255,6 +1255,7 @@
     <string name="local_file">本地文件</string>
     <string name="local_manga_directories">本地漫画目录</string>
     <string name="local_content_directories">本地作品目录</string>
+    <string name="local_source_alias">本地图源</string>
     <string name="local_manga_processing">正在处理已保存内容</string>
     <string name="local_manga_storage">本地漫画</string>
     <string name="local_novel_storage">本地小说</string>
