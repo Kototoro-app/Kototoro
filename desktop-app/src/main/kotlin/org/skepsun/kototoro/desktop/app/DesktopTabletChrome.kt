@@ -29,7 +29,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -115,7 +114,7 @@ internal fun DesktopNavigationRail(controller: DesktopController, state: Desktop
                         }
                     }
                 }) {
-                    androidx.compose.material3.Icon(painterResource("icons/$resource.svg"), null,
+                    androidx.compose.material3.Icon(rememberDesktopPainter("icons/$resource.svg"), null,
                         modifier = Modifier.size(24.dp))
                 }
             },

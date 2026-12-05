@@ -55,7 +55,8 @@ internal fun DesktopTabletPreview(controller: DesktopController, state: DesktopA
         icon = { icon -> when (icon) {
             TabletPreviewIcon.CLOSE -> painterResource("icons/ic_tts_close.svg")
             TabletPreviewIcon.PLAY -> painterResource("icons/ic_play.svg")
-            TabletPreviewIcon.FAVOURITE -> painterResource("icons/${if (state.isFavourite) "ic_heart" else "ic_heart_outline"}.svg")
+            TabletPreviewIcon.FAVOURITE -> rememberDesktopPainter(
+                "icons/${if (state.isFavourite) "ic_heart" else "ic_heart_outline"}.svg")
             TabletPreviewIcon.RATING -> painterResource("icons/ic_star_small.svg")
         } },
         onClose = { controller.dismissDetails() }, onRead = { controller.read() },

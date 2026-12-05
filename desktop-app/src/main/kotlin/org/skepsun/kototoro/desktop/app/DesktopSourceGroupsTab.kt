@@ -53,8 +53,10 @@ fun DesktopSourceGroupsTab(controller: DesktopController, modifier: Modifier = M
 						)
 					},
 				)
-				groups = store.upsert(groups, group)
-				store.save(groups)
+				val next = store.upsert(groups, group)
+				runCatching { store.save(next) }
+					.onSuccess { groups = next; error = null }
+					.onFailure { error = it.message ?: it.javaClass.simpleName }
 			}) {
 				Text("Save current")
 			}
@@ -73,9 +75,10 @@ fun DesktopSourceGroupsTab(controller: DesktopController, modifier: Modifier = M
 								SourceGroup.serializer(),
 								input.readText(),
 							)
-							groups = store.upsert(groups, group)
-							store.save(groups)
-							error = null
+							val next = store.upsert(groups, group)
+							runCatching { store.save(next) }
+								.onSuccess { groups = next; error = null }
+								.onFailure { error = it.message ?: it.javaClass.simpleName }
 						} catch (e: Exception) {
 							error = e.message
 						}
@@ -94,7 +97,9 @@ fun DesktopSourceGroupsTab(controller: DesktopController, modifier: Modifier = M
 					val file = dialog.file
 					if (directory != null && file != null) {
 						val text = SourceGroupJson.json.encodeToString(SourceGroup.serializer(), group)
-						File(directory, file).writeText(text)
+						runCatching { File(directory, file).writeText(text) }
+							.onSuccess { error = null }
+							.onFailure { error = it.message ?: it.javaClass.simpleName }
 					}
 				},
 			) {
@@ -117,11 +122,15 @@ fun DesktopSourceGroupsTab(controller: DesktopController, modifier: Modifier = M
 							Text("Select")
 						}
 						TextButton(onClick = {
-							groups = groups.filterNot { it.id == group.id }
-							if (selected == group.id) {
-								selected = null
-							}
-							store.save(groups)
+							val next = groups.filterNot { it.id == group.id }
+							runCatching { store.save(next) }
+								.onSuccess {
+									groups = next
+									if (selected == group.id) {
+										selected = null
+									}
+								}
+								.onFailure { error = it.message ?: it.javaClass.simpleName }
 						}) {
 							Text("Delete")
 						}
