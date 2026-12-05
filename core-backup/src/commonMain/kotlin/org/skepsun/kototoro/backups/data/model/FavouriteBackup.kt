@@ -16,6 +16,8 @@ class FavouriteBackup(
     @SerialName("deleted_at") val deletedAt: Long = 0L,
     @SerialName("updated_at") val updatedAt: Long = 0L,
     @SerialName("manga") val manga: ContentBackup,
+    /** The folder within the category (since database v92); older writers leave it out. */
+    @SerialName("folder") val folder: String? = null,
 ) {
     // A favourite is owned by the manga itself.
     // Legacy backups may still carry separate work/entity sections; they are
@@ -30,6 +32,7 @@ class FavouriteBackup(
         deletedAt = entity.favourite.deletedAt,
         updatedAt = entity.favourite.updatedAt,
         manga = ContentBackup(MangaWithTags(entity.manga, entity.tags)),
+        folder = entity.favourite.folder,
     )
 
     fun toEntity() = FavouriteEntity(
@@ -40,5 +43,6 @@ class FavouriteBackup(
         createdAt = createdAt,
         deletedAt = deletedAt,
         updatedAt = maxOf(updatedAt, createdAt),
+        folder = folder?.takeIf { it.isNotBlank() },
     )
 }

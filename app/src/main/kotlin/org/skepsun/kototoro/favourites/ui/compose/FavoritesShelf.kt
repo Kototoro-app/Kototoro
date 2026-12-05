@@ -46,6 +46,8 @@ fun FavoritesShelf(
     modifier: Modifier = Modifier,
     /** Drawn at the end of the grid's heading, so a lone control does not take a row of its own. */
     summaryTrailing: (@Composable () -> Unit)? = null,
+    /** Video scope (the anime space): the rail is titled "continue watching". */
+    isVideoScope: Boolean = false,
 ) {
     if (state.items.isEmpty()) return
     val posterStyle = remember(listMode, gridScale) { listMode.railPosterCardStyle(gridScale) }
@@ -63,7 +65,7 @@ fun FavoritesShelf(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = stringResource(R.string.favourites_shelf_title),
+                text = stringResource(if (isVideoScope) R.string.favourites_shelf_title_watching else R.string.favourites_shelf_title),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,

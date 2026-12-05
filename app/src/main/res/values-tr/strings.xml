@@ -1229,7 +1229,7 @@
     <string name="novel_theme_moss">Yosun</string>
     <string name="novel_theme_slate">Arduvaz</string>
     <string name="novel_preview_body_secondary">雨已经停了，街面却还留着一层安静的微光。他抬起头，缓缓吸了一口气，然后向前走去。</string>
-    <string name="novel_book_styles">Kitap Düzeni (EPUB başlıkları, hizalama, vurgu)</string>
+    <string name="novel_book_styles">Kitap Düzeni (başlıklar, hizalama, vurgu)</string>
     <string name="novel_dual_page_mode">Çift Sayfa Modu (Yatay/Tablet)</string>
     <string name="novel_fullscreen_mode">Sürükleyici Okuma</string>
     <string name="novel_pull_to_bookmark">Yer imi için aşağı çekin</string>
@@ -3942,6 +3942,8 @@
     <string name="settings_source_check_login_title">Oturum durumu</string>
     <string name="favourites_shelf_updated">%1$d güncel</string>
     <string name="favourites_shelf_toggle">Devam et rafını göster</string>
+    <string name="favourites_shelf_title_watching">İzlemeye devam et</string>
+    <string name="favourites_shelf_toggle_watching">İzlemeye devam et rafını göster</string>
     <string name="updated_header_all_read">Okundu yap</string>
     <string name="migration_config_subtitle">%1$s · %2$s</string>
     <string name="migration_flag_stats">Okuma istat.</string>

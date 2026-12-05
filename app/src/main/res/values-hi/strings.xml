@@ -1212,7 +1212,7 @@
     <string name="novel_preview_body_secondary">雨已经停了，街面却还留着一层安静的微光。他抬起头，缓缓吸了一口气，然后向前走去。</string>
     <string name="novel_preview_caption">लाइव पूर्वावलोकन</string>
     <string name="novel_first_line_indent">पहली लाइन इंडेंट</string>
-    <string name="novel_book_styles">बुक लेआउट (EPUB शीर्षक, संरेखण, जोर)</string>
+    <string name="novel_book_styles">बुक लेआउट (शीर्षक, संरेखण, जोर)</string>
     <string name="novel_dual_page_mode">दो-पृष्ठ मोड (लैंडस्केप/टैबलेट)</string>
     <string name="novel_fullscreen_mode">इमर्सिव रीडिंग</string>
     <string name="novel_show_reading_status">रीडिंग स्थिति दिखाएं</string>

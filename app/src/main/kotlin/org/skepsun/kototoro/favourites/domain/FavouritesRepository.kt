@@ -396,6 +396,19 @@ class FavouritesRepository @Inject constructor(
         addToCategory(categoryId, mangas)
     }
 
+    /** Puts [mangaIds] of [categoryId] into [folder], or out of any folder when it is null. */
+    suspend fun setFolder(categoryId: Long, mangaIds: Collection<Long>, folder: String?) {
+        if (mangaIds.isEmpty()) return
+        db.getFavouritesDao().setFolder(categoryId, mangaIds, folder?.trim()?.takeIf(String::isNotEmpty), System.currentTimeMillis())
+    }
+
+    /** Renames folder [oldName] of [categoryId]; a null [newName] dissolves it, leaving its works in the category. */
+    suspend fun renameFolder(categoryId: Long, oldName: String, newName: String?) {
+        db.getFavouritesDao().renameFolder(
+            categoryId, oldName, newName?.trim()?.takeIf(String::isNotEmpty), System.currentTimeMillis(),
+        )
+    }
+
     suspend fun setPinned(mangaIds: Collection<Long>, isPinned: Boolean) {
         if (mangaIds.isEmpty()) return
         db.getFavouritesDao().setPinned(mangaIds.toList(), isPinned)

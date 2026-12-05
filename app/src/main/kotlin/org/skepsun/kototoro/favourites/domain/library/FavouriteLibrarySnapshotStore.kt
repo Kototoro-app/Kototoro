@@ -179,6 +179,7 @@ class FavouriteLibrarySnapshotStore @Inject constructor(
                     sortKey = membership.sortKey,
                     createdAt = membership.createdAt,
                     updatedAt = membership.updatedAt,
+                    folder = membership.folder?.takeIf { it.isNotBlank() },
                 ),
             )
         }

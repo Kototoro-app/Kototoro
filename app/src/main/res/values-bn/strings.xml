@@ -825,7 +825,7 @@
     <string name="novel_preview_body_secondary">雨已经停了，街面却还留着一层安静的微光。他抬起头，缓缓吸了一口气，然后向前走去。</string>
     <string name="novel_preview_caption">লাইভ প্রিভিউ</string>
     <string name="novel_first_line_indent">প্রথম লাইনের ইন্ডেন্ট</string>
-    <string name="novel_book_styles">বইয়ের লেআউট (EPUB শিরোনাম, অ্যালাইনমেন্ট, জোর)</string>
+    <string name="novel_book_styles">বইয়ের লেআউট (শিরোনাম, অ্যালাইনমেন্ট, জোর)</string>
     <string name="novel_dual_page_mode">ডুয়াল-পেজ মোড (ল্যান্ডস্কেপ/ট্যাবলেট)</string>
     <string name="novel_fullscreen_mode">ইমারসিভ রিডিং</string>
     <string name="novel_show_reading_status">পড়ার স্থিতি দেখান</string>

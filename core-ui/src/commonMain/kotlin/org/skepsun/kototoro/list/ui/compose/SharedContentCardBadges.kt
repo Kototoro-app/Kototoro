@@ -336,7 +336,7 @@ fun contentCardBadgeHeight(metrics: ContentCardBadgeMetrics): Dp {
 
 /** Order of the items inside a group; the unread counter is the end group's own leading segment. */
 val ContentCardBadgeOrder: List<String> =
-    listOf("source", "language", "tracker", "reading_status", "favorite", "saved", "pin", "score", "nsfw")
+    listOf("source", "language", "tracker", "folder", "reading_status", "favorite", "saved", "pin", "score", "nsfw")
 
 /** The keys of [badges] that go in the top-start group, in [ContentCardBadgeOrder]. */
 fun contentCardStartBadges(badges: Set<String>): List<String> =

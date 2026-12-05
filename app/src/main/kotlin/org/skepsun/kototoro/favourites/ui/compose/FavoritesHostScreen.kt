@@ -112,6 +112,7 @@ fun KototoroFavoritesHostRoute(
     val selectedSourceTags by globalState.selectedSourceTags.collectAsStateWithLifecycle()
     val allFavoritesSortOrder by viewModel.allFavoritesSortOrder.collectAsStateWithLifecycle()
     val libraryQuery by viewModel.libraryQuery.collectAsStateWithLifecycle()
+    val isVideoScope by viewModel.isVideoScope.collectAsStateWithLifecycle()
 
     // The top-bar filter popup is opened from the shared shell chrome, outside this route,
     // so the active category's list host (already created by the pager page) is handed over
@@ -394,6 +395,7 @@ fun KototoroFavoritesHostRoute(
                         libraryQuery = libraryQuery,
                         onClearLibraryQuery = viewModel::clearLibraryQuery,
                         quickFilterFocusRequester = contentTopFocusRequester?.takeIf { enabled },
+                        isVideoScope = isVideoScope,
                     )
                 }
             }
@@ -426,6 +428,7 @@ internal fun FavoritesFilterPanelRoute(
     val sourceTagEntries by containerViewModel.availableSourceTags.collectAsStateWithLifecycle()
     val isInlineQuickFilterEnabled by containerViewModel.isQuickFilterEnabled.collectAsStateWithLifecycle()
     val isShelfEnabled by containerViewModel.isShelfEnabled.collectAsStateWithLifecycle()
+    val isVideoScope by containerViewModel.isVideoScope.collectAsStateWithLifecycle()
 
     FavoritesFilterPanelContent(
         quickFilter = quickFilter,
@@ -447,5 +450,6 @@ internal fun FavoritesFilterPanelRoute(
         isShelfEnabled = isShelfEnabled,
         onShelfEnabledChange = containerViewModel::setShelfEnabled,
         close = close,
+        isVideoScope = isVideoScope,
     )
 }

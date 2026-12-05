@@ -2720,7 +2720,7 @@
     <string name="video_subtitle_external">خارجية</string>
     <string name="novel_font">الخط</string>
     <string name="novel_paragraph_spacing_value">%1$d أسطر</string>
-    <string name="novel_book_styles">تخطيط الكتاب (عناوين EPUB، المحاذاة، التبريز)</string>
+    <string name="novel_book_styles">تخطيط الكتاب (عناوين، المحاذاة، التبريز)</string>
     <string name="novel_pull_to_bookmark">اسحب للأسفل لإضافة إشارة مرجعية</string>
     <string name="novel_release_to_bookmark">اترك لإضافة إشارة مرجعية</string>
     <string name="novel_pull_to_remove_bookmark">اسحب للأسفل لإزالة الإشارة المرجعية</string>

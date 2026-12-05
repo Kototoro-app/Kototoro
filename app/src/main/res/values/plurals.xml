@@ -92,4 +92,8 @@
         <item quantity="one">Retrying %d source…</item>
         <item quantity="other">Retrying %d sources…</item>
     </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">%1$d work</item>
+        <item quantity="other">%1$d works</item>
+    </plurals>
 </resources>

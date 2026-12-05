@@ -88,6 +88,7 @@ fun FilterSheetRoute(
     isEmbedded: Boolean,
     onDismiss: () -> Unit,
     onOpenTagCatalog: (groupTitle: String?, excludeMode: Boolean) -> Unit,
+    applyAutoSavedFilters: Boolean = true,
 ) {
     val snapshot by filter.observe().collectAsStateWithLifecycle(initialValue = filter.snapshot())
     val sortOrderProperty by filter.sortOrder.collectAsStateWithLifecycle()
@@ -112,9 +113,11 @@ fun FilterSheetRoute(
     val resources = context.resources
 
     LaunchedEffect(Unit) {
-        savedFiltersProperty.availableItems
-            .filter { it.autoEnabled && it !in savedFiltersProperty.selectedItems }
-            .forEach { filter.toggleSavedFilter(it) }
+        if (applyAutoSavedFilters) {
+            savedFiltersProperty.availableItems
+                .filter { it.autoEnabled && it !in savedFiltersProperty.selectedItems }
+                .forEach { filter.toggleSavedFilter(it) }
+        }
     }
 
     FilterSheetContent(

@@ -746,7 +746,7 @@
     <string name="novel_preview_body_secondary">雨已经停了，街面却还留着一层安静的微光。他抬起头，缓缓吸了一口气，然后向前走去。</string>
     <string name="novel_preview_caption">සජීවී පෙරදසුන</string>
     <string name="novel_first_line_indent">පළමු පේළි thụ lùi</string>
-    <string name="novel_book_styles">පොත් පිරිසැලසුම (EPUB මාතෘකා, පෙළ ගැස්ම)</string>
+    <string name="novel_book_styles">පොත් පිරිසැලසුම (මාතෘකා, පෙළ ගැස්ම)</string>
     <string name="novel_dual_page_mode">ద్ವಿ-පිටු ප්‍රකාරය (භූ දර්ශනය/ටැබ්ලටය)</string>
     <string name="novel_fullscreen_mode">ගිලී යන කියවීම</string>
     <string name="novel_show_reading_status">කියවීමේ තත්ත්වය පෙන්වන්න</string>

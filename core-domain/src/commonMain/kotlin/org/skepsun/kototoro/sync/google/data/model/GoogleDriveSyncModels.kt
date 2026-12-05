@@ -298,6 +298,8 @@ class SyncFavourite(
     @SerialName("created_at") val createdAt: Long = 0L,
     @SerialName("updated_at") val updatedAt: Long = 0L,
     @SerialName("deleted_at") val deletedAt: Long = 0L,
+    /** The folder within the category (since database v92); older clients leave it out. */
+    @SerialName("folder") val folder: String? = null,
 ) {
     constructor(entity: FavouriteEntity) : this(
         mangaId = entity.mangaId,
@@ -307,6 +309,7 @@ class SyncFavourite(
         createdAt = entity.createdAt,
         updatedAt = entity.updatedAt,
         deletedAt = entity.deletedAt,
+        folder = entity.folder,
     )
 
     fun toEntity(targetMangaId: Long = mangaId, targetCategoryId: Long = categoryId) = FavouriteEntity(
@@ -317,6 +320,7 @@ class SyncFavourite(
         createdAt = createdAt,
         deletedAt = deletedAt,
         updatedAt = maxOf(updatedAt, createdAt),
+        folder = folder?.takeIf { it.isNotBlank() },
     )
 }
 

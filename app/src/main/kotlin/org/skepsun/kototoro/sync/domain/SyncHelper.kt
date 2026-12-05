@@ -258,7 +258,10 @@ class SyncHelper @AssistedInject constructor(
     private fun upsertFavouriteEntry(dto: FavouriteSyncDto) {
         val mangaId = dto.mangaId.takeIf(::mangaExists) ?: return
         runBlocking {
-            db.getFavouritesDao().upsert(
+            val dao = db.getFavouritesDao()
+            // The sync server's protocol has no folders: keep the local one.
+            val folder = dao.find(mangaId, dto.categoryId.toLong())?.folder
+            dao.upsert(
                 FavouriteEntity(
                     mangaId = mangaId,
                     categoryId = dto.categoryId.toLong(),
@@ -267,6 +270,7 @@ class SyncHelper @AssistedInject constructor(
                     createdAt = dto.createdAt,
                     deletedAt = dto.deletedAt,
                     updatedAt = dto.updatedAt,
+                    folder = folder,
                 ),
             )
         }

@@ -115,7 +115,8 @@ class SourceLibrary(
                         ?.let { SourceLibraryChapter(it.title, it.number, it.sourceData) },
                     item.id in nsfwIds, newChapters[item.id] ?: 0,
                     // A work can sit in several categories; Android's DAO reads MAX(pinned), i.e. any row may pin it.
-                    isPinned = member.any { it.isPinned })
+                    isPinned = member.any { it.isPinned },
+                    folders = member.mapNotNull { m -> m.folder?.takeIf(String::isNotBlank)?.let { m.categoryId to it } }.toMap())
             }, categories.map { SourceLibraryCategory(it.categoryId.toLong(), it.title) })
         }
     }
@@ -335,6 +336,16 @@ class SourceLibrary(
     suspend fun setPinned(ids: Collection<Long>, isPinned: Boolean) =
         database.getFavouritesDao().setPinned(ids.toList(), isPinned)
 
+    /** Android's favourites folders: puts [ids] of [categoryId] into [folder], or out of any when it is null. */
+    suspend fun setFolder(categoryId: Long, ids: Collection<Long>, folder: String?, now: Long) {
+        if (ids.isEmpty()) return
+        database.getFavouritesDao().setFolder(categoryId, ids, folder?.trim()?.takeIf(String::isNotEmpty), now)
+    }
+
+    /** Renames folder [oldName] of [categoryId]; a null [newName] ungroups it, its works staying in the category. */
+    suspend fun renameFolder(categoryId: Long, oldName: String, newName: String?, now: Long) =
+        database.getFavouritesDao().renameFolder(categoryId, oldName, newName?.trim()?.takeIf(String::isNotEmpty), now)
+
     suspend fun removeFavourite(id: Long) = database.useWriterConnection { connection ->
         connection.immediateTransaction { database.getFavouritesDao().delete(id) }
     }
@@ -387,7 +398,8 @@ class SourceLibrary(
         val previous = dao.find(contentId, categoryId)
         dao.upsert(FavouriteEntity(mangaId = contentId, categoryId = categoryId,
             sortKey = previous?.sortKey ?: 0, isPinned = previous?.isPinned ?: false,
-            createdAt = previous?.createdAt ?: now, updatedAt = now, deletedAt = 0))
+            createdAt = previous?.createdAt ?: now, updatedAt = now, deletedAt = 0,
+            folder = previous?.takeIf { it.deletedAt == 0L }?.folder))
     }
 
     /**

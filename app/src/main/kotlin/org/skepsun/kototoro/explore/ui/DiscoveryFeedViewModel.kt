@@ -3,6 +3,7 @@ package org.skepsun.kototoro.explore.ui
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -19,6 +20,7 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import org.skepsun.kototoro.core.model.ContentSource
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.ListMode
 import org.skepsun.kototoro.core.prefs.observeAsFlow
@@ -32,10 +34,13 @@ import org.skepsun.kototoro.explore.domain.DiscoveryFeedRowLoadResult
 import org.skepsun.kototoro.explore.domain.DiscoveryFeedRowLoader
 import org.skepsun.kototoro.filter.data.PersistableFilter
 import org.skepsun.kototoro.filter.data.SavedFiltersRepository
+import org.skepsun.kototoro.filter.ui.FilterCoordinator
 import org.skepsun.kototoro.list.domain.ContentListMapper
 import org.skepsun.kototoro.list.ui.model.ContentGridModel
 import org.skepsun.kototoro.parsers.model.Content
+import org.skepsun.kototoro.parsers.model.ContentListFilter
 import org.skepsun.kototoro.parsers.model.ContentSource
+import org.skepsun.kototoro.parsers.model.SortOrder
 import javax.inject.Inject
 
 @HiltViewModel
@@ -47,6 +52,7 @@ class DiscoveryFeedViewModel private constructor(
     private val contentSourcesRepository: ContentSourcesRepository?,
     private val savedFiltersRepository: SavedFiltersRepository?,
     private val libraryMembership: DiscoveryFeedLibraryMembership?,
+    private val filterCoordinatorFactory: FilterCoordinator.Factory?,
     @Suppress("UNUSED_PARAMETER") marker: Unit,
 ) : BaseViewModel() {
 
@@ -59,6 +65,7 @@ class DiscoveryFeedViewModel private constructor(
         contentSourcesRepository: ContentSourcesRepository,
         savedFiltersRepository: SavedFiltersRepository,
         libraryMembership: FavouritesDiscoveryFeedLibraryMembership,
+        filterCoordinatorFactory: FilterCoordinator.Factory,
     ) : this(
         configRepository = configRepository,
         rowLoader = rowLoader,
@@ -67,6 +74,7 @@ class DiscoveryFeedViewModel private constructor(
         contentSourcesRepository = contentSourcesRepository,
         savedFiltersRepository = savedFiltersRepository,
         libraryMembership = libraryMembership,
+        filterCoordinatorFactory = filterCoordinatorFactory,
         marker = Unit,
     )
 
@@ -83,6 +91,7 @@ class DiscoveryFeedViewModel private constructor(
         contentSourcesRepository = null,
         savedFiltersRepository = null,
         libraryMembership = libraryMembership,
+        filterCoordinatorFactory = null,
         marker = Unit,
     )
 
@@ -289,6 +298,12 @@ class DiscoveryFeedViewModel private constructor(
         return savedFiltersRepository?.find(source, id)
     }
 
+    /** Builds a filter editor for [sourceName] whose work is cancelled with [coroutineScope]. */
+    fun createFilterCoordinator(sourceName: String, coroutineScope: CoroutineScope): FilterCoordinator? {
+        val factory = filterCoordinatorFactory ?: return null
+        return factory.create(ContentSource(sourceName), coroutineScope)
+    }
+
     fun onRowVisible(rowId: String) {
         val row = findRow(rowId)?.takeUnless { it.isHidden } ?: return
         val cached = rowLoader.getCached(row)
@@ -357,12 +372,16 @@ class DiscoveryFeedViewModel private constructor(
         displayName: String,
         savedFilterId: Int? = null,
         query: String? = null,
+        customFilter: ContentListFilter? = null,
+        filterSortOrder: SortOrder? = null,
     ): DiscoveryFeedRow {
         return configRepository.addRow(
             sourceName = sourceName,
             displayName = displayName,
             savedFilterId = savedFilterId,
             query = query,
+            customFilter = customFilter,
+            filterSortOrder = filterSortOrder,
         )
     }
 
@@ -372,6 +391,8 @@ class DiscoveryFeedViewModel private constructor(
         savedFilterId: Int? = null,
         query: String? = null,
         sourceName: String? = null,
+        customFilter: ContentListFilter? = null,
+        filterSortOrder: SortOrder? = null,
     ): DiscoveryFeedRow? {
         val previous = findRow(rowId)
         val updated = configRepository.updateRow(
@@ -380,10 +401,14 @@ class DiscoveryFeedViewModel private constructor(
             savedFilterId = savedFilterId,
             query = query,
             sourceName = sourceName,
+            customFilter = customFilter,
+            filterSortOrder = filterSortOrder,
         ) ?: return null
         val requestChanged = previous == null ||
             previous.sourceName != updated.sourceName ||
             previous.savedFilterId != updated.savedFilterId ||
+            previous.customFilter != updated.customFilter ||
+            previous.filterSortOrder != updated.filterSortOrder ||
             previous.normalizedQuery != updated.normalizedQuery
         if (requestChanged) {
             cancelRowJob(rowId)

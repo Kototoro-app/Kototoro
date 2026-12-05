@@ -960,13 +960,16 @@ class DownloadWorker @AssistedInject constructor(
         val totalParagraphs = NovelParagraphSplitter.split(content)
             .count { it.type == NovelParagraphType.TEXT && it.originalText.isNotBlank() }
             .coerceAtLeast(1)
+        val novelSettings = NovelReaderSettings.load(applicationContext)
         novelTranslationProcessor.translateChapterFlow(
             chapterIndex = chapterIndex,
             content = content,
             sourceLang = languages.first,
             targetLang = languages.second,
-            displayMode = NovelReaderSettings.load(applicationContext).translationDisplayMode,
+            displayMode = novelSettings.translationDisplayMode,
             bookKey = "${manga.source.name}:${manga.id}",
+            style = novelSettings.translationStyle,
+            customPrompt = novelSettings.translationCustomPrompt,
         ).collect { translation ->
             checkIsPaused()
             val translatedCount = translation.translations.size.coerceAtMost(totalParagraphs)

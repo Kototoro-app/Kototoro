@@ -79,6 +79,8 @@ fun FavoritesFilterPanelContent(
     isShelfEnabled: Boolean,
     onShelfEnabledChange: (Boolean) -> Unit,
     close: () -> Unit,
+    /** Video scope (the anime space): the shelf toggle says "continue watching". */
+    isVideoScope: Boolean = false,
 ) {
     val context = LocalContext.current
     val entryPoint = remember(context.applicationContext) {
@@ -177,7 +179,7 @@ fun FavoritesFilterPanelContent(
                 CompactFilterChip(
                     selected = isShelfEnabled,
                     onClick = { onShelfEnabledChange(!isShelfEnabled) },
-                    label = stringResource(R.string.favourites_shelf_toggle),
+                    label = stringResource(if (isVideoScope) R.string.favourites_shelf_toggle_watching else R.string.favourites_shelf_toggle),
                     icon = panelToggleCheck(isShelfEnabled),
                 )
             }

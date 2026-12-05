@@ -53,6 +53,16 @@ internal fun buildNovelAiPrompt(
     append(question.trim())
 }
 
+/**
+ * A per-call override of the chat translation's system prompt (a novel's translation style). [cacheSignature] keeps
+ * translations made with different prompts apart in the text cache; blank shares the default prompt's entries.
+ */
+internal data class OpenAiPromptOptions(
+    val systemPrompt: String,
+    val temperature: Double = 0.0,
+    val cacheSignature: String = "",
+)
+
 internal class ReaderTranslationCoordinator(
     private val settings: AppSettings,
     private val textCache: ReaderTranslationTextCache,
@@ -69,6 +79,10 @@ internal class ReaderTranslationCoordinator(
     private val log: (() -> String) -> Unit,
     private val oneLine: (String, Int) -> String,
     private val buildTextCacheKeyWithGlossary: ((String, String, String, List<DictPair>) -> String)? = null,
+    /** What the chat translation is told it translates, e.g. "novel text". */
+    private val openAiTextDescription: String = "manga OCR text",
+    /** Extra hints for a single-text chat request; the defaults suit speech bubbles. */
+    private val openAiSingleTextHints: List<String> = listOf("Keep short screams natural."),
 ) {
 
     private data class ApiBatchResult(
@@ -90,6 +104,7 @@ internal class ReaderTranslationCoordinator(
         batchLimit: Int = maxOpenAiBatchSize,
         charBudgetPerBatch: Int = Int.MAX_VALUE,
         useCache: Boolean = true,
+        promptOptions: OpenAiPromptOptions? = null,
     ): Map<String, String> {
         if (texts.isEmpty()) return emptyMap()
         val uniqueTexts = texts.distinct()
@@ -98,9 +113,13 @@ internal class ReaderTranslationCoordinator(
             .map { "${it.original.trim()}=${it.translation.trim()}" }
             .filter { it != "=" }
             .joinToString(";")
-        fun cacheKey(text: String): String = buildTextCacheKeyWithGlossary?.invoke(text, sourceLang, targetLang, glossary)
+        // Only the chat API reads the prompt, so machine translations stay shared across prompt styles.
+        val promptSignature = promptOptions?.cacheSignature
+            ?.takeIf { it.isNotBlank() && settings.readerTranslationMode == ReaderTranslationMode.API_ONLY }
+            ?.let { "|prompt=$it" }.orEmpty()
+        fun cacheKey(text: String): String = (buildTextCacheKeyWithGlossary?.invoke(text, sourceLang, targetLang, glossary)
             ?: (buildTextCacheKey(text, sourceLang, targetLang) +
-                glossarySignature.takeIf { it.isNotBlank() }?.let { "|dict=$it" }.orEmpty())
+                glossarySignature.takeIf { it.isNotBlank() }?.let { "|dict=$it" }.orEmpty())) + promptSignature
         val translated = LinkedHashMap<String, String>(uniqueTexts.size)
         val misses = ArrayList<String>(uniqueTexts.size)
 
@@ -243,6 +262,7 @@ internal class ReaderTranslationCoordinator(
                         glossary = glossary,
                         batchLimit = batchLimit,
                         charBudgetPerBatch = charBudgetPerBatch,
+                        promptOptions = promptOptions,
                     )
                     if (apiResult.discoveredPairs.isNotEmpty()) {
                         onDiscoveredPairs(apiResult.discoveredPairs)
@@ -344,6 +364,7 @@ internal class ReaderTranslationCoordinator(
         glossary: List<DictPair>,
         batchLimit: Int,
         charBudgetPerBatch: Int,
+        promptOptions: OpenAiPromptOptions?,
     ): ApiBatchResult {
         val endpoint = resolveTranslationApiEndpoint()
         if (endpoint.isBlank() || texts.isEmpty()) {
@@ -351,7 +372,7 @@ internal class ReaderTranslationCoordinator(
         }
 
         return if (isOpenAiCompatibleChatCompletionsEndpoint(endpoint)) {
-            translateBatchByOpenAi(texts, sourceLang, targetLang, glossary, batchLimit, charBudgetPerBatch)
+            translateBatchByOpenAi(texts, sourceLang, targetLang, glossary, batchLimit, charBudgetPerBatch, promptOptions)
         } else {
             val map = LinkedHashMap<String, String>(texts.size)
             for (text in texts) {
@@ -368,6 +389,7 @@ internal class ReaderTranslationCoordinator(
         glossary: List<DictPair>,
         batchLimit: Int,
         charBudgetPerBatch: Int,
+        promptOptions: OpenAiPromptOptions?,
     ): ApiBatchResult {
         if (texts.isEmpty()) return ApiBatchResult(emptyMap())
         val mapped = LinkedHashMap<String, String>(texts.size)
@@ -377,15 +399,15 @@ internal class ReaderTranslationCoordinator(
         for (batch in batches) {
             if (batch.size == 1) {
                 val text = batch.first()
-                val result = requestOpenAiSingle(text, sourceLang, targetLang, glossary)
+                val result = requestOpenAiSingle(text, sourceLang, targetLang, glossary, promptOptions)
                 mapped[text] = result.text
                 discoveredPairs += result.discoveredPairs
                 continue
             }
-            val batchMap = requestOpenAiBatch(batch, sourceLang, targetLang, glossary)
+            val batchMap = requestOpenAiBatch(batch, sourceLang, targetLang, glossary, promptOptions)
             if (batchMap.translations.isEmpty()) {
                 batch.forEach { text ->
-                    val result = requestOpenAiSingle(text, sourceLang, targetLang, glossary)
+                    val result = requestOpenAiSingle(text, sourceLang, targetLang, glossary, promptOptions)
                     mapped[text] = result.text
                     discoveredPairs += result.discoveredPairs
                 }
@@ -404,13 +426,14 @@ internal class ReaderTranslationCoordinator(
         sourceLang: String,
         targetLang: String,
         glossary: List<DictPair>,
+        promptOptions: OpenAiPromptOptions?,
     ): ApiBatchResult {
         if (texts.isEmpty()) return ApiBatchResult(emptyMap())
         val endpoint = resolveTranslationApiEndpoint()
         val apiKey = settings.readerTranslationApiKey.trim()
         val model = settings.readerTranslationApiModel.trim().ifBlank { defaultOpenAiModel }
         val userPrompt = buildString {
-            appendLine("Translate manga OCR text from $sourceLang to $targetLang.")
+            appendLine("Translate $openAiTextDescription from $sourceLang to $targetLang.")
             appendLine("Return strict JSON only.")
             appendLine("Use this array format:")
             appendLine("""[{"id":1,"translation":"..."},{"id":2,"translation":"..."}]""")
@@ -424,14 +447,14 @@ internal class ReaderTranslationCoordinator(
         }
         val payload = JSONObject().apply {
             put("model", model)
-            put("temperature", 0)
+            put("temperature", promptOptions?.temperature ?: 0.0)
             if (isDeepSeekEndpoint(endpoint)) {
                 put("thinking", JSONObject().put("type", "disabled"))
             }
             put(
                 "messages",
                 JSONArray()
-                    .put(JSONObject().put("role", "system").put("content", openAiTranslationSystemPrompt))
+                    .put(JSONObject().put("role", "system").put("content", promptOptions?.systemPrompt ?: openAiTranslationSystemPrompt))
                     .put(JSONObject().put("role", "user").put("content", userPrompt))
             )
         }
@@ -482,30 +505,31 @@ internal class ReaderTranslationCoordinator(
         sourceLang: String,
         targetLang: String,
         glossary: List<DictPair>,
+        promptOptions: OpenAiPromptOptions?,
     ): ApiTranslationResult {
         if (text.isBlank()) return ApiTranslationResult("")
         val endpoint = resolveTranslationApiEndpoint()
         val apiKey = settings.readerTranslationApiKey.trim()
         val model = settings.readerTranslationApiModel.trim().ifBlank { defaultOpenAiModel }
         val userPrompt = buildString {
-            appendLine("Translate manga OCR text from $sourceLang to $targetLang.")
+            appendLine("Translate $openAiTextDescription from $sourceLang to $targetLang.")
             appendLine("Only output the translation itself.")
             appendLine("If unreadable or uncertain, output nothing.")
-            appendLine("Keep short screams natural.")
+            openAiSingleTextHints.forEach(::appendLine)
             appendLine("You may optionally use [dictionary] with term -> translation lines, then [result] with the final translation.")
             appendGlossary(glossary, listOf(text))
             append(text)
         }
         val payload = JSONObject().apply {
             put("model", model)
-            put("temperature", 0)
+            put("temperature", promptOptions?.temperature ?: 0.0)
             if (isDeepSeekEndpoint(endpoint)) {
                 put("thinking", JSONObject().put("type", "disabled"))
             }
             put(
                 "messages",
                 JSONArray()
-                    .put(JSONObject().put("role", "system").put("content", openAiTranslationSystemPrompt))
+                    .put(JSONObject().put("role", "system").put("content", promptOptions?.systemPrompt ?: openAiTranslationSystemPrompt))
                     .put(JSONObject().put("role", "user").put("content", userPrompt))
             )
         }

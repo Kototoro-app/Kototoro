@@ -11,6 +11,8 @@ import kotlinx.serialization.json.Json
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.util.ext.observeChanges
 import org.skepsun.kototoro.core.util.ext.printStackTraceDebug
+import org.skepsun.kototoro.parsers.model.ContentListFilter
+import org.skepsun.kototoro.parsers.model.SortOrder
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -54,18 +56,23 @@ class DiscoveryFeedConfigRepository internal constructor(
         displayName: String,
         savedFilterId: Int? = null,
         query: String? = null,
+        customFilter: ContentListFilter? = null,
+        filterSortOrder: SortOrder? = null,
         isHidden: Boolean = false,
     ): DiscoveryFeedRow = synchronized(lock) {
         val normalizedSource = sourceName.trim()
         require(normalizedSource.isNotEmpty()) { "sourceName must not be blank" }
         val normalizedDisplayName = displayName.trim().ifEmpty { normalizedSource }
         val normalizedQuery = query?.trim()?.takeIf { it.isNotEmpty() }
+        val normalizedCustomFilter = customFilter?.takeUnless { it.isEmpty() }
 
         val existing = decodeRows(prefs.getString(KEY_ROWS, null))
         val newRow = DiscoveryFeedRow(
             id = nextUniqueId(existing),
             sourceName = normalizedSource,
             savedFilterId = savedFilterId,
+            customFilter = normalizedCustomFilter,
+            filterSortOrder = filterSortOrder,
             query = normalizedQuery,
             displayName = normalizedDisplayName,
             sortOrder = existing.size,
@@ -81,6 +88,8 @@ class DiscoveryFeedConfigRepository internal constructor(
         savedFilterId: Int? = null,
         query: String? = null,
         sourceName: String? = null,
+        customFilter: ContentListFilter? = null,
+        filterSortOrder: SortOrder? = null,
     ): DiscoveryFeedRow? = synchronized(lock) {
         val existing = decodeRows(prefs.getString(KEY_ROWS, null))
         val index = existing.indexOfFirst { it.id == rowId }
@@ -91,9 +100,12 @@ class DiscoveryFeedConfigRepository internal constructor(
         val updatedSource = sourceName?.trim()?.takeIf { it.isNotEmpty() } ?: current.sourceName
         val updatedDisplayName = displayName.trim().ifEmpty { updatedSource }
         val updatedQuery = query?.trim()?.takeIf { it.isNotEmpty() }
+        val updatedCustomFilter = customFilter?.takeUnless { it.isEmpty() }
         val updatedRow = current.copy(
             sourceName = updatedSource,
             savedFilterId = savedFilterId,
+            customFilter = updatedCustomFilter,
+            filterSortOrder = filterSortOrder,
             query = updatedQuery,
             displayName = updatedDisplayName,
         )
