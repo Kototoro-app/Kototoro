@@ -3135,6 +3135,7 @@
     <string name="packages_missing_sources_hint">有 %1$d 個缺失的源在已新增的倉庫中找不到：</string>
     <string name="packages_missing_sources_add_repo">可以新增倉庫來查詢它們，例如：</string>
     <string name="local_content_directories">本地作品目錄</string>
+    <string name="local_source_alias">本地圖源</string>
     <string name="e_ink">墨水屏</string>
     <string name="eink_mode">墨水屏模式</string>
     <string name="eink_mode_summary">針對墨水屏最佳化分頁閱讀，不會修改已儲存的翻頁動畫設定</string>
