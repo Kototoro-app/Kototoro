@@ -66,6 +66,10 @@ internal fun DesktopExtensionsPanel(controller: DesktopController, closing: Bool
     var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var adding by remember { mutableStateOf(false) }
     var addError by remember { mutableStateOf<String?>(null) }
+    // The add dialog leaves composition whenever it closes, so its drafts live here; a local rememberSaveable inside
+    // it cannot come back without a SaveableStateHolder around the conditional block.
+    var importAddress by rememberSaveable { mutableStateOf("") }
+    var importName by rememberSaveable { mutableStateOf("") }
     var importing by remember { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var available by remember { mutableStateOf(false) }
@@ -77,7 +81,12 @@ internal fun DesktopExtensionsPanel(controller: DesktopController, closing: Bool
             job.join()
             importing = false
             addError = controller.state.value.error
-            if (addError == null) { adding = false; onSuccess() }
+            if (addError == null) {
+                adding = false
+                importAddress = ""
+                importName = ""
+                onSuccess()
+            }
         }
     }
     val importedRepositories = remember(state.jsonSources) { importedSourceRepositories(state.jsonSources) }
@@ -159,6 +168,10 @@ internal fun DesktopExtensionsPanel(controller: DesktopController, closing: Bool
     if (adding) DesktopExtensionImportDialog(
         enabled = enabled,
         error = addError,
+        address = importAddress,
+        onAddressChange = { importAddress = it },
+        name = importName,
+        onNameChange = { importName = it },
         onDismiss = { adding = false },
         onRepository = { address -> submit(controller.fetchRepository(address)) { tab = 2; available = true } },
         onSource = { address, name -> submit(controller.importJsonSource(address, name)) { tab = 0 } },

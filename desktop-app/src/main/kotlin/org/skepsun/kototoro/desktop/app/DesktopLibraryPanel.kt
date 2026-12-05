@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -57,6 +58,8 @@ internal fun DesktopLibraryPanel(controller: DesktopController, state: DesktopAp
     val selection = if (history) state.historySelection else state.librarySelection
     var drawer by remember(history) { mutableStateOf(false) }
     var managingCategories by remember(history) { mutableStateOf(false) }
+    // The category dialog leaves composition on close; its new-name draft has to outlive that, so it sits here.
+    var categoryDraft by rememberSaveable(history) { mutableStateOf("") }
     var pickingTags by remember(history) { mutableStateOf(false) }
     // Android's batch selection: it lives with the shelf, so switching shelves or reloading the grid drops ids that
     // are no longer shown instead of acting on hidden works.
@@ -357,7 +360,8 @@ internal fun DesktopLibraryPanel(controller: DesktopController, state: DesktopAp
                 }
             }
         }
-        if (managingCategories) DesktopCategoryDialog(controller, state) { managingCategories = false }
+        if (managingCategories) DesktopCategoryDialog(controller, state, categoryDraft,
+            { categoryDraft = it }) { managingCategories = false }
         if (pickingCategories) DesktopCategoryPickerDialog(
             count = checkedIds.size, categories = state.library.categories,
             // Works may sit in different categories; the shared ones are what ticking a box means for all of them.
