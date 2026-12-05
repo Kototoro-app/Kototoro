@@ -4528,4 +4528,73 @@
         <item>native</item>
         <item>hf_mirror</item>
     </string-array>
+
+    <!-- New upstream strings -->
+    <string name="discovery_feed_configure_custom_filter">フィルターを選択</string>
+    <string name="discovery_feed_custom_filter_badge">カスタムフィルター</string>
+    <string name="discovery_feed_custom_filter_summary">%1$d 件のフィルター条件を選択</string>
+    <string name="discovery_feed_edit_custom_filter">フィルターを編集</string>
+    <string name="discovery_feed_mode_custom_filter">カスタムフィルター</string>
+    <string name="discovery_feed_no_custom_filter">フィルター条件がまだ選択されていません。ソースのフィルターを開いて選択してください。</string>
+    <string name="local_source_alias">ローカルソース</string>
+    <string name="reader_comparison_divider_a11y">原文と結果の区切り</string>
+    <string name="reader_comparison_inspect">検査</string>
+    <string name="reader_comparison_inspect_fit">合わせる</string>
+    <string name="reader_comparison_inspect_preview">プレビュー</string>
+    <string name="reader_comparison_mode_auto">自動</string>
+    <string name="reader_comparison_mode_side_by_side">並べて表示</string>
+    <string name="reader_comparison_mode_slider">スライダー</string>
+    <string name="reader_comparison_original_unavailable">原文は利用できません</string>
+    <string name="reader_comparison_unavailable">プレビューは利用できません</string>
+    <string name="reader_menu_download_chapter">チャプターをダウンロード</string>
+    <string name="reader_menu_open_chapter_browser">ブラウザーでチャプターを開く</string>
+    <string name="reader_menu_section_chapter_actions">チャプターとリーダー</string>
+    <string name="reader_menu_section_page_actions">このページ</string>
+    <string name="reader_menu_tab_navigate">ナビゲート</string>
+    <string name="reader_menu_tab_navigate_a11y">チャプター、ページ、ブックマークを移動</string>
+    <string name="reader_page_info_cropped_region">切り取った領域</string>
+    <string name="reader_page_info_displayed">表示中</string>
+    <string name="reader_page_info_left">左ページ</string>
+    <string name="reader_page_info_original">原文</string>
+    <string name="reader_page_info_pending">保留中…</string>
+    <string name="reader_page_info_right">右ページ</string>
+    <string name="reader_page_info_split_region">分割ページ</string>
+    <string name="reader_page_info_title">ページ情報</string>
+    <string name="reader_page_info_unavailable">利用できません</string>
+    <string name="reader_progress_left">左</string>
+    <string name="reader_progress_mode_paged">ページ送り</string>
+    <string name="reader_progress_mode_reversed">逆ページ送り</string>
+    <string name="reader_progress_mode_vertical">縦ページ送り</string>
+    <string name="reader_progress_position">サイド進行バーの位置</string>
+    <string name="reader_progress_right">右</string>
+    <string name="reader_reverse_double_tap_drag">ダブルタップドラッグのズームを反転</string>
+    <string name="reader_reverse_double_tap_drag_summary">上にドラッグで拡大、下にドラッグで縮小。</string>
+    <string name="reader_scaling_downsampling">ダウンサンプリング</string>
+    <string name="reader_scaling_mode_area">Area</string>
+    <string name="reader_scaling_mode_bicubic_ar">Bicubic (AR)</string>
+    <string name="reader_scaling_mode_bilinear">Bilinear</string>
+    <string name="reader_scaling_mode_default">デフォルト</string>
+    <string name="reader_scaling_mode_lanczos3">Lanczos3</string>
+    <string name="reader_scaling_mode_nearest">Nearest</string>
+    <string name="reader_scaling_section">画像の拡大縮小</string>
+    <string name="reader_scaling_upsampling">アップサンプリング</string>
+    <string name="reader_scope_default">デフォルト</string>
+    <string name="reader_scope_this_title">この作品</string>
+    <string name="reader_side_progress_height">サイド進行バーの高さ</string>
+    <string name="reader_side_progress_modes">サイド進行バーを使うモード</string>
+    <string name="reader_side_progress_modes_summary">選択していない閲覧モードでは下部の進行バーを使います。</string>
+    <string name="search_adjust_filters">フィルターを調整</string>
+    <string name="search_advanced_author_hint">すべての作者</string>
+    <string name="search_advanced_chip">%1$s: %2$s</string>
+    <string name="search_advanced_chip_remove">%1$s を削除</string>
+    <string name="search_advanced_tags_hint">action, comedy, -horror</string>
+    <string name="search_advanced_tags_syntax">タグはカンマで区切る · 先頭に“-”を付けると除外</string>
+    <string name="search_advanced_title_hint">すべてのタイトル</string>
+    <string name="search_chip_advanced">詳細</string>
+    <string name="search_chip_filters">フィルター</string>
+    <string name="search_empty_hint">別のキーワードを試すか、フィルターを緩めてください</string>
+    <string name="search_include_disabled">無効なソースを含める</string>
+    <string name="search_preparing_sources">ソースを準備中</string>
+    <string name="search_see_all">すべて表示</string>
+    <string name="search_starting">ライブラリを検索中…</string>
 </resources>
