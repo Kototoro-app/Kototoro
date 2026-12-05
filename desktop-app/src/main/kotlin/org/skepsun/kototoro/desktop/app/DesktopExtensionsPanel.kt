@@ -472,7 +472,7 @@ internal fun ManagedSourceSwitchRow(
     onRemoveJson: (String) -> Unit = {},
 ) {
     Row(
-        Modifier.fillMaxWidth(),
+        Modifier.fillMaxWidth().then(if (indented) Modifier.padding(start = SourceRowIndent) else Modifier),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.weight(1f)) {
@@ -483,7 +483,7 @@ internal fun ManagedSourceSwitchRow(
                 enabled = enabled,
                 onCheckedChange = onCheckedChange,
                 onClick = onClick,
-                modifier = if (indented) Modifier.padding(start = SourceRowIndent) else Modifier,
+                modifier = Modifier,
                 testTag = testTag,
                 switchTag = switchTag,
             )
@@ -747,28 +747,19 @@ private fun ManagedSources(
                                     Checkbox(checked = isSelected, onCheckedChange = null, enabled = enabled)
                                 }
                             } else {
-                                Row(Modifier.fillMaxWidth().then(indent), verticalAlignment = Alignment.CenterVertically) {
-                                    SettingsSplitSwitchRow(
-                                        title = listing.displayName,
-                                        summary = summary,
-                                        checked = name !in state.disabledSources,
-                                        enabled = enabled,
-                                        onCheckedChange = { controller.setSourceEnabled(name, it) },
-                                        onClick = { controller.sourceSettings(name) },
-                                        modifier = Modifier.weight(1f),
-                                        testTag = "source-settings:$name",
-                                        switchTag = "source-enabled:$name",
-                                    )
-                                    state.jsonSources.firstOrNull { it.id == name }?.let { source ->
-                                        org.skepsun.kototoro.core.ui.buttons.IconButton({ controller.removeJsonSource(source.id) },
-                                            enabled = enabled, modifier = Modifier.testTag("json-source-remove:${source.id}")) {
-                                            androidx.compose.material3.Icon(
-                                                org.skepsun.kototoro.reader.ui.compose.design.ReaderPanelIcons.Delete,
-                                                contentDescription = desktopText("jsonSources.remove"),
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
-                                    }
-                                }
+                                ManagedSourceSwitchRow(
+                                    title = listing.displayName,
+                                    summary = summary,
+                                    checked = name !in state.disabledSources,
+                                    enabled = enabled,
+                                    onCheckedChange = { controller.setSourceEnabled(name, it) },
+                                    onClick = { controller.sourceSettings(name) },
+                                    testTag = "source-settings:$name",
+                                    switchTag = "source-enabled:$name",
+                                    indented = row.packageId != null,
+                                    jsonSourceId = state.jsonSources.firstOrNull { it.id == name }?.id,
+                                    onRemoveJson = { controller.removeJsonSource(it) },
+                                )
                             }
                         }
                     }
