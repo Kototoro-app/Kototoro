@@ -69,13 +69,13 @@ class BrowseHomeRulesTest {
     }
 
     @Test
-    fun `five hero pages leave the entire schedule available`() {
+    fun `eight hero pages leave the entire schedule available`() {
         val smallSchedule = listOf("one", "two", "three")
-        val fullSchedule = smallSchedule + (1..8).map { "work$it" }
+        val fullSchedule = smallSchedule + (1..10).map { "work$it" }
         for (schedule in listOf(smallSchedule, fullSchedule)) {
             val hero = BrowseHomeRules.distinctRail(schedule, emptySet(), BrowseHomeRules.HERO_LIMIT) { it }
             val rail = BrowseHomeRules.distinctRail(schedule, emptySet(), schedule.size) { it }
-            assertEquals(schedule.take(5), hero)
+            assertEquals(schedule.take(8), hero)
             assertEquals(schedule, rail)
         }
     }
@@ -140,10 +140,10 @@ class BrowseHomeRulesTest {
     }
 
     @Test
-    fun `a full day needs no filling and the lead holds five volumes`() {
+    fun `a full day needs no filling and the lead holds eight volumes`() {
         val releases = BrowseHomeRules.newReleases(
-            listOf(volume("before", "2026-12-04")) + (1..8).map { volume("t$it", "2026-12-05") }, "2026-12-05")!!
-        assertEquals((1..5).map { "t$it" }, releases.entries.map { it.key })
+            listOf(volume("before", "2026-12-04")) + (1..10).map { volume("t$it", "2026-12-05") }, "2026-12-05")!!
+        assertEquals((1..8).map { "t$it" }, releases.entries.map { it.key })
     }
 
     @Test
@@ -225,5 +225,34 @@ class BrowseHomeRulesTest {
         assertNull(hero(c.KITSU, "VIDEO"))
         assertNull(hero(c.MAL, "VIDEO"))
         assertNull(hero(c.SHIKIMORI, "NOVEL"))
+    }
+    @Test
+    fun `the lead picks from every timely section and the rails below move up past it`() {
+        val c = TrackingDiscoveryCatalog
+        fun lead(site: Int, kind: String, series: Boolean = false) =
+            BrowseHomeRules.heroSection(c.sections(site, kind), series)?.sectionId
+        fun below(site: Int, kind: String, series: Boolean = false): List<String> {
+            val sections = c.sections(site, kind)
+            val hero = BrowseHomeRules.heroSection(sections, series)
+            return BrowseHomeRules.homeSections(sections, series, excludedSectionId = hero?.sectionId)
+                .map { it.sectionId }
+        }
+        assertEquals(c.NEW_RELEASES, lead(c.BANGUMI, "NOVEL"))
+        assertEquals(listOf(c.RECENT_HEAT, c.RATING), below(c.BANGUMI, "NOVEL"))
+        assertEquals(c.TRENDING, lead(c.ANILIST, "NOVEL"))
+        assertEquals(listOf(c.RECENT_START, c.POPULAR), below(c.ANILIST, "NOVEL"))
+        assertEquals(c.CALENDAR, lead(c.BANGUMI, "VIDEO"))
+        assertEquals(listOf(c.RECENT_HEAT, c.RATING), below(c.BANGUMI, "VIDEO"))
+        assertEquals(c.CALENDAR_TV, lead(c.SIMKL, "VIDEO", series = true))
+        assertTrue(c.CALENDAR_TV !in below(c.SIMKL, "VIDEO", series = true))
+        // A site without a lead keeps its usual rails.
+        assertNull(lead(c.KITSU, "VIDEO"))
+        assertEquals(home(c.KITSU, "VIDEO"), below(c.KITSU, "VIDEO"))
+        for (site in 1..7) for (kind in listOf("MANGA", "NOVEL", "VIDEO")) for (series in listOf(false, true)) {
+            val rails = below(site, kind, series)
+            assertTrue(rails.size <= BrowseHomeRules.HOME_SECTION_LIMIT)
+            assertTrue(lead(site, kind, series) !in rails)
+        }
+        assertEquals(8, BrowseHomeRules.HERO_LIMIT)
     }
 }

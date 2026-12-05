@@ -32,6 +32,27 @@ class IosTrackingDiscoveryTest {
     }
 
     @Test
+    fun railsBelowTheLeadMoveUpPastItsSection() {
+        val bangumiNovel = IosTrackingDiscovery.sections(5, "NOVEL")
+        val novelLead = IosBrowseHome.heroSection(bangumiNovel, preferSeries = false)
+        assertEquals("new_releases", novelLead?.id)
+        assertEquals(listOf("recent_heat", "rating"),
+            IosBrowseHome.homeSections(bangumiNovel, preferSeries = false, excluding = novelLead?.id).map { it.id })
+        val anilistNovel = IosTrackingDiscovery.sections(2, "NOVEL")
+        assertEquals(listOf("recent_start", "popular"),
+            IosBrowseHome.homeSections(anilistNovel, preferSeries = false, excluding = "trending").map { it.id })
+        val bangumiVideo = IosTrackingDiscovery.sections(5, "VIDEO")
+        assertEquals("calendar", IosBrowseHome.heroSection(bangumiVideo, preferSeries = false)?.id)
+        assertEquals(listOf("recent_heat", "rating"),
+            IosBrowseHome.homeSections(bangumiVideo, preferSeries = false, excluding = "calendar").map { it.id })
+        // Without works in the lead the rails keep their section.
+        assertEquals(listOf("calendar", "recent_heat"),
+            IosBrowseHome.homeSections(bangumiVideo, preferSeries = false, excluding = null).map { it.id })
+        assertEquals("calendar_tv", IosBrowseHome.heroSection(IosTrackingDiscovery.sections(7, "VIDEO"), true)?.id)
+        assertEquals(8, IosBrowseHome.heroLimit)
+    }
+
+    @Test
     fun queriesAndSeasonsConvertForTheNetworkLayer() {
         val query = IosTrackingQuery("season", 2, "2026-12-05", 0, 0, 0, "2027-winter", " ", null, null).toQuery()
         assertEquals(TrackingSectionIds.SEASON, query.sectionId)

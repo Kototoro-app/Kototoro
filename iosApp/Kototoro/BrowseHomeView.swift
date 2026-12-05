@@ -111,14 +111,31 @@ struct BrowseHomeView: View {
         return IosTrackingDiscovery.shared.sections(service: selectedSite.id, mediaKind: siteKind)
     }
 
-    /// The home's preview rails: at most two sections that load without a choice, the most time-bound first.
-    private var homeSections: [IosTrackingDiscoverySection] {
+    /// The home's preview rails when the lead is empty: at most two sections that load without a choice, the most
+    /// time-bound first.
+    private var previewSections: [IosTrackingDiscoverySection] {
         IosBrowseHome.shared.homeSections(sections: sections, preferSeries: seriesSchedule)
     }
 
-    /// The release calendar among the home sections, whose today's works lead the page.
+    /// The section the lead stands for, among all of the site's sections for the kind (not only the preview rails).
+    private var leadSection: IosTrackingDiscoverySection? {
+        IosBrowseHome.shared.heroSection(sections: sections, preferSeries: seriesSchedule)
+    }
+
+    /// The preview rails once the lead shows its section: that section leaves the rails and the next ones move up.
+    private var railsBelowLead: [IosTrackingDiscoverySection] {
+        IosBrowseHome.shared.homeSections(sections: sections, preferSeries: seriesSchedule, excluding: leadSection?.id)
+    }
+
+    /// The rails shown under the lead. The lead's section is left out only while the lead has works, so a failed or
+    /// empty lead never costs the page that section.
+    private func homeSections(leading heroes: [IosTrackingItem]) -> [IosTrackingDiscoverySection] {
+        heroes.isEmpty ? previewSections : railsBelowLead
+    }
+
+    /// The release calendar that leads the page with today's works, whether or not it is also a rail.
     private var scheduleSection: IosTrackingDiscoverySection? {
-        IosBrowseHome.shared.heroSection(sections: homeSections).flatMap { $0.isSchedule ? $0 : nil }
+        leadSection.flatMap { $0.isSchedule ? $0 : nil }
     }
 
     private var isSchedule: Bool { scheduleSection != nil }
@@ -132,10 +149,15 @@ struct BrowseHomeView: View {
                                season: nil, option: nil, endpoint: bangumiApiBase)
     }
 
-    /// Every query the home sections show, plus today's schedule for the lead.
+    /// Every query the home sections may show (with or without the lead's section), plus today's schedule for the
+    /// lead. Both rail sets load so the page does not wait when the lead appears or empties.
     private var railRequests: [TrackingSectionRequest] {
         guard tracking != nil else { return [] }
-        var requests = homeSections.map { railRequest($0) }
+        var requests: [TrackingSectionRequest] = []
+        for section in previewSections + railsBelowLead {
+            let request = railRequest(section)
+            if !requests.contains(request) { requests.append(request) }
+        }
         if let scheduleSection {
             let lead = railRequest(scheduleSection, day: today)
             if !requests.contains(lead) { requests.append(lead) }
@@ -150,7 +172,7 @@ struct BrowseHomeView: View {
     }
 
     private var baseIdentity: String {
-        "\(selectedSite?.id ?? 0)|\(siteKind)|\(homeSections.map(\.id).joined(separator: ","))|" +
+        "\(selectedSite?.id ?? 0)|\(siteKind)|\(previewSections.map(\.id).joined(separator: ","))|" +
             "\(todayWindow.start)|\(todayWindow.end)|\(bangumiApiBase)|\(tracking != nil)"
     }
 
@@ -171,11 +193,11 @@ struct BrowseHomeView: View {
         return IosBrowseHome.shared.trackingRail(items: source, shown: [], limit: IosBrowseHome.shared.heroLimit)
     }
 
-    /// The works of each home section in order. A calendar keeps the whole selected day; a chart drops what an earlier
-    /// rail already shows and stops at the rail limit.
-    private var railItems: [HomeRail] {
-        var shown = Set<String>()
-        return homeSections.enumerated().map { index, section in
+    /// The works of each home section in order. A calendar keeps the whole selected day; a chart drops what the lead
+    /// or an earlier rail already shows and stops at the rail limit.
+    private func railItems(leading heroes: [IosTrackingItem]) -> [HomeRail] {
+        var shown = Set(heroes.map(\.key))
+        return homeSections(leading: heroes).enumerated().map { index, section in
             let source = rails[railRequest(section)]?.items ?? []
             let items = section.isSchedule
                 ? IosBrowseHome.shared.trackingRail(items: source, shown: [], limit: Int32(source.count))
@@ -247,7 +269,7 @@ struct BrowseHomeView: View {
                 }
                 status
                 if !next.isEmpty { upNextSection(next) }
-                ForEach(railItems) { rail in
+                ForEach(railItems(leading: items)) { rail in
                     siteSection(rail.section, items: rail.items, primary: rail.primary)
                 }
                 suggestionsSection(excluding: Set(next.map(\.key)))
@@ -315,6 +337,7 @@ struct BrowseHomeView: View {
         return VStack(spacing: 8) {
             if items.count == 1 {
                 heroView(current)
+                heroControls { EmptyView() }
             } else {
                 TabView(selection: Binding(get: { current.key }, set: { heroSelection = $0 })) {
                     ForEach(items, id: \.key) { item in
@@ -325,19 +348,43 @@ struct BrowseHomeView: View {
                 .frame(height: heroHeight)
                 .transaction { if reduceMotion { $0.disablesAnimations = true } }
                 .accessibilityIdentifier("browse.hero.pages")
-                HStack(spacing: 4) {
-                    heroPageButton(named: "上一部", icon: "chevron.left", identifier: "previous",
-                                   items: items, index: index - 1)
-                    Text(verbatim: "\(index + 1) / \(items.count)")
-                        .font(.caption.monospacedDigit())
-                        .accessibilityLabel(position)
-                        .accessibilityIdentifier("browse.hero.position")
-                    heroPageButton(named: "下一部", icon: "chevron.right", identifier: "next",
-                                   items: items, index: index + 1)
+                heroControls {
+                    HStack(spacing: 4) {
+                        heroPageButton(named: "上一部", icon: "chevron.left", identifier: "previous",
+                                       items: items, index: index - 1)
+                        Text(verbatim: "\(index + 1) / \(items.count)")
+                            .font(.caption.monospacedDigit())
+                            .accessibilityLabel(position)
+                            .accessibilityIdentifier("browse.hero.position")
+                        heroPageButton(named: "下一部", icon: "chevron.right", identifier: "next",
+                                       items: items, index: index + 1)
+                    }
                 }
             }
         }
         .background(alignment: .top) { heroArtwork(current) }
+    }
+
+    /// The row under the lead: the page controls centred and, at the trailing edge, “全部” for the lead's section.
+    /// Outside the pages, so the entry exists once and never covers the artwork or the title.
+    private func heroControls<Pages: View>(@ViewBuilder pages: () -> Pages) -> some View {
+        ZStack {
+            pages()
+            if let leadSection {
+                HStack {
+                    Spacer(minLength: 0)
+                    NavigationLink {
+                        TrackingDiscoveryView(service: Int(selectedSite?.id ?? 0), mediaKind: siteKind,
+                                              sectionId: leadSection.id, date: today, onPreview: onPreview)
+                    } label: {
+                        AllLabel().frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .allEntry(leadSection.title, identifier: "browse.hero.all")
+                }
+            }
+        }
+        .padding(.horizontal, 16)
     }
 
     private func heroPageButton(named title: LocalizedStringKey, icon: String, identifier: String,

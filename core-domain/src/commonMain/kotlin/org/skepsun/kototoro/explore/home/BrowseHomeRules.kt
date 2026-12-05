@@ -64,7 +64,8 @@ object BrowseHomeRules {
     /** Wide cards in the "up next" rail. */
     const val UP_NEXT_LIMIT = 6
 
-    const val HERO_LIMIT = 5
+    /** Works in the immersive lead at the top of the page. */
+    const val HERO_LIMIT = 8
 
     /** Keep an existing per-kind selection, otherwise inherit the old site only if it supports the kind. */
     fun trackingSite(saved: Int, legacy: Int, fallback: Int, candidates: List<Int>): Int =
@@ -174,24 +175,44 @@ object BrowseHomeRules {
      * most time-bound first, the site's own order breaking ties. On SIMKL [preferSeries] keeps the TV lists and
      * otherwise the anime ones; movies stay on the site's page. All-time charts only take places nothing more recent
      * fills, and keep their note so the rail can say what they rank.
+     *
+     * [excludedSectionId] is the section the immersive lead already shows (see [heroSection]); the rails leave it out
+     * and the next sections move up. Pass it only while the lead actually has works, so the page never loses the
+     * section when the lead is empty.
      */
     fun homeSections(
         sections: List<TrackingDiscoverySection>,
         preferSeries: Boolean = false,
         limit: Int = HOME_SECTION_LIMIT,
+        excludedSectionId: String? = null,
     ): List<TrackingDiscoverySection> {
         if (limit <= 0) return emptyList()
+        return candidateSections(sections, preferSeries)
+            .filter { it.sectionId != excludedSectionId }
+            .take(limit)
+    }
+
+    /**
+     * The section whose works may lead the page (see [TrackingDiscoverySection.canLeadHero]), if any: the most
+     * time-bound among all of the site's [sections] that load without a choice, whatever the home rails' limit.
+     * Passing the home rails themselves still works, as those are already filtered and ordered.
+     */
+    fun heroSection(
+        sections: List<TrackingDiscoverySection>,
+        preferSeries: Boolean = false,
+    ): TrackingDiscoverySection? = candidateSections(sections, preferSeries).firstOrNull { it.canLeadHero }
+
+    /** Sections the home may preview: loaded without a choice, the SIMKL list type kept, most time-bound first. */
+    private fun candidateSections(
+        sections: List<TrackingDiscoverySection>,
+        preferSeries: Boolean,
+    ): List<TrackingDiscoverySection> {
         val simklType = if (preferSeries) "tv" else "anime"
         return sections
             .filter { it.loadsByDefault && (it.simklType == null || it.simklType == simklType) }
             .distinctBy { it.sectionId }
             .sortedBy { it.timeliness.ordinal }
-            .take(limit)
     }
-
-    /** The home section whose works may lead the page (see [TrackingDiscoverySection.canLeadHero]), if any. */
-    fun heroSection(homeSections: List<TrackingDiscoverySection>): TrackingDiscoverySection? =
-        homeSections.firstOrNull { it.canLeadHero }
 
     /**
      * The single main rail of the first browse home: the release schedule when there is one ([preferSeries] picks

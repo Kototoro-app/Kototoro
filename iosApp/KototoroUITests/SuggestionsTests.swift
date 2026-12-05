@@ -8,6 +8,11 @@ final class SuggestionsTests: XCTestCase {
         return ((calendar.component(.weekday, from: day) + 5) % 7 + 1) * 100 + index
     }
 
+    private func fixtureDate(offset: Int = 0) -> String {
+        let day = Calendar.current.date(byAdding: .day, value: offset, to: Date())!
+        return day.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
+    }
+
     @MainActor
     func testWebsiteSearchKeepsItsTitleAndSearchContext() async throws {
         let health = URLRequest(url: URL(string: "http://127.0.0.1:8765/health")!, timeoutInterval: 2)
@@ -21,7 +26,7 @@ final class SuggestionsTests: XCTestCase {
             "-browse.tracking.site.VIDEO", "5", "-browse.tracking.category", "calendar",
             "-tracking.bangumi.apiBase", "http://127.0.0.1:8765/tracking"]
         app.launch()
-        app.openBrowseSection("browse.site.all")
+        app.openBrowseSection("browse.hero.all")
         let work = app.buttons["tracking.preview.\(fixtureAiringID())"]
         XCTAssertTrue(work.waitForExistence(timeout: 20))
         work.tap()
@@ -268,7 +273,7 @@ final class SuggestionsTests: XCTestCase {
         app.launch()
         importVideoSite(app, url: "http://127.0.0.1:8765/binding/api.php/provide/vod/", title: "关联搜索测试源")
         app.terminate(); app.launch()
-        app.openBrowseSection("browse.site.all")
+        app.openBrowseSection("browse.hero.all")
         let work = app.buttons["tracking.preview.\(fixtureAiringID())"]
         XCTAssertTrue(work.waitForExistence(timeout: 20))
         work.tap()
@@ -325,7 +330,7 @@ final class SuggestionsTests: XCTestCase {
             "-browse.tracking.site.VIDEO", "5", "-browse.tracking.category", "calendar",
             "-tracking.bangumi.apiBase", "http://127.0.0.1:8765/tracking"]
         app.launch()
-        app.openBrowseSection("browse.site.all")
+        app.openBrowseSection("browse.hero.all")
         XCTAssertTrue(app.buttons["tracking.preview.\(fixtureAiringID())"].waitForExistence(timeout: 20))
         let before = try await requestCount()
         app.buttons["discovery.menu"].tap()
@@ -449,7 +454,7 @@ final class SuggestionsTests: XCTestCase {
         app.launchArguments = common + ["-space.kind", "VIDEO"]
         app.launch()
         func showWebsiteShelf() {
-            app.openBrowseSection("browse.site.all")
+            app.openBrowseSection("browse.hero.all")
         }
         showWebsiteShelf()
         let calendarWork = app.buttons["tracking.preview.\(fixtureAiringID())"]
@@ -512,7 +517,7 @@ final class SuggestionsTests: XCTestCase {
         XCTAssertTrue(next.waitForExistence(timeout: 20), app.debugDescription)
         let position = app.staticTexts["browse.hero.position"]
         XCTAssertTrue(position.label.contains("1"))
-        XCTAssertTrue(position.label.contains("5"))
+        XCTAssertTrue(position.label.contains("8"))
         next.tap()
         XCTAssertTrue(position.label.contains("2"))
         app.buttons["browse.hero.details"].firstMatch.tap()
@@ -525,20 +530,18 @@ final class SuggestionsTests: XCTestCase {
 
         app.terminate()
         app.launch()
-        app.mainTab("浏览").tap()
-        let today = app.buttons["browse.schedule.day.0"]
-        for _ in 0..<5 where !today.isHittable { app.swipeUp() }
-        XCTAssertTrue(today.isHittable, app.debugDescription)
-        XCTAssertTrue(app.buttons["browse.site.\(fixtureAiringID())"].waitForExistence(timeout: 10))
-        app.buttons["browse.schedule.day.1"].tap()
-        app.buttons["browse.schedule.day.6"].tap()
-        let lastDateWork = app.buttons["browse.site.\(fixtureAiringID(offset: 6))"]
-        XCTAssertTrue(lastDateWork.waitForExistence(timeout: 12), app.debugDescription)
-        XCTAssertFalse(app.buttons["browse.site.\(fixtureAiringID(offset: 1))"].exists)
-        let all = app.buttons["browse.site.all"]
-        for _ in 0..<3 where !all.isHittable { app.swipeDown() }
-        all.tap()
-        XCTAssertTrue(app.buttons["tracking.preview.\(fixtureAiringID(offset: 6))"].waitForExistence(timeout: 15))
+        app.openBrowseSection("browse.hero.all")
+        XCTAssertTrue(app.buttons["tracking.preview.\(fixtureAiringID())"].waitForExistence(timeout: 20))
+        let day1 = app.buttons["discovery.day.\(fixtureDate(offset: 1))"]
+        XCTAssertTrue(day1.waitForExistence(timeout: 10), app.debugDescription)
+        day1.tap()
+        let day6 = app.buttons["discovery.day.\(fixtureDate(offset: 6))"]
+        for _ in 0..<3 where !(day6.exists && day6.isHittable) { day1.swipeLeft() }
+        XCTAssertTrue(day6.waitForExistence(timeout: 5), app.debugDescription)
+        day6.tap()
+        let lastDateWork = app.buttons["tracking.preview.\(fixtureAiringID(offset: 6))"]
+        XCTAssertTrue(lastDateWork.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertFalse(app.buttons["tracking.preview.\(fixtureAiringID(offset: 1))"].exists)
         app.buttons["sources.tracking"].tap()
         XCTAssertTrue(app.buttons["tracking.result.\(fixtureAiringID(offset: 6))"].waitForExistence(timeout: 15))
     }
@@ -558,14 +561,20 @@ final class SuggestionsTests: XCTestCase {
             "-tracking.bangumi.apiBase", "http://127.0.0.1:8765/tracking"]
         app.launch()
         app.mainTab("浏览").tap()
-        // Bangumi's video home: the airing calendar, then the past 30 days ranked by collections with its basis.
-        let second = app.buttons["browse.site.all.recent_heat"]
-        XCTAssertTrue(second.waitForExistence(timeout: 30), app.debugDescription)
-        for _ in 0..<6 where !second.isHittable { app.swipeUp() }
+        // Bangumi's video home: today's airing calendar leads at the top (`browse.hero.all`), so the two rails below
+        // move up to recent heat (`browse.site.all`) and the all-time rating chart (`browse.site.all.rating`).
+        XCTAssertTrue(app.buttons["browse.hero.all"].waitForExistence(timeout: 30), app.debugDescription)
+        let first = app.buttons["browse.site.all"]
+        XCTAssertTrue(first.waitForExistence(timeout: 30), app.debugDescription)
+        for _ in 0..<6 where !first.isHittable { app.swipeUp() }
         XCTAssertTrue(app.staticTexts["browse.site.note.recent_heat"].exists, app.debugDescription)
         XCTAssertTrue(app.buttons["browse.site.2901"].waitForExistence(timeout: 20), app.debugDescription)
+        let second = app.buttons["browse.site.all.rating"]
+        for _ in 0..<4 where !second.exists { app.swipeUp() }
+        XCTAssertTrue(second.exists, app.debugDescription)
+        for _ in 0..<4 where !first.isHittable { app.swipeDown() }
         attach(app, "浏览首页的两个站点分区")
-        second.tap()
+        first.tap()
         XCTAssertTrue(app.buttons["discovery.section.recent_heat"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["discovery.section.recent_heat"].isSelected)
         XCTAssertTrue(app.buttons["tracking.preview.2901"].waitForExistence(timeout: 20), app.debugDescription)
@@ -585,9 +594,9 @@ final class SuggestionsTests: XCTestCase {
         XCTAssertTrue(app.buttons["tracking.preview.2901"].waitForExistence(timeout: 20), app.debugDescription)
         attach(app, "发现页标签分区")
 
-        // The home's first “全部” still opens its own section, the calendar of the day shown there.
+        // The lead's “全部” opens its own section, today's airing calendar.
         app.navigationBars.buttons["BackButton"].tap()
-        app.openBrowseSection("browse.site.all")
+        app.openBrowseSection("browse.hero.all")
         XCTAssertTrue(app.buttons["discovery.section.calendar"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["discovery.section.calendar"].isSelected)
         XCTAssertTrue(app.buttons["tracking.preview.\(fixtureAiringID())"].waitForExistence(timeout: 20))
