@@ -179,7 +179,7 @@ struct BrowseHomeView: View {
             let source = rails[railRequest(section)]?.items ?? []
             let items = section.isSchedule
                 ? IosBrowseHome.shared.trackingRail(items: source, shown: [], limit: Int32(source.count))
-                : IosBrowseHome.shared.trackingRail(items: source, shown: shown, limit: IosBrowseHome.shared.railLimit)
+                : IosBrowseHome.shared.trackingRail(items: source, shown: Array(shown), limit: IosBrowseHome.shared.railLimit)
             shown.formUnion(items.map(\.key))
             return HomeRail(section: section, items: items, primary: index == 0)
         }
@@ -669,7 +669,7 @@ struct BrowseHomeView: View {
         // A failed reload keeps what this site and day already showed.
         guard let items = try? await tracking.bookReleases(service: site.id, mediaKind: siteKind, today: date),
               !Task.isCancelled, releaseRequest == token, baseIdentity == identity else { return }
-        releases = (identity, IosBrowseHome.shared.newReleases(items: items, today: date),
+        releases = (identity, IosBrowseHome.shared.doNewReleases(items: items, today: date),
                     Date().addingTimeInterval(Self.releaseFreshness))
     }
 
