@@ -1,8 +1,7 @@
 package org.skepsun.kototoro.desktop.app
 
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -131,7 +130,10 @@ internal fun DesktopUpdatesPage(controller: DesktopController, state: DesktopApp
             }
         }
         // The card above already carries Android's "up to date" line, so the body is only the empty placeholder.
-        if (groups.isEmpty()) item(key = "empty") { Box(Modifier.fillMaxWidth().height(1.dp).testTag("updates-empty")) }
+        if (groups.isEmpty()) item(key = "empty") {
+            Text(desktopText("feed.emptyDetail"), Modifier.fillMaxWidth().padding(24.dp).testTag("updates-empty"),
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         items(groups, key = { it.key }) { group ->
             DesktopUpdateRow(group, contents[group.key], controller, enabled)
         }

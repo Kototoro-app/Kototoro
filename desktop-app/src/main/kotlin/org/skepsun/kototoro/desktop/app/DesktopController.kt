@@ -210,6 +210,9 @@ internal val DesktopScreen.settingsBackTag: String?
         DesktopScreen.RECOMMENDATIONS -> "recommendations-back"
         DesktopScreen.SETUP_WIZARD -> "setup-wizard-back"
         DesktopScreen.BROWSER -> "browser-back"
+        DesktopScreen.BOOKMARKS -> "bookmarks-back"
+        DesktopScreen.UPDATED -> "updates-back"
+        DesktopScreen.SUGGESTIONS -> "suggestions-back"
         else -> null
     }
 
@@ -4670,6 +4673,9 @@ class DesktopController(
         DesktopScreen.SOURCE_TEST, DesktopScreen.EXTENSION_SETTINGS -> showExtensions()
         // A source's own settings belong to its page, so back returns to that source, not to the settings root.
         DesktopScreen.PREFERENCES -> explore()
+        // These pages are opened from the rail or the home card and record no origin, so back goes up to their parent.
+        DesktopScreen.BOOKMARKS -> more()
+        DesktopScreen.UPDATED, DesktopScreen.SUGGESTIONS -> home()
         else -> more()
     }
 
