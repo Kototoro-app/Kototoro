@@ -1857,6 +1857,11 @@ class DesktopController(
             globalSearch = it.globalSearch.copy(recent = loadSearchHistory())) }
     }
 
+    /** Loads the stored search history without leaving the page (the home search dialog shows it in place). */
+    fun refreshSearchHistory() {
+        mutableState.update { it.copy(globalSearch = it.globalSearch.copy(recent = loadSearchHistory())) }
+    }
+
     fun globalSearchFilter(filter: DesktopSourceFilter) {
         mutableState.update { it.copy(globalSearch = it.globalSearch.copy(filter = filter)) }
         runGlobalSearch()

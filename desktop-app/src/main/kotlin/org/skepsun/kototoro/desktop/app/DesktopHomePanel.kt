@@ -19,9 +19,12 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import org.skepsun.kototoro.core.source.SourceContent
 import org.skepsun.kototoro.core.ui.adaptive.TabletLayoutClass
 import org.skepsun.kototoro.core.ui.buttons.FilledTonalButton
@@ -32,10 +35,12 @@ import org.skepsun.kototoro.core.ui.home.*
 import org.skepsun.kototoro.core.ui.gestures.mouseDragScroll
 import org.skepsun.kototoro.core.ui.topbar.TopBarTitleBlock
 import org.skepsun.kototoro.core.ui.topbar.FloatingTopBarScaffold
+import org.skepsun.kototoro.core.ui.theme.LocalInterfaceStyleTokens
 import org.skepsun.kototoro.list.domain.ReadingProgress
 import org.skepsun.kototoro.list.ui.compose.ContentCardBottomProgressBar
 import org.skepsun.kototoro.list.ui.compose.TabletPosterCover
 import org.skepsun.kototoro.list.ui.compose.rememberCoverRimBorderBrush
+import org.skepsun.kototoro.reader.ui.compose.design.ReaderPanelIcons
 
 /** One work on the home page with what its row shows. */
 private data class HomeWork(val content: SourceContent, val progress: Float? = null, val newChapters: Int = 0)
@@ -104,6 +109,9 @@ internal fun DesktopHomePanel(controller: DesktopController, state: DesktopAppSt
     val open: (SourceContent) -> Unit = { if (enabled) controller.details(it) }
     // Android's floating home bar: the title and the filter capsule float over the hero and rails, which scroll beneath.
     val inset = LocalDesktopTopInset.current
+    var searchOpen by remember { mutableStateOf(false) }
+    // The dialog shows the stored history; it is read from preferences only while the dialog is open.
+    LaunchedEffect(searchOpen) { if (searchOpen) controller.refreshSearchHistory() }
     FloatingTopBarScaffold(
         modifier = Modifier.fillMaxSize().testTag("home-panel"),
         backdropColor = Canvas, scrimColor = Canvas,
@@ -112,9 +120,23 @@ internal fun DesktopHomePanel(controller: DesktopController, state: DesktopAppSt
             Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = inset + 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 TopBarTitleBlock(desktopText("nav.home"))
-                Spacer(Modifier.weight(1f))
-                DesktopTopBarButton({ controller.showSearch() }, enabled = enabled, modifier = Modifier.testTag("home-search")) {
-                    Text(desktopText("globalSearch.open"))
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    // The wide placeholder only looks like the search field: it opens the dialog instead of typing.
+                    DesktopControlSurface(
+                        Modifier.widthIn(max = 520.dp).fillMaxWidth()
+                            .height(LocalInterfaceStyleTokens.current.topBarButtonSize),
+                        RoundedCornerShape(percent = 50),
+                    ) {
+                        Row(Modifier.fillMaxSize().clickable(enabled = enabled) { searchOpen = true }
+                            .padding(horizontal = 16.dp).testTag("home-search"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(ReaderPanelIcons.Search, contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                            Text(desktopText("globalSearch.open"), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1)
+                        }
+                    }
                 }
                 DesktopSourceFilterControls(filter, state.sources, controller::homeFilter, enabled, "home", vertical = true)
             }
@@ -153,6 +175,7 @@ internal fun DesktopHomePanel(controller: DesktopController, state: DesktopAppSt
             },
         )
     }
+    if (searchOpen) HomeSearchDialog(controller, state, enabled) { searchOpen = false }
 }
 
 @Composable
@@ -351,6 +374,74 @@ private fun RecommendationsRail(controller: DesktopController, works: List<HomeW
                     modifier = Modifier.width(112.dp).height(158.dp).clickable { open(work.content) }
                         .testTag("home-recommendation:${work.content.id}"),
                     cover = { DesktopCover(work.content, controller.session.covers, Modifier.matchParentSize()) })
+            }
+        }
+    }
+}
+
+/**
+ * The home search dialog: a wide query field over the stored history, which the search page also offers as chips.
+ * A query (typed, picked from the history or entered with the keyboard) leaves for the search page, as [controller.showSearch] does.
+ */
+@Composable
+private fun HomeSearchDialog(controller: DesktopController, state: DesktopAppState, enabled: Boolean, onDismiss: () -> Unit) {
+    var query by remember { mutableStateOf("") }
+    fun submit(value: String) {
+        if (value.isBlank()) return
+        controller.showSearch()
+        controller.globalSearch(value)
+        controller.rememberSearch()
+        onDismiss()
+    }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.width(640.dp), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface) {
+            Column(
+                Modifier.padding(16.dp).onPreviewKeyEvent { event ->
+                    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    when (event.key) {
+                        Key.Escape -> { onDismiss(); true }
+                        Key.Enter -> { submit(query); true }
+                        else -> false
+                    }
+                },
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                DesktopSearchField(query, { query = it }, desktopText("globalSearch.open"),
+                    modifier = Modifier.fillMaxWidth(), enabled = enabled, tag = "home-search-dialog-query")
+                val recent = state.globalSearch.recent
+                if (recent.isNotEmpty()) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(AndroidStrings["history"], style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                        TextButton({ controller.clearSearchHistory() }, enabled = enabled,
+                            modifier = Modifier.testTag("home-search-dialog-clear")) {
+                            Text(AndroidStrings["clear_search_history"])
+                        }
+                    }
+                    Column(Modifier.fillMaxWidth()) {
+                        recent.take(8).forEach { entry ->
+                            Row(Modifier.fillMaxWidth().clickable(enabled = enabled) { submit(entry) }
+                                .padding(vertical = 10.dp).testTag("home-search-dialog-recent:$entry"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(ReaderPanelIcons.Search, contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                                Text(entry, maxLines = 1, color = MaterialTheme.colorScheme.onSurface)
+                            }
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("ESC", style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(AndroidStrings["close"], style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("ENTER", style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(AndroidStrings["search"], style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
     }
