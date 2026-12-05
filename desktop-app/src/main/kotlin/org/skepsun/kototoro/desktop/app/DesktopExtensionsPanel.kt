@@ -109,13 +109,16 @@ internal fun DesktopExtensionsPanel(controller: DesktopController, closing: Bool
     }
     Column(Modifier.fillMaxSize().testTag("extensions-page"),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        // The tab row bleeds into the rail only when this page owns the window; inline, the More pane already stops
-        // clear of it and bleeding would push the trailing actions under the rail.
-        Row(if (inline) Modifier.fillMaxWidth() else Modifier.desktopRailBleed().fillMaxWidth(),
+        // The page already stops clear of the floating rail (the full page through the host's page inset, the More
+        // shell through its own pane), so this row takes the pane's content width and nothing more. Bleeding it into
+        // the rail pushed the Settings/Add actions into the reserved strip and left the tabs wider than every row
+        // under them, which is what made the right edges disagree.
+        Row(Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            // The tab strip owns the space left of the actions: as a weighted box it shrinks and scrolls itself instead
-            // of pushing the Settings/Add actions past the pane's right edge in the inline width.
+            // The tab strip owns the space left of the actions: as a weighted box it shrinks instead of pushing the
+            // Settings/Add actions past the pane's right edge. In the inline More pane that slot is narrow enough to
+            // clip the last tab, so the strip wraps there instead of scrolling a label out of sight.
             Box(Modifier.weight(1f)) {
                 ExtensionManagementTabs(
                     tabs = listOf(
@@ -131,6 +134,7 @@ internal fun DesktopExtensionsPanel(controller: DesktopController, closing: Bool
                     ),
                     selectedTab = tab,
                     onTabClick = { tab = it },
+                    wrap = inline,
                 )
             }
             // Android keeps this in the top bar's overflow menu, reachable from every tab; same here, next to 添加.
