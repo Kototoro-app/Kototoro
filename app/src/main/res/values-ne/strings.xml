@@ -4570,4 +4570,6 @@
     <string name="search_preparing_sources">स्रोतहरू तयार हुँदै</string>
     <string name="search_see_all">सबै हेर्नुहोस्</string>
     <string name="search_starting">तपाईंको पुस्तकालय खोजिँदै…</string>
+    <string name="favourites_shelf_title_watching">हेर्न जारी राख्नुहोस्</string>
+    <string name="favourites_shelf_toggle_watching">हेर्न जारी राख्ने सेल्फ देखाउनु</string>
 </resources>

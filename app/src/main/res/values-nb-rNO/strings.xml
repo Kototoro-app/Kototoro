@@ -4570,4 +4570,6 @@
     <string name="search_preparing_sources">Forbereder kilder</string>
     <string name="search_see_all">Se alle</string>
     <string name="search_starting">Søker i biblioteket…</string>
+    <string name="favourites_shelf_title_watching">Fortsett å se</string>
+    <string name="favourites_shelf_toggle_watching">Vis fortsett å se-hylle</string>
 </resources>

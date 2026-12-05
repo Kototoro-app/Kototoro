@@ -4598,4 +4598,6 @@
     <string name="search_preparing_sources">กำลังเตรียมแหล่ง</string>
     <string name="search_see_all">ดูทั้งหมด</string>
     <string name="search_starting">กำลังค้นในคลังของคุณ…</string>
+    <string name="favourites_shelf_title_watching">ดูต่อ</string>
+    <string name="favourites_shelf_toggle_watching">แสดงชั้นหนังสือดูต่อ</string>
 </resources>

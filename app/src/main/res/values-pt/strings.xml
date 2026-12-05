@@ -4575,4 +4575,6 @@
     <string name="search_preparing_sources">A preparar fontes</string>
     <string name="search_see_all">Ver tudo</string>
     <string name="search_starting">A procurar na tua biblioteca…</string>
+    <string name="favourites_shelf_title_watching">Continuar a ver</string>
+    <string name="favourites_shelf_toggle_watching">Mostrar prateleira Continuar a ver</string>
 </resources>

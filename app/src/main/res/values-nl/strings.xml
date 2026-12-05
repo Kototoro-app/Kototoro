@@ -4598,4 +4598,6 @@
     <string name="search_preparing_sources">Bronnen voorbereiden</string>
     <string name="search_see_all">Alles bekijken</string>
     <string name="search_starting">Je bibliotheek doorzoeken…</string>
+    <string name="favourites_shelf_title_watching">Verder kijken</string>
+    <string name="favourites_shelf_toggle_watching">Plank voor verder kijken tonen</string>
 </resources>

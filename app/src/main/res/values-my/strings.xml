@@ -4569,4 +4569,6 @@
     <string name="search_preparing_sources">ရင်းမြစ်များ ပြင်ဆင်နေသည်</string>
     <string name="search_see_all">အားလုံး ကြည့်ရန်</string>
     <string name="search_starting">သင့်စာကြည့်တိုက်ကို ရှာနေသည်…</string>
+    <string name="favourites_shelf_title_watching">ဆက်ကြည့်ရန်</string>
+    <string name="favourites_shelf_toggle_watching">ဆက်ကြည့်ရန် စင်ကို ပြရန်</string>
 </resources>
