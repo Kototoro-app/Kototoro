@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -88,9 +89,25 @@ fun HomeScreenLayout(
                 } else item(key = "home_greeting") { greeting() }
                 item(key = "home_highlights") {
                     if (expanded) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                            Box(Modifier.weight(0.62f).testTag("home-highlights")) { highlights() }
-                            Box(Modifier.weight(0.38f).padding(top = 8.dp)) { quickActions(true) }
+                        // Android splits the 1200dp reading page 62/38 between shelves and quick access. A host that
+                        // removes the cap (contentMaxWidth == null) wants the whole pane: the shelves take every extra
+                        // pixel and quick access keeps the width it has at the cap, so the shelves reach the content's
+                        // right edge instead of stopping half way across the window. 0.34 keeps quick access's three
+                        // columns and leaves the shelves the rest of the pane.
+                        val quickActionsWidth = if (contentMaxWidth == null) {
+                            minOf(maxWidth, HomeContentMaxWidth) * 0.34f
+                        } else null
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                            Box(
+                                Modifier.weight(if (quickActionsWidth == null) 0.62f else 1f)
+                                    .testTag("home-highlights"),
+                            ) { highlights() }
+                            Box(
+                                Modifier.then(
+                                    if (quickActionsWidth == null) Modifier.weight(0.38f)
+                                    else Modifier.width(quickActionsWidth),
+                                ).padding(top = 8.dp),
+                            ) { quickActions(true) }
                         }
                     } else Box(Modifier.testTag("home-highlights")) { highlights() }
                 }
