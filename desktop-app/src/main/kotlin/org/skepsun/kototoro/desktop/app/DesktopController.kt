@@ -357,6 +357,11 @@ data class DesktopAppState(
     val suggestionDirection: org.skepsun.kototoro.suggestions.domain.SuggestionDirection? = null,
     /** Android's global search from the home page: the query, each source's answer and the sources still asked. */
     val globalSearch: DesktopGlobalSearch = DesktopGlobalSearch(),
+    /**
+     * Whether the search dialog is showing. The query, the results and the picked kind live in [globalSearch], so
+     * closing the dialog, or moving to another page and opening it again, finds the same search still there.
+     */
+    val searchDialogOpen: Boolean = false,
     /** True while [DesktopController.refreshSuggestions] runs in the background; the window stays usable. */
     val suggestionsGenerating: Boolean = false,
     /**
@@ -1852,9 +1857,14 @@ class DesktopController(
         mutableState.update { it.copy(exploreFilter = filter) }
     }
 
-    fun showSearch() = navigate {
-        mutableState.update { it.copy(screen = DesktopScreen.SEARCH,
+    /** Opens the search dialog over whatever page is showing; the page itself never changes. */
+    fun showSearch() {
+        mutableState.update { it.copy(searchDialogOpen = true,
             globalSearch = it.globalSearch.copy(recent = loadSearchHistory())) }
+    }
+
+    fun closeSearchDialog() {
+        mutableState.update { it.copy(searchDialogOpen = false) }
     }
 
     /** Loads the stored search history without leaving the page (the home search dialog shows it in place). */

@@ -195,7 +195,6 @@ fun DesktopApp(controller: DesktopController, closing: Boolean = false, fullscre
                             DesktopScreen.FEED -> DesktopFeedPanel(controller, listState, !closing)
                             DesktopScreen.UPDATED -> DesktopUpdatesPage(controller, state, !closing)
                             DesktopScreen.SUGGESTIONS -> DesktopSuggestionsPage(controller, state, !closing)
-                            DesktopScreen.SEARCH -> DesktopGlobalSearchPage(controller, listState, !closing)
                             DesktopScreen.EXPLORE -> Browse(controller, listState, !closing)
                             DesktopScreen.LIBRARY, DesktopScreen.HISTORY -> DesktopLibraryPanel(controller, listState, !closing,
                                 if (listState.screen == DesktopScreen.HISTORY) historyCollection else favouritesCollection)
@@ -288,6 +287,8 @@ fun DesktopApp(controller: DesktopController, closing: Boolean = false, fullscre
             }
             // A community work's other sources, from a chart or a similar-works rail on whichever page is showing.
             DesktopCommunitySourcePicker(controller)
+            // The search lives over every page: opening it never changes the screen, and what was searched stays.
+            GlobalSearchDialog(controller, state, !closing)
             if (blockedDialogOpen && blockedSites.isNotEmpty() && challenge == null && !reading) {
                 BlockedSitesDialog(
                     sites = blockedSites,
