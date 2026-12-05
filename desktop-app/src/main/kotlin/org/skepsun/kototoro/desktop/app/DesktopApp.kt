@@ -34,6 +34,7 @@ import androidx.compose.material3.*
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -190,46 +191,49 @@ fun DesktopApp(controller: DesktopController, closing: Boolean = false, fullscre
                     }) {
                     Box(Modifier.fillMaxSize()) {
                     Box(pageInsets) {
-                        when (listState.screen) {
-                            DesktopScreen.HOME -> DesktopHomePanel(controller, listState, !closing)
-                            DesktopScreen.FEED -> DesktopFeedPanel(controller, listState, !closing)
-                            DesktopScreen.UPDATED -> DesktopUpdatesPage(controller, state, !closing)
-                            DesktopScreen.SUGGESTIONS -> DesktopSuggestionsPage(controller, state, !closing)
-                            DesktopScreen.EXPLORE -> Browse(controller, listState, !closing)
-                            DesktopScreen.LIBRARY, DesktopScreen.HISTORY -> DesktopLibraryPanel(controller, listState, !closing,
-                                if (listState.screen == DesktopScreen.HISTORY) historyCollection else favouritesCollection)
-                            DesktopScreen.DETAILS -> Details(controller, state)
-                            DesktopScreen.READER -> DesktopReader(controller, state, closing, fullscreen, onToggleFullscreen)
-                            DesktopScreen.NOVEL -> DesktopNovelReader(controller, state, closing, fullscreen, onToggleFullscreen)
-                            DesktopScreen.VIDEO -> DesktopVideoPlayer(controller, state, closing, fullscreen, onToggleFullscreen)
-                            DesktopScreen.PREFERENCES -> DesktopSourcePreferences(controller, state)
-                            DesktopScreen.BROWSER -> BrowserPanel(controller.session)
-                            DesktopScreen.DOWNLOADS -> DesktopDownloadsPanel(controller, closing)
-                            DesktopScreen.BACKUPS -> DesktopBackupsPanel(controller, closing)
-                            DesktopScreen.RECOMMENDATIONS -> DesktopRecommendations(controller, listState)
-                            DesktopScreen.SERVICES -> DesktopServicesPage(controller, state)
-                            DesktopScreen.EXTENSIONS -> DesktopExtensionsPanel(controller, closing)
-                            DesktopScreen.READER_SETTINGS -> DesktopReaderSettingsPage(controller, listState)
-                            DesktopScreen.SOURCE_SETTINGS -> DesktopSourceSettingsPage(controller, listState)
-                            DesktopScreen.SETUP_WIZARD -> DesktopSetupWizard(controller, state)
-                            DesktopScreen.SOURCE_TEST -> DesktopSourceTestPage(controller, state)
-                            DesktopScreen.EXTENSION_SETTINGS -> DesktopExtensionSettingsPage(controller, state)
-                            DesktopScreen.TAG_BLACKLIST -> DesktopTagBlacklistPage(controller, listState)
-                            DesktopScreen.READING_STATS -> DesktopReadingStatsPage(controller, listState)
-                            DesktopScreen.STORAGE -> DesktopStorageSettingsPage(controller, state)
-                            DesktopScreen.DATA_CLEANUP -> DesktopDataCleanupPage(controller, state)
-                            DesktopScreen.PLAYBACK_SETTINGS -> DesktopPlaybackSettingsPage(controller, state)
-                            DesktopScreen.PROXY_SETTINGS -> DesktopProxySettingsPage(controller, state)
-                            DesktopScreen.CHANGELOG -> DesktopChangelogPage(controller, state)
-                            DesktopScreen.CRASH_LOGS -> DesktopCrashLogsPage(controller, state)
-                            DesktopScreen.BOOKMARKS -> DesktopBookmarksPage(controller, listState, !closing)
-                            DesktopScreen.DUPLICATES -> DesktopDuplicatesPage(controller, state)
-                            DesktopScreen.REPLACE_RULES -> DesktopReplaceRulesPage(controller, state)
-                            DesktopScreen.DICTIONARY_RULES -> DesktopDictionaryRulesPage(controller, state)
-                            DesktopScreen.DOWNLOAD_SETTINGS -> DesktopDownloadSettingsPage(controller, state)
-                            DesktopScreen.NAV_CONFIG -> DesktopNavigationConfigPage(controller, state)
-                            DesktopScreen.GLASS_SETTINGS -> DesktopGlassSettingsPage(controller, state)
-                            DesktopScreen.MORE -> DesktopMorePanel(controller, !closing, onExitRequest)
+                        val saveableStates = rememberSaveableStateHolder()
+                        saveableStates.SaveableStateProvider(listState.screen.name) {
+                            when (listState.screen) {
+                                DesktopScreen.HOME -> DesktopHomePanel(controller, listState, !closing)
+                                DesktopScreen.FEED -> DesktopFeedPanel(controller, listState, !closing)
+                                DesktopScreen.UPDATED -> DesktopUpdatesPage(controller, state, !closing)
+                                DesktopScreen.SUGGESTIONS -> DesktopSuggestionsPage(controller, state, !closing)
+                                DesktopScreen.EXPLORE -> Browse(controller, listState, !closing)
+                                DesktopScreen.LIBRARY, DesktopScreen.HISTORY -> DesktopLibraryPanel(controller, listState, !closing,
+                                    if (listState.screen == DesktopScreen.HISTORY) historyCollection else favouritesCollection)
+                                DesktopScreen.DETAILS -> Details(controller, state)
+                                DesktopScreen.READER -> DesktopReader(controller, state, closing, fullscreen, onToggleFullscreen)
+                                DesktopScreen.NOVEL -> DesktopNovelReader(controller, state, closing, fullscreen, onToggleFullscreen)
+                                DesktopScreen.VIDEO -> DesktopVideoPlayer(controller, state, closing, fullscreen, onToggleFullscreen)
+                                DesktopScreen.PREFERENCES -> DesktopSourcePreferences(controller, state)
+                                DesktopScreen.BROWSER -> BrowserPanel(controller.session)
+                                DesktopScreen.DOWNLOADS -> DesktopDownloadsPanel(controller, closing)
+                                DesktopScreen.BACKUPS -> DesktopBackupsPanel(controller, closing)
+                                DesktopScreen.RECOMMENDATIONS -> DesktopRecommendations(controller, listState)
+                                DesktopScreen.SERVICES -> DesktopServicesPage(controller, state)
+                                DesktopScreen.EXTENSIONS -> DesktopExtensionsPanel(controller, closing)
+                                DesktopScreen.READER_SETTINGS -> DesktopReaderSettingsPage(controller, listState)
+                                DesktopScreen.SOURCE_SETTINGS -> DesktopSourceSettingsPage(controller, listState)
+                                DesktopScreen.SETUP_WIZARD -> DesktopSetupWizard(controller, state)
+                                DesktopScreen.SOURCE_TEST -> DesktopSourceTestPage(controller, state)
+                                DesktopScreen.EXTENSION_SETTINGS -> DesktopExtensionSettingsPage(controller, state)
+                                DesktopScreen.TAG_BLACKLIST -> DesktopTagBlacklistPage(controller, listState)
+                                DesktopScreen.READING_STATS -> DesktopReadingStatsPage(controller, listState)
+                                DesktopScreen.STORAGE -> DesktopStorageSettingsPage(controller, state)
+                                DesktopScreen.DATA_CLEANUP -> DesktopDataCleanupPage(controller, state)
+                                DesktopScreen.PLAYBACK_SETTINGS -> DesktopPlaybackSettingsPage(controller, state)
+                                DesktopScreen.PROXY_SETTINGS -> DesktopProxySettingsPage(controller, state)
+                                DesktopScreen.CHANGELOG -> DesktopChangelogPage(controller, state)
+                                DesktopScreen.CRASH_LOGS -> DesktopCrashLogsPage(controller, state)
+                                DesktopScreen.BOOKMARKS -> DesktopBookmarksPage(controller, listState, !closing)
+                                DesktopScreen.DUPLICATES -> DesktopDuplicatesPage(controller, state)
+                                DesktopScreen.REPLACE_RULES -> DesktopReplaceRulesPage(controller, state)
+                                DesktopScreen.DICTIONARY_RULES -> DesktopDictionaryRulesPage(controller, state)
+                                DesktopScreen.DOWNLOAD_SETTINGS -> DesktopDownloadSettingsPage(controller, state)
+                                DesktopScreen.NAV_CONFIG -> DesktopNavigationConfigPage(controller, state)
+                                DesktopScreen.GLASS_SETTINGS -> DesktopGlassSettingsPage(controller, state)
+                                DesktopScreen.MORE -> DesktopMorePanel(controller, !closing, onExitRequest)
+                            }
                         }
                     }
                     // The modal dim spans the whole page and swallows its clicks, so the right strip cannot fall
