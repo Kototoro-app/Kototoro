@@ -4559,6 +4559,7 @@
     <string name="discovery_feed_bulk_all_in_library">所选的 %1$d 部作品都已在书库中</string>
     <string name="discovery_feed_row_hidden_badge">已隐藏</string>
     <string name="discovery_feed_saved_filter_badge">已保存筛选器</string>
+    <string name="discovery_feed_custom_filter_badge">自定义筛选</string>
     <string name="discovery_feed_source_label">图源</string>
     <string name="discovery_feed_select_source">选择图源</string>
     <string name="discovery_feed_search_sources_hint">搜索图源…</string>
@@ -4567,8 +4568,13 @@
     <string name="discovery_feed_mode_default">默认列表</string>
     <string name="discovery_feed_mode_default_hint">加载所选图源的默认作品列表。</string>
     <string name="discovery_feed_mode_saved_filter">已保存筛选器</string>
+    <string name="discovery_feed_mode_custom_filter">自定义筛选</string>
     <string name="discovery_feed_mode_keyword">关键词</string>
     <string name="discovery_feed_no_saved_filters">该图源暂无已保存的筛选器。</string>
+    <string name="discovery_feed_no_custom_filter">尚未选择筛选条件，打开该图源的筛选器进行选择。</string>
+    <string name="discovery_feed_custom_filter_summary">已选择 %1$d 项筛选条件</string>
+    <string name="discovery_feed_configure_custom_filter">选择筛选器</string>
+    <string name="discovery_feed_edit_custom_filter">编辑筛选器</string>
     <string name="discovery_feed_keyword_label">关键词</string>
     <string name="discovery_feed_keyword_hint">输入搜索关键词…</string>
     <string name="discovery_feed_display_name_label">显示名称</string>

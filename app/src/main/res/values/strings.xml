@@ -4614,6 +4614,7 @@
     <string name="discovery_feed_bulk_all_in_library">All %1$d selected items are already in the library</string>
     <string name="discovery_feed_row_hidden_badge">Hidden</string>
     <string name="discovery_feed_saved_filter_badge">Saved filter</string>
+    <string name="discovery_feed_custom_filter_badge">Custom filter</string>
     <string name="discovery_feed_source_label">Source</string>
     <string name="discovery_feed_select_source">Select a source</string>
     <string name="discovery_feed_search_sources_hint">Search sources…</string>
@@ -4622,8 +4623,13 @@
     <string name="discovery_feed_mode_default">Default</string>
     <string name="discovery_feed_mode_default_hint">Loads the default listing from the selected source.</string>
     <string name="discovery_feed_mode_saved_filter">Saved filter</string>
+    <string name="discovery_feed_mode_custom_filter">Custom filter</string>
     <string name="discovery_feed_mode_keyword">Keyword</string>
     <string name="discovery_feed_no_saved_filters">No saved filters for this source yet.</string>
+    <string name="discovery_feed_no_custom_filter">No filter conditions selected yet. Open the source filter to choose some.</string>
+    <string name="discovery_feed_custom_filter_summary">%1$d filter conditions selected</string>
+    <string name="discovery_feed_configure_custom_filter">Choose filter</string>
+    <string name="discovery_feed_edit_custom_filter">Edit filter</string>
     <string name="discovery_feed_keyword_label">Keyword</string>
     <string name="discovery_feed_keyword_hint">Enter a search query…</string>
     <string name="discovery_feed_display_name_label">Display name</string>
