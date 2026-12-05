@@ -62,10 +62,10 @@ struct BrowseHomeView: View {
     /// Loaded first pages of the home sections by their full query; today's schedule also feeds the lead.
     @State private var rails: [TrackingSectionRequest: RailState] = [:]
     @State private var trendRequest: UUID?
-    @State private var trends: (identity: String, items: [IosTrackingItem], expires: Date)?
+    @State private var trends: (identity: String, items: [IosTrackingItem])?
     @State private var releaseRequest: UUID?
     /// Recently released volumes; a day change alters the identity, so a stale set only waits for its replacement.
-    @State private var releases: (identity: String, selection: IosNewReleases?, expires: Date)?
+    @State private var releases: (identity: String, selection: IosNewReleases?)?
     @State private var heroSelection: String?
     @State private var heroTint: (identity: String, color: Color)?
     @State private var suggestions: [IosSourceContent] = []
@@ -184,7 +184,7 @@ struct BrowseHomeView: View {
 
     private var heroes: [IosTrackingItem] {
         let planned = scheduleSection.flatMap { rails[railRequest($0, day: today)]?.items } ?? []
-        let recent = trends.flatMap { $0.identity == baseIdentity && $0.expires > Date() ? $0.items : nil } ?? []
+        let recent = trends.flatMap { $0.identity == baseIdentity ? $0.items : nil } ?? []
         let withArtwork = planned.filter { $0.coverUrl != nil }
         let released = newReleases?.items ?? []
         guard IosBrowseHome.shared.showsHero(todayAiring: Int32(withArtwork.count), datedTrending: Int32(recent.count),
@@ -298,7 +298,7 @@ struct BrowseHomeView: View {
         }
         .refreshable {
             async let rail = loadRails(force: true)
-            async let recent = loadTrends()
+            async let recent = loadTrends(force: true)
             async let volumes = loadReleases(force: true)
             _ = await (rail, recent, volumes)
         }
@@ -311,17 +311,16 @@ struct BrowseHomeView: View {
         .task(id: railRequests) { await loadRails(force: false) }
         .task(id: baseIdentity) {
             guard providesBookTrends else { return }
-            await loadTrends()
             while !Task.isCancelled {
-                do { try await Task.sleep(for: .seconds(Self.freshness)) } catch { return }
-                await loadTrends()
+                await loadTrends(force: false)
+                do { try await Task.sleep(for: .seconds(TrackingDiscoveryCache.trendFreshness)) } catch { return }
             }
         }
         .task(id: baseIdentity) {
             guard providesBookReleases else { return }
             while !Task.isCancelled {
                 await loadReleases(force: false)
-                do { try await Task.sleep(for: .seconds(Self.releaseFreshness)) } catch { return }
+                do { try await Task.sleep(for: .seconds(TrackingDiscoveryCache.releaseFreshness)) } catch { return }
             }
         }
         .task(id: suggestionIdentity) { await loadSuggestions() }
@@ -659,9 +658,6 @@ struct BrowseHomeView: View {
         .accessibilityIdentifier("browse.site")
     }
 
-    /// How long a loaded rail is shown again without asking the site; pull to refresh always asks.
-    private static let freshness: TimeInterval = TrackingDiscoveryCache.freshness
-
     /// The first page of every home section (and today's schedule for the lead), through the discovery page's cache.
     @MainActor private func loadRails(force: Bool) async {
         let requests = railRequests
@@ -676,30 +672,36 @@ struct BrowseHomeView: View {
 
     @MainActor private func loadRail(_ request: TrackingSectionRequest, force: Bool) async {
         guard let tracking else { return }
-        if !force, let cached = TrackingDiscoveryCache.fresh(request, page: 1) {
-            rails[request] = RailState(items: cached.items)
-            return
+        var state = rails[request] ?? RailState()
+        var silentRevalidate = false
+        if !force, let cached = TrackingDiscoveryCache.cached(request, page: 1) {
+            if cached.isFresh {
+                rails[request] = RailState(items: cached.entry.items)
+                return
+            }
+            // Stale cache: keep displaying cached works while silently revalidating in the background.
+            state = RailState(items: cached.entry.items)
+            silentRevalidate = true
         }
         let token = UUID()
-        var state = rails[request] ?? RailState()
-        state.loading = true
+        state.loading = !silentRevalidate
         state.error = nil
         state.token = token
         rails[request] = state
         do {
             let entry = try await TrackingDiscoveryCache.load(tracking, request, page: 1)
             guard rails[request]?.token == token else { return }
+            TrackingDiscoveryCache.forgetPagesAfter(request, page: 1)
             rails[request] = RailState(items: entry.items)
         } catch {
             guard var current = rails[request], current.token == token else { return }
             current.loading = false
-            current.error = Task.isCancelled ? nil : error.localizedDescription
+            if !silentRevalidate {
+                current.error = Task.isCancelled ? nil : error.localizedDescription
+            }
             rails[request] = current
         }
     }
-
-    /// Release dates change by the day and each load looks up every volume's series, so it is refreshed less often.
-    private static let releaseFreshness: TimeInterval = 60 * 60
 
     private var providesBookReleases: Bool {
         guard let tracking, let site = selectedSite else { return false }
@@ -708,16 +710,27 @@ struct BrowseHomeView: View {
 
     @MainActor private func loadReleases(force: Bool) async {
         let identity = baseIdentity
-        guard providesBookReleases, let tracking, let site = selectedSite else { return }
-        if !force, let releases, releases.identity == identity, releases.expires > Date() { return }
+        guard providesBookReleases, let tracking, let site = selectedSite else {
+            if releases?.identity != identity { releases = nil }
+            return
+        }
+        let date = TrackingLocalDate.string(today)
+        let key = TrackingDiscoveryCache.bookReleasesKey(service: Int(site.id), mediaKind: siteKind, date: date,
+                                                         endpoint: bangumiApiBase)
+        if !force, let cached = TrackingDiscoveryCache.cachedList(key: key,
+                                                                  freshness: TrackingDiscoveryCache.releaseFreshness) {
+            releases = (identity, IosBrowseHome.shared.doNewReleases(items: cached.entry.items, today: date))
+            if cached.isFresh { return }
+        } else if releases?.identity != identity {
+            releases = nil
+        }
         let token = UUID()
         releaseRequest = token
-        let date = TrackingLocalDate.string(today)
         // A failed reload keeps what this site and day already showed.
         guard let items = try? await tracking.bookReleases(service: site.id, mediaKind: siteKind, today: date),
               !Task.isCancelled, releaseRequest == token, baseIdentity == identity else { return }
-        releases = (identity, IosBrowseHome.shared.doNewReleases(items: items, today: date),
-                    Date().addingTimeInterval(Self.releaseFreshness))
+        TrackingDiscoveryCache.storeList(items, key: key)
+        releases = (identity, IosBrowseHome.shared.doNewReleases(items: items, today: date))
     }
 
     private var providesBookTrends: Bool {
@@ -725,16 +738,28 @@ struct BrowseHomeView: View {
         return tracking.supportsBookTrends(service: site.id, mediaKind: siteKind)
     }
 
-    @MainActor private func loadTrends() async {
+    @MainActor private func loadTrends(force: Bool) async {
         let identity = baseIdentity
+        guard providesBookTrends, let tracking, let site = selectedSite else {
+            if trends?.identity != identity { trends = nil }
+            return
+        }
+        let kind = siteKind
+        let key = TrackingDiscoveryCache.bookTrendsKey(service: Int(site.id), mediaKind: kind, endpoint: bangumiApiBase)
+        if !force, let cached = TrackingDiscoveryCache.cachedList(key: key,
+                                                                  freshness: TrackingDiscoveryCache.trendFreshness) {
+            trends = (identity, cached.entry.items)
+            if cached.isFresh { return }
+        } else if trends?.identity != identity {
+            trends = nil
+        }
         let token = UUID()
         trendRequest = token
-        guard providesBookTrends, let tracking, let site = selectedSite else { return }
-        if let trends, trends.identity != identity || trends.expires <= Date() { self.trends = nil }
-        let kind = siteKind
-        let items = try? await tracking.bookTrends(service: site.id, mediaKind: kind)
-        guard !Task.isCancelled, trendRequest == token, baseIdentity == identity else { return }
-        trends = items.map { (identity, $0, Date().addingTimeInterval(Self.freshness)) }
+        // A failed reload keeps what this site already showed.
+        guard let items = try? await tracking.bookTrends(service: site.id, mediaKind: kind),
+              !Task.isCancelled, trendRequest == token, baseIdentity == identity else { return }
+        TrackingDiscoveryCache.storeList(items, key: key)
+        trends = (identity, items)
     }
 
     // MARK: Suggestions

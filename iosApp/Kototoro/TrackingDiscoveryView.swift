@@ -1,3 +1,4 @@
+import CryptoKit
 import KototoroShared
 import SwiftUI
 
@@ -89,14 +90,24 @@ struct TrackingSectionRequest: Hashable {
                          weekday: Int32(weekday), season: season, genre: genre, status: status, format: format)
     }
 
-    func cacheKey(page: Int) -> String {
+    var requestKey: String {
         [String(service), mediaKind, sectionId, date, "\(dayStart)-\(dayEnd)", String(weekday), season ?? "",
-         genre ?? "", status ?? "", format ?? "", endpoint, String(page)].joined(separator: "|")
+         genre ?? "", status ?? "", format ?? "", endpoint].joined(separator: "|")
+    }
+
+    func cacheKey(page: Int) -> String {
+        "\(requestKey)|\(page)"
     }
 }
 
-/// Loaded section pages by their full query, shared by the browse home and the discovery page, so “全部” opens on the
-/// page the home already loaded and returning to a section does not ask the site again.
+private struct TrackingDiscoveryDiskRecord: Codable, Sendable {
+    let key: String
+    let loadedAt: TimeInterval
+    let payload: String
+}
+
+/// Two-tier (memory + disk) cache for tracking discovery pages and browse home lists, with tiered freshness
+/// and stale-while-revalidate support across view switches and app restarts.
 @MainActor enum TrackingDiscoveryCache {
     struct Entry {
         let items: [IosTrackingItem]
@@ -104,30 +115,237 @@ struct TrackingSectionRequest: Hashable {
         let loadedAt: Date
     }
 
-    /// How long a loaded page is shown again without asking the site; refreshing always asks.
-    static let freshness: TimeInterval = 15 * 60
-    static var pages: [String: Entry] = [:]
-
-    static func fresh(_ request: TrackingSectionRequest, page: Int) -> Entry? {
-        guard let entry = pages[request.cacheKey(page: page)],
-              Date().timeIntervalSince(entry.loadedAt) < freshness else { return nil }
-        return entry
+    struct CachedEntry {
+        let entry: Entry
+        let isFresh: Bool
     }
 
-    /// One page from the site, kept in the cache; only works of the requested kind are returned.
+    struct ListEntry {
+        let items: [IosTrackingItem]
+        let loadedAt: Date
+    }
+
+    struct CachedList {
+        let entry: ListEntry
+        let isFresh: Bool
+    }
+
+    /// Tiered freshness windows: fast-moving trends expire sooner than schedules, releases, and catalogs.
+    static let trendFreshness: TimeInterval = 30 * 60
+    static let scheduleFreshness: TimeInterval = 2 * 60 * 60
+    static let releaseFreshness: TimeInterval = 6 * 60 * 60
+    static let catalogFreshness: TimeInterval = 12 * 60 * 60
+
+    static func freshness(for request: TrackingSectionRequest) -> TimeInterval {
+        if request.sectionId.hasPrefix("trending") { return trendFreshness }
+        if request.sectionId.hasPrefix("calendar") { return scheduleFreshness }
+        if request.sectionId == "new_releases" || request.sectionId == "releases" { return releaseFreshness }
+        return catalogFreshness
+    }
+
+    nonisolated private static let directory = URL.cachesDirectory.appendingPathComponent("TrackingDiscoveryCache", isDirectory: true)
+    nonisolated private static let ioQueue = DispatchQueue(label: "org.skepsun.kototoro.trackingDiscoveryCache", qos: .utility)
+    nonisolated private static let maxDiskEntries = 200
+    nonisolated private static let maxDiskAge: TimeInterval = 7 * 24 * 60 * 60
+    private static let pruneInterval = 20
+
+    private static var pages: [String: Entry] = [:]
+    private static var lists: [String: ListEntry] = [:]
+    private static var writesSincePrune = 0
+
+    static func cached(_ request: TrackingSectionRequest, page: Int, now: Date = Date()) -> CachedEntry? {
+        let key = request.cacheKey(page: page)
+        let ttl = freshness(for: request)
+        if let entry = pages[key] {
+            return CachedEntry(entry: entry, isFresh: now.timeIntervalSince(entry.loadedAt) < ttl)
+        }
+        let url = pageFileURL(for: request, page: page)
+        guard let record = readRecord(at: url, expectedKey: key) else { return nil }
+        guard let decoded = IosTrackingDiscovery.shared.decodePage(json: record.payload) else {
+            removeFile(at: url)
+            return nil
+        }
+        let entry = Entry(items: decoded.items.filter { $0.mediaKind == request.mediaKind },
+                          hasMore: decoded.hasMore,
+                          loadedAt: Date(timeIntervalSince1970: record.loadedAt))
+        pages[key] = entry
+        return CachedEntry(entry: entry, isFresh: now.timeIntervalSince(entry.loadedAt) < ttl)
+    }
+
+    static func fresh(_ request: TrackingSectionRequest, page: Int, now: Date = Date()) -> Entry? {
+        cached(request, page: page, now: now).flatMap { $0.isFresh ? $0.entry : nil }
+    }
+
+    /// One page from the site, kept in memory and persisted to disk; only works of the requested kind are returned.
     static func load(_ tracking: IosTracking, _ request: TrackingSectionRequest, page: Int) async throws -> Entry {
         let result = try await tracking.sectionPage(service: Int32(request.service), mediaKind: request.mediaKind,
                                                     query: request.query(page: page))
-        let entry = Entry(items: result.items.filter { $0.mediaKind == request.mediaKind }, hasMore: result.hasMore,
-                          loadedAt: Date())
-        pages[request.cacheKey(page: page)] = entry
+        let now = Date()
+        let items = result.items.filter { $0.mediaKind == request.mediaKind }
+        let entry = Entry(items: items, hasMore: result.hasMore, loadedAt: now)
+        let key = request.cacheKey(page: page)
+        pages[key] = entry
+        let payload = IosTrackingDiscovery.shared.encodePage(items: items, hasMore: result.hasMore)
+        writeRecord(TrackingDiscoveryDiskRecord(key: key, loadedAt: now.timeIntervalSince1970, payload: payload),
+                    to: pageFileURL(for: request, page: page))
         return entry
     }
 
-    /// Forgets every page of the request, so a refresh starts over from the site.
+    /// Forgets every page of the request in memory and on disk, so a refresh starts over from the site.
     static func forget(_ request: TrackingSectionRequest) {
-        let prefix = request.cacheKey(page: 0).dropLast()
-        pages = pages.filter { !$0.key.hasPrefix(prefix) }
+        let memPrefix = "\(request.requestKey)|"
+        pages = pages.filter { !$0.key.hasPrefix(memPrefix) }
+        let filePrefix = pageFilePrefix(for: request)
+        ioQueue.async {
+            let fm = FileManager.default
+            guard let files = try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return }
+            for file in files where file.lastPathComponent.hasPrefix(filePrefix) {
+                try? fm.removeItem(at: file)
+            }
+        }
+    }
+
+    /// Drops cached pages after [page] once page 1 has been refreshed, keeping page 1 intact.
+    static func forgetPagesAfter(_ request: TrackingSectionRequest, page: Int) {
+        let memPrefix = "\(request.requestKey)|"
+        pages = pages.filter { key, _ in
+            guard key.hasPrefix(memPrefix),
+                  let storedPage = Int(key.dropFirst(memPrefix.count)) else { return true }
+            return storedPage <= page
+        }
+        let filePrefix = "\(pageFilePrefix(for: request))p"
+        ioQueue.async {
+            let fm = FileManager.default
+            guard let files = try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return }
+            for file in files {
+                let name = file.deletingPathExtension().lastPathComponent
+                guard name.hasPrefix(filePrefix),
+                      let storedPage = Int(name.dropFirst(filePrefix.count)),
+                      storedPage > page else { continue }
+                try? fm.removeItem(at: file)
+            }
+        }
+    }
+
+    // MARK: List cache (bookTrends / bookReleases)
+
+    static func bookTrendsKey(service: Int, mediaKind: String, endpoint: String) -> String {
+        ["bookTrends", String(service), mediaKind, endpoint].joined(separator: "|")
+    }
+
+    static func bookReleasesKey(service: Int, mediaKind: String, date: String, endpoint: String) -> String {
+        ["bookReleases", String(service), mediaKind, date, endpoint].joined(separator: "|")
+    }
+
+    static func cachedList(key: String, freshness: TimeInterval, now: Date = Date()) -> CachedList? {
+        if let entry = lists[key] {
+            return CachedList(entry: entry, isFresh: now.timeIntervalSince(entry.loadedAt) < freshness)
+        }
+        let url = listFileURL(for: key)
+        guard let record = readRecord(at: url, expectedKey: key) else { return nil }
+        guard let items = IosTrackingDiscovery.shared.decodeItems(json: record.payload) else {
+            removeFile(at: url)
+            return nil
+        }
+        let entry = ListEntry(items: items, loadedAt: Date(timeIntervalSince1970: record.loadedAt))
+        lists[key] = entry
+        return CachedList(entry: entry, isFresh: now.timeIntervalSince(entry.loadedAt) < freshness)
+    }
+
+    @discardableResult
+    static func storeList(_ items: [IosTrackingItem], key: String, loadedAt: Date = Date()) -> ListEntry {
+        let entry = ListEntry(items: items, loadedAt: loadedAt)
+        lists[key] = entry
+        let payload = IosTrackingDiscovery.shared.encodeItems(items: items)
+        writeRecord(TrackingDiscoveryDiskRecord(key: key, loadedAt: loadedAt.timeIntervalSince1970, payload: payload),
+                    to: listFileURL(for: key))
+        return entry
+    }
+
+    static func forgetList(key: String) {
+        lists.removeValue(forKey: key)
+        removeFile(at: listFileURL(for: key))
+    }
+
+    /// Removes all cached entries from memory and disk (used by UI test resets).
+    static func clearAll() {
+        pages.removeAll()
+        lists.removeAll()
+        writesSincePrune = 0
+        ioQueue.sync {
+            try? FileManager.default.removeItem(at: directory)
+        }
+    }
+
+    // MARK: Disk I/O
+
+    nonisolated private static func sha256Hex(_ text: String) -> String {
+        SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    nonisolated private static func pageFilePrefix(for request: TrackingSectionRequest) -> String {
+        "page_\(sha256Hex(request.requestKey))_"
+    }
+
+    nonisolated private static func pageFileURL(for request: TrackingSectionRequest, page: Int) -> URL {
+        directory.appendingPathComponent("\(pageFilePrefix(for: request))p\(page).json")
+    }
+
+    nonisolated private static func listFileURL(for key: String) -> URL {
+        directory.appendingPathComponent("list_\(sha256Hex(key)).json")
+    }
+
+    nonisolated private static func readRecord(at url: URL, expectedKey: String) -> TrackingDiscoveryDiskRecord? {
+        ioQueue.sync {
+            guard let data = try? Data(contentsOf: url) else { return nil }
+            guard let record = try? JSONDecoder().decode(TrackingDiscoveryDiskRecord.self, from: data),
+                  record.key == expectedKey else {
+                try? FileManager.default.removeItem(at: url)
+                return nil
+            }
+            return record
+        }
+    }
+
+    private static func writeRecord(_ record: TrackingDiscoveryDiskRecord, to url: URL) {
+        guard let data = try? JSONEncoder().encode(record) else { return }
+        writesSincePrune += 1
+        let shouldPrune = writesSincePrune == 1 || writesSincePrune >= pruneInterval
+        if shouldPrune { writesSincePrune = 0 }
+        ioQueue.async {
+            let fm = FileManager.default
+            try? fm.createDirectory(at: directory, withIntermediateDirectories: true)
+            try? data.write(to: url, options: .atomic)
+            if shouldPrune { pruneDiskLocked() }
+        }
+    }
+
+    nonisolated private static func removeFile(at url: URL) {
+        ioQueue.async {
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
+    nonisolated private static func pruneDiskLocked() {
+        let fm = FileManager.default
+        let keys: [URLResourceKey] = [.contentModificationDateKey]
+        guard let files = try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: keys,
+                                                      options: .skipsHiddenFiles) else { return }
+        let cutoff = Date().addingTimeInterval(-maxDiskAge)
+        var kept: [(url: URL, modified: Date)] = []
+        for file in files {
+            let modified = (try? file.resourceValues(forKeys: Set(keys)).contentModificationDate) ?? .distantPast
+            if modified < cutoff {
+                try? fm.removeItem(at: file)
+            } else {
+                kept.append((file, modified))
+            }
+        }
+        guard kept.count > maxDiskEntries else { return }
+        kept.sort { $0.modified < $1.modified }
+        for entry in kept.prefix(kept.count - maxDiskEntries) {
+            try? fm.removeItem(at: entry.url)
+        }
     }
 }
 
@@ -556,26 +774,47 @@ struct TrackingDiscoveryView: View {
     // MARK: Loading
 
     /// Loads [page] of the request into its own slot: switching sections never discards another section's pages or
-    /// error, and a section that failed does not keep the others from loading.
+    /// error, and a section that failed does not keep the others from loading. Stale cached pages are displayed
+    /// immediately while page 1 silently revalidates in the background.
     @MainActor private func load(_ request: TrackingSectionRequest, page: Int, force: Bool) async {
         guard let tracking else { return }
         var feed = feeds[request] ?? Feed()
         if page > 1 && (feed.loading || !feed.hasMore || page != feed.page + 1) { return }
+        var silentRevalidate = false
         if page == 1 && !force {
-            // Pages this exact query loaded a little earlier, here or on the home, shown as they were.
+            // Pages this exact query loaded earlier (in memory or on disk), shown immediately.
             var restored = Feed()
-            while let entry = TrackingDiscoveryCache.fresh(request, page: restored.page + 1) {
+            var allFresh = true
+            while let cached = TrackingDiscoveryCache.cached(request, page: restored.page + 1) {
                 var keys = Set(restored.items.map(\.key))
-                restored.items += entry.items.filter { keys.insert($0.key).inserted }
+                restored.items += cached.entry.items.filter { keys.insert($0.key).inserted }
                 restored.page += 1
-                restored.hasMore = entry.hasMore
-                if !entry.hasMore { break }
+                restored.hasMore = cached.entry.hasMore
+                if !cached.isFresh { allFresh = false }
+                if !cached.entry.hasMore { break }
             }
-            if restored.page > 0 { feeds[request] = restored; return }
+            if restored.page > 0 {
+                if allFresh {
+                    feeds[request] = restored
+                    return
+                }
+                feed = restored
+                silentRevalidate = true
+            }
+        } else if page > 1 && !force, let cached = TrackingDiscoveryCache.cached(request, page: page), cached.isFresh {
+            let before = feed.items.count
+            var keys = Set(feed.items.map(\.key))
+            feed.items += cached.entry.items.filter { keys.insert($0.key).inserted }
+            feed.emptyPages = feed.items.count > before ? 0 : feed.emptyPages + 1
+            feed.page = page
+            feed.hasMore = cached.entry.hasMore
+            feed.loading = false
+            feed.error = nil
+            feeds[request] = feed
+            return
         }
-        if page == 1 && force { TrackingDiscoveryCache.forget(request) }
         let token = UUID()
-        feed.loading = true
+        feed.loading = !silentRevalidate
         feed.error = nil
         feed.token = token
         feeds[request] = feed
@@ -584,6 +823,7 @@ struct TrackingDiscoveryView: View {
             guard var current = feeds[request], current.token == token else { return }
             let before = page == 1 ? 0 : current.items.count
             if page == 1 {
+                TrackingDiscoveryCache.forgetPagesAfter(request, page: 1)
                 current.items = entry.items
             } else {
                 var keys = Set(current.items.map(\.key))
@@ -593,11 +833,14 @@ struct TrackingDiscoveryView: View {
             current.page = page
             current.hasMore = entry.hasMore
             current.loading = false
+            current.error = nil
             feeds[request] = current
         } catch {
             guard var current = feeds[request], current.token == token else { return }
             current.loading = false
-            current.error = error.localizedDescription
+            if !silentRevalidate {
+                current.error = Task.isCancelled ? nil : error.localizedDescription
+            }
             feeds[request] = current
         }
     }

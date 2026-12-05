@@ -10,6 +10,8 @@ import io.ktor.client.plugins.ResponseException
 import io.ktor.client.request.header
 import io.ktor.client.plugins.defaultRequest
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import kotlin.native.Platform
 import platform.Foundation.NSProcessInfo
 import platform.Foundation.NSUserDefaults
@@ -134,6 +136,44 @@ object IosTrackingDiscovery {
     }
 
     private fun parse(season: String) = requireNotNull(TrackingSeason.parse(season)) { "无效的季度" }
+
+    private const val CACHE_SCHEMA_VERSION = 1
+
+    private val cacheJson = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = false
+    }
+
+    /** Lossless JSON encoding of [IosTrackingItem] lists for on-disk discovery caches. */
+    fun encodeItems(items: List<IosTrackingItem>): String =
+        cacheJson.encodeToString(CachedTrackingItems(items = items.map(IosTrackingItem::toCached)))
+
+    /** Decodes a list encoded by [encodeItems]; returns null on malformed, unsupported or corrupt JSON. */
+    fun decodeItems(json: String): List<IosTrackingItem>? =
+        runCatching { cacheJson.decodeFromString<CachedTrackingItems>(json) }
+            .getOrNull()
+            ?.takeIf { it.version == CACHE_SCHEMA_VERSION }
+            ?.items
+            ?.map(CachedTrackingItem::toIosItem)
+
+    /** Lossless JSON encoding of an [IosTrackingPage] (items + hasMore). */
+    fun encodePage(page: IosTrackingPage): String = encodePage(page.items, page.hasMore)
+
+    /** Lossless JSON encoding of a discovery page's [items] and [hasMore] flag. */
+    fun encodePage(items: List<IosTrackingItem>, hasMore: Boolean): String =
+        cacheJson.encodeToString(CachedTrackingPage(items = items.map(IosTrackingItem::toCached), hasMore = hasMore))
+
+    /** Decodes a page encoded by [encodePage]; returns null on malformed, unsupported or corrupt JSON. */
+    fun decodePage(json: String): IosTrackingPage? =
+        runCatching { cacheJson.decodeFromString<CachedTrackingPage>(json) }
+            .getOrNull()
+            ?.takeIf { it.version == CACHE_SCHEMA_VERSION }
+            ?.let { page ->
+                IosTrackingPage(
+                    items = page.items.map(CachedTrackingItem::toIosItem),
+                    hasMore = page.hasMore,
+                )
+            }
 }
 
 class IosTrackingItem internal constructor(
@@ -163,10 +203,91 @@ class IosTrackingItem internal constructor(
 }
 
 /** One page of a catalog; [hasMore] reflects the site's page, not the number of [items] left after filtering. */
-class IosTrackingPage internal constructor(value: TrackingPage) {
-    val items: List<IosTrackingItem> = value.items.map(::IosTrackingItem)
-    val hasMore: Boolean = value.hasMore
+class IosTrackingPage internal constructor(
+    val items: List<IosTrackingItem>,
+    val hasMore: Boolean,
+) {
+    internal constructor(value: TrackingPage) : this(value.items.map(::IosTrackingItem), value.hasMore)
 }
+
+@Serializable
+private data class CachedTrackingItem(
+    val service: Int,
+    val remoteId: Long,
+    val title: String,
+    val alternateTitles: List<String> = emptyList(),
+    val coverUrl: String? = null,
+    val description: String? = null,
+    val score: Float? = null,
+    val scoreMax: Float = 10f,
+    val tags: List<String> = emptyList(),
+    val authors: List<String> = emptyList(),
+    val year: Int? = null,
+    val totalChapters: Int? = null,
+    val url: String = "",
+    val mediaKind: String,
+    val remoteType: String? = null,
+    val releaseDate: String? = null,
+    val seriesId: Long? = null,
+    val detailed: Boolean = false,
+)
+
+@Serializable
+private data class CachedTrackingItems(
+    val version: Int = 1,
+    val items: List<CachedTrackingItem>,
+)
+
+@Serializable
+private data class CachedTrackingPage(
+    val version: Int = 1,
+    val items: List<CachedTrackingItem>,
+    val hasMore: Boolean,
+)
+
+private fun IosTrackingItem.toCached() = CachedTrackingItem(
+    service = value.service,
+    remoteId = value.remoteId,
+    title = value.title,
+    alternateTitles = value.alternateTitles,
+    coverUrl = value.coverUrl,
+    description = value.description,
+    score = value.score?.takeIf(Float::isFinite),
+    scoreMax = value.scoreMax.takeIf(Float::isFinite) ?: 10f,
+    tags = value.tags,
+    authors = value.authors,
+    year = value.year,
+    totalChapters = value.totalChapters,
+    url = value.url,
+    mediaKind = value.mediaKind,
+    remoteType = value.remoteType,
+    releaseDate = value.releaseDate,
+    seriesId = value.seriesId,
+    detailed = detailed,
+)
+
+private fun CachedTrackingItem.toIosItem() = IosTrackingItem(
+    value = TrackingMetadata(
+        service = service,
+        remoteId = remoteId,
+        title = title,
+        alternateTitles = alternateTitles,
+        coverUrl = coverUrl,
+        description = description,
+        score = score?.takeIf(Float::isFinite),
+        scoreMax = scoreMax.takeIf(Float::isFinite) ?: 10f,
+        tags = tags,
+        authors = authors,
+        year = year,
+        totalChapters = totalChapters,
+        url = url,
+        mediaKind = mediaKind,
+        remoteType = remoteType,
+        releaseDate = releaseDate,
+        seriesId = seriesId,
+    ),
+    detailed = detailed,
+)
 
 class IosTrackingPerson internal constructor(value: TrackingPerson) {
     val id = value.id

@@ -24,6 +24,7 @@ final class SuggestionsTests: XCTestCase {
         app.launchArguments = ["-space.enabled", "YES", "-space.kind", "VIDEO",
             "-sources.layout", "list",
             "-browse.tracking.site.VIDEO", "5", "-browse.tracking.category", "calendar",
+            "-tracking.cache.reset", "YES",
             "-tracking.bangumi.apiBase", "http://127.0.0.1:8765/tracking"]
         app.launch()
         app.openBrowseSection("browse.hero.all")
@@ -268,7 +269,7 @@ final class SuggestionsTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-space.enabled", "YES", "-space.kind", "VIDEO", "-sources.layout", "list",
             "-search.pinnedOnly", "NO", "-browse.tracking.site.VIDEO", "5",
-            "-browse.tracking.category", "calendar",
+            "-browse.tracking.category", "calendar", "-tracking.cache.reset", "YES",
             "-tracking.bangumi.apiBase", "http://127.0.0.1:8765/tracking"]
         app.launch()
         importVideoSite(app, url: "http://127.0.0.1:8765/binding/api.php/provide/vod/", title: "关联搜索测试源")
@@ -328,6 +329,7 @@ final class SuggestionsTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-space.enabled", "YES", "-space.kind", "VIDEO", "-sources.layout", "list",
             "-browse.tracking.site.VIDEO", "5", "-browse.tracking.category", "calendar",
+            "-tracking.cache.reset", "YES",
             "-tracking.bangumi.apiBase", "http://127.0.0.1:8765/tracking"]
         app.launch()
         app.openBrowseSection("browse.hero.all")
@@ -343,7 +345,7 @@ final class SuggestionsTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(100))
             after = try await requestCount()
         }
-        XCTAssertGreaterThan(after, before, "Manual refresh must reach the server inside the 15-minute cache window")
+        XCTAssertGreaterThan(after, before, "Manual refresh must reach the server inside the cache window")
         XCTAssertTrue(app.buttons["tracking.preview.\(fixtureAiringID())"].exists, "Keep the results visible while refreshing")
     }
 
@@ -450,7 +452,8 @@ final class SuggestionsTests: XCTestCase {
         let common = ["-suggestions", "YES", "-suggestions_preferred_tags", "动画",
                       "-sources.layout", "list", "-space.enabled", "YES",
                       "-browse.tracking.site.VIDEO", "5", "-browse.tracking.site.MANGA", "5", "-browse.tracking.site.NOVEL", "5",
-                      "-browse.tracking.category", "calendar", "-tracking.bangumi.apiBase", "http://127.0.0.1:8765/tracking"]
+                      "-browse.tracking.category", "calendar", "-tracking.cache.reset", "YES",
+                      "-tracking.bangumi.apiBase", "http://127.0.0.1:8765/tracking"]
         app.launchArguments = common + ["-space.kind", "VIDEO"]
         app.launch()
         func showWebsiteShelf() {
@@ -510,6 +513,7 @@ final class SuggestionsTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-space.enabled", "YES", "-space.kind", "",
             "-browse.tracking.kind", "VIDEO", "-browse.tracking.site.VIDEO", "5",
+            "-tracking.cache.reset", "YES",
             "-tracking.bangumi.apiBase", "http://127.0.0.1:8765/tracking"]
         app.launch()
         app.mainTab("浏览").tap()
@@ -558,6 +562,7 @@ final class SuggestionsTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-space.enabled", "YES", "-space.kind", "VIDEO", "-sources.layout", "list",
             "-browse.tracking.site.VIDEO", "5", "-tracking.discovery.sections", "", "-tracking.discovery.options", "",
+            "-tracking.cache.reset", "YES",
             "-tracking.bangumi.apiBase", "http://127.0.0.1:8765/tracking"]
         app.launch()
         app.mainTab("浏览").tap()
