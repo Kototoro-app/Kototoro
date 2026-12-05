@@ -366,14 +366,12 @@ class DownloadWorker @AssistedInject constructor(
             }
             queuePreferences.remove(id)
             Result.success(currentState.toWorkData())
-        } catch (_: CancellationException) {
+        } catch (e: CancellationException) {
             withContext(NonCancellable) {
                 val notification = notificationFactory.create(currentState.copy(isStopped = true))
                 notificationManager.notify(id.hashCode(), notification)
             }
-            Result.failure(
-                currentState.copy(eta = -1L, isStuck = false).toWorkData(),
-            )
+            throw e
         } catch (e: Exception) {
             Log.e(
                 "DownloadWorker",
@@ -1511,7 +1509,7 @@ class DownloadWorker @AssistedInject constructor(
                 if (headers.none { it.key.equals("referer", ignoreCase = true) }) {
                     headers["Referer"] = deriveReferer(download.url, manga)
                 }
-                runCatching {
+                runCatchingCancellable {
                     val file = downloadFile(
                         repo = repo,
                         url = download.url,
@@ -2637,30 +2635,20 @@ class DownloadWorker @AssistedInject constructor(
         android.util.Log.i("DownloadWorker", "HLS output file: ${outputFile.uri}")
         val keyCache: MutableMap<String, ByteArray> = ConcurrentHashMap()
         val stateFile = outputFile.getParentFile()?.findOrCreateFile("${outputFile.name}.state")
-        val savedState = stateFile?.takeIf { it.exists() && it.length() > 0L }?.let { file ->
-            runCatching {
-                file.openInputStream().bufferedReader().use { it.readLines() }
-            }.getOrNull()
-        }
-        val resumeIndex = savedState
-            ?.takeIf { it.firstOrNull() == mediaUrl }
-            ?.getOrNull(1)
-            ?.toIntOrNull()
-            ?.coerceIn(0, segments.size)
-            ?.takeIf { it == 0 || outputFile.length() > 0L }
-            ?: 0
-        if (resumeIndex == 0 && outputFile.length() > 0L) {
-            outputFile.openOutputStream(false).use { it.flush() }
-        }
-        var writtenTotal = if (resumeIndex > 0) outputFile.length().coerceAtLeast(0L) else 0L
+        val target = UniFileHlsOutputTarget(outputFile = outputFile, stateFile = stateFile)
         val priorTotalBytes = estimateHlsTotalBytes(source, mediaUrl, mediaText, headers)
-        outputFile.openOutputStream(resumeIndex > 0).sink().buffer().use { sink ->
-            val total = segments.size.coerceAtLeast(1)
-            onProgress(
-                resumeIndex,
-                total,
-                DownloadByteProgress.forSegments(writtenTotal, resumeIndex, total, priorTotalBytes),
-            )
+        val total = segments.size.coerceAtLeast(1)
+        var writtenTotal = 0L
+        writeHlsSegmentsWithResume(
+            target = target,
+            mediaUrl = mediaUrl,
+            totalSegments = segments.size,
+            priorTotalBytes = priorTotalBytes,
+            onProgress = { cur, tot, bytes ->
+                writtenTotal = bytes.downloadedBytes
+                onProgress(cur, tot, bytes)
+            },
+        ) { resumeIndex, onSegment ->
             val remaining = segments.withIndex().drop(resumeIndex)
             remaining.chunked(DownloadPolicy.HLS_SEGMENT_CONCURRENCY).forEach { batch ->
                 val downloaded = coroutineScope {
@@ -2680,16 +2668,12 @@ class DownloadWorker @AssistedInject constructor(
                 }
                 batch.zip(downloaded).forEach { (indexed, bytes) ->
                     val decrypted = bytes ?: throw IOException("HLS segment ${indexed.index} failed")
-                    sink.write(decrypted)
-                    writtenTotal += decrypted.size.toLong()
+                    onSegment(indexed.index, decrypted)
                     if (indexed.index < 3 || indexed.index == total - 1) {
                         android.util.Log.d(
                             "DownloadWorker",
                             "HLS seg[${indexed.index}/$total] decrypted=${decrypted.size} out=${outputFile.length()}",
                         )
-                    }
-                    if (indexed.index % 5 == 0) {
-                        sink.flush()
                     }
                     if (indexed.index % 25 == 0) {
                         android.util.Log.d(
@@ -2697,21 +2681,9 @@ class DownloadWorker @AssistedInject constructor(
                             "HLS progress[${indexed.index}/$total] written=$writtenTotal out=${outputFile.length()}",
                         )
                     }
-                    onProgress(
-                        indexed.index + 1,
-                        total,
-                        DownloadByteProgress.forSegments(writtenTotal, indexed.index + 1, total, priorTotalBytes),
-                    )
-                    sink.flush()
-                    stateFile?.openOutputStream(false)?.bufferedWriter()?.use { state ->
-                        state.write(mediaUrl)
-                        state.newLine()
-                        state.write((indexed.index + 1).toString())
-                    }
                 }
             }
         }
-        stateFile?.delete()
         android.util.Log.i(
             "DownloadWorker",
             "HLS complete: written=$writtenTotal out=${outputFile.length()} segments=${segments.size}",
