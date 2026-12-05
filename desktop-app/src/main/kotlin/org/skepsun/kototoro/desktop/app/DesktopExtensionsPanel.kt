@@ -36,6 +36,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -475,12 +477,19 @@ internal fun ManagedSourceSwitchRow(
     }
 }
 
+/** The picked ids as a plain list, so the selection survives the tab switch in the same file's page. */
+private val selectedSourceIdsSaver = listSaver<Set<String>, String>(
+    save = { selected -> selected.toList() },
+    restore = { saved -> saved.toSet() },
+)
+
 /**
  * Android's unified source list, reduced to what Windows can honour: one switch per source, the enabled/disabled
  * filter and the "apply to everything in the current filter" buttons. A disabled source stays installed (its works,
  * downloads and preference store are untouched) and simply leaves browsing, search, the source filters,
  * recommendations and change-source targets, exactly like Android's enabled-only source list.
  */
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ManagedSources(
@@ -488,8 +497,8 @@ private fun ManagedSources(
     state: DesktopAppState,
     enabled: Boolean,
 ) {
-    var query by remember { mutableStateOf("") }
-    var filter by remember { mutableStateOf(DesktopSourceEnabledFilter.ALL) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var filter by rememberSaveable { mutableStateOf(DesktopSourceEnabledFilter.ALL) }
     var pendingBatch by remember { mutableStateOf<Boolean?>(null) }
     // Android's `SetSelectedSourcesNsfw` dialog: only a mixed selection needs it, a uniform one toggles immediately.
     var pendingNsfw by remember { mutableStateOf(false) }
@@ -497,8 +506,10 @@ private fun ManagedSources(
     var pendingDelete by remember { mutableStateOf<SelectedSourcesDeletePlan?>(null) }
     // Android's `selectedSourceIds` with its own lifetime: a tap on a source in selection mode joins or leaves the set,
     // an empty set ends the mode, and the rows are switches again — exactly Android's `isSelectionMode`.
-    var selected by remember { mutableStateOf(emptySet<String>()) }
-    var selectMode by remember { mutableStateOf(false) }
+    var selected by rememberSaveable(stateSaver = selectedSourceIdsSaver) {
+        mutableStateOf(emptySet<String>())
+    }
+    var selectMode by rememberSaveable { mutableStateOf(false) }
     val selecting = selectMode || selected.isNotEmpty()
     var facets by remember { mutableStateOf(DesktopSourceFacets()) }
     val facetOptions = remember(state.sources) { sourceFacetOptions(state.sources) }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -41,7 +42,7 @@ import org.skepsun.kototoro.explore.ui.compose.sourceQuickAccessMetrics
  */
 @Composable
 internal fun DesktopSourceGrid(controller: DesktopController, state: DesktopAppState, enabled: Boolean) {
-    var query by remember { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
     val settings = state.sourceSettings
     val sources = remember(state.enabledSources, query, state.exploreFilter, settings, state.sourceNsfwOverrides) {
         settings.sorted(state.enabledSources.filter {

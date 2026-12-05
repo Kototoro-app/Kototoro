@@ -36,6 +36,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,8 +73,13 @@ import org.skepsun.kototoro.settings.compose.SettingsMaterialIcons
 internal fun DesktopMorePanel(controller: DesktopController, enabled: Boolean, onExitRequest: () -> Unit = {}) {
     val state by controller.state.collectAsState()
     var dialog by remember { mutableStateOf<DesktopMoreDialog?>(null) }
-    var section by remember { mutableStateOf(DesktopMoreSection.CONTENT) }
-    var opened by remember { mutableStateOf<DesktopMoreEntry?>(null) }
+    var section by rememberSaveable { mutableStateOf(DesktopMoreSection.CONTENT) }
+    var opened by rememberSaveable { mutableStateOf<DesktopMoreEntry?>(null) }
+    // The levels a page opened inside the entry. The column draws the last one; "‹ back" pops it, so any page that
+    // offers a list can keep drilling down without the stack being capped at a fixed depth.
+    var trail by rememberSaveable(stateSaver = moreTrailSaver) {
+        mutableStateOf<List<MoreSubTarget>>(emptyList())
+    }
 
     val open: (DesktopMoreEntry) -> Unit = { entry ->
         if (entry.isAction) {
@@ -585,6 +592,75 @@ private fun DesktopMoreDialogs(
         null -> Unit
     }
 }
+
+/**
+ * What the left column draws. [Sections] and [Entries] are the fixed two levels; [Deeper] is the top of the stack a
+ * page pushed, so its depth grows with the stack instead of stopping at a third level. [key] names the level, not the
+ * selected row: changing the selection must not replay the level transition.
+ */
+private sealed interface MoreLeftState {
+    val depth: Int
+    val key: Int
+
+    data object Sections : MoreLeftState {
+        override val depth = 0
+        override val key = 0
+    }
+
+    data class Entries(val entry: DesktopMoreEntry) : MoreLeftState {
+        override val depth = 1
+        override val key = 1 + entry.ordinal
+    }
+
+    data class Deeper(
+        val entry: DesktopMoreEntry,
+        val target: MoreSubTarget,
+        val level: Int,
+        /** The upper level's name, printed by "‹ <name>". */
+        val backLabel: String,
+    ) : MoreLeftState {
+        override val depth = level + 1
+        override val key = 100 + level * 10 + target.kind.ordinal
+    }
+}
+
+/** A row a deeper level offers; the same shape for every page that supplies a list. */
+private data class MoreLevelRow(
+    val key: String,
+    val title: String,
+    val summary: String? = null,
+    val icon: String? = null,
+    val testTag: String,
+)
+
+/**
+ * A level below the entry list. A page pushes one by calling its `onOpenSource`-style callback; the More shell does not
+ * need to know how the page drew the list, only that a row was chosen.
+ */
+private sealed interface MoreSubTarget {
+    val key: String
+    val kind: MoreSubKind
+
+    /** The name of this level; a level pushed on top of it prints it in its "‹ back" row. */
+    val title: String
+
+    fun withKey(key: String): MoreSubTarget
+
+    data class Source(override val key: String, override val title: String) : MoreSubTarget {
+        override val kind = MoreSubKind.SOURCES
+        override fun withKey(key: String) = Source(key, title)
+    }
+}
+
+private enum class MoreSubKind { SOURCES }
+
+/** A level is rebuilt from its key and title, the two fields the "‹ back" row and the page identity need. */
+private val moreTrailSaver = listSaver<List<MoreSubTarget>, String>(
+    save = { trail -> trail.flatMap { listOf(it.key, it.title) } },
+    restore = { saved ->
+        saved.chunked(2).map { MoreSubTarget.Source(key = it[0], title = it[1]) }
+    },
+)
 
 /** The categories the wide settings window lists on the left; each one draws its entries on the right. */
 private enum class DesktopMoreSection {
