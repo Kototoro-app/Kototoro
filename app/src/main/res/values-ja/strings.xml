@@ -3744,6 +3744,7 @@
     <string name="novel_reader_tts_not_ready">音声読み上げの準備ができていません</string>
     <string name="novel_reader_tts_start_failed">音声読み上げの開始に失敗しました: %1$s</string>
     <string name="novel_reader_tts_no_system_voice">利用可能なシステム音声がありません</string>
+    <string name="novel_reader_tts_engine_failed">読み上げエンジンを起動できません。システム設定で音声エンジンを選択またはインストールするか、読み上げ設定で別のエンジンを選んでください。</string>
     <string name="novel_reader_tts_no_http_config">オンライン音声設定がインポートされていません。設定からインポートしてください</string>
     <string name="novel_reader_tts_notification_reading">読み上げ中…</string>
     <string name="novel_reader_no_chapters">チャプターなし</string>

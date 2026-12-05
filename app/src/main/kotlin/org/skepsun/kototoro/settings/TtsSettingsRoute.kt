@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.media.MediaPlayer
 import android.speech.tts.TextToSpeech
+import org.skepsun.kototoro.reader.novel.tts.engine.openSystemTextToSpeech
 import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
@@ -443,10 +444,13 @@ class TtsSettingsCoordinator(
         systemVoiceSummaryFlow.value = string(R.string.loading_)
 
         localTts?.shutdown()
-        localTts = TextToSpeech(context) { status ->
-            if (status != TextToSpeech.SUCCESS) {
+        localTts = null
+        // Falls back to each installed engine when no default engine is set (see openSystemTextToSpeech).
+        openSystemTextToSpeech(context) { opened ->
+            localTts = opened
+            if (opened == null) {
                 systemVoiceSummaryFlow.value = string(R.string.tts_system_voice_unavailable)
-                return@TextToSpeech
+                return@openSystemTextToSpeech
             }
 
             val voices = try {
@@ -473,7 +477,7 @@ class TtsSettingsCoordinator(
                     ),
                 )
                 systemVoiceSummaryFlow.value = null
-                return@TextToSpeech
+                return@openSystemTextToSpeech
             }
 
             val locales = try {

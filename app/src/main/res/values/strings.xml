@@ -4037,6 +4037,7 @@
     <string name="novel_reader_tts_not_ready">Text-to-speech is not ready yet</string>
     <string name="novel_reader_tts_start_failed">Failed to start text-to-speech: %1$s</string>
     <string name="novel_reader_tts_no_system_voice">No system voices available</string>
+    <string name="novel_reader_tts_engine_failed">Text-to-speech could not start. Choose or install a speech engine in the system settings, or pick another engine in TTS settings.</string>
     <string name="novel_reader_tts_no_http_config">No online voice configurations imported yet. Import one in Settings</string>
     <string name="novel_reader_tts_notification_reading">Reading aloud…</string>
     <string name="novel_reader_no_chapters">No chapters</string>
