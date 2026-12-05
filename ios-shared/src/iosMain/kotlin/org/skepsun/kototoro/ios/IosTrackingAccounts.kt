@@ -16,7 +16,12 @@ import org.skepsun.kototoro.tracking.discovery.*
 import org.skepsun.kototoro.tracking.domain.TrackingChapter
 import org.skepsun.kototoro.tracking.domain.resolveAbsoluteChapterNumber
 
-class IosTrackingAccount internal constructor(val service: Int, val username: String, val userId: String)
+class IosTrackingAccount internal constructor(
+    val service: Int,
+    val username: String,
+    val userId: String,
+    val avatarUrl: String? = null,
+)
 
 class IosTrackingProgress internal constructor(internal val value: TrackingEntry, val exists: Boolean) {
     val status: String get() = value.status
@@ -56,7 +61,7 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
 
     @Throws(Exception::class)
     suspend fun accounts(): List<IosTrackingAccount> = mutex.withLock {
-        sessions.values.map { IosTrackingAccount(it.service, it.username, it.userId) }
+        sessions.values.map { IosTrackingAccount(it.service, it.username, it.userId, it.avatarUrl) }
     }
 
     @Throws(Exception::class)

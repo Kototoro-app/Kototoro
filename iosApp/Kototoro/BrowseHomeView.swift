@@ -70,8 +70,14 @@ struct BrowseHomeView: View {
     @State private var heroSelection: String?
     @State private var heroTint: (identity: String, color: Color)?
     @State private var suggestions: [IosSourceContent] = []
+    @State private var accountSheetSite: AccountSheetTarget?
     @State private var topInset: CGFloat = 0
     @ScaledMetric(relativeTo: .largeTitle) private var heroHeight: CGFloat = 300
+
+    private struct AccountSheetTarget: Identifiable {
+        let site: IosTrackingSite
+        var id: Int32 { site.id }
+    }
 
     private struct RailState {
         var items: [IosTrackingItem] = []
@@ -153,6 +159,27 @@ struct BrowseHomeView: View {
     private var isSchedule: Bool { scheduleSection != nil }
 
     private var hasSeriesSchedule: Bool { sections.contains { $0.id == "calendar_tv" } }
+
+    /// The site's native genre/format catalog section for the current media kind, used to render the 2×2 cover mosaic.
+    private var genreSection: IosTrackingDiscoverySection? {
+        sections.first { ($0.parameter == "GENRE" || $0.parameter == "FORMAT") && !$0.options.isEmpty }
+    }
+
+    /// Deduplicated tracking items already loaded on the home page, used as zero-network artwork for tag mosaics.
+    private func loadedArtworkPool(leading heroes: [IosTrackingItem]) -> [IosTrackingItem] {
+        var seen = Set<String>()
+        var result: [IosTrackingItem] = []
+        for item in heroes {
+            if item.coverUrl != nil, seen.insert(item.key).inserted { result.append(item) }
+        }
+        for section in previewSections + railsBelowLead {
+            guard let list = rails[railRequest(section)]?.items else { continue }
+            for item in list where item.coverUrl != nil && seen.insert(item.key).inserted {
+                result.append(item)
+            }
+        }
+        return result
+    }
 
     /// A home section's request: the schedule strip's day for a calendar, today otherwise; seasons are the current ones.
     private func railRequest(_ section: IosTrackingDiscoverySection, day: Date? = nil) -> TrackingSectionRequest {
@@ -337,6 +364,9 @@ struct BrowseHomeView: View {
                 ForEach(railItems(leading: items)) { rail in
                     siteSection(rail.section, items: rail.items, primary: rail.primary, style: rail.style)
                 }
+                if let genreSection, let selectedSite {
+                    genreWallSection(genreSection, site: selectedSite, pool: loadedArtworkPool(leading: items))
+                }
                 suggestionsSection(excluding: Set(next.map(\.key)))
             }
             .padding(.bottom, 24)
@@ -353,6 +383,13 @@ struct BrowseHomeView: View {
             }
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if !sites.isEmpty { siteMenu }
+                if let site = selectedSite, site.supportsAccount {
+                    TrackingAccountAvatarButton(
+                        site: site,
+                        accountsModel: library.trackingAccounts,
+                        onOpenSheet: { accountSheetSite = AccountSheetTarget(site: site) }
+                    )
+                }
                 NavigationLink {
                     SourceCatalogView(library: library, model: model)
                 } label: {
@@ -389,7 +426,18 @@ struct BrowseHomeView: View {
             }
         }
         .task(id: suggestionIdentity) { await loadSuggestions() }
+        .task(id: tracking != nil) { await library.trackingAccounts.prepare(tracking) }
         .task(id: tintIdentity) { await loadTint(lead, identity: tintIdentity) }
+        .sheet(item: $accountSheetSite) { target in
+            NavigationStack {
+                TrackingAccountView(site: target.site, model: library.trackingAccounts)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("完成") { accountSheetSite = nil }
+                        }
+                    }
+            }
+        }
         .sensoryFeedback(.selection, trigger: dayOffset)
     }
 
@@ -692,12 +740,16 @@ struct BrowseHomeView: View {
                     .padding(.horizontal, 16)
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel(section.title)
+            } else if style == .featuredMix {
+                FeaturedMixRail(items: items, onPreview: onPreview)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel(section.title)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: style == .movieWide ? 12 : 10) {
-                        ForEach(Array(items.enumerated()), id: \.element.key) { index, item in
+                        ForEach(items, id: \.key) { item in
                             Button { onPreview(item) } label: {
-                                ImmersiveTrackingCard(item: item, style: style, isFeatured: style == .featuredMix && index == 0)
+                                ImmersiveTrackingCard(item: item, style: style, isFeatured: false)
                             }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("browse.site.\(item.remoteId)")
@@ -847,6 +899,34 @@ struct BrowseHomeView: View {
               !Task.isCancelled, trendRequest == token, baseIdentity == identity else { return }
         TrackingDiscoveryCache.storeList(items, key: key)
         trends = (identity, items)
+    }
+
+    // MARK: Genres
+
+    private func genreWallSection(_ section: IosTrackingDiscoverySection, site: IosTrackingSite,
+                                  pool: [IosTrackingItem]) -> some View {
+        let options = Array(section.options.prefix(8))
+        return VStack(alignment: .leading, spacing: 8) {
+            SectionHeader(title: section.title, caption: site.title) {
+                NavigationLink {
+                    TrackingDiscoveryView(service: Int(site.id), mediaKind: siteKind, sectionId: section.id,
+                                          onPreview: onPreview)
+                } label: { AllLabel() }
+                    .allEntry(section.title, identifier: "browse.genre.all")
+            }
+            GenreCoverMosaicGrid(
+                options: options,
+                pool: pool,
+                columns: sizeClass == .regular ? 6 : 4,
+                destination: { option in
+                    TrackingDiscoveryView(service: Int(site.id), mediaKind: siteKind, sectionId: section.id,
+                                          option: option.value, onPreview: onPreview)
+                }
+            )
+            .padding(.horizontal, 16)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(section.title)
+        }
     }
 
     // MARK: Suggestions
@@ -1092,17 +1172,174 @@ private struct ScheduleStrip: View {
 }
 
 private enum HomeRailStyle {
-    /// First card is a large spotlight card, followed by vertical immersive posters of the same height.
+    /// Left 1 large 2:3 poster + right 2-row horizontal grid of small 2:3 immersive posters of matching total height.
     case featuredMix
     /// Wide 16:9 movie posters reusing ContentCollection's movie grid proportion and overlay styling.
     case movieWide
     /// Standard 2:3 vertical immersive poster cards reusing ContentCollection's compact grid overlay styling.
     case immersivePoster
-    /// High-density textless cover wall (4×2 on compact, 6 columns on regular) for all-time charts.
+    /// High-density 4-column (6 on regular) immersive compact cover grid for all-time charts.
     case coverWall
 }
 
-/// High-density textless cover wall for all-time charts: pure rounded posters with tight spacing.
+/// Left 1 large 2:3 poster aligned flush with a 2-row horizontal grid of small 2:3 immersive posters on the right.
+private struct FeaturedMixRail: View {
+    let items: [IosTrackingItem]
+    let onPreview: (IosTrackingItem) -> Void
+
+    @ScaledMetric(relativeTo: .caption) private var smallWidthBase: CGFloat = 84
+    private let rowSpacing: CGFloat = 8
+
+    var body: some View {
+        let smallWidth = min(smallWidthBase, 108)
+        let smallHeight = smallWidth * 1.5
+        let totalHeight = smallHeight * 2 + rowSpacing
+        let largeWidth = totalHeight * 2 / 3
+        let rows = [
+            GridItem(.fixed(smallHeight), spacing: rowSpacing),
+            GridItem(.fixed(smallHeight), spacing: rowSpacing),
+        ]
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(alignment: .top, spacing: 8) {
+                if let first = items.first {
+                    Button { onPreview(first) } label: {
+                        ImmersiveTrackingPoster(
+                            item: first,
+                            size: CGSize(width: largeWidth, height: totalHeight),
+                            cornerRadius: 12,
+                            titleFont: .subheadline.weight(.bold),
+                            showsSubtitle: true,
+                            compactBadge: false
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("browse.site.\(first.remoteId)")
+                }
+                if items.count > 1 {
+                    LazyHGrid(rows: rows, spacing: 8) {
+                        ForEach(Array(items.dropFirst()), id: \.key) { item in
+                            Button { onPreview(item) } label: {
+                                ImmersiveTrackingPoster(
+                                    item: item,
+                                    size: CGSize(width: smallWidth, height: smallHeight),
+                                    cornerRadius: 9,
+                                    titleFont: .caption2.weight(.semibold),
+                                    showsSubtitle: false,
+                                    compactBadge: true
+                                )
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("browse.site.\(item.remoteId)")
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 4)
+        }
+    }
+}
+
+/// Fixed-size 2:3 immersive poster used by FeaturedMixRail (large lead card and right-side 2-row small cards).
+private struct ImmersiveTrackingPoster: View {
+    let item: IosTrackingItem
+    let size: CGSize
+    let cornerRadius: CGFloat
+    let titleFont: Font
+    let showsSubtitle: Bool
+    let compactBadge: Bool
+
+    private var formattedScore: String? {
+        guard let score = item.score, item.scoreMax > 0, score.floatValue > 0 else { return nil }
+        return String(format: "%.1f", score.floatValue / item.scoreMax * 10)
+    }
+
+    private var subtitle: String? {
+        guard showsSubtitle else { return nil }
+        if let date = item.releaseDate.flatMap(TrackingLocalDate.date) {
+            return String(localized: "\(date.formatted(.dateTime.month().day())) 发售")
+        }
+        var parts: [String] = []
+        if let year = item.year, year.intValue > 0 { parts.append(String(year.intValue)) }
+        parts.append(contentsOf: item.tags.prefix(2))
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        ZStack(alignment: .bottomLeading) {
+            TrackingCoverImage(urlString: item.coverUrl, maxPixelSize: showsSubtitle ? 700 : 450) {
+                Rectangle().fill(.quaternary)
+                    .overlay { Image(systemName: "photo").foregroundStyle(.secondary) }
+            }
+            .frame(width: size.width, height: size.height)
+            .clipped()
+
+            LinearGradient(colors: [.black.opacity(0.22), .black.opacity(0.05), .clear],
+                           startPoint: .leading, endPoint: .trailing)
+                .frame(width: 5)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .allowsHitTesting(false)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.title)
+                    .font(titleFont)
+                    .foregroundStyle(.white)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.caption2)
+                        .foregroundStyle(.white.opacity(0.82))
+                        .lineLimit(1)
+                }
+            }
+            .padding(.horizontal, compactBadge ? 6 : 9)
+            .padding(.top, compactBadge ? 18 : 30)
+            .padding(.bottom, compactBadge ? 6 : 9)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                LinearGradient(stops: [
+                    .init(color: .clear, location: 0),
+                    .init(color: .black.opacity(0.42), location: 0.48),
+                    .init(color: .black.opacity(0.82), location: 1),
+                ], startPoint: .top, endPoint: .bottom)
+            )
+            .allowsHitTesting(false)
+        }
+        .frame(width: size.width, height: size.height)
+        .overlay(alignment: .topTrailing) {
+            if let formattedScore {
+                HStack(spacing: 2) {
+                    Image(systemName: "star.fill")
+                        .font(.system(size: compactBadge ? 8 : 10, weight: .bold))
+                        .foregroundStyle(.yellow)
+                    Text(verbatim: formattedScore)
+                        .font((compactBadge ? Font.system(size: 10, weight: .bold) : Font.caption.weight(.bold)).monospacedDigit())
+                        .foregroundStyle(.white)
+                }
+                .padding(.horizontal, compactBadge ? 5 : 7)
+                .padding(.vertical, compactBadge ? 2 : 3)
+                .background(.black.opacity(0.58), in: .capsule)
+                .overlay { Capsule().strokeBorder(.white.opacity(0.18), lineWidth: 0.5) }
+                .padding(compactBadge ? 5 : 7)
+                .allowsHitTesting(false)
+            }
+        }
+        .clipShape(shape)
+        .overlay { shape.strokeBorder(.primary.opacity(0.12), lineWidth: 0.5) }
+        .background {
+            shape.fill(Color(uiColor: .secondarySystemBackground))
+                .shadow(color: .black.opacity(0.14), radius: showsSubtitle ? 5 : 2.5, y: showsSubtitle ? 2.5 : 1)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([item.title, formattedScore.map { String(localized: "评分 \($0)") }, subtitle]
+            .compactMap { $0 }.joined(separator: "，"))
+    }
+}
+
+/// High-density 4-column (6 on regular) immersive compact grid for all-time charts with bottom gradient titles
+/// and top-right score capsules, matching ContentCollection's compact grid style.
 private struct CompactCoverWall: View {
     let items: [IosTrackingItem]
     let columns: Int
@@ -1112,10 +1349,16 @@ private struct CompactCoverWall: View {
         Array(repeating: GridItem(.flexible(), spacing: 6), count: max(columns, 1))
     }
 
+    private func formattedScore(_ item: IosTrackingItem) -> String? {
+        guard let score = item.score, item.scoreMax > 0, score.floatValue > 0 else { return nil }
+        return String(format: "%.1f", score.floatValue / item.scoreMax * 10)
+    }
+
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
         LazyVGrid(columns: gridColumns, spacing: 6) {
             ForEach(items, id: \.key) { item in
+                let score = formattedScore(item)
                 Button { onPreview(item) } label: {
                     Color.clear
                         .aspectRatio(2 / 3, contentMode: .fit)
@@ -1125,18 +1368,216 @@ private struct CompactCoverWall: View {
                                     .overlay { Image(systemName: "photo").font(.caption).foregroundStyle(.secondary) }
                             }
                         }
+                        .overlay(alignment: .bottomLeading) {
+                            Text(item.title)
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                                .padding(.horizontal, 5)
+                                .padding(.top, 16)
+                                .padding(.bottom, 5)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(
+                                    LinearGradient(colors: [.clear, .black.opacity(0.76)],
+                                                   startPoint: .top, endPoint: .bottom)
+                                )
+                        }
+                        .overlay(alignment: .topTrailing) {
+                            if let score {
+                                HStack(spacing: 1.5) {
+                                    Image(systemName: "star.fill")
+                                        .font(.system(size: 7.5, weight: .bold))
+                                        .foregroundStyle(.yellow)
+                                    Text(verbatim: score)
+                                        .font(.system(size: 9.5, weight: .bold).monospacedDigit())
+                                        .foregroundStyle(.white)
+                                }
+                                .padding(.horizontal, 4.5)
+                                .padding(.vertical, 2)
+                                .background(.black.opacity(0.58), in: .capsule)
+                                .padding(4)
+                            }
+                        }
                         .clipShape(shape)
-                        .overlay { shape.strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
+                        .overlay { shape.strokeBorder(.primary.opacity(0.12), lineWidth: 0.5) }
                         .background {
                             shape.fill(Color(uiColor: .secondarySystemBackground))
-                                .shadow(color: .black.opacity(0.1), radius: 2, y: 1)
+                                .shadow(color: .black.opacity(0.12), radius: 2, y: 1)
                         }
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(item.title)
+                .accessibilityLabel([item.title, score.map { String(localized: "评分 \($0)") }]
+                    .compactMap { $0 }.joined(separator: "，"))
                 .accessibilityIdentifier("tracking.preview.\(item.key)")
             }
         }
+    }
+}
+
+/// Genre / category entry cards: each card holds an ultra-compact 2×2 textless cover mosaic drawn from already-loaded
+/// home works (zero extra network requests) with the category title overlaid at the bottom.
+private struct GenreCoverMosaicGrid<Destination: View>: View {
+    let options: [IosTrackingSectionOption]
+    let pool: [IosTrackingItem]
+    let columns: Int
+    @ViewBuilder let destination: (IosTrackingSectionOption) -> Destination
+
+    private var gridColumns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: 8), count: max(columns, 1))
+    }
+
+    private func covers(for option: IosTrackingSectionOption, index: Int) -> [String?] {
+        let needleTitle = option.title.lowercased()
+        let needleValue = option.value.lowercased()
+        var urls: [String] = []
+        var seen = Set<String>()
+        for item in pool {
+            guard let url = item.coverUrl else { continue }
+            let matched = item.tags.contains { tag in
+                let lower = tag.lowercased()
+                return lower == needleTitle || lower == needleValue
+                    || lower.contains(needleTitle) || needleTitle.contains(lower)
+            }
+            if matched && seen.insert(url).inserted {
+                urls.append(url)
+                if urls.count == 4 { break }
+            }
+        }
+        if urls.count < 4 && !pool.isEmpty {
+            let start = (index * 4) % pool.count
+            for offset in 0..<pool.count where urls.count < 4 {
+                if let url = pool[(start + offset) % pool.count].coverUrl, seen.insert(url).inserted {
+                    urls.append(url)
+                }
+            }
+        }
+        while urls.count < 4 {
+            urls.append("")
+        }
+        return urls.map { $0.isEmpty ? nil : $0 }
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        LazyVGrid(columns: gridColumns, spacing: 8) {
+            ForEach(Array(options.enumerated()), id: \.element.value) { index, option in
+                let mosaic = covers(for: option, index: index)
+                NavigationLink { destination(option) } label: {
+                    VStack(spacing: 2) {
+                        HStack(spacing: 2) {
+                            tinyTile(mosaic[0])
+                            tinyTile(mosaic[1])
+                        }
+                        HStack(spacing: 2) {
+                            tinyTile(mosaic[2])
+                            tinyTile(mosaic[3])
+                        }
+                    }
+                    .padding(2)
+                    .background(Color(uiColor: .secondarySystemGroupedBackground))
+                    .overlay(alignment: .bottomLeading) {
+                        Text(option.title)
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                            .padding(.horizontal, 6)
+                            .padding(.top, 16)
+                            .padding(.bottom, 5)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(
+                                LinearGradient(colors: [.clear, .black.opacity(0.78)],
+                                               startPoint: .top, endPoint: .bottom)
+                            )
+                    }
+                    .clipShape(shape)
+                    .overlay { shape.strokeBorder(.primary.opacity(0.12), lineWidth: 0.5) }
+                    .shadow(color: .black.opacity(0.1), radius: 2.5, y: 1)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(option.title)
+                .accessibilityIdentifier("browse.genre.\(option.value)")
+            }
+        }
+    }
+
+    private func tinyTile(_ url: String?) -> some View {
+        Color.clear
+            .aspectRatio(2 / 3, contentMode: .fit)
+            .overlay {
+                if let url {
+                    TrackingCoverImage(urlString: url, maxPixelSize: 220) {
+                        Rectangle().fill(.quaternary)
+                    }
+                } else {
+                    Rectangle().fill(.quaternary)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+    }
+}
+
+/// Toolbar avatar control for the selected tracking site: shows the user's avatar or initial when signed in (opening
+/// a quick account menu), or a sign-in avatar prompt when signed out (opening the login sheet).
+private struct TrackingAccountAvatarButton: View {
+    let site: IosTrackingSite
+    @ObservedObject var accountsModel: TrackingAccountsModel
+    let onOpenSheet: () -> Void
+
+    private var username: String? { accountsModel.accounts[site.id] }
+    private var avatarUrl: String? { accountsModel.avatars[site.id] }
+
+    var body: some View {
+        if let username {
+            Menu {
+                Text("\(site.title) · \(username)")
+                Button {
+                    onOpenSheet()
+                } label: {
+                    Label("账号与我的列表", systemImage: "person.crop.circle")
+                }
+                Divider()
+                Button(role: .destructive) {
+                    Task { try? await accountsModel.disconnect(site.id) }
+                } label: {
+                    Label("断开账号连接", systemImage: "rectangle.portrait.and.arrow.right")
+                }
+            } label: {
+                avatarView(username: username)
+            }
+            .accessibilityLabel(String(localized: "\(site.title) 账号：\(username)"))
+            .accessibilityIdentifier("browse.account")
+        } else {
+            Button(action: onOpenSheet) {
+                Image(systemName: "person.crop.circle.badge.plus")
+                    .font(.title3)
+            }
+            .accessibilityLabel(String(localized: "登录 \(site.title) 账号"))
+            .accessibilityIdentifier("browse.account")
+        }
+    }
+
+    @ViewBuilder
+    private func avatarView(username: String) -> some View {
+        if let avatarUrl {
+            TrackingCoverImage(urlString: avatarUrl, maxPixelSize: 120) {
+                initialCircle(username)
+            }
+            .frame(width: 28, height: 28)
+            .clipShape(.circle)
+            .overlay { Circle().strokeBorder(.primary.opacity(0.15), lineWidth: 0.5) }
+        } else {
+            initialCircle(username)
+        }
+    }
+
+    private func initialCircle(_ username: String) -> some View {
+        Text(String(username.prefix(1)).uppercased())
+            .font(.caption.weight(.bold))
+            .foregroundStyle(.tint)
+            .frame(width: 28, height: 28)
+            .background(Color.accentColor.opacity(0.16), in: .circle)
+            .overlay { Circle().strokeBorder(Color.accentColor.opacity(0.3), lineWidth: 0.5) }
     }
 }
 
@@ -1269,7 +1710,7 @@ private struct ImmersiveTrackingCard: View {
     }
 }
 
-/// High-density textless cover wall for local taste suggestions.
+/// High-density 4-column (6 on regular) immersive compact grid for local taste suggestions.
 private struct SuggestionCollage: View {
     let runtime: IosSources
     let items: [IosSourceContent]
@@ -1280,18 +1721,33 @@ private struct SuggestionCollage: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
         LazyVGrid(columns: gridColumns, spacing: 6) {
             ForEach(items, id: \.id) { content in
                 NavigationLink { SourceDetailsView(runtime: runtime, content: content) } label: {
                     Color.clear
                         .aspectRatio(2 / 3, contentMode: .fit)
                         .overlay { CoverImage(runtime: runtime, content: content) }
+                        .overlay(alignment: .bottomLeading) {
+                            Text(content.title)
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                                .padding(.horizontal, 5)
+                                .padding(.top, 16)
+                                .padding(.bottom, 5)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(
+                                    LinearGradient(colors: [.clear, .black.opacity(0.76)],
+                                                   startPoint: .top, endPoint: .bottom)
+                                )
+                        }
                         .clipShape(shape)
-                        .overlay { shape.strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
+                        .overlay { shape.strokeBorder(.primary.opacity(0.12), lineWidth: 0.5) }
                         .background {
                             shape.fill(Color(uiColor: .secondarySystemBackground))
-                                .shadow(color: .black.opacity(0.1), radius: 2, y: 1)
+                                .shadow(color: .black.opacity(0.12), radius: 2, y: 1)
                         }
                 }
                 .buttonStyle(.plain)

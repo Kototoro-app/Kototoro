@@ -393,6 +393,7 @@ struct TrackingDiscoveryView: View {
     private let initialSection: String?
     private let initialDate: Date?
     private let initialSeason: String?
+    private let initialOption: String?
 
     @EnvironmentObject private var library: LibraryModel
     @AppStorage("tracking.bangumi.apiBase") private var bangumiApiBase = "https://api.bgm.tv"
@@ -425,14 +426,15 @@ struct TrackingDiscoveryView: View {
     /// Filtered-empty pages fetched without a tap before “加载更多” waits for the reader.
     private static let automaticEmptyPages = 3
 
-    /// Opened from the browse home's “全部”: the site, the section and the day or season the home showed.
+    /// Opened from the browse home's “全部” or a genre card: the site, the section, and any day, season or option.
     init(service: Int, mediaKind: String, sectionId: String? = nil, date: Date? = nil, season: String? = nil,
-         onPreview: @escaping (IosTrackingItem) -> Void) {
+         option: String? = nil, onPreview: @escaping (IosTrackingItem) -> Void) {
         initialService = service
         self.mediaKind = mediaKind
         initialSection = sectionId
         initialDate = date
         initialSeason = season
+        initialOption = option
         self.onPreview = onPreview
     }
 
@@ -464,7 +466,8 @@ struct TrackingDiscoveryView: View {
     }
 
     private func option(of section: IosTrackingDiscoverySection) -> String? {
-        let value = options[section.id] ?? memory.option(service: service, kind: mediaKind, section: section.id)
+        let fallback = section.id == initialSection && serviceOverride == nil ? initialOption : nil
+        let value = options[section.id] ?? fallback ?? memory.option(service: service, kind: mediaKind, section: section.id)
         return section.options.contains { $0.value == value } ? value : nil
     }
 
@@ -623,22 +626,26 @@ struct TrackingDiscoveryView: View {
 
     private func optionChips(_ section: IosTrackingDiscoverySection) -> some View {
         let chosen = option(of: section)
-        return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(section.options, id: \.value) { item in
-                    let selected = item.value == chosen
-                    Button {
-                        options[section.id] = item.value
-                        memory.remember(option: item.value, service: service, kind: mediaKind, section: section.id)
-                    } label: {
-                        DiscoveryChip(title: item.title, selected: selected)
+        return ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(section.options, id: \.value) { item in
+                        let selected = item.value == chosen
+                        Button {
+                            options[section.id] = item.value
+                            memory.remember(option: item.value, service: service, kind: mediaKind, section: section.id)
+                        } label: {
+                            DiscoveryChip(title: item.title, selected: selected)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                        .accessibilityIdentifier("discovery.option.\(item.value)")
+                        .id(item.value)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(selected ? .isSelected : [])
-                    .accessibilityIdentifier("discovery.option.\(item.value)")
                 }
+                .padding(.horizontal)
             }
-            .padding(.horizontal)
+            .onAppear { if let chosen { proxy.scrollTo(chosen, anchor: .center) } }
         }
     }
 

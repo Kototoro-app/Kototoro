@@ -19,6 +19,7 @@ data class TrackingSession(
     val refreshToken: String? = null,
     val userId: String = "",
     val username: String = "",
+    val avatarUrl: String? = null,
 )
 
 /** Scores use 0..10; statuses use stable names, independent of a site's wire representation. */
@@ -95,13 +96,13 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
         }
         val data = tokenRequest(endpoint, params)
         return tokenSession(session.service, data).copy(userId = session.userId, username = session.username,
-            refreshToken = data.str("refresh_token") ?: token)
+            avatarUrl = session.avatarUrl, refreshToken = data.str("refresh_token") ?: token)
     }
 
     private suspend fun identify(session: TrackingSession): TrackingSession {
         val data = when (session.service) {
             1 -> request("https://shikimori.io/api/users/whoami", session = session).jsonObject
-            2 -> graphql("query { Viewer { id name } }", session).obj("Viewer")
+            2 -> graphql("query { Viewer { id name avatar { large medium } } }", session).obj("Viewer")
             3 -> request("https://api.myanimelist.net/v2/users/@me", session = session).jsonObject
             4 -> request("https://kitsu.app/api/edge/users", params = mapOf("filter[self]" to "true"), session = session)
                 .jsonObject.arr("data").first().jsonObject.let { it.obj("attributes") + ("id" to it.getValue("id")) }.let(::JsonObject)
@@ -114,8 +115,21 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
         }
         val id = requireNotNull(data.str("id") ?: data.str("user_id")) { "网站未返回账号身份" }
         require(id.toLongOrNull()?.let { it > 0 } == true) { "网站返回了无效的账号身份" }
-        return session.copy(userId = id,
-            username = data.str("nickname") ?: data.str("name") ?: data.str("username") ?: id)
+        val avatar = when (session.service) {
+            1 -> data.obj("image").str("x160") ?: data.str("avatar")
+            2 -> data.obj("avatar").str("large") ?: data.obj("avatar").str("medium")
+            3 -> data.str("picture")
+            4 -> data.obj("avatar").str("large") ?: data.obj("avatar").str("medium") ?: data.obj("avatar").str("original")
+            5 -> data.obj("avatar").str("large") ?: data.obj("avatar").str("medium") ?: data.obj("avatar").str("small")
+            6 -> data.obj("avatar").str("url")
+            7 -> data.str("avatar")
+            else -> null
+        }?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+        return session.copy(
+            userId = id,
+            username = data.str("nickname") ?: data.str("name") ?: data.str("username") ?: id,
+            avatarUrl = avatar,
+        )
     }
 
     /** Reads before writing, so connecting a work never resets existing progress or rating. */

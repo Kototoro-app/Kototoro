@@ -11,6 +11,7 @@ final class TrackingAccountsModel: NSObject, ObservableObject, ASWebAuthenticati
         url.scheme == "kototoro" && ["shikimori-auth", "anilist-auth", "mal-auth", "bangumi-auth", "simkl-auth"].contains(url.host ?? "")
     }
     @Published private(set) var accounts: [Int32: String] = [:]
+    @Published private(set) var avatars: [Int32: String] = [:]
     @Published private(set) var syncMessages: [String: String] = UserDefaults.standard.dictionary(forKey: "tracking.syncMessages") as? [String: String] ?? [:]
     @Published private(set) var syncFailures: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "tracking.syncFailures") ?? [])
     @Published private(set) var revision = 0
@@ -45,6 +46,9 @@ final class TrackingAccountsModel: NSObject, ObservableObject, ASWebAuthenticati
         guard let api else { return }
         if let values = try? await api.accounts() {
             accounts = Dictionary(uniqueKeysWithValues: values.map { ($0.service, $0.username) })
+            avatars = Dictionary(uniqueKeysWithValues: values.compactMap { account in
+                account.avatarUrl.flatMap { url in url.isEmpty ? nil : (account.service, url) }
+            })
             accountIdentities = Dictionary(uniqueKeysWithValues: values.map { ($0.service, $0.userId) })
             revision += 1
         }
