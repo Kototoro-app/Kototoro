@@ -2005,6 +2005,11 @@ class DesktopController(
         mutableState.update { it.copy(message = null) }
     }
 
+    /** Clears the window's error notice (the bar above the page). */
+    fun dismissError() {
+        mutableState.update { it.copy(error = null) }
+    }
+
     /** Android's home: hero, history and updates rows over the shared history/tracker tables. */
     fun home() = navigate {
         val history = session.library.snapshot(history = true)

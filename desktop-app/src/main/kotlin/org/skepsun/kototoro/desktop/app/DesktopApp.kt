@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.skepsun.kototoro.reader.ui.compose.design.ReaderPanelIcons
 import org.skepsun.kototoro.core.source.*
 import org.skepsun.kototoro.desktop.runtime.DesktopNsfwTarget
 import org.skepsun.kototoro.desktop.runtime.isNsfwSource
@@ -168,7 +169,7 @@ fun DesktopApp(controller: DesktopController, closing: Boolean = false, fullscre
                             }
                         }
                     }
-                    state.error?.let { Notice(it, true) }
+                    state.error?.let { Notice(it, true) { controller.dismissError() } }
                     } },
                 ) { inner ->
                     // Pages with their own floating bar start it at this inset and scroll beneath it themselves; the
@@ -550,13 +551,24 @@ private fun DesktopTransientMessage(message: String, onDismiss: () -> Unit, modi
 }
 
 @Composable
-private fun Notice(message: String, error: Boolean) {
+private fun Notice(message: String, error: Boolean, onDismiss: () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(16.dp)) {
-        // Errors are selectable so a source failure can be copied into a report.
-        SelectionContainer {
-            Text(message, color = if (error) MaterialTheme.colorScheme.error else Accent,
-                modifier = Modifier.fillMaxWidth().padding(12.dp).testTag(if (error) "notice-error" else "notice-message"),
-                maxLines = if (error) 12 else 4, overflow = TextOverflow.Ellipsis)
+        Row(Modifier.fillMaxWidth().padding(start = 12.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            // Errors are selectable so a source failure can be copied into a report.
+            SelectionContainer(Modifier.weight(1f)) {
+                Text(message, color = if (error) MaterialTheme.colorScheme.error else Accent,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+                        .testTag(if (error) "notice-error" else "notice-message"),
+                    maxLines = if (error) 12 else 4, overflow = TextOverflow.Ellipsis)
+            }
+            IconButton(
+                { onDismiss() },
+                modifier = Modifier.testTag("notice-dismiss"),
+            ) {
+                Icon(ReaderPanelIcons.TtsClose, contentDescription = desktopText("common.close"),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }
