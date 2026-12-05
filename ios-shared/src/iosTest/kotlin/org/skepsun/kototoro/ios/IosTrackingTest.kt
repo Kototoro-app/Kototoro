@@ -120,6 +120,29 @@ class IosTrackingTest {
     }
 
     @Test
+    fun boundContentFindsTheLocalWorkOfABoundTrackingItemOnly() = withDatabase { path ->
+        val library = IosLibrary(path)
+        try {
+            val work = sourceWork()
+            val tracking = library.tracking
+            val item = IosTrackingItem(metadata(5, 401, "反查资料"), detailed = true)
+            assertNull(tracking.boundContent(item), "Nothing is bound yet")
+            tracking.bind(work, item)
+            val bound = assertNotNull(tracking.boundContent(item))
+            assertEquals(work.id, bound.id)
+            assertEquals(work.sourceName, bound.sourceName)
+            assertEquals(work.url, bound.url)
+            assertEquals("反查资料", bound.title, "The bound work keeps its tracking display metadata")
+            assertNull(tracking.boundContent(IosTrackingItem(metadata(5, 402, "其他条目"))))
+            assertNull(tracking.boundContent(IosTrackingItem(metadata(2, 401, "其他网站"))))
+            assertNull(tracking.boundContent(IosTrackingItem(metadata(5, 401, "动画").copy(mediaKind = "VIDEO"))),
+                "A same-ID entry of another media kind is not this work")
+            tracking.unbind(work, 5)
+            assertNull(tracking.boundContent(item), "Unbinding forgets the reverse lookup")
+        } finally { library.close() }
+    }
+
+    @Test
     fun bindingTwoSitesKeepsDisplayChoiceAndLinkNeedsAnAccount() = withDatabase { path ->
         val library = IosLibrary(path)
         try {

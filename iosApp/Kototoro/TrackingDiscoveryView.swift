@@ -437,7 +437,7 @@ struct TrackingDiscoveryView: View {
         initialOption = option
     }
 
-    /// Opens a work as the full tracking work page, pushed on this page's navigation stack.
+    /// Opens a work as a details page (`SourceDetailsView(trackingItem:)`), pushed on this page's navigation stack.
     private func onPreview(_ item: IosTrackingItem) {
         guard let tracking else { return }
         openedWork = TrackingPreviewSelection(item: item, tracking: tracking)
@@ -524,7 +524,9 @@ struct TrackingDiscoveryView: View {
             guard let request, feeds[request]?.page ?? 0 == 0 else { return }
             await load(request, page: 1, force: false)
         }
-        .trackingWorkDestination($openedWork)
+        .navigationDestination(item: $openedWork) { selection in
+            SourceDetailsView(trackingItem: selection.item, tracking: selection.tracking)
+        }
     }
 
     // MARK: Sections and controls

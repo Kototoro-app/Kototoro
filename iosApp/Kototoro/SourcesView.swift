@@ -338,7 +338,9 @@ struct SourcesView: View {
                     }
                 }
                 // Presentation belongs to the screen, not a row that can be recreated as source usage changes.
-                .trackingWorkDestination($trackingWork)
+                .navigationDestination(item: $trackingWork) { selection in
+                    SourceDetailsView(trackingItem: selection.item, tracking: selection.tracking)
+                }
                 .onAppear(perform: migrateHiddenKinds)
         }
     }

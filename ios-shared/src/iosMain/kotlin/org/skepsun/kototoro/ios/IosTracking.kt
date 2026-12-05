@@ -420,6 +420,28 @@ class IosTracking internal constructor(
     suspend fun bindings(content: IosSourceContent): List<IosTrackingItem> =
         store.bindings(content.value.id).map { IosTrackingItem(it.toMetadata(content.mediaKind)) }
 
+    /**
+     * The local work [item] is bound to, so a tracking details page can open its chapters without searching sources.
+     * Manual links win over automatic ones, then the newest; account (scrobbling) rows are the fallback. Only works of
+     * the item's media kind count, because some sites reuse an ID for an anime and a manga. Null when none is saved.
+     */
+    @Throws(Exception::class)
+    suspend fun boundContent(item: IosTrackingItem): IosSourceContent? {
+        val remoteId = item.value.remoteId
+        val links = library.database.getTrackingSiteDao().findLinksByRemoteId(item.service, remoteId)
+            .sortedWith(compareByDescending<org.skepsun.kototoro.core.db.entity.TrackingSiteLinkEntity> { it.isManual }
+                .thenByDescending { it.updatedAt })
+            .map { it.mangaId }
+        val accounts = library.database.getScrobblingDao().findAllByTargetId(item.service, remoteId)
+            .map { it.mangaId }
+        for (id in (links + accounts).filter { it != 0L }.distinct()) {
+            val content = library.records.find(id) ?: continue
+            if (mediaKindOf(content.source.contentType) != item.mediaKind) continue
+            return IosSourceContent(content, store.selected(id))
+        }
+        return null
+    }
+
     @Throws(Exception::class)
     suspend fun selected(content: IosSourceContent): IosTrackingItem? =
         store.selected(content.value.id)?.let { IosTrackingItem(it.toMetadata(content.mediaKind)) }

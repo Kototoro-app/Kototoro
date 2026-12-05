@@ -188,107 +188,215 @@ final class TrackingSourceMatcher: ObservableObject {
     }
 }
 
-/// A source work opened from the tracking work page.
-struct TrackingOpenedWork: Identifiable, Hashable {
-    let content: IosSourceContent
-    var id: String { ContentMarks.key(content) }
-    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
-    func hash(into hasher: inout Hasher) { hasher.combine(id) }
-}
+/// What a details page was opened with, and how it converges: a source work from the start, or a tracking-site work
+/// that becomes one in place — its bound local work at once, else the source the reader picks among the matches. The
+/// tracking work's full details and its characters, staff and related works are loaded here as well, so both kinds of
+/// page show them.
+@MainActor
+final class SourceDetailsEntry: ObservableObject {
+    let trackingItem: IosTrackingItem?
+    let tracking: IosTracking?
+    /// The source work shown with chapters, reading, favourites and downloads; nil while a tracking work has none.
+    @Published private(set) var work: IosSourceContent?
+    @Published private(set) var details: IosTrackingItem?
+    @Published private(set) var detailsError: String?
+    @Published private(set) var supplement: IosTrackingSupplement?
+    @Published private(set) var supplementError: String?
+    /// The local work bound to the tracking work has been looked up, found or not.
+    @Published private(set) var checkedBinding: Bool
+    @Published private(set) var saving = false
+    /// Said once the chosen work opens: how the association went.
+    @Published var bindNote: String?
+    @Published var switchingSource = false
+    @Published var searchingWork = false
+    @Published var choosingWork = false
+    @Published var sourceQuery = ""
+    @Published var chosenWork: IosSourceContent?
+    let matcher: TrackingSourceMatcher
+    private var supplementKey: String?
+    private var supplementTask: Task<Void, Never>?
+    private var detailsTask: Task<Void, Never>?
+    private var boundChanged = false
 
-extension View {
-    /// Pushes the tracking work page for [selection] on the enclosing navigation stack.
-    func trackingWorkDestination(_ selection: Binding<TrackingPreviewSelection?>) -> some View {
-        navigationDestination(item: selection) { selection in
-            TrackingWorkDetailsView(item: selection.item, tracking: selection.tracking)
-        }
+    init(content: IosSourceContent) {
+        trackingItem = nil
+        tracking = nil
+        work = content
+        checkedBinding = true
+        matcher = TrackingSourceMatcher()
     }
-}
 
-/// A tracking-site work as a full details page, in the style of a source work's details: the cover over a faded
-/// backdrop, title, score, tags and summary; the site it comes from, already associated, with the account's tracking
-/// entry; and the enabled sources that carry it, matched in the background so it can be read or played at once.
-struct TrackingWorkDetailsView: View {
-    let item: IosTrackingItem
-    let tracking: IosTracking
-    @EnvironmentObject private var library: LibraryModel
-    @EnvironmentObject private var sources: SourcesModel
-    @StateObject private var matcher = TrackingSourceMatcher()
-    @AppStorage("sources.showAdult") private var showAdult = false
-    @AppStorage("tracking.work.autoBind") private var autoBind = true
-    @AppStorage("tracking.work.useMetadata") private var useMetadata = true
-
-    @State private var details: IosTrackingItem?
-    @State private var loading = true
-    @State private var error: String?
-    @State private var supplement: IosTrackingSupplement?
-    @State private var supplementError: String?
-    @State private var expandedSummary = false
-    @State private var showsAllMatches = false
-    @State private var relatedSelection: TrackingPreviewSelection?
-    @State private var opened: TrackingOpenedWork?
-    @State private var chosenWork: IosSourceContent?
-    @State private var lastOpened: IosSourceContent?
-    @State private var searchingWork = false
-    @State private var choosingWork = false
-    @State private var sourceQuery = ""
-    @State private var saving = false
-    @State private var bindNote: String?
-    @State private var boundAny = false
-    @State private var scrollOffset: CGFloat = 0
-
-    private var displayed: IosTrackingItem { details ?? item }
-    private var site: IosTrackingSite? { tracking.sites.first { $0.id == item.service } }
-    private var isVideo: Bool { displayed.mediaKind == "VIDEO" }
-
-    /// The local work the account's tracking entry is attached to: the one chosen or opened here, else the best match.
-    private var trackingTarget: IosSourceContent? {
-        chosenWork ?? lastOpened ?? matcher.matches.first?.content
+    init(trackingItem: IosTrackingItem, tracking: IosTracking) {
+        self.trackingItem = trackingItem
+        self.tracking = tracking
+        work = nil
+        checkedBinding = false
+        matcher = TrackingSourceMatcher()
     }
+
+    /// The tracking work with its full details once they are read.
+    var displayed: IosTrackingItem? { details ?? trackingItem }
 
     /// Enabled sources of the work's kind, pinned first then in browse order, at most `sourceLimit`.
-    private var matchSources: [IosSource] {
+    func matchSources(_ sources: SourcesModel, showAdult: Bool) -> [IosSource] {
+        guard let kind = displayed?.mediaKind else { return [] }
         let enabled = sources.sources.filter {
-            sources.isEnabled($0) && $0.mediaKind == displayed.mediaKind && (showAdult || !$0.isAdult)
+            sources.isEnabled($0) && $0.mediaKind == kind && (showAdult || !$0.isAdult)
         }
         let ordered = sources.ordered(enabled)
         return Array((ordered.filter(sources.isPinned) + ordered.filter { !sources.isPinned($0) })
             .prefix(TrackingSourceMatcher.sourceLimit))
     }
 
-    private var matchTitles: [String] { [displayed.title] + displayed.alternateTitles }
+    /// Searches the sources once the bound work has been looked up; a fresh cached result shows at once.
+    func startMatching(_ sources: SourcesModel, showAdult: Bool, force: Bool) {
+        guard let item = trackingItem, let shown = displayed, checkedBinding,
+              let runtime = sources.runtime, !sources.isLoading else { return }
+        matcher.start(item: item, titles: [shown.title] + shown.alternateTitles,
+                      sources: matchSources(sources, showAdult: showAdult), titleOf: { $0.title },
+                      runtime: runtime, force: force)
+    }
+
+    /// The work already bound to this tracking entry opens at once, without searching any source.
+    func lookUpBinding() async {
+        guard !checkedBinding, let tracking, let item = trackingItem else { return }
+        let bound = try? await tracking.boundContent(item: item)
+        if Task.isCancelled && bound == nil { return }
+        if let bound, work == nil { work = bound }
+        checkedBinding = true
+    }
+
+    /// The site's full details. Owned by the entry rather than a view, so leaving or converging the page while
+    /// they load does not drop them.
+    func loadDetails(force: Bool = false) {
+        guard details == nil, force || detailsTask == nil, let tracking, let item = trackingItem else { return }
+        detailsTask?.cancel()
+        detailsError = nil
+        detailsTask = Task { [weak self] in
+            do {
+                let result = try await tracking.details(item: item, mediaKind: item.mediaKind)
+                self?.details = result
+            } catch {
+                guard let self, !Task.isCancelled else { return }
+                self.detailsError = error.localizedDescription
+                self.detailsTask = nil
+            }
+        }
+    }
+
+    /// Characters, staff, related works and recommendations of [item]; [force] reads them again.
+    func loadSupplement(_ item: IosTrackingItem, tracking: IosTracking, force: Bool = false) {
+        guard force || supplementKey != item.key else { return }
+        supplementKey = item.key
+        supplementTask?.cancel()
+        supplement = nil
+        supplementError = nil
+        supplementTask = Task { [weak self] in
+            do {
+                let value = try await tracking.supplement(item: item)
+                guard let self, self.supplementKey == item.key else { return }
+                self.supplement = value
+            } catch {
+                guard let self, self.supplementKey == item.key, !Task.isCancelled else { return }
+                self.supplementError = String(localized: "补充资料暂时无法读取，作品信息和关联功能仍可使用。")
+            }
+        }
+    }
+
+    func beginManualSearch() {
+        if sourceQuery.isEmpty, let title = displayed?.title { sourceQuery = title }
+        searchingWork = true
+    }
+
+    /// Associates [content] with the tracking work (when asked) and loads it on this same page. A failed association
+    /// never blocks reading the work.
+    func choose(_ content: IosSourceContent, bind: Bool, useMetadata: Bool, accounts: TrackingAccountsModel) async {
+        if bind, let tracking, let item = displayed, content.mediaKind == item.mediaKind {
+            saving = true
+            defer { saving = false }
+            do {
+                let outcome = try await accounts.bind(content: content, item: item, useMetadata: useMetadata,
+                                                      tracking: tracking)
+                boundChanged = true
+                bindNote = TrackingBindNotice.text(outcome, site: item.siteTitle, usedMetadata: useMetadata)
+            } catch {
+                bindNote = String(localized: "关联失败：\(error.localizedDescription)")
+            }
+        }
+        attach(content)
+    }
+
+    /// Shows [content] in place of the current work, keeping the tracking work and its matches.
+    func attach(_ content: IosSourceContent) {
+        matcher.cancel()
+        chosenWork = nil
+        switchingSource = false
+        checkedBinding = true
+        work = content
+    }
+
+    /// Tracking progress was saved on the page: the shelves are refreshed on leaving.
+    func noteBoundChange() { boundChanged = true }
+
+    /// True once after an association changed the library, so the shelves are refreshed on leaving.
+    func takeBoundChange() -> Bool {
+        defer { boundChanged = false }
+        return boundChanged
+    }
+}
+
+/// A tracking-site work before a source work is known, in the style of a source work's details: the cover over a
+/// faded backdrop, title, score, tags and summary; the site it comes from with the account's tracking entry; and the
+/// enabled sources that carry it, matched in the background. Picking one loads it on this same page.
+struct TrackingWorkLanding: View {
+    @ObservedObject var entry: SourceDetailsEntry
+    @ObservedObject var matcher: TrackingSourceMatcher
+    let item: IosTrackingItem
+    let tracking: IosTracking
+    @EnvironmentObject private var library: LibraryModel
+    @EnvironmentObject private var sources: SourcesModel
+    @AppStorage("sources.showAdult") private var showAdult = false
+    @AppStorage("tracking.work.autoBind") private var autoBind = true
+    @State private var expandedSummary = false
+    @State private var relatedSelection: TrackingPreviewSelection?
+    @State private var scrollOffset: CGFloat = 0
+
+    init(entry: SourceDetailsEntry, item: IosTrackingItem, tracking: IosTracking) {
+        self.entry = entry
+        matcher = entry.matcher
+        self.item = item
+        self.tracking = tracking
+    }
+
+    private var displayed: IosTrackingItem { entry.displayed ?? item }
+    private var site: IosTrackingSite? { tracking.sites.first { $0.id == item.service } }
+    private var isVideo: Bool { displayed.mediaKind == "VIDEO" }
+
+    /// The local work the account's tracking entry is attached to: the one chosen here, else the best match.
+    private var trackingTarget: IosSourceContent? { entry.chosenWork ?? matcher.matches.first?.content }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 header
-                if loading && details == nil {
+                if entry.details == nil && entry.detailsError == nil {
                     ProgressView("正在读取详情…").frame(maxWidth: .infinity)
                         .accessibilityIdentifier("tracking.work.loading")
                 }
-                if let error {
+                if let error = entry.detailsError {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(error).foregroundStyle(.red).font(.subheadline)
-                        if details == nil { Button("重试") { Task { await load() } } }
+                        if entry.details == nil { Button("重试") { entry.loadDetails(force: true) } }
                     }
                     .padding(.horizontal, 20)
                 }
                 siteCard
-                sourcesSection
+                TrackingSourcesSection(entry: entry)
                 infoSection
-                if let supplement {
-                    people(supplement.characters, title: String(localized: "角色与声优"))
-                    people(supplement.staff, title: String(localized: "创作者与制作人员"))
-                    related(supplement.related, title: String(localized: "关联作品"), identifier: "related")
-                    related(supplement.recommendations, title: String(localized: "你可能也喜欢"),
-                            identifier: "recommendations")
-                }
-                if let supplementError {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(supplementError).font(.caption).foregroundStyle(.secondary)
-                        Button("重试补充资料") { Task { await loadSupplement() } }.font(.subheadline)
-                    }
-                    .padding(.horizontal, 20)
+                TrackingSupplementContent(entry: entry, inset: 20) {
+                    relatedSelection = TrackingPreviewSelection(item: $0, tracking: tracking)
+                } retry: {
+                    entry.loadSupplement(item, tracking: tracking, force: true)
                 }
             }
             .padding(.bottom, 32)
@@ -308,32 +416,19 @@ struct TrackingWorkDetailsView: View {
                 }
             }
         }
-        // Coming back from a source work re-runs these tasks; what already loaded stays.
-        .task { if details == nil { await load() } }
-        .task { if supplement == nil { await loadSupplement() } }
+        // Coming back from a pushed page re-runs these tasks; what already loaded stays.
+        .task { await entry.lookUpBinding() }
+        .onAppear {
+            entry.loadDetails()
+            entry.loadSupplement(item, tracking: tracking)
+        }
         .task { await library.trackingAccounts.prepare(tracking) }
-        .task(id: "\(sources.catalogRevision)|\(sources.runtime != nil)|\(sources.isLoading)") { startMatching(force: false) }
-        .onDisappear {
-            matcher.cancel()
-            if boundAny { Task { await library.refresh() } }
+        .task(id: "\(sources.catalogRevision)|\(sources.runtime != nil)|\(sources.isLoading)|\(entry.checkedBinding)") {
+            entry.startMatching(sources, showAdult: showAdult, force: false)
         }
-        .navigationDestination(item: $opened) { work in
-            if let runtime = sources.runtime { SourceDetailsView(runtime: runtime, content: work.content) }
-        }
-        .trackingWorkDestination($relatedSelection)
-        .navigationDestination(isPresented: $searchingWork) {
-            GlobalSearchView(query: $sourceQuery, selectionMediaKind: displayed.mediaKind) {
-                chosenWork = $0
-                searchingWork = false
-            }
-        }
-        .sheet(isPresented: $choosingWork) {
-            NavigationStack {
-                TrackingLocalWorkPicker(mediaKind: displayed.mediaKind) {
-                    chosenWork = $0
-                    choosingWork = false
-                }
-            }
+        .onDisappear { matcher.cancel() }
+        .navigationDestination(item: $relatedSelection) { selection in
+            SourceDetailsView(trackingItem: selection.item, tracking: selection.tracking)
         }
     }
 
@@ -448,32 +543,40 @@ struct TrackingWorkDetailsView: View {
         }
     }
 
-    /// Reads or plays the best match at once; while matching it says so, and without any match it searches.
+    /// Reads or plays the best match at once (on this page); while matching it says so, and without any match it
+    /// searches.
     @ViewBuilder private var primaryAction: some View {
         let best = matcher.matches.first
+        let waiting = !entry.checkedBinding || (best == nil && matcher.isMatching)
         Button {
-            if let best { Task { await open(best.content, bind: autoBind) } }
-            else { beginManualSearch() }
+            if let best {
+                Task { await entry.choose(best.content, bind: autoBind, useMetadata: useMetadata,
+                                          accounts: library.trackingAccounts) }
+            } else {
+                entry.beginManualSearch()
+            }
         } label: {
             HStack(spacing: 8) {
-                if saving || (best == nil && matcher.isMatching) { ProgressView().tint(.white) }
+                if entry.saving || waiting { ProgressView().tint(.white) }
                 else { Image(systemName: best == nil ? "magnifyingglass" : (isVideo ? "play.fill" : "book.fill")) }
                 Text(best.map { _ in isVideo ? String(localized: "立即播放") : String(localized: "立即阅读") }
-                     ?? (matcher.isMatching ? String(localized: "正在匹配来源…") : String(localized: "搜索来源")))
+                     ?? (waiting ? String(localized: "正在匹配来源…") : String(localized: "搜索来源")))
                     .fontWeight(.semibold)
             }
             .frame(maxWidth: .infinity).padding(.vertical, 6)
         }
         .buttonStyle(.glassProminent)
-        .disabled(saving || (best == nil && matcher.isMatching))
+        .disabled(entry.saving || waiting)
         .accessibilityIdentifier("tracking.work.primary")
     }
+
+    @AppStorage("tracking.work.useMetadata") private var useMetadata = true
 
     // MARK: Site and account
 
     private var siteCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            sectionTitle(String(localized: "追踪网站"))
+            trackingSectionTitle(String(localized: "追踪网站"), inset: 20)
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 12) {
                     Text(String(displayed.siteTitle.prefix(1))).font(.title3.bold())
@@ -489,12 +592,11 @@ struct TrackingWorkDetailsView: View {
                 .accessibilityIdentifier("tracking.work.linkedSite")
                 TrackingWorkAccountRows(
                     site: site, item: displayed, tracking: tracking, model: library.trackingAccounts,
-                    target: trackingTarget, matching: matcher.isMatching || sources.isLoading,
-                    ready: !loading && details != nil,
+                    target: trackingTarget, matching: matcher.isMatching || sources.isLoading || !entry.checkedBinding,
+                    ready: entry.details != nil,
                     sourceTitle: { sources.source(named: $0)?.title ?? $0 },
-                    onSaved: { boundAny = true }
+                    onSaved: { entry.noteBoundChange() }
                 )
-                if let bindNote { Text(bindNote).font(.caption).foregroundStyle(.secondary) }
             }
             .padding(14)
             .background(Color(.secondarySystemGroupedBackground).opacity(0.9), in: .rect(cornerRadius: 18))
@@ -502,18 +604,53 @@ struct TrackingWorkDetailsView: View {
         }
     }
 
-    // MARK: Sources
+    // MARK: More information
 
-    private var sourcesSection: some View {
+    @ViewBuilder private var infoSection: some View {
+        if displayed.alternateTitles.count > 1 {
+            VStack(alignment: .leading, spacing: 8) {
+                trackingSectionTitle(String(localized: "其他名称"), inset: 20)
+                Text(displayed.alternateTitles.joined(separator: "\n")).font(.subheadline)
+                    .foregroundStyle(.secondary).textSelection(.enabled)
+                    .padding(.horizontal, 20)
+            }
+        }
+    }
+}
+
+/// The enabled sources that carry the tracking work, with manual search and the library as fallbacks; picking one
+/// loads it on the details page. Shared by the tracking work page and the source-switching sheet.
+struct TrackingSourcesSection: View {
+    @ObservedObject var entry: SourceDetailsEntry
+    @ObservedObject var matcher: TrackingSourceMatcher
+    @EnvironmentObject private var library: LibraryModel
+    @EnvironmentObject private var sources: SourcesModel
+    @AppStorage("sources.showAdult") private var showAdult = false
+    @AppStorage("tracking.work.autoBind") private var autoBind = true
+    @AppStorage("tracking.work.useMetadata") private var useMetadata = true
+    @State private var showsAllMatches = false
+
+    init(entry: SourceDetailsEntry) {
+        self.entry = entry
+        matcher = entry.matcher
+    }
+
+    private var kind: String { entry.displayed?.mediaKind ?? "" }
+    private var isVideo: Bool { kind == "VIDEO" }
+    private var currentKey: String? { entry.work.map { ContentMarks.key($0) } }
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                sectionTitle(isVideo ? String(localized: "可用播放源") : String(localized: "可用阅读源"))
+                trackingSectionTitle(isVideo ? String(localized: "可用播放源") : String(localized: "可用阅读源"), inset: 20)
                 Spacer()
                 Menu {
-                    Button("重新匹配", systemImage: "arrow.clockwise") { startMatching(force: true) }
-                        .disabled(matcher.isMatching)
-                    Button("手动搜索来源", systemImage: "magnifyingglass") { beginManualSearch() }
-                    Button("从作品库选择", systemImage: "books.vertical") { choosingWork = true }
+                    Button("重新匹配", systemImage: "arrow.clockwise") {
+                        entry.startMatching(sources, showAdult: showAdult, force: true)
+                    }
+                    .disabled(matcher.isMatching)
+                    Button("手动搜索来源", systemImage: "magnifyingglass") { entry.beginManualSearch() }
+                    Button("从作品库选择", systemImage: "books.vertical") { entry.choosingWork = true }
                     Toggle("打开时自动关联", isOn: $autoBind)
                     Toggle("用网站资料展示", isOn: $useMetadata)
                 } label: {
@@ -524,7 +661,7 @@ struct TrackingWorkDetailsView: View {
                 .padding(.trailing, 8)
             }
             VStack(alignment: .leading, spacing: 10) {
-                if let chosenWork { chosenCard(chosenWork) }
+                if let chosen = entry.chosenWork { chosenCard(chosen) }
                 matchStatus
                 let shown = showsAllMatches ? matcher.matches : Array(matcher.matches.prefix(6))
                 ForEach(shown) { match in matchRow(match) }
@@ -536,31 +673,56 @@ struct TrackingWorkDetailsView: View {
                     .font(.subheadline)
                     .accessibilityIdentifier("tracking.match.all")
                 }
-                if !matcher.isMatching && matcher.matches.isEmpty && chosenWork == nil {
+                if entry.checkedBinding && !matcher.isMatching && matcher.matches.isEmpty && entry.chosenWork == nil {
                     HStack(spacing: 10) {
-                        Button { beginManualSearch() } label: {
+                        Button { entry.beginManualSearch() } label: {
                             Label("搜索作品并关联", systemImage: "magnifyingglass").frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.bordered)
                         .accessibilityIdentifier("tracking.searchWork")
-                        Button { choosingWork = true } label: {
+                        Button { entry.choosingWork = true } label: {
                             Label("作品库", systemImage: "books.vertical").frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.bordered)
                         .accessibilityIdentifier("tracking.chooseLocalWork")
                     }
-                } else if chosenWork == nil {
-                    Button("没有想要的？手动搜索", systemImage: "magnifyingglass") { beginManualSearch() }
+                } else if entry.chosenWork == nil {
+                    Button("没有想要的？手动搜索", systemImage: "magnifyingglass") { entry.beginManualSearch() }
                         .font(.subheadline)
                         .accessibilityIdentifier("tracking.searchWork")
                 }
             }
             .padding(.horizontal, 20)
         }
+        // The switching sheet opens over a loaded work: match again (a fresh result is cached) to list alternatives.
+        .task(id: "\(sources.catalogRevision)|\(sources.runtime != nil)|\(sources.isLoading)|\(entry.checkedBinding)") {
+            if entry.work != nil { entry.startMatching(sources, showAdult: showAdult, force: false) }
+        }
+        .navigationDestination(isPresented: $entry.searchingWork) {
+            GlobalSearchView(query: $entry.sourceQuery, selectionMediaKind: kind) {
+                entry.chosenWork = $0
+                entry.searchingWork = false
+            }
+        }
+        .sheet(isPresented: $entry.choosingWork) {
+            NavigationStack {
+                TrackingLocalWorkPicker(mediaKind: kind) {
+                    entry.chosenWork = $0
+                    entry.choosingWork = false
+                }
+            }
+        }
     }
 
     @ViewBuilder private var matchStatus: some View {
-        if matchSources.isEmpty && !sources.isLoading {
+        if !entry.checkedBinding {
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text("正在查找已关联的作品…").font(.caption).foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("tracking.match.progress")
+        } else if entry.matchSources(sources, showAdult: showAdult).isEmpty && !sources.isLoading {
             Text(isVideo ? "没有已启用的视频来源。可在「内容源」中安装或启用来源。"
                  : "没有已启用的同类型来源。可在「内容源」中安装或启用来源。")
                 .font(.caption).foregroundStyle(.secondary)
@@ -580,15 +742,22 @@ struct TrackingWorkDetailsView: View {
                 .font(.caption).foregroundStyle(.secondary)
                 .accessibilityIdentifier("tracking.match.summary")
             if matcher.failed > 0 {
-                Button(String(localized: "\(matcher.failed) 个来源超时或失败，重试")) { startMatching(force: true) }
-                    .font(.caption)
-                    .accessibilityIdentifier("tracking.match.retry")
+                Button(String(localized: "\(matcher.failed) 个来源超时或失败，重试")) {
+                    entry.startMatching(sources, showAdult: showAdult, force: true)
+                }
+                .font(.caption)
+                .accessibilityIdentifier("tracking.match.retry")
             }
         }
     }
 
+    private func choose(_ work: IosSourceContent, bind: Bool) {
+        Task { await entry.choose(work, bind: bind, useMetadata: useMetadata, accounts: library.trackingAccounts) }
+    }
+
     private func matchRow(_ match: TrackingSourceMatch) -> some View {
-        Button { Task { await open(match.content, bind: autoBind) } } label: {
+        let current = match.id == currentKey
+        return Button { if !current { choose(match.content, bind: autoBind) } } label: {
             HStack(spacing: 12) {
                 if let runtime = sources.runtime {
                     CoverImage(runtime: runtime, content: match.content).frame(width: 46, height: 66)
@@ -607,15 +776,19 @@ struct TrackingWorkDetailsView: View {
                     .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: isVideo ? "play.circle.fill" : "book.circle.fill")
-                    .font(.title2).foregroundStyle(.tint)
+                if current {
+                    Text("当前来源").font(.caption.weight(.medium)).foregroundStyle(.tint)
+                } else {
+                    Image(systemName: isVideo ? "play.circle.fill" : "book.circle.fill")
+                        .font(.title2).foregroundStyle(.tint)
+                }
             }
             .padding(10)
             .background(Color(.secondarySystemGroupedBackground).opacity(0.9), in: .rect(cornerRadius: 14))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .disabled(saving)
+        .disabled(entry.saving)
         .accessibilityIdentifier("tracking.match.\(match.content.sourceName).\(match.content.id)")
     }
 
@@ -632,21 +805,23 @@ struct TrackingWorkDetailsView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
-                Button { chosenWork = nil } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
-                    .buttonStyle(.plain).accessibilityLabel("取消选择")
+                Button { entry.chosenWork = nil } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain).accessibilityLabel("取消选择")
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("tracking.chosenWork")
-            if work.mediaKind == displayed.mediaKind {
-                Button { Task { await open(work, bind: true) } } label: {
+            if work.mediaKind == kind {
+                Button { choose(work, bind: true) } label: {
                     HStack {
-                        if saving { ProgressView() }
+                        if entry.saving { ProgressView() }
                         Label("关联并打开", systemImage: "link")
                     }
                     .frame(maxWidth: .infinity).padding(.vertical, 4)
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(saving)
+                .disabled(entry.saving)
                 .accessibilityIdentifier("tracking.bind")
             } else {
                 Text("作品类型不同，请选择相同类型的条目。").font(.caption).foregroundStyle(.secondary)
@@ -655,29 +830,63 @@ struct TrackingWorkDetailsView: View {
         .padding(12)
         .background(Color.accentColor.opacity(0.08), in: .rect(cornerRadius: 14))
     }
+}
 
-    // MARK: More information
+/// Opened from a details page that came from a tracking work: the same matches, to read or play another source.
+struct TrackingSourceSwitchSheet: View {
+    @ObservedObject var entry: SourceDetailsEntry
+    @Environment(\.dismiss) private var dismiss
 
-    @ViewBuilder private var infoSection: some View {
-        if displayed.alternateTitles.count > 1 {
-            VStack(alignment: .leading, spacing: 8) {
-                sectionTitle(String(localized: "其他名称"))
-                Text(displayed.alternateTitles.joined(separator: "\n")).font(.subheadline)
-                    .foregroundStyle(.secondary).textSelection(.enabled)
-                    .padding(.horizontal, 20)
+    var body: some View {
+        ScrollView {
+            TrackingSourcesSection(entry: entry).padding(.vertical, 12)
+        }
+        .navigationTitle(entry.displayed?.mediaKind == "VIDEO" ? String(localized: "切换播放源")
+                         : String(localized: "切换阅读源"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("完成") { dismiss() }.accessibilityIdentifier("tracking.switch.done")
             }
+        }
+    }
+}
+
+/// The tracking work's characters, staff, related works and recommendations; related works open as details pages.
+struct TrackingSupplementContent: View {
+    @ObservedObject var entry: SourceDetailsEntry
+    /// Horizontal inset of titles and rows: 20 on the scrolling tracking page, 0 inside the details list.
+    let inset: CGFloat
+    let onOpen: (IosTrackingItem) -> Void
+    let retry: () -> Void
+
+    var body: some View {
+        if let supplement = entry.supplement {
+            VStack(alignment: .leading, spacing: 22) {
+                people(supplement.characters, title: String(localized: "角色与声优"))
+                people(supplement.staff, title: String(localized: "创作者与制作人员"))
+                related(supplement.related, title: String(localized: "关联作品"), identifier: "related")
+                related(supplement.recommendations, title: String(localized: "你可能也喜欢"),
+                        identifier: "recommendations")
+            }
+        } else if let error = entry.supplementError {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(error).font(.caption).foregroundStyle(.secondary)
+                Button("重试补充资料", action: retry).font(.subheadline)
+            }
+            .padding(.horizontal, inset)
         }
     }
 
     @ViewBuilder private func people(_ values: [IosTrackingPerson], title: String) -> some View {
         if !values.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                sectionTitle(title)
+                trackingSectionTitle(title, inset: inset)
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 14) {
                         ForEach(Array(values.enumerated()), id: \.offset) { _, person in personCard(person) }
                     }
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, inset)
                 }
             }
         }
@@ -709,94 +918,38 @@ struct TrackingWorkDetailsView: View {
     @ViewBuilder private func related(_ values: [IosTrackingRelated], title: String, identifier: String) -> some View {
         if !values.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                sectionTitle(title)
+                trackingSectionTitle(title, inset: inset)
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 12) {
-                        ForEach(Array(values.enumerated()), id: \.offset) { _, entry in
-                            Button {
-                                relatedSelection = TrackingPreviewSelection(item: entry.item, tracking: tracking)
-                            } label: {
+                        ForEach(Array(values.enumerated()), id: \.offset) { _, link in
+                            Button { onOpen(link.item) } label: {
                                 VStack(alignment: .leading, spacing: 5) {
-                                    TrackingCoverImage(urlString: entry.item.coverUrl) {
+                                    TrackingCoverImage(urlString: link.item.coverUrl) {
                                         Rectangle().fill(.quaternary)
                                     }
                                     .frame(width: 100, height: 150).clipShape(.rect(cornerRadius: 10))
-                                    Text(entry.item.title).font(.caption.weight(.medium)).lineLimit(2)
+                                    Text(link.item.title).font(.caption.weight(.medium)).lineLimit(2)
                                         .foregroundStyle(.primary)
-                                    if !entry.relation.isEmpty {
-                                        Text(entry.relation).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                                    if !link.relation.isEmpty {
+                                        Text(link.relation).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                                     }
                                 }
                                 .frame(width: 100, alignment: .leading)
                             }
                             .buttonStyle(.plain)
-                            .accessibilityIdentifier("tracking.\(identifier).\(entry.item.remoteId)")
+                            .accessibilityIdentifier("tracking.\(identifier).\(link.item.remoteId)")
                         }
                     }
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, inset)
                 }
             }
         }
     }
+}
 
-    private func sectionTitle(_ title: String) -> some View {
-        Text(title).font(.title3.weight(.bold)).padding(.horizontal, 20)
-            .accessibilityAddTraits(.isHeader)
-    }
-
-    // MARK: Actions
-
-    private func startMatching(force: Bool) {
-        guard let runtime = sources.runtime, !sources.isLoading else { return }
-        matcher.start(item: item, titles: matchTitles, sources: matchSources, titleOf: { $0.title },
-                      runtime: runtime, force: force)
-    }
-
-    private func beginManualSearch() {
-        if sourceQuery.isEmpty { sourceQuery = displayed.title }
-        searchingWork = true
-    }
-
-    /// Associates [work] with this site (when asked) and opens its details, from which it is read or played.
-    /// A failed association never blocks opening the work.
-    @MainActor private func open(_ work: IosSourceContent, bind: Bool) async {
-        guard sources.runtime != nil else { return }
-        if bind, work.mediaKind == displayed.mediaKind {
-            saving = true
-            defer { saving = false }
-            do {
-                let outcome = try await library.trackingAccounts.bind(content: work, item: displayed,
-                                                                     useMetadata: useMetadata, tracking: tracking)
-                boundAny = true
-                bindNote = TrackingBindNotice.text(outcome, site: displayed.siteTitle, usedMetadata: useMetadata)
-            } catch {
-                bindNote = String(localized: "关联失败：\(error.localizedDescription)")
-            }
-        }
-        lastOpened = work
-        opened = TrackingOpenedWork(content: work)
-    }
-
-    @MainActor private func load() async {
-        loading = true; error = nil
-        defer { loading = false }
-        do {
-            let result = try await tracking.details(item: item, mediaKind: item.mediaKind)
-            if !Task.isCancelled { details = result }
-        } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
-    }
-
-    @MainActor private func loadSupplement() async {
-        supplementError = nil
-        do {
-            let value = try await tracking.supplement(item: item)
-            if !Task.isCancelled { supplement = value }
-        } catch {
-            if !Task.isCancelled {
-                supplementError = String(localized: "补充资料暂时无法读取，作品信息和关联功能仍可使用。")
-            }
-        }
-    }
+private func trackingSectionTitle(_ title: String, inset: CGFloat) -> some View {
+    Text(title).font(.title3.weight(.bold)).padding(.horizontal, inset)
+        .accessibilityAddTraits(.isHeader)
 }
 
 /// The site's account rows on the tracking work page: sign in, or the account's tracking entry once a local work is
