@@ -140,7 +140,9 @@ private fun SourceStateSection(
  * Android's `buildSourceAddressRows`: the address the source's requests go to. The host stores it under
  * `domain_override` (Mihon-family `HostDomain`) or the parser's own `domain` key, and each rejects a value that is not
  * a bare https host (`normalize`); the same rule runs here first so the error appears under the field instead of only
- * in the window's message area. Reset clears the stored value; an empty save does the same, as on Android.
+ * in the window's message area. The field starts on the stored override, or on the source's reported default when
+ * none is stored; Reset (and a save of the default) clears the override and puts that default back in the field, so
+ * resetting never leaves an empty box behind.
  */
 @Composable
 private fun SourceAddressSection(
@@ -150,7 +152,10 @@ private fun SourceAddressSection(
     onReset: () -> Unit,
 ) {
     val stored = (address.node.value as? SourcePreferenceValue.Text)?.value.orEmpty()
-    var text by remember(address.node.id, stored) { mutableStateOf(stored) }
+    // A Mihon extension's declared base address or a parser's `ConfigKey.Domain` default; the field shows it while no
+    // override is stored, so the box is never empty for a source that declares an address.
+    val fallback = (address.node.defaultValue as? SourcePreferenceValue.Text)?.value.orEmpty()
+    var text by remember(address.node.id, stored, fallback) { mutableStateOf(stored.ifEmpty { fallback }) }
     var error by remember(address.node.id) { mutableStateOf<String?>(null) }
     val fieldEnabled = active && address.node.enabled
     SettingsSectionHeader(AndroidStrings["settings_source_address_title"])
@@ -167,7 +172,7 @@ private fun SourceAddressSection(
                 singleLine = true,
                 isError = error != null,
                 placeholder = {
-                    Text((address.node.defaultValue as? SourcePreferenceValue.Text)?.value.orEmpty())
+                    Text(fallback)
                 },
             )
             error?.let {
@@ -185,8 +190,10 @@ private fun SourceAddressSection(
                 TextButton(
                     onClick = {
                         val value = text.trim()
-                        if (value.isEmpty()) {
+                        // Empty and "the same as the default" both mean "no override": restore the reported address.
+                        if (value.isEmpty() || value.equals(fallback, ignoreCase = true)) {
                             error = null
+                            text = fallback
                             if (address.reset != null) onReset()
                         } else {
                             val normalized = normalizeAddress(value)
@@ -203,7 +210,7 @@ private fun SourceAddressSection(
                 ) { Text(AndroidStrings["save"]) }
                 TextButton(
                     onClick = {
-                        text = ""
+                        text = fallback
                         error = null
                         onReset()
                     },

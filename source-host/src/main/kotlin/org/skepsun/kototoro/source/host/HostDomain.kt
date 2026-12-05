@@ -91,8 +91,18 @@ internal object HostDomain {
             else "此平台无法改写该扩展的地址（如有镜像，请在上方扩展设置中切换）",
             SourcePreferenceKind.TEXT, enabled = supported, visible = true,
             value = SourcePreferenceValue.Text(stored(lease, context).orEmpty()),
-            defaultValue = SourcePreferenceValue.Text(""),
+            // The address the extension ships with, in the shape the setting accepts, so a host can show it in the
+            // field instead of an empty box when no override is stored (blank: no https address to fall back to).
+            defaultValue = SourcePreferenceValue.Text(defaultAddress(state.original).orEmpty()),
         )
+    }
+
+    /** `https://host[:port]` of the extension's declared address; null when it declares none or a non-https one. */
+    private fun defaultAddress(original: String?): String? {
+        val uri = original?.let { runCatching { URI(it) }.getOrNull() } ?: return null
+        if (!uri.scheme.equals("https", ignoreCase = true)) return null
+        val host = uri.host?.takeIf { it.isNotBlank() } ?: return null
+        return if (uri.port >= 0) "https://$host:${uri.port}" else "https://$host"
     }
 
     /** The override row, plus the reset action while an override is stored. */
