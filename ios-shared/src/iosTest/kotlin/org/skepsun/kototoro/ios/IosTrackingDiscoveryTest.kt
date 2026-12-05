@@ -42,7 +42,7 @@ class IosTrackingDiscoveryTest {
             IosTrackingDiscovery.sections(10, "VIDEO").map { it.id },
         )
         assertEquals(
-            listOf("trending", "light_novels", "popular", "rating", "genre"),
+            listOf("new_releases", "trending", "light_novels", "popular", "rating", "genre"),
             IosTrackingDiscovery.sections(10, "NOVEL").map { it.id },
         )
         assertEquals(
@@ -78,7 +78,7 @@ class IosTrackingDiscoveryTest {
 
         val doubanManga = IosTrackingDiscovery.sections(10, "MANGA")
         assertEquals("new_releases", IosBrowseHome.heroSection(doubanManga)?.id)
-        assertNull(IosBrowseHome.heroSection(IosTrackingDiscovery.sections(10, "NOVEL")))
+        assertEquals("new_releases", IosBrowseHome.heroSection(IosTrackingDiscovery.sections(10, "NOVEL"))?.id)
     }
 
     @Test
