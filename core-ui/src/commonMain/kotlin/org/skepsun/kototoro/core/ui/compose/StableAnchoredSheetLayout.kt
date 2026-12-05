@@ -130,6 +130,55 @@ fun stableSheetReadyToOpen(hostHeightPx: Float, peekHeightPx: Float?, waitForPee
 const val StableSheetMaxScrimAlpha = 0.42f
 private const val STABLE_SHEET_PEEK_WAIT_MS = 500L
 
+/**
+ * Chooses the settle anchor for a nested-scroll drag using the sheet's actual [offsetPx] rather than
+ * clamping to one step from [currentAnchor]. This ensures dragging past an intermediate anchor (for
+ * example from Full all the way down toward Hidden) settles where the user dragged instead of
+ * snapping back up.
+ */
+fun resolveStableSheetTargetAnchor(
+    anchors: List<Pair<StableSheetAnchor, Float>>,
+    currentAnchor: StableSheetAnchor,
+    offsetPx: Float,
+    velocityYPxPerSec: Float,
+    velocityThresholdPxPerSec: Float,
+    positionalThreshold: (Float) -> Float,
+): StableSheetAnchor {
+    if (anchors.isEmpty()) return currentAnchor
+    val first = anchors.first()
+    if (offsetPx <= first.second) return first.first
+    val last = anchors.last()
+    if (offsetPx >= last.second) return last.first
+
+    val upperIndex = anchors.indexOfLast { it.second <= offsetPx }.coerceAtLeast(0)
+    val lowerIndex = anchors.indexOfFirst { it.second >= offsetPx }.coerceAtLeast(upperIndex)
+    val (upperAnchor, upperOffset) = anchors[upperIndex]
+    val (lowerAnchor, lowerOffset) = anchors[lowerIndex]
+
+    if (upperIndex == lowerIndex) {
+        return when {
+            velocityYPxPerSec <= -velocityThresholdPxPerSec ->
+                anchors.getOrNull(upperIndex - 1)?.first ?: upperAnchor
+            velocityYPxPerSec >= velocityThresholdPxPerSec ->
+                anchors.getOrNull(lowerIndex + 1)?.first ?: lowerAnchor
+            else -> upperAnchor
+        }
+    }
+
+    if (velocityYPxPerSec <= -velocityThresholdPxPerSec) return upperAnchor
+    if (velocityYPxPerSec >= velocityThresholdPxPerSec) return lowerAnchor
+
+    val distance = lowerOffset - upperOffset
+    val threshold = positionalThreshold(distance)
+    val currentOffset = anchors.firstOrNull { it.first == currentAnchor }?.second
+    return when {
+        currentOffset == null -> if (offsetPx - upperOffset >= lowerOffset - offsetPx) lowerAnchor else upperAnchor
+        currentOffset <= upperOffset -> if (offsetPx - upperOffset >= threshold) lowerAnchor else upperAnchor
+        currentOffset >= lowerOffset -> if (lowerOffset - offsetPx >= threshold) upperAnchor else lowerAnchor
+        else -> if (offsetPx - upperOffset >= lowerOffset - offsetPx) lowerAnchor else upperAnchor
+    }
+}
+
 private val StableSheetAnimationSpec = spring<Float>(
     dampingRatio = Spring.DampingRatioNoBouncy,
     stiffness = Spring.StiffnessMedium,
@@ -254,6 +303,18 @@ private class StableSheetState(
      */
     suspend fun expandOne(): StableSheetAnchor? = stepAnchor(-1)
 
+    /** Moves at least up to [target] (e.g. Middle -> ThreeQuarter) without shrinking an already-taller sheet. */
+    suspend fun expandToAtLeast(target: StableSheetAnchor): StableSheetAnchor? {
+        if (!anchoredState.anchors.positionOf(target).isFinite()) return null
+        val visible = StableSheetAnchor.entries.filter { anchoredState.anchors.positionOf(it).isFinite() }
+        val currentIdx = visible.indexOf(anchoredState.targetValue)
+        val targetIdx = visible.indexOf(target)
+        if (targetIdx < 0) return null
+        if (currentIdx in 0..targetIdx) return anchoredState.targetValue
+        anchoredState.animateTo(target, animationSpec = StableSheetAnimationSpec)
+        return target
+    }
+
     /** Moves one anchor towards the bottom but never to [StableSheetAnchor.Hidden]. */
     suspend fun collapseOne(): StableSheetAnchor? = stepAnchor(1, allowHidden = false)
 
@@ -281,25 +342,21 @@ private class StableSheetState(
     }
 
     private fun targetAnchor(velocityY: Float): StableSheetAnchor {
-        val visibleAnchors = StableSheetAnchor.entries.filter { anchoredState.anchors.positionOf(it).isFinite() }
-        val current = anchoredState.settledValue
-        val currentOffset = anchoredState.anchors.positionOf(current)
-        val currentIndex = visibleAnchors.indexOf(current)
+        val visibleAnchors = StableSheetAnchor.entries
+            .mapNotNull { anchor ->
+                val position = anchoredState.anchors.positionOf(anchor)
+                if (position.isFinite()) anchor to position else null
+            }
+            .sortedBy { it.second }
         val velocityThreshold = with(density) { 96.dp.toPx() }
-        val direction = when {
-            abs(velocityY) >= velocityThreshold -> if (velocityY < 0f) -1 else 1
-            offset < currentOffset -> -1
-            offset > currentOffset -> 1
-            else -> 0
-        }
-        val adjacent = visibleAnchors.getOrNull(currentIndex + direction) ?: return current
-        if (abs(velocityY) >= velocityThreshold) return adjacent
-        val adjacentOffset = anchoredState.anchors.positionOf(adjacent)
-        return if (abs(offset - currentOffset) >= positionalThreshold(abs(adjacentOffset - currentOffset))) {
-            adjacent
-        } else {
-            current
-        }
+        return resolveStableSheetTargetAnchor(
+            anchors = visibleAnchors,
+            currentAnchor = anchoredState.settledValue,
+            offsetPx = offset,
+            velocityYPxPerSec = velocityY,
+            velocityThresholdPxPerSec = velocityThreshold,
+            positionalThreshold = ::positionalThreshold,
+        )
     }
 
     fun positionalThreshold(distance: Float): Float {
@@ -369,6 +426,8 @@ class StableSheetSlotScope internal constructor(
     val dismiss: () -> Unit,
     /** One anchor up: a wider sheet, for a device that cannot drag it. */
     val expand: () -> Unit,
+    /** Expands the sheet at least to ThreeQuarter if it is currently shorter, without shrinking Full. */
+    val expandToThreeQuarter: () -> Unit = expand,
     /** One anchor down, stopping at the peek; a no-op when there is nothing to collapse. */
     val collapse: () -> Unit,
     /** Expanded beyond an available peek anchor, which can restore the header when dragged down. */
@@ -394,11 +453,15 @@ fun StableAnchoredSheetLayout(
      * Without it, a peek too tall for a stop (a phone in landscape) collapses the header at full height.
      */
     openExpanded: Boolean = false,
+    /** Optional initial anchor override (e.g. opening a sheet at ThreeQuarter while still keeping the Middle anchor). */
+    initialAnchor: StableSheetAnchor? = null,
     /**
      * Back moves one anchor down before it dismisses: with a remote there is no drag gesture, so
      * without this an expanded sheet could only be left by closing it.
      */
     collapseBeforeDismiss: Boolean = false,
+    /** Optional Back interceptor run before sheet collapse/dismissal; return true when handled. */
+    onBackOverride: (() -> Boolean)? = null,
     sheet: @Composable (StableSheetSlotScope) -> Unit,
 ) {
     val density = LocalDensity.current
@@ -409,7 +472,7 @@ fun StableAnchoredSheetLayout(
     val state = remember(density) {
         StableSheetState(
             density,
-            if (openExpanded) StableSheetAnchor.ThreeQuarter else stableSheetInitialAnchor(usePeekAnchor),
+            initialAnchor ?: if (openExpanded) StableSheetAnchor.ThreeQuarter else stableSheetInitialAnchor(usePeekAnchor),
             waitForPeek = usePeekAnchor,
             middleAnchor = !openExpanded,
         )
@@ -451,8 +514,12 @@ fun StableAnchoredSheetLayout(
         snapshotFlow { state.hasAnchors }.first { it }
         state.open()
     }
+    val currentOnBackOverride = rememberUpdatedState(onBackOverride)
     PlatformBackHandler(
         onBack = {
+            if (currentOnBackOverride.value?.invoke() == true) {
+                return@PlatformBackHandler
+            }
             if (collapseBeforeDismiss && state.canCollapse()) {
                 coroutineScope.launch { state.collapseOne() }
             } else {
@@ -512,6 +579,10 @@ fun StableAnchoredSheetLayout(
                     dismiss = dismissWithAnimation,
                     expand = {
                         coroutineScope.launch { state.expandOne() }
+                        Unit
+                    },
+                    expandToThreeQuarter = {
+                        coroutineScope.launch { state.expandToAtLeast(StableSheetAnchor.ThreeQuarter) }
                         Unit
                     },
                     collapse = {

@@ -748,7 +748,7 @@
     <string name="novel_preview_body_secondary">雨已经停了，街面却还留着一层安静的微光。他抬起头，缓缓吸了一口气，然后向前走去。</string>
     <string name="novel_preview_caption">תצוגה מקדימה חיה</string>
     <string name="novel_first_line_indent">הדיחת שורה ראשונה</string>
-    <string name="novel_book_styles">פריסת ספר (כותרות EPUB, יישור, הדגשה)</string>
+    <string name="novel_book_styles">פריסת ספר (כותרות, יישור, הדגשה)</string>
     <string name="novel_dual_page_mode">מצב שני עמודים (לרוחב/טאבלט)</string>
     <string name="novel_fullscreen_mode">קריאה סוחפת</string>
     <string name="novel_show_reading_status">הצג מצב קריאה</string>

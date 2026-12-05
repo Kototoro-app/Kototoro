@@ -30,12 +30,16 @@ data class NovelReaderSettings(
     val chapterTitleAtBottom: Boolean = false,
     val isReadingStatusTransparent: Boolean = true,
     val enableParagraphIndent: Boolean = true, // 段首缩进两个全角空格
-    /** Apply an EPUB's own headings, alignment and emphasis (its style sheets) to the text. */
+    /** Apply the book's own headings, alignment and emphasis (an EPUB's style sheets, an online chapter's HTML). */
     val useBookStyles: Boolean = true,
     /** Screen brightness override; null keeps the system brightness. */
     val screenBrightness: Float? = null,
     val isTranslationEnabled: Boolean = false,
     val translationDisplayMode: NovelTranslationDisplayMode = NovelTranslationDisplayMode.TRANSLATION_ONLY,
+    /** Tone of AI (chat model) translations; machine translation engines ignore it. */
+    val translationStyle: NovelTranslationStyle = NovelTranslationStyle.STANDARD,
+    /** The instructions used by [NovelTranslationStyle.CUSTOM]. */
+    val translationCustomPrompt: String = "",
 ) {
 
     val paragraphSpacingLines: Int
@@ -104,6 +108,8 @@ data class NovelReaderSettings(
             }
             remove(KEY_TRANSLATION_ENABLED)
             putString(KEY_TRANSLATION_DISPLAY_MODE, normalized.translationDisplayMode.name)
+            putString(KEY_TRANSLATION_STYLE, normalized.translationStyle.name)
+            putString(KEY_TRANSLATION_CUSTOM_PROMPT, normalized.translationCustomPrompt)
         }
         PreferenceManager.getDefaultSharedPreferences(context).edit {
             putBoolean(AppSettings.KEY_READER_CHAPTER_TITLE_BOTTOM, normalized.chapterTitleAtBottom)
@@ -146,6 +152,8 @@ data class NovelReaderSettings(
         private const val KEY_SCREEN_BRIGHTNESS = "screen_brightness"
         private const val KEY_TRANSLATION_ENABLED = "translation_enabled"
         private const val KEY_TRANSLATION_DISPLAY_MODE = "translation_display_mode"
+        private const val KEY_TRANSLATION_STYLE = "translation_style"
+        private const val KEY_TRANSLATION_CUSTOM_PROMPT = "translation_custom_prompt"
 
         fun load(context: Context): NovelReaderSettings {
             val prefs = getPrefs(context)
@@ -204,6 +212,10 @@ data class NovelReaderSettings(
                             ?: NovelTranslationDisplayMode.TRANSLATION_ONLY.name
                     )
                 }.getOrDefault(NovelTranslationDisplayMode.TRANSLATION_ONLY),
+                translationStyle = prefs.getString(KEY_TRANSLATION_STYLE, null)
+                    ?.let { name -> NovelTranslationStyle.entries.firstOrNull { it.name == name } }
+                    ?: NovelTranslationStyle.STANDARD,
+                translationCustomPrompt = prefs.getString(KEY_TRANSLATION_CUSTOM_PROMPT, null).orEmpty(),
             ).normalized()
         }
 

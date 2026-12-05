@@ -748,7 +748,7 @@
     <string name="novel_preview_body_secondary">雨已经停了，街面却还留着一层安静的微光。他抬起头，缓缓吸了一口气，然后向前走去。</string>
     <string name="novel_preview_caption">Gyva peržiūra</string>
     <string name="novel_first_line_indent">Pirmos eilutės įtrauka</string>
-    <string name="novel_book_styles">Knygos maketas (EPUB antraštės, lygiavimas, akcentai)</string>
+    <string name="novel_book_styles">Knygos maketas (antraštės, lygiavimas, akcentai)</string>
     <string name="novel_dual_page_mode">Dviejų puslapių režimas (gulsčias / planšetė)</string>
     <string name="novel_fullscreen_mode">Įtraukiantis skaitymas</string>
     <string name="novel_show_reading_status">Rodyti skaitymo būseną</string>

@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.map
 import org.skepsun.kototoro.reader.novel.tts.engine.TTSEngine
 import org.skepsun.kototoro.reader.novel.tts.model.AudioData
@@ -111,6 +112,7 @@ class TtsManager(
     private fun startPrefetch(session: TtsSession, startIndex: Int) {
         Log.d(TAG, "startPrefetch initiated for session ${session.id}")
         prefetchJob = scope.launch(Dispatchers.IO) {
+            var queued = 0
             prefetcher.prefetch(
                 session = session,
                 tokens = tokens,
@@ -128,6 +130,18 @@ class TtsManager(
 
                 Log.d(TAG, "Prefetch sending chunk to audioQueue for index $index")
                 audioQueue.send(index to audio)
+                queued++
+            }
+            // Every request failed (no engine starts, or the engine rejects the text): the player would otherwise
+            // wait on an empty queue forever and the reader would sit on a silent session.
+            if (queued == 0 && session == currentSession) {
+                Log.w(TAG, "No audio synthesized for session ${session.id}; reporting an engine error")
+                withContext(Dispatchers.Main) {
+                    if (session == currentSession) {
+                        playerController.stop()
+                        _state.value = TtsState.ERROR
+                    }
+                }
             }
         }
     }

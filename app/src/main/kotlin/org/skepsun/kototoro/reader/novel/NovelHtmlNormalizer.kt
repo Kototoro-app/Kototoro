@@ -37,7 +37,32 @@ object NovelHtmlNormalizer {
         .addProtocols("a", "href", "http", "https")
         .addProtocols("img", "src", "http", "https", "data")
 
+    /**
+     * The subset kept for the reader's book layout of online chapters: [SAFELIST] plus the tags and the `style`/`align`
+     * attributes that carry alignment, size and emphasis. The result is only read by the shared CSS-subset converter
+     * (`novelHtmlToStyledText`), never rendered as HTML; its text equals [sanitize]'s, so styles match the paragraphs.
+     */
+    private val STYLE_SAFELIST: Safelist = Safelist.none()
+        .addTags(
+            "p", "br", "b", "strong", "i", "em", "u", "s", "sub", "sup",
+            "h1", "h2", "h3", "h4", "h5", "h6",
+            "ul", "ol", "li", "blockquote", "pre", "code", "hr", "span",
+            "div", "center", "small", "big", "del", "ins", "strike", "cite",
+        )
+        .addAttributes(":all", "style", "align")
+
     private val OUTPUT_SETTINGS: Document.OutputSettings = Document.OutputSettings().prettyPrint(false)
+
+    /** [html] cleaned to [STYLE_SAFELIST], or blank when nothing in it styles the text beyond plain paragraphs. */
+    fun sanitizeForStyles(html: String, baseUrl: String? = null): String {
+        if (html.isBlank() || !STYLE_MARKUP.containsMatchIn(html)) return ""
+        return Jsoup.clean(html, baseUrl ?: "", STYLE_SAFELIST, OUTPUT_SETTINGS)
+    }
+
+    private val STYLE_MARKUP = Regex(
+        "<(?:b|strong|i|em|u|s|sub|sup|h[1-6]|blockquote|pre|center|small|big|del|ins|strike|cite)\\b|\\b(?:style|align)\\s*=",
+        RegexOption.IGNORE_CASE,
+    )
 
     /**
      * 把任意（可能恶意）HTML 清洗为安全 HTML 子集。

@@ -1181,7 +1181,7 @@
     <string name="novel_preview_body_secondary">雨已经停了，街面却还留着一层安静的微光。他抬起头，缓缓吸了一口气，然后向前走去。</string>
     <string name="novel_preview_caption">Élő előnézet</string>
     <string name="novel_first_line_indent">Első sor behúzása</string>
-    <string name="novel_book_styles">Könyv elrendezés (EPUB, igazítás)</string>
+    <string name="novel_book_styles">Könyv elrendezés (igazítás)</string>
     <string name="novel_dual_page_mode">Kétoldalas mód (Fekvő/Táblagép)</string>
     <string name="novel_fullscreen_mode">Magával ragadó olvasás</string>
     <string name="novel_show_reading_status">Olvasási állapot mutatása</string>

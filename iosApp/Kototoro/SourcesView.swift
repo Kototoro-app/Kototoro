@@ -52,6 +52,21 @@ final class SourcesModel: ObservableObject {
         ("TVBOX", String(localized: "苹果 CMS / TVBox 影视"), "play.tv"),
     ]
 
+    private var kindsCache: (key: String, kinds: Set<String>)?
+
+    /// Content types among the enabled sources (adult ones only when shown), derived once per catalog/settings
+    /// change: pages ask for it several times per pass, and each pass bridged every source's type out of Kotlin.
+    func availableKinds(showAdult: Bool) -> Set<String> {
+        let key = "\(revision)|\(showAdult)"
+        if let kindsCache, kindsCache.key == key { return kindsCache.kinds }
+        var kinds = Set<String>()
+        for source in sources where isEnabled(source) && (showAdult || !source.isAdult) {
+            kinds.insert(source.mediaKind)
+        }
+        kindsCache = (key, kinds)
+        return kinds
+    }
+
     func isEnabled(_ source: IosSource) -> Bool { settings[source.name]?.enabled ?? Self.defaultEnabled(source) }
     func isPinned(_ source: IosSource) -> Bool { settings[source.name]?.pinned ?? false }
     func isNewSource(_ source: IosSource) -> Bool { settings[source.name]?.addedIn == appVersion }
@@ -302,18 +317,58 @@ enum SourceSort: String, CaseIterable, Identifiable {
     }
 }
 
+/// The browse tab: one home page (lead, up next, the site's rail, suggestions); the source list is one tap away under
+/// “内容源”, and every rail's “全部” opens the existing full page.
 struct SourcesView: View {
-    private enum Page: String { case sources, personal, website }
-    @State private var page = Page.sources
+    /// Held without observing here: the home page observes what it shows, and the preview sheet only reads it.
+    let library: LibraryModel
+    @ObservedObject var model: SourcesModel
+    /// The tracking work opened from the home, pushed as a full details page.
+    @State private var trackingWork: TrackingPreviewSelection?
+    /// Content types hidden by the former display-menu toggles; migrated once into the page's kind switch.
+    @AppStorage("sources.hiddenKinds") private var hiddenKinds = ""
+    @AppStorage("sources.kind") private var pageKind = ""
+
+    var body: some View {
+        NavigationStack {
+            BrowseHomeView(model: model, onPreview: previewTracking)
+                .navigationDestination(for: SourceRoute.self) { route in
+                    if let runtime = model.runtime {
+                        SourceBrowseView(runtime: runtime, source: route.source)
+                    }
+                }
+                // Presentation belongs to the screen, not a row that can be recreated as source usage changes.
+                .navigationDestination(item: $trackingWork) { selection in
+                    SourceDetailsView(trackingItem: selection.item, tracking: selection.tracking)
+                }
+                .onAppear(perform: migrateHiddenKinds)
+        }
+    }
+
+    private func previewTracking(_ item: IosTrackingItem) {
+        guard let tracking = library.library?.tracking else { return }
+        trackingWork = TrackingPreviewSelection(item: item, tracking: tracking)
+    }
+
+    /// The former menu hid kinds; one remaining kind becomes the switch's selection, anything else shows all.
+    private func migrateHiddenKinds() {
+        guard !hiddenKinds.isEmpty else { return }
+        let visible = Set(SourceFilterOption.kinds.map(\.id)).subtracting(SourceFilterOption.decode(hiddenKinds))
+        if visible.count == 1, let only = visible.first { pageKind = only }
+        hiddenKinds = ""
+    }
+}
+
+/// The installed sources, formerly the browse tab's first segment: search, grouping, sort, layout, pins, repositories
+/// and extensions, migration and the switches, unchanged. Pushed from the browse home's “内容源”.
+struct SourceCatalogView: View {
     /// Held without observing: the library publishes often (update checks, refreshes) and every publish would rebuild
-    /// and re-diff the whole source list mid-scroll; only actions and the preview sheet read it.
+    /// and re-diff the whole source list mid-scroll; only actions read it.
     let library: LibraryModel
     @ObservedObject var model: SourcesModel
     @State private var query = ""
     @AppStorage("sources.showAdult") private var showAdult = false
     @AppStorage("sources.layout") private var layout = SourceListLayout.list
-    /// Content types hidden by the former display-menu toggles; migrated once into the content space.
-    @AppStorage("sources.hiddenKinds") private var hiddenKinds = ""
     @AppStorage(ContentSpace.key) private var space = ""
     @AppStorage(ContentSpace.enabledKey) private var spacesEnabled = true
     @AppStorage("sources.kind") private var pageKind = ""
@@ -323,7 +378,6 @@ struct SourcesView: View {
     @AppStorage("sources.newOnly") private var newOnly = false
     @State private var reordering = false
     @State private var migration: LibraryMigrationRequest?
-    @State private var trackingPreview: TrackingPreviewSelection?
     /// The grid page's content width, measured once at the page rather than by every grid or tile.
     @State private var contentWidth: CGFloat = 0
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -333,25 +387,8 @@ struct SourcesView: View {
         let newSourceCount: Int
     }
 
-    /// Derived once per catalog/settings change: the body asks for it several times, and each pass bridged every
-    /// source's content type out of Kotlin.
-    private final class KindsCache { var key: String?; var kinds: Set<String> = [] }
-    @State private var kindsCache = KindsCache()
-
     /// Content types among the enabled sources, independent of the search text so the switch stays put.
-    private var availableKinds: Set<String> {
-        let key = "\(model.revision)|\(showAdult)"
-        if kindsCache.key == key { return kindsCache.kinds }
-        var kinds = Set<String>()
-        for source in model.sources {
-            if model.isEnabled(source) && (showAdult || !source.isAdult) {
-                kinds.insert(source.mediaKind)
-            }
-        }
-        kindsCache.key = key
-        kindsCache.kinds = kinds
-        return kinds
-    }
+    private var availableKinds: Set<String> { model.availableKinds(showAdult: showAdult) }
 
     /// The content space, or this page's own switch while spaces are off.
     private var kind: String? {
@@ -427,56 +464,25 @@ struct SourcesView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Group {
-                switch page {
-                case .sources: sourcePage
-                case .personal: SuggestionsView()
-                case .website: TrackingRecommendationsView(spaceKind: kind, onPreview: previewTracking)
-                }
-            }
-            .safeAreaInset(edge: .top, spacing: 0) {
-                Picker("浏览分页", selection: $page) {
-                    Text("来源").tag(Page.sources)
-                    Text("为你推荐").tag(Page.personal)
-                    Text("网站推荐").tag(Page.website)
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal).padding(.vertical, 6)
-                .accessibilityIdentifier("browse.page")
-            }
-            .navigationTitle("浏览")
+        sourcePage
+            .navigationTitle("内容源")
             .navigationBarTitleDisplayMode(.large)
             .incognitoNavigationSubtitle()
-            .navigationDestination(for: SourceRoute.self) { route in
-                if let runtime = model.runtime {
-                    SourceBrowseView(runtime: runtime, source: route.source)
-                }
-            }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     if spacesEnabled { SpaceMenu() }
                 }
-                if page == .sources {
-                    ToolbarItemGroup(placement: .topBarTrailing) {
-                        NavigationLink { RepositoriesView() } label: {
-                            Label("仓库与扩展", systemImage: "shippingbox")
-                        }.accessibilityIdentifier("sources.repositories")
-                        displayMenu
-                    }
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    NavigationLink { RepositoriesView() } label: {
+                        Label("仓库与扩展", systemImage: "shippingbox")
+                    }.accessibilityIdentifier("sources.repositories")
+                    displayMenu
                 }
             }
-            .onAppear(perform: migrateHiddenKinds)
-            .sensoryFeedback(.selection, trigger: page)
             .sheet(isPresented: $reordering) { SourceOrderSheet() }
             .sheet(item: $migration) { request in
                 NavigationStack { BatchMigrationView(contents: request.contents) }
             }
-        }
-        // Presentation belongs to the screen, not a List row that can be recreated as source usage changes.
-        .sheet(item: $trackingPreview, onDismiss: { Task { await library.refresh() } }) { selection in
-            TrackingItemPreview(item: selection.item, tracking: selection.tracking, content: nil, onBound: {})
-        }
     }
 
     private var sourcePage: some View {
@@ -487,19 +493,6 @@ struct SourcesView: View {
         .overlay { if model.isLoading && model.sources.isEmpty { ProgressView("正在读取源…") } }
         .pageSearch(text: $query, prompt: String(localized: "搜索源"))
         .refreshable { await model.load() }
-    }
-
-    private func previewTracking(_ item: IosTrackingItem) {
-        guard let tracking = library.library?.tracking else { return }
-        trackingPreview = TrackingPreviewSelection(item: item, tracking: tracking)
-    }
-
-    /// The former menu hid kinds; one remaining kind becomes the switch's selection, anything else shows all.
-    private func migrateHiddenKinds() {
-        guard !hiddenKinds.isEmpty else { return }
-        let visible = Set(SourceFilterOption.kinds.map(\.id)).subtracting(SourceFilterOption.decode(hiddenKinds))
-        if visible.count == 1, let only = visible.first { pageKind = only }
-        hiddenKinds = ""
     }
 
     // MARK: Layouts

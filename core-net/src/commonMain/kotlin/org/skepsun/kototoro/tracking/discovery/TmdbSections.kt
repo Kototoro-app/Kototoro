@@ -1,0 +1,186 @@
+package org.skepsun.kototoro.tracking.discovery
+
+import io.ktor.client.HttpClient
+import io.ktor.client.request.get
+import io.ktor.client.request.parameter
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.isSuccess
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import org.skepsun.kototoro.tracking.discovery.TrackingSectionIds as Ids
+
+/**
+ * TMDB v3 discovery, search, details and supplements. Movies and TV shows share one video catalog,
+ * so IDs follow Android `TmdbRepository`'s encoding (`tmdbId * 2 + (if (isTv) 1 else 0)`).
+ */
+internal class TmdbSections(
+    private val client: HttpClient,
+    private val clientIds: Map<Int, String>,
+) {
+    suspend fun page(query: TrackingQuery): TrackingPage {
+        val page = query.page
+        val (path, defaultIsTv, extra) = when (query.sectionId) {
+            Ids.TRENDING -> Triple("/trending/all/day", null, emptyMap())
+            Ids.TRENDING_MOVIES -> Triple("/trending/movie/week", false, emptyMap())
+            Ids.TRENDING_TV -> Triple("/trending/tv/week", true, emptyMap())
+            Ids.AIRING -> Triple("/tv/airing_today", true, emptyMap())
+            Ids.NOW_PLAYING -> Triple("/movie/now_playing", false, emptyMap())
+            Ids.UPCOMING -> Triple("/movie/upcoming", false, emptyMap())
+            Ids.POPULAR -> Triple("/movie/popular", false, emptyMap())
+            Ids.RATING -> Triple("/movie/top_rated", false, emptyMap())
+            Ids.GENRE -> {
+                val genre = requireNotNull(query.genre?.takeIf(String::isNotBlank)) { "请选择类型" }
+                require(genre.all(Char::isDigit)) { "无效的类型编号" }
+                Triple(
+                    "/discover/movie",
+                    false,
+                    mapOf(
+                        "with_genres" to genre,
+                        "sort_by" to "popularity.desc",
+                        "vote_count.gte" to "20",
+                        "include_adult" to "false",
+                    ),
+                )
+            }
+            else -> error("Unsupported TMDB section: ${query.sectionId}")
+        }
+        val data = get(path, extra + ("page" to "$page"))
+        return toPage(data, page, defaultIsTv)
+    }
+
+    suspend fun browse(popular: Boolean, page: Int): TrackingPage {
+        val path = if (popular) "/movie/popular" else "/movie/top_rated"
+        return toPage(get(path, mapOf("page" to "$page")), page, defaultIsTv = false)
+    }
+
+    suspend fun search(query: String, page: Int): TrackingPage {
+        val data = get(
+            "/search/multi",
+            mapOf("query" to query, "page" to "$page", "include_adult" to "false"),
+        )
+        return toPage(data, page, defaultIsTv = null)
+    }
+
+    suspend fun details(id: Long): TrackingMetadata {
+        val (tmdbId, isTv) = decodeId(id)
+        val data = get("/${mediaPath(isTv)}/$tmdbId", mapOf("append_to_response" to "credits"))
+        return toMetadata(data, defaultIsTv = isTv, fullDetails = true)
+            ?: error("追踪网站返回了无效的作品详情")
+    }
+
+    suspend fun supplement(id: Long): TrackingSupplement {
+        val (tmdbId, isTv) = decodeId(id)
+        val data = get("/${mediaPath(isTv)}/$tmdbId", mapOf("append_to_response" to "credits,recommendations"))
+        val credits = data.obj("credits")
+        val cast = credits.arr("cast").mapNotNull { entry ->
+            val person = entry as? JsonObject ?: return@mapNotNull null
+            val pid = person.str("id") ?: return@mapNotNull null
+            val actorName = person.str("name") ?: return@mapNotNull null
+            TrackingPerson(
+                id = pid,
+                name = person.str("character") ?: actorName,
+                image = person.str("profile_path")?.let { AVATAR_URL + it },
+                url = "$BASE_WEB_URL/person/$pid",
+                role = actorName,
+            )
+        }.take(MAX_PEOPLE)
+        val staff = credits.arr("crew").mapNotNull { entry ->
+            val person = entry as? JsonObject ?: return@mapNotNull null
+            val job = person.str("job") ?: return@mapNotNull null
+            if (job !in STAFF_JOBS) return@mapNotNull null
+            val pid = person.str("id") ?: return@mapNotNull null
+            val name = person.str("name") ?: return@mapNotNull null
+            TrackingPerson(
+                id = pid,
+                name = name,
+                image = person.str("profile_path")?.let { AVATAR_URL + it },
+                url = "$BASE_WEB_URL/person/$pid",
+                role = job,
+            )
+        }.distinctBy { it.id to it.role }.take(MAX_PEOPLE)
+        val recommendations = data.obj("recommendations").arr("results").mapNotNull { entry ->
+            val item = (entry as? JsonObject)?.let { toMetadata(it, defaultIsTv = isTv) } ?: return@mapNotNull null
+            TrackingRelated(item, "推荐")
+        }
+        return TrackingSupplement(characters = cast, staff = staff, recommendations = recommendations)
+    }
+
+    private fun toPage(data: JsonObject, page: Int, defaultIsTv: Boolean?): TrackingPage {
+        val rows = data.arr("results")
+        val items = rows.mapNotNull { (it as? JsonObject)?.let { row -> toMetadata(row, defaultIsTv) } }
+        val totalPages = data.integer("total_pages")
+        val hasMore = if (totalPages != null) page < totalPages && rows.isNotEmpty() else rows.size >= PAGE_SIZE
+        return TrackingPage(items, hasMore)
+    }
+
+    internal fun toMetadata(json: JsonObject, defaultIsTv: Boolean?, fullDetails: Boolean = false): TrackingMetadata? {
+        val isTv = when (json.str("media_type")) {
+            "tv" -> true
+            "movie" -> false
+            else -> defaultIsTv ?: return null
+        }
+        val tmdbId = json.number("id")?.takeIf { it > 0 } ?: return null
+        val title = json.str(if (isTv) "name" else "title") ?: return null
+        val original = json.str(if (isTv) "original_name" else "original_title")
+        val date = json.str(if (isTv) "first_air_date" else "release_date")
+        val genres = json.arr("genres").mapNotNull { (it as? JsonObject)?.str("name") }
+        val authors = if (fullDetails) {
+            val creators = json.arr("created_by").mapNotNull { (it as? JsonObject)?.str("name") }
+            val crew = json.obj("credits").arr("crew").mapNotNull { entry ->
+                val person = entry as? JsonObject ?: return@mapNotNull null
+                if (person.str("job") in STAFF_JOBS) person.str("name") else null
+            }
+            (creators + crew).distinct().take(MAX_PEOPLE)
+        } else {
+            emptyList()
+        }
+        return TrackingMetadata(
+            service = PublicTrackingSite.TMDB.id,
+            remoteId = encodeId(tmdbId, isTv),
+            title = title,
+            alternateTitles = listOfNotNull(original).filter { it != title },
+            coverUrl = json.str("poster_path")?.let { IMAGE_URL + it },
+            description = cleanTrackingDescription(json.str("overview")),
+            score = json.decimal("vote_average")?.takeIf { it > 0f },
+            scoreMax = 10f,
+            tags = genres,
+            authors = authors,
+            year = date?.take(4)?.toIntOrNull(),
+            totalChapters = if (isTv) json.integer("number_of_episodes")?.takeIf { it > 0 } else null,
+            url = "$BASE_WEB_URL/${mediaPath(isTv)}/$tmdbId",
+            mediaKind = "VIDEO",
+            remoteType = mediaPath(isTv),
+            releaseDate = date?.takeIf(TrackingDates::isDate),
+        )
+    }
+
+    private suspend fun get(path: String, params: Map<String, String> = emptyMap()): JsonObject {
+        val apiKey = clientIds[PublicTrackingSite.TMDB.id]?.takeIf { it.isNotBlank() }
+            ?: error("此网站缺少应用配置")
+        val response = client.get("$BASE_API_URL$path") {
+            parameter("api_key", apiKey)
+            parameter("language", LANGUAGE)
+            params.forEach { (key, value) -> parameter(key, value) }
+        }
+        check(response.status.isSuccess()) { "HTTP ${response.status.value}" }
+        return Json.parseToJsonElement(response.bodyAsText()).jsonObject
+    }
+
+    companion object {
+        private const val BASE_API_URL = "https://api.themoviedb.org/3"
+        private const val BASE_WEB_URL = "https://www.themoviedb.org"
+        private const val IMAGE_URL = "https://image.tmdb.org/t/p/w500"
+        private const val AVATAR_URL = "https://image.tmdb.org/t/p/w185"
+        private const val LANGUAGE = "zh-CN"
+        private const val PAGE_SIZE = 20
+        private const val MAX_PEOPLE = 12
+        private val STAFF_JOBS = setOf("Director", "Writer", "Screenplay", "Creator")
+
+        fun encodeId(tmdbId: Long, isTv: Boolean): Long = tmdbId * 2 + if (isTv) 1 else 0
+
+        fun decodeId(id: Long): Pair<Long, Boolean> = (id shr 1) to (id and 1L == 1L)
+
+        private fun mediaPath(isTv: Boolean) = if (isTv) "tv" else "movie"
+    }
+}

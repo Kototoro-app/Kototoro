@@ -18,4 +18,5 @@ data class ContentCompactListModel(
     override val metadataTrackingService: ScrobblerService? = null,
     override val scoreText: String? = null,
     override val readingStatus: ScrobblingStatus? = null,
+    override val folderSize: Int = 0,
 ) : ContentListModel()

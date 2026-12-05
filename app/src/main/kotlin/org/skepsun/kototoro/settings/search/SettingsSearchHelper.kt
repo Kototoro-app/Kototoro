@@ -602,6 +602,13 @@ class SettingsSearchHelper @Inject constructor(
             )
         }
         val downloadsBreadcrumbs = listOf(context.getString(R.string.downloads))
+        // Users coming from other readers or older builds often search "Local source" / "Local storage".
+        val localContentDirectoriesAliases = listOf(
+            context.getString(R.string.local_source_alias),
+            "Local source",
+            context.getString(R.string.local_manga_directories),
+            context.getString(R.string.local_storage),
+        ).distinct()
         val downloadsKeys = listOf(
             "local_content_directories" to R.string.local_content_directories,
             "downloads_slowdown" to R.string.download_slowdown,
@@ -620,6 +627,11 @@ class SettingsSearchHelper @Inject constructor(
                     title = context.getString(titleRes),
                     breadcrumbs = downloadsBreadcrumbs,
                     destination = SettingsDestination.DownloadsSettings,
+                    aliases = if (key == "local_content_directories") {
+                        localContentDirectoriesAliases
+                    } else {
+                        emptyList()
+                    },
                 ),
             )
         }

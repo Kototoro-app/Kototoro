@@ -43,6 +43,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import org.skepsun.kototoro.favourites.domain.library.FavouriteFolderEntry
+import org.skepsun.kototoro.favourites.domain.library.groupFavouriteFolders
+import org.skepsun.kototoro.favourites.ui.compose.FavouriteFolderPickerDialog
 
 /** Category ids are database ids (positive); the "all" tab needs one that can never collide. */
 private const val AllCategoriesTab = Long.MIN_VALUE
@@ -79,9 +82,37 @@ internal fun DesktopLibraryPanel(controller: DesktopController, state: DesktopAp
             tagBlacklist = blacklist)
     }
     val pinned = remember(entries) { entries.associate { it.content.id to it.isPinned } }
-    val shownIds = remember(entries) { entries.mapTo(LinkedHashSet()) { it.content.id } }
-    val checkedIds = remember(selectedIds, shownIds) { selectedIds.intersect(shownIds) }
+    // Android's favourites folders live inside one category, and a search lists works one by one so it can find
+    // the works sitting in a folder. A folder takes the place of its first work.
+    val folderCategory = selection.categoryId?.takeIf { !history && selection.query.isBlank() }
+    val folderCells = remember(entries, folderCategory) {
+        if (folderCategory == null) emptyList()
+        else {
+            val folderOf = entries.associate { it.content.id to it.folders[folderCategory] }
+            groupFavouriteFolders(entries.map { it.content.id }) { folderOf[it] }
+        }
+    }
+    val foldersByCard = remember(folderCells) {
+        folderCells.filterIsInstance<FavouriteFolderEntry.Folder>().associateBy { it.ids.first() }
+    }
+    val byId = remember(entries) { entries.associateBy { it.content.id } }
+    val cards = remember(entries, folderCells) {
+        if (foldersByCard.isEmpty()) entries.map { it.content } else folderCells.mapNotNull { cell ->
+            when (cell) {
+                is FavouriteFolderEntry.Work -> byId[cell.id]?.content
+                is FavouriteFolderEntry.Folder -> byId[cell.ids.first()]?.content?.copy(title = cell.name)
+            }
+        }
+    }
+    val shownIds = remember(cards) { cards.mapTo(LinkedHashSet()) { it.id } }
+    // The grid selects cards; every action works on the works behind them (a folder card is all of its works).
+    val checkedCards = remember(selectedIds, shownIds) { selectedIds.intersect(shownIds) }
+    val checkedIds = remember(checkedCards, foldersByCard) {
+        checkedCards.flatMapTo(LinkedHashSet()) { id -> foldersByCard[id]?.ids ?: listOf(id) }
+    }
     val allPinned = remember(checkedIds, pinned) { checkedIds.isNotEmpty() && checkedIds.all { pinned[it] == true } }
+    var openFolder by remember(history, folderCategory) { mutableStateOf<String?>(null) }
+    var pickingFolder by remember(history) { mutableStateOf(false) }
     fun toggleSelection(content: SourceContent) {
         selectedIds = if (content.id in selectedIds) selectedIds - content.id else selectedIds + content.id
     }
@@ -125,6 +156,7 @@ internal fun DesktopLibraryPanel(controller: DesktopController, state: DesktopAp
                 onDownload = { downloading = true },
                 onRemove = { confirmingRemove = true },
                 onCancel = { selectedIds = emptySet() },
+                onMoveToFolder = if (history || selection.categoryId == null) null else ({ pickingFolder = true }),
             ) else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 TopBarTitleBlock(if (history) desktopText("nav.history") else desktopText("nav.favourites"))
                 DesktopSearchField(selection.query, { update(selection.copy(query = it)) }, desktopText("library.search"), enabled = enabled,
@@ -181,8 +213,10 @@ internal fun DesktopLibraryPanel(controller: DesktopController, state: DesktopAp
             Box(Modifier.fillMaxSize()) {
                 if (entries.isNotEmpty()) {
                     val progress = remember(entries) { entries.associate { it.content.id to it.progressPercent } }
-                    val newChapters = remember(entries, history) {
-                        entries.associate { it.content.id to newChaptersBadge(it, history) }
+                    val newChapters = remember(entries, history, foldersByCard) {
+                        entries.associate { it.content.id to newChaptersBadge(it, history) }.let { single ->
+                            single + foldersByCard.mapValues { (_, folder) -> folder.ids.sumOf { single[it] ?: 0 } }
+                        }
                     }
                     // Android's display options: the shelf renders the poster grid or one work per row, and the
                     // supporting line names the source instead of repeating its raw name.
@@ -194,20 +228,27 @@ internal fun DesktopLibraryPanel(controller: DesktopController, state: DesktopAp
                         val groupOf = if (history) historyGroupOf(selection.order) else null
                         groupOf?.let { group -> entries.associate { it.content.id to group(it) } }
                     }
-                    ContentGrid(entries.map { it.content }, enabled, controller.session.covers, controller::details,
+                    ContentGrid(cards, enabled, controller.session.covers,
+                        { content -> foldersByCard[content.id]?.let { openFolder = it.name } ?: controller.details(content) },
                         groupOf = groups?.let { labels -> { content: org.skepsun.kototoro.core.source.SourceContent -> labels[content.id] } },
-                        progressOf = { progress[it.id] }, newChaptersOf = { newChapters[it.id] ?: 0 },
-                        pinnedOf = { pinned[it.id] == true },
-                        selectedIds = checkedIds.takeIf { it.isNotEmpty() },
+                        // A folder has no single reading progress; its badge sums its works' new chapters.
+                        progressOf = { if (it.id in foldersByCard) null else progress[it.id] },
+                        newChaptersOf = { newChapters[it.id] ?: 0 },
+                        pinnedOf = { content ->
+                            foldersByCard[content.id]?.ids?.any { pinned[it] == true } ?: (pinned[content.id] == true)
+                        },
+                        folderSizeOf = { foldersByCard[it.id]?.ids?.size ?: 0 },
+                        selectedIds = checkedCards.takeIf { it.isNotEmpty() },
                         onToggleSelection = ::toggleSelection,
                         listMode = display.listMode,
                         gridSize = display.gridSize,
                         collectionState = collectionState,
                         contentPadding = PaddingValues(top = inner.calculateTopPadding()),
                         metaOf = { content ->
-                            content.authors.joinToString().ifBlank {
-                                sourceTitles[content.source.name] ?: content.source.name
-                            }
+                            foldersByCard[content.id]?.let { folderWorksText(it.ids.size) }
+                                ?: content.authors.joinToString().ifBlank {
+                                    sourceTitles[content.source.name] ?: content.source.name
+                                }
                         })
                 }
                 else org.skepsun.kototoro.list.ui.compose.ContentCollectionEmpty(
@@ -392,6 +433,32 @@ internal fun DesktopLibraryPanel(controller: DesktopController, state: DesktopAp
             )
         }
         state.shareLinks?.let { links -> DesktopShareLinksDialog(links, onDismiss = controller::dismissShareLinks) }
+        val categoryId = selection.categoryId
+        if (pickingFolder && categoryId != null) FavouriteFolderPickerDialog(
+            folders = remember(state.library, categoryId) {
+                state.library.entries.mapNotNull { it.folders[categoryId] }.distinct().sortedBy { it.lowercase() }
+            },
+            canRemove = remember(checkedIds, categoryId) { checkedIds.any { byId[it]?.folders?.get(categoryId) != null } },
+            onConfirm = { folder ->
+                pickingFolder = false
+                controller.setFavouriteFolder(categoryId, checkedIds, folder)
+                selectedIds = emptySet()
+            },
+            onDismiss = { pickingFolder = false },
+        )
+        val folder = openFolder?.let { name -> folderCells.filterIsInstance<FavouriteFolderEntry.Folder>().firstOrNull { it.name == name } }
+        if (openFolder != null && folder == null) LaunchedEffect(Unit) { openFolder = null }
+        if (folder != null && categoryId != null) DesktopFolderWindow(
+            name = folder.name,
+            works = remember(folder, byId) { folder.ids.mapNotNull { byId[it]?.content } },
+            covers = controller.session.covers,
+            enabled = enabled,
+            onOpen = { content -> openFolder = null; controller.details(content) },
+            onRemoveFromFolder = { content -> controller.setFavouriteFolder(categoryId, listOf(content.id), null) },
+            onRename = { newName -> openFolder = null; controller.renameFavouriteFolder(categoryId, folder.name, newName) },
+            onUngroup = { openFolder = null; controller.renameFavouriteFolder(categoryId, folder.name, null) },
+            onDismiss = { openFolder = null },
+        )
     }
 }
 

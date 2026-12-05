@@ -24,6 +24,7 @@ import org.skepsun.kototoro.list.ui.compose.CategoryChoice
 import org.skepsun.kototoro.list.ui.compose.CategoryChoicesContent
 import androidx.compose.ui.state.ToggleableState
 import org.skepsun.kototoro.core.library.SourceLibraryCategory
+import org.skepsun.kototoro.core.ui.text.uiString
 
 /**
  * Android's selection toolbar, which favourites and history gain on long press: a bar that replaces the normal one
@@ -48,6 +49,7 @@ internal fun DesktopLibrarySelectionBar(
     onDownload: () -> Unit,
     onRemove: () -> Unit,
     onCancel: () -> Unit,
+    onMoveToFolder: (() -> Unit)? = null,
 ) {
     val operations = buildMap<SelectionAction, () -> Unit> {
         put(SelectionAction.SELECT_ALL, onSelectAll)
@@ -57,6 +59,7 @@ internal fun DesktopLibrarySelectionBar(
         if (onShare != null) put(SelectionAction.SHARE, onShare)
         put(SelectionAction.SAVE, onDownload)
         if (onMigrate != null) put(SelectionAction.MIGRATE, onMigrate)
+        if (onMoveToFolder != null) put(SelectionAction.MOVE_TO_FOLDER, onMoveToFolder)
         put(SelectionAction.REMOVE, onRemove)
     }
     ContentSelectionToolbar(
@@ -73,6 +76,7 @@ internal fun DesktopLibrarySelectionBar(
                 SelectionAction.MIGRATE -> desktopText("library.migrate") to "migrate"
                 SelectionAction.REMOVE -> (if (history) desktopText("library.selectionRemoveHistory")
                     else desktopText("library.selectionRemove")) to "remove"
+                SelectionAction.MOVE_TO_FOLDER -> uiString("favourites_folder_move") to "folder"
                 SelectionAction.EDIT_OVERRIDE -> error("Not offered by the desktop library")
             }
             val icon = when (action) {

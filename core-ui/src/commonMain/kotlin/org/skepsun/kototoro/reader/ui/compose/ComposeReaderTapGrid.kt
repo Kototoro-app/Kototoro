@@ -107,7 +107,8 @@ fun Modifier.readerTapGestures(
                         }
                         onInteraction()
                         longPressJob?.cancel()
-                        if (!moved) {
+                        // The second press can be held for single-finger zoom.
+                        if (!moved && !doubleTapInProgress) {
                             longPressJob = launch {
                                 delay(viewConfiguration.longPressTimeoutMillis)
                                 val position = downPosition

@@ -4,12 +4,15 @@ import com.lagradost.cloudstream3.DubStatus
 import com.lagradost.cloudstream3.MainAPI
 import com.lagradost.cloudstream3.SubtitleFile
 import com.lagradost.cloudstream3.TvType
+import com.lagradost.cloudstream3.USER_AGENT
 import com.lagradost.cloudstream3.newAnimeLoadResponse
+import com.lagradost.cloudstream3.newAudioFile
 import com.lagradost.cloudstream3.newEpisode
 import com.lagradost.cloudstream3.newSubtitleFile
 import com.lagradost.cloudstream3.newTvSeriesLoadResponse
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
+import com.lagradost.cloudstream3.utils.INFER_TYPE
 import com.lagradost.cloudstream3.utils.newExtractorLink
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.toList
@@ -18,6 +21,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.cloudstream.model.CloudstreamSource
 import org.skepsun.kototoro.parsers.model.ContentChapter
+import org.skepsun.kototoro.parsers.model.ContentExternalTrack
 
 class CloudstreamPlaybackIsolationTest {
 
@@ -108,6 +112,33 @@ class CloudstreamPlaybackIsolationTest {
         assertEquals(listOf(chapter.url, refreshed.url), api.requests)
     }
 
+    @Test
+    fun `separate DASH audio and headers survive live callbacks and cached playback`() = runTest {
+        val api = PlaybackApi("DASH audio", separateAudio = true)
+        val source = CloudstreamSource(api, "test.cs3", "test.isolation")
+        val catalog = CloudstreamCatalog(source, object : CloudstreamPlatform {})
+        val chapter = animeChapters(api, source, "first").first()
+        val expectedTracks = listOf(
+            ContentExternalTrack(
+                "${chapter.url}/audio.m4a?token=audio",
+                "",
+                mapOf("Referer" to "https://audio.example.test", "user-agent" to "Audio client"),
+            ),
+            ContentExternalTrack("${chapter.url}/alternate.m4a", "", mapOf("User-Agent" to USER_AGENT)),
+        )
+
+        val live = catalog.playbackEvents(chapter).filterIsInstance<CloudstreamPlaybackEvent.Link>().toList().single()
+        assertEquals(ExtractorLinkType.VIDEO, live.type)
+        assertEquals("${chapter.url}/video.m4s", live.page.url)
+        assertEquals(expectedTracks, live.audioTracks)
+        assertEquals(1, live.page.externalSubtitleTracks.size)
+
+        val cached = catalog.playbackEvents(chapter).filterIsInstance<CloudstreamPlaybackEvent.Link>().toList().single()
+        assertEquals(expectedTracks, cached.audioTracks)
+        assertEquals(expectedTracks, catalog.getPlaybackLinks(chapter).single().audioTracks)
+        assertEquals(listOf(chapter.url), api.requests)
+    }
+
     private suspend fun assertPlayback(catalog: CloudstreamCatalog, chapter: ContentChapter) {
         val events = catalog.playbackEvents(chapter).toList()
         val page = events.filterIsInstance<CloudstreamPlaybackEvent.Link>().single().page
@@ -130,7 +161,7 @@ class CloudstreamPlaybackIsolationTest {
         source,
     )
 
-    private class PlaybackApi(override var name: String) : MainAPI() {
+    private class PlaybackApi(override var name: String, private val separateAudio: Boolean = false) : MainAPI() {
         override var mainUrl = "https://example.test"
         val requests = mutableListOf<String>()
 
@@ -146,11 +177,20 @@ class CloudstreamPlaybackIsolationTest {
                 newExtractorLink(
                     source = name,
                     name = "Server",
-                    url = "$data/video.m3u8",
-                    type = ExtractorLinkType.M3U8,
+                    url = if (separateAudio) "$data/video.m4s" else "$data/video.m3u8",
+                    type = if (separateAudio) INFER_TYPE else ExtractorLinkType.M3U8,
                 ) {
                     referer = mainUrl
                     quality = 1080
+                    if (separateAudio) {
+                        audioTracks = listOf(
+                            newAudioFile("$data/audio.m4a?token=audio") {
+                                headers = mapOf("Referer" to "https://audio.example.test", "user-agent" to "Audio client")
+                            },
+                            newAudioFile("$data/alternate.m4a"),
+                            newAudioFile(""),
+                        )
+                    }
                 },
             )
             return true

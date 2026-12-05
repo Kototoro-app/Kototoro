@@ -1531,6 +1531,18 @@ class DesktopController(
         }
     }
 
+    /** Android's favourites folders: [ids] of [categoryId] go into [folder], or out of any when it is null. */
+    fun setFavouriteFolder(categoryId: Long, ids: Collection<Long>, folder: String?) = action {
+        session.library.setFolder(categoryId, ids, folder, System.currentTimeMillis())
+        reloadLibrarySnapshot()
+    }
+
+    /** Renames folder [oldName] of [categoryId]; null ungroups it, its works staying in the category. */
+    fun renameFavouriteFolder(categoryId: Long, oldName: String, newName: String?) = action {
+        session.library.renameFolder(categoryId, oldName, newName, System.currentTimeMillis())
+        reloadLibrarySnapshot()
+    }
+
     fun moveCategory(id: Long, up: Boolean) = action {
         val ids = session.library.categories().map { it.id }
         val from = ids.indexOf(id)

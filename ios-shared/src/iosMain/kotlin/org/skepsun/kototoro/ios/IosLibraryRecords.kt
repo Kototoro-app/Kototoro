@@ -19,6 +19,8 @@ class IosLibraryEntry internal constructor(
         localChapterTitle(value.content.source.name, it.title, it.sourceData)?.takeIf(String::isNotBlank)
             ?: localized("第 %@ 话", chapterNumber(it.number))
     }
+    /** History only: the number of the chapter last read; 0 when unknown or unnumbered. */
+    val lastChapterNumber: Float = value.lastChapter?.number?.takeIf { it > 0f } ?: 0f
 }
 
 data class IosReadingPosition(val chapterId: String, val index: Int, val scroll: Float, val progress: Float) {

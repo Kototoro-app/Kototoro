@@ -1,5 +1,7 @@
 package org.skepsun.kototoro.desktop.app
 
+import org.skepsun.kototoro.core.ui.text.uiString
+
 import org.skepsun.kototoro.core.ui.buttons.Button
 import org.skepsun.kototoro.core.ui.buttons.IconButton
 import org.skepsun.kototoro.core.ui.buttons.OutlinedButton
@@ -50,6 +52,7 @@ import org.skepsun.kototoro.desktop.runtime.isNsfwSource
 import org.skepsun.kototoro.core.ui.compose.CompactPosterCardStyle
 import org.skepsun.kototoro.core.ui.compose.posterGridRowSpacing
 import org.skepsun.kototoro.list.ui.compose.ContentCardBadgeGroups
+import org.skepsun.kototoro.list.ui.compose.contentCardCounterLabel
 import org.skepsun.kototoro.list.ui.compose.ContentCardBottomProgressBarHeight
 import org.skepsun.kototoro.list.domain.ReadingProgress
 import org.skepsun.kototoro.list.ui.compose.ContentCardBadgePill
@@ -664,6 +667,8 @@ internal fun ContentGrid(contents: List<SourceContent>, enabled: Boolean, covers
     newChaptersOf: (SourceContent) -> Int = { 0 },
     /** Android's pin badge: only the favourites shelf carries it, so every other grid keeps the default. */
     pinnedOf: (SourceContent) -> Boolean = { false },
+    /** Android's favourites folders: the works a folder card gathers, 0 for a single work. */
+    folderSizeOf: (SourceContent) -> Int = { 0 },
     /** Null is plain browsing; a set turns each card into a selection target, as Android's list does on long press. */
     selectedIds: Set<Long>? = null, onToggleSelection: (SourceContent) -> Unit = {},
     /** Android's list mode: the shelves can render one work per row instead of the poster grid. */
@@ -691,7 +696,7 @@ internal fun ContentGrid(contents: List<SourceContent>, enabled: Boolean, covers
     }
     val rows = remember(contents, groupOf) { contentRows(contents, groupOf) }
     if (!listMode.isGrid) {
-        ContentRowList(contents, rows, enabled, covers, onOpen, progressOf, newChaptersOf, pinnedOf,
+        ContentRowList(contents, rows, enabled, covers, onOpen, progressOf, newChaptersOf, pinnedOf, folderSizeOf,
             selectedIds, onToggleSelection, metaOf, collectionState?.list,
             detailed = listMode == org.skepsun.kototoro.core.prefs.ListMode.DETAILED_LIST, contentPadding = contentPadding,
             header = header)
@@ -750,10 +755,11 @@ internal fun ContentGrid(contents: List<SourceContent>, enabled: Boolean, covers
                     val shown = buildSet {
                         if (locale.isNotBlank()) add("language")
                         if (pinnedOf(content)) add("pin")
+                        if (folderSizeOf(content) > 0) add("folder")
                     }
                     ContentCardBadgeGroups(
                         shown = shown,
-                        counter = newChapters.takeIf { it > 0 }?.toString(),
+                        counter = contentCardCounterLabel(newChapters),
                         isIosStyle = isIosStyle,
                         metrics = metrics,
                         edgePadding = 5.dp,
@@ -767,6 +773,13 @@ internal fun ContentGrid(contents: List<SourceContent>, enabled: Boolean, covers
                             "pin" -> Icon(painterResource("icons/ic_pin.svg"), desktopText("library.pinned"),
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(metrics.iconSize).testTag("content-pinned:${content.id}"))
+                            "folder" -> Row(verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                modifier = Modifier.testTag("content-folder:${content.id}")) {
+                                Icon(painterResource("icons/ic_folder.svg"), uiString("favourites_folder"),
+                                    tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(metrics.iconSize))
+                                ContentCardBadgeText(folderSizeOf(content).toString(), color, metrics)
+                            }
                         }
                     }
                 },
@@ -817,7 +830,7 @@ private fun ContentGroupHeader(title: String) {
 @Composable
 private fun ContentRowList(contents: List<SourceContent>, rows: List<ContentRow>, enabled: Boolean, covers: DesktopCovers,
     onOpen: (SourceContent) -> Unit, progressOf: (SourceContent) -> Float?, newChaptersOf: (SourceContent) -> Int,
-    pinnedOf: (SourceContent) -> Boolean,
+    pinnedOf: (SourceContent) -> Boolean, folderSizeOf: (SourceContent) -> Int,
     selectedIds: Set<Long>?, onToggleSelection: (SourceContent) -> Unit, metaOf: (SourceContent) -> String,
     listState: LazyListState? = null,
     /** Android's DETAILED_LIST: a larger cover and the work's tags under the supporting line. */
@@ -852,6 +865,9 @@ private fun ContentRowList(contents: List<SourceContent>, rows: List<ContentRow>
                     cover = { DesktopCover(content, covers, Modifier.matchParentSize()) }, compactOverlay = false)
             },
             titleLeading = {
+                if (folderSizeOf(content) > 0) Icon(painterResource("icons/ic_folder.svg"),
+                    uiString("favourites_folder"), tint = Accent,
+                    modifier = Modifier.size(16.dp).testTag("content-folder:${content.id}"))
                 if (pinnedOf(content)) Icon(painterResource("icons/ic_pin.svg"),
                     desktopText("library.pinned"), tint = Accent,
                     modifier = Modifier.size(16.dp).testTag("content-pinned:${content.id}"))

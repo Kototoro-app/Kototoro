@@ -13,6 +13,10 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.ExplorePage
+import org.skepsun.kototoro.core.model.TestContentSource
+import org.skepsun.kototoro.parsers.model.ContentListFilter
+import org.skepsun.kototoro.parsers.model.ContentTag
+import org.skepsun.kototoro.parsers.model.SortOrder
 import org.skepsun.kototoro.core.util.ext.getEnumValue
 import org.skepsun.kototoro.core.util.ext.putEnumValue
 import org.skepsun.kototoro.sync.google.domain.MemorySyncPreferences
@@ -227,6 +231,48 @@ class DiscoveryFeedConfigRepositoryTest {
         assertTrue(emissions[2].single().isHidden)
         assertEquals(emptyList<DiscoveryFeedRow>(), emissions[3])
         collector.cancel()
+    }
+
+    @Test
+    fun `custom filter is persisted round-trips and drops empty filters`() {
+        val prefs = MemorySyncPreferences()
+        val repository = createRepository(prefs)
+        val customFilter = ContentListFilter(
+            tags = setOf(ContentTag(title = "Action", key = "action", source = TestContentSource)),
+            author = "Someone",
+        )
+
+        val withFilter = repository.addRow(
+            sourceName = "MANGADEX",
+            displayName = "Action picks",
+            customFilter = customFilter,
+            filterSortOrder = SortOrder.UPDATED,
+        )
+        val withEmptyFilter = repository.addRow(
+            sourceName = "MANGADEX",
+            displayName = "Everything",
+            customFilter = ContentListFilter.EMPTY,
+        )
+
+        assertEquals(customFilter, withFilter.customFilter)
+        assertEquals(SortOrder.UPDATED, withFilter.filterSortOrder)
+        assertNull(withEmptyFilter.customFilter)
+        assertNull(withEmptyFilter.filterSortOrder)
+        assertEquals(
+            listOf(customFilter, null),
+            createRepository(prefs).getRows().map { it.customFilter },
+        )
+        assertEquals(
+            listOf(SortOrder.UPDATED, null),
+            createRepository(prefs).getRows().map { it.filterSortOrder },
+        )
+
+        val cleared = repository.updateRow(
+            rowId = withFilter.id,
+            displayName = withFilter.displayName,
+            customFilter = null,
+        )
+        assertNull(cleared?.customFilter)
     }
 
     @Test

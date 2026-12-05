@@ -12,7 +12,10 @@ import org.skepsun.kototoro.home.ui.HOME_HERO_UPDATES_LIMIT
 import org.skepsun.kototoro.home.ui.HomeRecentItem
 import org.skepsun.kototoro.home.ui.HomeRecommendationItem
 import org.skepsun.kototoro.home.ui.HomeUpdateItem
+import org.skepsun.kototoro.core.model.getContentType
+import org.skepsun.kototoro.core.model.looksLikeLocalVideoContent
 import org.skepsun.kototoro.parsers.model.Content
+import org.skepsun.kototoro.parsers.model.ContentType
 
 
 internal val HOME_HERO_CARD_HEIGHT = 184.dp
@@ -31,6 +34,21 @@ internal data class HomeHeroEntry(
     val progressPercent: Int? = null,
     val newChapters: Int = 0,
 )
+
+/** The card's kind label: a video being resumed is watched, not read. */
+internal val HomeHeroEntry.labelRes: Int
+    get() = if (kind == HomeHeroKind.RESUME && content.isVideoWork()) {
+        R.string.favourites_shelf_title_watching
+    } else {
+        kind.labelRes
+    }
+
+internal val HomeHeroEntry.iconRes: Int
+    get() = if (kind == HomeHeroKind.RESUME && content.isVideoWork()) R.drawable.ic_play else kind.iconRes
+
+private fun Content.isVideoWork(): Boolean =
+    source.getContentType().let { it == ContentType.VIDEO || it == ContentType.HENTAI_VIDEO } ||
+        looksLikeLocalVideoContent()
 
 // The hero's shared-element key is derived once, in HomeHeroCard, keyed by
 // `groupKey`. An earlier `content.id`-based twin of it used to live here: a key

@@ -58,6 +58,8 @@ struct ContentItem: Identifiable {
     var subtitle: String?
     /// Filled by [ContentCollection] from the library and downloads.
     var marks = ContentMarks()
+    /// An extra line under a grid card's title, such as the library's "2 话更新"; nil keeps the card as it was.
+    var updateNote: String?
     var id: String { content.id }
 
     init(
@@ -204,6 +206,18 @@ private struct ContentDisplayOptions<Extra: View>: View {
     }
 }
 
+/// The cards [ContentCollection] finally draws: the tag blacklist, the list's adult target and the custom Space's
+/// sources. Callers that report a count (the library's "N results") use the same rule so the number matches the cards.
+enum ContentVisibility {
+    @MainActor
+    static func shown(_ items: [ContentItem], hideAdult: Bool, tagFilter: TagFilterStore, custom: IosCustomSpace?,
+                      sources: SourcesModel) -> [ContentItem] {
+        if tagFilter.blacklist.isEmpty && !hideAdult && custom == nil { return items }
+        return items.filter { !tagFilter.hides($0.content) && !(hideAdult && $0.content.isNsfw)
+            && ContentSpace.admits($0.content, in: custom, sources: sources) }
+    }
+}
+
 /// The shared work list: lazy grid or rows inside the caller's scroll view, one style per [ContentListMode].
 struct ContentCollection<Destination: View, Actions: View>: View {
     let runtime: IosSources
@@ -218,6 +232,9 @@ struct ContentCollection<Destination: View, Actions: View>: View {
     /// A non-nil set replaces navigation with selection, using the same source/id keys as library marks.
     var selectedKeys: Set<String>? = nil
     var onSelect: ((ContentItem) -> Void)? = nil
+    /// Grid edge inset and column gap; nil keeps the shared 16/14 (8/8 for title overlays) every list uses.
+    var gridInset: CGFloat? = nil
+    var gridSpacing: CGFloat? = nil
     @ViewBuilder let destination: (ContentItem) -> Destination
     @ViewBuilder let actions: (ContentItem) -> Actions
 
@@ -241,7 +258,7 @@ struct ContentCollection<Destination: View, Actions: View>: View {
 
     private var gridColumns: [GridItem] {
         let compact = mode.hasTitleOverlay
-        let spacing: CGFloat = compact ? 8 : 14
+        let spacing: CGFloat = gridSpacing ?? (compact ? 8 : 14)
         return [GridItem(.adaptive(minimum: mode.targetWidth(scale: gridSize / 100)), spacing: spacing, alignment: .top)]
     }
 
@@ -269,12 +286,10 @@ struct ContentCollection<Destination: View, Actions: View>: View {
     }
 
     var body: some View {
-        let adult = adultHidden
         // A custom Space also narrows works by their sources' language and kind.
         let custom = ContentSpace.isCustom(space) ? ContentSpace.activeCustom() : nil
-        let shown = tagFilter.blacklist.isEmpty && !adult && custom == nil ? items
-            : items.filter { !tagFilter.hides($0.content) && !(adult && $0.content.isNsfw)
-                && ContentSpace.admits($0.content, in: custom, sources: sourcesModel) }
+        let shown = ContentVisibility.shown(items, hideAdult: adultHidden, tagFilter: tagFilter, custom: custom,
+                                            sources: sourcesModel)
         VStack(spacing: 12) {
             collection(shown)
             if shown.count < items.count {
@@ -302,7 +317,7 @@ struct ContentCollection<Destination: View, Actions: View>: View {
                     }
                 }
             }
-            .padding(.horizontal, compact ? 12 : 16)
+            .padding(.horizontal, gridInset ?? (compact ? 12 : 16))
         } else {
             let lastIdentity = items.last?.identity
             LazyVStack(spacing: 0) {
@@ -375,6 +390,13 @@ struct GridCard: View {
             Text(item.content.title)
                 .font(.footnote.weight(.semibold))
                 .lineLimit(2, reservesSpace: true)
+            if let note = item.updateNote {
+                Text(note)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(Color.accentColor)
+                    .lineLimit(1)
+                    .accessibilityIdentifier("content.updateNote")
+            }
             if let line = item.subtitle ?? item.content.summary.map(ContentText.firstLine) {
                 Text(line).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
             }

@@ -3,6 +3,7 @@ package org.skepsun.kototoro.filter.ui
 import androidx.lifecycle.SavedStateHandle
 import dagger.hilt.android.ViewModelLifecycle
 import dagger.hilt.android.scopes.ViewModelScoped
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,17 +58,30 @@ import java.util.Locale
 import javax.inject.Inject
 
 @ViewModelScoped
-class FilterCoordinator @Inject constructor(
-    savedStateHandle: SavedStateHandle,
-    mangaRepositoryFactory: ContentRepository.Factory,
+class FilterCoordinator internal constructor(
+    private val repository: ContentRepository,
     private val searchRepository: ContentSearchRepository,
     private val savedFiltersRepository: SavedFiltersRepository,
     private val settings: AppSettings,
-    lifecycle: ViewModelLifecycle,
+    private val coroutineScope: CoroutineScope,
 ) {
 
-    private val coroutineScope = lifecycle.lifecycleScope + Dispatchers.Default
-    private val repository = mangaRepositoryFactory.create(ContentSource(savedStateHandle.resolveSourceName()))
+    @Inject
+    constructor(
+        savedStateHandle: SavedStateHandle,
+        mangaRepositoryFactory: ContentRepository.Factory,
+        searchRepository: ContentSearchRepository,
+        savedFiltersRepository: SavedFiltersRepository,
+        settings: AppSettings,
+        lifecycle: ViewModelLifecycle,
+    ) : this(
+        repository = mangaRepositoryFactory.create(ContentSource(savedStateHandle.resolveSourceName())),
+        searchRepository = searchRepository,
+        savedFiltersRepository = savedFiltersRepository,
+        settings = settings,
+        coroutineScope = lifecycle.lifecycleScope + Dispatchers.Default,
+    )
+
     private val sourceLocale = repository.source.getLocale()?.language
 
     private val currentListFilter = MutableStateFlow(ContentListFilter.EMPTY)
@@ -699,6 +713,26 @@ class FilterCoordinator @Inject constructor(
     interface Owner {
 
         val filterCoordinator: FilterCoordinator
+    }
+
+    /**
+     * Builds a stand-alone coordinator for an arbitrary source, for screens that edit a source
+     * filter outside the content list (e.g. a Discovery Feed row).
+     */
+    class Factory @Inject constructor(
+        private val mangaRepositoryFactory: ContentRepository.Factory,
+        private val searchRepository: ContentSearchRepository,
+        private val savedFiltersRepository: SavedFiltersRepository,
+        private val settings: AppSettings,
+    ) {
+
+        fun create(source: ContentSource, coroutineScope: CoroutineScope): FilterCoordinator = FilterCoordinator(
+            repository = mangaRepositoryFactory.create(source),
+            searchRepository = searchRepository,
+            savedFiltersRepository = savedFiltersRepository,
+            settings = settings,
+            coroutineScope = coroutineScope,
+        )
     }
 
     companion object {

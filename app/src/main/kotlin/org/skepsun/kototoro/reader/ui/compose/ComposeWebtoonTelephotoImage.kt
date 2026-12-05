@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -40,10 +41,12 @@ import org.skepsun.kototoro.core.util.ext.isZipUri
 import org.skepsun.kototoro.reader.ui.pager.ReaderPageSplit
 import java.io.File
 import java.io.IOException
+import kotlin.math.roundToInt
 
 @Composable
 internal fun ComposeWebtoonStaticSubsamplingImage(
     uri: Uri,
+    pageKey: Long? = null,
     split: ReaderPageSplit,
     cropBounds: IntRect?,
     bitmapConfig: Bitmap.Config,
@@ -51,10 +54,12 @@ internal fun ComposeWebtoonStaticSubsamplingImage(
     onImageSizeResolved: (width: Int, height: Int) -> Unit,
     onImageError: (Throwable) -> Unit,
     placeholder: @Composable () -> Unit,
+    isEnhanced: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     ComposeTelephotoSubsamplingImage(
         uri = uri,
+        pageKey = pageKey,
         split = split,
         cropBounds = cropBounds,
         bitmapConfig = bitmapConfig,
@@ -65,6 +70,7 @@ internal fun ComposeWebtoonStaticSubsamplingImage(
         onImageSizeResolved = onImageSizeResolved,
         onImageError = onImageError,
         placeholder = placeholder,
+        isEnhanced = isEnhanced,
         modifier = modifier,
     )
 }
@@ -85,6 +91,7 @@ internal fun ComposePagedTelephotoImage(
     onImageError: (Throwable) -> Unit,
     onZoomedChanged: (Boolean) -> Unit = {},
     contentAlignmentOverride: Alignment? = null,
+    isEnhanced: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     ComposeTelephotoSubsamplingImage(
@@ -108,6 +115,7 @@ internal fun ComposePagedTelephotoImage(
         onImageSizeResolved = onImageSizeResolved,
         onImageError = onImageError,
         onZoomedChanged = onZoomedChanged,
+        isEnhanced = isEnhanced,
         modifier = modifier,
     )
 }
@@ -130,12 +138,17 @@ private fun ComposeTelephotoSubsamplingImage(
     onImageError: (Throwable) -> Unit,
     onZoomedChanged: (Boolean) -> Unit = {},
     placeholder: (@Composable () -> Unit)? = null,
+    isEnhanced: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val metricsStore = LocalReaderPageMetricsStore.current
+    val externalScale = LocalReaderExternalScale.current
+    val pageSlot = LocalReaderPageSlot.current
     val currentOnImageSizeResolved by rememberUpdatedState(onImageSizeResolved)
     val currentOnImageError by rememberUpdatedState(onImageError)
     val currentOnZoomedChanged by rememberUpdatedState(onZoomedChanged)
+    var uncroppedOriginalSize by remember(uri, pageKey) { mutableStateOf<IntSize?>(null) }
     val imageSource = remember(uri, split, cropBounds, context) {
         val source = if (uri.isMihonNativeImage() || uri.isContentZipUri()) {
             NativeSubSamplingImageSource(context, uri)
@@ -152,7 +165,11 @@ private fun ComposeTelephotoSubsamplingImage(
         } else {
             SubSamplingImageSource.contentUriOrNull(uri)
         }
-        source?.withRegion(cropBounds, split)
+        source?.withRegion(
+            cropBounds = cropBounds,
+            split = split,
+            onOriginalSizeResolved = { fullSize -> uncroppedOriginalSize = fullSize },
+        )
     }
     if (imageSource == null) {
         LaunchedEffect(uri) {
@@ -199,6 +216,76 @@ private fun ComposeTelephotoSubsamplingImage(
             currentOnImageSizeResolved(imageSize.width, imageSize.height)
         }
     }
+    val metricsObserved = metricsStore?.isObserved?.collectAsState()?.value == true
+    if (metricsObserved && metricsStore != null && pageKey != null && imageSize != null) {
+        LaunchedEffect(
+            metricsStore,
+            pageKey,
+            uri,
+            split,
+            cropBounds,
+            isEnhanced,
+            imageSize,
+            uncroppedOriginalSize,
+            viewportSize,
+            pageSlot,
+            zoomableState,
+        ) {
+            val isRegionCropped = cropBounds != null
+            val isRegionSplit = split != ReaderPageSplit.NONE
+            val originalSize = when {
+                isEnhanced -> null
+                uncroppedOriginalSize != null -> uncroppedOriginalSize
+                !isRegionCropped && !isRegionSplit -> imageSize
+                else -> null
+            }
+            snapshotFlow {
+                val scale = externalScale()
+                val tx = zoomableState.contentTransformation
+                val projected = if (tx.isSpecified && tx.contentSize.width > 0f && tx.contentSize.height > 0f) {
+                    IntSize(
+                        width = (tx.contentSize.width * tx.scale.scaleX * scale).roundToInt().coerceAtLeast(1),
+                        height = (tx.contentSize.height * tx.scale.scaleY * scale).roundToInt().coerceAtLeast(1),
+                    )
+                } else if (viewportSize.width > 0 && viewportSize.height > 0) {
+                    computeProjectedPageSizePx(
+                        viewportWidth = viewportSize.width,
+                        viewportHeight = viewportSize.height,
+                        sourceWidth = imageSize.width,
+                        sourceHeight = imageSize.height,
+                        zoomMode = initialZoomMode ?: ZoomMode.FIT_WIDTH,
+                        zoomScale = scale,
+                    )
+                } else {
+                    null
+                }
+                projected
+            }.distinctUntilChanged().collect { displayed ->
+                if (displayed != null) {
+                    metricsStore.report(
+                        ReaderPageResolutionInfo(
+                            pageKey = pageKey,
+                            originalWidthPx = originalSize?.width,
+                            originalHeightPx = originalSize?.height,
+                            regionWidthPx = if (isRegionCropped || isRegionSplit) imageSize.width else null,
+                            regionHeightPx = if (isRegionCropped || isRegionSplit) imageSize.height else null,
+                            // The region is cut from the decoder's full image, which is the SR output when
+                            // enhanced; the store rescales it into original space.
+                            regionSourceWidthPx = uncroppedOriginalSize?.width,
+                            regionSourceHeightPx = uncroppedOriginalSize?.height,
+                            isEnhancedSource = isEnhanced,
+                            displayedWidthPx = displayed.width,
+                            displayedHeightPx = displayed.height,
+                            isCropped = isRegionCropped,
+                            isSplit = isRegionSplit,
+                            pageSlot = pageSlot,
+                            rendererName = "TelephotoSubsampling",
+                        ),
+                    )
+                }
+            }
+        }
+    }
     LaunchedEffect(uri, pageKey, split, initialZoomMode, imageSize, viewportSize) {
         if (!initialZoomApplied && imageSize != null && viewportSize.width > 0 && viewportSize.height > 0) {
             // The zoomable state survives a scale-mode recomposition. Reset it before applying
@@ -237,6 +324,7 @@ private fun ComposeTelephotoSubsamplingImage(
             colorFilter = colorFilter,
             modifier = Modifier
                 .fillMaxSize()
+                .reverseTelephotoDoubleTapDrag(zoomableState, gestures != EnabledZoomGestures.None)
                 .zoomable(
                     state = zoomableState,
                     gestures = gestures,

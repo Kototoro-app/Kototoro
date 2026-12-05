@@ -748,7 +748,7 @@
     <string name="novel_preview_body_secondary">雨已经停了，街面却还留着一层安静的微光。他抬起头，缓缓吸了一口气，然后向前走去。</string>
     <string name="novel_preview_caption">ప్రత్యక్ష ప్రివీو</string>
     <string name="novel_first_line_indent">మొదటి లైన్ ఇండెంట్</string>
-    <string name="novel_book_styles">బుక్ లేఅవుట్ (EPUB శీర్షికలు, అమరిక, ప్రాధాన్యం)</string>
+    <string name="novel_book_styles">బుక్ లేఅవుట్ (శీర్షికలు, అమరిక, ప్రాధాన్యం)</string>
     <string name="novel_dual_page_mode">ద్వి-పేజీ మోడ్ (ల్యాండ్‌స్కేప్/టాబ్లెట్)</string>
     <string name="novel_fullscreen_mode">ఇమ్మర్సివ్ రీడింగ్</string>
     <string name="novel_show_reading_status">చదివే స్థితిని చూపు</string>

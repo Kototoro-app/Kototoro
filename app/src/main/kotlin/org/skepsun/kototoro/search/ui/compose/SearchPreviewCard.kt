@@ -1,5 +1,8 @@
 package org.skepsun.kototoro.search.ui.compose
 
+import org.skepsun.kototoro.core.model.getContentType
+import org.skepsun.kototoro.core.model.looksLikeLocalVideoContent
+import org.skepsun.kototoro.parsers.model.ContentType
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -90,9 +93,14 @@ internal fun SearchPreviewCard(
         chapterCountValue = if (count > 0) count.toString() else null,
         updatedText = updatedText,
     )
+    val isVideo = remember(content.source, content.url) {
+        content.source.getContentType().let { it == ContentType.VIDEO || it == ContentType.HENTAI_VIDEO } ||
+            content.looksLikeLocalVideoContent()
+    }
     val labels = TabletPreviewLabels(
         close = stringResource(R.string.close),
-        read = stringResource(R.string.read),
+        // A video work plays, as its details page's primary action says.
+        read = stringResource(if (isVideo) R.string.play else R.string.read),
         details = stringResource(R.string.details),
         addToFavorites = stringResource(R.string.add_to_favourites),
         unavailable = stringResource(R.string.preview_details_unavailable),

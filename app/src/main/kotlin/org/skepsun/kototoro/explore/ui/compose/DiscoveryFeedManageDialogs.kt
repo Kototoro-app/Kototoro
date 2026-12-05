@@ -9,12 +9,14 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -40,6 +42,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,6 +54,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.CoroutineScope
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.model.getTitle
 import org.skepsun.kototoro.core.ui.buttons.Button
@@ -61,11 +67,17 @@ import org.skepsun.kototoro.core.ui.compose.ContentSourceIcon
 import org.skepsun.kototoro.core.ui.compose.TvModalBottomSheet
 import org.skepsun.kototoro.explore.data.DiscoveryFeedRow
 import org.skepsun.kototoro.filter.data.PersistableFilter
+import org.skepsun.kototoro.filter.ui.FilterCoordinator
+import org.skepsun.kototoro.filter.ui.sheet.FilterSheetRoute
+import org.skepsun.kototoro.filter.ui.tags.TagsCatalogRoute
+import org.skepsun.kototoro.parsers.model.ContentListFilter
 import org.skepsun.kototoro.parsers.model.ContentSource
+import org.skepsun.kototoro.parsers.model.SortOrder
 
 private enum class DiscoveryFeedFilterMode {
     DEFAULT,
     SAVED_FILTER,
+    CUSTOM_FILTER,
     KEYWORD,
 }
 
@@ -85,6 +97,7 @@ internal fun DiscoveryFeedManageRowsSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val context = LocalContext.current
     val savedFilterBadge = stringResource(R.string.discovery_feed_saved_filter_badge)
+    val customFilterBadge = stringResource(R.string.discovery_feed_custom_filter_badge)
 
     TvModalBottomSheet(
         onDismissRequest = onDismissRequest,
@@ -151,11 +164,12 @@ internal fun DiscoveryFeedManageRowsSheet(
                         val sourceTitle = remember(source, row.sourceName, context) {
                             source?.getTitle(context) ?: row.sourceName
                         }
-                        val subtitle = remember(sourceTitle, row, savedFilterBadge) {
+                        val subtitle = remember(sourceTitle, row, savedFilterBadge, customFilterBadge) {
                             buildDiscoveryFeedRowSubtitle(
                                 sourceTitle = sourceTitle,
                                 row = row,
                                 savedFilterBadge = savedFilterBadge,
+                                customFilterBadge = customFilterBadge,
                             ) ?: sourceTitle
                         }
                         Surface(
@@ -302,12 +316,15 @@ internal fun DiscoveryFeedRowEditorSheet(
     editingRow: DiscoveryFeedRow?,
     availableSources: List<ContentSource>,
     loadSavedFilters: suspend (ContentSource) -> List<PersistableFilter>,
+    createFilterCoordinator: (sourceName: String, scope: CoroutineScope) -> FilterCoordinator?,
     onDismissRequest: () -> Unit,
     onSave: (
         sourceName: String,
         displayName: String,
         savedFilterId: Int?,
         query: String?,
+        customFilter: ContentListFilter?,
+        filterSortOrder: SortOrder?,
     ) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -334,6 +351,7 @@ internal fun DiscoveryFeedRowEditorSheet(
     var filterMode by remember(editingRow?.id) {
         mutableStateOf(
             when {
+                editingRow?.customFilter != null -> DiscoveryFeedFilterMode.CUSTOM_FILTER
                 editingRow?.savedFilterId != null -> DiscoveryFeedFilterMode.SAVED_FILTER
                 !editingRow?.normalizedQuery.isNullOrBlank() -> DiscoveryFeedFilterMode.KEYWORD
                 else -> DiscoveryFeedFilterMode.DEFAULT
@@ -343,6 +361,9 @@ internal fun DiscoveryFeedRowEditorSheet(
     var savedFilters by remember(editingRow?.id) { mutableStateOf<List<PersistableFilter>>(emptyList()) }
     var isLoadingSavedFilters by remember(editingRow?.id) { mutableStateOf(false) }
     var selectedSavedFilterId by remember(editingRow?.id) { mutableStateOf(editingRow?.savedFilterId) }
+    var customFilter by remember(editingRow?.id) { mutableStateOf(editingRow?.customFilter) }
+    var customFilterSortOrder by remember(editingRow?.id) { mutableStateOf(editingRow?.filterSortOrder) }
+    var isCustomFilterEditorVisible by remember(editingRow?.id) { mutableStateOf(false) }
     var keywordQuery by remember(editingRow?.id) { mutableStateOf(editingRow?.normalizedQuery.orEmpty()) }
     var hasUserEditedName by remember(editingRow?.id) { mutableStateOf(editingRow != null) }
     var displayName by remember(editingRow?.id) {
@@ -351,6 +372,7 @@ internal fun DiscoveryFeedRowEditorSheet(
                 ?: initialSource?.getTitle(context).orEmpty(),
         )
     }
+    val customFilterLabel = stringResource(R.string.discovery_feed_mode_custom_filter)
 
     LaunchedEffect(selectedSource) {
         if (selectedSource == null) {
@@ -376,12 +398,24 @@ internal fun DiscoveryFeedRowEditorSheet(
         selectedSource?.getTitle(context) ?: selectedSourceName
     }
 
-    LaunchedEffect(selectedSourceTitle, filterMode, selectedSavedFilterName, keywordQuery, hasUserEditedName) {
+    LaunchedEffect(
+        selectedSourceTitle,
+        filterMode,
+        selectedSavedFilterName,
+        customFilter,
+        keywordQuery,
+        hasUserEditedName,
+    ) {
         if (!hasUserEditedName) {
             displayName = suggestDiscoveryFeedDisplayName(
                 sourceTitle = selectedSourceTitle,
                 savedFilterName = if (filterMode == DiscoveryFeedFilterMode.SAVED_FILTER) selectedSavedFilterName else null,
                 query = if (filterMode == DiscoveryFeedFilterMode.KEYWORD) keywordQuery else null,
+                customFilterName = if (filterMode == DiscoveryFeedFilterMode.CUSTOM_FILTER) {
+                    customFilter?.tags?.firstOrNull()?.title ?: customFilterLabel
+                } else {
+                    null
+                },
             )
         }
     }
@@ -401,6 +435,7 @@ internal fun DiscoveryFeedRowEditorSheet(
     val canSave = selectedSourceName.isNotBlank() && when (filterMode) {
         DiscoveryFeedFilterMode.DEFAULT -> true
         DiscoveryFeedFilterMode.SAVED_FILTER -> selectedSavedFilterId != null
+        DiscoveryFeedFilterMode.CUSTOM_FILTER -> customFilter?.isNotEmpty() == true
         DiscoveryFeedFilterMode.KEYWORD -> keywordQuery.isNotBlank()
     }
 
@@ -528,6 +563,8 @@ internal fun DiscoveryFeedRowEditorSheet(
                                                 .clickable {
                                                     selectedSourceName = source.name
                                                     selectedSavedFilterId = null
+                                                    customFilter = null
+                                                    customFilterSortOrder = null
                                                     isSourcePickerExpanded = false
                                                 }
                                                 .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -569,7 +606,7 @@ internal fun DiscoveryFeedRowEditorSheet(
                 }
             }
 
-            // 2. Content filter mode (Default / Saved filter / Keyword)
+            // 2. Content filter mode (Default / Saved filter / Custom filter / Keyword)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = stringResource(R.string.discovery_feed_filter_mode_label),
@@ -589,6 +626,11 @@ internal fun DiscoveryFeedRowEditorSheet(
                         selected = filterMode == DiscoveryFeedFilterMode.SAVED_FILTER,
                         onClick = { filterMode = DiscoveryFeedFilterMode.SAVED_FILTER },
                         label = { Text(stringResource(R.string.discovery_feed_mode_saved_filter)) },
+                    )
+                    FilterChip(
+                        selected = filterMode == DiscoveryFeedFilterMode.CUSTOM_FILTER,
+                        onClick = { filterMode = DiscoveryFeedFilterMode.CUSTOM_FILTER },
+                        label = { Text(customFilterLabel) },
                     )
                     FilterChip(
                         selected = filterMode == DiscoveryFeedFilterMode.KEYWORD,
@@ -638,6 +680,41 @@ internal fun DiscoveryFeedRowEditorSheet(
                                     )
                                 }
                             }
+                        }
+                    }
+
+                    DiscoveryFeedFilterMode.CUSTOM_FILTER -> {
+                        val currentCustomFilter = customFilter
+                        if (currentCustomFilter == null || currentCustomFilter.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.discovery_feed_no_custom_filter),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            Text(
+                                text = stringResource(
+                                    R.string.discovery_feed_custom_filter_summary,
+                                    currentCustomFilter.conditionCount(),
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        FilledTonalButton(
+                            onClick = { isCustomFilterEditorVisible = true },
+                            enabled = selectedSourceName.isNotBlank(),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        ) {
+                            Text(
+                                stringResource(
+                                    if (currentCustomFilter == null) {
+                                        R.string.discovery_feed_configure_custom_filter
+                                    } else {
+                                        R.string.discovery_feed_edit_custom_filter
+                                    },
+                                ),
+                            )
                         }
                     }
 
@@ -691,6 +768,11 @@ internal fun DiscoveryFeedRowEditorSheet(
                         } else {
                             null
                         }
+                        val effectiveCustomFilter = if (filterMode == DiscoveryFeedFilterMode.CUSTOM_FILTER) {
+                            customFilter?.takeUnless { it.isEmpty() }
+                        } else {
+                            null
+                        }
                         val effectiveDisplayName = displayName.trim().ifEmpty {
                             suggestDiscoveryFeedDisplayName(
                                 sourceTitle = selectedSourceTitle,
@@ -700,6 +782,11 @@ internal fun DiscoveryFeedRowEditorSheet(
                                     null
                                 },
                                 query = effectiveQuery,
+                                customFilterName = if (effectiveCustomFilter != null) {
+                                    effectiveCustomFilter.tags.firstOrNull()?.title ?: customFilterLabel
+                                } else {
+                                    null
+                                },
                             )
                         }
                         onSave(
@@ -707,6 +794,8 @@ internal fun DiscoveryFeedRowEditorSheet(
                             effectiveDisplayName,
                             effectiveFilterId,
                             effectiveQuery,
+                            effectiveCustomFilter,
+                            if (effectiveCustomFilter != null) customFilterSortOrder else null,
                         )
                     },
                 ) {
@@ -715,4 +804,104 @@ internal fun DiscoveryFeedRowEditorSheet(
             }
         }
     }
+
+    if (isCustomFilterEditorVisible) {
+        DiscoveryFeedCustomFilterDialog(
+            sourceName = selectedSourceName,
+            initialFilter = customFilter,
+            createFilterCoordinator = createFilterCoordinator,
+            onDismiss = { result, sortOrder ->
+                isCustomFilterEditorVisible = false
+                customFilter = result?.takeUnless { it.isEmpty() }
+                customFilterSortOrder = if (customFilter != null) sortOrder else null
+                if (customFilter == null && filterMode == DiscoveryFeedFilterMode.CUSTOM_FILTER) {
+                    filterMode = DiscoveryFeedFilterMode.DEFAULT
+                }
+            },
+        )
+    }
 }
+
+/**
+ * Full-screen host for the source's regular filter sheet, opened from the Discovery Feed row
+ * editor. The coordinator lives in the composable's scope, so its repository and flows are
+ * released as soon as the editor closes.
+ */
+@Composable
+private fun DiscoveryFeedCustomFilterDialog(
+    sourceName: String,
+    initialFilter: ContentListFilter?,
+    createFilterCoordinator: (sourceName: String, scope: CoroutineScope) -> FilterCoordinator?,
+    onDismiss: (ContentListFilter?, SortOrder?) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val coordinator = remember(sourceName, scope) {
+        createFilterCoordinator(sourceName, scope)
+    }
+    if (coordinator == null) {
+        LaunchedEffect(Unit) { onDismiss(null, null) }
+        return
+    }
+    LaunchedEffect(coordinator) {
+        if (initialFilter != null) {
+            coordinator.setAdjusted(initialFilter)
+        }
+    }
+    var catalogGroupTitle by remember { mutableStateOf<String?>(null) }
+    var catalogExcludeMode by remember { mutableStateOf(false) }
+
+    val currentSnapshot = { coordinator.snapshot() }
+    Dialog(
+        onDismissRequest = { onDismiss(currentSnapshot().listFilter, currentSnapshot().sortOrder) },
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+            color = MaterialTheme.colorScheme.background,
+        ) {
+            FilterSheetRoute(
+                filter = coordinator,
+                isEmbedded = false,
+                onDismiss = { onDismiss(currentSnapshot().listFilter, currentSnapshot().sortOrder) },
+                onOpenTagCatalog = { groupTitle, excludeMode ->
+                    catalogGroupTitle = groupTitle
+                    catalogExcludeMode = excludeMode
+                },
+                applyAutoSavedFilters = false,
+            )
+        }
+    }
+
+    catalogGroupTitle?.let { groupTitle ->
+        TagsCatalogRoute(
+            filter = coordinator,
+            isExcludeTag = catalogExcludeMode,
+            groupTitle = groupTitle,
+            onDismiss = { catalogGroupTitle = null },
+        )
+    }
+}
+
+private fun ContentListFilter.conditionCount(): Int = buildSet {
+    addAll(tags.map { it.key })
+    addAll(tagsExclude.map { it.key })
+    addAll(states.map { it.name })
+    addAll(contentRating.map { it.name })
+    addAll(types.map { it.name })
+    addAll(demographics.map { it.name })
+    val selectedLocale = locale
+    val selectedOriginalLocale = originalLocale
+    if (selectedLocale != null) add("locale:${selectedLocale.toLanguageTag()}")
+    if (selectedOriginalLocale != null) add("originalLocale:${selectedOriginalLocale.toLanguageTag()}")
+    if (year != 0) add("year:$year")
+    if (yearFrom != 0) add("yearFrom:$yearFrom")
+    if (yearTo != 0) add("yearTo:$yearTo")
+    if (!author.isNullOrBlank()) add("author:$author")
+    if (!query.isNullOrBlank()) add("query:$query")
+}.size

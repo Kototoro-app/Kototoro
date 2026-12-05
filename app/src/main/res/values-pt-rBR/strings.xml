@@ -1428,7 +1428,7 @@
     <string name="novel_preview_body_secondary">雨已经停了，街面却还留着一层安静的微光。他抬起头，缓缓吸了一口气，然后向前走去。</string>
     <string name="novel_preview_caption">Pré-v. ao vivo</string>
     <string name="novel_first_line_indent">Indentar primeira linha</string>
-    <string name="novel_book_styles">Layout do livro (cabeçalhos EPUB, alinhamento, ênfase)</string>
+    <string name="novel_book_styles">Layout do livro (cabeçalhos, alinhamento, ênfase)</string>
     <string name="novel_dual_page_mode">Modo de página dupla (Paisagem/Tablet)</string>
     <string name="novel_fullscreen_mode">Leitura imersiva</string>
     <string name="novel_show_reading_status">Exibir status de leitura</string>
@@ -3815,6 +3815,8 @@
     <string name="favourites_shelf_summary">Total de %1$d obras</string>
     <string name="favourites_shelf_title">Continuar lendo</string>
     <string name="favourites_shelf_toggle">Mostrar estante continuar lendo</string>
+    <string name="favourites_shelf_title_watching">Continuar assistindo</string>
+    <string name="favourites_shelf_toggle_watching">Mostrar a prateleira \"Continuar assistindo\"</string>
     <string name="card_progress_percent_read">%1$d%% lido</string>
     <string name="card_progress_percent_left">%1$d%% rest.</string>
     <string name="card_progress_chapters_read">%1$d cap. lidos</string>

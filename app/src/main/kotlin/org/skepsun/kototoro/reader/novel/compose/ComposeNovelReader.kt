@@ -66,8 +66,12 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.IntOffset
@@ -99,6 +103,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
+import org.skepsun.kototoro.reader.novel.NOVEL_PARAGRAPH_INDENT
 import org.skepsun.kototoro.reader.novel.NovelDocumentBlock
 import org.skepsun.kototoro.reader.novel.NovelStyledText
 import org.skepsun.kototoro.reader.novel.formatParagraph
@@ -114,6 +119,7 @@ import org.skepsun.kototoro.reader.novel.NovelChapterTranslation
 import org.skepsun.kototoro.reader.novel.ReadingMode
 import org.skepsun.kototoro.reader.novel.annotation.NovelMarkingEntity
 import org.skepsun.kototoro.reader.novel.NovelTranslationDisplayMode
+import org.skepsun.kototoro.reader.novel.tts.TtsState
 import org.skepsun.kototoro.reader.novel.novelReaderPalette
 import org.skepsun.kototoro.reader.novel.TextDirection as NovelTextDirection
 import org.skepsun.kototoro.image.ui.NovelInlineImageLoader
@@ -275,6 +281,8 @@ fun ComposeNovelChapter(
     onMarkingClick: (NovelMarkingEntity, androidx.compose.ui.geometry.Rect) -> Unit = { _, _ -> },
     textSelectionActive: Boolean = false,
     listState: LazyListState? = null,
+    ttsHighlightChapterId: Long? = null,
+    ttsHighlightRange: IntRange? = null,
     markingHighlightRange: IntRange? = null,
     markingHighlightText: String? = null,
     bookStyles: NovelStyledText? = null,
@@ -381,12 +389,20 @@ fun ComposeNovelChapter(
                         )
                         if (block.translation == null) {
                             if (block.inlineImages.isEmpty()) {
+                                val indentDelta = if (original.startsWith(NOVEL_PARAGRAPH_INDENT) &&
+                                    !block.original.startsWith(NOVEL_PARAGRAPH_INDENT)
+                                ) {
+                                    NOVEL_PARAGRAPH_INDENT.length
+                                } else {
+                                    0
+                                }
                                 NovelMarkingText(
                                     text = highlightedNovelText(
                                         text = styledBlocks[block.key]?.toAnnotatedString(style) ?: AnnotatedString(original),
                                         sourceRange = block.sourceRange,
-                                        highlightRange = null,
+                                        highlightRange = if (chapterId == ttsHighlightChapterId) ttsHighlightRange else null,
                                         highlightColor = MaterialTheme.colorScheme.secondaryContainer,
+                                        highlightIndentDelta = indentDelta,
                                         markings = novelMarkings.filter { it.chapterId == chapterId },
                                         transientHighlightRange = markingHighlightRange,
                                         transientHighlightText = markingHighlightText,
@@ -438,6 +454,13 @@ fun ComposeNovelChapter(
     }
 }
 
+private class NovelTtsBlockLayoutEntry(
+    var layoutResult: TextLayoutResult? = null,
+    var coordinates: LayoutCoordinates? = null,
+    var renderedText: String = "",
+    var indentDelta: Int = 0,
+)
+
 private data class NovelComposeWindowBlock(
     val chapter: NovelComposeChapterContent,
     val block: NovelDocumentBlock,
@@ -478,7 +501,10 @@ private fun ComposeNovelChapterWindow(
     onRequestPreviousChapter: () -> Unit,
     onRequestNextChapter: () -> Unit,
     onVisibleProgress: (chapterIndex: Int, blockIndex: Int, blockCount: Int) -> Unit,
+    ttsHighlightChapterId: Long?,
     ttsHighlightRange: IntRange?,
+    ttsState: TtsState = TtsState.IDLE,
+    onBindVisibleTtsAnchorProvider: (((() -> NovelTtsVisibleAnchor?)?) -> Unit)? = null,
     markingHighlightRange: IntRange? = null,
     markingHighlightText: String? = null,
     activeChapterId: Long = 0L,
@@ -502,6 +528,143 @@ private fun ComposeNovelChapterWindow(
     }
     val blocks = androidx.compose.runtime.remember(chapters) {
         buildNovelComposeWindowBlocks(chapters)
+    }
+    val blockLayouts = remember { mutableMapOf<String, NovelTtsBlockLayoutEntry>() }
+    val currentBlocks by rememberUpdatedState(blocks)
+    val currentTtsState by rememberUpdatedState(ttsState)
+    val currentTtsHighlightChapterId by rememberUpdatedState(ttsHighlightChapterId)
+    val currentTtsHighlightRange by rememberUpdatedState(ttsHighlightRange)
+
+    DisposableEffect(listState, onBindVisibleTtsAnchorProvider) {
+        onBindVisibleTtsAnchorProvider?.invoke {
+            val layoutInfo = listState.layoutInfo
+            val snapshots = layoutInfo.visibleItemsInfo.mapNotNull { itemInfo ->
+                val windowItem = currentBlocks.getOrNull(itemInfo.index) ?: return@mapNotNull null
+                val textBlock = windowItem.block as? NovelDocumentBlock.Text
+                val key = textBlock?.let { "${windowItem.chapter.chapterId}:${it.key}" }
+                val entry = key?.let { blockLayouts[it] }
+                val coords = entry?.coordinates?.takeIf { it.isAttached }
+                val textTopInItem = coords?.positionInParent()?.y ?: 0f
+                val layout = entry?.layoutResult
+                VisibleNovelTextBlockSnapshot(
+                    windowIndex = itemInfo.index,
+                    chapterId = windowItem.chapter.chapterId,
+                    chapterIndex = windowItem.chapter.chapterIndex,
+                    isTextBlock = textBlock != null,
+                    sourceRange = textBlock?.sourceRange,
+                    originalLength = textBlock?.original?.length ?: 0,
+                    indentLength = entry?.indentDelta ?: 0,
+                    itemOffsetPx = itemInfo.offset,
+                    itemSizePx = itemInfo.size,
+                    textTopInItemPx = textTopInItem,
+                    textHeightPx = layout?.size?.height?.toFloat() ?: 0f,
+                    firstVisibleRenderedOffset = layout?.let { textLayout ->
+                        { localYPx ->
+                            val line = textLayout.getLineForVerticalPosition(localYPx)
+                            textLayout.getLineStart(line)
+                        }
+                    },
+                )
+            }
+            resolveFirstVisibleNovelTextAnchor(snapshots, viewportTopPx = 0)
+        }
+        onDispose {
+            onBindVisibleTtsAnchorProvider?.invoke(null)
+        }
+    }
+
+    var isProgrammaticTtsScroll by remember { mutableStateOf(false) }
+    var ttsFollowPausedByUserScroll by remember { mutableStateOf(false) }
+    var previousTtsState by remember { mutableStateOf(ttsState) }
+    LaunchedEffect(ttsState) {
+        if (ttsState == TtsState.IDLE || ttsState == TtsState.BUFFERING ||
+            (ttsState == TtsState.PLAYING && previousTtsState == TtsState.PAUSED)
+        ) {
+            ttsFollowPausedByUserScroll = false
+        }
+        previousTtsState = ttsState
+    }
+    LaunchedEffect(listState) {
+        var wasUserScrolling = false
+        snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
+            if (scrolling) {
+                if (!isProgrammaticTtsScroll) {
+                    wasUserScrolling = true
+                }
+            } else if (wasUserScrolling) {
+                wasUserScrolling = false
+                val activeChapterId = currentTtsHighlightChapterId
+                val activeRange = currentTtsHighlightRange
+                if (currentTtsState == TtsState.PLAYING && activeChapterId != null && activeRange != null) {
+                    val blockPairs = currentBlocks.map {
+                        it.chapter.chapterId to (it.block as? NovelDocumentBlock.Text)?.sourceRange
+                    }
+                    val targetIndex = findNovelTtsTargetBlockIndex(blockPairs, activeChapterId, activeRange)
+                    val visibleItem = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }
+                    val layoutInfo = listState.layoutInfo
+                    val viewportBottom = (layoutInfo.viewportEndOffset - layoutInfo.afterContentPadding)
+                        .coerceAtLeast(1)
+                    val inViewport = visibleItem != null &&
+                        visibleItem.offset + visibleItem.size > 0 &&
+                        visibleItem.offset < viewportBottom
+                    ttsFollowPausedByUserScroll = !inViewport
+                }
+            }
+        }
+    }
+    LaunchedEffect(ttsHighlightChapterId, ttsHighlightRange, ttsState, blocks) {
+        if (ttsState != TtsState.PLAYING) return@LaunchedEffect
+        val activeChapterId = ttsHighlightChapterId ?: return@LaunchedEffect
+        val activeRange = ttsHighlightRange ?: return@LaunchedEffect
+        if (ttsFollowPausedByUserScroll || listState.isScrollInProgress) return@LaunchedEffect
+
+        val blockPairs = blocks.map {
+            it.chapter.chapterId to (it.block as? NovelDocumentBlock.Text)?.sourceRange
+        }
+        val targetIndex = findNovelTtsTargetBlockIndex(blockPairs, activeChapterId, activeRange)
+        if (targetIndex < 0) return@LaunchedEffect
+
+        val layoutInfo = listState.layoutInfo
+        val viewportBottom = (layoutInfo.viewportEndOffset - layoutInfo.afterContentPadding).coerceAtLeast(1)
+        val visibleItem = layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }
+        val windowItem = blocks.getOrNull(targetIndex)
+        val textBlock = windowItem?.block as? NovelDocumentBlock.Text
+        val entry = textBlock?.let { blockLayouts["${windowItem.chapter.chapterId}:${it.key}"] }
+        val layout = entry?.layoutResult
+        val textTopInItem = entry?.coordinates?.takeIf { it.isAttached }?.positionInParent()?.y ?: 0f
+        var lineTopInText: Float? = null
+        var lineBottomInText: Float? = null
+        if (layout != null && textBlock != null) {
+            val localRange = computeNovelTtsLocalHighlightRange(
+                sourceRange = textBlock.sourceRange,
+                highlightRange = activeRange,
+                textLength = entry.renderedText.length,
+                indentDelta = entry.indentDelta,
+            )
+            if (localRange != null && layout.layoutInput.text.length >= localRange.last + 1) {
+                val line = layout.getLineForOffset(localRange.first)
+                lineTopInText = layout.getLineTop(line)
+                lineBottomInText = layout.getLineBottom(line)
+            }
+        }
+        val decision = resolveNovelTtsViewportFollow(
+            targetBlockIndex = targetIndex,
+            visibleItemOffsetPx = visibleItem?.offset,
+            visibleItemSizePx = visibleItem?.size,
+            viewportTopPx = 0,
+            viewportBottomPx = viewportBottom,
+            textTopInItemPx = textTopInItem,
+            spokenLineTopInTextPx = lineTopInText,
+            spokenLineBottomInTextPx = lineBottomInText,
+        )
+        if (decision is NovelTtsViewportFollowDecision.ScrollToBlock) {
+            isProgrammaticTtsScroll = true
+            try {
+                listState.animateScrollToItem(decision.blockIndex, decision.scrollOffsetPx)
+            } finally {
+                isProgrammaticTtsScroll = false
+            }
+        }
     }
     LaunchedEffect(markingHighlightRange, markingHighlightText, blocks) {
         val range = markingHighlightRange
@@ -535,18 +698,53 @@ private fun ComposeNovelChapterWindow(
         if (selection == null) {
             onTextSelectionChanged(null)
         } else {
-            val matchedChapter = chapters.firstNotNullOfOrNull { chapter ->
-                findNovelTextRange(chapter.content, selection.text)?.let { chapter }
+            val anchorY = selection.anchorRect?.center?.y
+            val blockMatch = if (anchorY != null) {
+                currentBlocks.asSequence().mapNotNull { item ->
+                    val textBlock = item.block as? NovelDocumentBlock.Text ?: return@mapNotNull null
+                    val entry = blockLayouts["${item.chapter.chapterId}:${textBlock.key}"] ?: return@mapNotNull null
+                    val coords = entry.coordinates?.takeIf { it.isAttached } ?: return@mapNotNull null
+                    val bounds = coords.boundsInRoot()
+                    if (anchorY in bounds.top..bounds.bottom || entry.renderedText.contains(selection.text)) {
+                        val dist = when {
+                            anchorY < bounds.top -> bounds.top - anchorY
+                            anchorY > bounds.bottom -> anchorY - bounds.bottom
+                            else -> 0f
+                        }
+                        Triple(item, entry, dist)
+                    } else {
+                        null
+                    }
+                }.minByOrNull { it.third }
+            } else {
+                null
             }
-            onTextSelectionChanged(
-                matchedChapter?.let {
+            if (blockMatch != null) {
+                val (item, entry, _) = blockMatch
+                val textBlock = item.block as NovelDocumentBlock.Text
+                onTextSelectionChanged(
                     selection.copy(
-                        chapterId = it.chapterId,
-                        chapterIndex = it.chapterIndex,
-                        chapterText = it.content,
-                    )
-                } ?: selection,
-            )
+                        chapterId = item.chapter.chapterId,
+                        chapterIndex = item.chapter.chapterIndex,
+                        chapterText = item.chapter.content,
+                        renderedStart = textBlock.sourceRange?.first,
+                        renderedText = entry.renderedText,
+                    ),
+                )
+            } else {
+                val matchedChapter = chapters.firstNotNullOfOrNull { chapter ->
+                    findNovelTextRange(chapter.content, selection.text)?.let { chapter }
+                }
+                onTextSelectionChanged(
+                    matchedChapter?.let {
+                        selection.copy(
+                            chapterId = it.chapterId,
+                            chapterIndex = it.chapterIndex,
+                            chapterText = it.content,
+                        )
+                    } ?: selection,
+                )
+            }
         }
     }
     NovelSelectionContainer(
@@ -622,24 +820,47 @@ private fun ComposeNovelChapterWindow(
                                 color = contentColor,
                             )
                             if (block.translation == null) {
-                                if (block.inlineImages.isEmpty()) NovelMarkingText(
-                                    text = highlightedNovelText(
-                                        text = styledBlocks["${item.chapter.chapterIndex}:${block.key}"]
-                                            ?.toAnnotatedString(style) ?: AnnotatedString(original),
+                                if (block.inlineImages.isEmpty()) {
+                                    val blockKey = "${item.chapter.chapterId}:${block.key}"
+                                    val annotated = styledBlocks["${item.chapter.chapterIndex}:${block.key}"]
+                                        ?.toAnnotatedString(style) ?: AnnotatedString(original)
+                                    val indentDelta = if (annotated.text.startsWith(NOVEL_PARAGRAPH_INDENT) &&
+                                        !block.original.startsWith(NOVEL_PARAGRAPH_INDENT)
+                                    ) {
+                                        NOVEL_PARAGRAPH_INDENT.length
+                                    } else {
+                                        0
+                                    }
+                                    val entry = blockLayouts.getOrPut(blockKey) { NovelTtsBlockLayoutEntry() }
+                                    entry.renderedText = annotated.text
+                                    entry.indentDelta = indentDelta
+                                    NovelMarkingText(
+                                        text = highlightedNovelText(
+                                            text = annotated,
+                                            sourceRange = block.sourceRange,
+                                            highlightRange = if (item.chapter.chapterId == ttsHighlightChapterId) {
+                                                ttsHighlightRange
+                                            } else {
+                                                null
+                                            },
+                                            highlightColor = MaterialTheme.colorScheme.secondaryContainer,
+                                            highlightIndentDelta = indentDelta,
+                                            markings = novelMarkings.filter { it.chapterId == item.chapter.chapterId },
+                                            transientHighlightRange = if (item.chapter.chapterId == activeChapterId) markingHighlightRange else null,
+                                            transientHighlightText = if (item.chapter.chapterId == activeChapterId) markingHighlightText else null,
+                                        ),
+                                        style = style,
+                                        textAlign = alignment,
                                         sourceRange = block.sourceRange,
-                                        highlightRange = ttsHighlightRange,
-                                        highlightColor = MaterialTheme.colorScheme.secondaryContainer,
                                         markings = novelMarkings.filter { it.chapterId == item.chapter.chapterId },
-                                        transientHighlightRange = if (item.chapter.chapterId == activeChapterId) markingHighlightRange else null,
-                                        transientHighlightText = if (item.chapter.chapterId == activeChapterId) markingHighlightText else null,
-                                    ),
-                                    style = style,
-                                    textAlign = alignment,
-                                    sourceRange = block.sourceRange,
-                                    markings = novelMarkings.filter { it.chapterId == item.chapter.chapterId },
-                                    onMarkingClick = onMarkingClick,
-                                    textSelectionActive = textSelectionActive,
-                                ) else NovelTextWithImageBlocks(
+                                        onMarkingClick = onMarkingClick,
+                                        textSelectionActive = textSelectionActive,
+                                        onLayoutInfo = { layout, coords ->
+                                            entry.layoutResult = layout
+                                            entry.coordinates = coords
+                                        },
+                                    )
+                                } else NovelTextWithImageBlocks(
                                     text = original,
                                     inlineImages = block.inlineImages,
                                     imageModel = imageModel,
@@ -961,7 +1182,10 @@ fun ComposeNovelReaderRoute(
                     onRequestPreviousChapter = onRequestPreviousChapter,
                     onRequestNextChapter = onRequestNextChapter,
                         onVisibleProgress = onVisibleProgress,
+                    ttsHighlightChapterId = state.ttsHighlightChapterId,
                     ttsHighlightRange = state.ttsHighlightRange,
+                    ttsState = state.ttsState,
+                    onBindVisibleTtsAnchorProvider = viewModel::bindVisibleTtsAnchorProvider,
                     novelMarkings = state.novelMarkings,
                     markingHighlightRange = state.markingHighlightRange,
                     markingHighlightText = state.markingHighlightText,
@@ -986,6 +1210,8 @@ fun ComposeNovelReaderRoute(
                     textSelectionActive = state.textSelection != null,
                     novelMarkings = state.novelMarkings,
                     listState = listState,
+                    ttsHighlightChapterId = state.ttsHighlightChapterId,
+                    ttsHighlightRange = state.ttsHighlightRange,
                     markingHighlightRange = state.markingHighlightRange,
                     markingHighlightText = state.markingHighlightText,
                     bookStyles = state.bookStyles[state.chapterId],
@@ -1090,7 +1316,6 @@ fun ComposeNovelReaderRoute(
             autoScrollActive = state.autoScroll.active,
             onTts = onTts,
             onClearTranslationCache = onClearTranslationCache,
-            bookStylesAvailable = state.imageContext?.epubFilePath != null,
         )
     }
     if (!state.chromeEnabled && state.chaptersSheetVisible) {
@@ -2110,7 +2335,11 @@ private fun ComposeNovelPagedChapter(
                                     // The page's own styled text, so the book's layout survives the highlighting.
                                     text = page.value,
                                     sourceRange = page.charStart..page.charEnd,
-                                    highlightRange = null,
+                                    highlightRange = if (page.chapterId == state.ttsHighlightChapterId) {
+                                        state.ttsHighlightRange
+                                    } else {
+                                        null
+                                    },
                                     highlightColor = MaterialTheme.colorScheme.secondaryContainer,
                                     markings = state.novelMarkings.filter { it.chapterId == page.chapterId },
                                     transientHighlightRange = if (page.chapterId == state.chapterId) state.markingHighlightRange else null,
@@ -2449,9 +2678,10 @@ private fun highlightedNovelText(
     markings: List<NovelMarkingEntity> = emptyList(),
     transientHighlightRange: IntRange? = null,
     transientHighlightText: String? = null,
+    highlightIndentDelta: Int = 0,
 ): androidx.compose.ui.text.AnnotatedString = highlightedNovelText(
     AnnotatedString(text), sourceRange, highlightRange, highlightColor, markings, transientHighlightRange,
-    transientHighlightText,
+    transientHighlightText, highlightIndentDelta = highlightIndentDelta,
 )
 
 /** [text] keeps its own styles (the book's layout); highlights are laid over them. */
@@ -2464,20 +2694,22 @@ private fun highlightedNovelText(
     transientHighlightRange: IntRange? = null,
     transientHighlightText: String? = null,
     transientHighlightColor: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color(0xFFFFB74D).copy(alpha = 0.55f),
+    highlightIndentDelta: Int = 0,
 ): androidx.compose.ui.text.AnnotatedString {
     return buildAnnotatedString {
         append(text)
         if (sourceRange != null) {
-            if (highlightRange != null) {
-                val start = maxOf(sourceRange.first, highlightRange.first)
-                val end = minOf(sourceRange.last, highlightRange.last)
-                if (start <= end) {
-                    addStyle(
-                        SpanStyle(background = highlightColor),
-                        start = (start - sourceRange.first).coerceIn(0, text.length),
-                        end = (end - sourceRange.first + 1).coerceIn(0, text.length),
-                    )
-                }
+            computeNovelTtsLocalHighlightRange(
+                sourceRange = sourceRange,
+                highlightRange = highlightRange,
+                textLength = text.length,
+                indentDelta = highlightIndentDelta,
+            )?.let { localRange ->
+                addStyle(
+                    SpanStyle(background = highlightColor),
+                    start = localRange.first,
+                    end = localRange.last + 1,
+                )
             }
             if (!transientHighlightText.isNullOrBlank()) {
                 val clean = transientHighlightText.trim()

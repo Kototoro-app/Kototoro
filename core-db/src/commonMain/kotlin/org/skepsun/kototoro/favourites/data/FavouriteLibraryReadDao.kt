@@ -96,7 +96,8 @@ abstract class FavouriteLibraryReadDao {
             f.pinned AS pinned,
             f.sort_key AS sort_key,
             f.created_at AS created_at,
-            f.updated_at AS updated_at
+            f.updated_at AS updated_at,
+            f.folder AS folder
         FROM favourites f
         WHERE f.deleted_at = 0
         """,

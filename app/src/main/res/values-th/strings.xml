@@ -989,7 +989,7 @@
     <string name="novel_preview_body_secondary">雨已经停了，街面却还留着一层安静的微光。他抬起头，缓缓吸了一口气，然后向前走去。</string>
     <string name="novel_preview_caption">ตัวอย่างสด</string>
     <string name="novel_first_line_indent">เยื้องบรรทัดแรก</string>
-    <string name="novel_book_styles">เค้าโครงหนังสือ (หัวข้อ EPUB, การจัดวาง, การเน้น)</string>
+    <string name="novel_book_styles">เค้าโครงหนังสือ (หัวข้อ, การจัดวาง, การเน้น)</string>
     <string name="novel_dual_page_mode">โหมดสองหน้า (แนวนอน/แท็บเล็ต)</string>
     <string name="novel_fullscreen_mode">การอ่านแบบเต็มจอ</string>
     <string name="novel_show_reading_status">แสดงสถานะการอ่าน</string>

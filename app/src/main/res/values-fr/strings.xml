@@ -2718,7 +2718,7 @@
     <string name="video_subtitle_external">Externes</string>
     <string name="novel_font">Police</string>
     <string name="novel_paragraph_spacing_value">%1$d lignes</string>
-    <string name="novel_book_styles">Mise en page du livre (titres EPUB, alignement, accent)</string>
+    <string name="novel_book_styles">Mise en page du livre (titres, alignement, accent)</string>
     <string name="novel_pull_to_bookmark">Tirer pour ajouter un signet</string>
     <string name="novel_release_to_bookmark">Relâcher pour ajouter un signet</string>
     <string name="novel_pull_to_remove_bookmark">Tirer pour supprimer le signet</string>
@@ -3804,6 +3804,8 @@
     <string name="favourites_shelf_updated">%1$d mis à jour</string>
     <string name="favourites_shelf_title">Continuer la lecture</string>
     <string name="favourites_shelf_toggle">Afficher la section lecture</string>
+    <string name="favourites_shelf_title_watching">Reprendre le visionnage</string>
+    <string name="favourites_shelf_toggle_watching">Afficher l’étagère « Reprendre le visionnage »</string>
     <string name="card_progress_percent_read">%1$d%% lu</string>
     <string name="card_progress_percent_left">Reste %1$d%%</string>
     <string name="card_progress_chapters_read">%1$d ch. lus</string>

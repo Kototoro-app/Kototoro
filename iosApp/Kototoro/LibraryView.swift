@@ -19,6 +19,15 @@ struct CategoryContent: Identifiable {
     var id: String { content.id }
 }
 
+/// The library's works after category, filter and search, with why an empty list is empty.
+struct LibraryResults {
+    var items: [ContentItem] = []
+    /// The category holds no works of this space before any filter or search.
+    var categoryEmpty = false
+    /// The filter alone leaves nothing (before the search applies).
+    var filterEmpty = false
+}
+
 /// New category (id nil) or rename of an existing one.
 private struct CategoryEditor: Identifiable {
     let id = UUID()
@@ -36,6 +45,10 @@ struct LibraryView: View {
     @AppStorage("library.kind") private var pageKind = ""
     @AppStorage(ContentSpace.key) private var space = ""
     @AppStorage(ContentSpace.enabledKey) private var spacesEnabled = true
+    @AppStorage(AdultContentFilter.Target.favourites.rawValue) private var hideAdultFavourites = false
+    /// Observed so the result count follows the same rule as the cards [ContentCollection] draws.
+    @ObservedObject private var tagFilter = TagFilterStore.shared
+    @ObservedObject private var customSpaces = CustomSpaceStore.shared
     @State private var selectedCategory: Int32?
     @State private var query = ""
     @State private var editor: CategoryEditor?
@@ -57,7 +70,7 @@ struct LibraryView: View {
     @State private var swipeEdge: Edge = .trailing
     private final class ItemCache {
         var key: String = ""
-        var items: [ContentItem] = []
+        var results = LibraryResults()
     }
     @State private var itemCache = ItemCache()
 
@@ -90,6 +103,8 @@ struct LibraryView: View {
                     // and search drawer then expand and collapse against it at the end of a fling: the page shook and
                     // the search field never came out.
                     if library.schemaVersion != nil { categoryBar }
+                    // Only while a filter or the page search narrows the works: what narrows them and how many remain.
+                    if isNarrowed && !library.favourites.isEmpty && !kindFavourites.isEmpty { activeFilterBar }
                     MissingSourcesNotice().padding(.horizontal)
                     if !spacesEnabled && ContentKindPicker.isShown(availableKinds) {
                         ContentKindPicker(selection: $pageKind, available: availableKinds).padding(.horizontal)
@@ -102,7 +117,7 @@ struct LibraryView: View {
                         .id(selectedCategory)
                         .transition(.asymmetric(insertion: .move(edge: swipeEdge), removal: .opacity))
                 }
-                .padding(.top, 8)
+                .padding(.top, 4)
                 .padding(.bottom, 24)
             }
             // Swiping sideways over the works moves to the previous / next category, like the chips do.
@@ -111,7 +126,7 @@ struct LibraryView: View {
             .batchSelectionChrome(selecting)
             .background(Color(uiColor: .systemGroupedBackground))
             .navigationTitle(selecting ? String(localized: "已选择 \(selected.count) 部") : String(localized: "作品库"))
-            .navigationBarTitleDisplayMode(selecting ? .inline : .large)
+            .navigationBarTitleDisplayMode(.inline)
             .incognitoNavigationSubtitle()
             // The system search field under the title; the search tab stays the app-wide search.
             .pageSearch(text: $query, prompt: String(localized: "搜索作品库"))
@@ -121,7 +136,7 @@ struct LibraryView: View {
                     selectionToolbar
                 } else {
                     ToolbarItem(placement: .topBarLeading) {
-                        if spacesEnabled { SpaceMenu() }
+                        if spacesEnabled { SpaceMenu(allTitle: String(localized: "全部媒体")) }
                     }
                     ToolbarItemGroup(placement: .topBarTrailing) {
                         Button { filtering = true } label: {
@@ -311,7 +326,7 @@ struct LibraryView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 GlassEffectContainer(spacing: 8) {
                     HStack(spacing: 8) {
-                        chip(String(localized: "全部"), count: kindFavourites.count, selected: selectedCategory == nil) { select(nil) }
+                        chip(String(localized: "全部收藏"), count: kindFavourites.count, selected: selectedCategory == nil) { select(nil) }
                             .accessibilityIdentifier("category.all")
                             .id(Int32?.none)
                         ForEach(visibleCategories, id: \.id) { category in
@@ -358,18 +373,20 @@ struct LibraryView: View {
 
     // MARK: Works
 
-    private var items: [ContentItem] {
+    /// The works of the current category after the filter and the search, and why an empty list is empty.
+    private var results: LibraryResults {
         let key = "\(library.recordsRevision)|\(selectedKind ?? "")|\(selectedCategory ?? -1)|\(sort.rawValue)|\(query)|\(shelf.hashValue)|\(downloads.revision)"
         if itemCache.key == key {
-            return itemCache.items
+            return itemCache.results
         }
         let text = query.trimmingCharacters(in: .whitespaces)
-        var baseEntries = selectedCategory.flatMap { collection.byCategory[$0] } ?? kindFavourites
+        let categoryEntries = selectedCategory.flatMap { collection.byCategory[$0] } ?? kindFavourites
+        var baseEntries = categoryEntries
+        let updates = library.updateChapterCounts
         if shelf.count > 0 {
             // Android's filter groups (shared rule): progress, downloads, chips, state, source, tags.
             let filter = shelf.filter
             let downloaded = downloads.keys
-            let updates = library.updateChapterCounts
             baseEntries = baseEntries.filter { entry in
                 let key = ContentMarks.key(entry.content)
                 return IosShelf.shared.accepts(filter: filter, content: entry.content,
@@ -391,10 +408,99 @@ struct LibraryView: View {
         case .title: entries.sorted { $0.content.title.localizedStandardCompare($1.content.title) == .orderedAscending }
         case .progress: entries.sorted { ($0.hasProgress ? $0.progress : -1) > ($1.hasProgress ? $1.progress : -1) }
         }
-        let computed = sorted.map { ContentItem(content: $0.content, progress: $0.hasProgress ? $0.progress : nil) }
+        let filtering = shelf.count > 0
+        let computed = sorted.map { entry in
+            var item = ContentItem(content: entry.content, progress: entry.hasProgress ? entry.progress : nil)
+            // Filtered results spell out the new chapters under the title; the cover keeps its counter.
+            if filtering, let count = updates[item.identity], count > 0 {
+                item.updateNote = Self.updateNote(count, kind: entry.content.mediaKind)
+            }
+            return item
+        }
+        let results = LibraryResults(items: computed, categoryEmpty: categoryEntries.isEmpty,
+                                     filterEmpty: filtering && baseEntries.isEmpty)
         itemCache.key = key
-        itemCache.items = computed
-        return computed
+        itemCache.results = results
+        return results
+    }
+
+    private var items: [ContentItem] { results.items }
+
+    /// New chapters as a reader of the kind counts them: episodes for videos, chapters for novels, 话 for comics.
+    static func updateNote(_ count: Int, kind: String) -> String {
+        switch kind {
+        case "VIDEO": String(localized: "\(count) 集更新")
+        case "NOVEL": String(localized: "\(count) 章更新")
+        default: String(localized: "\(count) 话更新")
+        }
+    }
+
+    private var trimmedQuery: String { query.trimmingCharacters(in: .whitespaces) }
+    private var isNarrowed: Bool { shelf.count > 0 || !trimmedQuery.isEmpty }
+
+    /// The cards the collection will actually draw, by its own visibility rule (tag blacklist, the favourites' adult
+    /// target and a custom Space's sources), so "N results" never disagrees with the grid.
+    private var visibleCount: Int {
+        let custom = ContentSpace.isCustom(space) ? ContentSpace.activeCustom() : nil
+        return ContentVisibility.shown(items, hideAdult: hideAdultFavourites, tagFilter: tagFilter, custom: custom,
+                                       sources: sources).count
+    }
+
+    /// The active conditions as removable chips, bound to the same selection as the filter sheet, and the count.
+    private var activeFilterBar: some View {
+        HStack(spacing: 8) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    if !trimmedQuery.isEmpty {
+                        removableChip(String(localized: "搜索“\(trimmedQuery)”"), id: "search") { query = "" }
+                    }
+                    ForEach(shelf.chips(sourceTitle: { sources.source(named: $0)?.title ?? $0 })) { chip in
+                        removableChip(chip.title, id: chip.id) { shelf = shelf.removing(chip.id) }
+                    }
+                }
+                .padding(.leading, 15)
+                .padding(.vertical, 2)
+            }
+            Text("\(visibleCount) 部结果")
+                .font(.footnote.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.trailing, 15)
+                .accessibilityIdentifier("library.resultCount")
+        }
+        .transition(.opacity)
+    }
+
+    private func removableChip(_ title: String, id: String, remove: @escaping () -> Void) -> some View {
+        Button { withAnimation(.snappy) { remove() } } label: {
+            HStack(spacing: 4) {
+                Text(title).lineLimit(1)
+                Image(systemName: "xmark").font(.caption2.weight(.bold))
+            }
+            .font(.footnote.weight(.medium))
+            .foregroundStyle(Color.accentColor)
+            .padding(.horizontal, 10)
+            .frame(minHeight: 30)
+            .background(Color.accentColor.opacity(0.12), in: .capsule)
+            .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(String(localized: "移除条件：\(title)"))
+        .accessibilityIdentifier("library.filter.chip.\(id)")
+    }
+
+    private func clearFilterButton(prominent: Bool) -> some View {
+        Button("清除筛选") { withAnimation(.snappy) { shelf = LibraryShelfSelection() } }
+            .buttonStyle(.borderedProminent)
+            .tint(prominent ? .accentColor : .secondary)
+            .accessibilityIdentifier("library.empty.clearFilter")
+    }
+
+    private func clearSearchButton() -> some View {
+        Button("清除搜索") { withAnimation(.snappy) { query = "" } }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("library.empty.clearSearch")
     }
 
     @ViewBuilder
@@ -415,16 +521,40 @@ struct LibraryView: View {
                 .padding(.top, 60)
                 .accessibilityIdentifier("library.empty")
         } else if let runtime = sources.runtime {
-            let shown = items
+            let results = self.results
+            let shown = results.items
             if shown.isEmpty {
                 if kindFavourites.isEmpty {
                     SpaceEmptyView(what: String(localized: "收藏")).padding(.top, 40)
-                } else if query.trimmingCharacters(in: .whitespaces).isEmpty {
+                } else if results.categoryEmpty {
                     ContentUnavailableView("这个分类还没有作品", systemImage: "folder",
                                            description: Text("在来源列表长按作品，或在详情页点收藏时选择分类。"))
                         .padding(.top, 40)
+                        .accessibilityIdentifier("library.empty.category")
+                } else if results.filterEmpty {
+                    ContentUnavailableView {
+                        Label("当前筛选没有匹配作品", systemImage: "line.3.horizontal.decrease.circle")
+                    } description: {
+                        Text("移除部分条件，或清除筛选后查看这个分类的全部作品。")
+                    } actions: {
+                        clearFilterButton(prominent: true)
+                        if !trimmedQuery.isEmpty { clearSearchButton() }
+                    }
+                    .padding(.top, 40)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("library.empty.filter")
                 } else {
-                    ContentUnavailableView.search(text: query).padding(.top, 40)
+                    ContentUnavailableView {
+                        Label("没有找到“\(trimmedQuery)”", systemImage: "magnifyingglass")
+                    } description: {
+                        Text("检查拼写，或换个关键词再试。")
+                    } actions: {
+                        clearSearchButton()
+                        if shelf.count > 0 { clearFilterButton(prominent: false) }
+                    }
+                    .padding(.top, 40)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("library.empty.search")
                 }
             } else {
                 ContentCollection(runtime: runtime, items: shown, mode: mode, identifierPrefix: "favourite.", gridSize: gridSize,
@@ -432,7 +562,7 @@ struct LibraryView: View {
                                   onSelect: { item in
                                       let key = ContentMarks.key(item.content)
                                       if !selected.insert(key).inserted { selected.remove(key) }
-                                  }) { item in
+                                  }, gridInset: 15, gridSpacing: 9) { item in
                     SourceDetailsView(runtime: runtime, content: item.content)
                 } actions: { item in
                     Button("整理分类", systemImage: "folder") { categoryContent = CategoryContent(content: item.content) }

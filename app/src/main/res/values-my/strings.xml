@@ -748,7 +748,7 @@
     <string name="novel_preview_body_secondary">雨已经停了，街面却还留着一层安静的微光。他抬起头，缓缓吸了一口气，然后向前走去。</string>
     <string name="novel_preview_caption">ကြိုကြည့်ရန်</string>
     <string name="novel_first_line_indent">ပထမလိုင်း အဝင်</string>
-    <string name="novel_book_styles">စာအုပ် အပြင်အဆင် (EPUB ခေါင်းစဉ်များ၊ ညှိနှိုင်းမှု၊ အလေးပေးမှု)</string>
+    <string name="novel_book_styles">စာအုပ် အပြင်အဆင် (ခေါင်းစဉ်များ၊ ညှိနှိုင်းမှု၊ အလေးပေးမှု)</string>
     <string name="novel_dual_page_mode">စာမျက်နှာနှစ်ခုတွဲ မုဒ် (ရှုခင်း/တက်ဘလက်)</string>
     <string name="novel_fullscreen_mode">နှစ်နှစ်ကာကာ ဖတ်ရှုခြင်း</string>
     <string name="novel_show_reading_status">ဖတ်ရှုမှု အခြေအနေကို ပြရန်</string>

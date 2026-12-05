@@ -81,21 +81,20 @@ class DefaultDiscoveryFeedRowFetcher internal constructor(
         row: DiscoveryFeedRow,
     ): Pair<SortOrder, ContentListFilter> {
         val query = row.normalizedQuery
+        val customFilter = row.customFilter
+        if (customFilter != null && customFilter.isNotEmpty()) {
+            return (row.filterSortOrder ?: repository.defaultSortOrder) to
+                addQueryIfCompatible(repository, customFilter, query)
+        }
         val savedFilterId = row.savedFilterId
         if (savedFilterId != null) {
             val savedFilter = savedFiltersRepository.find(repository.source, savedFilterId)
             if (savedFilter != null) {
-                val baseFilter = savedFilter.filter
-                val effectiveFilter = if (
-                    query != null &&
-                    baseFilter.query.isNullOrBlank() &&
-                    repository.filterCapabilities.isSearchWithFiltersSupported
-                ) {
-                    baseFilter.copy(query = query)
-                } else {
-                    baseFilter
-                }
-                return repository.defaultSortOrder to effectiveFilter
+                return (row.filterSortOrder ?: repository.defaultSortOrder) to addQueryIfCompatible(
+                    repository,
+                    savedFilter.filter,
+                    query,
+                )
             }
             if (query != null) {
                 return preferredQuerySortOrder(repository) to ContentListFilter(query = query)
@@ -106,6 +105,20 @@ class DefaultDiscoveryFeedRowFetcher internal constructor(
             return preferredQuerySortOrder(repository) to ContentListFilter(query = query)
         }
         return repository.defaultSortOrder to ContentListFilter.EMPTY
+    }
+
+    private fun addQueryIfCompatible(
+        repository: ContentRepository,
+        filter: ContentListFilter,
+        query: String?,
+    ): ContentListFilter = if (
+        query != null &&
+        filter.query.isNullOrBlank() &&
+        repository.filterCapabilities.isSearchWithFiltersSupported
+    ) {
+        filter.copy(query = query)
+    } else {
+        filter
     }
 
     private fun preferredQuerySortOrder(repository: ContentRepository): SortOrder {

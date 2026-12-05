@@ -782,7 +782,7 @@
     <string name="novel_preview_body_secondary">雨已经停了，街面却还留着一层安静的微光。他抬起头，缓缓吸了一口气，然后向前走去。</string>
     <string name="novel_preview_caption">पूर्वावलोकन</string>
     <string name="novel_first_line_indent">पहिलो-लाइन इन्डेन्ट</string>
-    <string name="novel_book_styles">पुस्तक लेआउट (EPUB शीर्षकहरू, पङ्क्तिबद्धता, जोड)</string>
+    <string name="novel_book_styles">पुस्तक लेआउट (शीर्षकहरू, पङ्क्तिबद्धता, जोड)</string>
     <string name="novel_dual_page_mode">दोहोरो-पृष्ठ मोड (ल्यान्डस्केप/ट्याब्लेट)</string>
     <string name="novel_fullscreen_mode"> καθηर्णीय पठन</string>
     <string name="novel_show_reading_status">पठन स्थिति देखाउनुहोस्</string>

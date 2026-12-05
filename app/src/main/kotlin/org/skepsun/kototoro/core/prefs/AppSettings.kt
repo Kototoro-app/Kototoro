@@ -2519,6 +2519,44 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
     val isReaderChapterBreakEnabled: Boolean
         get() = prefs.getBoolean(KEY_READER_CHAPTER_BREAK, false)
 
+    var isReaderDoubleTapDragReversed: Boolean
+        get() = prefs.getBoolean(KEY_READER_DOUBLE_TAP_DRAG_REVERSED, false)
+        set(value) = prefs.edit { putBoolean(KEY_READER_DOUBLE_TAP_DRAG_REVERSED, value) }
+
+    var isReaderProgressVisible: Boolean
+        get() = prefs.getBoolean(KEY_READER_PROGRESS_VISIBLE, true)
+        set(value) = prefs.edit { putBoolean(KEY_READER_PROGRESS_VISIBLE, value) }
+
+    var readerProgressPosition: ReaderProgressPosition
+        get() = prefs.getEnumValue(KEY_READER_PROGRESS_POSITION, ReaderProgressPosition.RIGHT)
+        set(value) {
+            val modes = readerSideProgressModes
+            prefs.edit {
+                // Legacy builds encoded all/none in the position alone. Keep the resolved modes
+                // when the user changes the side before opening the multiselect.
+                putStringSet(KEY_READER_SIDE_PROGRESS_MODES, modes.map { it.name }.toSet())
+                putEnumValue(KEY_READER_PROGRESS_POSITION, value)
+            }
+        }
+
+    var readerSideProgressModes: Set<ReaderMode>
+        get() = prefs.getStringSet(KEY_READER_SIDE_PROGRESS_MODES, null)?.let { selected ->
+            ReaderMode.entries.filterTo(mutableSetOf()) { it.name in selected }
+        } ?: ReaderSideProgressSettings.modesFromLegacyPosition(prefs.getString(KEY_READER_PROGRESS_POSITION, null))
+        set(value) = prefs.edit {
+            putStringSet(KEY_READER_SIDE_PROGRESS_MODES, value.map { it.name }.toSet())
+        }
+
+    var readerSideProgressHeight: Int
+        get() = prefs.getInt(KEY_READER_SIDE_PROGRESS_HEIGHT, ReaderSideProgressSettings.DEFAULT_HEIGHT_PERCENT)
+            .coerceIn(ReaderSideProgressSettings.heightRange)
+        set(value) = prefs.edit {
+            putInt(KEY_READER_SIDE_PROGRESS_HEIGHT, value.coerceIn(ReaderSideProgressSettings.heightRange))
+        }
+
+    val readerSideProgressSettings: ReaderSideProgressSettings
+        get() = ReaderSideProgressSettings(readerSideProgressModes, readerSideProgressHeight, readerProgressPosition)
+
     /**
      * 章节标题（作品名 + 章节名）放在底部进度条上方，而不是顶部栏中间。
      * 顶部那颗标题药丸只有「看」的作用，单手够不到；想要它顺手就打开这个（issue #509）。
@@ -2587,6 +2625,27 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
                 }
             }
         }
+
+    var readerComparisonMode: org.skepsun.kototoro.reader.ui.colorfilter.ReaderComparisonMode
+        get() = prefs.getEnumValue(
+            KEY_READER_COMPARISON_MODE,
+            org.skepsun.kototoro.reader.ui.colorfilter.ReaderComparisonMode.AUTO,
+        )
+        set(value) = prefs.edit { putEnumValue(KEY_READER_COMPARISON_MODE, value) }
+
+    var readerUpsamplingMode: org.skepsun.kototoro.reader.ui.scaling.ReaderUpsamplingMode
+        get() = prefs.getEnumValue(
+            KEY_READER_UPSAMPLING_MODE,
+            org.skepsun.kototoro.reader.ui.scaling.ReaderUpsamplingMode.DEFAULT,
+        )
+        set(value) = prefs.edit { putEnumValue(KEY_READER_UPSAMPLING_MODE, value) }
+
+    var readerDownsamplingMode: org.skepsun.kototoro.reader.ui.scaling.ReaderDownsamplingMode
+        get() = prefs.getEnumValue(
+            KEY_READER_DOWNSAMPLING_MODE,
+            org.skepsun.kototoro.reader.ui.scaling.ReaderDownsamplingMode.DEFAULT,
+        )
+        set(value) = prefs.edit { putEnumValue(KEY_READER_DOWNSAMPLING_MODE, value) }
 
     var imagesProxy: Int
         get() {
@@ -3499,6 +3558,11 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_READER_CHAPTER_TOAST = "reader_chapter_toast"
         const val KEY_AUTO_MARK_COMPLETED = "auto_mark_completed"
         const val KEY_READER_CHAPTER_BREAK = "reader_chapter_break"
+        const val KEY_READER_DOUBLE_TAP_DRAG_REVERSED = "reader_double_tap_drag_reversed"
+        const val KEY_READER_PROGRESS_VISIBLE = "reader_progress_visible"
+        const val KEY_READER_PROGRESS_POSITION = "reader_progress_position"
+        const val KEY_READER_SIDE_PROGRESS_MODES = "reader_side_progress_modes"
+        const val KEY_READER_SIDE_PROGRESS_HEIGHT = "reader_side_progress_height"
         const val KEY_READER_CHAPTER_TITLE_BOTTOM = "reader_chapter_title_bottom"
         const val KEY_READER_FLOATING_CONTROLS_PINNED = "reader_floating_controls_pinned"
         const val KEY_READER_SUPER_RESOLUTION_ENABLED = "reader_super_resolution_enabled"
@@ -3724,6 +3788,9 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_CF_INVERTED = "cf_inverted"
         const val KEY_CF_GRAYSCALE = "cf_grayscale"
         const val KEY_CF_BOOK = "cf_book"
+        const val KEY_READER_COMPARISON_MODE = "reader_comparison_mode"
+        const val KEY_READER_UPSAMPLING_MODE = "reader_upsampling_mode"
+        const val KEY_READER_DOWNSAMPLING_MODE = "reader_downsampling_mode"
         const val KEY_PAGES_TAB = "pages_tab"
         const val KEY_DETAILS_TRANSLATE_BUTTON = "details_translate_button"
         const val KEY_MODERN_DETAILS_DOCK = "modern_details_dock"

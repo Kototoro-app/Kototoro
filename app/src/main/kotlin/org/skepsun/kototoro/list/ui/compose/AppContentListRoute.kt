@@ -117,6 +117,10 @@ fun AppContentListRoute(
      * handing the stub to these actions.
      */
     onResolveSelectionContents: (suspend (Set<Long>) -> List<Content>)? = null,
+    /** Favourites: the selected cards' works, a folder card standing for every work in it. */
+    expandSelectionIds: ((Set<Long>) -> Set<Long>)? = null,
+    /** Favourites: offers "move to folder" for the selection. */
+    onMoveToFolderSelection: ((Set<Long>) -> Unit)? = null,
     preferredSelectionInlineActions: List<SelectionAction>? = null,
     removeSelectionActionIconRes: Int? = null,
     removeSelectionActionTitleRes: Int? = null,
@@ -302,6 +306,9 @@ fun AppContentListRoute(
                     if (onMarkAsCompletedSelection != null) {
                         add(SelectionAction.MARK_AS_COMPLETED)
                     }
+                    if (onMoveToFolderSelection != null) {
+                        add(SelectionAction.MOVE_TO_FOLDER)
+                    }
                     add(SelectionAction.FAVOURITE)
                 }
                 onTopBarOverrideChanged(
@@ -326,6 +333,9 @@ fun AppContentListRoute(
                             val resolveContents: suspend (Set<Long>) -> List<Content> = { ids ->
                                 onResolveSelectionContents?.invoke(ids) ?: selectedModels.map { it.manga }
                             }
+                            // Every action works on the works behind the cards (a folder card is all of its works).
+                            val selectionWorkIds = expandSelectionIds?.invoke(actionableSelectionIds)
+                                ?: actionableSelectionIds
                             when (action) {
                                 SelectionAction.SELECT_ALL -> {
                                     hapticFeedback.performSelectionHapticFeedback()
@@ -333,12 +343,12 @@ fun AppContentListRoute(
                                 }
 
                                 SelectionAction.REMOVE -> {
-                                    onRemoveSelection?.invoke(actionableSelectionIds)
+                                    onRemoveSelection?.invoke(selectionWorkIds)
                                     updateSelection(emptySet())
                                 }
 
                                 SelectionAction.SHARE -> {
-                                    val ids = actionableSelectionIds
+                                    val ids = selectionWorkIds
                                     if (onShareSelection != null) {
                                         onShareSelection(ids)
                                     } else {
@@ -350,7 +360,7 @@ fun AppContentListRoute(
                                 }
 
                                 SelectionAction.FAVOURITE -> {
-                                    val ids = actionableSelectionIds
+                                    val ids = selectionWorkIds
                                     coroutineScope.launch {
                                         appRouter.showFavoriteDialog(resolveContents(ids))
                                     }
@@ -358,7 +368,7 @@ fun AppContentListRoute(
                                 }
 
                                 SelectionAction.SAVE -> {
-                                    val ids = actionableSelectionIds
+                                    val ids = selectionWorkIds
                                     coroutineScope.launch {
                                         appRouter.showDownloadDialog(resolveContents(ids))
                                     }
@@ -366,7 +376,7 @@ fun AppContentListRoute(
                                 }
 
                                 SelectionAction.EDIT_OVERRIDE -> {
-                                    val ids = actionableSelectionIds
+                                    val ids = selectionWorkIds
                                     coroutineScope.launch {
                                         val content = resolveContents(ids).singleOrNull()
                                         if (composeSelectionIds != ids) return@launch
@@ -384,17 +394,22 @@ fun AppContentListRoute(
                                 }
 
                                 SelectionAction.MIGRATE -> {
-                                    appRouter.openMigration(actionableSelectionIds.toLongArray())
+                                    appRouter.openMigration(selectionWorkIds.toLongArray())
                                     updateSelection(emptySet())
                                 }
 
                                 SelectionAction.PIN -> {
-                                    onPinSelection?.invoke(actionableSelectionIds)
+                                    onPinSelection?.invoke(selectionWorkIds)
                                     updateSelection(emptySet())
                                 }
 
                                 SelectionAction.MARK_AS_COMPLETED -> {
                                     pendingMarkAsCompletedItems = selectedModels
+                                    updateSelection(emptySet())
+                                }
+
+                                SelectionAction.MOVE_TO_FOLDER -> {
+                                    onMoveToFolderSelection?.invoke(selectionWorkIds)
                                     updateSelection(emptySet())
                                 }
                             }
@@ -645,11 +660,11 @@ fun AppContentListRoute(
                     updateSelection(selectionModels.allContentIds)
                 }
                 SelectionAction.REMOVE -> {
-                    onRemoveSelection?.invoke(actionableSelectionIds)
+                    onRemoveSelection?.invoke(expandSelectionIds?.invoke(actionableSelectionIds) ?: actionableSelectionIds)
                     updateSelection(emptySet())
                 }
                 SelectionAction.SHARE -> {
-                    onShareSelection?.invoke(actionableSelectionIds)
+                    onShareSelection?.invoke(expandSelectionIds?.invoke(actionableSelectionIds) ?: actionableSelectionIds)
                     updateSelection(emptySet())
                 }
                 else -> {}

@@ -11,7 +11,7 @@ final class VideoSourceTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-space.enabled", "YES", "-space.kind", "VIDEO"]
         app.launch()
-        app.mainTab("浏览").tap()
+        app.openSourceCatalog()
         func searchForSite() {
             let field = app.pageSearchField()
             field.tap(); field.typeText("相关推荐裁剪验证")
@@ -60,7 +60,7 @@ final class VideoSourceTests: XCTestCase {
         app.launch()
         importVideoSite(app, url: api, title: "本地测试影视")
         func openSource() -> String {
-            app.mainTab("浏览").tap()
+            app.openSourceCatalog()
             resetBrowseFilters(app)
             let field = app.pageSearchField()
             XCTAssertTrue(field.waitForExistence(timeout: 10))
@@ -249,7 +249,7 @@ final class VideoSourceTests: XCTestCase {
 
         app.terminate()
         app.launch()
-        app.tabBars.buttons["浏览"].tap()
+        app.openSourceCatalog()
         let restoredSearch = app.pageSearchField()
         XCTAssertTrue(restoredSearch.waitForExistence(timeout: 10))
         restoredSearch.tap(); restoredSearch.typeText("本地测试影视")
@@ -376,7 +376,7 @@ final class VideoSourceTests: XCTestCase {
         app.launchArguments = ["-sources.grouping", "none",
                                "-sources.hiddenKinds", "", "-sources.hiddenEcosystems", ""]
         app.launch()
-        app.tabBars.buttons["浏览"].tap()
+        app.openSourceCatalog()
         openBrowseMenu(app)
         tapMenuItem(app, "列表")
         dismissMenu(app)
@@ -400,7 +400,7 @@ final class VideoSourceTests: XCTestCase {
         XCTAssertTrue(fresh.exists)
         attach(app, "New-only filtered list")
         app.terminate(); app.launch()
-        app.tabBars.buttons["浏览"].tap()
+        app.openSourceCatalog()
         searchSources()
         XCTAssertTrue(fresh.waitForExistence(timeout: 30))
         XCTAssertFalse(old.exists, "The new-only filter must persist")
@@ -494,7 +494,7 @@ final class VideoSourceTests: XCTestCase {
         expectFirst("使用排序甲", before: "使用排序乙")
         attach(app, "Stored-work popularity ordering")
         app.terminate(); app.launch()
-        app.tabBars.buttons["浏览"].tap()
+        app.openSourceCatalog()
         searchSources()
         expectFirst("使用排序甲", before: "使用排序乙")
         chooseSort("最近使用")
@@ -578,7 +578,7 @@ final class VideoSourceTests: XCTestCase {
                                "-space.enabled", "YES", "-space.kind", "",
                                "-suggestions", "YES", "-suggestions_preferred_tags", "动画"]
         app.launch()
-        app.mainTab("浏览").tap()
+        app.openSourceCatalog()
         let list = app.scrollViews.firstMatch
         XCTAssertTrue(list.waitForExistence(timeout: 30))
         let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "source."))
@@ -722,7 +722,7 @@ final class VideoSourceTests: XCTestCase {
 /// Apple CMS / TVBox sites are added and listed in extension management (仓库与扩展 → 添加仓库, type 苹果 CMS /
 /// TVBox), then the test returns to the browse list.
 func importVideoSite(_ app: XCUIApplication, url: String, title: String?, timeout: TimeInterval = 30) {
-    app.tabBars.buttons["浏览"].tap()
+    app.openSourceCatalog()
     let repositories = app.buttons["sources.repositories"]
     XCTAssertTrue(repositories.waitForExistence(timeout: 30))
     repositories.tap()

@@ -109,6 +109,7 @@ private fun selectionActionPainter(action: SelectionAction, allPinned: Boolean,
     SelectionAction.FAVOURITE -> painterResource(R.drawable.ic_heart_outline)
     SelectionAction.SHARE -> androidx.compose.ui.graphics.vector.rememberVectorPainter(Icons.Default.Share)
     SelectionAction.MARK_AS_COMPLETED -> painterResource(R.drawable.ic_eye_check)
+    SelectionAction.MOVE_TO_FOLDER -> painterResource(R.drawable.ic_folder)
     SelectionAction.EDIT_OVERRIDE, SelectionAction.MIGRATE -> null
 }
 
@@ -165,5 +166,6 @@ private fun selectionActionTitle(
         SelectionAction.REMOVE -> stringResource(removeActionTitleRes ?: R.string.remove)
         SelectionAction.PIN -> if (allPinned) stringResource(R.string.unpin) else stringResource(R.string.pin)
         SelectionAction.MARK_AS_COMPLETED -> stringResource(R.string.mark_as_completed)
+        SelectionAction.MOVE_TO_FOLDER -> stringResource(R.string.favourites_folder_move)
     }
 }

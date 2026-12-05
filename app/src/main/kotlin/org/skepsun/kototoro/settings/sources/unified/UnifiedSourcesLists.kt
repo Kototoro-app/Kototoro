@@ -62,12 +62,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
@@ -105,6 +107,28 @@ private object PackageIconMemoryCache {
     }
 }
 
+/** Divider start inset measured from the screen edge, independent of the list content margin. */
+private val unifiedSourceDividerInset = (64.dp - SettingsContentHorizontalPadding).coerceAtLeast(0.dp)
+
+/** Row content inset inside the list margin, so the text still sits 16dp from the screen edge. */
+private val unifiedSourceRowContentInset = (16.dp - SettingsContentHorizontalPadding).coerceAtLeast(0.dp)
+
+/**
+ * Widens a row's viewport by [extension] on both sides, so its content can keep scrolling
+ * out to the screen edge while the parent still applies the global content margin.
+ */
+private fun Modifier.extendHorizontalViewport(extension: Dp): Modifier = layout { measurable, constraints ->
+    val extensionPx = extension.roundToPx()
+    val viewportWidth = if (constraints.hasBoundedWidth) constraints.maxWidth else null
+    val placeable = measurable.measure(
+        viewportWidth?.let { constraints.copy(minWidth = it + extensionPx * 2, maxWidth = it + extensionPx * 2) }
+            ?: constraints,
+    )
+    layout(viewportWidth ?: placeable.width, placeable.height) {
+        placeable.placeRelative(if (viewportWidth != null) -extensionPx else 0, 0)
+    }
+}
+
 @Composable
 internal fun UnifiedSourceList(
     modifier: Modifier = Modifier,
@@ -124,7 +148,6 @@ internal fun UnifiedSourceList(
     onResetFilters: () -> Unit = {},
 ) {
     val expressive = LocalMaterialExpressiveComponentsEnabled.current
-    val horizontalPadding = if (expressive) 8.dp else 0.dp
     // Multi-source packages are collapsed into a single expandable group by default.
     // Only the groups the user explicitly expands are kept open, so newly appearing
     // groups (e.g. after a filter change) start collapsed as well.
@@ -143,16 +166,16 @@ internal fun UnifiedSourceList(
     val displayRows = remember(sources, collapsedPackageIds) {
         buildGroupedUnifiedSourceRows(sources, collapsedPackageIds)
     }
-    // Keep the first action chip aligned with the global content margin; the actions
-    // row itself is still horizontally scrollable towards the screen edge.
-    val actionsStartPadding = (SettingsContentHorizontalPadding - horizontalPadding).coerceAtLeast(0.dp)
     var showSourceTest by rememberSaveable { mutableStateOf(false) }
     Box(modifier = modifier) {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
+            // Same symmetrical margin as the repositories and packages tabs, so grouped
+            // source containers (package headers and their member rows) are inset equally
+            // on both sides instead of hugging the start edge.
             contentPadding = PaddingValues(
-                start = horizontalPadding,
+                start = SettingsContentHorizontalPadding,
                 top = 4.dp,
                 end = SettingsContentHorizontalPadding,
                 bottom = 4.dp,
@@ -161,12 +184,17 @@ internal fun UnifiedSourceList(
             // Bulk actions over an empty catalogue are a row of dead buttons above the one thing the
             // user can do, which is to add a source.
             if (hasAnySources) item(key = "source_actions") {
+                // Keep the first action chip aligned with the global content margin while the
+                // actions row stays horizontally scrollable out to the screen edge: the row
+                // widens its own viewport past the list margin instead of shrinking the margin
+                // of every row below it.
                 LazyRow(
                     modifier = Modifier
                         .fillMaxWidth().keepHorizontalSwipes()
+                        .extendHorizontalViewport(SettingsContentHorizontalPadding)
                         .padding(bottom = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(start = actionsStartPadding),
+                    contentPadding = PaddingValues(start = SettingsContentHorizontalPadding),
                 ) {
                     item(key = "enable_all_sources") {
                         CompactActionChip(
@@ -255,7 +283,7 @@ internal fun UnifiedSourceList(
                         if (expressive) {
                             Spacer(modifier = Modifier.height(3.dp))
                         } else {
-                            HorizontalDivider(modifier = Modifier.padding(start = 64.dp))
+                            HorizontalDivider(modifier = Modifier.padding(start = unifiedSourceDividerInset))
                         }
                     }
                     is UnifiedSourceDisplayRow.PackageHeader -> {
@@ -292,7 +320,7 @@ internal fun UnifiedSourceList(
                         if (expressive) {
                             Spacer(modifier = Modifier.height(3.dp))
                         } else {
-                            HorizontalDivider(modifier = Modifier.padding(start = 64.dp))
+                            HorizontalDivider(modifier = Modifier.padding(start = unifiedSourceDividerInset))
                         }
                     }
                 }
@@ -611,7 +639,12 @@ private fun UnifiedSourceRow(
                 },
                 onLongClick = onSelectionToggle,
             )
-            .padding(start = if (expressive) 12.dp else 16.dp, top = 7.dp, end = 4.dp, bottom = 7.dp),
+            .padding(
+                start = if (expressive) 12.dp else unifiedSourceRowContentInset,
+                top = 7.dp,
+                end = 4.dp,
+                bottom = 7.dp,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (isSelectionMode) {

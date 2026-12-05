@@ -748,7 +748,7 @@
     <string name="novel_preview_body_secondary">雨已经停了，街面却还留着一层安静的微光。他抬起头，缓缓吸了一口气，然后向前走去。</string>
     <string name="novel_preview_caption">Vista prèvia</string>
     <string name="novel_first_line_indent">Sagnat de primera línia</string>
-    <string name="novel_book_styles">Disseny del llibre (capítols EPUB, alineació, èmfasi)</string>
+    <string name="novel_book_styles">Disseny del llibre (capítols, alineació, èmfasi)</string>
     <string name="novel_dual_page_mode">Mode de doble pàgina (apaïsat/tauleta)</string>
     <string name="novel_fullscreen_mode">Lectura immersiva</string>
     <string name="novel_show_reading_status">Mostra l\'estat de lectura</string>

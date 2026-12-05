@@ -49,6 +49,7 @@ import com.kyant.shapes.RoundedRectangle
 import kotlinx.coroutines.delay
 import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
 import org.skepsun.kototoro.core.ui.compose.StableAnchoredSheetLayout
+import org.skepsun.kototoro.core.ui.compose.StableSheetAnchor
 import org.skepsun.kototoro.reader.ui.compose.design.ProvideReaderPanelColors
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderControlTokens
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderPanelColors
@@ -80,7 +81,9 @@ val LocalReaderPanelGlass = staticCompositionLocalOf<ReaderPanelGlass?> { null }
  */
 class ReaderSheetActions {
     var expand: () -> Unit = {}
+    var expandToThreeQuarter: () -> Unit = {}
     var collapse: () -> Unit = {}
+    var dismiss: () -> Unit = {}
 
     /**
      * Whether the sheet currently shows more than its peek. Content below the peek is composed and
@@ -179,14 +182,18 @@ fun ReaderPanelHost(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     usePeekAnchor: Boolean = false,
+    collapseHeaderWhenExpanded: Boolean = usePeekAnchor,
     header: @Composable ColumnScope.() -> Unit = {},
     openExpanded: Boolean = false,
+    initialAnchor: StableSheetAnchor? = null,
     /**
      * The control an opened panel should start on. Only the caller knows what the panel begins with,
      * and taking the focus for the sheet as a whole would park it on a column that draws no ring and
      * covers every row, which leaves a remote with nothing to step to.
      */
     initialFocusRequester: FocusRequester? = null,
+    /** Optional Back interceptor run before sheet collapse/dismissal; return true when handled. */
+    onBackOverride: (() -> Boolean)? = null,
     content: @Composable (dragModifier: Modifier) -> Unit,
 ) {
     val density = LocalDensity.current
@@ -232,14 +239,17 @@ fun ReaderPanelHost(
             usePeekAnchor = usePeekAnchor,
             peekHeight = peekHeight,
             openExpanded = openExpanded,
+            initialAnchor = initialAnchor,
             collapseBeforeDismiss = isTv,
+            onBackOverride = onBackOverride,
         ) { scope ->
+            val headerCollapsed = collapseHeaderWhenExpanded && scope.isExpandedPastPeek
             // Collapsing back to the peek on TV brings the quick layer into view again, so the
             // focus has to come with it: left in the detail page it would sit on a hidden control.
             var wasExpanded by remember { mutableStateOf(false) }
-            LaunchedEffect(scope.isExpandedPastPeek) {
-                val collapsing = wasExpanded && !scope.isExpandedPastPeek
-                wasExpanded = scope.isExpandedPastPeek
+            LaunchedEffect(headerCollapsed) {
+                val collapsing = wasExpanded && !headerCollapsed
+                wasExpanded = headerCollapsed
                 if (!isTv || !collapsing) return@LaunchedEffect
                 // Collapsing back to the peek brings the quick layer into view again, so the ring has
                 // to come with it. The sheet's own focus flag cannot gate this: it still reports the
@@ -255,10 +265,12 @@ fun ReaderPanelHost(
             }
             val sheetActions = remember { ReaderSheetActions() }
             SideEffect {
+                sheetActions.expandToThreeQuarter = scope.expandToThreeQuarter
+                sheetActions.dismiss = scope.dismiss
                 if (isTv) {
                     sheetActions.expand = scope.expand
                     sheetActions.collapse = scope.collapse
-                    sheetActions.isExpanded = { scope.isExpandedPastPeek }
+                    sheetActions.isExpanded = { headerCollapsed }
                 } else {
                     sheetActions.expand = {}
                     sheetActions.collapse = {}
@@ -289,7 +301,7 @@ fun ReaderPanelHost(
                                 .layout { measurable, constraints ->
                                     // Keep measuring the full header so collapsing it never moves the peek anchor.
                                     val header = measurable.measure(constraints)
-                                    val visibleHeight = if (scope.isExpandedPastPeek) {
+                                    val visibleHeight = if (headerCollapsed) {
                                         minOf(header.height, 48.dp.roundToPx())
                                     } else {
                                         header.height
@@ -317,7 +329,7 @@ fun ReaderPanelHost(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .focusProperties {
-                                        canFocus = !isTv || !scope.isExpandedPastPeek
+                                        canFocus = !isTv || !headerCollapsed
                                     },
                             ) {
                                 header()

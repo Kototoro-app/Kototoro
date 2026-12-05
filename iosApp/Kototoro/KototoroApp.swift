@@ -6,6 +6,12 @@ struct KototoroApp: App {
     @StateObject private var library = LibraryModel.shared
 
     init() {
+        let process = ProcessInfo.processInfo
+        if process.arguments.contains("-ui-testing")
+            || UserDefaults.standard.bool(forKey: "tracking.cache.reset")
+            || process.environment["KOTOTORO_RESET_TRACKING_CACHE"] == "1" {
+            TrackingDiscoveryCache.clearAll()
+        }
         ReaderHitchMetrics.shared.start()
         BackgroundSync.shared.register()
         BackgroundUpdates.shared.register()

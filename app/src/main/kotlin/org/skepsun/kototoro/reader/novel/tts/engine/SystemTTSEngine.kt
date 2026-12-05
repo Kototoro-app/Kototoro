@@ -22,30 +22,21 @@ class SystemTTSEngine(
 ) : TTSEngine {
 
     private val mutex = Mutex() // 防止并发冲突的绝对屏障
-    private val initDeferred = kotlinx.coroutines.CompletableDeferred<Boolean>()
 
-    // 延迟初始化的TTS实例
-    private val tts: TextToSpeech by lazy {
-        TextToSpeech(context) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                initDeferred.complete(true)
-            } else {
-                initDeferred.complete(false)
-            }
-        }.apply {
-            setOnUtteranceProgressListener(null) // Reset first
+    /** The opened engine, or null when no installed engine starts; opened on first use. */
+    private val initDeferred = kotlinx.coroutines.CompletableDeferred<TextToSpeech?>()
+    private val initStarted = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    private suspend fun awaitTts(): TextToSpeech? {
+        if (initStarted.compareAndSet(false, true)) {
+            openSystemTextToSpeech(context) { opened -> initDeferred.complete(opened) }
         }
+        return initDeferred.await()
     }
 
     override suspend fun synthesize(token: Token): Result<AudioData> {
-        // Ensure TTS is requested to initialize
-        val myTts = tts
-
-        // Wait for initialization to complete
-        val isInitialized = initDeferred.await()
-        if (!isInitialized) {
-            return Result.failure(Exception("System TTS Engine failed to initialize."))
-        }
+        val tts = awaitTts()
+            ?: return Result.failure(Exception("System TTS Engine failed to initialize."))
 
         return mutex.withLock {
             if (token.type == TokenType.PAUSE) {
@@ -186,8 +177,11 @@ class SystemTTSEngine(
     }
 
     override fun release() {
-        if (initDeferred.isCompleted && initDeferred.getCompleted()) {
-            tts.shutdown()
+        if (initDeferred.isCompleted) {
+            initDeferred.getCompleted()?.shutdown()
+        } else {
+            // Opened after release: shut it down as soon as it arrives instead of leaking the binding.
+            initDeferred.invokeOnCompletion { initDeferred.getCompleted()?.shutdown() }
         }
     }
 }

@@ -45,6 +45,8 @@ internal fun ComposeUiTest.readerMode(androidName: String) = readerOptions {
 /** Toggles landscape double pages in the panel. */
 @OptIn(ExperimentalTestApi::class)
 internal fun ComposeUiTest.readerDoublePages() = readerOptions {
+    onNodeWithTag("reader-menu-destination:SETTINGS").performClick()
+    waitForIdle()
     onNodeWithTag("reader-options-double-page").performScrollTo().performClick()
     waitForIdle()
 }
@@ -52,6 +54,8 @@ internal fun ComposeUiTest.readerDoublePages() = readerOptions {
 /** Picks a page fit in the panel's scale-mode chips. */
 @OptIn(ExperimentalTestApi::class)
 internal fun ComposeUiTest.readerFit(fit: ZoomMode) = readerOptions {
+    onNodeWithTag("reader-menu-destination:SETTINGS").performClick()
+    waitForIdle()
     onNode(hasText(AndroidStrings.array("zoom_modes")[fit.ordinal]) and hasAnyAncestor(hasTestTag("reader-options-zoom")))
         .performScrollTo().performClick()
     waitForIdle()

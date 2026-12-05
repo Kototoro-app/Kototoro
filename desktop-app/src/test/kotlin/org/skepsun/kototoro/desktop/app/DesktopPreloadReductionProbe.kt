@@ -79,6 +79,8 @@ internal object DesktopPreloadReductionProbe {
                 // lazy list with the performance group at its end, so wheel down until the row is composed.
                 onNodeWithTag("reader-options").performClick()
                 waitForIdle()
+                onNodeWithTag("reader-menu-destination:SETTINGS").performClick()
+                waitForIdle()
                 for (step in 0 until 40) {
                     if (onAllNodesWithTag("reader-options-preload-reduction").fetchSemanticsNodes().isNotEmpty()) break
                     onNodeWithTag("reader-options-list").performMouseInput { moveTo(center); scroll(10f) }

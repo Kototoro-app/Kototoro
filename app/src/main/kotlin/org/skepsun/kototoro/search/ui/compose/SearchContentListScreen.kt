@@ -200,15 +200,20 @@ private fun SearchFilterSheetSurface(
                 )
                 .navigationBarsPadding(),
         ) {
-            SheetDragHandle(
+            Box(
                 modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .then(dragModifier),
-            )
+                    .fillMaxWidth()
+                    .then(dragModifier)
+                    .padding(vertical = 4.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                SheetDragHandle()
+            }
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    .then(dragModifier),
             ) {
                 content()
             }

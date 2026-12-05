@@ -37,6 +37,16 @@ class NovelStyledTextTest {
 	}
 
 	@Test
+	fun legacyAlignAttributeAlignsUnlessInlineCssSaysOtherwise() {
+		val online = novelHtmlToStyledText(
+			"<p align=\"center\">居中</p><p align=\"RIGHT\">右边</p><p align=\"center\" style=\"text-align: left\">左边</p>",
+		)
+		assertEquals(NovelTextAlign.CENTER, online.paragraphAt(online.text.indexOf("居中"))!!.align)
+		assertEquals(NovelTextAlign.END, online.paragraphAt(online.text.indexOf("右边"))!!.align)
+		assertEquals(NovelTextAlign.START, online.paragraphAt(online.text.indexOf("左边"))!!.align)
+	}
+
+	@Test
 	fun paragraphsCarryHeadingAlignmentAndIndent() {
 		val heading = styled.paragraphAt(0)!!
 		assertEquals(2, heading.heading)

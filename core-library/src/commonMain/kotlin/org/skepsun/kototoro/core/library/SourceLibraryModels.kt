@@ -34,6 +34,8 @@ data class SourceLibraryEntry(
     val newChapters: Int = 0,
     /** `favourites.pinned`: Android's batch pin, which lifts the work to the top of every shelf order. */
     val isPinned: Boolean = false,
+    /** `favourites.folder` per category: the folder the work sits in within each category it belongs to. */
+    val folders: Map<Long, String> = emptyMap(),
 )
 
 /**

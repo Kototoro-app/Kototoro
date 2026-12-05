@@ -36,7 +36,9 @@ internal fun DesktopReader(controller: DesktopController, state: DesktopAppState
     var panel by remember { mutableStateOf<DesktopReaderPanel?>(null) }
     val autoScroll = remember { DesktopReaderAutoScroll() }
     val enabled = !state.busy && !closing
-    fun back() {
+    // Lambdas, not local funs: a `::name` reference compares equal across recompositions whatever it captures,
+    // so a remembered caller could keep one holding a stale fullscreen flag.
+    val back: () -> Unit = {
         if (fullscreen) onToggleFullscreen?.invoke()
         controller.backToDetails()
     }
@@ -115,7 +117,7 @@ internal fun DesktopReader(controller: DesktopController, state: DesktopAppState
             else DesktopReaderCanvas(controller, displayState, focus, enabled, Modifier.fillMaxSize(), controlsVisible,
                 onToggleControls = onToggleControls, autoScroll, showMenu)
             DesktopReaderChrome(controller, state, controlsVisible, enabled, continuous, layout, autoScroll,
-                onBack = ::back, onChapters = { panel = DesktopReaderPanel.CHAPTERS },
+                onBack = back, onChapters = { panel = DesktopReaderPanel.CHAPTERS },
                 onOptions = { panel = DesktopReaderPanel.OPTIONS }, onBookmarks = { panel = DesktopReaderPanel.BOOKMARKS },
                 onInteraction = { focus.requestFocus() })
             when (val selected = panel) {
