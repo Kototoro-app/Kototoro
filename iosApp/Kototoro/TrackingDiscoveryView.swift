@@ -874,9 +874,7 @@ private struct DiscoveryPoster: View {
         VStack(alignment: .leading, spacing: 6) {
             Color.clear.aspectRatio(mode.isMovie ? 16.0 / 9 : 2.0 / 3, contentMode: .fit)
                 .overlay {
-                    AsyncImage(url: item.coverUrl.flatMap(URL.init(string:))) { image in
-                        image.resizable().scaledToFill()
-                    } placeholder: {
+                    TrackingCoverImage(urlString: item.coverUrl) {
                         Rectangle().fill(.quaternary).overlay { Image(systemName: "book.closed") }
                     }
                 }

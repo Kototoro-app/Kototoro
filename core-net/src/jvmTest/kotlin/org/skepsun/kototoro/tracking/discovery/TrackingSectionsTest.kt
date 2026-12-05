@@ -360,6 +360,145 @@ class TrackingSectionsTest {
         }
     }
 
+    @Test
+    fun `tmdb encodes movie and tv ids separately and serves sections search details and supplements`() = runTest {
+        assertEquals(200L, TmdbSections.encodeId(100L, isTv = false))
+        assertEquals(201L, TmdbSections.encodeId(100L, isTv = true))
+        assertEquals(100L to false, TmdbSections.decodeId(200L))
+        assertEquals(100L to true, TmdbSections.decodeId(201L))
+
+        val requests = mutableListOf<Url>()
+        json({ request ->
+            requests += request.url
+            assertEquals("tmdb-test-key", request.url.parameters["api_key"])
+            assertEquals("zh-CN", request.url.parameters["language"])
+            when (request.url.encodedPath) {
+                "/3/trending/all/day" -> """{"page":1,"total_pages":3,"results":[
+                    {"id":100,"media_type":"movie","title":"电影甲","original_title":"Movie A","poster_path":"/m.jpg","vote_average":8.2,"release_date":"2026-05-01"},
+                    {"id":100,"media_type":"tv","name":"剧集甲","original_name":"Show A","poster_path":"/t.jpg","vote_average":8.9,"first_air_date":"2026-06-02"},
+                    {"id":55,"media_type":"person","name":"演员甲"}]}"""
+                "/3/discover/movie" -> """{"page":2,"total_pages":2,"results":[
+                    {"id":12,"title":"动画电影","poster_path":"/a.jpg","vote_average":7.8}]}"""
+                "/3/search/multi" -> """{"page":1,"total_pages":1,"results":[
+                    {"id":42,"media_type":"tv","name":"搜索剧集","poster_path":"/s.jpg"},
+                    {"id":43,"media_type":"person","name":"路人"}]}"""
+                "/3/tv/100" -> """{"id":100,"name":"剧集甲","original_name":"Show A","overview":"剧情简介",
+                    "poster_path":"/t.jpg","vote_average":8.9,"first_air_date":"2026-06-02","number_of_episodes":12,
+                    "genres":[{"id":16,"name":"动画"}],"created_by":[{"name":"主创甲"}],
+                    "credits":{"cast":[{"id":7,"name":"演员乙","character":"主角","profile_path":"/c.jpg"}],
+                    "crew":[{"id":8,"name":"导演丙","job":"Director","profile_path":"/d.jpg"}]},
+                    "recommendations":{"results":[{"id":101,"name":"推荐剧","poster_path":"/r.jpg"}]}}"""
+                else -> """{"page":1,"total_pages":1,"results":[]}"""
+            }
+        }) { client ->
+            val api = PublicTrackingApi(client, mapOf(9 to "tmdb-test-key"))
+            val trending = api.sectionPage(PublicTrackingSite.TMDB, "VIDEO", TrackingQuery(Ids.TRENDING))
+            assertEquals(listOf(200L, 201L), trending.items.map { it.remoteId })
+            assertEquals(listOf("movie", "tv"), trending.items.map { it.remoteType })
+            assertEquals("https://image.tmdb.org/t/p/w500/m.jpg", trending.items[0].coverUrl)
+            assertEquals("2026-05-01", trending.items[0].releaseDate)
+            assertTrue(trending.hasMore)
+
+            val genre = api.sectionPage(PublicTrackingSite.TMDB, "VIDEO", TrackingQuery(Ids.GENRE, page = 2, genre = "16"))
+            assertEquals(listOf(24L), genre.items.map { it.remoteId })
+            assertFalse(genre.hasMore)
+
+            val search = api.searchPage(PublicTrackingSite.TMDB, "搜索", "VIDEO", 1)
+            assertEquals(listOf(85L), search.items.map { it.remoteId })
+            assertEquals("tv", search.items.single().remoteType)
+
+            val details = api.details(PublicTrackingSite.TMDB, 201L, "VIDEO")
+            assertEquals("剧集甲", details.title)
+            assertEquals(12, details.totalChapters)
+            assertEquals(listOf("动画"), details.tags)
+            assertEquals(listOf("主创甲", "导演丙"), details.authors)
+            assertEquals("https://www.themoviedb.org/tv/100", details.url)
+
+            val supplement = api.supplement(PublicTrackingSite.TMDB, 201L, "VIDEO")
+            assertEquals("主角", supplement.characters.single().name)
+            assertEquals("导演丙", supplement.staff.single().name)
+            assertEquals(listOf(203L), supplement.recommendations.map { it.item.remoteId })
+
+            assertThrows(IllegalArgumentException::class.java) {
+                runBlocking { api.sectionPage(PublicTrackingSite.TMDB, "VIDEO", TrackingQuery(Ids.GENRE, genre = "16&x=1")) }
+            }
+        }
+        assertEquals("16", requests[1].parameters["with_genres"])
+        assertEquals("2", requests[1].parameters["page"])
+    }
+
+    @Test
+    fun `douban rexxar sends mobile headers converts paging filters chart cards and loads details`() = runTest {
+        val requests = mutableListOf<HttpRequestData>()
+        json({ request ->
+            requests += request
+            assertTrue(request.headers["Referer"]?.startsWith("https://m.douban.com/") == true)
+            assertEquals(DoubanSections.MOBILE_USER_AGENT, request.headers["User-Agent"])
+            when (request.url.encodedPath) {
+                "/rexxar/api/v2/subject_collection/movie_showing/items" -> """{"start":20,"count":20,"total":55,
+                    "subject_collection_items":[{"id":"36778103","title":"悲惨世界","type":"movie","year":"2026",
+                    "rating":{"value":8.3,"max":10},"cover":{"url":"https://img3.doubanio.com/p1.jpg"}}]}"""
+                "/rexxar/api/v2/subject_collection/movie_weekly_best/items" -> """{"start":0,"count":20,"total":10,
+                    "subject_collection_items":[{"id":"1001","title":"口碑片","type":"movie"}]}"""
+                "/rexxar/api/v2/movie/recommend" -> """{"start":0,"count":20,"total":100,"items":[
+                    {"id":"film_genre_31","type":"chart","title":"高分动画榜"},
+                    {"id":"1291561","type":"movie","title":"千与千寻","pic":{"large":"https://img3.doubanio.com/p2.jpg"}}]}"""
+                "/rexxar/api/v2/book/recommend" -> """{"start":0,"count":20,"total":1,"items":[
+                    {"id":"37348589","type":"book","title":"神之山岭","pic":{"large":"https://img9.doubanio.com/b1.jpg"},
+                    "card_subtitle":"梦枕貘 / 2026 / 出版社"}]}"""
+                "/rexxar/api/v2/search/subjects" -> """{"subjects":{"start":0,"count":20,"total":35,"items":[
+                    {"target_type":"tv","target":{"id":"36093351","title":"葬送的芙莉莲","cover_url":"https://img1.doubanio.com/t1.jpg","year":"2023"}},
+                    {"target_type":"book","target":{"id":"999","title":"无关图书"}}]}}"""
+                "/rexxar/api/v2/tv/36093351" -> """{"id":"36093351","title":"葬送的芙莉莲","type":"tv","is_tv":true,
+                    "episodes_count":28,"intro":"冒险故事","genres":["动画","奇幻"],"rating":{"value":9.5,"max":10},
+                    "pic":{"large":"https://img1.doubanio.com/t1.jpg"}}"""
+                "/rexxar/api/v2/tv/36093351/credits" -> """{"items":[
+                    {"id":"1","name":"斋藤圭一郎","roles":["导演"],"avatar":{"large":"https://img1.doubanio.com/c1.jpg"}},
+                    {"id":"2","name":"种崎敦美","character":"芙莉莲","roles":["配音"]}]}"""
+                "/rexxar/api/v2/tv/36093351/recommendations" -> """[{"id":"36093352","title":"迷宫饭","type":"tv"}]"""
+                else -> """{"items":[],"total":0}"""
+            }
+        }) { client ->
+            val api = PublicTrackingApi(client)
+            val showing = api.sectionPage(PublicTrackingSite.DOUBAN, "VIDEO", TrackingQuery(Ids.NOW_PLAYING, page = 2))
+            assertEquals(listOf(36778103L), showing.items.map { it.remoteId })
+            assertEquals("https://movie.douban.com/subject/36778103/", showing.items.single().url)
+            assertTrue(showing.hasMore)
+
+            val weekly = api.sectionPage(PublicTrackingSite.DOUBAN, "VIDEO", TrackingQuery(Ids.WEEKLY))
+            assertEquals(listOf(1001L), weekly.items.map { it.remoteId })
+            assertFalse(weekly.hasMore)
+            assertTrue(api.sectionPage(PublicTrackingSite.DOUBAN, "VIDEO", TrackingQuery(Ids.WEEKLY, page = 2)).items.isEmpty())
+
+            val genre = api.sectionPage(PublicTrackingSite.DOUBAN, "VIDEO", TrackingQuery(Ids.GENRE, genre = "动画"))
+            assertEquals(listOf(1291561L), genre.items.map { it.remoteId })
+
+            val manga = api.sectionPage(PublicTrackingSite.DOUBAN, "MANGA", TrackingQuery(Ids.GENRE, genre = "日漫"))
+            assertEquals(listOf(37348589L), manga.items.map { it.remoteId })
+            assertEquals("book", manga.items.single().remoteType)
+            assertEquals("https://book.douban.com/subject/37348589/", manga.items.single().url)
+            assertFalse(manga.hasMore)
+
+            val search = api.searchPage(PublicTrackingSite.DOUBAN, "芙莉莲", "VIDEO", 1)
+            assertEquals(listOf(36093351L), search.items.map { it.remoteId })
+            assertEquals("tv", search.items.single().remoteType)
+            assertTrue(search.hasMore)
+
+            val details = api.details(PublicTrackingSite.DOUBAN, 36093351L, "VIDEO", "tv")
+            assertEquals(28, details.totalChapters)
+            assertEquals("tv", details.remoteType)
+
+            val supplement = api.supplement(PublicTrackingSite.DOUBAN, 36093351L, "VIDEO", "tv")
+            assertEquals("斋藤圭一郎", supplement.staff.single().name)
+            assertEquals("种崎敦美", supplement.characters.single().name)
+            assertEquals(listOf(36093352L), supplement.recommendations.map { it.item.remoteId })
+        }
+        assertEquals("20", requests[0].url.parameters["start"])
+        assertEquals("20", requests[0].url.parameters["count"])
+        assertEquals("动画", requests[2].url.parameters["tags"])
+        assertEquals("漫画,日漫", requests[3].url.parameters["tags"])
+    }
+
     private fun body(request: HttpRequestData) = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
 
     /** Null from [handler] answers 404. */

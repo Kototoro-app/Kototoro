@@ -16,9 +16,9 @@ extension EnvironmentValues {
 }
 
 /// The browse tab's single home page, top to bottom: immersive selections from today's schedule or recent activity,
-/// “接下来” (reading and favourite updates in one rail), up to two of the site's native discovery sections and the local
-/// suggestions collage. A site section's “全部” opens that section on the discovery page; the sources list sits behind
-/// “内容源”.
+/// “接下来” (reading and favourite updates in one rail), the site's native discovery sections in varied immersive rails
+/// and the local suggestions collage. A site section's “全部” opens that section on the discovery page; the sources
+/// list sits behind “内容源”.
 struct BrowseHomeView: View {
     @ObservedObject var model: SourcesModel
     let onPreview: (IosTrackingItem) -> Void
@@ -43,6 +43,7 @@ struct BrowseHomeView: View {
     /// SIMKL only: the series schedule instead of the anime one.
     @AppStorage("browse.home.seriesSchedule") private var seriesSchedule = false
     @AppStorage("tracking.bangumi.apiBase") private var bangumiApiBase = "https://api.bgm.tv"
+    @AppStorage("tracking.tmdb.apiKey") private var tmdbApiKey = ""
 
     // The suggestion preferences, read to open the same cache the suggestions page writes.
     @AppStorage("suggestions") private var suggestionsEnabled = false
@@ -138,6 +139,17 @@ struct BrowseHomeView: View {
         leadSection.flatMap { $0.isSchedule ? $0 : nil }
     }
 
+    /// A timely `NONE`-parameter section (such as TMDB trending, Douban now playing or Douban manga new releases)
+    /// whose first page directly drives the hero when neither a schedule nor book releases/trends do.
+    private var recentLeadSection: IosTrackingDiscoverySection? {
+        guard let leadSection,
+              !leadSection.isSchedule,
+              !providesBookReleases,
+              !providesBookTrends,
+              leadSection.parameter == "NONE" else { return nil }
+        return leadSection
+    }
+
     private var isSchedule: Bool { scheduleSection != nil }
 
     private var hasSeriesSchedule: Bool { sections.contains { $0.id == "calendar_tv" } }
@@ -149,12 +161,12 @@ struct BrowseHomeView: View {
                                season: nil, option: nil, endpoint: bangumiApiBase)
     }
 
-    /// Every query the home sections may show (with or without the lead's section), plus today's schedule for the
-    /// lead. Both rail sets load so the page does not wait when the lead appears or empties.
-    private var railRequests: [TrackingSectionRequest] {
+    /// Above-the-fold requests loaded immediately (the hero source and the first two rails); lower rails load on demand
+    /// when scrolled into view inside the `LazyVStack`.
+    private var eagerRailRequests: [TrackingSectionRequest] {
         guard tracking != nil else { return [] }
         var requests: [TrackingSectionRequest] = []
-        for section in previewSections + railsBelowLead {
+        for section in previewSections.prefix(2) + railsBelowLead.prefix(2) {
             let request = railRequest(section)
             if !requests.contains(request) { requests.append(request) }
         }
@@ -162,7 +174,20 @@ struct BrowseHomeView: View {
             let lead = railRequest(scheduleSection, day: today)
             if !requests.contains(lead) { requests.append(lead) }
         }
+        if let recentLeadSection {
+            let lead = railRequest(recentLeadSection)
+            if !requests.contains(lead) { requests.append(lead) }
+        }
         return requests
+    }
+
+    /// Every request the current site/kind/day may display across all home rails.
+    private var allRailRequests: Set<TrackingSectionRequest> {
+        var set = Set(eagerRailRequests)
+        for section in previewSections + railsBelowLead {
+            set.insert(railRequest(section))
+        }
+        return set
     }
 
     private var todayWindow: TrackingScheduleWindow { TrackingScheduleWindow(day: today) }
@@ -173,7 +198,7 @@ struct BrowseHomeView: View {
 
     private var baseIdentity: String {
         "\(selectedSite?.id ?? 0)|\(siteKind)|\(previewSections.map(\.id).joined(separator: ","))|" +
-            "\(todayWindow.start)|\(todayWindow.end)|\(bangumiApiBase)|\(tracking != nil)"
+            "\(todayWindow.start)|\(todayWindow.end)|\(bangumiApiBase)|\(tmdbApiKey)|\(tracking != nil)"
     }
 
     // MARK: Derived sections
@@ -184,12 +209,18 @@ struct BrowseHomeView: View {
 
     private var heroes: [IosTrackingItem] {
         let planned = scheduleSection.flatMap { rails[railRequest($0, day: today)]?.items } ?? []
+        let recentLead = recentLeadSection.flatMap { rails[railRequest($0)]?.items } ?? []
         let recent = trends.flatMap { $0.identity == baseIdentity ? $0.items : nil } ?? []
         let withArtwork = planned.filter { $0.coverUrl != nil }
+        let recentLeadWithArtwork = recentLead.filter { $0.coverUrl != nil }
         let released = newReleases?.items ?? []
-        guard IosBrowseHome.shared.showsHero(todayAiring: Int32(withArtwork.count), datedTrending: Int32(recent.count),
+        let datedCount = !recent.isEmpty ? recent.count : recentLeadWithArtwork.count
+        guard IosBrowseHome.shared.showsHero(todayAiring: Int32(withArtwork.count), datedTrending: Int32(datedCount),
                                             newReleases: Int32(released.count)) else { return [] }
-        let source = !withArtwork.isEmpty ? withArtwork : !released.isEmpty ? released : recent
+        let source = !withArtwork.isEmpty ? withArtwork
+            : !released.isEmpty ? released
+            : !recent.isEmpty ? recent
+            : recentLeadWithArtwork
         return IosBrowseHome.shared.trackingRail(items: source, shown: [], limit: IosBrowseHome.shared.heroLimit)
     }
 
@@ -197,14 +228,45 @@ struct BrowseHomeView: View {
     /// or an earlier rail already shows and stops at the rail limit.
     private func railItems(leading heroes: [IosTrackingItem]) -> [HomeRail] {
         var shown = Set(heroes.map(\.key))
+        var previousStyle: HomeRailStyle?
         return homeSections(leading: heroes).enumerated().map { index, section in
             let source = rails[railRequest(section)]?.items ?? []
             let items = section.isSchedule
                 ? IosBrowseHome.shared.trackingRail(items: source, shown: [], limit: Int32(source.count))
                 : IosBrowseHome.shared.trackingRail(items: source, shown: Array(shown), limit: IosBrowseHome.shared.railLimit)
             shown.formUnion(items.map(\.key))
-            return HomeRail(section: section, items: items, primary: index == 0)
+            var style = preferredStyle(for: section, index: index)
+            if style == previousStyle {
+                switch style {
+                case .featuredMix:
+                    style = siteKind == "VIDEO" ? .movieWide : .immersivePoster
+                case .movieWide:
+                    style = .immersivePoster
+                case .immersivePoster:
+                    style = siteKind == "VIDEO" && index % 2 == 1 ? .movieWide : .featuredMix
+                }
+            }
+            previousStyle = style
+            return HomeRail(section: section, items: items, primary: index == 0, style: style)
         }
+    }
+
+    private func preferredStyle(for section: IosTrackingDiscoverySection, index: Int) -> HomeRailStyle {
+        let id = section.id
+        let movieSections: Set<String> = [
+            "now_playing", "trending_movies", "upcoming", "weekly", "global_tv", "best", "best_tv",
+        ]
+        if siteKind == "VIDEO" && (movieSections.contains(id) || id == "rating") {
+            return .movieWide
+        }
+        if id == "rating" && selectedSite?.id == 10 {
+            return .movieWide
+        }
+        if index == 0 || ["trending", "trending_tv", "recent_heat", "new_releases", "releases",
+                          "premieres", "premieres_tv", "light_novels"].contains(id) {
+            return .featuredMix
+        }
+        return .immersivePoster
     }
 
     private struct HomeRail: Identifiable {
@@ -212,6 +274,7 @@ struct BrowseHomeView: View {
         let items: [IosTrackingItem]
         /// The first rail, whose “全部” keeps the home's original identifier.
         let primary: Bool
+        let style: HomeRailStyle
         var id: String { section.id }
     }
 
@@ -250,7 +313,7 @@ struct BrowseHomeView: View {
         let tintIdentity = lead.map { baseIdentity + "|" + $0.key }
         let next = upNext
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
+            LazyVStack(alignment: .leading, spacing: 22) {
                 if let lead {
                     heroPager(items, current: lead)
                 }
@@ -270,7 +333,7 @@ struct BrowseHomeView: View {
                 status
                 if !next.isEmpty { upNextSection(next) }
                 ForEach(railItems(leading: items)) { rail in
-                    siteSection(rail.section, items: rail.items, primary: rail.primary)
+                    siteSection(rail.section, items: rail.items, primary: rail.primary, style: rail.style)
                 }
                 suggestionsSection(excluding: Set(next.map(\.key)))
             }
@@ -308,7 +371,7 @@ struct BrowseHomeView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
             today = Date()
         }
-        .task(id: railRequests) { await loadRails(force: false) }
+        .task(id: eagerRailRequests) { await loadRails(force: false) }
         .task(id: baseIdentity) {
             guard providesBookTrends else { return }
             while !Task.isCancelled {
@@ -403,6 +466,7 @@ struct BrowseHomeView: View {
         if let newReleases {
             return newReleases.releasedToday ? String(localized: "今日发售") : String(localized: "本周新刊")
         }
+        if let recentLeadSection { return recentLeadSection.title }
         if !isSchedule { return String(localized: "近一小时趋势") }
         if selectedSite?.id == 5 { return String(localized: "今日周排期") }
         return String(localized: "今日排期")
@@ -458,9 +522,7 @@ struct BrowseHomeView: View {
     }
 
     private func heroArtwork(_ item: IosTrackingItem) -> some View {
-        AsyncImage(url: item.coverUrl.flatMap(URL.init(string:))) { image in
-            image.resizable().scaledToFill()
-        } placeholder: {
+        TrackingCoverImage(urlString: item.coverUrl, maxPixelSize: 1000) {
             Color.clear
         }
         .id(item.key)
@@ -571,7 +633,8 @@ struct BrowseHomeView: View {
 
     /// One of the site's native sections: its title with what it ranks, the day strip of a calendar, and its works.
     /// “全部” opens the section on the discovery page with the day or season shown here.
-    private func siteSection(_ section: IosTrackingDiscoverySection, items: [IosTrackingItem], primary: Bool) -> some View {
+    private func siteSection(_ section: IosTrackingDiscoverySection, items: [IosTrackingItem], primary: Bool,
+                             style: HomeRailStyle) -> some View {
         let request = railRequest(section)
         let state = rails[request]
         let siteTitle = selectedSite?.title ?? ""
@@ -624,21 +687,25 @@ struct BrowseHomeView: View {
                 Text("此分区暂无作品").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(alignment: .top, spacing: 10) {
-                        ForEach(items, id: \.key) { item in
-                            Button { onPreview(item) } label: { TrackingPoster(item: item) }
-                                .buttonStyle(.plain)
-                                .accessibilityIdentifier("browse.site.\(item.remoteId)")
+                    LazyHStack(alignment: .top, spacing: style == .movieWide ? 12 : 10) {
+                        ForEach(Array(items.enumerated()), id: \.element.key) { index, item in
+                            Button { onPreview(item) } label: {
+                                ImmersiveTrackingCard(item: item, style: style, isFeatured: style == .featuredMix && index == 0)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("browse.site.\(item.remoteId)")
                         }
                     }
                     .scrollTargetLayout()
                     .padding(.horizontal, 16)
+                    .padding(.vertical, 4)
                 }
                 .scrollTargetBehavior(.viewAligned)
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(section.title)
             }
         }
+        .task(id: request) { await loadRailIfNeeded(request) }
     }
 
     private var siteMenu: some View {
@@ -658,16 +725,29 @@ struct BrowseHomeView: View {
         .accessibilityIdentifier("browse.site")
     }
 
-    /// The first page of every home section (and today's schedule for the lead), through the discovery page's cache.
+    /// Loads above-the-fold rails immediately (or refreshes all loaded rails on pull-to-refresh) via the shared cache.
     @MainActor private func loadRails(force: Bool) async {
-        let requests = railRequests
-        // Only the queries the home shows now are kept; the cache still holds the others for the discovery page.
-        rails = rails.filter { requests.contains($0.key) }
+        let allowed = allRailRequests
+        // Only the queries the current site/kind/day can show stay in state; the cache still holds others for discovery.
+        rails = rails.filter { allowed.contains($0.key) }
+        let targets: [TrackingSectionRequest]
+        if force {
+            var list = eagerRailRequests
+            for request in rails.keys where !list.contains(request) { list.append(request) }
+            targets = list
+        } else {
+            targets = eagerRailRequests
+        }
         await withTaskGroup(of: Void.self) { group in
-            for request in requests {
+            for request in targets {
                 group.addTask { @MainActor in await loadRail(request, force: force) }
             }
         }
+    }
+
+    @MainActor private func loadRailIfNeeded(_ request: TrackingSectionRequest) async {
+        if let state = rails[request], state.loading || !state.items.isEmpty || state.error != nil { return }
+        await loadRail(request, force: false)
     }
 
     @MainActor private func loadRail(_ request: TrackingSectionRequest, force: Bool) async {
@@ -1005,32 +1085,141 @@ private struct ScheduleStrip: View {
     }
 }
 
-/// A borderless poster of a site rail, titled on one line under the cover.
-private struct TrackingPoster: View {
+private enum HomeRailStyle {
+    /// First card is a large spotlight card, followed by vertical immersive posters of the same height.
+    case featuredMix
+    /// Wide 16:9 movie posters reusing ContentCollection's movie grid proportion and overlay styling.
+    case movieWide
+    /// Standard 2:3 vertical immersive poster cards reusing ContentCollection's compact grid overlay styling.
+    case immersivePoster
+}
+
+/// Immersive work card for browse home rails: title over a bottom gradient scrim, top-right score capsule when rated,
+/// and subtle book-spine/hairline rim matching ContentCollection's compact and movie grid cards.
+private struct ImmersiveTrackingCard: View {
     let item: IosTrackingItem
-    @ScaledMetric(relativeTo: .caption) private var width: CGFloat = 92
+    let style: HomeRailStyle
+    let isFeatured: Bool
+
+    @ScaledMetric(relativeTo: .caption) private var posterWidth: CGFloat = 112
+    @ScaledMetric(relativeTo: .caption) private var mixPosterWidth: CGFloat = 120
+    @ScaledMetric(relativeTo: .subheadline) private var featuredWidth: CGFloat = 224
+    @ScaledMetric(relativeTo: .subheadline) private var movieWidth: CGFloat = 216
+
+    private var cardSize: CGSize {
+        switch style {
+        case .featuredMix:
+            let baseWidth = min(mixPosterWidth, 148)
+            let height = baseWidth * 1.5
+            return isFeatured ? CGSize(width: min(featuredWidth, 280), height: height)
+                              : CGSize(width: baseWidth, height: height)
+        case .movieWide:
+            let width = min(movieWidth, 264)
+            return CGSize(width: width, height: width * 9 / 16)
+        case .immersivePoster:
+            let width = min(posterWidth, 140)
+            return CGSize(width: width, height: width * 1.5)
+        }
+    }
+
+    private var cornerRadius: CGFloat {
+        if isFeatured { return 14 }
+        return style == .movieWide ? 12 : 10
+    }
+
+    private var isPortrait: Bool { cardSize.width < cardSize.height }
+
+    private var formattedScore: String? {
+        guard let score = item.score, item.scoreMax > 0, score.floatValue > 0 else { return nil }
+        return String(format: "%.1f", score.floatValue / item.scoreMax * 10)
+    }
+
+    private var subtitle: String? {
+        if let date = item.releaseDate.flatMap(TrackingLocalDate.date) {
+            return String(localized: "\(date.formatted(.dateTime.month().day())) 发售")
+        }
+        var parts: [String] = []
+        if let year = item.year, year.intValue > 0 { parts.append(String(year.intValue)) }
+        if isFeatured || style == .movieWide {
+            parts.append(contentsOf: item.tags.prefix(2))
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
-        VStack(alignment: .leading, spacing: 5) {
-            Color.clear
-                .aspectRatio(2 / 3, contentMode: .fit)
-                .overlay {
-                    AsyncImage(url: item.coverUrl.flatMap(URL.init(string:))) { image in
-                        image.resizable().scaledToFill()
-                    } placeholder: {
-                        Rectangle().fill(.quaternary)
-                            .overlay { Image(systemName: "photo").foregroundStyle(.secondary) }
-                    }
+        let size = cardSize
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        ZStack(alignment: .bottomLeading) {
+            TrackingCoverImage(urlString: item.coverUrl, maxPixelSize: isFeatured || style == .movieWide ? 800 : 600) {
+                Rectangle().fill(.quaternary)
+                    .overlay { Image(systemName: "photo").foregroundStyle(.secondary) }
+            }
+            .frame(width: size.width, height: size.height)
+            .clipped()
+
+            if isPortrait {
+                // Book-spine shading matching ContentCollection's CoverFrame.
+                LinearGradient(colors: [.black.opacity(0.22), .black.opacity(0.05), .clear],
+                               startPoint: .leading, endPoint: .trailing)
+                    .frame(width: 5)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .allowsHitTesting(false)
+            }
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.title)
+                    .font(isFeatured ? .subheadline.weight(.bold) : style == .movieWide ? .footnote.weight(.semibold) : .caption.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                if let subtitle, isFeatured || style == .movieWide {
+                    Text(subtitle)
+                        .font(.caption2)
+                        .foregroundStyle(.white.opacity(0.82))
+                        .lineLimit(1)
                 }
-                .clipShape(shape)
-                .shadow(color: .black.opacity(0.12), radius: 4, y: 2)
-                .accessibilityHidden(true)
-            Text(item.title).font(.caption.weight(.medium)).lineLimit(1)
+            }
+            .padding(.horizontal, isFeatured || style == .movieWide ? 10 : 7)
+            .padding(.top, isFeatured ? 34 : 24)
+            .padding(.bottom, isFeatured || style == .movieWide ? 9 : 7)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                LinearGradient(stops: [
+                    .init(color: .clear, location: 0),
+                    .init(color: .black.opacity(0.42), location: 0.48),
+                    .init(color: .black.opacity(0.82), location: 1),
+                ], startPoint: .top, endPoint: .bottom)
+            )
+            .allowsHitTesting(false)
         }
-        .frame(width: min(width, 140))
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(item.title)
+        .frame(width: size.width, height: size.height)
+        .overlay(alignment: .topTrailing) {
+            if let formattedScore {
+                HStack(spacing: 2.5) {
+                    Image(systemName: "star.fill")
+                        .font(.system(size: isFeatured ? 10 : 9, weight: .bold))
+                        .foregroundStyle(.yellow)
+                    Text(verbatim: formattedScore)
+                        .font((isFeatured ? Font.caption.weight(.bold) : Font.caption2.weight(.bold)).monospacedDigit())
+                        .foregroundStyle(.white)
+                }
+                .padding(.horizontal, isFeatured ? 7 : 6)
+                .padding(.vertical, 3)
+                .background(.black.opacity(0.58), in: .capsule)
+                .overlay { Capsule().strokeBorder(.white.opacity(0.18), lineWidth: 0.5) }
+                .padding(isFeatured ? 8 : 6)
+                .allowsHitTesting(false)
+            }
+        }
+        .clipShape(shape)
+        .overlay { shape.strokeBorder(.primary.opacity(0.12), lineWidth: 0.5) }
+        .background {
+            shape.fill(Color(uiColor: .secondarySystemBackground))
+                .shadow(color: .black.opacity(0.14), radius: isFeatured ? 6 : 3, y: isFeatured ? 3 : 1.5)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([item.title, formattedScore.map { String(localized: "评分 \($0)") }, subtitle]
+            .compactMap { $0 }.joined(separator: "，"))
     }
 }
 

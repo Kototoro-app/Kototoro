@@ -166,10 +166,18 @@ class PublicTrackingApiTest {
         for (kind in listOf("MANGA", "NOVEL")) {
             assertTrue(PublicTrackingSite.MANGAUPDATES.supports(kind))
             assertFalse(PublicTrackingSite.SIMKL.supports(kind))
+            assertFalse(PublicTrackingSite.TMDB.supports(kind))
+            assertTrue(PublicTrackingSite.DOUBAN.supports(kind))
         }
         assertTrue(PublicTrackingSite.SIMKL.supports("VIDEO"))
+        assertTrue(PublicTrackingSite.TMDB.supports("VIDEO"))
+        assertTrue(PublicTrackingSite.DOUBAN.supports("VIDEO"))
         assertFalse(PublicTrackingSite.MANGAUPDATES.supports("VIDEO"))
         assertTrue(PublicTrackingSite.entries.none { it.supports("ALL") })
+        for (site in PublicTrackingSite.entries) {
+            val expectedAccount = site !in listOf(PublicTrackingSite.TMDB, PublicTrackingSite.DOUBAN)
+            assertEquals(expectedAccount, site.supportsAccount, "$site supportsAccount")
+        }
     }
 
     @Test

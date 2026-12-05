@@ -37,13 +37,15 @@ class TrackingDiscoveryCatalogTest {
         assertEquals(TrackingSectionIds.SEASON_ARCHIVE, C.SEASON_ARCHIVE)
         assertEquals(TrackingSectionIds.CATALOG_MOVIES, C.CATALOG_MOVIES)
         assertEquals(TrackingSectionIds.LIGHT_NOVELS, C.LIGHT_NOVELS)
-        assertEquals(listOf(C.SHIKIMORI, C.ANILIST, C.MAL, C.KITSU, C.BANGUMI, C.MANGAUPDATES, C.SIMKL),
+        assertEquals(TrackingSectionIds.NOW_PLAYING, C.NOW_PLAYING)
+        assertEquals(TrackingSectionIds.GLOBAL_TV, C.GLOBAL_TV)
+        assertEquals(listOf(C.SHIKIMORI, C.ANILIST, C.MAL, C.KITSU, C.BANGUMI, C.MANGAUPDATES, C.SIMKL, C.TMDB, C.DOUBAN),
             PublicTrackingSite.entries.map { it.id })
     }
 
     @Test
     fun `parameters options notes and SIMKL catalogs are stated honestly`() {
-        for (site in 1..7) for (kind in kinds) for (section in C.sections(site, kind)) {
+        for (site in PublicTrackingSite.entries.map { it.id }) for (kind in kinds) for (section in C.sections(site, kind)) {
             val choice = section.parameter in listOf(TrackingSectionParameter.GENRE, TrackingSectionParameter.STATUS,
                 TrackingSectionParameter.FORMAT)
             assertEquals(choice, section.options.isNotEmpty(), section.toString())
@@ -77,5 +79,17 @@ class TrackingDiscoveryCatalogTest {
         assertTrue(malStatus!!.note!!.contains("人气榜当前页"))
         assertTrue(C.section(C.MANGAUPDATES, "NOVEL", C.RELEASES)!!.title.contains("小说"))
         assertTrue(C.section(C.KITSU, "VIDEO", C.TRENDING)!!.note!!.contains("未说明"))
+        assertEquals(
+            setOf(C.TRENDING, C.TRENDING_MOVIES, C.TRENDING_TV, C.AIRING, C.NOW_PLAYING, C.UPCOMING, C.POPULAR, C.RATING, C.GENRE),
+            ids(C.TMDB, "VIDEO"),
+        )
+        assertTrue(C.sections(C.TMDB, "MANGA").isEmpty())
+        assertTrue(C.sections(C.TMDB, "NOVEL").isEmpty())
+        assertTrue(C.section(C.TMDB, "VIDEO", C.TRENDING)!!.canLeadHero)
+        assertEquals(setOf(C.NOW_PLAYING, C.WEEKLY, C.TRENDING, C.GLOBAL_TV, C.RATING, C.GENRE), ids(C.DOUBAN, "VIDEO"))
+        assertEquals(setOf(C.TRENDING, C.LIGHT_NOVELS, C.POPULAR, C.RATING, C.GENRE), ids(C.DOUBAN, "NOVEL"))
+        assertEquals(setOf(C.NEW_RELEASES, C.POPULAR, C.RATING, C.GENRE), ids(C.DOUBAN, "MANGA"))
+        assertTrue(C.section(C.DOUBAN, "VIDEO", C.NOW_PLAYING)!!.canLeadHero)
+        assertTrue(C.section(C.DOUBAN, "MANGA", C.NEW_RELEASES)!!.canLeadHero)
     }
 }

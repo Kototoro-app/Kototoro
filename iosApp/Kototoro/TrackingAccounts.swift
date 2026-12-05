@@ -27,7 +27,7 @@ final class TrackingAccountsModel: NSObject, ObservableObject, ASWebAuthenticati
         self.tracking = tracking
         api = tracking.accounts
         let task = Task {
-            for site in tracking.sites {
+            for site in tracking.sites where site.supportsAccount {
                 do {
                     if let data = try TrackingKeychain.read(site.id), let value = String(data: data, encoding: .utf8) {
                         try await tracking.accounts.restore(serialized: value)
@@ -99,12 +99,13 @@ final class TrackingAccountsModel: NSObject, ObservableObject, ASWebAuthenticati
     }
 
     /// What one binding action achieved, so the UI can say it plainly.
-    enum BindOutcome { case linkedAccount, noAccount, accountFailed(String) }
+    enum BindOutcome { case linkedAccount, noAccount, discoveryOnly, accountFailed(String) }
 
     /// One step: bind the work, optionally show the site's data, and, when that site's account is connected,
     /// attach the account's list entry so reading keeps it in sync. A site failure never undoes the binding.
     func bind(content: IosSourceContent, item: IosTrackingItem, useMetadata: Bool, tracking: IosTracking) async throws -> BindOutcome {
         try await tracking.bind(content: content, item: item, useMetadata: useMetadata)
+        guard tracking.sites.first(where: { $0.id == item.service })?.supportsAccount == true else { return .discoveryOnly }
         await prepare(tracking)
         guard let api, accounts[item.service] != nil else { return .noAccount }
         do {
@@ -483,7 +484,11 @@ struct TrackingProgressView: View {
                 Text(item.title).font(.headline)
                 if loading { ProgressView("正在读取网站记录…") }
             }
-            if model.accounts[item.service] == nil, let site {
+            if site?.supportsAccount != true {
+                Section {
+                    Text("此网站暂不支持账号登录").font(.subheadline).foregroundStyle(.secondary)
+                }
+            } else if model.accounts[item.service] == nil, let site {
                 Section {
                     NavigationLink { TrackingAccountView(site: site, model: model) } label: { Label("连接 \(item.siteTitle) 账号", systemImage: "person.badge.key") }
                 } footer: { Text("关联作品资料无需登录；同步进度需要连接账号。") }

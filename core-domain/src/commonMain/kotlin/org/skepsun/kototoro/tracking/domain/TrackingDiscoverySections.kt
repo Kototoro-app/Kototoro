@@ -89,7 +89,7 @@ data class TrackingDiscoverySection(
 }
 
 /**
- * The native sections of the seven tracking sites per media kind, in each site's own order. IDs and site numbers match
+ * The native sections of the tracking sites per media kind, in each site's own order. IDs and site numbers match
  * `core-net` (`TrackingSectionIds`, `PublicTrackingSite`); sections without a stable public API are left out.
  */
 object TrackingDiscoveryCatalog {
@@ -100,6 +100,8 @@ object TrackingDiscoveryCatalog {
     const val BANGUMI = 5
     const val MANGAUPDATES = 6
     const val SIMKL = 7
+    const val TMDB = 9
+    const val DOUBAN = 10
 
     const val CALENDAR = "calendar"
     const val CALENDAR_TV = "calendar_tv"
@@ -132,6 +134,8 @@ object TrackingDiscoveryCatalog {
     const val CATALOG = "catalog"
     const val CATALOG_TV = "catalog_tv"
     const val CATALOG_MOVIES = "catalog_movies"
+    const val NOW_PLAYING = "now_playing"
+    const val GLOBAL_TV = "global_tv"
 
     private const val MANGA = "MANGA"
     private const val NOVEL = "NOVEL"
@@ -175,6 +179,17 @@ object TrackingDiscoveryCatalog {
     private val muStatuses = listOf("completed" to "翻译已完结", "scanlated" to "有英文翻译", "oneshots" to "单篇")
         .map { TrackingSectionOption(it.first, it.second) }
     private val muFormats = listOf("Manga", "Manhwa", "Manhua", "OEL").map { TrackingSectionOption(it, it) }
+    private val tmdbGenres = listOf(
+        "16" to "动画", "28" to "动作", "12" to "冒险", "35" to "喜剧", "80" to "犯罪", "99" to "纪录片",
+        "18" to "剧情", "10751" to "家庭", "14" to "奇幻", "36" to "历史", "27" to "恐怖", "9648" to "悬疑",
+        "10749" to "爱情", "878" to "科幻", "53" to "惊悚", "10752" to "战争",
+    ).map { TrackingSectionOption(it.first, it.second) }
+    private val doubanVideoGenres = listOf("热门", "动画", "悬疑", "剧情", "喜剧", "动作", "奇幻", "爱情", "纪录片")
+        .map { TrackingSectionOption(it, it) }
+    private val doubanNovelGenres = listOf("小说", "轻小说", "科幻", "推理", "奇幻", "武侠", "历史", "散文")
+        .map { TrackingSectionOption(it, it) }
+    private val doubanMangaGenres = listOf("日漫", "国漫", "绘本", "科幻", "悬疑", "治愈", "搞笑")
+        .map { TrackingSectionOption(it, it) }
 
     private const val ALL_TIME_NOTE = "全时期榜单，不代表近期热度"
 
@@ -298,5 +313,42 @@ object TrackingDiscoveryCatalog {
         section(SIMKL, CALENDAR_MOVIES, video, "上映日历 · 电影", day, Time.DAILY, paged = false,
             note = "按 SIMKL 记录的上映日期，各地区可能不同", simklType = "movies")
         section(SIMKL, CATALOG_MOVIES, video, "目录 · 电影", timeliness = Time.CATALOG, simklType = "movies")
+
+        // TMDB: movies and TV shows share one video space with encoded IDs.
+        section(TMDB, TRENDING, video, "今日趋势", timeliness = Time.RECENT, note = "TMDB 今日趋势（电影与剧集）")
+        section(TMDB, TRENDING_MOVIES, video, "本周趋势 · 电影", timeliness = Time.SITE_TRENDING,
+            note = "TMDB 本周热门电影")
+        section(TMDB, TRENDING_TV, video, "本周趋势 · 剧集", timeliness = Time.SITE_TRENDING,
+            note = "TMDB 本周热门剧集")
+        section(TMDB, AIRING, video, "今日播出 · 剧集", timeliness = Time.RECENT, note = "TMDB 今日播出的剧集")
+        section(TMDB, NOW_PLAYING, video, "影院热映 · 电影", timeliness = Time.RECENT, note = "TMDB 正在影院上映的电影")
+        section(TMDB, UPCOMING, video, "即将上映", timeliness = Time.RECENT, note = "TMDB 即将上映的电影")
+        section(TMDB, POPULAR, video, "热门影视", timeliness = Time.ALL_TIME, note = ALL_TIME_NOTE)
+        section(TMDB, RATING, video, "高分影视", timeliness = Time.ALL_TIME, note = ALL_TIME_NOTE)
+        section(TMDB, GENRE, video, "影视类型", genre, Time.CATALOG, note = "按人气排序", options = tmdbGenres)
+
+        // Douban: public Rexxar discovery across video, novels and manga (discovery-only, no account sync).
+        section(DOUBAN, NOW_PLAYING, video, "影院热映", timeliness = Time.RECENT, note = "豆瓣正在热映的电影")
+        section(DOUBAN, WEEKLY, video, "一周口碑电影", timeliness = Time.SITE_TRENDING, paged = false,
+            note = "豆瓣一周口碑电影榜")
+        section(DOUBAN, TRENDING, video, "近期热门剧集", timeliness = Time.SITE_TRENDING, note = "豆瓣近期热门剧集")
+        section(DOUBAN, GLOBAL_TV, video, "全球口碑剧集", timeliness = Time.ALL_TIME, paged = false,
+            note = "豆瓣一周全球口碑剧集榜")
+        section(DOUBAN, RATING, video, "豆瓣 Top250", timeliness = Time.ALL_TIME, note = ALL_TIME_NOTE)
+        section(DOUBAN, GENRE, video, "影视分类", genre, Time.CATALOG, note = "按豆瓣热度排序",
+            options = doubanVideoGenres)
+
+        section(DOUBAN, TRENDING, novel, "最受关注虚构", timeliness = Time.SITE_TRENDING, note = "豆瓣最受关注虚构类图书")
+        section(DOUBAN, LIGHT_NOVELS, novel, "轻小说热门", timeliness = Time.SITE_TRENDING, note = "豆瓣轻小说标签热门图书")
+        section(DOUBAN, POPULAR, novel, "畅销图书", timeliness = Time.CURRENT, note = "豆瓣畅销图书榜")
+        section(DOUBAN, RATING, novel, "读书 Top250", timeliness = Time.ALL_TIME, note = ALL_TIME_NOTE)
+        section(DOUBAN, GENRE, novel, "图书标签", genre, Time.CATALOG, note = "按豆瓣热度排序",
+            options = doubanNovelGenres)
+
+        section(DOUBAN, NEW_RELEASES, manga, "漫画最新", timeliness = Time.RECENT, note = "豆瓣漫画标签最新出版")
+        section(DOUBAN, POPULAR, manga, "漫画热门", timeliness = Time.ALL_TIME, note = ALL_TIME_NOTE)
+        section(DOUBAN, RATING, manga, "漫画高分", timeliness = Time.ALL_TIME, note = ALL_TIME_NOTE)
+        section(DOUBAN, GENRE, manga, "漫画标签", genre, Time.CATALOG, note = "按豆瓣热度排序",
+            options = doubanMangaGenres)
     }
 }

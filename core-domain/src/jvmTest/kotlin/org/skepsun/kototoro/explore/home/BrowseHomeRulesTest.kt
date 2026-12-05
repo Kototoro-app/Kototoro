@@ -182,18 +182,28 @@ class BrowseHomeRulesTest {
         BrowseHomeRules.homeSections(TrackingDiscoveryCatalog.sections(site, kind), preferSeries).map { it.sectionId }
 
     @Test
-    fun `home previews the two most time-bound sections each site offers for the kind`() {
+    fun `home previews all default-loadable timely sections each site offers for the kind`() {
         val c = TrackingDiscoveryCatalog
-        assertEquals(listOf(c.CALENDAR, c.RECENT_HEAT), home(c.BANGUMI, "VIDEO"))
-        assertEquals(listOf(c.NEW_RELEASES, c.RECENT_HEAT), home(c.BANGUMI, "NOVEL"))
-        assertEquals(listOf(c.CALENDAR, c.TRENDING), home(c.ANILIST, "VIDEO"))
-        assertEquals(listOf(c.TRENDING, c.RECENT_START), home(c.ANILIST, "MANGA"))
-        assertEquals(listOf(c.SEASON, c.AIRING), home(c.MAL, "VIDEO"))
-        assertEquals(listOf(c.TRENDING, c.POPULAR), home(c.KITSU, "VIDEO"))
-        assertEquals(listOf(c.CALENDAR, c.AIRING), home(c.SHIKIMORI, "VIDEO"))
-        assertEquals(listOf(c.RELEASES, c.WEEKLY), home(c.MANGAUPDATES, "NOVEL"))
-        assertEquals(listOf(c.CALENDAR, c.TRENDING), home(c.SIMKL, "VIDEO"))
-        assertEquals(listOf(c.CALENDAR_TV, c.TRENDING_TV), home(c.SIMKL, "VIDEO", preferSeries = true))
+        assertEquals(listOf(c.CALENDAR, c.RECENT_HEAT, c.RATING), home(c.BANGUMI, "VIDEO"))
+        assertEquals(listOf(c.NEW_RELEASES, c.RECENT_HEAT, c.RATING), home(c.BANGUMI, "NOVEL"))
+        assertEquals(listOf(c.CALENDAR, c.TRENDING, c.SEASON, c.NEXT_SEASON, c.RATING), home(c.ANILIST, "VIDEO"))
+        assertEquals(listOf(c.TRENDING, c.RECENT_START, c.POPULAR, c.RATING), home(c.ANILIST, "MANGA"))
+        assertEquals(listOf(c.SEASON, c.AIRING, c.UPCOMING, c.RATING), home(c.MAL, "VIDEO"))
+        assertEquals(listOf(c.TRENDING, c.POPULAR, c.RATING), home(c.KITSU, "VIDEO"))
+        assertEquals(listOf(c.CALENDAR, c.AIRING, c.SEASON, c.RATING), home(c.SHIKIMORI, "VIDEO"))
+        assertEquals(listOf(c.RELEASES, c.WEEKLY, c.RATING, c.POPULAR), home(c.MANGAUPDATES, "NOVEL"))
+        assertEquals(listOf(c.CALENDAR, c.TRENDING, c.PREMIERES, c.AIRING, c.BEST), home(c.SIMKL, "VIDEO"))
+        assertEquals(
+            listOf(c.CALENDAR_TV, c.TRENDING_TV, c.PREMIERES_TV, c.AIRING_TV, c.BEST_TV),
+            home(c.SIMKL, "VIDEO", preferSeries = true),
+        )
+        assertEquals(
+            listOf(c.TRENDING, c.AIRING, c.NOW_PLAYING, c.UPCOMING, c.TRENDING_MOVIES, c.TRENDING_TV, c.POPULAR, c.RATING),
+            home(c.TMDB, "VIDEO"),
+        )
+        assertEquals(listOf(c.NOW_PLAYING, c.WEEKLY, c.TRENDING, c.GLOBAL_TV, c.RATING), home(c.DOUBAN, "VIDEO"))
+        assertEquals(listOf(c.TRENDING, c.LIGHT_NOVELS, c.POPULAR, c.RATING), home(c.DOUBAN, "NOVEL"))
+        assertEquals(listOf(c.NEW_RELEASES, c.POPULAR, c.RATING), home(c.DOUBAN, "MANGA"))
         assertTrue(home(c.SIMKL, "MANGA").isEmpty())
     }
 
@@ -204,7 +214,7 @@ class BrowseHomeRulesTest {
         assertEquals(listOf(c.RATING, c.POPULAR), mal.map { it.sectionId })
         assertTrue(mal.all { it.isAllTime && !it.note.isNullOrBlank() })
         assertEquals(listOf(c.POPULAR, c.RATING), home(c.KITSU, "NOVEL"))
-        for (site in 1..7) for (kind in listOf("MANGA", "NOVEL", "VIDEO")) for (series in listOf(false, true)) {
+        for (site in listOf(1, 2, 3, 4, 5, 6, 7, 9, 10)) for (kind in listOf("MANGA", "NOVEL", "VIDEO")) for (series in listOf(false, true)) {
             val sections = BrowseHomeRules.homeSections(c.sections(site, kind), series)
             assertTrue(sections.size <= BrowseHomeRules.HOME_SECTION_LIMIT)
             assertTrue(sections.all { it.loadsByDefault && it.timeliness != TrackingSectionTimeliness.CATALOG })
@@ -222,6 +232,10 @@ class BrowseHomeRulesTest {
         assertEquals(c.TRENDING, hero(c.ANILIST, "NOVEL"))
         assertEquals(c.NEW_RELEASES, hero(c.BANGUMI, "MANGA"))
         assertEquals(c.CALENDAR, hero(c.BANGUMI, "VIDEO"))
+        assertEquals(c.TRENDING, hero(c.TMDB, "VIDEO"))
+        assertEquals(c.NOW_PLAYING, hero(c.DOUBAN, "VIDEO"))
+        assertEquals(c.NEW_RELEASES, hero(c.DOUBAN, "MANGA"))
+        assertNull(hero(c.DOUBAN, "NOVEL"))
         assertNull(hero(c.KITSU, "VIDEO"))
         assertNull(hero(c.MAL, "VIDEO"))
         assertNull(hero(c.SHIKIMORI, "NOVEL"))
@@ -240,19 +254,27 @@ class BrowseHomeRulesTest {
         assertEquals(c.NEW_RELEASES, lead(c.BANGUMI, "NOVEL"))
         assertEquals(listOf(c.RECENT_HEAT, c.RATING), below(c.BANGUMI, "NOVEL"))
         assertEquals(c.TRENDING, lead(c.ANILIST, "NOVEL"))
-        assertEquals(listOf(c.RECENT_START, c.POPULAR), below(c.ANILIST, "NOVEL"))
+        assertEquals(listOf(c.RECENT_START, c.POPULAR, c.RATING), below(c.ANILIST, "NOVEL"))
         assertEquals(c.CALENDAR, lead(c.BANGUMI, "VIDEO"))
         assertEquals(listOf(c.RECENT_HEAT, c.RATING), below(c.BANGUMI, "VIDEO"))
         assertEquals(c.CALENDAR_TV, lead(c.SIMKL, "VIDEO", series = true))
         assertTrue(c.CALENDAR_TV !in below(c.SIMKL, "VIDEO", series = true))
+        assertEquals(c.TRENDING, lead(c.TMDB, "VIDEO"))
+        assertEquals(
+            listOf(c.AIRING, c.NOW_PLAYING, c.UPCOMING, c.TRENDING_MOVIES, c.TRENDING_TV, c.POPULAR, c.RATING),
+            below(c.TMDB, "VIDEO"),
+        )
+        assertEquals(c.NOW_PLAYING, lead(c.DOUBAN, "VIDEO"))
+        assertEquals(listOf(c.WEEKLY, c.TRENDING, c.GLOBAL_TV, c.RATING), below(c.DOUBAN, "VIDEO"))
         // A site without a lead keeps its usual rails.
         assertNull(lead(c.KITSU, "VIDEO"))
         assertEquals(home(c.KITSU, "VIDEO"), below(c.KITSU, "VIDEO"))
-        for (site in 1..7) for (kind in listOf("MANGA", "NOVEL", "VIDEO")) for (series in listOf(false, true)) {
+        for (site in listOf(1, 2, 3, 4, 5, 6, 7, 9, 10)) for (kind in listOf("MANGA", "NOVEL", "VIDEO")) for (series in listOf(false, true)) {
             val rails = below(site, kind, series)
             assertTrue(rails.size <= BrowseHomeRules.HOME_SECTION_LIMIT)
             assertTrue(lead(site, kind, series) !in rails)
         }
         assertEquals(8, BrowseHomeRules.HERO_LIMIT)
+        assertEquals(8, BrowseHomeRules.HOME_SECTION_LIMIT)
     }
 }

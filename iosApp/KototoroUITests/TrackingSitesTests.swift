@@ -45,6 +45,10 @@ final class TrackingSitesTests: XCTestCase {
             if !account.isHittable { app.swipeUp() }
             XCTAssertTrue(account.exists, "Missing site \(id)")
         }
+        for id in [9, 10] {
+            XCTAssertFalse(app.buttons["tracking.account.\(id)"].exists,
+                           "Discovery-only site \(id) must not show an account login row")
+        }
         app.swipeDown()
         let bangumi = app.buttons["tracking.account.5"]
         if !bangumi.isHittable { app.swipeDown() }
@@ -66,6 +70,7 @@ final class TrackingSitesTests: XCTestCase {
         app.buttons["settings.tracking"].tap()
         XCTAssertTrue(app.buttons["tracking.mediaKind"].waitForExistence(timeout: 20))
         XCTAssertFalse(app.buttons["tracking.site.7"].exists, "SIMKL cannot search manga")
+        XCTAssertFalse(app.buttons["tracking.site.9"].exists, "TMDB cannot search manga")
         app.buttons["tracking.mediaKind"].tap()
         app.buttons["动画 / 影视"].tap()
         XCTAssertFalse(app.buttons["tracking.site.6"].exists, "MangaUpdates cannot search video")

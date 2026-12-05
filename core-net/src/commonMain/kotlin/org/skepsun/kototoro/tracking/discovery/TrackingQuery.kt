@@ -95,6 +95,8 @@ object TrackingSectionIds {
     const val CATALOG = "catalog"
     const val CATALOG_TV = "catalog_tv"
     const val CATALOG_MOVIES = "catalog_movies"
+    const val NOW_PLAYING = "now_playing"
+    const val GLOBAL_TV = "global_tv"
 
     /** The SIMKL catalog (`anime`, `tv` or `movies`) a SIMKL section ID addresses. */
     fun simklType(sectionId: String): String = when {
@@ -129,6 +131,13 @@ object TrackingSectionIds {
             PublicTrackingSite.SIMKL -> setOf(POPULAR, CALENDAR, CALENDAR_TV, CALENDAR_MOVIES, TRENDING, TRENDING_TV,
                 TRENDING_MOVIES, PREMIERES, PREMIERES_TV, AIRING, AIRING_TV, BEST, BEST_TV, CATALOG, CATALOG_TV,
                 CATALOG_MOVIES)
+            PublicTrackingSite.TMDB -> setOf(TRENDING, TRENDING_MOVIES, TRENDING_TV, AIRING, NOW_PLAYING, UPCOMING,
+                POPULAR, RATING, GENRE)
+            PublicTrackingSite.DOUBAN -> when (kind) {
+                "VIDEO" -> setOf(NOW_PLAYING, WEEKLY, TRENDING, GLOBAL_TV, POPULAR, RATING, GENRE)
+                "NOVEL" -> setOf(TRENDING, LIGHT_NOVELS, POPULAR, RATING, GENRE)
+                else -> setOf(NEW_RELEASES, POPULAR, RATING, GENRE)
+            }
         }
     }
 

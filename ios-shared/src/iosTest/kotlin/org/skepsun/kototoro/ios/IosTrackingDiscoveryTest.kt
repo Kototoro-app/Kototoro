@@ -1,6 +1,16 @@
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+
 package org.skepsun.kototoro.ios
 
+import kotlinx.coroutines.runBlocking
+import org.skepsun.kototoro.core.source.SourceContent
+import org.skepsun.kototoro.core.source.SourceRef
+import org.skepsun.kototoro.tracking.discovery.TrackingMetadata
+import org.skepsun.kototoro.tracking.discovery.TrackingPage
 import org.skepsun.kototoro.tracking.discovery.TrackingSectionIds
+import platform.Foundation.NSFileManager
+import platform.Foundation.NSTemporaryDirectory
+import platform.Foundation.NSUUID
 import kotlin.test.*
 
 class IosTrackingDiscoveryTest {
@@ -17,18 +27,122 @@ class IosTrackingDiscoveryTest {
         assertNotNull(sections.first { it.id == "rating" }.note)
         assertTrue(IosTrackingDiscovery.sections(7, "MANGA").isEmpty())
         assertEquals("movies", IosTrackingDiscovery.section(7, "VIDEO", "calendar_movies")?.simklType)
+
+        val tmdbVideo = IosTrackingDiscovery.sections(9, "VIDEO")
+        assertEquals(
+            listOf("trending", "trending_movies", "trending_tv", "airing", "now_playing", "upcoming", "popular", "rating", "genre"),
+            tmdbVideo.map { it.id },
+        )
+        assertTrue(tmdbVideo.first().canLeadHero)
+        assertTrue(IosTrackingDiscovery.sections(9, "MANGA").isEmpty())
+        assertTrue(IosTrackingDiscovery.sections(9, "NOVEL").isEmpty())
+
+        assertEquals(
+            listOf("now_playing", "weekly", "trending", "global_tv", "rating", "genre"),
+            IosTrackingDiscovery.sections(10, "VIDEO").map { it.id },
+        )
+        assertEquals(
+            listOf("trending", "light_novels", "popular", "rating", "genre"),
+            IosTrackingDiscovery.sections(10, "NOVEL").map { it.id },
+        )
+        assertEquals(
+            listOf("new_releases", "popular", "rating", "genre"),
+            IosTrackingDiscovery.sections(10, "MANGA").map { it.id },
+        )
     }
 
     @Test
-    fun homeSectionsKeepTwoTimelyRailsAndOnlyStatedPeriodsLead() {
+    fun homeSectionsKeepTimelyRailsAndOnlyStatedPeriodsLead() {
         val anilist = IosBrowseHome.homeSections(IosTrackingDiscovery.sections(2, "MANGA"), preferSeries = false)
-        assertEquals(listOf("trending", "recent_start"), anilist.map { it.id })
+        assertEquals(listOf("trending", "recent_start", "popular", "rating"), anilist.map { it.id })
         assertEquals("trending", IosBrowseHome.heroSection(anilist)?.id)
         val simkl = IosBrowseHome.homeSections(IosTrackingDiscovery.sections(7, "VIDEO"), preferSeries = true)
-        assertEquals(listOf("calendar_tv", "trending_tv"), simkl.map { it.id })
+        assertEquals(listOf("calendar_tv", "trending_tv", "premieres_tv", "airing_tv", "best_tv"), simkl.map { it.id })
         val kitsu = IosBrowseHome.homeSections(IosTrackingDiscovery.sections(4, "VIDEO"), preferSeries = false)
         assertNull(IosBrowseHome.heroSection(kitsu))
-        assertEquals(2, IosBrowseHome.homeSectionLimit)
+        assertEquals(8, IosBrowseHome.homeSectionLimit)
+
+        val tmdb = IosTrackingDiscovery.sections(9, "VIDEO")
+        assertEquals("trending", IosBrowseHome.heroSection(tmdb)?.id)
+        assertEquals(
+            listOf("airing", "now_playing", "upcoming", "trending_movies", "trending_tv", "popular", "rating"),
+            IosBrowseHome.homeSections(tmdb, false, excluding = "trending").map { it.id },
+        )
+
+        val doubanVideo = IosTrackingDiscovery.sections(10, "VIDEO")
+        assertEquals("now_playing", IosBrowseHome.heroSection(doubanVideo)?.id)
+        assertEquals(
+            listOf("weekly", "trending", "global_tv", "rating"),
+            IosBrowseHome.homeSections(doubanVideo, false, excluding = "now_playing").map { it.id },
+        )
+
+        val doubanManga = IosTrackingDiscovery.sections(10, "MANGA")
+        assertEquals("new_releases", IosBrowseHome.heroSection(doubanManga)?.id)
+        assertNull(IosBrowseHome.heroSection(IosTrackingDiscovery.sections(10, "NOVEL")))
+    }
+
+    @Test
+    fun tmdbAndDoubanRoundTripThroughCodecAndGuardAccountOperations(): Unit = runBlocking {
+        val tmdbTv = IosTrackingItem(
+            TrackingMetadata(
+                service = 9,
+                remoteId = 201L,
+                title = "TMDB 剧集",
+                url = "https://www.themoviedb.org/tv/100",
+                mediaKind = "VIDEO",
+                remoteType = "tv",
+            ),
+        )
+        val doubanBook = IosTrackingItem(
+            TrackingMetadata(
+                service = 10,
+                remoteId = 37348589L,
+                title = "豆瓣漫画",
+                url = "https://book.douban.com/subject/37348589/",
+                mediaKind = "MANGA",
+                remoteType = "book",
+            ),
+        )
+        val decodedItems = IosTrackingDiscovery.decodeItems(IosTrackingDiscovery.encodeItems(listOf(tmdbTv, doubanBook)))
+        assertNotNull(decodedItems)
+        assertEquals(listOf("tv", "book"), decodedItems.map { it.remoteType })
+        assertEquals(listOf("TMDB", "豆瓣"), decodedItems.map { it.siteTitle })
+
+        val decodedPage = IosTrackingDiscovery.decodePage(
+            IosTrackingDiscovery.encodePage(IosTrackingPage(TrackingPage(listOf(tmdbTv.value), hasMore = true))),
+        )
+        assertNotNull(decodedPage)
+        assertTrue(decodedPage.hasMore)
+        assertEquals("tv", decodedPage.items.single().remoteType)
+
+        val dir = NSTemporaryDirectory() + NSUUID().UUIDString
+        val files = NSFileManager.defaultManager
+        check(files.createDirectoryAtPath(dir, true, null, null))
+        val library = IosLibrary("$dir/library.db")
+        try {
+            val sitesById = library.tracking.sites.associateBy { it.id }
+            assertFalse(sitesById.getValue(9).supportsAccount)
+            assertFalse(sitesById.getValue(10).supportsAccount)
+            assertTrue(sitesById.getValue(5).supportsAccount)
+            val content = IosSourceContent(
+                SourceContent(1L, "测试", emptySet(), "/1", "https://example.invalid/1", 0f, null, null, emptySet(), null, emptySet(),
+                    SourceRef("SRC", "zh", "VIDEO")),
+            )
+            assertNull(library.tracking.accounts.serialized(9))
+            assertNull(library.tracking.accounts.serialized(10))
+            assertTrue(library.tracking.accounts.collection(10, "VIDEO", "PLANNED", 1).isEmpty())
+            assertFalse(library.tracking.accounts.isTracked(content, tmdbTv))
+            assertFalse(library.tracking.accounts.link(content, tmdbTv))
+            assertFalse(library.tracking.accounts.rate(content, 10, 8f))
+            assertFalse(library.tracking.accounts.syncProgress(content, 9))
+            assertFalse(library.tracking.accounts.progress(content, tmdbTv).exists)
+            assertFailsWith<IllegalArgumentException> {
+                library.tracking.accounts.authorizationUrl(9, "s", "v")
+            }
+        } finally {
+            library.close()
+            files.removeItemAtPath(dir, null)
+        }
     }
 
     @Test
@@ -39,14 +153,14 @@ class IosTrackingDiscoveryTest {
         assertEquals(listOf("recent_heat", "rating"),
             IosBrowseHome.homeSections(bangumiNovel, preferSeries = false, excluding = novelLead?.id).map { it.id })
         val anilistNovel = IosTrackingDiscovery.sections(2, "NOVEL")
-        assertEquals(listOf("recent_start", "popular"),
+        assertEquals(listOf("recent_start", "popular", "rating"),
             IosBrowseHome.homeSections(anilistNovel, preferSeries = false, excluding = "trending").map { it.id })
         val bangumiVideo = IosTrackingDiscovery.sections(5, "VIDEO")
         assertEquals("calendar", IosBrowseHome.heroSection(bangumiVideo, preferSeries = false)?.id)
         assertEquals(listOf("recent_heat", "rating"),
             IosBrowseHome.homeSections(bangumiVideo, preferSeries = false, excluding = "calendar").map { it.id })
         // Without works in the lead the rails keep their section.
-        assertEquals(listOf("calendar", "recent_heat"),
+        assertEquals(listOf("calendar", "recent_heat", "rating"),
             IosBrowseHome.homeSections(bangumiVideo, preferSeries = false, excluding = null).map { it.id })
         assertEquals("calendar_tv", IosBrowseHome.heroSection(IosTrackingDiscovery.sections(7, "VIDEO"), true)?.id)
         assertEquals(8, IosBrowseHome.heroLimit)

@@ -49,8 +49,9 @@ class AdditionalTrackingApiTest {
 
     @Test
     fun `site IDs retain Android persistence identity and capabilities exclude unsupported media`() {
-        assertEquals((1..7).toList(), PublicTrackingSite.entries.map { it.id })
+        assertEquals(listOf(1, 2, 3, 4, 5, 6, 7, 9, 10), PublicTrackingSite.entries.map { it.id })
         assertFalse(PublicTrackingSite.SIMKL.supports("MANGA"))
+        assertFalse(PublicTrackingSite.TMDB.supports("MANGA"))
         assertFalse(PublicTrackingSite.MANGAUPDATES.supports("VIDEO"))
         assertFalse(PublicTrackingSite.ANILIST.supports("UNKNOWN"))
     }

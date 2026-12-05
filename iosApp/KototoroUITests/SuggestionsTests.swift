@@ -615,8 +615,11 @@ final class SuggestionsTests: XCTestCase {
         app.launch()
         app.mainTab("浏览").tap()
         let entry = app.buttons["browse.suggestions.all"]
+        if !entry.waitForExistence(timeout: 8) {
+            for _ in 0..<12 where !entry.exists { app.swipeUp() }
+        }
         XCTAssertTrue(entry.waitForExistence(timeout: 20), app.debugDescription)
-        for _ in 0..<6 where !entry.isHittable { app.swipeUp() }
+        for _ in 0..<10 where !entry.isHittable { app.swipeUp() }
         for title in ["作品库", "浏览", "记录", "设置"] { XCTAssertTrue(app.tabBars.buttons[title].exists) }
         XCTAssertFalse(app.tabBars.buttons["为你推荐"].exists)
         attach(app, "浏览页推荐入口")

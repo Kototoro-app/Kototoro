@@ -20,9 +20,15 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonArray
 
 /** IDs match Android's persisted ScrobblerService IDs. No account or list writes are performed here. */
-enum class PublicTrackingSite(val id: Int, val title: String, val pageSize: Int = 20) {
+enum class PublicTrackingSite(
+    val id: Int,
+    val title: String,
+    val pageSize: Int = 20,
+    val supportsAccount: Boolean = true,
+) {
     SHIKIMORI(1, "Shikimori"), ANILIST(2, "AniList"), MAL(3, "MyAnimeList"),
-    KITSU(4, "Kitsu"), BANGUMI(5, "Bangumi", 10), MANGAUPDATES(6, "MangaUpdates"), SIMKL(7, "SIMKL", 10);
+    KITSU(4, "Kitsu"), BANGUMI(5, "Bangumi", 10), MANGAUPDATES(6, "MangaUpdates"), SIMKL(7, "SIMKL", 10),
+    TMDB(9, "TMDB", supportsAccount = false), DOUBAN(10, "豆瓣", supportsAccount = false);
 
     fun supportsCalendar(kind: String): Boolean = kind == "VIDEO" && this in
         listOf(BANGUMI, ANILIST, SHIKIMORI, SIMKL)
@@ -34,7 +40,7 @@ enum class PublicTrackingSite(val id: Int, val title: String, val pageSize: Int 
 
     fun supports(kind: String): Boolean = kind in listOf("MANGA", "NOVEL", "VIDEO") && when (this) {
         MANGAUPDATES -> kind != "VIDEO"
-        SIMKL -> kind == "VIDEO"
+        SIMKL, TMDB -> kind == "VIDEO"
         else -> true
     }
 }
@@ -94,6 +100,8 @@ class PublicTrackingApi(
     private val simklSections = SimklSections(additional.http, additional::simkl) { type, page ->
         additional.videos("", type, page)
     }
+    private val tmdbSections = TmdbSections(client, clientIds)
+    private val doubanSections = DoubanSections(client)
 
     /** Whether [sectionPage] serves [sectionId] for the site and media kind ([TrackingSectionIds.supported]). */
     fun supportsSection(site: PublicTrackingSite, mediaKind: String, sectionId: String): Boolean =
@@ -127,6 +135,8 @@ class PublicTrackingApi(
                 PublicTrackingSite.SHIKIMORI -> shikimoriSections.page(mediaKind, query)
                 PublicTrackingSite.MANGAUPDATES -> mangaUpdatesSections.page(mediaKind, query)
                 PublicTrackingSite.SIMKL -> simklSections.page(query)
+                PublicTrackingSite.TMDB -> tmdbSections.page(query)
+                PublicTrackingSite.DOUBAN -> doubanSections.page(mediaKind, query)
             }
         }.valid(mediaKind).let { page -> page.copy(items = page.items.distinctBy { it.remoteId }) }
     }
@@ -270,9 +280,18 @@ class PublicTrackingApi(
         return result
     }
 
-    suspend fun supplement(site: PublicTrackingSite, id: Long, kind: String): TrackingSupplement {
+    suspend fun supplement(
+        site: PublicTrackingSite,
+        id: Long,
+        kind: String,
+        remoteType: String? = null,
+    ): TrackingSupplement {
         require(id > 0 && site.supports(kind))
-        return supplements.load(site, id, kind)
+        return when (site) {
+            PublicTrackingSite.TMDB -> tmdbSections.supplement(id)
+            PublicTrackingSite.DOUBAN -> doubanSections.supplement(id, kind, remoteType)
+            else -> supplements.load(site, id, kind)
+        }
     }
 
     internal fun catalogItem(site: PublicTrackingSite, json: JsonObject, kind: String): TrackingMetadata = when (site) {
@@ -322,6 +341,8 @@ class PublicTrackingApi(
                 }.execute { parse(it.bodyAsText()) }
                 sitePage(site, data.array("data")) { kitsuItem(it, type, mediaKind, fullCover = false) }
             }
+            PublicTrackingSite.TMDB -> tmdbSections.search(text, page)
+            PublicTrackingSite.DOUBAN -> doubanSections.search(text, mediaKind, page)
             else -> additional.search(site, text, mediaKind, page)
         }.filter { it.remoteId > 0 && it.title.isNotBlank() && it.mediaKind == mediaKind }
     }
@@ -343,6 +364,8 @@ class PublicTrackingApi(
                     it.jsonObject.takeIf { item -> item.text("type") == "categories" }?.obj("attributes")?.text("title")
                 })
             }
+            PublicTrackingSite.TMDB -> tmdbSections.details(id)
+            PublicTrackingSite.DOUBAN -> doubanSections.details(id, mediaKind, remoteType)
             else -> additional.details(site, id, mediaKind, remoteType)
         }
         require(item.remoteId == id && item.title.isNotBlank()) { "追踪网站返回了无效的作品详情" }
@@ -398,6 +421,8 @@ class PublicTrackingApi(
                 }.execute { parse(it.bodyAsText()) }
                 sitePage(site, data.array("data")) { kitsuItem(it, type, mediaKind, false) }
             }
+            PublicTrackingSite.TMDB -> tmdbSections.browse(popular, page)
+            PublicTrackingSite.DOUBAN -> doubanSections.browse(mediaKind, popular, page)
             else -> additional.browse(site, mediaKind, popular, page)
         }.filter { it.remoteId > 0 && it.title.isNotBlank() }
     }

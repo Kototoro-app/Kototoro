@@ -25,6 +25,7 @@ struct TrackingSitesView: View {
     private var preferences = BrowseTrackingPreferences()
     @ObservedObject private var customSpaces = CustomSpaceStore.shared
     @AppStorage("tracking.bangumi.apiBase") private var bangumiApiBase = "https://api.bgm.tv"
+    @AppStorage("tracking.tmdb.apiKey") private var tmdbApiKey = ""
     @State private var catalogKind: String?
     @State private var initialized = false
     @State private var resultsIdentity = ""
@@ -82,7 +83,7 @@ struct TrackingSitesView: View {
     private var searchIdentity: String {
         let day = effectiveCategory.hasPrefix("calendar") ? window.cacheKey : "all"
         return "\(initialized)|\(service)|\(mediaKind)|\(submittedQuery)|\(effectiveCategory)|" +
-            "\(day)|\(section)|\(videoType)|\(bangumiApiBase)"
+            "\(day)|\(section)|\(videoType)|\(bangumiApiBase)|\(tmdbApiKey)"
     }
     private var catalogSections: [IosTrackingSection] {
         guard service != 0 else { return [] }
@@ -108,7 +109,8 @@ struct TrackingSitesView: View {
                 } footer: { Text(section == "discover" ? "浏览资料无需登录，找到作品后可关联到本地作品。" : "连接账号后，在作品详情开启追踪与进度同步。") }
             }
             if section == "accounts", content == nil {
-                TrackingAccountRows(model: library.trackingAccounts, sites: library.library?.tracking.sites ?? [])
+                TrackingAccountRows(model: library.trackingAccounts,
+                                    sites: (library.library?.tracking.sites ?? []).filter(\.supportsAccount))
             } else {
                 Section {
                     if content == nil && spaceKind == nil {
@@ -193,6 +195,13 @@ struct TrackingSitesView: View {
                         NavigationLink { TrackingConnectionView() } label: {
                             Label("Bangumi 连接设置", systemImage: "network")
                         }.accessibilityIdentifier("tracking.connection")
+                    }
+                }
+                if service == 9 && content == nil {
+                    Section {
+                        NavigationLink { TmdbApiKeyView() } label: {
+                            Label("TMDB API 设置", systemImage: "key")
+                        }.accessibilityIdentifier("tracking.tmdb.settings")
                     }
                 }
                 if let error, resultsIdentity == searchIdentity {
@@ -403,6 +412,7 @@ enum TrackingBindNotice {
         switch outcome {
         case .linkedAccount: return String(localized: "已关联 \(site)，阅读进度会自动同步") + shown
         case .noAccount: return String(localized: "已关联 \(site)。连接账号后可自动同步进度") + shown
+        case .discoveryOnly: return String(localized: "已关联 \(site)") + shown
         case .accountFailed(let reason): return String(localized: "已关联 \(site)，但同步失败：\(reason)") + shown
         }
     }
@@ -417,9 +427,9 @@ struct TrackingItemRow: View {
 
     private var compactBody: some View {
         HStack(spacing: 10) {
-            AsyncImage(url: item.coverUrl.flatMap(URL.init(string:))) { image in
-                image.resizable().scaledToFill()
-            } placeholder: { Rectangle().fill(.quaternary) }
+            TrackingCoverImage(urlString: item.coverUrl) {
+                Rectangle().fill(.quaternary)
+            }
                 .frame(width: 36, height: 52).clipShape(.rect(cornerRadius: 5))
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title).font(.subheadline.weight(.medium)).lineLimit(2)
@@ -436,9 +446,9 @@ struct TrackingItemRow: View {
 
     private var fullBody: some View {
         HStack(alignment: .top, spacing: 12) {
-            AsyncImage(url: item.coverUrl.flatMap(URL.init(string:))) { image in
-                image.resizable().scaledToFill()
-            } placeholder: { Rectangle().fill(.quaternary).overlay { Image(systemName: "book.closed") } }
+            TrackingCoverImage(urlString: item.coverUrl) {
+                Rectangle().fill(.quaternary).overlay { Image(systemName: "book.closed") }
+            }
                 .frame(width: 54, height: 78).clipShape(.rect(cornerRadius: 6))
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.title).font(.headline)
@@ -459,7 +469,7 @@ private struct TrackingArtwork: View {
     let url: String?
 
     var body: some View {
-        AsyncImage(url: url.flatMap(URL.init(string:))) { image in image.resizable().scaledToFill() } placeholder: {
+        TrackingCoverImage(urlString: url) {
             Rectangle().fill(Color.gray.opacity(0.3)).overlay { Image(systemName: "book.closed").foregroundStyle(.secondary) }
         }
     }
@@ -666,14 +676,16 @@ struct TrackingItemPreview: View {
                     }.disabled(saving)
                 }
                 if let accountNote { Text(accountNote).font(.caption).foregroundStyle(.secondary) }
-                NavigationLink {
-                    TrackingProgressView(content: target, item: displayed, tracking: tracking,
-                        model: library.trackingAccounts, onSaved: onTracked)
-                } label: {
-                    Label(library.trackingAccounts.accounts[displayed.service] == nil ? "连接账号并追踪进度" : "编辑追踪状态与评分",
-                          systemImage: "chart.line.uptrend.xyaxis")
+                if tracking.sites.first(where: { $0.id == displayed.service })?.supportsAccount == true {
+                    NavigationLink {
+                        TrackingProgressView(content: target, item: displayed, tracking: tracking,
+                            model: library.trackingAccounts, onSaved: onTracked)
+                    } label: {
+                        Label(library.trackingAccounts.accounts[displayed.service] == nil ? "连接账号并追踪进度" : "编辑追踪状态与评分",
+                              systemImage: "chart.line.uptrend.xyaxis")
+                    }
+                        .disabled(saving || loading || details == nil).accessibilityIdentifier("tracking.track")
                 }
-                    .disabled(saving || loading || details == nil).accessibilityIdentifier("tracking.track")
             } else if target == nil {
                 Button {
                     sourceQuery = displayed.title
@@ -715,9 +727,9 @@ struct TrackingItemPreview: View {
             Section(title) {
                 ForEach(Array(values.enumerated()), id: \.offset) { _, person in
                     HStack(spacing: 12) {
-                        AsyncImage(url: person.image.flatMap(URL.init(string:))) { image in
-                            image.resizable().scaledToFill()
-                        } placeholder: { Circle().fill(.quaternary).overlay { Image(systemName: "person") } }
+                        TrackingCoverImage(urlString: person.image) {
+                            Circle().fill(.quaternary).overlay { Image(systemName: "person") }
+                        }
                             .frame(width: 42, height: 42).clipShape(.circle)
                         VStack(alignment: .leading, spacing: 3) {
                             if let url = person.url.flatMap(URL.init(string:)) { Link(person.name, destination: url) }
@@ -773,7 +785,7 @@ private struct TrackingAccountRows: View {
     let sites: [IosTrackingSite]
     var body: some View {
         Section {
-            ForEach(sites, id: \.id) { site in
+            ForEach(sites.filter(\.supportsAccount), id: \.id) { site in
                 NavigationLink {
                     TrackingAccountView(site: site, model: model)
                 } label: {
@@ -842,6 +854,47 @@ struct TrackingConnectionView: View {
         }
         base = value.hasSuffix("/") ? String(value.dropLast()) : value
         message = String(localized: "已保存，返回后会重新读取作品资料。")
+    }
+}
+
+struct TmdbApiKeyView: View {
+    @AppStorage("tracking.tmdb.apiKey") private var storedKey = ""
+    @State private var draft = ""
+    @State private var message: String?
+
+    var body: some View {
+        Form {
+            Section {
+                SecureField("留空使用内置 API Key", text: $draft)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .accessibilityIdentifier("tracking.tmdb.apiKey")
+                Button("保存") {
+                    storedKey = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+                    draft = storedKey
+                    message = storedKey.isEmpty
+                        ? String(localized: "已恢复使用内置 TMDB API Key。")
+                        : String(localized: "已保存自定义 TMDB API Key。")
+                }
+                .accessibilityIdentifier("tracking.tmdb.save")
+                if !storedKey.isEmpty {
+                    Button("恢复默认", role: .destructive) {
+                        storedKey = ""
+                        draft = ""
+                        message = String(localized: "已恢复使用内置 TMDB API Key。")
+                    }
+                    .accessibilityIdentifier("tracking.tmdb.reset")
+                }
+                if let message { Text(message).font(.caption).foregroundStyle(.secondary) }
+            } header: {
+                Text("自定义 TMDB API Key")
+            } footer: {
+                Text("可选配置。填写你自己的 TMDB v3 API Key；留空则使用应用内置配置。")
+            }
+        }
+        .navigationTitle("TMDB API 设置")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { draft = storedKey }
     }
 }
 
@@ -961,7 +1014,12 @@ struct TrackingBindingsPanel: View {
         content.rating > 0 ? String(format: "%.1f", Double(content.rating) * 10) : nil
     }
 
-    private func syncCaption(_ item: IosTrackingItem) -> String {
+    private func supportsAccount(_ service: Int32) -> Bool {
+        library.library?.tracking.sites.first(where: { $0.id == service })?.supportsAccount == true
+    }
+
+    private func syncCaption(_ item: IosTrackingItem) -> String? {
+        guard supportsAccount(item.service) else { return nil }
         if model.accounts[item.service] == nil { return String(localized: "未登录") }
         return model.automatic(item.service) ? String(localized: "自动同步") : String(localized: "同步已关闭")
     }
@@ -981,8 +1039,9 @@ struct TrackingBindingsPanel: View {
             tileLabel(selected: selectedKey == item.key, caption: item.siteTitle, title: item.title,
                       sync: model.accounts[item.service] != nil && model.automatic(item.service),
                       rating: score(item)) {
-                AsyncImage(url: item.coverUrl.flatMap(URL.init(string:))) { $0.resizable().scaledToFill() }
-                    placeholder: { Rectangle().fill(.quaternary) }
+                TrackingCoverImage(urlString: item.coverUrl) {
+                    Rectangle().fill(.quaternary)
+                }
             }
         }
         .buttonStyle(.plain)
@@ -1044,8 +1103,9 @@ struct TrackingBindingsPanel: View {
         Button { select(item) } label: {
             rowLabel(selected: selectedKey == item.key, caption: ["\(item.siteTitle)", score(item).map { "★ \($0)" }, syncCaption(item)].compactMap { $0 }.joined(separator: " · "),
                      title: item.title) {
-                AsyncImage(url: item.coverUrl.flatMap(URL.init(string:))) { $0.resizable().scaledToFill() }
-                    placeholder: { Rectangle().fill(.quaternary) }
+                TrackingCoverImage(urlString: item.coverUrl) {
+                    Rectangle().fill(.quaternary)
+                }
             }
         }
         .buttonStyle(.plain)
@@ -1074,10 +1134,12 @@ struct TrackingBindingsPanel: View {
 
     @ViewBuilder private func menu(_ item: IosTrackingItem) -> some View {
         if selectedKey != item.key { Button("用它的资料展示", systemImage: "checkmark.circle") { select(item) } }
-        if model.accounts[item.service] != nil {
-            Button("追踪状态与评分", systemImage: "chart.line.uptrend.xyaxis") { sheet = TrackingPanelSheet(item: item, connect: false) }
-        } else {
-            Button("连接 \(item.siteTitle) 账号", systemImage: "person.badge.key") { sheet = TrackingPanelSheet(item: item, connect: true) }
+        if supportsAccount(item.service) {
+            if model.accounts[item.service] != nil {
+                Button("追踪状态与评分", systemImage: "chart.line.uptrend.xyaxis") { sheet = TrackingPanelSheet(item: item, connect: false) }
+            } else {
+                Button("连接 \(item.siteTitle) 账号", systemImage: "person.badge.key") { sheet = TrackingPanelSheet(item: item, connect: true) }
+            }
         }
         if let url = URL(string: item.url) { Link(destination: url) { Label("在 \(item.siteTitle) 打开", systemImage: "safari") } }
         Button("解除关联", systemImage: "link.badge.minus", role: .destructive) { unbind(item) }

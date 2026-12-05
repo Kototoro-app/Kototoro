@@ -37,7 +37,8 @@ class IosTrackingSite internal constructor(private val value: PublicTrackingSite
     val id: Int get() = value.id
     val title: String get() = value.title
     val pageSize: Int get() = value.pageSize
-    val supportsNotes: Boolean get() = id !in listOf(6, 7)
+    val supportsAccount: Boolean get() = value.supportsAccount
+    val supportsNotes: Boolean get() = value.supportsAccount && id !in listOf(6, 7)
     fun supports(mediaKind: String): Boolean = value.supports(mediaKind)
 }
 
@@ -330,7 +331,8 @@ class IosTracking internal constructor(
     private val store = SourceTracking(library.database)
     val sites: List<IosTrackingSite> = listOf(PublicTrackingSite.BANGUMI, PublicTrackingSite.ANILIST,
         PublicTrackingSite.MAL, PublicTrackingSite.KITSU, PublicTrackingSite.SHIKIMORI,
-        PublicTrackingSite.MANGAUPDATES, PublicTrackingSite.SIMKL).map(::IosTrackingSite)
+        PublicTrackingSite.MANGAUPDATES, PublicTrackingSite.SIMKL, PublicTrackingSite.TMDB,
+        PublicTrackingSite.DOUBAN).map(::IosTrackingSite)
     val accounts by lazy { IosTrackingAccounts(library, client) }
 
     fun recommendationSections(service: Int, mediaKind: String): List<IosTrackingSection> {
@@ -411,7 +413,7 @@ class IosTracking internal constructor(
 
     @Throws(Exception::class)
     suspend fun supplement(item: IosTrackingItem): IosTrackingSupplement = request {
-        IosTrackingSupplement(api.supplement(site(item.service), item.value.remoteId, item.mediaKind))
+        IosTrackingSupplement(api.supplement(site(item.service), item.value.remoteId, item.mediaKind, item.remoteType))
     }
 
     @Throws(Exception::class)
@@ -457,8 +459,11 @@ class IosTracking internal constructor(
         ?: error(localized("此追踪网站尚不支持在线检索"))
 
     private suspend fun resolveDetails(item: IosTrackingItem, kind: String): TrackingMetadata =
-        if (item.service == 7 && item.remoteType != null) api.details(site(7), item.value.remoteId, kind, item.remoteType!!)
-        else fetchDetails(site(item.service), item.value.remoteId, kind)
+        if (item.service in listOf(7, 9, 10) && item.remoteType != null) {
+            api.details(site(item.service), item.value.remoteId, kind, item.remoteType!!)
+        } else {
+            fetchDetails(site(item.service), item.value.remoteId, kind)
+        }
 
     private suspend fun <T> request(block: suspend () -> T): T = try {
         block()
@@ -500,8 +505,18 @@ class IosTracking internal constructor(
                 defaultRequest { header("User-Agent", "Kototoro-iOS/1.0") }
             }
         }
-        val api: PublicTrackingApi get() = PublicTrackingApi(client, trackingClients.mapValues { it.value.clientId },
-            NSUserDefaults.standardUserDefaults.stringForKey("tracking.bangumi.apiBase") ?: "https://api.bgm.tv")
+        val api: PublicTrackingApi get() {
+            val ids = trackingClients.mapValues { it.value.clientId }.toMutableMap()
+            NSUserDefaults.standardUserDefaults.stringForKey("tracking.tmdb.apiKey")
+                ?.trim()
+                ?.takeIf(String::isNotBlank)
+                ?.let { ids[PublicTrackingSite.TMDB.id] = it }
+            return PublicTrackingApi(
+                client,
+                ids,
+                NSUserDefaults.standardUserDefaults.stringForKey("tracking.bangumi.apiBase") ?: "https://api.bgm.tv",
+            )
+        }
     }
 }
 
@@ -535,4 +550,13 @@ internal fun TrackingMetadata.toEntity(): TrackingSiteItemEntity {
 private fun TrackingSiteItemEntity.toMetadata(kind: String) = TrackingMetadata(service, remoteId, title,
     decodeTrackingStrings(altTitles), coverUrl, summary, rating, scoreMax ?: 10f, decodeTrackingStrings(tags),
     decodeTrackingStrings(authors), year, totalEpisodes, siteUrl.orEmpty(), kind,
-    if (service == 7) when { siteUrl?.contains("/movies/") == true -> "movies"; siteUrl?.contains("/tv/") == true -> "tv"; else -> "anime" } else null)
+    when (service) {
+        7 -> when {
+            siteUrl?.contains("/movies/") == true -> "movies"
+            siteUrl?.contains("/tv/") == true -> "tv"
+            else -> "anime"
+        }
+        9 -> if (remoteId and 1L == 1L) "tv" else "movie"
+        10 -> if (kind != "VIDEO" || siteUrl?.contains("book.douban.com") == true) "book" else "movie"
+        else -> null
+    })

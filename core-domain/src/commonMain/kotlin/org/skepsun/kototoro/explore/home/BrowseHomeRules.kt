@@ -167,7 +167,7 @@ object BrowseHomeRules {
     private fun daysBack(last: LocalDate, days: Int): LocalDate = last.minus(days - 1, DateTimeUnit.DAY)
 
     /** Site sections previewed on the home page. */
-    const val HOME_SECTION_LIMIT = 2
+    const val HOME_SECTION_LIMIT = 8
 
     /**
      * The site's preview rails on the home page among its [sections] for the space's media kind (core-domain
