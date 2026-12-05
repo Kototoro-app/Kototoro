@@ -4601,4 +4601,6 @@
     <string name="search_preparing_sources">Падрыхтоўка крыніц</string>
     <string name="search_see_all">Паказаць усе</string>
     <string name="search_starting">Пошук у вашай бібліятэцы…</string>
+    <string name="favourites_shelf_title_watching">Працягнуць прагляд</string>
+    <string name="favourites_shelf_toggle_watching">Паказваць паліцу прагляду</string>
 </resources>

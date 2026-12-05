@@ -4570,4 +4570,6 @@
     <string name="search_preparing_sources">ئامادەکردنی سەرچاوەکان</string>
     <string name="search_see_all">هەموو ببینە</string>
     <string name="search_starting">گەڕان لە کتێبخانەکەتدا…</string>
+    <string name="favourites_shelf_title_watching">درێژەدان بە بینین</string>
+    <string name="favourites_shelf_toggle_watching">پیشاندانی ڕەفی درێژەدان بە بینین</string>
 </resources>

@@ -4644,4 +4644,6 @@
     <string name="search_preparing_sources">تحضير المصادر</string>
     <string name="search_see_all">عرض الكل</string>
     <string name="search_starting">جارٍ البحث في مكتبتك…</string>
+    <string name="favourites_shelf_title_watching">متابعة المشاهدة</string>
+    <string name="favourites_shelf_toggle_watching">إظهار رف متابعة المشاهدة</string>
 </resources>

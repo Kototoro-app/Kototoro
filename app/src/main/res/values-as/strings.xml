@@ -4569,4 +4569,6 @@
     <string name="search_preparing_sources">উৎস প্ৰস্তুত কৰি আছে</string>
     <string name="search_see_all">সকলো চাওক</string>
     <string name="search_starting">আপোনাৰ লাইব্ৰেৰীত বিচাৰি আছে…</string>
+    <string name="favourites_shelf_title_watching">চোৱা অব্যাহত ৰাখক</string>
+    <string name="favourites_shelf_toggle_watching">চোৱাৰ চেল্ফ দেখুৱাওক</string>
 </resources>

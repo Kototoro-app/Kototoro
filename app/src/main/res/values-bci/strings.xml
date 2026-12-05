@@ -4569,4 +4569,6 @@
     <string name="search_preparing_sources">Source mun uh sɛ</string>
     <string name="search_see_all">Hwɛ kwla</string>
     <string name="search_starting">Uh hwɛ wun library nun…</string>
+    <string name="favourites_shelf_title_watching">Continue watching</string>
+    <string name="favourites_shelf_toggle_watching">Ye étagère continuer visionnage</string>
 </resources>

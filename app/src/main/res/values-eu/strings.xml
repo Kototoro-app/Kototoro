@@ -4569,4 +4569,6 @@
     <string name="search_preparing_sources">Iturriak prestatzen</string>
     <string name="search_see_all">Ikusi dena</string>
     <string name="search_starting">Zure liburutegian bilatzen…</string>
+    <string name="favourites_shelf_title_watching">Jarraitu ikusten</string>
+    <string name="favourites_shelf_toggle_watching">Erakutsi ikusten jarraitzea</string>
 </resources>

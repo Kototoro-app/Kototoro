@@ -4570,4 +4570,6 @@
     <string name="search_preparing_sources">উৎস প্রস্তুত হচ্ছে</string>
     <string name="search_see_all">সব দেখুন</string>
     <string name="search_starting">আপনার লাইব্রেরি খোঁজা হচ্ছে…</string>
+    <string name="favourites_shelf_title_watching">দেখা চালিয়ে যান</string>
+    <string name="favourites_shelf_toggle_watching">দেখা চালিয়ে যাওয়ার সেলফ দেখান</string>
 </resources>
