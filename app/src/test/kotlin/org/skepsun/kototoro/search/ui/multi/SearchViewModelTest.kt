@@ -117,6 +117,10 @@ class SearchViewModelTest {
         val retried = model.awaitIdle()
 
         assertEquals(0, retried.failedSources)
+        // A retry leaves the totals of the search it belongs to alone.
+        assertEquals(2, retried.completedSources)
+        assertEquals(2, retried.totalSources)
+        assertEquals(0, retried.retryTotal)
         assertEquals(successful, retried.sections.first { it.source == secondSource })
         coVerify(exactly = 2) { firstHelper.invoke(any(), any(), any()) }
         coVerify(exactly = 1) { secondHelper.invoke(any(), any(), any()) }

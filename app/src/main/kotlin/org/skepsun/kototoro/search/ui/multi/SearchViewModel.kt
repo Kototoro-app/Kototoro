@@ -239,6 +239,7 @@ class SearchViewModel @AssistedInject constructor(
                 totalSources = 0,
                 canSearchDisabledSources = !filters.pinnedOnly,
                 retryingSectionKeys = emptySet(),
+                retryTotal = 0,
             )
         }
         searchJob = launchLoadingJob(Dispatchers.Default) {
@@ -272,8 +273,7 @@ class SearchViewModel @AssistedInject constructor(
         _searchState.update {
             it.copy(
                 isSearching = true,
-                completedSources = 0,
-                totalSources = sections.size,
+                retryTotal = sections.size,
                 retryingSectionKeys = sections.mapTo(mutableSetOf()) { section -> section.sectionKey },
             )
         }
@@ -292,7 +292,6 @@ class SearchViewModel @AssistedInject constructor(
                             }
                             updateSearchState(generation) {
                                 it.withResult(result, section).copy(
-                                    completedSources = it.completedSources + 1,
                                     retryingSectionKeys = it.retryingSectionKeys - section.sectionKey,
                                 )
                             }

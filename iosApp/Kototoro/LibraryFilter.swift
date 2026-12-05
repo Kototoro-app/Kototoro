@@ -22,19 +22,58 @@ struct LibraryShelfSelection: Equatable, Hashable {
 
 typealias LibraryShelfFilter = Core_domainShelfFilter
 
+/// One active condition of [LibraryShelfSelection], shown as a removable chip above the library's results.
+struct LibraryFilterChip: Identifiable, Equatable {
+    /// `reading`, `download`, `macro.<id>`, `state.<id>`, `source.<name>` or `tag.<title>`.
+    let id: String
+    let title: String
+}
+
+extension LibraryShelfSelection {
+    /// The active conditions in the filter sheet's order, titled as the sheet titles them.
+    func chips(sourceTitle: (String) -> String) -> [LibraryFilterChip] {
+        func title(_ options: [(String, String)], _ value: String) -> String { options.first { $0.0 == value }?.1 ?? value }
+        var chips: [LibraryFilterChip] = []
+        if reading != "ALL" { chips.append(.init(id: "reading", title: title(LibraryFilterSheet.readings, reading))) }
+        if download != "ALL" { chips.append(.init(id: "download", title: title(LibraryFilterSheet.downloads, download))) }
+        chips += LibraryFilterSheet.macros.map(\.0).filter(macros.contains).map { .init(id: "macro.\($0)", title: title(LibraryFilterSheet.macros, $0)) }
+        chips += states.sorted().map { .init(id: "state.\($0)", title: LibraryFilterSheet.stateTitles[$0] ?? $0) }
+        chips += sources.sorted().map { .init(id: "source.\($0)", title: sourceTitle($0)) }
+        chips += tags.sorted().map { .init(id: "tag.\($0)", title: $0) }
+        return chips
+    }
+
+    /// This selection without one chip's condition; every other condition stays.
+    func removing(_ chip: String) -> LibraryShelfSelection {
+        var next = self
+        let (group, value) = chip.firstIndex(of: ".").map { (String(chip[..<$0]), String(chip[chip.index(after: $0)...])) }
+            ?? (chip, "")
+        switch group {
+        case "reading": next.reading = "ALL"
+        case "download": next.download = "ALL"
+        case "macro": next.macros.remove(value)
+        case "state": next.states.remove(value)
+        case "source": next.sources.remove(value)
+        case "tag": next.tags.remove(value)
+        default: break
+        }
+        return next
+    }
+}
+
 struct LibraryFilterSheet: View {
     @Binding var selection: LibraryShelfSelection
     let entries: [IosLibraryEntry]
     @EnvironmentObject private var sources: SourcesModel
     @Environment(\.dismiss) private var dismiss
 
-    private static let readings: [(String, String)] = [("ALL", String(localized: "全部")), ("UNREAD", String(localized: "未读")),
+    static let readings: [(String, String)] = [("ALL", String(localized: "全部")), ("UNREAD", String(localized: "未读")),
                                                         ("READING", String(localized: "在读")), ("FINISHED", String(localized: "读完"))]
-    private static let downloads: [(String, String)] = [("ALL", String(localized: "全部")), ("DOWNLOADED", String(localized: "已下载")),
+    static let downloads: [(String, String)] = [("ALL", String(localized: "全部")), ("DOWNLOADED", String(localized: "已下载")),
                                                          ("MISSING", String(localized: "未下载"))]
-    private static let macros: [(String, String)] = [("NEW_CHAPTERS", String(localized: "有新章节")), ("SFW", String(localized: "全年龄")),
+    static let macros: [(String, String)] = [("NEW_CHAPTERS", String(localized: "有新章节")), ("SFW", String(localized: "全年龄")),
                                                       ("NSFW", String(localized: "18+"))]
-    private static let stateTitles = ["ONGOING": String(localized: "连载中"), "FINISHED": String(localized: "已完结"),
+    static let stateTitles = ["ONGOING": String(localized: "连载中"), "FINISHED": String(localized: "已完结"),
                                       "ABANDONED": String(localized: "已放弃"), "PAUSED": String(localized: "暂停"),
                                       "UPCOMING": String(localized: "即将推出"), "RESTRICTED": String(localized: "受限")]
 

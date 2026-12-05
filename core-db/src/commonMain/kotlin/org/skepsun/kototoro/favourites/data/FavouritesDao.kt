@@ -133,6 +133,26 @@ abstract class FavouritesDao {
     @Query("DELETE FROM favourites WHERE deleted_at != 0 AND deleted_at < :maxDeletionTime")
     abstract suspend fun gc(maxDeletionTime: Long)
 
+    /** Puts [mangaIds] of [categoryId] into [folder], or takes them out of any folder when it is null. */
+    @Query(
+        "UPDATE favourites SET folder = :folder, updated_at = :updatedAt " +
+            "WHERE category_id = :categoryId AND manga_id IN (:mangaIds) AND deleted_at = 0",
+    )
+    abstract suspend fun setFolder(categoryId: Long, mangaIds: Collection<Long>, folder: String?, updatedAt: Long)
+
+    /** Renames a folder of [categoryId]; a null [newName] dissolves it (its works stay in the category). */
+    @Query(
+        "UPDATE favourites SET folder = :newName, updated_at = :updatedAt " +
+            "WHERE category_id = :categoryId AND folder = :oldName AND deleted_at = 0",
+    )
+    abstract suspend fun renameFolder(categoryId: Long, oldName: String, newName: String?, updatedAt: Long)
+
+    @Query(
+        "SELECT DISTINCT folder FROM favourites " +
+            "WHERE category_id = :categoryId AND folder IS NOT NULL AND deleted_at = 0 ORDER BY folder",
+    )
+    abstract suspend fun findFolders(categoryId: Long): List<String>
+
     @Query("UPDATE favourites SET pinned = :isPinned WHERE manga_id IN (:mangaIds)")
     abstract suspend fun setPinned(mangaIds: List<Long>, isPinned: Boolean)
 

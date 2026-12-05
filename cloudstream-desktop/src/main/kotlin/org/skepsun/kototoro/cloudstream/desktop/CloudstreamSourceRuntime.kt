@@ -15,6 +15,7 @@ import org.skepsun.kototoro.core.source.SourceContent
 import org.skepsun.kototoro.core.source.SourceCoverArtifact
 import org.skepsun.kototoro.core.source.SourceDescriptor
 import org.skepsun.kototoro.core.source.SourceDetailsFetchMode
+import org.skepsun.kototoro.core.source.SourceExternalTrack
 import org.skepsun.kototoro.core.source.SourceFilter
 import org.skepsun.kototoro.core.source.SourceFilterOptions
 import org.skepsun.kototoro.core.source.SourceInvalidArgumentException
@@ -78,7 +79,11 @@ class CloudstreamSourceRuntime(
 
     override suspend fun getPages(chapter: SourceChapter, nextChapterUrl: String?): List<SourcePage> =
         execute(chapter.source.name) { source ->
-            registry.catalog(source.name).getPages(chapter.toParser(resolver(source))).map { it.toSourcePage() }
+            registry.catalog(source.name).getPlaybackLinks(chapter.toParser(resolver(source))).map { link ->
+                link.page.toSourcePage().copy(
+                    externalAudioTracks = link.audioTracks.map { SourceExternalTrack(it.url, it.lang, it.headers) },
+                )
+            }
         }
 
     override suspend fun getPageUrl(page: SourcePage): String = page.url

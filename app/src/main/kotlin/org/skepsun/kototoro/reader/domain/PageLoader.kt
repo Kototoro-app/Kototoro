@@ -108,6 +108,15 @@ class PageLoader @Inject constructor(
 
     val loaderScope = lifecycle.lifecycleScope + InternalErrorHandler() + Dispatchers.Default
 
+    internal val appContext: Context
+        get() = context.applicationContext
+
+    data class PageUriIdentity(
+        val sourceUri: Uri,
+        val displayUri: Uri,
+        val isSuperResolution: Boolean,
+    )
+
     private val tasks = LongSparseArray<PageTaskRecord>()
     private val downloadPermits = PriorityPermitPool(settings.readerThreads)
     private val convertLock = Mutex()
@@ -133,12 +142,23 @@ class PageLoader @Inject constructor(
     }
 
     private data class PageTaskRecord(
-        val task: ProgressDeferred<Uri, Float>,
+        val identityTask: ProgressDeferred<PageUriIdentity, Float>,
+        val uriTask: Lazy<ProgressDeferred<Uri, Float>>,
         val translationWorkSignature: String,
         val ticket: PriorityPermitPool.Ticket,
         val isPrefetch: Boolean,
         val consumers: AtomicInteger,
-    )
+    ) {
+        val task: ProgressDeferred<Uri, Float>
+            get() = uriTask.value
+
+        fun cancel() {
+            identityTask.cancel()
+            if (uriTask.isInitialized()) {
+                uriTask.value.cancel()
+            }
+        }
+    }
 
     fun isPrefetchApplicable(): Boolean {
         return repository is CachingContentRepository
@@ -160,8 +180,8 @@ class PageLoader @Inject constructor(
                 synchronized(tasks) {
                     for (i in tasks.size() - 1 downTo 0) {
                         val r = tasks.valueAt(i)
-                        if (r.isPrefetch && r.consumers.get() == 0 && !r.task.isCompleted && tasks.keyAt(i) !in keep) {
-                            r.task.cancel()
+                        if (r.isPrefetch && r.consumers.get() == 0 && !r.identityTask.isCompleted && tasks.keyAt(i) !in keep) {
+                            r.cancel()
                             tasks.removeAt(i)
                         }
                     }
@@ -184,23 +204,74 @@ class PageLoader @Inject constructor(
         }
     }
 
+    private fun currentTaskSignature(): String = buildString {
+        append(enhancementController.currentWorkSignature())
+        append("|sr=")
+        append(settings.isReaderSuperResolutionEnabled)
+        if (settings.isReaderSuperResolutionEnabled) {
+            append('|').append(settings.readerSuperResolutionEngine)
+            append('|').append(settings.readerSuperResolutionModel)
+            append('|').append(settings.readerSuperResolutionAnime4kMode)
+            append('|').append(settings.readerSuperResolutionNoiseLevel)
+            append('|').append(settings.isReaderSuperResolutionSkipSharpPages)
+        }
+    }
+
+    fun loadPageIdentityAsync(
+        page: ContentPage,
+        force: Boolean,
+        pageUrlOverride: String? = null,
+    ): ProgressDeferred<PageUriIdentity, Float> {
+        val currentSignature = currentTaskSignature()
+        val taskKey = page.taskKey()
+        return synchronized(tasks) {
+            val existing = tasks[taskKey]
+            if (force) {
+                existing?.cancel()
+            } else {
+                val record = existing
+                    ?.takeIf { it.translationWorkSignature == currentSignature }
+                    ?.takeIf { it.identityTask.isValid() }
+                if (record?.identityTask?.isCancelled == false) {
+                    record.consumers.incrementAndGet()
+                    downloadPermits.promote(record.ticket, LOAD_PRIORITY_VISIBLE)
+                    return@synchronized record.identityTask
+                }
+            }
+            val newRecord = createPageTask(
+                page = page,
+                skipCache = force,
+                isPrefetch = false,
+                priority = if (force) LOAD_PRIORITY_RETRY else LOAD_PRIORITY_VISIBLE,
+                translationWorkSignature = currentSignature,
+                initialConsumers = 1,
+                pageUrlOverride = pageUrlOverride,
+            )
+            tasks[taskKey] = newRecord
+            newRecord.identityTask
+        }
+    }
+
     fun loadPageAsync(
         page: ContentPage,
         force: Boolean,
         pageUrlOverride: String? = null,
     ): ProgressDeferred<Uri, Float> {
-        val currentSignature = enhancementController.currentWorkSignature()
+        val currentSignature = currentTaskSignature()
         val taskKey = page.taskKey()
         return synchronized(tasks) {
-            val record = tasks[taskKey]
-                ?.takeIf { it.translationWorkSignature == currentSignature }
-                ?.takeIf { it.task.isValid() }
+            val existing = tasks[taskKey]
             if (force) {
-                record?.task?.cancel()
-            } else if (record?.task?.isCancelled == false) {
-                record.consumers.incrementAndGet()
-                downloadPermits.promote(record.ticket, LOAD_PRIORITY_VISIBLE)
-                return@synchronized record.task
+                existing?.cancel()
+            } else {
+                val record = existing
+                    ?.takeIf { it.translationWorkSignature == currentSignature }
+                    ?.takeIf { it.identityTask.isValid() }
+                if (record?.identityTask?.isCancelled == false) {
+                    record.consumers.incrementAndGet()
+                    downloadPermits.promote(record.ticket, LOAD_PRIORITY_VISIBLE)
+                    return@synchronized record.task
+                }
             }
             val newRecord = createPageTask(
                 page = page,
@@ -216,22 +287,38 @@ class PageLoader @Inject constructor(
         }
     }
 
-    suspend fun loadPage(page: ContentPage, force: Boolean): Uri {
-        val task = loadPageAsync(page, force)
+    suspend fun loadPageIdentity(page: ContentPage, force: Boolean): PageUriIdentity {
+        val task = loadPageIdentityAsync(page, force)
         return try {
             task.await()
         } finally {
-            releasePageTask(page, task)
+            releasePageIdentityTask(page, task)
+        }
+    }
+
+    suspend fun loadPage(page: ContentPage, force: Boolean): Uri {
+        return loadPageIdentity(page, force).displayUri
+    }
+
+    fun releasePageIdentityTask(page: ContentPage, task: ProgressDeferred<PageUriIdentity, Float>) {
+        synchronized(tasks) {
+            val taskKey = page.taskKey()
+            val record = tasks[taskKey]?.takeIf { it.identityTask === task } ?: return
+            val remainingConsumers = record.consumers.updateAndGet { count -> (count - 1).coerceAtLeast(0) }
+            if (remainingConsumers == 0 && !record.isPrefetch && !record.identityTask.isCompleted) {
+                record.cancel()
+                tasks.remove(taskKey)
+            }
         }
     }
 
     fun releasePageTask(page: ContentPage, task: ProgressDeferred<Uri, Float>) {
         synchronized(tasks) {
             val taskKey = page.taskKey()
-            val record = tasks[taskKey]?.takeIf { it.task === task } ?: return
+            val record = tasks[taskKey]?.takeIf { it.uriTask.isInitialized() && it.uriTask.value === task } ?: return
             val remainingConsumers = record.consumers.updateAndGet { count -> (count - 1).coerceAtLeast(0) }
-            if (remainingConsumers == 0 && !record.isPrefetch && !record.task.isCompleted) {
-                record.task.cancel()
+            if (remainingConsumers == 0 && !record.isPrefetch && !record.identityTask.isCompleted) {
+                record.cancel()
                 tasks.remove(taskKey)
             }
         }
@@ -349,6 +436,7 @@ class PageLoader @Inject constructor(
         return getRepository(page.source).getPageUrl(page)
     }
 
+
     suspend fun invalidate(clearCache: Boolean) {
         prefetchSequence.invalidate()
         prefetchLock.withLock { prefetchQueue.clear() }
@@ -368,15 +456,15 @@ class PageLoader @Inject constructor(
 
     fun invalidateTask(pageId: Long) {
         synchronized(tasks) {
-            tasks[pageId]?.task?.cancel()
+            tasks[pageId]?.cancel()
             tasks.remove(pageId)
         }
     }
 
     fun invalidateTask(page: ContentPage) {
+        val taskKey = page.taskKey()
         synchronized(tasks) {
-            val taskKey = page.taskKey()
-            tasks[taskKey]?.task?.cancel()
+            tasks[taskKey]?.cancel()
             tasks.remove(taskKey)
         }
     }
@@ -387,9 +475,9 @@ class PageLoader @Inject constructor(
                 val page = prefetchQueue.pollFirst() ?: return@launch
                 synchronized(tasks) {
                     val taskKey = page.taskKey()
-                    val signature = enhancementController.currentWorkSignature()
+                    val signature = currentTaskSignature()
                     val existing = tasks[taskKey]
-                    if (existing?.translationWorkSignature == signature && existing.task.isValid()) {
+                    if (existing?.translationWorkSignature == signature && existing.identityTask.isValid()) {
                         return@synchronized
                     }
                     tasks[taskKey] = createPageTask(
@@ -431,8 +519,16 @@ class PageLoader @Inject constructor(
                 onIdle()
             }
         }
+        val identityTask = ProgressDeferred(deferred, progress)
+        val uriTask = lazy(LazyThreadSafetyMode.NONE) {
+            ProgressDeferred(
+                loaderScope.async { deferred.await().displayUri },
+                progress,
+            )
+        }
         return PageTaskRecord(
-            task = ProgressDeferred(deferred, progress),
+            identityTask = identityTask,
+            uriTask = uriTask,
             translationWorkSignature = translationWorkSignature,
             ticket = ticket,
             isPrefetch = isPrefetch,
@@ -459,7 +555,7 @@ class PageLoader @Inject constructor(
         skipCache: Boolean,
         pageUrlOverride: String?,
         ticket: PriorityPermitPool.Ticket,
-    ): Uri {
+    ): PageUriIdentity {
         val sourceUri = ReaderPhaseTrace.section(ReaderPhaseTrace.DOWNLOAD) {
             loadOriginalPageImpl(page, progress, isPrefetch, skipCache, pageUrlOverride, ticket)
         }
@@ -473,6 +569,7 @@ class PageLoader @Inject constructor(
 
         // Super-resolution runs outside the download permit pool and remains legacy-reader behavior.
         var displayUri = preparedPage.displayUri
+        var srEnhanced = false
         if (settings.isReaderSuperResolutionEnabled && !isLowRam() && !context.isPowerSaveMode()) {
             val engine = settings.readerSuperResolutionEngine
             val modelId = if (engine == "ANIME4K") {
@@ -500,8 +597,15 @@ class PageLoader @Inject constructor(
             }
             if (srUri != null) {
                 displayUri = srUri
+                srEnhanced = srUri != sourceUri
             }
         }
+
+        val identity = PageUriIdentity(
+            sourceUri = sourceUri,
+            displayUri = displayUri,
+            isSuperResolution = srEnhanced,
+        )
 
         if (preparedPage.shouldScheduleTranslation) {
             Log.d("ReaderTranslate", "PageLoader debug: scheduling translation for page=${page.id} (show=${settings.isReaderTranslationShowTranslated})")
@@ -515,7 +619,7 @@ class PageLoader @Inject constructor(
                 }
             }
         }
-        return displayUri
+        return identity
     }
 
     private suspend fun loadOriginalPageImpl(
@@ -641,9 +745,9 @@ class PageLoader @Inject constructor(
         return "${source.name}#$id#$url".longHashCode()
     }
 
-    private fun Deferred<Uri>.isValid(): Boolean {
-        return getCompletionResultOrNull()?.map { uri ->
-            uri.isExistingNonEmptyTarget()
+    private fun Deferred<PageUriIdentity>.isValid(): Boolean {
+        return getCompletionResultOrNull()?.map { identity ->
+            isPageIdentityDisplayValid(identity) { it.isExistingNonEmptyTarget() }
         }?.getOrDefault(false) != false
     }
 
@@ -733,3 +837,12 @@ class PageLoader @Inject constructor(
 
     }
 }
+
+/**
+ * Task reuse checks only [PageLoader.PageUriIdentity.displayUri] so evicting the cached original
+ * while the super-resolved output is still present never forces a redundant download and SR pass.
+ */
+internal fun isPageIdentityDisplayValid(
+    identity: PageLoader.PageUriIdentity,
+    targetAvailable: (Uri) -> Boolean,
+): Boolean = targetAvailable(identity.displayUri)

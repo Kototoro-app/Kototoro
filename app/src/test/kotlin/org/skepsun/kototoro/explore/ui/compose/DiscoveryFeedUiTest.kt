@@ -5,7 +5,10 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.core.model.TestContentSource
 import org.skepsun.kototoro.explore.data.DiscoveryFeedRow
+import org.skepsun.kototoro.parsers.model.ContentListFilter
+import org.skepsun.kototoro.parsers.model.ContentTag
 import org.skepsun.kototoro.main.ui.compose.LayeredTopBarOverrideState
 import org.skepsun.kototoro.main.ui.compose.TopBarSegmentedAction
 import org.skepsun.kototoro.main.ui.compose.TopBarSegmentedSwitcherItem
@@ -31,6 +34,15 @@ class DiscoveryFeedUiTest {
         assertEquals(
             "isekai",
             suggestDiscoveryFeedDisplayName("  ", savedFilterName = null, query = "isekai"),
+        )
+        assertEquals(
+            "MangaDex · Custom filter",
+            suggestDiscoveryFeedDisplayName(
+                "MangaDex",
+                savedFilterName = null,
+                query = null,
+                customFilterName = "Custom filter",
+            ),
         )
     }
 
@@ -76,6 +88,25 @@ class DiscoveryFeedUiTest {
                 sourceTitle = "MangaDex",
                 row = queryRow,
                 savedFilterBadge = "Saved filter",
+            ),
+        )
+
+        val customFilterRow = DiscoveryFeedRow(
+            id = "4",
+            sourceName = "MANGADEX",
+            customFilter = ContentListFilter(
+                tags = setOf(ContentTag(title = "Action", key = "action", source = TestContentSource)),
+            ),
+            query = "comedy",
+            displayName = "MangaDex",
+        )
+        assertEquals(
+            "Custom filter · \"comedy\"",
+            buildDiscoveryFeedRowSubtitle(
+                sourceTitle = "MangaDex",
+                row = customFilterRow,
+                savedFilterBadge = "Saved filter",
+                customFilterBadge = "Custom filter",
             ),
         )
     }

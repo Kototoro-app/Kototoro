@@ -129,7 +129,7 @@ final class LibraryPersistenceTests: XCTestCase {
         XCTAssertTrue(chip(second, in: app).exists)
 
         app.terminate(); app.launch()
-        XCTAssertTrue(app.buttons["library.more"].waitForExistence(timeout: 30))
+        app.openLibraryTab()
         XCTAssertFalse(chip(first, in: app).exists)
         openManager()
         XCTAssertLessThan(visibility(second).frame.minY, visibility(first).frame.minY)
@@ -154,7 +154,7 @@ final class LibraryPersistenceTests: XCTestCase {
                           "Start serve-cms-fixture.py first")
         continueAfterFailure = false
         let app = launchLibraryWithEveryCategory()
-        XCTAssertTrue(app.buttons["library.more"].waitForExistence(timeout: 30))
+        app.openLibraryTab()
         XCTAssertFalse(app.searchFields["搜索全部来源中的作品"].exists, "Global search leaked into the library")
         let title = "滑动 \(UUID().uuidString.prefix(6))"
         app.openLibraryMenuItem("category.add")
@@ -251,7 +251,7 @@ final class LibraryPersistenceTests: XCTestCase {
         XCTAssertTrue(reveal(chip(title, in: app), in: app), app.debugDescription)
         app.terminate()
         app.launch()
-        XCTAssertTrue(app.buttons["library.more"].waitForExistence(timeout: 30))
+        app.openLibraryTab()
         XCTAssertTrue(reveal(chip(title, in: app), in: app), app.debugDescription)
     }
 

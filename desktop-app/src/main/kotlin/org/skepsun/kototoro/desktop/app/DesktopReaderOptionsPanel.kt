@@ -7,43 +7,34 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import org.skepsun.kototoro.core.prefs.ReaderMode
 import org.skepsun.kototoro.desktop.runtime.DesktopUpscaleModel
 import org.skepsun.kototoro.reader.domain.ReaderColorFilter
 import org.skepsun.kototoro.reader.ui.colorfilter.ReaderColorCorrectionLabels
 import org.skepsun.kototoro.reader.ui.compose.ComposeReaderOptionsCallbacks
 import org.skepsun.kototoro.reader.ui.compose.ComposeReaderOptionsState
-import org.skepsun.kototoro.reader.ui.compose.ReaderDisplayOptionsPage
-import org.skepsun.kototoro.reader.ui.compose.ReaderLayoutOptionsPage
-import org.skepsun.kototoro.reader.ui.compose.ReaderMangaQuickLayer
-import org.skepsun.kototoro.reader.ui.compose.ReaderOptionsDetailTabs
+import org.skepsun.kototoro.reader.ui.compose.ReaderDestinationActionItem
+import org.skepsun.kototoro.reader.ui.compose.ReaderDestinationOptionsSheet
+import org.skepsun.kototoro.reader.ui.compose.ReaderDestinationSheetStrings
 import org.skepsun.kototoro.reader.ui.compose.ReaderOptionsFeatures
 import org.skepsun.kototoro.reader.ui.compose.ReaderOptionsStrings
 import org.skepsun.kototoro.reader.ui.compose.ReaderOptionsTab
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderPanelIcons
-import org.skepsun.kototoro.reader.ui.compose.design.ReaderQuickAction
-import org.skepsun.kototoro.reader.ui.compose.panel.ReaderOptionsPanelHost
+import org.skepsun.kototoro.reader.ui.compose.design.readerChapterPanelSubtitleText
 import org.skepsun.kototoro.reader.ui.compose.panel.ReaderPanelSurfaceMode
 import org.skepsun.kototoro.reader.ui.compose.rememberMangaReaderPanelColors
 
 private const val COLOR_SAVE_DELAY_MS = 250L
 
-/** The quick actions the Windows reader offers, with Android's ids, icons and labels. */
-internal enum class DesktopQuickAction(val label: String) {
-    CHAPTERS("chapters_and_pages"), BOOKMARK("bookmark_add"), AUTO_SCROLL("automatic_scroll");
-
-    val icon get() = when (this) {
-        CHAPTERS -> ReaderPanelIcons.Grid
-        BOOKMARK -> ReaderPanelIcons.Bookmark
-        AUTO_SCROLL -> ReaderPanelIcons.Timer
-    }
-}
-
 /** Android's reader options the Windows engine supports; the rest of the panel's rows are hidden. */
 internal val DesktopReaderOptionsFeatures = ReaderOptionsFeatures(
-    modes = listOf(ReaderMode.STANDARD, ReaderMode.REVERSED, ReaderMode.VERTICAL, ReaderMode.WEBTOON,
-        ReaderMode.CONTINUOUS_HORIZONTAL),
+    modes = listOf(
+        ReaderMode.STANDARD,
+        ReaderMode.REVERSED,
+        ReaderMode.VERTICAL,
+        ReaderMode.WEBTOON,
+        ReaderMode.CONTINUOUS_HORIZONTAL,
+    ),
     doublePageFoldable = false,
     doublePageSensitivity = false,
     splitPages = false,
@@ -58,9 +49,9 @@ internal val DesktopReaderOptionsFeatures = ReaderOptionsFeatures(
 )
 
 /**
- * Android's reader options panel (the shared quick layer and the layout / display tabs) over the Windows reader.
+ * Shared manga reader destination sheet (`ReaderDestinationOptionsSheet` in `core-ui`) over the desktop reader.
  * Settings Android keeps elsewhere — super-resolution models, reader actions, auto-scroll speed — open from the
- * panel's settings button, as Android's opens the reader settings.
+ * sheet's trailing settings button, as Android's opens the reader settings.
  */
 @Composable
 internal fun DesktopReaderOptionsPanel(
@@ -76,6 +67,7 @@ internal fun DesktopReaderOptionsPanel(
 ) {
     val settings = state.readerSettings
     val strings = remember { desktopReaderOptionsStrings() }
+    val destinationStrings = remember { desktopReaderDestinationSheetStrings() }
     val features = remember(onToggleFullscreen) {
         DesktopReaderOptionsFeatures.copy(fullscreen = onToggleFullscreen != null)
     }
@@ -87,7 +79,11 @@ internal fun DesktopReaderOptionsPanel(
         controller.readerSettings(controller.state.value.readerSettings.copy(colorFilter = draft)).join()
         colorDraft = null
     }
-    val options = settings.copy(colorFilter = colorDraft ?: settings.colorFilter).toOptionsState(fullscreen)
+    val isBookmarked = state.chapter != null && state.bookmarks.any { bookmark ->
+        bookmark.chapterId == state.chapter.id && bookmark.page == state.pageIndex
+    }
+    val options = settings.copy(colorFilter = colorDraft ?: settings.colorFilter)
+        .toOptionsState(fullscreen = fullscreen, isBookmarked = isBookmarked)
     fun update(next: DesktopReaderSettings) = controller.readerSettings(next)
     val callbacks = ComposeReaderOptionsCallbacks(
         onDismiss = onDismiss,
@@ -106,57 +102,85 @@ internal fun DesktopReaderOptionsPanel(
         },
         onSuperResolutionChanged = { enabled ->
             update(settings.copy(upscale = settings.upscale.copy(
-                model = if (enabled) settings.upscale.model ?: DesktopUpscaleModel.entries.first() else null)))
+                model = if (enabled) settings.upscale.model ?: DesktopUpscaleModel.entries.first() else null,
+            )))
         },
         onBackgroundChanged = { update(settings.copy(background = DesktopReaderBackground.valueOf(it.name))) },
         onColorFilterChanged = { colorDraft = it.toDesktop() },
         onOpenSettings = onOpenSettings,
     )
-    val actions = remember { DesktopQuickAction.entries.map { ReaderQuickAction(it.name) } }
-    ReaderOptionsPanelHost(
+    fun dismissAndRun(action: () -> Unit): () -> Unit = {
+        onDismiss()
+        action()
+    }
+    val pageSubtitle = remember(state.chapter, state.pageIndex, state.pages.size) {
+        readerChapterPanelSubtitleText(
+            listOf(
+                state.chapter?.let(::desktopChapterTitle),
+                if (state.pages.isNotEmpty()) "${state.pageIndex + 1}/${state.pages.size}" else null,
+            ),
+        )
+    }
+
+    ReaderDestinationOptionsSheet(
+        state = options,
+        callbacks = callbacks,
+        strings = strings,
+        destinationStrings = destinationStrings,
+        features = features,
         colors = rememberMangaReaderPanelColors(settings.background.toShared()),
         surfaceMode = ReaderPanelSurfaceMode.Opaque,
-        onDismissRequest = onDismiss,
-        // A desktop window is a landscape tablet: the tabs are in view without dragging the sheet up.
+        title = state.content?.title.orEmpty(),
+        subtitle = pageSubtitle,
+        primaryPageActions = {
+            listOf(
+                ReaderDestinationActionItem(
+                    icon = if (isBookmarked) ReaderPanelIcons.BookmarkAdded else ReaderPanelIcons.Bookmark,
+                    label = AndroidStrings[if (isBookmarked) "bookmark_remove" else "bookmark_add"],
+                    active = isBookmarked,
+                    testTag = "reader-page-action-bookmark",
+                    onClick = dismissAndRun { controller.toggleBookmark() },
+                ),
+                ReaderDestinationActionItem(
+                    icon = ReaderPanelIcons.Grid,
+                    label = AndroidStrings["chapters_and_pages"],
+                    testTag = "reader-page-action-chapters",
+                    onClick = dismissAndRun(onOpenChapters),
+                ),
+                ReaderDestinationActionItem(
+                    icon = ReaderPanelIcons.Timer,
+                    label = AndroidStrings["automatic_scroll"],
+                    active = autoScroll.active,
+                    testTag = "reader-page-action-autoscroll",
+                    onClick = dismissAndRun { autoScroll.active = !autoScroll.active },
+                ),
+            )
+        },
+        secondaryActions = { navigator ->
+            listOf(
+                ReaderDestinationActionItem(
+                    icon = ReaderPanelIcons.Settings,
+                    label = AndroidStrings["display_options"],
+                    testTag = "reader-page-action-display",
+                    onClick = navigator::openDisplay,
+                ),
+            )
+        },
+        extraSettingsTabs = listOfNotNull(
+            translationOptions?.let {
+                ReaderOptionsTab(AndroidStrings["novel_reader_translation_section"], content = it)
+            },
+        ),
+        // A desktop window is a landscape tablet: the sheet opens expanded without requiring a drag.
         openExpanded = true,
-        quickLayer = {
-            ReaderMangaQuickLayer(
-                state = options,
-                callbacks = callbacks,
-                strings = strings,
-                features = features,
-                actions = actions,
-                actionIcon = { rememberVectorPainter(DesktopQuickAction.valueOf(it.id).icon) },
-                actionLabel = { AndroidStrings[DesktopQuickAction.valueOf(it.id).label] },
-                onAction = { action ->
-                    onDismiss()
-                    when (DesktopQuickAction.valueOf(action.id)) {
-                        DesktopQuickAction.CHAPTERS -> onOpenChapters()
-                        DesktopQuickAction.BOOKMARK -> controller.toggleBookmark()
-                        DesktopQuickAction.AUTO_SCROLL -> autoScroll.active = !autoScroll.active
-                    }
-                },
-            )
-        },
-        details = { dragModifier ->
-            ReaderOptionsDetailTabs(
-                tabs = listOf(
-                    ReaderOptionsTab(strings.tabLayout) { ReaderLayoutOptionsPage(options, callbacks, strings, features) },
-                    ReaderOptionsTab(strings.tabDisplay) { ReaderDisplayOptionsPage(options, callbacks, strings, features) },
-                ) + listOfNotNull(translationOptions?.let {
-                    ReaderOptionsTab(AndroidStrings["novel_reader_translation_section"], content = it)
-                }),
-                settingsDescription = strings.settings,
-                onOpenSettings = onOpenSettings,
-                dragModifier = dragModifier,
-                scopeNote = AndroidStrings["reader_options_scope_note"],
-            )
-        },
     )
 }
 
 /** The desktop settings as Android's panel state. */
-internal fun DesktopReaderSettings.toOptionsState(fullscreen: Boolean) = ComposeReaderOptionsState(
+internal fun DesktopReaderSettings.toOptionsState(
+    fullscreen: Boolean,
+    isBookmarked: Boolean = false,
+) = ComposeReaderOptionsState(
     visible = true,
     mode = readerMode,
     animation = animation,
@@ -171,6 +195,7 @@ internal fun DesktopReaderSettings.toOptionsState(fullscreen: Boolean) = Compose
     cropPages = cropActive,
     superResolution = upscale.model != null,
     colorFilter = colorFilter.toShared(),
+    isBookmarked = isBookmarked,
     background = background.toShared(),
 )
 
@@ -200,6 +225,18 @@ internal fun ReaderColorFilter?.toDesktop(): DesktopReaderColorFilter = this?.le
 } ?: DesktopReaderColorFilter()
 
 internal fun DesktopReaderBackground.toShared() = org.skepsun.kototoro.core.prefs.ReaderBackground.valueOf(name)
+
+internal fun desktopReaderDestinationSheetStrings() = ReaderDestinationSheetStrings(
+    tabPage = AndroidStrings["reader_more_tab_page"],
+    tabNavigate = AndroidStrings["reader_menu_tab_navigate"],
+    tabNavigateA11y = AndroidStrings["reader_menu_tab_navigate_a11y"],
+    tabOptions = AndroidStrings["options"],
+    moreSettingsDescription = AndroidStrings["reader_settings"],
+    sectionPageActions = AndroidStrings["reader_menu_section_page_actions"],
+    sectionReading = AndroidStrings["reader_more_tab_reading"],
+    sectionChapterActions = AndroidStrings["reader_menu_section_chapter_actions"],
+    scopeNote = AndroidStrings["reader_options_scope_note"],
+)
 
 /** Android's text for the shared reader options. */
 internal fun desktopReaderOptionsStrings() = ReaderOptionsStrings(
@@ -249,4 +286,6 @@ internal fun desktopReaderOptionsStrings() = ReaderOptionsStrings(
         contrast = AndroidStrings["contrast"],
         bookEffect = AndroidStrings["book_effect"],
     ),
+    scopeThisTitle = AndroidStrings["reader_scope_this_title"],
+    scopeDefault = AndroidStrings["reader_scope_default"],
 )

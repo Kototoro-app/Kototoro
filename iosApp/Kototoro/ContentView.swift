@@ -2,7 +2,7 @@ import SwiftUI
 import KototoroShared
 
 struct ContentView: View {
-    private enum MainTab: Hashable { case library, browse, records, settings, search }
+    private enum MainTab: Hashable { case browse, library, records, settings, search }
     @ObservedObject var library: LibraryModel
     @StateObject private var sources = SourcesModel.shared
     @StateObject private var storage = ReaderStorageModel()
@@ -14,7 +14,7 @@ struct ContentView: View {
     @State private var incomingLink: IncomingRepositoryLink?
     @State private var openedFileMessage: String?
     @State private var globalSearchQuery = ""
-    @State private var selectedTab = MainTab.library
+    @State private var selectedTab = MainTab.browse
     @State private var resumed: CategoryContent?
     @AppStorage(ContentSpace.key) private var space = ""
     @AppStorage(ContentSpace.enabledKey) private var spacesEnabled = true
@@ -26,11 +26,12 @@ struct ContentView: View {
     var body: some View {
         let latest = resumeLatest
         TabView(selection: $selectedTab) {
-            Tab("作品库", systemImage: "books.vertical", value: MainTab.library) {
-                LibraryView(library: library, sources: sources)
-            }
+            // Browse leads the tab bar and is the launch tab: the tracking-site home is the app's front page.
             Tab("浏览", systemImage: "safari", value: MainTab.browse) {
                 SourcesView(library: library, model: sources)
+            }
+            Tab("作品库", systemImage: "books.vertical", value: MainTab.library) {
+                LibraryView(library: library, sources: sources)
             }
             Tab("记录", systemImage: "clock.arrow.circlepath", value: MainTab.records) {
                 LibraryRecordsView()
@@ -60,6 +61,8 @@ struct ContentView: View {
         .spaceSwitcherPresentation { resumed = $0 }
         .continueReadingPresentation(opened: $resumed)
         .environment(\.openContinueReading) { resumed = $0 }
+        // The browse home's “接下来 · 全部” opens the full reading and update records.
+        .environment(\.openRecords) { selectedTab = .records }
         .task(id: "\(library.recordsRevision)|\(library.history.count)|\(sources.runtime != nil)") {
             await WidgetSnapshot.write(history: library.history, runtime: sources.runtime)
         }

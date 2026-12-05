@@ -9,10 +9,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -34,6 +37,8 @@ import org.skepsun.kototoro.reader.core.PageId
 import org.skepsun.kototoro.reader.core.ReaderViewport
 import org.skepsun.kototoro.reader.core.ViewportMotion
 import org.skepsun.kototoro.reader.image.ReaderImageAsset
+import org.skepsun.kototoro.reader.image.ReaderScaledBitmapCache
+import org.skepsun.kototoro.reader.image.ReaderScalingConfig
 import org.skepsun.kototoro.reader.image.TileStore
 
 /**
@@ -53,6 +58,9 @@ fun ComposeHorizontalSceneRenderer(
     scrollState: ComposeScenePrimaryScrollState = rememberComposeScenePrimaryScrollState(initialScrollX),
     placeholderColor: Color = Color.DarkGray,
     imageColorFilter: ColorFilter? = null,
+    scalingConfig: ReaderScalingConfig = ReaderScalingConfig.Default,
+    canvasScale: Float = 1f,
+    isZoomInteracting: Boolean = false,
     assetProvider: (PageId) -> ImageBitmap? = { null },
     readerAssetProvider: ((PageId) -> ReaderImageAsset?)? = null,
     tileStore: TileStore? = null,
@@ -73,7 +81,21 @@ fun ComposeHorizontalSceneRenderer(
 
     AnimatedDrawBridgeLifecycle(animatedBridge)
 
+    // The gesture below outlives recompositions (it restarts only for a new scene or scroll state), so it reads
+    // the callbacks through these: otherwise a pull would act on the chapter state of when the scene was built.
+    val latestOnScrollProgressChanged by rememberUpdatedState(onScrollProgressChanged)
+    val latestOnMotionChanged by rememberUpdatedState(onMotionChanged)
+    val latestOnOverScroll by rememberUpdatedState(onOverScroll)
+    val latestOnReleaseOverScroll by rememberUpdatedState(onReleaseOverScroll)
+
     val coroutineScope = rememberCoroutineScope()
+    val scaledCache = remember(scalingConfig) {
+        if (scalingConfig.isDefault) null else ReaderScaledBitmapCache(coroutineScope)
+    }
+    DisposableEffect(scaledCache) {
+        onDispose { scaledCache?.clear() }
+    }
+    val scaledCacheRevisionState = scaledCache?.revision?.collectAsState()
     var flingJob by remember { mutableStateOf<Job?>(null) }
     val density = LocalDensity.current
     val decaySpec = remember(density) { splineBasedDecay<Float>(density) }
@@ -95,7 +117,7 @@ fun ComposeHorizontalSceneRenderer(
                     flingJob?.cancel()
                     scrollState.isFlinging = false
                     if (wasFlinging) {
-                        onMotionChanged(ViewportMotion.Idle)
+                        latestOnMotionChanged(ViewportMotion.Idle)
                         down.consume()
                     }
 
@@ -131,7 +153,7 @@ fun ComposeHorizontalSceneRenderer(
                             if (totalDisplacementX > touchSlop || totalDisplacementY > touchSlop) {
                                 dragStarted = true
                                 scrollState.isDragging = true
-                                onMotionChanged(
+                                latestOnMotionChanged(
                                     ViewportMotion(
                                         isDragging = true,
                                         timestampNanos = change.uptimeMillis * 1_000_000L,
@@ -150,8 +172,8 @@ fun ComposeHorizontalSceneRenderer(
                             val desiredScroll = scrollState.offset + deltaX
                             val newScroll = desiredScroll.coerceIn(0f, maxScroll)
                             val overscrollDelta = desiredScroll - newScroll
-                            if (overscrollDelta != 0f && onOverScroll != null) {
-                                onOverScroll(overscrollDelta)
+                            if (overscrollDelta != 0f) {
+                                latestOnOverScroll?.invoke(overscrollDelta)
                             }
 
                             val motion = ViewportMotion(
@@ -161,12 +183,12 @@ fun ComposeHorizontalSceneRenderer(
                                 timestampNanos = change.uptimeMillis * 1_000_000L,
                             )
                             scrollState.snapTo(newScroll)
-                            onMotionChanged(motion)
-                            onScrollProgressChanged(newScroll, maxScroll)
+                            latestOnMotionChanged(motion)
+                            latestOnScrollProgressChanged(newScroll, maxScroll)
                         }
                     } while (event.changes.any { it.pressed })
 
-                    onReleaseOverScroll?.invoke()
+                    latestOnReleaseOverScroll?.invoke()
 
                     if (dragStarted) {
                         scrollState.isDragging = false
@@ -175,7 +197,7 @@ fun ComposeHorizontalSceneRenderer(
 
                         if (kotlin.math.abs(initialVelocityX) > 100f) {
                             scrollState.isFlinging = true
-                            onMotionChanged(
+                            latestOnMotionChanged(
                                 ViewportMotion(
                                     velocityX = initialVelocityX,
                                     velocityY = 0f,
@@ -203,8 +225,8 @@ fun ComposeHorizontalSceneRenderer(
                                             timestampNanos = System.nanoTime(),
                                         )
                                         scrollState.snapTo(clamped)
-                                        onMotionChanged(motion)
-                                        onScrollProgressChanged(clamped, maxScroll)
+                                        latestOnMotionChanged(motion)
+                                        latestOnScrollProgressChanged(clamped, maxScroll)
                                         if (clamped <= 0f || clamped >= maxScroll) {
                                             cancelAnimation()
                                         }
@@ -213,21 +235,24 @@ fun ComposeHorizontalSceneRenderer(
                                     // Fling was interrupted by a new touch down
                                 } finally {
                                     scrollState.isFlinging = false
-                                    onMotionChanged(ViewportMotion.Idle)
+                                    latestOnMotionChanged(ViewportMotion.Idle)
                                 }
                             }
                         } else {
-                            onMotionChanged(ViewportMotion.Idle)
+                            latestOnMotionChanged(ViewportMotion.Idle)
                         }
                     } else {
                         scrollState.isDragging = false
-                        onMotionChanged(ViewportMotion.Idle)
+                        latestOnMotionChanged(ViewportMotion.Idle)
                     }
                 }
             }
             .drawWithContent {
-                // DRAW PHASE: Read scrollState.offset here.
-                // Modifying scrollState schedules a redraw without triggering Composition or Layout!
+                scaledCache?.beginDraw()
+                // DRAW PHASE: Read scrollState.offset and scaledCacheRevisionState here.
+                // Modifying either schedules a redraw without triggering Composition or Layout!
+                @Suppress("UNUSED_EXPRESSION")
+                scaledCacheRevisionState?.value
                 val currentX = scrollState.offset
                 val vWidth = size.width
                 val vHeight = size.height
@@ -251,6 +276,10 @@ fun ComposeHorizontalSceneRenderer(
                         assetProvider = assetProvider,
                         readerAssetProvider = readerAssetProvider,
                         animatedBridge = animatedBridge,
+                        scalingConfig = scalingConfig,
+                        scaledCache = scaledCache,
+                        isInteracting = scrollState.isDragging || scrollState.isFlinging || isZoomInteracting,
+                        canvasScale = canvasScale,
                     )
                 }
 

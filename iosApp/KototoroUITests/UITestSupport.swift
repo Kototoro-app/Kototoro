@@ -19,6 +19,32 @@ extension XCUIApplication {
         }
     }
 
+    /// Browse → 内容源: the installed sources, one tap behind the browse home's toolbar. A resumed work's cover is
+    /// closed first, as it would hide the browse page.
+    func openSourceCatalog(file: StaticString = #filePath, line: UInt = #line) {
+        mainTab("浏览").tap()
+        if navigationBars.buttons["关闭"].exists { navigationBars.buttons["关闭"].tap() }
+        if navigationBars["内容源"].exists { return }
+        let entry = buttons["browse.sources"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 30), debugDescription, file: file, line: line)
+        entry.tap()
+        XCTAssertTrue(navigationBars["内容源"].waitForExistence(timeout: 10), debugDescription, file: file, line: line)
+    }
+
+    /// Browse home → a section's “全部” (`browse.hero.all` the lead's section, `browse.site.all` the first rail
+    /// below the lead, `browse.site.all.<sectionId>` subsequent rails, `browse.suggestions.all` suggestions),
+    /// scrolling the lazy home until the entry is materialized and can be tapped.
+    func openBrowseSection(_ identifier: String, file: StaticString = #filePath, line: UInt = #line) {
+        mainTab("浏览").tap()
+        let entry = buttons[identifier]
+        if !entry.waitForExistence(timeout: identifier == "browse.hero.all" ? 30 : 8) {
+            for _ in 0..<12 where !entry.exists { swipeUp() }
+        }
+        XCTAssertTrue(entry.waitForExistence(timeout: 20), debugDescription, file: file, line: line)
+        for _ in 0..<10 where !entry.isHittable { swipeUp() }
+        entry.tap()
+    }
+
     /// Records → Bookmarks → the notes overview of every work.
     func openNotes(file: StaticString = #filePath, line: UInt = #line) {
         mainTab("记录").tap()
@@ -52,11 +78,23 @@ extension XCUIApplication {
         return buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", identifier, title)).firstMatch
     }
 
-    /// Opens an action nested inside the library's top-right More menu (e.g. category.add / category.manage).
+    /// The app launches on 浏览 (the first tab); this selects 作品库 and waits for its toolbar.
+    @discardableResult
+    func openLibraryTab(file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let tab = mainTab("作品库")
+        XCTAssertTrue(tab.waitForExistence(timeout: 30), debugDescription, file: file, line: line)
+        if !tab.isSelected { tab.tap() }
+        let more = buttons["library.more"]
+        XCTAssertTrue(more.waitForExistence(timeout: 30), debugDescription, file: file, line: line)
+        return more
+    }
+
+    /// Opens an action nested inside the library's top-right More menu (e.g. category.add / category.manage),
+    /// selecting the library tab first since the app launches on 浏览.
     /// Actions stay disabled while the library loads; the menu shows the state it opened with, so it is
     /// closed and reopened until the action is enabled.
     func openLibraryMenuItem(_ identifier: String, file: StaticString = #filePath, line: UInt = #line) {
-        let more = buttons["library.more"]
+        let more = openLibraryTab(file: file, line: line)
         XCTAssertTrue(more.waitForExistence(timeout: 30), debugDescription, file: file, line: line)
         let item = libraryMenuItem(identifier)
         let deadline = Date().addingTimeInterval(30)
@@ -70,6 +108,21 @@ extension XCUIApplication {
         }
         XCTAssertTrue(item.isEnabled, debugDescription, file: file, line: line)
         item.tap()
+    }
+
+    /// The tracking work's source search, on its details page: there before a source work is known, or in the
+    /// source-switching sheet once the page has converged on one (an earlier test may have bound the work).
+    func trackingSourceSearch(timeout: TimeInterval = 15) -> XCUIElement {
+        let search = buttons["tracking.searchWork"]
+        let switchSource = buttons["details.trackingSources"]
+        let either = NSPredicate { _, _ in search.exists || switchSource.exists }
+        _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: either, object: nil)], timeout: timeout)
+        if !search.exists && switchSource.exists {
+            for _ in 0..<4 where !switchSource.isHittable { collectionViews.firstMatch.swipeDown() }
+            switchSource.tap()
+            _ = search.waitForExistence(timeout: timeout)
+        }
+        return search
     }
 
     /// Reading stays in the header until it scrolls away, then moves to the native toolbar.

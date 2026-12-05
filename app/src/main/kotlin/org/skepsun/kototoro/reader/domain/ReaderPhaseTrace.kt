@@ -57,5 +57,6 @@ internal object ReaderPhaseTrace {
     const val DOWNLOAD = "Reader.Download"
     const val PREPARE = "Reader.Prepare"
     const val SUPERRESOLUTION = "Reader.SuperResolution"
+    const val RESAMPLE = "Reader.Resample"
     const val DECODE_ASSET = "Reader.DecodeAsset"
 }

@@ -64,4 +64,8 @@
         <item quantity="one">有 %1$d 部作品連續 %2$d 次或以上檢查失敗</item>
         <item quantity="other">有 %1$d 部作品連續 %2$d 次或以上檢查失敗</item>
     </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">%1$d 部作品</item>
+        <item quantity="other">%1$d 部作品</item>
+    </plurals>
 </resources>

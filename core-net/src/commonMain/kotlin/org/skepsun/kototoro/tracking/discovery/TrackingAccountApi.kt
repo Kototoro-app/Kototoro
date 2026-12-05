@@ -6,6 +6,11 @@ import io.ktor.client.request.*
 import io.ktor.client.request.forms.FormDataContent
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.*
+import io.ktor.client.plugins.ResponseException
+import io.ktor.client.statement.HttpResponse
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 import kotlin.math.roundToInt
@@ -19,6 +24,7 @@ data class TrackingSession(
     val refreshToken: String? = null,
     val userId: String = "",
     val username: String = "",
+    val avatarUrl: String? = null,
 )
 
 /** Scores use 0..10; statuses use stable names, independent of a site's wire representation. */
@@ -38,7 +44,15 @@ data class TrackingCollectionItem(val item: TrackingMetadata, val entry: Trackin
 class TrackingAccountApi(private val client: HttpClient, private val configs: Map<Int, TrackingClientConfig>) {
     private val catalog = PublicTrackingApi(client, configs.mapValues { it.value.clientId })
     fun wireStatus(service: Int, status: String, kind: String): String = status(service, status, kind)
-    fun authorizationUrl(service: Int, state: String, verifier: String): String {
+    /**
+     * The browser sign-in page. Suspends because TMDB first needs a request token from its API; the token comes back
+     * as the redirect's `request_token`, which is then the `code` for [authorize].
+     */
+    suspend fun authorizationUrl(service: Int, state: String, verifier: String): String {
+        if (service == TMDB) {
+            val token = requireNotNull(tmdb(null, "/authentication/token/new").str("request_token")) { "网站未返回有效授权" }
+            return "$TMDB_WEB/authenticate/$token?redirect_to=${redirect(TMDB)}"
+        }
         val (base, _) = oauthEndpoints(service)
         val config = config(service)
         return URLBuilder(base).apply {
@@ -56,6 +70,13 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
 
     suspend fun authorize(service: Int, code: String, verifier: String): TrackingSession {
         require(code.isNotBlank())
+        if (service == TMDB) {
+            // The approved request token becomes a permanent session; TMDB sessions have no refresh token.
+            val data = tmdb(null, "/authentication/session/new", "POST",
+                body = buildJsonObject { put("request_token", code) })
+            check(data["success"]?.jsonPrimitive?.booleanOrNull != false) { "网站未接受本次授权" }
+            return identify(TrackingSession(TMDB, requireNotNull(data.str("session_id")) { "网站未返回有效授权" }))
+        }
         val (_, endpoint) = oauthEndpoints(service)
         val cfg = config(service)
         val params = mapOf("grant_type" to "authorization_code", "client_id" to cfg.clientId,
@@ -95,13 +116,13 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
         }
         val data = tokenRequest(endpoint, params)
         return tokenSession(session.service, data).copy(userId = session.userId, username = session.username,
-            refreshToken = data.str("refresh_token") ?: token)
+            avatarUrl = session.avatarUrl, refreshToken = data.str("refresh_token") ?: token)
     }
 
     private suspend fun identify(session: TrackingSession): TrackingSession {
         val data = when (session.service) {
             1 -> request("https://shikimori.io/api/users/whoami", session = session).jsonObject
-            2 -> graphql("query { Viewer { id name } }", session).obj("Viewer")
+            2 -> graphql("query { Viewer { id name avatar { large medium } } }", session).obj("Viewer")
             3 -> request("https://api.myanimelist.net/v2/users/@me", session = session).jsonObject
             4 -> request("https://kitsu.app/api/edge/users", params = mapOf("filter[self]" to "true"), session = session)
                 .jsonObject.arr("data").first().jsonObject.let { it.obj("attributes") + ("id" to it.getValue("id")) }.let(::JsonObject)
@@ -110,12 +131,26 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
             7 -> request("https://api.simkl.com/users/settings", session = session).jsonObject.let {
                 JsonObject(it.obj("user") + ("id" to (it.obj("account")["id"] ?: JsonNull)))
             }
+            TMDB -> return tmdbIdentify(session)
             else -> error("Unsupported account")
         }
         val id = requireNotNull(data.str("id") ?: data.str("user_id")) { "网站未返回账号身份" }
         require(id.toLongOrNull()?.let { it > 0 } == true) { "网站返回了无效的账号身份" }
-        return session.copy(userId = id,
-            username = data.str("nickname") ?: data.str("name") ?: data.str("username") ?: id)
+        val avatar = when (session.service) {
+            1 -> data.obj("image").str("x160") ?: data.str("avatar")
+            2 -> data.obj("avatar").str("large") ?: data.obj("avatar").str("medium")
+            3 -> data.str("picture")
+            4 -> data.obj("avatar").str("large") ?: data.obj("avatar").str("medium") ?: data.obj("avatar").str("original")
+            5 -> data.obj("avatar").str("large") ?: data.obj("avatar").str("medium") ?: data.obj("avatar").str("small")
+            6 -> data.obj("avatar").str("url")
+            7 -> data.str("avatar")
+            else -> null
+        }?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+        return session.copy(
+            userId = id,
+            username = data.str("nickname") ?: data.str("name") ?: data.str("username") ?: id,
+            avatarUrl = avatar,
+        )
     }
 
     /** Reads before writing, so connecting a work never resets existing progress or rating. */
@@ -138,6 +173,7 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
             // MU and SIMKL expose the user's list rather than a single entry endpoint.
             6 -> mangaUpdatesEntry(session, id)
             7 -> simklEntry(session, id, kind)
+            TMDB -> tmdbEntry(session, id)
             else -> error("Unsupported account")
         }
     }
@@ -145,6 +181,7 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
     /** Lists stay remote until the user selects a local work; fetching does not import or overwrite library records. */
     suspend fun collection(session: TrackingSession, kind: String, status: String, page: Int): List<TrackingCollectionItem> {
         require(page > 0 && site(session).supports(if (kind.startsWith("VIDEO")) "VIDEO" else kind))
+        if (session.service == TMDB) return tmdbCollection(session, kind, status, page)
         val wire = status(session.service, status, kind)
         val type = if (kind == "VIDEO") "anime" else "manga"
         val offset = (page - 1) * 20
@@ -207,6 +244,7 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
         require(value.remoteId > 0 && value.progress in 0..100_000 && value.score.isFinite() && value.score in 0f..10f)
         require(site(session).supports(if (kind.startsWith("VIDEO")) "VIDEO" else kind))
         if (session.service == 7 && kind == "VIDEO_MOVIE") require(value.progress <= 1)
+        if (session.service == TMDB) return tmdbUpdate(session, value)
         val status = status(session.service, value.status, kind)
         val id = value.remoteId
         val type = if (kind == "VIDEO") "anime" else "manga"
@@ -288,6 +326,8 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
     /** Automatic updates intentionally carry only progress. They must not rewrite user-edited remote fields. */
     suspend fun advance(session: TrackingSession, kind: String, entry: TrackingEntry, progress: Int): TrackingEntry {
         require(progress > entry.progress && progress <= 100_000)
+        // TMDB keeps no watch progress; there is nothing to send.
+        if (session.service == TMDB) return entry
         val id = entry.remoteId
         val anime = kind == "VIDEO"
         when (session.service) {
@@ -317,6 +357,138 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
             })
         }
         return entry.copy(progress = progress)
+    }
+
+    /** Sites and media kinds whose connected account can produce recommendations from its own list. */
+    fun supportsPersonalizedRecommendations(service: Int, mediaKind: String): Boolean = when (service) {
+        2 -> mediaKind in listOf("VIDEO", "MANGA", "NOVEL")
+        3, TMDB -> mediaKind == "VIDEO"
+        else -> false
+    }
+
+    /**
+     * Recommendations derived from the account's own list. Works already on the list are left out where the site
+     * says so (AniList, TMDB; MAL's suggestions already skip them). TMDB builds one page from up to four seeds.
+     */
+    suspend fun personalizedRecommendations(session: TrackingSession, mediaKind: String, page: Int = 1): TrackingPage {
+        require(page > 0)
+        require(supportsPersonalizedRecommendations(session.service, mediaKind)) { "此网站不支持该作品类型的推荐" }
+        val result = when (session.service) {
+            3 -> {
+                val data = request("https://api.myanimelist.net/v2/anime/suggestions", params = mapOf("limit" to "20",
+                    "offset" to "${(page - 1) * 20}", "fields" to MAL_SUGGESTION_FIELDS), session = session).jsonObject
+                TrackingPage(data.arr("data").map { catalog.catalogItem(PublicTrackingSite.MAL, it.jsonObject.obj("node"), "VIDEO") },
+                    hasMore = data.obj("paging")["next"].let { it != null && it !is JsonNull })
+            }
+            2 -> {
+                val data = graphql("""query { Page(page: $page, perPage: 25) { pageInfo { hasNextPage }
+                    recommendations(onList: true, sort: RATING_DESC) { mediaRecommendation { id type format
+                    title { userPreferred native } coverImage { large } averageScore meanScore genres startDate { year }
+                    episodes chapters siteUrl mediaListEntry { id } } } } }""", session).obj("Page")
+                val items = data.arr("recommendations").mapNotNull { it.jsonObject["mediaRecommendation"] as? JsonObject }
+                    .filter { it["mediaListEntry"].let { entry -> entry == null || entry is JsonNull } }
+                    .map { catalog.catalogItem(PublicTrackingSite.ANILIST, it, mediaKind) }
+                    .filter { it.mediaKind == mediaKind }
+                TrackingPage(items, data.obj("pageInfo")["hasNextPage"]?.jsonPrimitive?.booleanOrNull == true)
+            }
+            else -> if (page > 1) TrackingPage(emptyList(), false) else tmdbRecommendations(session)
+        }
+        return result.copy(items = result.items.filter { it.remoteId > 0 && it.title.isNotBlank() }.distinctBy { it.remoteId })
+    }
+
+    private suspend fun tmdbIdentify(session: TrackingSession): TrackingSession {
+        val data = tmdb(session, "/account")
+        val id = requireNotNull(data.str("id")) { "网站未返回账号身份" }
+        require(id.toLongOrNull()?.let { it > 0 } == true) { "网站返回了无效的账号身份" }
+        val avatar = data.obj("avatar")
+        val avatarUrl = avatar.obj("tmdb").str("avatar_path")?.takeIf { it.isNotBlank() }?.let { "$TMDB_AVATAR$it" }
+            ?: avatar.obj("gravatar").str("hash")?.takeIf { it.isNotBlank() }?.let { "https://www.gravatar.com/avatar/$it" }
+        return session.copy(userId = id,
+            username = data.str("username")?.takeIf { it.isNotBlank() } ?: data.str("name")?.takeIf { it.isNotBlank() } ?: id,
+            avatarUrl = avatarUrl)
+    }
+
+    /** TMDB has no list entry: a title is planned while on the watchlist, and watched once rated without being on it. */
+    private suspend fun tmdbEntry(session: TrackingSession, id: Long): TrackingEntry? {
+        val (tmdbId, isTv) = tmdbDecode(id)
+        val data = tmdb(session, "/${tmdbPath(isTv)}/$tmdbId/account_states", missing = true) as? JsonObject ?: return null
+        val watchlist = data["watchlist"]?.jsonPrimitive?.booleanOrNull == true
+        val score = (data["rated"] as? JsonObject)?.decimal("value") ?: 0f
+        if (!watchlist && score <= 0f) return null
+        return TrackingEntry(id, status = if (watchlist) "PLANNED" else "COMPLETED", score = score,
+            remoteStatus = if (watchlist) "watchlist" else "watched")
+    }
+
+    private suspend fun tmdbCollection(session: TrackingSession, kind: String, status: String, page: Int): List<TrackingCollectionItem> {
+        val list = when (status) { "PLANNED" -> "watchlist"; "COMPLETED" -> "rated"; else -> return emptyList() }
+        return tmdbScopes(kind).flatMap { isTv ->
+            tmdbList(session, list, isTv, page).map { (item, score) ->
+                TrackingCollectionItem(item, TrackingEntry(item.remoteId, status = status, score = score,
+                    remoteStatus = if (list == "watchlist") "watchlist" else "watched"))
+            }
+        }
+    }
+
+    /** Progress and notes are not kept by TMDB, so they are dropped from the returned entry. */
+    private suspend fun tmdbUpdate(session: TrackingSession, value: TrackingEntry): TrackingEntry {
+        val (tmdbId, isTv) = tmdbDecode(value.remoteId)
+        val planned = value.status == "PLANNED"
+        tmdb(session, "/account/${session.userId}/watchlist", "POST", body = buildJsonObject {
+            put("media_type", tmdbPath(isTv)); put("media_id", tmdbId); put("watchlist", planned)
+        })
+        val score = if (value.score > 0f) ((value.score * 2).roundToInt() / 2f).coerceIn(0.5f, 10f) else 0f
+        if (score > 0f) {
+            tmdb(session, "/${tmdbPath(isTv)}/$tmdbId/rating", "POST", body = buildJsonObject { put("value", score) })
+        } else {
+            tmdb(session, "/${tmdbPath(isTv)}/$tmdbId/rating", "DELETE", missing = true)
+        }
+        return value.copy(progress = 0, note = "", score = score, remoteStatus = if (planned) "watchlist" else "watched")
+    }
+
+    /**
+     * Seeds are the best-rated titles (topped up from the watchlist), and each seed's TMDB recommendations are
+     * interleaved so one seed does not fill the page. Titles already rated or on the watchlist are left out.
+     */
+    private suspend fun tmdbRecommendations(session: TrackingSession): TrackingPage = coroutineScope {
+        val lists = listOf("rated" to false, "rated" to true, "watchlist" to false, "watchlist" to true)
+            .map { (list, isTv) -> async { list to tmdbList(session, list, isTv, 1) } }.awaitAll()
+        val rated = lists.filter { it.first == "rated" }.flatMap { it.second }.sortedByDescending { it.second }.map { it.first }
+        val watchlist = lists.filter { it.first == "watchlist" }.flatMap { it.second }.map { it.first }
+        val known = (rated + watchlist).mapTo(HashSet()) { it.remoteId }
+        val seeds = (rated + watchlist).distinctBy { it.remoteId }.take(TMDB_SEEDS)
+        val batches = seeds.map { seed ->
+            async {
+                val (tmdbId, isTv) = tmdbDecode(seed.remoteId)
+                tmdb(session, "/${tmdbPath(isTv)}/$tmdbId/recommendations").arr("results")
+                    .mapNotNull { (it as? JsonObject)?.let { row -> catalog.tmdbItem(row, isTv) } }
+            }
+        }.awaitAll()
+        val items = (0 until (batches.maxOfOrNull { it.size } ?: 0)).flatMap { index -> batches.mapNotNull { it.getOrNull(index) } }
+            .filter { it.remoteId !in known }.distinctBy { it.remoteId }
+        TrackingPage(items.take(20), hasMore = false)
+    }
+
+    /** One page of an account list, with the user's rating (0 on the watchlist). */
+    private suspend fun tmdbList(session: TrackingSession, list: String, isTv: Boolean, page: Int): List<Pair<TrackingMetadata, Float>> =
+        tmdb(session, "/account/${session.userId}/$list/${if (isTv) "tv" else "movies"}", params = mapOf("page" to "$page",
+            "sort_by" to "created_at.desc")).arr("results").mapNotNull { raw ->
+            val row = raw as? JsonObject ?: return@mapNotNull null
+            catalog.tmdbItem(row, isTv)?.let { it to (row.decimal("rating") ?: 0f) }
+        }
+
+    private fun tmdbScopes(kind: String) = when (kind) { "VIDEO_MOVIE" -> listOf(false); "VIDEO_TV" -> listOf(true); else -> listOf(false, true) }
+    private fun tmdbDecode(id: Long): Pair<Long, Boolean> = (id shr 1) to (id and 1L == 1L)
+    private fun tmdbPath(isTv: Boolean) = if (isTv) "tv" else "movie"
+
+    /**
+     * TMDB v3 takes the API key and session as query parameters, so its failures are reported without the URL to keep
+     * both out of messages and logs.
+     */
+    private suspend fun tmdb(session: TrackingSession?, path: String, method: String = "GET", params: Map<String, String> = emptyMap(),
+        body: JsonElement? = null, missing: Boolean = false): JsonObject {
+        val auth = mapOf("api_key" to config(TMDB).clientId) + (session?.let { mapOf("session_id" to it.accessToken) } ?: emptyMap())
+        val result = request("$TMDB_API$path", method, auth + params, body = body, missing = missing, redact = true)
+        return result as? JsonObject ?: if (missing) JsonObject(emptyMap()) else error("网站返回了无效的数据")
     }
 
     private suspend fun mangaUpdatesEntry(session: TrackingSession, id: Long): TrackingEntry? {
@@ -390,6 +562,8 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
         5 -> listOf("1", "3", "2", "4", "5")
         6 -> listOf("1", "0", "2", "4", "3")
         7 -> listOf("plantowatch", "watching", "completed", "hold", "dropped")
+        // TMDB only has the watchlist (planned) and ratings; on hold and dropped are simply off the watchlist.
+        TMDB -> listOf("watchlist", "watching", "watched", "none", "none")
         else -> error("Unsupported account")
     }
 
@@ -408,10 +582,11 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
             form = if (json) null else params).jsonObject
 
     private suspend fun request(url: String, method: String = "GET", params: Map<String, String> = emptyMap(),
-        session: TrackingSession? = null, body: JsonElement? = null, form: Map<String, String>? = null, missing: Boolean = false): JsonElement {
+        session: TrackingSession? = null, body: JsonElement? = null, form: Map<String, String>? = null, missing: Boolean = false,
+        redact: Boolean = false): JsonElement {
         val response = client.request(url) {
             this.method = HttpMethod.parse(method)
-            expectSuccess = !missing
+            expectSuccess = !missing && !redact
             params.forEach { (key, value) -> parameter(key, value) }
             header("User-Agent", "Kototoro/1.0 (https://github.com/skepsun/Kototoro)")
             if (session != null) {
@@ -426,7 +601,10 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
             if (form != null) setBody(FormDataContent(Parameters.build { form.forEach { (key, value) -> append(key, value) } }))
         }
         if (missing && response.status == HttpStatusCode.NotFound) return JsonNull
-        if (!response.status.isSuccess()) throw io.ktor.client.plugins.ClientRequestException(response, "")
+        if (!response.status.isSuccess()) {
+            if (redact) throw RedactedResponseException(response)
+            throw io.ktor.client.plugins.ClientRequestException(response, "")
+        }
         val text = response.bodyAsText()
         val result = if (text.isBlank()) JsonObject(emptyMap()) else Json.parseToJsonElement(text)
         if (result is JsonObject) {
@@ -443,7 +621,7 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
         requireNotNull(data.str("access_token")) { "网站未返回有效授权" }, data.str("refresh_token"))
     private fun site(session: TrackingSession) = PublicTrackingSite.entries.first { it.id == session.service }
     private fun config(service: Int) = configs[service]?.takeIf { it.clientId.isNotBlank() } ?: error("此网站缺少应用授权配置")
-    private fun redirect(service: Int) = "kototoro://${when (service) { 1 -> "shikimori"; 2 -> "anilist"; 3 -> "mal"; 5 -> "bangumi"; 7 -> "simkl"; else -> error("Unsupported OAuth") }}-auth"
+    private fun redirect(service: Int) = "kototoro://${when (service) { 1 -> "shikimori"; 2 -> "anilist"; 3 -> "mal"; 5 -> "bangumi"; 7 -> "simkl"; TMDB -> "tmdb"; else -> error("Unsupported OAuth") }}-auth"
     private fun oauthEndpoints(service: Int): Pair<String, String> = when (service) {
         1 -> "https://shikimori.io/oauth/authorize" to "https://shikimori.io/oauth/token"
         2 -> "https://anilist.co/api/v2/oauth/authorize" to "https://anilist.co/api/v2/oauth/token"
@@ -452,4 +630,18 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
         7 -> "https://simkl.com/oauth/authorize" to "https://api.simkl.com/oauth/token"
         else -> error("此网站使用账号密码登录")
     }
+
+    private companion object {
+        const val TMDB = 9
+        const val TMDB_SEEDS = 4
+        const val TMDB_API = "https://api.themoviedb.org/3"
+        const val TMDB_WEB = "https://www.themoviedb.org"
+        const val TMDB_AVATAR = "https://image.tmdb.org/t/p/w185"
+        const val MAL_SUGGESTION_FIELDS = "id,title,main_picture,mean,start_date,genres,num_episodes,media_type"
+    }
+}
+
+/** An HTTP failure whose message carries only the status, never the request URL (which may hold keys or sessions). */
+class RedactedResponseException internal constructor(response: HttpResponse) : ResponseException(response, "") {
+    override val message: String = "HTTP ${response.status.value}"
 }

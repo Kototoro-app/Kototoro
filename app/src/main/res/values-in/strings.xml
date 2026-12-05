@@ -1425,7 +1425,7 @@
     <string name="novel_preview_body_secondary">雨已经停了，街面却还留着一层安静的微光。他抬起头，缓缓吸了一口气，然后向前走去。</string>
     <string name="novel_preview_caption">Pratinjau langsung</string>
     <string name="novel_first_line_indent">Indentasi Baris Pertama</string>
-    <string name="novel_book_styles">Tata Letak Buku (Judul EPUB, perataan, penekanan)</string>
+    <string name="novel_book_styles">Tata Letak Buku (Judul, perataan, penekanan)</string>
     <string name="novel_dual_page_mode">Mode Halaman Ganda (Lanskap/Tablet)</string>
     <string name="novel_fullscreen_mode">Membaca Imersif</string>
     <string name="novel_show_reading_status">Tampilkan Status Membaca</string>
@@ -3829,6 +3829,8 @@
     <string name="favourites_shelf_updated">%1$d diperbarui</string>
     <string name="favourites_shelf_title">Lanjutkan membaca</string>
     <string name="favourites_shelf_toggle">Tampilkan rak lanjut membaca</string>
+    <string name="favourites_shelf_title_watching">Lanjutkan menonton</string>
+    <string name="favourites_shelf_toggle_watching">Tampilkan rak lanjutkan menonton</string>
     <string name="card_progress_percent_read">Dibaca %1$d%%</string>
     <string name="card_progress_percent_left">Sisa %1$d%%</string>
     <string name="card_progress_chapters_read">%1$d ch. dibaca</string>

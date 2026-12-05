@@ -1403,7 +1403,7 @@
     <string name="novel_preview_body_secondary">雨已经停了，街面却还留着一层安静的微光。他抬起头，缓缓吸了一口气，然后向前走去。</string>
     <string name="novel_preview_caption">நேரலை முன்னோட்டம்</string>
     <string name="novel_first_line_indent">முதல் வரி உள்ஒதுக்கம்</string>
-    <string name="novel_book_styles">புத்தக தளவமைப்பு (EPUB தலைப்புகள், சீரமைப்பு, அழுத்தம்)</string>
+    <string name="novel_book_styles">புத்தக தளவமைப்பு (தலைப்புகள், சீரமைப்பு, அழுத்தம்)</string>
     <string name="novel_dual_page_mode">இரட்டைப் பக்க முறை (நிலப்பரப்பு/டப்லெட்)</string>
     <string name="novel_fullscreen_mode">மூழ்கும் வாசிப்பு</string>
     <string name="novel_show_reading_status">வாசிப்பு நிலையைக் காட்டு</string>

@@ -14,6 +14,7 @@ data class FavouriteMembershipRow(
     @ColumnInfo(name = "sort_key") val sortKey: Int,
     @ColumnInfo(name = "created_at") val createdAt: Long,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
+    @ColumnInfo(name = "folder") val folder: String? = null,
 )
 
 /**

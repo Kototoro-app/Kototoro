@@ -21,6 +21,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -215,6 +216,8 @@ fun ComposeScenePagedReader(
     isCropEnabled: Boolean = false,
     bitmapConfig: Bitmap.Config = Bitmap.Config.ARGB_8888,
     imageColorFilter: ColorFilter? = null,
+    scalingConfig: org.skepsun.kototoro.reader.image.ReaderScalingConfig =
+        org.skepsun.kototoro.reader.image.ReaderScalingConfig.Default,
     pageOverlay: @Composable BoxScope.() -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -222,6 +225,7 @@ fun ComposeScenePagedReader(
 
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+    val metricsStore = LocalReaderPageMetricsStore.current
 
     var viewportWidthPx by remember { mutableFloatStateOf(0f) }
     var viewportHeightPx by remember { mutableFloatStateOf(0f) }
@@ -232,7 +236,8 @@ fun ComposeScenePagedReader(
         { id -> currentPageMap.value[id.value]?.takeUnless { it.isChapterBreak } }
     }
 
-    val adapter = remember(imagePipeline, imageLoader, isCropEnabled, bitmapConfig, isReaderOptimizationEnabled) {
+    val lodTolerance = org.skepsun.kototoro.reader.ui.scaling.resolveLodResolutionTolerance(scalingConfig.downsampling)
+    val adapter = remember(imagePipeline, imageLoader, isCropEnabled, bitmapConfig, isReaderOptimizationEnabled, lodTolerance) {
         KototoroImagePipelineAdapter(
             context = context,
             composePipeline = imagePipeline,
@@ -242,6 +247,11 @@ fun ComposeScenePagedReader(
             isCropEnabled = isCropEnabled,
             bitmapConfig = bitmapConfig,
             isReaderOptimizationEnabled = isReaderOptimizationEnabled,
+            decodePlanner = org.skepsun.kototoro.reader.image.DecodePlanner(
+                lodPolicy = org.skepsun.kototoro.reader.image.ReaderLodPolicy(
+                    resolutionToleranceFraction = lodTolerance,
+                ),
+            ),
             viewportSizeProvider = {
                 IntSize(
                     viewportWidthPx.toInt().coerceAtLeast(100),
@@ -250,6 +260,14 @@ fun ComposeScenePagedReader(
             },
         )
     }
+
+    val scaledCache = remember(scalingConfig) {
+        if (scalingConfig.isDefault) null else org.skepsun.kototoro.reader.image.ReaderScaledBitmapCache(coroutineScope)
+    }
+    DisposableEffect(scaledCache) {
+        onDispose { scaledCache?.clear() }
+    }
+    val scaledCacheRevisionState = scaledCache?.revision?.collectAsState()
 
     DisposableEffect(adapter) {
         onDispose { adapter.close() }
@@ -317,19 +335,21 @@ fun ComposeScenePagedReader(
     // longer hand-rolls the prefetch request list. Lookahead narrows when the user enabled
     // preload reduction (battery/data saver).
     val transitionStyle = remember(pageAnimation) { resolveScenePageTransition(pageAnimation) }
-    val resourceWindowPlanner = remember(isPreloadReductionEnabled, transitionStyle) {
+    val resourceWindowPlanner = remember(isPreloadReductionEnabled, transitionStyle, isDoublePage, adapter) {
         PagedSceneResourceWindowStrategy(
             lookaheadSlots = if (isPreloadReductionEnabled) 1 else 2,
-            prepareAdjacentSlots = transitionStyle == ScenePageTransition.COVER,
+            prepareAdjacentSlots = transitionStyle == ScenePageTransition.COVER ||
+                (isDoublePage && !isPreloadReductionEnabled),
         )
     }
-    // Gesture and decode callbacks outlive recomposition when the animation preference changes.
+    // Gesture and decode callbacks outlive recomposition when the animation preference or scaling adapter changes.
     val currentResourceWindowPlanner = rememberUpdatedState(resourceWindowPlanner)
+    val currentAdapter = rememberUpdatedState(adapter)
 
     val pageCurlState = rememberComposeReaderPageCurlState()
     // The renderer reports the limits it will actually draw within, once, from the canvas it draws
     // into: the decode planner's policy ceiling is an upper bound, not a per-device measurement.
-    var rendererCapabilitiesReported by remember { mutableStateOf(false) }
+    var rendererCapabilitiesReported by remember(adapter) { mutableStateOf(false) }
     // Slot the in-flight page transition is anchored on: the slot the current drag started from,
     // or the nearest slot while idle. Cover keeps this page in place; curl folds it away.
     var transitionAnchorSlot by remember { mutableIntStateOf(initialPosition) }
@@ -393,6 +413,8 @@ fun ComposeScenePagedReader(
 
     var snapAnimationJob by remember { mutableStateOf<Job?>(null) }
     var zoomAnimationJob by remember { mutableStateOf<Job?>(null) }
+    var isZoomGestureActive by remember { mutableStateOf(false) }
+    var isZoomAnimating by remember { mutableStateOf(false) }
     var canvasFlingJob by remember { mutableStateOf<Job?>(null) }
     // Pointer input is a long-lived coroutine. Keep the jobs behind updated state holders so a
     // gesture that starts after recomposition sees the current animation, not a stale captured job.
@@ -549,18 +571,7 @@ fun ComposeScenePagedReader(
         )
         val coverPinnedSlot = resolveActiveSceneCoverPinnedSlot(transitionStyle, transitionMotion)
 
-        // Resource needs come from the planner seam (improvement plan §8.1): active slot +
-        // transition-pinned slot are IMMEDIATE, remaining visible pages HIGH, slot lookahead
-        // prefetched. The strategy never returns null, so every call submits a window.
-        currentResourceWindowPlanner.value.plan(
-            SceneResourceWindowRequest(
-                scene = currentScene,
-                frame = frame,
-                pinnedSlotIndex = coverPinnedSlot,
-            ),
-        )?.let { adapter.updateResourceWindow(it) }
-
-        // 4. For visible Tiled pages, request intersecting lattice tiles.
+        // Request intersecting lattice tiles for visible tiled pages.
         // The screen viewport is the bound: a neighbour slot rendered at scale 1 would otherwise
         // report its whole page as visible and pin a page of level-zero tiles.
         val contentNodes = currentScene.slotsIntersecting(vp.bounds)
@@ -572,14 +583,22 @@ fun ComposeScenePagedReader(
                     offsetX = transform.offsetX,
                     offsetY = transform.offsetY,
                     isPinnedToViewport = slot.slotIndex == coverPinnedSlot,
+                    isRightToLeft = readingDirection == SceneReadingDirection.RIGHT_TO_LEFT,
                 )
             }
-        SceneImagePresentationCoordinator.coordinateVisibleTiles(
-            frame.copy(visibleNodes = contentNodes), adapter,
-        )
+        val visibleFrame = frame.copy(visibleNodes = contentNodes)
+        val activeAdapter = currentAdapter.value
+        currentResourceWindowPlanner.value.plan(
+            SceneResourceWindowRequest(
+                scene = currentScene,
+                frame = visibleFrame,
+                pinnedSlotIndex = coverPinnedSlot,
+            ),
+        )?.let { activeAdapter.updateResourceWindow(it) }
+        SceneImagePresentationCoordinator.coordinateVisibleTiles(visibleFrame, activeAdapter)
     }
 
-    LaunchedEffect(scrollState.offset, scene, retainedAssets, resourceWindowPlanner) {
+    LaunchedEffect(adapter, scrollState.offset, scene, retainedAssets, resourceWindowPlanner) {
         if (scene != null) {
             updateResourceWindow(scene, scrollState.offset)
         }
@@ -624,7 +643,7 @@ fun ComposeScenePagedReader(
     // The camera is a snapshotFlow with a real debounce rather than effect keys, because keying on
     // a scroll offset restarts (cancels and relaunches) the coroutine on every frame of a turn,
     // which is pure overhead next to the settle work this exists to perform.
-    LaunchedEffect(scene, sceneRevision) {
+    LaunchedEffect(adapter, scene, sceneRevision) {
         if (scene == null) return@LaunchedEffect
         snapshotFlow { CameraSettleKey(canvasScale, canvasOffsetX, canvasOffsetY, scrollState.offset) }
             .debounce(CAMERA_SETTLE_DEBOUNCE_MS)
@@ -802,6 +821,76 @@ fun ComposeScenePagedReader(
         }
     }
 
+    // Observation-gated resolution reporting: installed ONLY while the options/display sheet is
+    // open, keeping per-frame work, effect restarts, and allocations strictly zero while reading.
+    val metricsObserved = metricsStore?.isObserved?.collectAsState()?.value == true
+    if (metricsObserved && metricsStore != null) {
+        LaunchedEffect(
+            metricsStore,
+            scene,
+            sceneRevision,
+            statusPageId,
+            canvasScale,
+            zoomedSlotIndex,
+            retainedAssets,
+            isCropEnabled,
+            viewportWidthPx,
+            viewportHeightPx,
+        ) {
+            val currentScene = scene ?: return@LaunchedEffect
+            val pe = if (readingDirection.isHorizontal) viewportWidthPx else viewportHeightPx
+            if (pe <= 0f) return@LaunchedEffect
+            val settledSlotIdx = statusPageId?.let { id ->
+                currentScene.slotIndexOf(id).takeIf { it >= 0 }
+            } ?: (scrollState.offset / pe).roundToInt().coerceIn(0, (currentScene.slotCount - 1).coerceAtLeast(0))
+            val slot = currentScene.allSlots.getOrNull(settledSlotIdx) ?: return@LaunchedEffect
+            val slotScale = resolveSlotTransform(settledSlotIdx).scale
+            // Placements follow reading order, so an RTL spread lists its right page first; label by
+            // where each page is actually drawn.
+            val pageSlots = resolveSpreadPageSlots(slot.placements.map { it.boundsInSlot.left })
+            slot.placements.forEachIndexed { placementIdx, placement ->
+                val pageObj = currentPageMap.value[placement.pageId.value]
+                if (pageObj != null && !pageObj.isChapterBreak) {
+                    val asset = retainedAssets[placement.pageId]
+                    val decodedSize = extractSceneDecodedSize(asset)
+                    val regionDims = when (asset) {
+                        is ReaderImageAsset.Tiled -> asset.grid.pageSize
+                        else -> null
+                    }
+                    // Tiled regions are measured in the decoded image (the SR output when enhanced); keep its full
+                    // oriented size so the store can project the region back into original pixel space.
+                    val regionSourceSize = (asset as? ReaderImageAsset.Tiled)?.grid?.geometry?.orientedSize()
+                    val isSplit = pageObj.split != ReaderPageSplit.NONE
+                    val displayedW = (placement.boundsInSlot.width * slotScale).roundToInt().coerceAtLeast(1)
+                    val displayedH = (placement.boundsInSlot.height * slotScale).roundToInt().coerceAtLeast(1)
+                    metricsStore.report(
+                        ReaderPageResolutionInfo(
+                            pageKey = pageObj.readerKey,
+                            originalWidthPx = imagePipeline.cachedSourceDimensions(pageObj.readerKey)?.width,
+                            originalHeightPx = imagePipeline.cachedSourceDimensions(pageObj.readerKey)?.height,
+                            regionWidthPx = if (isCropEnabled || isSplit) regionDims?.width else null,
+                            regionHeightPx = if (isCropEnabled || isSplit) regionDims?.height else null,
+                            regionSourceWidthPx = regionSourceSize?.width,
+                            regionSourceHeightPx = regionSourceSize?.height,
+                            displayedWidthPx = displayedW,
+                            displayedHeightPx = displayedH,
+                            isCropped = isCropEnabled,
+                            isSplit = isSplit,
+                            pageSlot = pageSlots.getOrNull(placementIdx),
+                            decodedWidthPx = decodedSize?.width,
+                            decodedHeightPx = decodedSize?.height,
+                            rendererName = if (asset is ReaderImageAsset.Tiled) {
+                                "ScenePagedTiled"
+                            } else {
+                                "ScenePaged"
+                            },
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
     /**
      * The single programmatic navigation entry: snaps (or animates) to [targetSlot] and
      * restores the target slot's saved zoom on arrival. Shared by the `requestedPage` prop
@@ -880,18 +969,23 @@ fun ComposeScenePagedReader(
         zoomAnimationJob?.cancel()
         if (shouldAnimate) {
             zoomAnimationJob = coroutineScope.launch {
-                animate(
-                    initialValue = canvasScale,
-                    targetValue = targetScale,
-                    animationSpec = tween(200),
-                ) { value, _ ->
-                    canvasScale = value
-                    if (value <= 1f) {
-                        val (initX, initY) = resolveSlotInitialOffsets(currentSlot)
-                        canvasOffsetX = initX
-                        canvasOffsetY = initY
+                isZoomAnimating = true
+                try {
+                    animate(
+                        initialValue = canvasScale,
+                        targetValue = targetScale,
+                        animationSpec = tween(200),
+                    ) { value, _ ->
+                        canvasScale = value
+                        if (value <= 1f) {
+                            val (initX, initY) = resolveSlotInitialOffsets(currentSlot)
+                            canvasOffsetX = initX
+                            canvasOffsetY = initY
+                        }
+                        saveSlotZoom(currentSlot, canvasScale, canvasOffsetX, canvasOffsetY)
                     }
-                    saveSlotZoom(currentSlot, canvasScale, canvasOffsetX, canvasOffsetY)
+                } finally {
+                    isZoomAnimating = false
                 }
             }
         } else {
@@ -927,6 +1021,7 @@ fun ComposeScenePagedReader(
         pullEndDistancePx = 0f
     }
 
+    val reverseDoubleTapDrag = LocalReverseReaderDoubleTapDrag.current
     val doubleTapSlop = remember(context) {
         ViewConfiguration.get(context).scaledDoubleTapSlop.toFloat()
     }
@@ -942,7 +1037,7 @@ fun ComposeScenePagedReader(
                 viewportWidthPx = size.width.toFloat()
                 viewportHeightPx = size.height.toFloat()
             }
-            .pointerInput(isZoomEnabled, readingDirection, scene, shouldAnimate) {
+            .pointerInput(isZoomEnabled, readingDirection, scene, shouldAnimate, reverseDoubleTapDrag) {
                 var lastTapUpAt = 0L
                 var lastTapPosition: Offset? = null
                 awaitEachGesture {
@@ -1002,7 +1097,6 @@ fun ComposeScenePagedReader(
                     )
 
                     if (isDoubleTap) {
-                        down.consume()
                         lastTapPosition = null
                         lastTapUpAt = 0L
                         // A double tap zooms the page that is actually on screen, so the turn it
@@ -1023,50 +1117,56 @@ fun ComposeScenePagedReader(
                         }
                         transitionAnchorSlot = initialSlot
                         zoomedSlotIndex = initialSlot
-                        val targetScale = if (canvasScale > 1f) 1f else 2.5f
                         val startScale = canvasScale
-                        val (startPanX, startPanY) = canvasOffsetX to canvasOffsetY
-                        val (targetPanRangeX, targetPanRangeY) = getSlotPanRanges(initialSlot, targetScale)
+                        val startPan = Offset(canvasOffsetX, canvasOffsetY)
                         val center = Offset(viewportWidthPx / 2f, viewportHeightPx / 2f)
-                        val factor = if (startScale > 0f) targetScale / startScale else 1f
-                        val focusedTranslation = (down.position - center) * (1f - factor)
-                        val targetOffsetX = if (targetScale <= 1f) {
-                            resolveSlotInitialOffsets(initialSlot).first
-                        } else {
-                            (startPanX * factor + focusedTranslation.x).coerceIn(targetPanRangeX)
-                        }
-                        val targetOffsetY = if (targetScale <= 1f) {
-                            resolveSlotInitialOffsets(initialSlot).second
-                        } else {
-                            (startPanY * factor + focusedTranslation.y).coerceIn(targetPanRangeY)
+                        fun applyScale(scale: Float) {
+                            val factor = scale / startScale
+                            val (panX, panY) = getSlotPanRanges(initialSlot, scale)
+                            val pan = if (scale <= 1f) {
+                                val (x, y) = resolveSlotInitialOffsets(initialSlot)
+                                Offset(x, y)
+                            } else {
+                                val focused = startPan * factor + (down.position - center) * (1f - factor)
+                                Offset(focused.x.coerceIn(panX), focused.y.coerceIn(panY))
+                            }
+                            canvasScale = scale
+                            canvasOffsetX = pan.x
+                            canvasOffsetY = pan.y
+                            saveSlotZoom(initialSlot, scale, pan.x, pan.y)
                         }
 
                         zoomAnimationJob?.cancel()
-                        zoomAnimationJob = coroutineScope.launch {
-                            if (shouldAnimate) {
-                                animate(
-                                    initialValue = 0f,
-                                    targetValue = 1f,
-                                    animationSpec = tween(200),
-                                ) { progress, _ ->
-                                    val curScale = startScale + (targetScale - startScale) * progress
-                                    canvasScale = curScale
-                                    val (curPanX, curPanY) = getSlotPanRanges(initialSlot, curScale)
-                                    canvasOffsetX = (startPanX + (targetOffsetX - startPanX) * progress).coerceIn(curPanX)
-                                    canvasOffsetY = (startPanY + (targetOffsetY - startPanY) * progress).coerceIn(curPanY)
-                                    saveSlotZoom(initialSlot, curScale, canvasOffsetX, canvasOffsetY)
+                        isZoomGestureActive = true
+                        val tapped = try {
+                            awaitReaderDoubleTapDrag(
+                                down = down,
+                                viewportHeight = viewportHeightPx,
+                                startingScale = startScale,
+                                scaleRange = 1f..READER_MAX_ZOOM_SCALE,
+                                reverseDirection = reverseDoubleTapDrag,
+                                onScale = ::applyScale,
+                            )
+                        } finally {
+                            isZoomGestureActive = false
+                        }
+                        if (tapped) {
+                            val targetScale = if (startScale > 1f) 1f else 2.5f
+                            zoomAnimationJob = coroutineScope.launch {
+                                if (shouldAnimate) {
+                                    isZoomAnimating = true
+                                    try {
+                                        animate(startScale, targetScale, animationSpec = tween(200)) { scale, _ ->
+                                            applyScale(scale)
+                                        }
+                                    } finally {
+                                        isZoomAnimating = false
+                                    }
+                                } else {
+                                    applyScale(targetScale)
                                 }
-                            } else {
-                                canvasScale = targetScale
-                                canvasOffsetX = targetOffsetX
-                                canvasOffsetY = targetOffsetY
-                                saveSlotZoom(initialSlot, canvasScale, canvasOffsetX, canvasOffsetY)
                             }
                         }
-                        do {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            event.changes.forEach { it.consume() }
-                        } while (event.changes.any { it.pressed })
                         return@awaitEachGesture
                     }
 
@@ -1079,6 +1179,7 @@ fun ComposeScenePagedReader(
                     var moved = false
                     var eventTime = down.uptimeMillis
 
+                    try {
                     do {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
                         event.changes.maxByOrNull { it.uptimeMillis }?.let { eventTime = it.uptimeMillis }
@@ -1143,6 +1244,7 @@ fun ComposeScenePagedReader(
                                 pullEndDistancePx = 0f
                             }
                             isZoomGesture = true
+                            isZoomGestureActive = true
                             zoomedSlotIndex = initialSlot
                             event.changes.forEach { it.consume() }
                             val pan = event.calculatePan()
@@ -1237,6 +1339,9 @@ fun ComposeScenePagedReader(
                             }
                         }
                     } while (event.changes.any { it.pressed })
+                    } finally {
+                        isZoomGestureActive = false
+                    }
 
                     val heldTooLong = eventTime - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis
                     if (!turnAnimationInFlight &&
@@ -1376,6 +1481,7 @@ fun ComposeScenePagedReader(
                     alpha = if (lastAnchoredSlot >= 0) 1f else 0f
                 }
                 .drawWithContent {
+                    scaledCache?.beginDraw()
                     // Header/decode geometry can change after the asset snapshot was published.
                     sceneRevision
                     if (!rendererCapabilitiesReported) {
@@ -1402,10 +1508,6 @@ fun ComposeScenePagedReader(
                         val frame = scene.resolve(vp)
 
                         val allVisiblePageIds = HashSet<PageId>(frame.visibleNodes.size)
-                        for (node in frame.visibleNodes) {
-                            allVisiblePageIds.add(node.pageId)
-                        }
-                        animatedBridge.updateVisiblePages(allVisiblePageIds)
 
                         val isVerticalAxis = readingDirection.isVertical
                         val isMirrored = readingDirection == SceneReadingDirection.RIGHT_TO_LEFT
@@ -1493,7 +1595,9 @@ fun ComposeScenePagedReader(
                                 offsetX = slotPanX,
                                 offsetY = slotPanY,
                                 isPinnedToViewport = slotIndex == coverPinnedSlot,
+                                isRightToLeft = isMirrored,
                             )
+                            slotNodes.forEach { allVisiblePageIds.add(it.pageId) }
                             val slotRect = Rect(
                                 left = slotScreenX,
                                 top = slotScreenY,
@@ -1525,6 +1629,8 @@ fun ComposeScenePagedReader(
                                         translate(slotPanX + if (isVerticalAxis) 0f else slotShiftPx, slotPanY + if (isVerticalAxis) slotShiftPx else 0f)
                                         scale(slotScale, slotScale, pivot = slotCenter)
                                     }) {
+                                        @Suppress("UNUSED_EXPRESSION")
+                                        scaledCacheRevisionState?.value
                                         drawFrameNodes(
                                             frame = frame.copy(visibleNodes = slotNodes),
                                             seamPolicy = PageSeamPolicy.Zero,
@@ -1534,6 +1640,13 @@ fun ComposeScenePagedReader(
                                             imageColorFilter = imageColorFilter,
                                             readerAssetProvider = { id: PageId -> retainedAssets[id] },
                                             animatedBridge = animatedBridge,
+                                            scalingConfig = scalingConfig,
+                                            scaledCache = scaledCache,
+                                            isInteracting = scrollState.isDragging ||
+                                                scrollState.isFlinging ||
+                                                isZoomGestureActive ||
+                                                isZoomAnimating,
+                                            canvasScale = slotScale,
                                             screenPositionProvider = if (isMirrored) {
                                                 { node: VisibleNode ->
                                                     val placement = slot.placements.firstOrNull { it.pageId == node.pageId }
@@ -1616,6 +1729,7 @@ fun ComposeScenePagedReader(
                                 drawIntoCanvas { canvas -> canvas.restore() }
                             }
                         }
+                        animatedBridge.updateVisiblePages(allVisiblePageIds)
                     }
                     drawContent()
                 },

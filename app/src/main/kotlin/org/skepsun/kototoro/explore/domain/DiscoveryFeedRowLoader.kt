@@ -7,6 +7,8 @@ import org.skepsun.kototoro.core.model.isNsfw
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.explore.data.DiscoveryFeedRow
 import org.skepsun.kototoro.parsers.model.Content
+import org.skepsun.kototoro.parsers.model.ContentListFilter
+import org.skepsun.kototoro.parsers.model.SortOrder
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -60,6 +62,8 @@ class DiscoveryFeedRowLoader internal constructor(
     private data class RequestFingerprint(
         val sourceName: String,
         val savedFilterId: Int?,
+        val customFilter: ContentListFilter?,
+        val filterSortOrder: SortOrder?,
         val normalizedQuery: String?,
         val nsfwDisabled: Boolean,
     )
@@ -148,6 +152,8 @@ class DiscoveryFeedRowLoader internal constructor(
     private fun fingerprintFor(row: DiscoveryFeedRow): RequestFingerprint = RequestFingerprint(
         sourceName = row.sourceName,
         savedFilterId = row.savedFilterId,
+        customFilter = row.customFilter,
+        filterSortOrder = row.filterSortOrder,
         normalizedQuery = row.normalizedQuery,
         nsfwDisabled = isNsfwContentDisabled(),
     )

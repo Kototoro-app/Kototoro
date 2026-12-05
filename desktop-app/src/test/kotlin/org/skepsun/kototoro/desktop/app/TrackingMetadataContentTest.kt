@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asSkiaBitmap
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
@@ -79,5 +80,59 @@ class TrackingMetadataContentTest {
             onNodeWithTag("tracking-rating").performTextReplacement("9.5")
             onNodeWithTag("tracking-save").assertIsEnabled().performClick()
             runOnIdle { assertEquals(Triple(30, .95f, 1), saved) }
+        }
+
+    @Test
+    fun `narrow screen can reveal all unbound tracking sites and select one`() =
+        runDesktopComposeUiTest(width = 360, height = 800) {
+            val allSlots = listOf(
+                TrackingMetadataSlot("original", "原始内容源", "诡秘之主", true, isOriginal = true),
+                TrackingMetadataSlot("2", "AniList", null, false, authorized = true),
+                TrackingMetadataSlot("1", "Shikimori", null, false),
+                TrackingMetadataSlot("3", "MyAnimeList", null, false),
+                TrackingMetadataSlot("4", "Kitsu", null, false),
+                TrackingMetadataSlot("5", "Bangumi", null, false),
+                TrackingMetadataSlot("6", "MangaUpdates", null, false),
+                TrackingMetadataSlot("7", "SIMKL", null, false),
+                TrackingMetadataSlot("8", "MangaBaka", null, false),
+                TrackingMetadataSlot("9", "TMDB", null, false),
+            )
+            var selected by mutableStateOf("original")
+            var searching by mutableStateOf(false)
+            setContent {
+                DesktopTheme {
+                    Surface {
+                        TrackingMetadataContent(
+                            slots = allSlots,
+                            selectedKey = selected,
+                            statuses = statuses,
+                            busy = false,
+                            searching = searching,
+                            onSelectSlot = {
+                                selected = it.key
+                                searching = !it.isOriginal && it.title == null
+                            },
+                            onUseMetadata = {},
+                            onSearch = { searching = true },
+                            onRemove = {},
+                            onSave = { _, _, _, _ -> },
+                            modifier = Modifier.fillMaxSize().padding(16.dp),
+                            searchContent = {
+                                androidx.compose.material3.Text(
+                                    "search-results:$selected",
+                                    modifier = Modifier.testTag("tracking-search-results"),
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+            onNodeWithTag("tracking-slots-toggle").assertExists().performClick()
+            onNodeWithTag("tracking-slot:9").performScrollTo().assertIsDisplayed().performClick()
+            runOnIdle {
+                assertEquals("9", selected)
+                assertTrue(searching)
+            }
+            onNodeWithTag("tracking-search-results").assertExists()
         }
 }

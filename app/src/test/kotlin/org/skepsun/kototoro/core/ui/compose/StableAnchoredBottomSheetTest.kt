@@ -108,4 +108,100 @@ class StableAnchoredBottomSheetTest {
         assertFalse(stableSheetHeaderCollapsed(true, hasPeekAnchor = false, openExpanded = true, target = StableSheetAnchor.Full))
         assertFalse(stableSheetHeaderCollapsed(false, hasPeekAnchor = true, openExpanded = false, target = StableSheetAnchor.Full))
     }
+
+    @Test
+    fun `dragging down past middle from full or three-quarter settles to hidden`() {
+        val anchors = stableSheetAnchorOffsets(hostHeightPx = 1000f, peekHeightPx = null)
+            .entries
+            .map { it.key to it.value }
+            .sortedBy { it.second }
+        val threshold: (Float) -> Float = { distance -> minOf(distance * 0.28f, 48f) }
+
+        assertEquals(
+            StableSheetAnchor.Hidden,
+            resolveStableSheetTargetAnchor(
+                anchors = anchors,
+                currentAnchor = StableSheetAnchor.Full,
+                offsetPx = 700f,
+                velocityYPxPerSec = 0f,
+                velocityThresholdPxPerSec = 96f,
+                positionalThreshold = threshold,
+            ),
+        )
+        assertEquals(
+            StableSheetAnchor.Hidden,
+            resolveStableSheetTargetAnchor(
+                anchors = anchors,
+                currentAnchor = StableSheetAnchor.ThreeQuarter,
+                offsetPx = 850f,
+                velocityYPxPerSec = 0f,
+                velocityThresholdPxPerSec = 96f,
+                positionalThreshold = threshold,
+            ),
+        )
+    }
+
+    @Test
+    fun `dragging up past three-quarter from middle settles to full`() {
+        val anchors = stableSheetAnchorOffsets(hostHeightPx = 1000f, peekHeightPx = null)
+            .entries
+            .map { it.key to it.value }
+            .sortedBy { it.second }
+        val threshold: (Float) -> Float = { distance -> minOf(distance * 0.28f, 48f) }
+
+        assertEquals(
+            StableSheetAnchor.Full,
+            resolveStableSheetTargetAnchor(
+                anchors = anchors,
+                currentAnchor = StableSheetAnchor.Middle,
+                offsetPx = 50f,
+                velocityYPxPerSec = 0f,
+                velocityThresholdPxPerSec = 96f,
+                positionalThreshold = threshold,
+            ),
+        )
+    }
+
+    @Test
+    fun `small drag stays on current anchor while velocity flick advances`() {
+        val anchors = stableSheetAnchorOffsets(hostHeightPx = 1000f, peekHeightPx = null)
+            .entries
+            .map { it.key to it.value }
+            .sortedBy { it.second }
+        val threshold: (Float) -> Float = { distance -> minOf(distance * 0.28f, 48f) }
+
+        assertEquals(
+            StableSheetAnchor.ThreeQuarter,
+            resolveStableSheetTargetAnchor(
+                anchors = anchors,
+                currentAnchor = StableSheetAnchor.ThreeQuarter,
+                offsetPx = 270f,
+                velocityYPxPerSec = 0f,
+                velocityThresholdPxPerSec = 96f,
+                positionalThreshold = threshold,
+            ),
+        )
+        assertEquals(
+            StableSheetAnchor.Middle,
+            resolveStableSheetTargetAnchor(
+                anchors = anchors,
+                currentAnchor = StableSheetAnchor.ThreeQuarter,
+                offsetPx = 270f,
+                velocityYPxPerSec = 300f,
+                velocityThresholdPxPerSec = 96f,
+                positionalThreshold = threshold,
+            ),
+        )
+        assertEquals(
+            StableSheetAnchor.ThreeQuarter,
+            resolveStableSheetTargetAnchor(
+                anchors = anchors,
+                currentAnchor = StableSheetAnchor.ThreeQuarter,
+                offsetPx = 320f,
+                velocityYPxPerSec = -300f,
+                velocityThresholdPxPerSec = 96f,
+                positionalThreshold = threshold,
+            ),
+        )
+    }
 }

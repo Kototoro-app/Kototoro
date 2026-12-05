@@ -38,6 +38,7 @@ import org.skepsun.kototoro.reader.novel.NovelPageTurnAnimation
 import org.skepsun.kototoro.reader.novel.NovelReaderSettings
 import org.skepsun.kototoro.reader.novel.NovelReaderThemePreset
 import org.skepsun.kototoro.reader.novel.NovelTranslationDisplayMode
+import org.skepsun.kototoro.reader.novel.NovelTranslationStyle
 import org.skepsun.kototoro.reader.novel.ReadingMode
 import org.skepsun.kototoro.reader.novel.TextDirection
 import org.skepsun.kototoro.reader.novel.novelReaderPalette
@@ -82,9 +83,11 @@ internal fun ComposeNovelReaderOptionsSheet(
     onEditTranslation: (() -> Unit)? = null,
     onEditGlossary: (() -> Unit)? = null,
     eInkMode: Boolean = false,
-    bookStylesAvailable: Boolean = true,
 ) {
-    fun update(transform: NovelReaderSettings.() -> NovelReaderSettings) {
+    // A lambda, not a local fun: `::update` references compare equal across recompositions whatever they
+    // capture, so Compose kept the first one and every control copied the settings the panel opened with,
+    // putting back whatever the previous control had changed (#808).
+    val update: NovelSettingsUpdate = { transform ->
         onSettingsChanged(settings.transform().normalized())
     }
     val colors = novelReaderPanelColors(novelReaderPalette(settings.themePreset, isSystemInDarkTheme()))
@@ -96,7 +99,7 @@ internal fun ComposeNovelReaderOptionsSheet(
             NovelQuickLayer(
                 settings = settings,
                 autoScrollActive = autoScrollActive,
-                update = ::update,
+                update = update,
                 onQuickAction = { id ->
                     when (id) {
                         NovelQuickActionId.TTS -> { onTts(); onDismiss() }
@@ -111,8 +114,7 @@ internal fun ComposeNovelReaderOptionsSheet(
         details = { dragModifier ->
             NovelDetailTabs(
                 settings = settings,
-                update = ::update,
-                bookStylesAvailable = bookStylesAvailable,
+                update = update,
                 dragModifier = dragModifier,
                 onToggleTranslation = onToggleTranslation,
                 onClearTranslationCache = onClearTranslationCache,
@@ -208,7 +210,6 @@ private fun novelThemeSwatches(): List<NovelReaderThemeSwatch> {
 private fun NovelDetailTabs(
     settings: NovelReaderSettings,
     update: NovelSettingsUpdate,
-    bookStylesAvailable: Boolean,
     dragModifier: Modifier,
     onToggleTranslation: () -> Unit,
     onClearTranslationCache: () -> Unit,
@@ -222,7 +223,7 @@ private fun NovelDetailTabs(
     ReaderOptionsDetailTabs(
         tabs = listOf(
             ReaderOptionsTab(stringResource(R.string.novel_reader_tab_typography)) {
-                NovelTypographyPage(settings, update, bookStylesAvailable)
+                NovelTypographyPage(settings, update)
             },
             ReaderOptionsTab(stringResource(R.string.novel_reader_tab_reading)) {
                 NovelReadingPage(settings, update)
@@ -252,7 +253,6 @@ private fun NovelDetailTabs(
 private fun NovelTypographyPage(
     settings: NovelReaderSettings,
     update: NovelSettingsUpdate,
-    bookStylesAvailable: Boolean,
 ) = NovelTypographyOptionsPage(
     fontSize = novelFontSizeOption(settings, update),
     lineSpacing = NovelReaderValueOption(
@@ -298,14 +298,12 @@ private fun NovelTypographyPage(
             checked = settings.enableParagraphIndent,
             onCheckedChange = { update { copy(enableParagraphIndent = it) } },
         )
-        if (bookStylesAvailable) {
-            ReaderOptionDivider()
-            ReaderOptionSwitchRow(
-                label = stringResource(R.string.novel_book_styles),
-                checked = settings.useBookStyles,
-                onCheckedChange = { update { copy(useBookStyles = it) } },
-            )
-        }
+        ReaderOptionDivider()
+        ReaderOptionSwitchRow(
+            label = stringResource(R.string.novel_book_styles),
+            checked = settings.useBookStyles,
+            onCheckedChange = { update { copy(useBookStyles = it) } },
+        )
     },
 )
 
@@ -415,6 +413,8 @@ private fun NovelTranslationToolsPage(
                     unselectedColor = currentReaderPanelColors().container,
                 )
             }
+            ReaderOptionDivider()
+            NovelTranslationStyleSection(settings, update)
         }
     }
     item {
@@ -468,6 +468,67 @@ private fun NovelTranslationToolsPage(
         }
     }
     item { NovelResetRow(onReset) }
+}
+
+/**
+ * The tone of AI translations: three presets and a custom prompt. Only chat-model (OpenAI-compatible) translation
+ * reads it, which the summary says, so choosing a style with a machine translation engine does not look broken.
+ */
+@Composable
+private fun NovelTranslationStyleSection(settings: NovelReaderSettings, update: NovelSettingsUpdate) {
+    val colors = currentReaderPanelColors()
+    var promptDraft by rememberSaveable { mutableStateOf<String?>(null) }
+    val styles = NovelTranslationStyle.entries
+    ReaderOptionSection(
+        title = stringResource(R.string.novel_translation_style),
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        ReaderChoiceChips(
+            options = styles.map { stringResource(it.titleRes) },
+            selectedIndex = styles.indexOf(settings.translationStyle),
+            onSelected = { index ->
+                val style = styles[index]
+                if (style == NovelTranslationStyle.CUSTOM && settings.translationCustomPrompt.isBlank()) {
+                    promptDraft = ""
+                }
+                update { copy(translationStyle = style) }
+            },
+            height = 44.dp,
+            unselectedColor = colors.container,
+        )
+        Text(
+            text = stringResource(settings.translationStyle.summaryRes) + "\n" +
+                stringResource(R.string.novel_translation_style_ai_only),
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.contentSecondary,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
+    }
+    if (settings.translationStyle == NovelTranslationStyle.CUSTOM) {
+        NovelToolActionRow(
+            icon = R.drawable.ic_edit,
+            title = stringResource(R.string.novel_translation_custom_prompt),
+            supporting = settings.translationCustomPrompt.trim().lineSequence().firstOrNull()
+                ?.takeIf(String::isNotBlank)
+                ?: stringResource(R.string.novel_translation_custom_prompt_empty),
+            onClick = { promptDraft = settings.translationCustomPrompt },
+        )
+    }
+    promptDraft?.let { draft ->
+        TranslationTextEditorDialog(
+            title = stringResource(R.string.novel_translation_custom_prompt),
+            value = draft,
+            onValueChange = { promptDraft = it },
+            saveLabel = stringResource(R.string.save),
+            dismissLabel = stringResource(android.R.string.cancel),
+            header = { Text(stringResource(R.string.novel_translation_custom_prompt_hint)) },
+            onSave = {
+                update { copy(translationCustomPrompt = draft.trim()) }
+                promptDraft = null
+            },
+            onDismiss = { promptDraft = null },
+        )
+    }
 }
 
 /** Reset asks first, in place: a destructive action should not fire on a single tap. */

@@ -844,11 +844,12 @@ internal fun BrowseTopLevelRouteContent(
             editingRow = editingFeedRow,
             availableSources = discoveryFeedSources,
             loadSavedFilters = discoveryFeedViewModel::getSavedFilters,
+            createFilterCoordinator = discoveryFeedViewModel::createFilterCoordinator,
             onDismissRequest = {
                 showFeedRowEditorSheet = false
                 editingFeedRowId = null
             },
-            onSave = { sourceName, displayName, savedFilterId, query ->
+            onSave = { sourceName, displayName, savedFilterId, query, customFilter, filterSortOrder ->
                 val targetRow = editingFeedRow
                 if (targetRow == null) {
                     discoveryFeedViewModel.addRow(
@@ -856,6 +857,8 @@ internal fun BrowseTopLevelRouteContent(
                         displayName = displayName,
                         savedFilterId = savedFilterId,
                         query = query,
+                        customFilter = customFilter,
+                        filterSortOrder = filterSortOrder,
                     )
                 } else {
                     discoveryFeedViewModel.updateRow(
@@ -864,6 +867,8 @@ internal fun BrowseTopLevelRouteContent(
                         savedFilterId = savedFilterId,
                         query = query,
                         sourceName = sourceName,
+                        customFilter = customFilter,
+                        filterSortOrder = filterSortOrder,
                     )
                 }
                 showFeedRowEditorSheet = false

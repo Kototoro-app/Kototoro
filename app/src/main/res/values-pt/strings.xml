@@ -1423,7 +1423,7 @@
     <string name="novel_preview_body_secondary">雨已经停了，街面却还留着一层安静的微光。他抬起头，缓缓吸了一口气，然后向前走去。</string>
     <string name="novel_preview_caption">Pré-visualização</string>
     <string name="novel_first_line_indent">Recuo da primeira linha</string>
-    <string name="novel_book_styles">Layout do livro (cabeçalhos EPUB, alinhamento, ênfase)</string>
+    <string name="novel_book_styles">Layout do livro (cabeçalhos, alinhamento, ênfase)</string>
     <string name="novel_dual_page_mode">Modo de duas páginas (Paisagem/Tablet)</string>
     <string name="novel_fullscreen_mode">Leitura imersiva</string>
     <string name="novel_show_reading_status">Mostrar status de leitura</string>

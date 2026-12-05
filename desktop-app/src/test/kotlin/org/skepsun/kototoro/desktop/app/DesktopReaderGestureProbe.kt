@@ -117,6 +117,7 @@ internal object DesktopReaderGestureProbe {
                 }
                 onNodeWithTag("reader-options").performClick(); idle()
                 waitUntil(timeoutMillis = 5_000) { onAllNodesWithTag("reader-panel-sheet").fetchSemanticsNodes().isNotEmpty() }
+                onNodeWithTag("reader-menu-destination:SETTINGS").performClick(); idle()
                 onNodeWithText(AndroidStrings["reader_more_tab_layout"]).assertExists()
                 onNodeWithText(AndroidStrings.array("reader_animation")[2]).performScrollTo().performClick(); idle()
                 check(controller.state.value.readerSettings.animation == ReaderAnimation.ADVANCED)
@@ -244,14 +245,17 @@ internal object DesktopReaderGestureProbe {
                 check(settings().rightToLeft && !settings().vertical && settings().mode != DesktopReaderMode.CONTINUOUS) {
                     "RTL: ${settings()} nodes=${onAllNodesWithContentDescription(AndroidStrings["right_to_left"]).fetchSemanticsNodes().map { it.boundsInRoot }} sheet=${onNodeWithTag("reader-panel-sheet").fetchSemanticsNode().boundsInRoot}"
                 }
+                onNodeWithTag("reader-menu-destination:SETTINGS").performClick(); idle()
                 onNodeWithTag("reader-options-double-page").performScrollTo().performClick(); idle()
                 check(settings().mode == DesktopReaderMode.DOUBLE) { "Double pages: ${settings()}" }
                 onNodeWithTag("reader-options-double-cover").performScrollTo().performClick(); idle()
                 check(settings().doublePageCover)
+                onNodeWithTag("reader-menu-destination:PAGE").performClick(); idle()
                 onNodeWithContentDescription(AndroidStrings["webtoon"]).performClick(); idle()
                 check(settings().mode == DesktopReaderMode.CONTINUOUS)
                 onNodeWithContentDescription(AndroidStrings["standard"]).performClick(); idle()
                 check(settings().mode == DesktopReaderMode.SINGLE && !settings().rightToLeft) { "Standard: ${settings()}" }
+                onNodeWithTag("reader-menu-destination:SETTINGS").performClick(); idle()
                 onNodeWithText(AndroidStrings["reader_more_tab_display"]).performClick(); idle()
                 onNodeWithTag("reader-options-background:WHITE").performScrollTo().performClick(); idle()
                 check(settings().background == DesktopReaderBackground.WHITE)
@@ -260,6 +264,7 @@ internal object DesktopReaderGestureProbe {
                 onNodeWithTag("reader-color-reset").performScrollTo().performClick()
                 waitUntil(timeoutMillis = 5_000) { settings().colorFilter.isEmpty && !controller.state.value.busy }
                 // A quick action closes the sheet and runs: "add bookmark" toggles the current page's bookmark.
+                onNodeWithTag("reader-menu-destination:PAGE").performClick(); idle()
                 val bookmarks = controller.state.value.bookmarks.size
                 onNode(hasText(AndroidStrings["bookmark_add"]) and hasAnyAncestor(hasTestTag("reader-panel-sheet"))).performClick(); idle()
                 waitUntil(timeoutMillis = 5_000) { controller.state.value.bookmarks.size != bookmarks }

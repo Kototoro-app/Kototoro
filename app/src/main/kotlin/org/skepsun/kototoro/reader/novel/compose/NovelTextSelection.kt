@@ -169,6 +169,7 @@ internal fun NovelMarkingText(
     onMarkingClick: (NovelMarkingEntity, androidx.compose.ui.geometry.Rect) -> Unit,
     textSelectionActive: Boolean,
     modifier: Modifier = Modifier,
+    onLayoutInfo: ((TextLayoutResult?, LayoutCoordinates?) -> Unit)? = null,
 ) {
     var layoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
     var textCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -229,7 +230,10 @@ internal fun NovelMarkingText(
         style = style,
         textAlign = textAlign,
         modifier = modifier
-            .onGloballyPositioned { textCoordinates = it }
+            .onGloballyPositioned {
+                textCoordinates = it
+                onLayoutInfo?.invoke(layoutResult, it)
+            }
             .then(clickModifier)
             .drawBehind {
                 val layout = layoutResult ?: return@drawBehind
@@ -331,7 +335,10 @@ internal fun NovelMarkingText(
                 }
             }
             .fillMaxWidth(),
-        onTextLayout = { layoutResult = it },
+        onTextLayout = {
+            layoutResult = it
+            onLayoutInfo?.invoke(it, textCoordinates)
+        },
     )
 }
 

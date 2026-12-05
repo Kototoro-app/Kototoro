@@ -93,9 +93,11 @@ internal fun suggestDiscoveryFeedDisplayName(
     sourceTitle: String,
     savedFilterName: String?,
     query: String?,
+    customFilterName: String? = null,
 ): String {
     val cleanSource = sourceTitle.trim()
     val suffix = savedFilterName?.trim()?.takeIf { it.isNotEmpty() }
+        ?: customFilterName?.trim()?.takeIf { it.isNotEmpty() }
         ?: query?.trim()?.takeIf { it.isNotEmpty() }
     return when {
         cleanSource.isNotEmpty() && suffix != null -> "$cleanSource · $suffix"
@@ -108,6 +110,7 @@ internal fun buildDiscoveryFeedRowSubtitle(
     sourceTitle: String,
     row: DiscoveryFeedRow,
     savedFilterBadge: String,
+    customFilterBadge: String = savedFilterBadge,
 ): String? {
     val parts = buildList {
         val cleanSource = sourceTitle.trim()
@@ -116,6 +119,8 @@ internal fun buildDiscoveryFeedRowSubtitle(
         }
         val query = row.normalizedQuery
         when {
+            row.customFilter != null && query != null -> add("$customFilterBadge · \"$query\"")
+            row.customFilter != null -> add(customFilterBadge)
             row.savedFilterId != null && query != null -> add("$savedFilterBadge · \"$query\"")
             row.savedFilterId != null -> add(savedFilterBadge)
             query != null -> add("\"$query\"")

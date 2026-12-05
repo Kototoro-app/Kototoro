@@ -151,6 +151,7 @@ class NovelContentLoader @Inject constructor(
                 send(processChapterText(sourceText, chapter, scopeName, replaceRulesEnabled, disabledReplaceRuleIds))
                 if (sourceText.isNotBlank() && !isErrorContent(sourceText)) {
                     saveToCache(cacheKey, sourceText)
+                    saveStyleHtml(chapter, html)
                 }
             } else {
                 repository.getChapterContent(chapter, nextChapterUrl)?.let { raw ->
@@ -160,6 +161,7 @@ class NovelContentLoader @Inject constructor(
                     send(processChapterText(sourceText, chapter, scopeName, replaceRulesEnabled, disabledReplaceRuleIds))
                     if (sourceText.isNotBlank() && !isErrorContent(sourceText)) {
                         saveToCache(cacheKey, sourceText)
+                        saveStyleHtml(chapter, raw.html)
                     }
                     return@withContext
                 }
@@ -175,6 +177,7 @@ class NovelContentLoader @Inject constructor(
                 val finalSourceText = htmlToPlainText(fullHtml)
                 if (finalSourceText.isNotBlank() && !isErrorContent(finalSourceText)) {
                     saveToCache(cacheKey, finalSourceText)
+                    saveStyleHtml(chapter, fullHtml)
                 }
             }
         }
@@ -320,6 +323,7 @@ class NovelContentLoader @Inject constructor(
                 android.util.Log.d("NovelContentLoader", ">>> loadChapterContentInternal: Loaded via getChapterContent. Length=${plainText.length}")
                 if (sourceText.isNotBlank() && !isErrorContent(sourceText)) {
                     saveToCache(cacheKey, sourceText)
+                    saveStyleHtml(chapter, raw.html)
                     android.util.Log.d("NovelContentLoader", ">>> loadChapterContentInternal: Saved to cache: $cacheKey")
                 }
                 return plainText
@@ -331,7 +335,8 @@ class NovelContentLoader @Inject constructor(
         val firstUrl = pages.firstOrNull()?.url
         android.util.Log.d("NovelContentLoader", ">>> loadChapterContentInternal: First page URL=${firstUrl?.take(100)}")
 
-        val html = if (firstUrl != null) NovelHtmlNormalizer.sanitize(decodeChapterHtml(firstUrl)) else ""
+        val rawHtml = if (firstUrl != null) decodeChapterHtml(firstUrl) else ""
+        val html = NovelHtmlNormalizer.sanitize(rawHtml)
         val sourceText = htmlToPlainText(html)
         val plainText = processChapterText(sourceText, chapter, scopeName, replaceRulesEnabled, disabledReplaceRuleIds)
 
@@ -340,6 +345,7 @@ class NovelContentLoader @Inject constructor(
         // 3. 保存到缓存
         if (sourceText.isNotBlank() && !isErrorContent(sourceText)) {
             saveToCache(cacheKey, sourceText)
+            saveStyleHtml(chapter, rawHtml)
             android.util.Log.d("NovelContentLoader", ">>> loadChapterContentInternal: Saved to cache: $cacheKey")
         }
 
@@ -722,6 +728,27 @@ class NovelContentLoader @Inject constructor(
             throw e
         }
     }
+
+    /**
+     * The source's own styling of an online chapter (bold, italics, headings, alignment, relative sizes), read from the
+     * copy saved beside its cached text; null for chapters fetched before it was kept or whose HTML styles nothing.
+     */
+    suspend fun loadChapterStyles(chapter: ContentChapter): NovelStyledText? = withContext(Dispatchers.IO) {
+        val file = cache.get(styleCacheKey(chapter)) ?: return@withContext null
+        val html = readTextFromFile(file)
+        if (html.isBlank()) return@withContext null
+        runCatching { novelHtmlToStyledText(html, keepImages = false) }.getOrNull()?.takeIf { styles ->
+            styles.spans.isNotEmpty() || styles.paragraphs.any { it.heading > 0 || it.align != NovelTextAlign.START || it.quote }
+        }
+    }
+
+    /** Always written with the text, blank when unstyled, so a refreshed chapter never keeps stale styles. */
+    private suspend fun saveStyleHtml(chapter: ContentChapter, html: String) {
+        val styled = runCatching { NovelHtmlNormalizer.sanitizeForStyles(html) }.getOrDefault("")
+        saveToCache(styleCacheKey(chapter), styled)
+    }
+
+    private fun styleCacheKey(chapter: ContentChapter) = generateCacheKey(chapter) + "_styles"
 
     /**
      * 清除所有小说缓存

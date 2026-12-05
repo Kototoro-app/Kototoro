@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,6 +29,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalSlider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -69,6 +71,7 @@ import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
 import org.skepsun.kototoro.core.ui.adaptive.tvFocusable
 import kotlin.math.roundToInt
 import org.skepsun.kototoro.core.ui.buttons.IconButton
+import org.skepsun.kototoro.settings.compose.SettingsMaterialIcons
 
 /**
  * The surfaces of the reader's floating chrome (top capsules, title chip, floating buttons, progress dock). Android
@@ -319,9 +322,10 @@ fun ReaderProgressDock(
     isIosStyle: Boolean,
     modifier: Modifier = Modifier,
     contentColor: Color? = null,
+    vertical: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val dockModifier = modifier
+    val dockModifier = if (vertical) modifier else modifier
         .widthIn(max = ReaderControlTokens.DockMaxWidth)
         .fillMaxWidth()
     val body: @Composable () -> Unit = {
@@ -360,19 +364,51 @@ fun ReaderProgressBar(
     nextEnabled: Boolean = true,
     isIosStyle: Boolean = true,
     modifier: Modifier = Modifier,
+    vertical: Boolean = false,
 ) {
     var dragValue by remember { mutableStateOf<Float?>(null) }
+    val effectiveMax = max.coerceAtLeast(1f)
+    val displayedValue = (dragValue ?: value).coerceIn(0f, effectiveMax)
+    // Material 3 1.5 keeps the thumb/track slots only on the state overload; the range lives in the state.
+    val sliderState = remember(effectiveMax) { SliderState(displayedValue, 0, 0f..effectiveMax) }
+    sliderState.value = displayedValue
+    if (vertical) {
+        Column(
+            modifier = modifier.fillMaxHeight().padding(vertical = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            IconButton(onClick = onPreviousChapter, enabled = previousEnabled) {
+                Icon(SettingsMaterialIcons.KeyboardArrowUp, previousDescription)
+            }
+            Text(
+                text = "${displayedValue.toInt() + 1}/${max.toInt() + 1}",
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.padding(horizontal = 6.dp),
+            )
+            VerticalSlider(
+                state = sliderState,
+                onValueChange = {
+                    dragValue = it
+                    onValueChange(it)
+                },
+                onValueChangeFinished = {
+                    dragValue = null
+                    onValueChangeFinished()
+                },
+                modifier = Modifier.weight(1f).testTag("reader-page-slider"),
+            )
+            IconButton(onClick = onNextChapter, enabled = nextEnabled) {
+                Icon(SettingsMaterialIcons.KeyboardArrowDown, nextDescription)
+            }
+        }
+        return
+    }
     var containerPosition by remember { mutableStateOf(IntOffset.Zero) }
     var trackPosition by remember { mutableStateOf(IntOffset.Zero) }
     var trackWidthPx by remember { mutableStateOf(0) }
     val density = LocalDensity.current
     val popupOffsetPx = with(density) { 48.dp.roundToPx() }
     val popupHalfWidthPx = with(density) { 28.dp.roundToPx() }
-    val effectiveMax = max.coerceAtLeast(1f)
-    val displayedValue = (dragValue ?: value).coerceIn(0f, effectiveMax)
-    // Material 3 1.5 keeps the thumb/track slots only on the state overload; the range lives in the state.
-    val sliderState = remember(effectiveMax) { SliderState(displayedValue, 0, 0f..effectiveMax) }
-    sliderState.value = displayedValue
     val isTv = LocalUiPresentationConfig.current.isTv
     val previousRequester = remember { FocusRequester() }
     val nextRequester = remember { FocusRequester() }

@@ -5,6 +5,7 @@ Generates two short HLS episodes and a cover with ffmpeg under ignored iosApp/bu
 CMS API on 127.0.0.1:8765 until interrupted. The simulator shares the host network, so the app imports
 http://127.0.0.1:8765/api.php/provide/vod/ like any other site. Nothing is downloaded or written outside build/.
 """
+import datetime
 import http.server
 import json
 import pathlib
@@ -81,6 +82,18 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self.reply([{"weekday": {"id": day}, "items": [
                 self.tracking_work(day * 100 + i, 2, f"周{day}放送 {i}") for i in range(1, 13)
             ]} for day in range(1, 8)])
+        if url.path == "/tracking/v0/subjects":
+            # Bangumi's month listing of single volumes (new releases): six volumes dated today, one page.
+            query = urllib.parse.parse_qs(url.query)
+            novel = query.get("cat", [""])[0] == "1002"
+            offset = int(query.get("offset", ["0"])[0])
+            base_id, title = (4900, "新刊小说") if novel else (3900, "新刊漫画")
+            today = datetime.date.today().isoformat()
+            volumes = [dict(self.tracking_work(base_id + i, 1, f"{title} {i}"), date=today) for i in range(1, 7)]
+            return self.reply({"data": volumes[offset:], "total": len(volumes), "limit": 50, "offset": offset})
+        if url.path.startswith("/tracking/v0/subjects/") and url.path.endswith("/subjects"):
+            # A volume's related subjects; the fixture's volumes belong to no series.
+            return self.reply([])
         if url.path.startswith("/tracking/v0/subjects/"):
             item_id = int(url.path.rsplit("/", 1)[-1])
             return self.reply(self.tracking_work(item_id, 2, f"放送作品 {item_id}"))

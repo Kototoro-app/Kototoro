@@ -64,4 +64,8 @@
         <item quantity="one">%1$d개의 타이틀이 연속으로 %2$d회 이상 확인에 실패했습니다</item>
         <item quantity="other">%1$d개의 타이틀이 연속으로 %2$d회 이상 확인에 실패했습니다</item>
     </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">작품 %1$d개</item>
+        <item quantity="other">작품 %1$d개</item>
+    </plurals>
 </resources>

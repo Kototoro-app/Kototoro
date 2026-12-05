@@ -27,6 +27,9 @@ import org.skepsun.kototoro.core.prefs.ReaderTranslationMode
 import org.skepsun.kototoro.core.util.MediatorStateFlow
 import org.skepsun.kototoro.core.util.ext.processLifecycleScope
 import org.skepsun.kototoro.reader.domain.ReaderColorFilter
+import org.skepsun.kototoro.reader.image.ReaderScalingConfig
+import org.skepsun.kototoro.reader.ui.scaling.ReaderDownsamplingMode
+import org.skepsun.kototoro.reader.ui.scaling.ReaderUpsamplingMode
 
 data class ReaderSettings(
     val zoomMode: ZoomMode,
@@ -83,7 +86,11 @@ data class ReaderSettings(
     val superResolutionModel: String,
     val superResolutionNoiseLevel: Int,
     val superResolutionCacheLimitMb: Int,
+    val upsamplingMode: ReaderUpsamplingMode = ReaderUpsamplingMode.DEFAULT,
+    val downsamplingMode: ReaderDownsamplingMode = ReaderDownsamplingMode.DEFAULT,
 ) {
+    val scalingConfig: ReaderScalingConfig
+        get() = ReaderScalingConfig(upsampling = upsamplingMode, downsampling = downsamplingMode)
 
     private constructor(settings: AppSettings, colorFilterOverride: ReaderColorFilter?) : this(
         zoomMode = settings.zoomMode,
@@ -144,6 +151,8 @@ data class ReaderSettings(
         superResolutionModel = settings.readerSuperResolutionModel,
         superResolutionNoiseLevel = settings.readerSuperResolutionNoiseLevel,
         superResolutionCacheLimitMb = settings.readerSuperResolutionCacheLimitMb,
+        upsamplingMode = settings.readerUpsamplingMode,
+        downsamplingMode = settings.readerDownsamplingMode,
     )
 
     fun applyBackground(view: View) {
@@ -322,6 +331,8 @@ data class ReaderSettings(
             AppSettings.KEY_READER_REDUCE_PRELOAD,
             AppSettings.KEY_READER_EXPERIMENTAL_SCENE_ENGINE,
             AppSettings.KEY_READER_EXPERIMENTAL_PAGED_SCENE_ENGINE,
+            AppSettings.KEY_READER_UPSAMPLING_MODE,
+            AppSettings.KEY_READER_DOWNSAMPLING_MODE,
             // The continuous-horizontal direction switch: without this key the producer never
             // re-publishes when the user flips it, and the horizontal scene reader keeps the
             // direction captured when the reader was opened.

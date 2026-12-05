@@ -747,7 +747,7 @@
     <string name="novel_preview_body_secondary">Euria gelditu, kalean argi lasaia.</string>
     <string name="novel_preview_caption">Zuzeneko aurrebista</string>
     <string name="novel_first_line_indent">Lehen lerroaren koska</string>
-    <string name="novel_book_styles">Liburuaren diseinua (EPUB goiburukoak, lerrokatzea)</string>
+    <string name="novel_book_styles">Liburuaren diseinua (goiburukoak, lerrokatzea)</string>
     <string name="novel_dual_page_mode">Orri bikoitzeko modua (Horizontala/Tableta)</string>
     <string name="novel_fullscreen_mode">Irakurketa murgiltzailea</string>
     <string name="novel_show_reading_status">Erakutsi irakurketa-egoera</string>

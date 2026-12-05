@@ -1426,7 +1426,7 @@
     <string name="novel_preview_body_secondary">雨已经停了，街面却还留着一层安静的微光。他抬起头，缓缓吸了一口气，然后向前走去。</string>
     <string name="novel_preview_caption">Xem trước trực tiếp</string>
     <string name="novel_first_line_indent">Thụt lề dòng đầu</string>
-    <string name="novel_book_styles">Bố cục sách (tiêu đề EPUB, căn chỉnh, nhấn mạnh)</string>
+    <string name="novel_book_styles">Bố cục sách (tiêu đề, căn chỉnh, nhấn mạnh)</string>
     <string name="novel_dual_page_mode">Chế độ hai trang (Ngang/Máy tính bảng)</string>
     <string name="novel_fullscreen_mode">Đọc nhập vai</string>
     <string name="novel_show_reading_status">Hiển thị trạng thái đọc</string>
@@ -3827,6 +3827,8 @@
     <string name="favourites_shelf_summary">Tổng %1$d tác phẩm</string>
     <string name="favourites_shelf_title">Tiếp tục đọc</string>
     <string name="favourites_shelf_toggle">Hiển thị kệ tiếp tục đọc</string>
+    <string name="favourites_shelf_title_watching">Xem tiếp</string>
+    <string name="favourites_shelf_toggle_watching">Hiện kệ \"Xem tiếp\"</string>
     <string name="card_progress_percent_read">Đã đọc %1$d%%</string>
     <string name="card_progress_percent_left">Còn %1$d%%</string>
     <string name="card_progress_chapters_read">Đã đọc %1$d ch.</string>

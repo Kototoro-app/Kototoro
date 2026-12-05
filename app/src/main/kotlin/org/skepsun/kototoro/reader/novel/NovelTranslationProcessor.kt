@@ -51,6 +51,8 @@ class NovelTranslationProcessor @Inject constructor(
             isAcceptableTranslation = ::isAcceptableTranslation,
             log = { msg -> if (settings.isReaderTranslationDebugLogsEnabled) Log.d(LOG_TAG, msg()) },
             oneLine = ::oneLine,
+            openAiTextDescription = "novel text",
+            openAiSingleTextHints = emptyList(),
         )
     }
 
@@ -89,6 +91,8 @@ class NovelTranslationProcessor @Inject constructor(
         targetLang: String,
         displayMode: NovelTranslationDisplayMode,
         bookKey: String? = null,
+        style: NovelTranslationStyle = NovelTranslationStyle.STANDARD,
+        customPrompt: String = "",
     ): Flow<NovelChapterTranslation> = flow {
         if (!settings.isRemoteTranslationAllowed(isNovel = true)) {
             Log.w(LOG_TAG, "translateChapterFlow skipped: remote translation endpoint not consented")
@@ -104,6 +108,7 @@ class NovelTranslationProcessor @Inject constructor(
         }
         Log.d(LOG_TAG, "Filtered to ${textParagraphs.size} text paragraphs")
         val glossary = bookKey?.let { translationDictionaryRepository.get(it).pairs }.orEmpty()
+        val promptOptions = novelTranslationPromptOptions(style, customPrompt)
 
         val accumulated = mutableMapOf<Int, String>()
 
@@ -119,6 +124,7 @@ class NovelTranslationProcessor @Inject constructor(
                     sourceLang = sourceLang,
                     targetLang = targetLang,
                     glossary = glossary,
+                    promptOptions = promptOptions,
                     onDiscoveredPairs = { pairs ->
                         if (bookKey != null && pairs.isNotEmpty()) {
                             translationDictionaryRepository.mergeDiscoveredPairs(bookKey, pairs)

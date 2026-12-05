@@ -32,4 +32,6 @@ data class FavouriteEntity(
     @ColumnInfo(name = "created_at") val createdAt: Long,
     @ColumnInfo(name = "deleted_at") val deletedAt: Long,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
+    /** The folder this work sits in within the category; null outside any folder. */
+    @ColumnInfo(name = "folder", defaultValue = "NULL") val folder: String? = null,
 )
