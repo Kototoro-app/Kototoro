@@ -2393,25 +2393,117 @@ final class LocalImportTests: XCTestCase {
         attach("PDF 导入")
     }
 
-    /// The library filter sheet counts chosen groups on its button and clears them.
+    /// The library filter sheet counts chosen groups on its button; the active conditions show as removable chips with
+    /// the result count, an emptying filter says so and recovers through its own action, and the search clears apart.
     @MainActor
     func testLibraryFilterCountsAndClears() throws {
+        // A work in the library from the staged Mihon backup (no source is needed, so it never has new chapters and
+        // "有新章节" always empties the list). The backup page is reached without the browse catalog.
+        app.mainTab("作品库").tap()
+        let seeded = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "favourite.", "iOS 导入测试作品")).firstMatch
+        if !seeded.waitForExistence(timeout: 5) {
+            app.mainTab("设置").tap()
+            let entry = app.buttons["settings.backup"]
+            XCTAssertTrue(entry.waitForExistence(timeout: 30), app.debugDescription)
+            entry.tap()
+            let open = app.buttons["backup.import"]
+            XCTAssertTrue(open.waitForExistence(timeout: 30), app.debugDescription)
+            wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: open)],
+                 timeout: 30)
+            open.tap()
+            let file = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'fixture_mihon'"))
+                .firstMatch
+            // The picker may open on an empty 最近项目; the staged files are under 浏览 → 我的 iPhone.
+            if !file.waitForExistence(timeout: 5) {
+                // The picker's own 浏览 is its rightmost tab; the app's 浏览 tab sits at the left under the sheet.
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.71, dy: 0.94)).tap()
+                for title in ["我的iPhone", "我的 iPhone", "On My iPhone"] {
+                    let location = app.cells.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
+                    if location.waitForExistence(timeout: 3) && location.isHittable { location.tap(); break }
+                }
+            }
+            XCTAssertTrue(file.waitForExistence(timeout: 30), "Stage the fixtures first: \(app.debugDescription)")
+            file.tap()
+            let importButton = app.buttons["backup.importExternal"]
+            XCTAssertTrue(importButton.waitForExistence(timeout: 30), app.debugDescription)
+            importButton.tap()
+            XCTAssertTrue(app.staticTexts["backup.message"].waitForExistence(timeout: 30), app.debugDescription)
+        }
+
         app.mainTab("作品库").tap()
         let filter = app.buttons["library.filter"]
         XCTAssertTrue(filter.waitForExistence(timeout: 15), app.debugDescription)
+        // The work is a comic; the whole library is shown so an earlier test's space cannot hide it.
+        let space = app.buttons["space.menu"]
+        if space.exists && !space.label.contains("全部媒体") {
+            space.tap()
+            app.buttons["space.select.ALL"].tap()
+            XCTAssertTrue(app.buttons["space.close"].waitForNonExistence(timeout: 5))
+        }
+        XCTAssertTrue(space.label.contains("全部媒体"), space.label)
+        app.buttons["category.all"].tap()
+        XCTAssertTrue(seeded.waitForExistence(timeout: 15), app.debugDescription)
+        let resultCount = app.staticTexts["library.resultCount"]
+        // The default page has no extra row; the count and chips come only with a filter or a search.
+        XCTAssertFalse(resultCount.exists, app.debugDescription)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "favourite.")).firstMatch
+            .waitForExistence(timeout: 10), app.debugDescription)
+        attach("作品库默认")
+
         filter.tap()
         let reading = app.segmentedControls["library.filter.reading"]
         XCTAssertTrue(reading.waitForExistence(timeout: 10), app.debugDescription)
         reading.buttons["读完"].tap()
         app.buttons["library.filter.macro.SFW"].tap()
+        app.buttons["library.filter.macro.NEW_CHAPTERS"].tap()
         attach("作品库筛选")
         app.buttons["完成"].tap()
-        XCTAssertTrue(filter.waitForExistence(timeout: 5))
+        let emptyFilter = app.descendants(matching: .any)["library.empty.filter"]
+        XCTAssertTrue(emptyFilter.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["当前筛选没有匹配作品"].exists, app.debugDescription)
+        XCTAssertEqual(resultCount.label, "0 部结果")
+        XCTAssertTrue(filter.label.contains("3"), filter.label)
+        attach("作品库筛选无结果")
+
+        // Removing one chip keeps the other conditions, bound to the same selection as the sheet.
+        let newChapters = app.buttons["library.filter.chip.macro.NEW_CHAPTERS"]
+        XCTAssertTrue(newChapters.exists, app.debugDescription)
+        newChapters.tap()
+        XCTAssertTrue(newChapters.waitForNonExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.buttons["library.filter.chip.reading"].exists, app.debugDescription)
+        XCTAssertTrue(app.buttons["library.filter.chip.macro.SFW"].exists, app.debugDescription)
         XCTAssertTrue(filter.label.contains("2"), filter.label)
+
+        // Filter and search together: the empty state offers clearing each one on its own.
         filter.tap()
-        app.buttons["library.filter.clear"].tap()
+        XCTAssertTrue(app.buttons["library.filter.macro.NEW_CHAPTERS"].waitForExistence(timeout: 10))
+        app.buttons["library.filter.macro.NEW_CHAPTERS"].tap()
         app.buttons["完成"].tap()
-        XCTAssertFalse(filter.label.contains("2"), filter.label)
+        XCTAssertTrue(emptyFilter.waitForExistence(timeout: 5), app.debugDescription)
+        let field = app.pageSearchField()
+        XCTAssertTrue(field.waitForExistence(timeout: 10), app.debugDescription)
+        field.tap()
+        field.typeText("iOS 导入测试\n")
+        XCTAssertTrue(app.buttons["library.filter.chip.search"].waitForExistence(timeout: 5), app.debugDescription)
+        let clearSearch = app.buttons["library.empty.clearSearch"]
+        XCTAssertTrue(clearSearch.waitForExistence(timeout: 5), app.debugDescription)
+        attach("作品库筛选与搜索无结果")
+        app.buttons["library.empty.clearFilter"].tap()
+        XCTAssertTrue(emptyFilter.waitForNonExistence(timeout: 5), app.debugDescription)
+        // The search keeps the toolbar hidden; the chips say the filter is gone.
+        XCTAssertFalse(app.buttons["library.filter.chip.reading"].exists, app.debugDescription)
+        XCTAssertFalse(app.buttons["library.filter.chip.macro.SFW"].exists, app.debugDescription)
+        // The search stays and still narrows the works; its count matches the visible cards.
+        let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                                                    "favourite.", "iOS 导入测试作品")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 5), app.debugDescription)
+        let cards = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "favourite.")).count
+        XCTAssertEqual(resultCount.label, "\(cards) 部结果")
+        attach("作品库清除筛选后保留搜索")
+        app.buttons["library.filter.chip.search"].tap()
+        XCTAssertTrue(resultCount.waitForNonExistence(timeout: 5), app.debugDescription)
+        XCTAssertFalse(app.buttons["library.filter.chip.search"].exists)
     }
 
     /// A custom Space made in the switcher appears as a card, becomes the app-wide space, and deleting it returns
