@@ -116,7 +116,7 @@ internal fun DesktopHomePanel(controller: DesktopController, state: DesktopAppSt
                 DesktopTopBarButton({ controller.showSearch() }, enabled = enabled, modifier = Modifier.testTag("home-search")) {
                     Text(desktopText("globalSearch.open"))
                 }
-                DesktopSourceFilterControls(filter, state.sources, controller::homeFilter, enabled, "home")
+                DesktopSourceFilterControls(filter, state.sources, controller::homeFilter, enabled, "home", vertical = true)
             }
         },
     ) { inner ->
