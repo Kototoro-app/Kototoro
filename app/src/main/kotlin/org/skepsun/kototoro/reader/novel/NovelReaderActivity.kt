@@ -1097,7 +1097,6 @@ class NovelReaderActivity :
                                     autoScrollActive = state.autoScroll.active,
                                     onTts = callbacks.onTts,
                                     onClearTranslationCache = callbacks.onClearTranslationCache,
-                                    bookStylesAvailable = state.imageContext?.epubFilePath != null,
                                     onEditTranslation = ::openTranslationEditor,
                                     onEditGlossary = ::openGlossaryEditor,
                                     eInkMode = isEInkModeEnabled,
@@ -1751,6 +1750,8 @@ class NovelReaderActivity :
                     targetLang = targetLang,
                     displayMode = displayMode,
                     bookKey = "${manga.source.name}:${manga.id}",
+                    style = readerSettings.translationStyle,
+                    customPrompt = readerSettings.translationCustomPrompt,
                 ).collect { translation ->
                     android.util.Log.d("NovelReaderActivity", "Translation progress: complete=${translation.isComplete}, translations=${translation.translations.size}")
                     machineTranslations.put(chapterIndex, translation)
@@ -3618,6 +3619,7 @@ class NovelReaderActivity :
             composeReaderViewModel.uiState.value.bookmarkRequest?.bookmark?.chapterId == chapter.id
         if (!hasPendingMarkingInChapter) restoreComposePosition(chapter)
         resolveComposeImageContext(chapterIndex, chapter)
+        loadOnlineBookStyles(chapter)
         finishComposeChapterRender(chapter)
     }
 
@@ -3697,6 +3699,31 @@ class NovelReaderActivity :
     }
 
     private val bookStyleSources = HashMap<Long, Pair<java.io.File, String>>()
+
+    /** Online chapters shown in this session, so turning book layout on later can still style them. */
+    private val onlineBookStyleChapters = LinkedHashMap<Long, ContentChapter>()
+
+    /**
+     * An online chapter's own styling (bold, italics, headings, alignment as the source's HTML marks them), when book
+     * layout is on. EPUB chapters read theirs from the archive in [loadBookStyles]; a chapter without styled HTML in
+     * the novel cache (unstyled, or cached before the HTML was kept) simply stays plain.
+     */
+    private fun loadOnlineBookStyles(chapter: ContentChapter) {
+        if (bookStyleSources.containsKey(chapter.id)) return
+        onlineBookStyleChapters.remove(chapter.id)
+        onlineBookStyleChapters[chapter.id] = chapter
+        while (onlineBookStyleChapters.size > MAX_ONLINE_BOOK_STYLE_CHAPTERS) {
+            onlineBookStyleChapters.remove(onlineBookStyleChapters.keys.first())
+        }
+        if (!readerSettings.useBookStyles) return
+        if (composeReaderViewModel.uiState.value.bookStyles.containsKey(chapter.id)) return
+        lifecycleScope.launch(Dispatchers.IO) {
+            val styles = novelContentLoader.loadChapterStyles(chapter) ?: return@launch
+            withContext(Dispatchers.Main) {
+                if (!bookStyleSources.containsKey(chapter.id)) composeReaderViewModel.publishBookStyles(chapter.id, styles)
+            }
+        }
+    }
 
     /** Reads an EPUB chapter's own styles (its style sheets) for the reader, when book layout is on. */
     private fun loadBookStyles(chapterId: Long, epubFile: java.io.File?, chapterHref: String?) {
@@ -4144,6 +4171,7 @@ class NovelReaderActivity :
     }
 
     companion object {
+        private const val MAX_ONLINE_BOOK_STYLE_CHAPTERS = 16
         const val EXTRA_MARKING_ID = "org.skepsun.kototoro.marking_id"
         const val EXTRA_START_OFFSET = "org.skepsun.kototoro.start_offset"
         const val EXTRA_END_OFFSET = "org.skepsun.kototoro.end_offset"
@@ -4604,6 +4632,7 @@ class NovelReaderActivity :
             readerSettings = settings
             if (settings.useBookStyles && !previousSettings.useBookStyles) {
                 bookStyleSources.forEach { (id, source) -> loadBookStyles(id, source.first, source.second) }
+                onlineBookStyleChapters.values.toList().forEach(::loadOnlineBookStyles)
             }
             if (previousSettings != settings) {
                 resetEInkRefreshContext(clearIdentity = true)
@@ -4623,8 +4652,13 @@ class NovelReaderActivity :
                     updateReadingStatusVisibility()
 
                     // 若翻译展示模式变更且翻译已启用，重启翻译使新模式立即生效
-                    if (settings.isTranslationEnabled &&
-                        settings.translationDisplayMode != previousDisplayMode) {
+                    // 翻译风格/自定义提示词变更同理：新风格的译文另有缓存键，重启即按新风格翻译
+                    if (settings.isTranslationEnabled && (
+                            settings.translationDisplayMode != previousDisplayMode ||
+                                settings.translationStyle != previousSettings.translationStyle ||
+                                settings.translationCustomPrompt != previousSettings.translationCustomPrompt
+                            )
+                    ) {
                         startTranslation()
                     }
                 } catch (e: Exception) {
@@ -4714,6 +4748,7 @@ class NovelReaderActivity :
                     withContext(Dispatchers.Main) {
                         val data = NovelChapterData(index, content, null, null)
                         publishComposeBoundary(data)
+                        loadOnlineBookStyles(chapter)
                         if (isPrevious) isLoadingPrevious = false else isLoadingNext = false
                     }
                     return@launch
@@ -4737,6 +4772,7 @@ class NovelReaderActivity :
                 withContext(Dispatchers.Main) {
                     val data = NovelChapterData(index, fullText, null, null)
                     publishComposeBoundary(data)
+                    loadOnlineBookStyles(chapter)
                     if (isPrevious) isLoadingPrevious = false else isLoadingNext = false
                 }
             } catch (e: CancellationException) {

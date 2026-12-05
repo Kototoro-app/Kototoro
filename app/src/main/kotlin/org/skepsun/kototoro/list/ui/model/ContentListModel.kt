@@ -27,6 +27,9 @@ sealed class ContentListModel : ListModel {
     /** Persisted (or progress-derived) reading status, drawn by the `reading_status` corner badge. */
     open val readingStatus: ScrobblingStatus? = null
 
+    /** Works gathered in this card when it stands for a favourites folder; 0 for a single work. */
+    open val folderSize: Int = 0
+
     open val id: Long
         get() = manga.id
 

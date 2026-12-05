@@ -29,6 +29,8 @@ data class ContentCardRenderModel(
     val scoreText: String?,
     val isNsfw: Boolean,
     val readingStatus: ScrobblingStatus? = null,
+    /** Works in the favourites folder this card stands for; 0 for a single work. */
+    val folderSize: Int = 0,
 )
 
 internal fun ContentListModel.toContentCardRenderModel(): ContentCardRenderModel = ContentCardRenderModel(
@@ -71,4 +73,5 @@ internal fun ContentListModel.toContentCardRenderModel(): ContentCardRenderModel
     scoreText = scoreText,
     isNsfw = manga.isNsfw(),
     readingStatus = readingStatus,
+    folderSize = folderSize,
 )

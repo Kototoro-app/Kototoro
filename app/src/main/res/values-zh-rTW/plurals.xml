@@ -85,4 +85,8 @@
     <plurals name="search_retrying_sources">
         <item quantity="other">正在重試 %d 個來源…</item>
     </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">%1$d 部作品</item>
+        <item quantity="other">%1$d 部作品</item>
+    </plurals>
 </resources>

@@ -64,4 +64,8 @@
         <item quantity="one">合計%1$d件の古いチャプター</item>
         <item quantity="other">合計%1$d件の古いチャプター</item>
     </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">%1$d 作品</item>
+        <item quantity="other">%1$d 作品</item>
+    </plurals>
 </resources>

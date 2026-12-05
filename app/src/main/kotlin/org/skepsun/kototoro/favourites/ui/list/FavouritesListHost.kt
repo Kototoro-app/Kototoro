@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.plus
@@ -29,7 +30,13 @@ import org.skepsun.kototoro.list.domain.ListFilterOption
 import org.skepsun.kototoro.list.domain.QuickFilterListener
 import org.skepsun.kototoro.list.ui.ContentActionHostRequest
 import org.skepsun.kototoro.list.ui.ContentListHost
+import org.skepsun.kototoro.core.ui.model.ContentOverride
+import org.skepsun.kototoro.favourites.domain.library.FavouriteFolderEntry
+import org.skepsun.kototoro.favourites.domain.library.groupFavouriteFolders
+import org.skepsun.kototoro.list.ui.model.ContentCompactListModel
+import org.skepsun.kototoro.list.ui.model.ContentDetailedListModel
 import org.skepsun.kototoro.list.ui.model.ContentGridModel
+import org.skepsun.kototoro.list.ui.model.ContentListModel
 import org.skepsun.kototoro.list.ui.model.EmptyState
 import org.skepsun.kototoro.list.ui.model.ListModel
 import org.skepsun.kototoro.list.ui.model.LoadingState
@@ -51,7 +58,7 @@ import org.skepsun.kototoro.parsers.model.Content
 class FavouritesListHost internal constructor(
     val categoryId: Long,
     private val container: FavouritesContainerViewModel,
-    cardMapper: FavouritesCardMapper,
+    private val cardMapper: FavouritesCardMapper,
     private val quickFilter: FavoritesListQuickFilter,
 ) : ContentListHost, QuickFilterListener {
 
@@ -96,8 +103,9 @@ class FavouritesListHost internal constructor(
     override val content: StateFlow<List<ListModel>> = combine(
         libraryState,
         container.observeListModeWithTriggers(),
-    ) { library, mode ->
-        buildCards(library, mode, cardMapper)
+        container.libraryQuery,
+    ) { library, mode, query ->
+        buildCards(library, mode, cardMapper, foldFolders = query.isBlank())
     }.flowOn(Dispatchers.Default)
         .stateIn(
             scope = container.listScope,
@@ -133,6 +141,45 @@ class FavouritesListHost internal constructor(
 
     override fun clearFilter() = container.resetFilters()
 
+    /**
+     * Folders exist inside one category: the "all favourites" page and a library search list works one by one, so
+     * a search finds works that sit in a folder.
+     */
+    val supportsFolders: Boolean get() = categoryId != NO_ID
+
+    /** The works behind the selected cards: a folder card is every visible work of its folder. */
+    fun expandFolderSelection(ids: Set<Long>): Set<Long> {
+        val folders = folderMembersByCard(libraryState.value)
+        if (folders.isEmpty()) return ids
+        return ids.flatMapTo(LinkedHashSet()) { id -> folders[id]?.ids ?: listOf(id) }
+    }
+
+    /** The folder a card stands for, or null for a single work. */
+    fun folderOfCard(cardId: Long): String? = folderMembersByCard(libraryState.value)[cardId]?.name
+
+    fun folderNames(): List<String> = container.folderNames(categoryId)
+
+    fun isInFolder(ids: Collection<Long>): Boolean = container.isInFolder(categoryId, ids)
+
+    fun moveToFolder(ids: Set<Long>, folder: String?) = container.moveToFolder(categoryId, ids, folder)
+
+    fun renameFolder(oldName: String, newName: String) = container.renameFolder(categoryId, oldName, newName)
+
+    fun dissolveFolder(name: String) = container.renameFolder(categoryId, name, null)
+
+    /** The grid cards of the works in folder [name], in the category's order, for the folder window. */
+    fun observeFolderCards(name: String): Flow<List<ContentGridModel>> = libraryState.map { library ->
+        val members = folderEntries(library).filterIsInstance<FavouriteFolderEntry.Folder>()
+            .firstOrNull { it.name == name }?.ids.orEmpty()
+        cardMapper.map(
+            rows = members.mapNotNull { library.rowsByEntityId[it] },
+            slice = FavouritesCardMapper.Slice(
+                mode = ListMode.GRID,
+                pinnedEntityIds = library.pinnedIdsByCategory[categoryId].orEmpty(),
+            ),
+        ).filterIsInstance<ContentGridModel>()
+    }.flowOn(Dispatchers.Default)
+
     fun removeFromFavourites(ids: Set<Long>) = container.removeFromFavourites(categoryId, ids)
 
     fun resolveSelectionToMangaIds(ids: Set<Long>): Set<Long> = container.resolveSelectionToMangaIds(ids)
@@ -158,6 +205,7 @@ class FavouritesListHost internal constructor(
         library: FavouriteLibraryUiState,
         mode: ListMode,
         cardMapper: FavouritesCardMapper,
+        foldFolders: Boolean,
     ): List<ListModel> {
         if (!library.isInitialized) {
             return listOf(LoadingState)
@@ -167,17 +215,74 @@ class FavouritesListHost internal constructor(
             return listOf(emptyStateOf(library))
         }
         val byId = library.rowsByEntityId
-        val rows = ArrayList<FavouriteCardRow>(ids.size)
-        for (id in ids) {
+        val folders = if (foldFolders) folderMembersByCard(library) else emptyMap()
+        val cardIds = if (folders.isEmpty()) ids else folderEntries(library).map { entry ->
+            when (entry) {
+                is FavouriteFolderEntry.Work -> entry.id
+                is FavouriteFolderEntry.Folder -> entry.ids.first()
+            }
+        }
+        val rows = ArrayList<FavouriteCardRow>(cardIds.size)
+        for (id in cardIds) {
             byId[id]?.let { rows.add(it) }
         }
-        return cardMapper.map(
+        val cards = cardMapper.map(
             rows = rows,
             slice = FavouritesCardMapper.Slice(
                 mode = mode,
                 pinnedEntityIds = library.pinnedIdsByCategory[categoryId].orEmpty(),
             ),
         )
+        if (folders.isEmpty()) return cards
+        return cards.map { card ->
+            val folder = folders[card.id] ?: return@map card
+            card.asFolderCard(folder, folder.ids.mapNotNull { byId[it] })
+        }
+    }
+
+    /** The category's visible works, folded into folders; one entry per cell. */
+    private fun folderEntries(library: FavouriteLibraryUiState): List<FavouriteFolderEntry> {
+        val ids = library.visibleIdsByCategory[categoryId].orEmpty()
+        if (!supportsFolders || ids.isEmpty()) return ids.map(FavouriteFolderEntry::Work)
+        val folderById = library.membershipsByCategory[categoryId].orEmpty()
+            .mapNotNull { m -> m.folder?.let { m.entityId to it } }.toMap()
+        if (folderById.isEmpty()) return ids.map(FavouriteFolderEntry::Work)
+        return groupFavouriteFolders(ids) { folderById[it] }
+    }
+
+    /** Folders of the current slice by the id of the card that stands for them (their first work). */
+    private fun folderMembersByCard(library: FavouriteLibraryUiState): Map<Long, FavouriteFolderEntry.Folder> =
+        folderEntries(library).filterIsInstance<FavouriteFolderEntry.Folder>().associateBy { it.ids.first() }
+
+    /**
+     * The first work's card redrawn as its folder: the folder name as title, its works' count as a badge and
+     * subtitle, their new chapters summed. Reading progress, status and score belong to single works, so they go.
+     */
+    private fun ContentListModel.asFolderCard(
+        folder: FavouriteFolderEntry.Folder,
+        rows: List<FavouriteCardRow>,
+    ): ContentListModel {
+        val title = ContentOverride(coverUrl = coverUrl, title = folder.name, contentRating = override?.contentRating)
+        val subtitle = container.folderCountText(folder.ids.size)
+        val counter = rows.sumOf { it.newChapters.coerceAtLeast(0) }
+        val pinned = rows.any { it.isPinned }
+        return when (this) {
+            is ContentGridModel -> copy(
+                override = title, subtitle = subtitle, counter = counter, progress = null, isPinned = pinned,
+                metadataTrackingService = null, scoreText = null, readingStatus = null, recommendationReason = null,
+                folderSize = folder.ids.size,
+            )
+            is ContentCompactListModel -> copy(
+                override = title, subtitle = subtitle, supportingText = null, counter = counter, progress = null,
+                isPinned = pinned, metadataTrackingService = null, scoreText = null, readingStatus = null,
+                folderSize = folder.ids.size,
+            )
+            is ContentDetailedListModel -> copy(
+                override = title, subtitle = subtitle, supportingText = null, counter = counter, progress = null,
+                tags = emptyList(), isPinned = pinned, metadataTrackingService = null, scoreText = null,
+                readingStatus = null, folderSize = folder.ids.size,
+            )
+        }
     }
 
     /**

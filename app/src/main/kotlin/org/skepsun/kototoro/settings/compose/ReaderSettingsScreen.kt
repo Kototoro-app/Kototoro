@@ -61,6 +61,8 @@ import org.skepsun.kototoro.reader.novel.NovelPageTurnAnimation
 import org.skepsun.kototoro.reader.novel.NovelReaderSettings
 import org.skepsun.kototoro.reader.novel.NovelReaderThemePreset
 import org.skepsun.kototoro.reader.novel.NovelTranslationDisplayMode
+import org.skepsun.kototoro.reader.novel.NovelTranslationStyle
+import org.skepsun.kototoro.reader.novel.compose.TranslationTextEditorDialog
 import org.skepsun.kototoro.reader.novel.ReadingMode
 import org.skepsun.kototoro.reader.novel.compose.NovelReadingModeOptions
 import org.skepsun.kototoro.reader.novel.compose.NovelReaderValueOption
@@ -105,6 +107,22 @@ fun ReaderSettingsScreen(
         if (updated != novelSettings) {
             novelSettings = updated.also { it.save(context) }
         }
+    }
+    var customPromptDraft by remember { mutableStateOf<String?>(null) }
+    customPromptDraft?.let { draft ->
+        TranslationTextEditorDialog(
+            title = stringResource(R.string.novel_translation_custom_prompt),
+            value = draft,
+            onValueChange = { customPromptDraft = it },
+            saveLabel = stringResource(R.string.save),
+            dismissLabel = stringResource(android.R.string.cancel),
+            header = { Text(stringResource(R.string.novel_translation_custom_prompt_hint)) },
+            onSave = {
+                updateNovelSettings { copy(translationCustomPrompt = draft.trim()) }
+                customPromptDraft = null
+            },
+            onDismiss = { customPromptDraft = null },
+        )
     }
 
     val readerModeNames = ReaderMode.entries.map { it.name }
@@ -461,6 +479,41 @@ fun ReaderSettingsScreen(
                                             }
                                         },
                                     )
+                                }
+
+                                item {
+                                    SettingsChoicePreference(
+                                        title = stringResource(R.string.novel_translation_style),
+                                        summary = stringResource(novelSettings.translationStyle.titleRes) + " · " +
+                                            stringResource(R.string.novel_translation_style_ai_only),
+                                        iconRes = R.drawable.ic_translate,
+                                        value = novelSettings.translationStyle.name,
+                                        options = NovelTranslationStyle.entries.map { style ->
+                                            SettingsChoiceOption(style.name, stringResource(style.titleRes))
+                                        },
+                                        onValueChange = { value ->
+                                            val style = NovelTranslationStyle.valueOf(value)
+                                            if (style == NovelTranslationStyle.CUSTOM &&
+                                                novelSettings.translationCustomPrompt.isBlank()
+                                            ) {
+                                                customPromptDraft = ""
+                                            }
+                                            updateNovelSettings { copy(translationStyle = style) }
+                                        },
+                                    )
+                                }
+
+                                if (novelSettings.translationStyle == NovelTranslationStyle.CUSTOM) {
+                                    item {
+                                        SettingsActionPreference(
+                                            title = stringResource(R.string.novel_translation_custom_prompt),
+                                            summary = novelSettings.translationCustomPrompt.trim().lineSequence()
+                                                .firstOrNull()?.takeIf(String::isNotBlank)
+                                                ?: stringResource(R.string.novel_translation_custom_prompt_empty),
+                                            iconRes = R.drawable.ic_edit,
+                                            onClick = { customPromptDraft = novelSettings.translationCustomPrompt },
+                                        )
+                                    }
                                 }
                             }
                         }

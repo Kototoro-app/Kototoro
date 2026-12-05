@@ -161,4 +161,23 @@ class NovelHtmlNormalizerTest {
         assertFalse(out.contains("<title>"))
         assertTrue(out.contains("<p>正文</p>"))
     }
+
+    @Test
+    fun `style copy keeps alignment and emphasis but no scripts, and has the same text`() {
+        val html = "<div align=\"center\" onclick=\"x()\">第一章</div><p style=\"text-align:right\">右<b>粗</b></p>" +
+            "<script>alert(1)</script><center>中</center>"
+        val styled = NovelHtmlNormalizer.sanitizeForStyles(html)
+        assertTrue(styled.contains("align=\"center\""))
+        assertTrue(styled.contains("text-align:right"))
+        assertTrue(styled.contains("<center>"))
+        assertFalse(styled.contains("onclick"))
+        assertFalse(styled.contains("alert"))
+        assertEquals(novelHtmlToText(NovelHtmlNormalizer.sanitize(html)).replace("\n", ""),
+            novelHtmlToText(styled).replace("\n", ""))
+    }
+
+    @Test
+    fun `style copy is blank for plain paragraphs`() {
+        assertEquals("", NovelHtmlNormalizer.sanitizeForStyles("<p>一</p><p>二<br>三</p>"))
+    }
 }

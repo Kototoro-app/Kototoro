@@ -103,6 +103,8 @@ data class FavouriteMembership(
     val sortKey: Int,
     val createdAt: Long,
     val updatedAt: Long,
+    /** The folder the work sits in within this category; null outside any folder. */
+    val folder: String? = null,
 )
 
 /**

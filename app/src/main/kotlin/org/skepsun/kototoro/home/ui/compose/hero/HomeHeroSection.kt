@@ -502,8 +502,8 @@ private fun HomeHeroText(
 ) {
     // Shared with the Windows host's hero.
     org.skepsun.kototoro.core.ui.home.HomeHeroText(
-        kindLabel = stringResource(entry.kind.labelRes),
-        kindIcon = painterResource(entry.kind.iconRes),
+        kindLabel = stringResource(entry.labelRes),
+        kindIcon = painterResource(entry.iconRes),
         title = content.title,
         sourceTitle = rememberResolvedSourceTitle(content.source),
         supportingText = entry.supportingText(),
@@ -538,7 +538,7 @@ private fun HomeHeroTextQuote(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(7.dp),
         ) {
-            HomeBadge(text = stringResource(entry.kind.labelRes), iconRes = entry.kind.iconRes)
+            HomeBadge(text = stringResource(entry.labelRes), iconRes = entry.iconRes)
             Text(
                 text = excerpt?.let { "\"$it\"" } ?: content.title,
                 style = MaterialTheme.typography.titleLarge,
@@ -592,7 +592,7 @@ private fun HomeHeroMinimal(
         ),
         verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        HomeBadge(text = stringResource(entry.kind.labelRes), iconRes = entry.kind.iconRes)
+        HomeBadge(text = stringResource(entry.labelRes), iconRes = entry.iconRes)
         Spacer(modifier = Modifier.weight(1f))
         Text(
             text = content.title,

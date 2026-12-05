@@ -100,6 +100,19 @@ class SharedMigrationTest {
             community.upsertResolution(resolution)
             community.upsertResolution(resolution.copy(service = "BANGUMI", status = "FAILED", remoteId = null, failures = 1))
             assertEquals(2, community.findResolutions(MANGA_ID).size)
+
+            // v92: a favourite starts outside any folder; folders are per category and rename/ungroup in one update.
+            val favourites = db.getFavouritesDao()
+            assertEquals(null, favourites.find(MANGA_ID, CATEGORY_ID)!!.folder)
+            favourites.setFolder(CATEGORY_ID, listOf(MANGA_ID), "Series", updatedAt = 11)
+            assertEquals("Series", favourites.find(MANGA_ID, CATEGORY_ID)!!.folder)
+            assertEquals(listOf("Series"), favourites.findFolders(CATEGORY_ID))
+            assertEquals("Series", db.getFavouriteLibraryReadDao().observeFavouriteMembershipRows().first().single().folder)
+            favourites.renameFolder(CATEGORY_ID, "Series", "Volumes", updatedAt = 12)
+            assertEquals("Volumes", favourites.find(MANGA_ID, CATEGORY_ID)!!.folder)
+            favourites.renameFolder(CATEGORY_ID, "Volumes", null, updatedAt = 13)
+            assertEquals(null, favourites.find(MANGA_ID, CATEGORY_ID)!!.folder)
+            assertTrue(favourites.findFolders(CATEGORY_ID).isEmpty())
         } finally {
             db.close()
         }
@@ -133,6 +146,14 @@ class SharedMigrationTest {
                     "VALUES ($MANGA_ID, 1, 2, $HISTORY_CHAPTER_ID, 3, 0, 0.5, 0, 20)",
             )
             connection.execSQL("INSERT INTO suggestions(manga_id, relevance, created_at) VALUES ($MANGA_ID, 0.5, 9)")
+            connection.execSQL(
+                "INSERT INTO favourite_categories(category_id, created_at, sort_key, title, `order`, track, show_in_lib, deleted_at) " +
+                    "VALUES ($CATEGORY_ID, 1, 0, 'c', 'NEWEST', 1, 1, 0)",
+            )
+            connection.execSQL(
+                "INSERT INTO favourites(manga_id, category_id, sort_key, pinned, created_at, deleted_at, updated_at) " +
+                    "VALUES ($MANGA_ID, $CATEGORY_ID, 0, 0, 1, 0, 1)",
+            )
             connection.execSQL("PRAGMA user_version = 84")
         }
     }
@@ -140,6 +161,7 @@ class SharedMigrationTest {
     private companion object {
         const val MANGA_ID = 7L
         const val HISTORY_CHAPTER_ID = 20L
+        const val CATEGORY_ID = 3L
         val SCHEMA_DIR = File("../app/schemas/org.skepsun.kototoro.core.db.MangaDatabase")
     }
 }

@@ -1431,7 +1431,7 @@
     <string name="novel_preview_body_secondary">雨已经停了，街面却还留着一层安静的微光。他抬起头，缓缓吸了一口气，然后向前走去。</string>
     <string name="novel_preview_caption">Попередній огляд</string>
     <string name="novel_first_line_indent">Відступ першого рядка</string>
-    <string name="novel_book_styles">Макет книги (заголовки EPUB, вирівнювання)</string>
+    <string name="novel_book_styles">Макет книги (заголовки, вирівнювання)</string>
     <string name="novel_dual_page_mode">Двосторінковий режим (альбомний)</string>
     <string name="novel_fullscreen_mode">Повноекране читання</string>
     <string name="novel_show_reading_status">Показувати статус читання</string>
@@ -3830,6 +3830,8 @@
     <string name="favourites_shelf_updated">Оновлено: %1$d</string>
     <string name="favourites_shelf_title">Продовжити читання</string>
     <string name="favourites_shelf_toggle">Показувати полицю продовження</string>
+    <string name="favourites_shelf_title_watching">Продовжити перегляд</string>
+    <string name="favourites_shelf_toggle_watching">Показувати полицю «Продовжити перегляд»</string>
     <string name="card_progress_percent_read">%1$d%% прочит.</string>
     <string name="card_progress_percent_left">Залишок %1$d%%</string>
     <string name="card_progress_chapters_read">Глав: %1$d</string>

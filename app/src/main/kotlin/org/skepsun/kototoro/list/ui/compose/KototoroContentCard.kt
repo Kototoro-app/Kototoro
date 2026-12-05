@@ -627,7 +627,7 @@ fun BoxScope.ContentCardCoverBadges(
     val isIosStyle = LocalInterfaceStyle.current == InterfaceStyle.IOS
     val shown = remember(prefs, item, sourceMetadata) {
         // The reading status belongs to the end group, so it is judged for the top-end corner.
-        shownCardBadges(prefs.badges + "score", item, sourceMetadata, prefs.cardProgressStyle, ContentCardCorner.TOP_END)
+        shownCardBadges(prefs.badges + "score" + "folder", item, sourceMetadata, prefs.cardProgressStyle, ContentCardCorner.TOP_END)
     }
     ContentCardBadgeGroups(
         shown = shown,
@@ -657,6 +657,7 @@ private fun shownCardBadges(
         "language" -> !sourceMetadata?.languageText.isNullOrBlank()
         "score" -> !item.scoreText.isNullOrBlank()
         "pin" -> item.isPinned
+        "folder" -> item.folderSize > 0
         "nsfw" -> item.isNsfw
         "reading_status" -> shouldDrawReadingStatusBadge(
             status = item.readingStatus,
@@ -748,6 +749,19 @@ private fun ContentCardBadgeItem(
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(metrics.iconSize),
         )
+        // A favourites folder: the folder glyph and how many works it holds.
+        "folder" -> androidx.compose.foundation.layout.Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp),
+        ) {
+            Icon(
+                painter = painterResource(id = R.drawable.ic_folder),
+                contentDescription = stringResource(R.string.favourites_folder),
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(metrics.iconSize),
+            )
+            ContentCardBadgeText(item.folderSize.toString(), contentColor, metrics)
+        }
         "reading_status" -> item.readingStatus?.let { status ->
             ContentCardReadingStatusBadge(status = status, metrics = metrics)
         }

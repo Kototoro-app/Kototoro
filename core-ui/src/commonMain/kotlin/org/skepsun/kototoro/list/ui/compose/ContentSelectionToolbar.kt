@@ -23,6 +23,9 @@ import org.skepsun.kototoro.reader.ui.compose.design.ReaderPanelIcons
 
 enum class SelectionAction {
     SELECT_ALL, SHARE, FAVOURITE, SAVE, EDIT_OVERRIDE, MIGRATE, REMOVE, PIN, MARK_AS_COMPLETED,
+
+    /** Favourites only: put the selected works into a folder of the category. */
+    MOVE_TO_FOLDER,
 }
 
 /** Hosts resolve labels/icons and capabilities; layout and action dispatch are shared. */
