@@ -31,8 +31,9 @@ extension XCUIApplication {
         XCTAssertTrue(navigationBars["内容源"].waitForExistence(timeout: 10), debugDescription, file: file, line: line)
     }
 
-    /// Browse home → a section's “全部” (`browse.site.all` website charts, `browse.suggestions.all` suggestions),
-    /// scrolling the home until the entry can be tapped.
+    /// Browse home → a section's “全部” (`browse.site.all` the first site section on the discovery page,
+    /// `browse.site.all.<sectionId>` the second, `browse.suggestions.all` suggestions), scrolling the home until the
+    /// entry can be tapped.
     func openBrowseSection(_ identifier: String, file: StaticString = #filePath, line: UInt = #line) {
         mainTab("浏览").tap()
         let entry = buttons[identifier]

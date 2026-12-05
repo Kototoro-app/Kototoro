@@ -174,7 +174,7 @@ struct TrackingSitesView: View {
                             } else {
                                 Picker("放送日", selection: $weekday) {
                                     Text("今天").tag(0)
-                                    ForEach(1...7, id: \.self) { Text(TrackingRecommendationsView.weekdayTitle($0)).tag($0) }
+                                    ForEach(1...7, id: \.self) { Text(TrackingScheduleWindow.weekdayTitle($0)).tag($0) }
                                 }.accessibilityIdentifier("tracking.weekday")
                             }
                             if service != 5 {
@@ -226,11 +226,12 @@ struct TrackingSitesView: View {
                         }
                     }
                     if loading { ProgressView(submittedQuery.isEmpty ? "正在读取榜单…" : "正在检索…").frame(maxWidth: .infinity) }
-                    else if resultsIdentity == searchIdentity && !submittedQuery.isEmpty && results.isEmpty && error == nil {
-                        ContentUnavailableView.search(text: submittedQuery)
-                    } else if resultsIdentity == searchIdentity && hasMore {
+                    else if resultsIdentity == searchIdentity && hasMore {
+                        // A page can be empty after type filtering while the site still has more.
                         Button("加载更多") { Task { await search(reset: false) } }
                             .accessibilityIdentifier("tracking.more")
+                    } else if resultsIdentity == searchIdentity && !submittedQuery.isEmpty && results.isEmpty && error == nil {
+                        ContentUnavailableView.search(text: submittedQuery)
                     }
                 }
                 if content == nil {
@@ -317,23 +318,24 @@ struct TrackingSitesView: View {
         let next = page + 1
         defer { if request == token { loading = false } }
         do {
-            let items: [IosTrackingItem]
+            let result: IosTrackingPage
             if service == 7 && (!submittedQuery.isEmpty || !effectiveCategory.hasPrefix("calendar")) {
-                items = try await tracking.videos(query: submittedQuery, remoteType: videoType, page: next)
+                result = try await tracking.videosPage(query: submittedQuery, remoteType: videoType, page: next)
             } else if submittedQuery.isEmpty {
                 let window = window
-                items = try await tracking.recommendations(service: Int32(service), mediaKind: mediaKind,
+                result = try await tracking.recommendationsPage(service: Int32(service), mediaKind: mediaKind,
                     category: effectiveCategory, weekday: Int32(window.weekday), page: next,
                     dayStart: window.start, dayEnd: window.end)
             } else {
-                items = try await tracking.search(service: Int32(service), query: submittedQuery, mediaKind: mediaKind, page: next)
+                result = try await tracking.searchPage(service: Int32(service), query: submittedQuery, mediaKind: mediaKind,
+                                                       page: next)
             }
             guard !Task.isCancelled, request == token, identity == searchIdentity else { return }
             var keys = Set(results.map(\.key))
-            results += items.filter { $0.mediaKind == mediaKind && keys.insert($0.key).inserted }
+            results += result.items.filter { $0.mediaKind == mediaKind && keys.insert($0.key).inserted }
             page = next
-            hasMore = !(submittedQuery.isEmpty && effectiveCategory.hasPrefix("calendar")) &&
-                items.count >= Int(availableSites.first(where: { Int($0.id) == service })?.pageSize ?? 20)
+            // Decided by the shared layer from the site's unfiltered page; calendars are a single page.
+            hasMore = result.hasMore
         } catch {
             if !Task.isCancelled, request == token, identity == searchIdentity {
                 self.error = error.localizedDescription

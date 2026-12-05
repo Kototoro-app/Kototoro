@@ -1,5 +1,10 @@
 package org.skepsun.kototoro.explore.home
 
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.minus
+import org.skepsun.kototoro.tracking.domain.TrackingDiscoverySection
+
 /**
  * Rules of the browse home page (iOS first): which works the "up next" rail offers, where the immersive lead comes
  * from and which site section fills the main rail. Pure values, so every platform can derive the same page.
@@ -32,6 +37,28 @@ data class UpNextEntry(
     /** 0 when the work has no pending update. */
     val newChapters: Int,
 )
+
+/** A dated single volume as a site lists it. */
+data class ReleaseCandidate(
+    val key: String,
+    /** Identifies the volume's series; null when it cannot be related, so the volume stands for itself. */
+    val seriesKey: String?,
+    /** yyyy-MM-dd; null or incomplete dates never qualify. */
+    val releaseDate: String?,
+)
+
+data class NewReleaseEntry(val key: String, val releaseDate: String, val releasedToday: Boolean)
+
+/** The release lead: what its heading may claim and the volumes in it, newest first. */
+data class NewReleases(val heading: NewReleaseHeading, val entries: List<NewReleaseEntry>)
+
+enum class NewReleaseHeading {
+    /** At least one volume is dated today; earlier ones only fill the remaining places. */
+    TODAY,
+
+    /** Nothing is dated today: the past week's volumes, or the past 30 days' when the week has none. */
+    THIS_WEEK,
+}
 
 object BrowseHomeRules {
     /** Wide cards in the "up next" rail. */
@@ -90,19 +117,86 @@ object BrowseHomeRules {
 
     /**
      * Where the immersive lead at the top of the page comes from, best first. The lead is today's scheduled work when the
-     * site publishes a schedule; otherwise only a chart the site itself limits to a stated recent period may lead.
-     * All-time popularity or score charts never lead: with neither source the lead is left out (null).
+     * site publishes a schedule, then dated new releases; otherwise only a chart the site itself limits to a stated
+     * recent period may lead. All-time popularity or score charts never lead: with no source the lead is left out (null).
      */
-    fun heroSource(todayAiring: Int, datedTrending: Int): BrowseHeroSource? = when {
+    fun heroSource(todayAiring: Int, datedTrending: Int, newReleases: Int = 0): BrowseHeroSource? = when {
         todayAiring > 0 -> BrowseHeroSource.DAILY_AIRING
+        newReleases > 0 -> BrowseHeroSource.NEW_RELEASE
         datedTrending > 0 -> BrowseHeroSource.DATED_TRENDING
         else -> null
     }
 
+    /** Days, today included, that fill the release lead. */
+    const val RELEASE_WEEK_DAYS = 7
+
+    /** Days, today included, searched when the week has no release; also how far back a site needs to be asked. */
+    const val RELEASE_LOOKBACK_DAYS = 30
+
+    /** The earliest date (yyyy-MM-dd) the release lead can show on [today] (yyyy-MM-dd). */
+    fun releaseWindowStart(today: String): String = daysBack(LocalDate.parse(today), RELEASE_LOOKBACK_DAYS).toString()
+
     /**
-     * The site section of the main rail among the [sections] the site offers for the space's media kind: the
-     * release schedule when there is one ([preferSeries] picks SIMKL's series schedule over its anime one),
-     * otherwise the site's own popularity, then score chart. Null when the site offers nothing for the kind.
+     * The release lead on [today] (yyyy-MM-dd, the reader's local date). Announced future dates and incomplete dates
+     * are dropped and each series appears once, as its latest released volume. With a release dated today the past
+     * week fills the places left; without one the week's releases lead, or the past 30 days' when the week is empty.
+     * Null when there is nothing to show. Volumes of one date keep the site's order.
+     */
+    fun newReleases(candidates: List<ReleaseCandidate>, today: String, limit: Int = HERO_LIMIT): NewReleases? {
+        if (limit <= 0) return null
+        val now = LocalDate.parse(today)
+        val released = candidates
+            .mapNotNull { candidate ->
+                val date = candidate.releaseDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                if (date == null || date > now) null else candidate to date
+            }
+            .sortedByDescending { it.second }
+            .distinctBy { (candidate, _) -> candidate.seriesKey?.let { "series:$it" } ?: "single:${candidate.key}" }
+            .distinctBy { it.first.key }
+        fun within(days: Int) = daysBack(now, days).let { start -> released.filter { it.second >= start } }
+        val week = within(RELEASE_WEEK_DAYS)
+        val shown = week.ifEmpty { within(RELEASE_LOOKBACK_DAYS) }.take(limit)
+        if (shown.isEmpty()) return null
+        val entries = shown.map { (candidate, date) -> NewReleaseEntry(candidate.key, date.toString(), date == now) }
+        val heading = if (entries.first().releasedToday) NewReleaseHeading.TODAY else NewReleaseHeading.THIS_WEEK
+        return NewReleases(heading, entries)
+    }
+
+    /** The first date of a window of [days] days ending on [last]. */
+    private fun daysBack(last: LocalDate, days: Int): LocalDate = last.minus(days - 1, DateTimeUnit.DAY)
+
+    /** Site sections previewed on the home page. */
+    const val HOME_SECTION_LIMIT = 2
+
+    /**
+     * The site's preview rails on the home page among its [sections] for the space's media kind (core-domain
+     * `TrackingDiscoveryCatalog.sections`): at most [limit] sections that load without a choice from the reader, the
+     * most time-bound first, the site's own order breaking ties. On SIMKL [preferSeries] keeps the TV lists and
+     * otherwise the anime ones; movies stay on the site's page. All-time charts only take places nothing more recent
+     * fills, and keep their note so the rail can say what they rank.
+     */
+    fun homeSections(
+        sections: List<TrackingDiscoverySection>,
+        preferSeries: Boolean = false,
+        limit: Int = HOME_SECTION_LIMIT,
+    ): List<TrackingDiscoverySection> {
+        if (limit <= 0) return emptyList()
+        val simklType = if (preferSeries) "tv" else "anime"
+        return sections
+            .filter { it.loadsByDefault && (it.simklType == null || it.simklType == simklType) }
+            .distinctBy { it.sectionId }
+            .sortedBy { it.timeliness.ordinal }
+            .take(limit)
+    }
+
+    /** The home section whose works may lead the page (see [TrackingDiscoverySection.canLeadHero]), if any. */
+    fun heroSection(homeSections: List<TrackingDiscoverySection>): TrackingDiscoverySection? =
+        homeSections.firstOrNull { it.canLeadHero }
+
+    /**
+     * The single main rail of the first browse home: the release schedule when there is one ([preferSeries] picks
+     * SIMKL's series schedule over its anime one), otherwise the popularity, then score chart. Kept for callers not yet
+     * on [homeSections].
      */
     fun mainSection(sections: List<String>, preferSeries: Boolean = false): String? {
         if (preferSeries && CALENDAR_SERIES in sections) return CALENDAR_SERIES
@@ -136,6 +230,9 @@ object BrowseHomeRules {
 enum class BrowseHeroSource {
     /** Today's entries of the site's release schedule. */
     DAILY_AIRING,
+
+    /** Dated volumes released today or recently. */
+    NEW_RELEASE,
 
     /** A trending chart the site limits to a stated recent period (week, season). */
     DATED_TRENDING,

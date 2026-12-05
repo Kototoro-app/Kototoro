@@ -1,6 +1,8 @@
 package org.skepsun.kototoro.ios
 
 import org.skepsun.kototoro.explore.home.BrowseHomeRules
+import org.skepsun.kototoro.explore.home.NewReleaseHeading
+import org.skepsun.kototoro.explore.home.ReleaseCandidate
 import org.skepsun.kototoro.explore.home.UpNextEntry
 import org.skepsun.kototoro.explore.home.UpNextResume
 import org.skepsun.kototoro.explore.home.UpNextUpdate
@@ -21,6 +23,12 @@ class IosUpNextItem internal constructor(
     val progress: Float get() = value.progress ?: 0f
     val newChapters: Int get() = value.newChapters
 }
+
+/** The release lead: volumes newest first, and whether its heading may say "released today". */
+class IosNewReleases internal constructor(
+    val releasedToday: Boolean,
+    val items: List<IosTrackingItem>,
+)
 
 /**
  * The browse home page's shared rules (`core-domain` [BrowseHomeRules]) on the values Swift holds. Callers filter by
@@ -49,11 +57,38 @@ object IosBrowseHome {
         return entries.map { IosUpNextItem(historyByKey[it.key], updateByKey[it.key], it) }
     }
 
-    /** Only today's planned releases or a trend with a documented recent activity window qualify. */
-    fun showsHero(todayAiring: Int, datedTrending: Int): Boolean =
-        BrowseHomeRules.heroSource(todayAiring, datedTrending) != null
+    /** Only today's planned releases, dated new volumes or a trend with a documented recent window qualify. */
+    fun showsHero(todayAiring: Int, datedTrending: Int, newReleases: Int): Boolean =
+        BrowseHomeRules.heroSource(todayAiring, datedTrending, newReleases) != null
 
-    /** The section of the main rail among [sections], or null when the site has none for the kind. */
+    /** The volumes the release lead shows on [today] (yyyy-MM-dd), or null when none qualifies. */
+    fun newReleases(items: List<IosTrackingItem>, today: String): IosNewReleases? {
+        val releases = BrowseHomeRules.newReleases(
+            items.map { ReleaseCandidate(it.key, it.seriesId, it.releaseDate) }, today,
+        ) ?: return null
+        val byKey = items.associateBy { it.key }
+        return IosNewReleases(releases.heading == NewReleaseHeading.TODAY,
+            releases.entries.map { byKey.getValue(it.key) })
+    }
+
+    val homeSectionLimit: Int get() = BrowseHomeRules.HOME_SECTION_LIMIT
+
+    /**
+     * The site's preview rails (at most [homeSectionLimit]) among its [sections] for the space's kind, the most
+     * time-bound first; on SIMKL [preferSeries] picks the TV lists over the anime ones. All-time charts may appear when
+     * nothing more recent exists; show their `note` with the heading.
+     */
+    fun homeSections(
+        sections: List<IosTrackingDiscoverySection>,
+        preferSeries: Boolean,
+    ): List<IosTrackingDiscoverySection> =
+        BrowseHomeRules.homeSections(sections.map { it.value }, preferSeries).map(::IosTrackingDiscoverySection)
+
+    /** The home section whose works may lead the page, or null when none has a stated recent period. */
+    fun heroSection(sections: List<IosTrackingDiscoverySection>): IosTrackingDiscoverySection? =
+        BrowseHomeRules.heroSection(sections.map { it.value })?.let(::IosTrackingDiscoverySection)
+
+    /** The main rail's section among [sections], or null when the site has none. Superseded by [homeSections]. */
     fun mainSection(sections: List<IosTrackingSection>, preferSeries: Boolean): String? =
         BrowseHomeRules.mainSection(sections.map { it.id }, preferSeries)
 

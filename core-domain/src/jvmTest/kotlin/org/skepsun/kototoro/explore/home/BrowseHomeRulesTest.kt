@@ -5,6 +5,8 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.tracking.domain.TrackingDiscoveryCatalog
+import org.skepsun.kototoro.tracking.domain.TrackingSectionTimeliness
 
 class BrowseHomeRulesTest {
 
@@ -111,5 +113,117 @@ class BrowseHomeRulesTest {
         val rail = BrowseHomeRules.distinctRail(items, shown = setOf("lead")) { it }
         assertEquals(listOf("a", "b") + (1..6).map { "x$it" }, rail)
         assertTrue(BrowseHomeRules.distinctRail(items, emptySet(), limit = 0) { it }.isEmpty())
+    }
+
+    private fun volume(key: String, date: String?, series: String? = null) = ReleaseCandidate(key, series, date)
+
+    @Test
+    fun `new releases lead after the schedule and before trends`() {
+        assertEquals(BrowseHeroSource.NEW_RELEASE, BrowseHomeRules.heroSource(0, 5, newReleases = 1))
+        assertEquals(BrowseHeroSource.DAILY_AIRING, BrowseHomeRules.heroSource(1, 0, newReleases = 1))
+        assertNull(BrowseHomeRules.heroSource(0, 0, newReleases = 0))
+    }
+
+    @Test
+    fun `today's releases lead and the past week fills the places left with its own dates`() {
+        val releases = BrowseHomeRules.newReleases(
+            listOf(volume("older", "2026-11-29"), volume("today", "2026-12-05"), volume("future", "2026-12-06"),
+                volume("outside", "2026-11-28"), volume("yesterday", "2026-12-04")),
+            today = "2026-12-05",
+        )!!
+        assertEquals(NewReleaseHeading.TODAY, releases.heading)
+        assertEquals(listOf(
+            NewReleaseEntry("today", "2026-12-05", true),
+            NewReleaseEntry("yesterday", "2026-12-04", false),
+            NewReleaseEntry("older", "2026-11-29", false),
+        ), releases.entries)
+    }
+
+    @Test
+    fun `a full day needs no filling and the lead holds five volumes`() {
+        val releases = BrowseHomeRules.newReleases(
+            listOf(volume("before", "2026-12-04")) + (1..8).map { volume("t$it", "2026-12-05") }, "2026-12-05")!!
+        assertEquals((1..5).map { "t$it" }, releases.entries.map { it.key })
+    }
+
+    @Test
+    fun `a series appears once as its latest released volume and unrelated volumes stand alone`() {
+        val releases = BrowseHomeRules.newReleases(
+            listOf(volume("v1", "2026-12-01", series = "s"), volume("v3", "2026-12-20", series = "s"),
+                volume("v2", "2026-12-03", series = "s"), volume("s", "2026-12-02"), volume("x", "2026-12-02"),
+                volume("x", "2026-12-02")),
+            today = "2026-12-05",
+        )!!
+        assertEquals(listOf("v2", "s", "x"), releases.entries.map { it.key })
+    }
+
+    @Test
+    fun `without a release today the week leads and only an empty week looks back thirty days`() {
+        val week = BrowseHomeRules.newReleases(
+            listOf(volume("week", "2027-01-01"), volume("month", "2026-12-20")), today = "2027-01-03")!!
+        assertEquals(NewReleaseHeading.THIS_WEEK, week.heading)
+        assertEquals(listOf(NewReleaseEntry("week", "2027-01-01", false)), week.entries)
+        val month = BrowseHomeRules.newReleases(
+            listOf(volume("edge", "2026-12-05"), volume("old", "2026-12-04")), today = "2027-01-03")!!
+        assertEquals(NewReleaseHeading.THIS_WEEK, month.heading)
+        assertEquals(listOf("edge"), month.entries.map { it.key })
+        assertEquals("2026-12-05", BrowseHomeRules.releaseWindowStart("2027-01-03"))
+    }
+
+    @Test
+    fun `future incomplete and stale dates never make a release lead`() {
+        val candidates = listOf(volume("future", "2026-12-31"), volume("none", null), volume("year", "2026"),
+            volume("invalid", "2026-02-30"), volume("stale", "2026-10-01"))
+        assertNull(BrowseHomeRules.newReleases(candidates, "2026-12-05"))
+        assertNull(BrowseHomeRules.newReleases(listOf(volume("a", "2026-12-05")), "2026-12-05", limit = 0))
+    }
+
+    private fun home(site: Int, kind: String, preferSeries: Boolean = false) =
+        BrowseHomeRules.homeSections(TrackingDiscoveryCatalog.sections(site, kind), preferSeries).map { it.sectionId }
+
+    @Test
+    fun `home previews the two most time-bound sections each site offers for the kind`() {
+        val c = TrackingDiscoveryCatalog
+        assertEquals(listOf(c.CALENDAR, c.RECENT_HEAT), home(c.BANGUMI, "VIDEO"))
+        assertEquals(listOf(c.NEW_RELEASES, c.RECENT_HEAT), home(c.BANGUMI, "NOVEL"))
+        assertEquals(listOf(c.CALENDAR, c.TRENDING), home(c.ANILIST, "VIDEO"))
+        assertEquals(listOf(c.TRENDING, c.RECENT_START), home(c.ANILIST, "MANGA"))
+        assertEquals(listOf(c.SEASON, c.AIRING), home(c.MAL, "VIDEO"))
+        assertEquals(listOf(c.TRENDING, c.POPULAR), home(c.KITSU, "VIDEO"))
+        assertEquals(listOf(c.CALENDAR, c.AIRING), home(c.SHIKIMORI, "VIDEO"))
+        assertEquals(listOf(c.RELEASES, c.WEEKLY), home(c.MANGAUPDATES, "NOVEL"))
+        assertEquals(listOf(c.CALENDAR, c.TRENDING), home(c.SIMKL, "VIDEO"))
+        assertEquals(listOf(c.CALENDAR_TV, c.TRENDING_TV), home(c.SIMKL, "VIDEO", preferSeries = true))
+        assertTrue(home(c.SIMKL, "MANGA").isEmpty())
+    }
+
+    @Test
+    fun `all-time charts only fill places nothing recent takes and catalogs never preview`() {
+        val c = TrackingDiscoveryCatalog
+        val mal = BrowseHomeRules.homeSections(c.sections(c.MAL, "MANGA"))
+        assertEquals(listOf(c.RATING, c.POPULAR), mal.map { it.sectionId })
+        assertTrue(mal.all { it.isAllTime && !it.note.isNullOrBlank() })
+        assertEquals(listOf(c.POPULAR, c.RATING), home(c.KITSU, "NOVEL"))
+        for (site in 1..7) for (kind in listOf("MANGA", "NOVEL", "VIDEO")) for (series in listOf(false, true)) {
+            val sections = BrowseHomeRules.homeSections(c.sections(site, kind), series)
+            assertTrue(sections.size <= BrowseHomeRules.HOME_SECTION_LIMIT)
+            assertTrue(sections.all { it.loadsByDefault && it.timeliness != TrackingSectionTimeliness.CATALOG })
+            assertEquals(sections.sortedBy { it.timeliness.ordinal }, sections)
+            assertTrue(sections.none { it.simklType == "movies" })
+        }
+        assertTrue(BrowseHomeRules.homeSections(c.sections(c.ANILIST, "VIDEO"), limit = 0).isEmpty())
+    }
+
+    @Test
+    fun `only schedules and charts with a stated recent period may lead the page`() {
+        val c = TrackingDiscoveryCatalog
+        fun hero(site: Int, kind: String) =
+            BrowseHomeRules.heroSection(BrowseHomeRules.homeSections(c.sections(site, kind)))?.sectionId
+        assertEquals(c.TRENDING, hero(c.ANILIST, "NOVEL"))
+        assertEquals(c.NEW_RELEASES, hero(c.BANGUMI, "MANGA"))
+        assertEquals(c.CALENDAR, hero(c.BANGUMI, "VIDEO"))
+        assertNull(hero(c.KITSU, "VIDEO"))
+        assertNull(hero(c.MAL, "VIDEO"))
+        assertNull(hero(c.SHIKIMORI, "NOVEL"))
     }
 }

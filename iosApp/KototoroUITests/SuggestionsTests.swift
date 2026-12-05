@@ -328,8 +328,8 @@ final class SuggestionsTests: XCTestCase {
         app.openBrowseSection("browse.site.all")
         XCTAssertTrue(app.buttons["tracking.preview.\(fixtureAiringID())"].waitForExistence(timeout: 20))
         let before = try await requestCount()
-        app.buttons["recommendations.more"].tap()
-        let refresh = app.buttons["recommendations.refresh"]
+        app.buttons["discovery.menu"].tap()
+        let refresh = app.buttons["discovery.refresh"]
         XCTAssertTrue(refresh.isEnabled)
         refresh.tap()
         let deadline = Date().addingTimeInterval(10)
@@ -466,6 +466,10 @@ final class SuggestionsTests: XCTestCase {
         app.launchArguments = common + ["-space.kind", "MANGA"]
         app.launch()
         showWebsiteShelf()
+        // The manga home leads with Bangumi's new volumes; its other sections sit in the discovery page's section bar.
+        XCTAssertTrue(app.buttons["tracking.preview.3901"].waitForExistence(timeout: 25), app.debugDescription)
+        XCTAssertTrue(app.buttons["discovery.section.new_releases"].isSelected)
+        app.buttons["discovery.section.recent_heat"].tap()
         let manga = app.buttons["tracking.preview.901"]
         XCTAssertTrue(manga.waitForExistence(timeout: 25), app.debugDescription)
         XCTAssertTrue(manga.label.contains("推荐漫画"))
@@ -475,15 +479,16 @@ final class SuggestionsTests: XCTestCase {
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
                                                       "suggestion.", "测试动画")).firstMatch.exists)
         showWebsiteShelf()
-        app.buttons["recommendations.more"].tap()
+        XCTAssertTrue(app.buttons["discovery.section.rating"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(app.buttons["discovery.section.calendar"].exists, "Calendar is unavailable outside video")
         XCTAssertFalse(app.buttons["内容类型"].exists, "Media type is controlled by Space")
-        app.buttons["分区"].tap()
-        XCTAssertFalse(app.buttons["每日放送"].exists, "Calendar is unavailable outside video")
         attach(app, "漫画空间与网站分区选择")
         app.terminate()
         app.launchArguments = common + ["-space.kind", "", "-browse.tracking.kind", "NOVEL"]
         app.launch()
         showWebsiteShelf()
+        XCTAssertTrue(app.buttons["tracking.preview.4901"].waitForExistence(timeout: 20), app.debugDescription)
+        app.buttons["discovery.section.recent_heat"].tap()
         XCTAssertTrue(app.buttons["tracking.preview.1901"].waitForExistence(timeout: 20), app.debugDescription)
         XCTAssertFalse(app.buttons["tracking.preview.901"].exists)
         XCTAssertFalse(app.buttons["tracking.preview.2901"].exists)
@@ -536,6 +541,56 @@ final class SuggestionsTests: XCTestCase {
         XCTAssertTrue(app.buttons["tracking.preview.\(fixtureAiringID(offset: 6))"].waitForExistence(timeout: 15))
         app.buttons["sources.tracking"].tap()
         XCTAssertTrue(app.buttons["tracking.result.\(fixtureAiringID(offset: 6))"].waitForExistence(timeout: 15))
+    }
+
+    /// The home previews two of the site's native sections; each “全部” opens that section on the discovery page, whose
+    /// notes, option sections and section memory follow the selection.
+    @MainActor
+    func testHomeSectionsOpenTheirDiscoverySections() async throws {
+        let health = URLRequest(url: URL(string: "http://127.0.0.1:8765/health")!, timeoutInterval: 2)
+        guard (try? await URLSession.shared.data(for: health)) != nil else {
+            throw XCTSkip("Start serve-cms-fixture.py first")
+        }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-space.enabled", "YES", "-space.kind", "VIDEO", "-sources.layout", "list",
+            "-browse.tracking.site.VIDEO", "5", "-tracking.discovery.sections", "", "-tracking.discovery.options", "",
+            "-tracking.bangumi.apiBase", "http://127.0.0.1:8765/tracking"]
+        app.launch()
+        app.mainTab("浏览").tap()
+        // Bangumi's video home: the airing calendar, then the past 30 days ranked by collections with its basis.
+        let second = app.buttons["browse.site.all.recent_heat"]
+        XCTAssertTrue(second.waitForExistence(timeout: 30), app.debugDescription)
+        for _ in 0..<6 where !second.isHittable { app.swipeUp() }
+        XCTAssertTrue(app.staticTexts["browse.site.note.recent_heat"].exists, app.debugDescription)
+        XCTAssertTrue(app.buttons["browse.site.2901"].waitForExistence(timeout: 20), app.debugDescription)
+        attach(app, "浏览首页的两个站点分区")
+        second.tap()
+        XCTAssertTrue(app.buttons["discovery.section.recent_heat"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["discovery.section.recent_heat"].isSelected)
+        XCTAssertTrue(app.buttons["tracking.preview.2901"].waitForExistence(timeout: 20), app.debugDescription)
+
+        // All-time charts say so.
+        app.buttons["discovery.section.rating"].tap()
+        let note = app.descendants(matching: .any)["discovery.note"].firstMatch
+        XCTAssertTrue(note.waitForExistence(timeout: 10))
+        XCTAssertTrue(note.label.contains("全时期"), note.label)
+
+        // A tag section waits for a choice, then loads that tag.
+        app.buttons["discovery.section.tag"].tap()
+        let option = app.buttons["discovery.option.原创"]
+        XCTAssertTrue(option.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["tracking.preview.2901"].exists, "A tag section must not load before a tag is chosen")
+        option.tap()
+        XCTAssertTrue(app.buttons["tracking.preview.2901"].waitForExistence(timeout: 20), app.debugDescription)
+        attach(app, "发现页标签分区")
+
+        // The home's first “全部” still opens its own section, the calendar of the day shown there.
+        app.navigationBars.buttons["BackButton"].tap()
+        app.openBrowseSection("browse.site.all")
+        XCTAssertTrue(app.buttons["discovery.section.calendar"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["discovery.section.calendar"].isSelected)
+        XCTAssertTrue(app.buttons["tracking.preview.\(fixtureAiringID())"].waitForExistence(timeout: 20))
     }
 
     @MainActor

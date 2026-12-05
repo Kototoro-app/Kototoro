@@ -17,13 +17,19 @@ import org.skepsun.kototoro.core.db.entity.TrackingSiteItemEntity
 import org.skepsun.kototoro.core.library.SourceTracking
 import org.skepsun.kototoro.core.library.encodeTrackingStrings
 import org.skepsun.kototoro.core.library.decodeTrackingStrings
+import org.skepsun.kototoro.explore.home.BrowseHomeRules
 import org.skepsun.kototoro.tracking.discovery.PublicTrackingApi
 import org.skepsun.kototoro.tracking.discovery.PublicTrackingSite
 import org.skepsun.kototoro.tracking.discovery.TrackingMetadata
+import org.skepsun.kototoro.tracking.discovery.TrackingPage
 import org.skepsun.kototoro.tracking.discovery.TrackingPerson
 import org.skepsun.kototoro.tracking.discovery.TrackingRelated
 import org.skepsun.kototoro.tracking.discovery.TrackingSupplement
 import org.skepsun.kototoro.tracking.discovery.TrackingScheduleDay
+import org.skepsun.kototoro.tracking.discovery.TrackingQuery
+import org.skepsun.kototoro.tracking.discovery.TrackingSeason
+import org.skepsun.kototoro.tracking.domain.TrackingDiscoveryCatalog
+import org.skepsun.kototoro.tracking.domain.TrackingDiscoverySection
 
 class IosTrackingSite internal constructor(private val value: PublicTrackingSite) {
     val id: Int get() = value.id
@@ -34,6 +40,101 @@ class IosTrackingSite internal constructor(private val value: PublicTrackingSite
 }
 
 data class IosTrackingSection(val id: String, val title: String)
+
+class IosTrackingSectionOption internal constructor(val value: String, val title: String)
+
+/**
+ * A tracking site's native discovery section (`core-domain` [TrackingDiscoverySection]). [parameter] is `NONE`, `DATE`,
+ * `SEASON`, `GENRE`, `STATUS` or `FORMAT`; [timeliness] is `DAILY`, `HOURLY`, `RECENT`, `SITE_TRENDING`, `CURRENT`,
+ * `UPCOMING`, `CATALOG` or `ALL_TIME`. [title], [note] and option titles are localized; [note] says what the section
+ * actually ranks whenever the title could overstate it, and should be shown with it.
+ */
+class IosTrackingDiscoverySection internal constructor(internal val value: TrackingDiscoverySection) {
+    val id: String get() = value.sectionId
+    val service: Int get() = value.site
+    val title: String get() = localized(value.title)
+    val note: String? get() = value.note?.let { localized(it) }
+    val parameter: String get() = value.parameter.name
+    val timeliness: String get() = value.timeliness.name
+    val paged: Boolean get() = value.paged
+    /** `anime`, `tv` or `movies` on SIMKL, for its details requests; null elsewhere. */
+    val simklType: String? get() = value.simklType
+    val isSchedule: Boolean get() = value.isSchedule
+    val isAllTime: Boolean get() = value.isAllTime
+    val canLeadHero: Boolean get() = value.canLeadHero
+    /** False when the reader must pick an option (genre, status, format) or a past season first. */
+    val loadsByDefault: Boolean get() = value.loadsByDefault
+    val options: List<IosTrackingSectionOption> get() = value.options.map {
+        IosTrackingSectionOption(it.value, localized(it.title))
+    }
+}
+
+/**
+ * One request of a section. [date] is the device's local date (yyyy-MM-dd); calendars also need the local day's
+ * [dayStart]/[dayEnd] (epoch seconds, 0 when unused) and Bangumi's its ISO [weekday]. [season] is `2026-fall`;
+ * without it a season section uses the season of [date] (the next one for `next_season`). [genre], [status] and
+ * [format] take an option value of the section.
+ */
+class IosTrackingQuery(
+    val sectionId: String,
+    val page: Int,
+    val date: String?,
+    val dayStart: Long,
+    val dayEnd: Long,
+    val weekday: Int,
+    val season: String?,
+    val genre: String?,
+    val status: String?,
+    val format: String?,
+) {
+    internal fun toQuery() = TrackingQuery(
+        sectionId = sectionId,
+        page = page,
+        date = date?.takeIf(String::isNotBlank),
+        day = if (dayEnd > dayStart && dayStart > 0) TrackingScheduleDay(dayStart, dayEnd) else null,
+        weekday = weekday,
+        season = season?.let { requireNotNull(TrackingSeason.parse(it)) { "无效的季度" } },
+        genre = genre?.takeIf(String::isNotBlank),
+        status = status?.takeIf(String::isNotBlank),
+        format = format?.takeIf(String::isNotBlank),
+    )
+}
+
+/** Pure discovery rules and season arithmetic for Swift; no network. */
+object IosTrackingDiscovery {
+    /** The site's native sections for the kind in display order; empty when the site does not cover the kind. */
+    fun sections(service: Int, mediaKind: String): List<IosTrackingDiscoverySection> =
+        TrackingDiscoveryCatalog.sections(service, mediaKind).map(::IosTrackingDiscoverySection)
+
+    fun section(service: Int, mediaKind: String, sectionId: String): IosTrackingDiscoverySection? =
+        TrackingDiscoveryCatalog.section(service, mediaKind, sectionId)?.let(::IosTrackingDiscoverySection)
+
+    /** `2026-fall` for a date (yyyy-MM-dd) in October to December 2026. */
+    fun season(date: String): String = TrackingSeason.of(date).toString()
+
+    fun nextSeason(season: String): String = parse(season).next().toString()
+
+    fun previousSeason(season: String): String = parse(season).previous().toString()
+
+    fun seasonYear(season: String): Int = parse(season).year
+
+    /** `WINTER`, `SPRING`, `SUMMER` or `FALL`. */
+    fun seasonName(season: String): String = parse(season).season.name
+
+    /** Localized label such as "2026 秋季". */
+    fun seasonTitle(season: String): String {
+        val value = parse(season)
+        val name = when (value.season) {
+            TrackingSeason.Season.WINTER -> localized("冬季")
+            TrackingSeason.Season.SPRING -> localized("春季")
+            TrackingSeason.Season.SUMMER -> localized("夏季")
+            TrackingSeason.Season.FALL -> localized("秋季")
+        }
+        return "${value.year} $name"
+    }
+
+    private fun parse(season: String) = requireNotNull(TrackingSeason.parse(season)) { "无效的季度" }
+}
 
 class IosTrackingItem internal constructor(
     internal val value: TrackingMetadata,
@@ -56,6 +157,15 @@ class IosTrackingItem internal constructor(
     val mediaKind: String get() = value.mediaKind
     val totalChapters: Int? get() = value.totalChapters
     val remoteType: String? get() = value.remoteType
+    /** yyyy-MM-dd, when the site dates the release. */
+    val releaseDate: String? get() = value.releaseDate
+    val seriesId: String? get() = value.seriesId?.toString()
+}
+
+/** One page of a catalog; [hasMore] reflects the site's page, not the number of [items] left after filtering. */
+class IosTrackingPage internal constructor(value: TrackingPage) {
+    val items: List<IosTrackingItem> = value.items.map(::IosTrackingItem)
+    val hasMore: Boolean = value.hasMore
 }
 
 class IosTrackingPerson internal constructor(value: TrackingPerson) {
@@ -119,6 +229,38 @@ class IosTracking internal constructor(
             TrackingScheduleDay(dayStart, dayEnd)).map(::IosTrackingItem)
     }
 
+    @Throws(Exception::class)
+    suspend fun recommendationsPage(service: Int, mediaKind: String, category: String, weekday: Int,
+        page: Int, dayStart: Long, dayEnd: Long): IosTrackingPage = request {
+        IosTrackingPage(api.recommendationsPage(site(service), mediaKind, category, weekday, page,
+            TrackingScheduleDay(dayStart, dayEnd)))
+    }
+
+    /** The site's native sections ([IosTrackingDiscovery.sections]). */
+    fun discoverySections(service: Int, mediaKind: String): List<IosTrackingDiscoverySection> =
+        IosTrackingDiscovery.sections(service, mediaKind)
+
+    /**
+     * One page of a native section. [IosTrackingPage.hasMore] follows the site's raw page: keep paging while it is
+     * true even when filtering left this page short or empty.
+     */
+    @Throws(Exception::class)
+    suspend fun sectionPage(service: Int, mediaKind: String, query: IosTrackingQuery): IosTrackingPage = request {
+        IosTrackingPage(api.sectionPage(site(service), mediaKind, query.toQuery()))
+    }
+
+    fun supportsBookReleases(service: Int, mediaKind: String): Boolean = site(service).supportsBookReleases(mediaKind)
+
+    /**
+     * Recently released single volumes up to [today] (yyyy-MM-dd, the device's local date), newest first, as far back
+     * as the release lead looks; `IosBrowseHome.newReleases` picks the ones to show.
+     */
+    @Throws(Exception::class)
+    suspend fun bookReleases(service: Int, mediaKind: String, today: String): List<IosTrackingItem> = request {
+        api.bookReleases(site(service), mediaKind, BrowseHomeRules.releaseWindowStart(today), today)
+            .map(::IosTrackingItem)
+    }
+
     fun supportsBookTrends(service: Int, mediaKind: String): Boolean = site(service).supportsBookTrends(mediaKind)
 
     @Throws(Exception::class)
@@ -132,8 +274,8 @@ class IosTracking internal constructor(
     }
 
     @Throws(Exception::class)
-    suspend fun search(service: Int, query: String, mediaKind: String, page: Int): List<IosTrackingItem> = request {
-        api.search(site(service), query, mediaKind, page).map(::IosTrackingItem)
+    suspend fun searchPage(service: Int, query: String, mediaKind: String, page: Int): IosTrackingPage = request {
+        IosTrackingPage(api.searchPage(site(service), query, mediaKind, page))
     }
 
     @Throws(Exception::class)
@@ -142,8 +284,8 @@ class IosTracking internal constructor(
     }
 
     @Throws(Exception::class)
-    suspend fun videos(query: String, remoteType: String, page: Int): List<IosTrackingItem> = request {
-        api.videos(query, remoteType, page).map(::IosTrackingItem)
+    suspend fun videosPage(query: String, remoteType: String, page: Int): IosTrackingPage = request {
+        IosTrackingPage(api.videosPage(query, remoteType, page))
     }
 
     @Throws(Exception::class)

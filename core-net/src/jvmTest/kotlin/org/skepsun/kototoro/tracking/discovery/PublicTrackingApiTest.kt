@@ -311,6 +311,90 @@ class PublicTrackingApiTest {
         }
     }
 
+    @Test
+    fun `bangumi novel releases page past future dates cross months and resolve series`() = runTest {
+        val listings = mutableListOf<String>()
+        val lookups = mutableListOf<Long>()
+        fun row(id: Int, date: String?, extra: String = "") =
+            """{"id":$id,"type":1,"name":"卷 $id","date":${date?.let { "\"$it\"" }},
+                "images":{"large":"https://image.invalid/$id"}$extra}"""
+        withClient({ request ->
+            assertEquals("mirror.invalid", request.url.host)
+            val path = request.url.encodedPath
+            if (path == "/v0/subjects") {
+                val query = request.url.parameters
+                assertEquals("1", query["type"])
+                assertEquals("1002", query["cat"])
+                assertEquals("false", query["series"])
+                assertEquals("date", query["sort"])
+                val month = "${query["year"]}-${query["month"]}"
+                val offset = query["offset"]!!.toInt()
+                listings += "$month@$offset"
+                val rows = when (month) {
+                    "2027-1" -> if (offset == 0) listOf(row(90, "2027-01-30"), row(91, "2027-01-06"))
+                        else listOf(row(1, "2027-01-05"), row(2, "2027-01-02"),
+                            row(92, "2027-01-02", ""","nsfw":true"""), """{"id":93,"type":1,"name":"无封面","date":"2027-01-01"}""",
+                            row(94, null))
+                    "2026-12" -> listOf(row(3, "2026-12-31"), row(4, "2026-12-07"), row(95, "2026-12-06"),
+                        row(96, "2026-12-01"))
+                    else -> error("unexpected month $month")
+                }
+                val total = if (month == "2027-1") 7 else 400
+                respond("""{"total":$total,"data":[${rows.joinToString()}]}""")
+            } else {
+                val id = path.removeSuffix("/subjects").substringAfterLast('/').toLong()
+                lookups += id
+                when (id) {
+                    1L, 3L -> respond("""[{"id":7,"type":4,"relation":"系列"},{"id":8,"type":1,"relation":"前传"},
+                        {"id":500,"type":1,"relation":"系列"}]""")
+                    2L -> respond("[]")
+                    else -> respond("down", HttpStatusCode.ServiceUnavailable)
+                }
+            }
+        }) { client ->
+            val api = PublicTrackingApi(client, bangumiBaseUrl = "https://mirror.invalid/")
+            val items = api.bookReleases(PublicTrackingSite.BANGUMI, "NOVEL", "2026-12-07", "2027-01-05")
+            assertEquals(listOf("2027-1@0", "2027-1@2", "2026-12@0"), listings)
+            assertEquals(listOf(1L, 2L, 3L, 4L), items.map { it.remoteId })
+            assertEquals(listOf("2027-01-05", "2027-01-02", "2026-12-31", "2026-12-07"), items.map { it.releaseDate })
+            assertEquals(listOf(500L, null, 500L, null), items.map { it.seriesId })
+            assertTrue(items.all { it.mediaKind == "NOVEL" && it.service == 5 })
+            assertEquals(setOf(1L, 2L, 3L, 4L), lookups.toSet())
+
+            listings.clear()
+            lookups.clear()
+            val newest = api.bookReleases(PublicTrackingSite.BANGUMI, "NOVEL", "2026-12-07", "2027-01-05", limit = 1)
+            assertEquals(listOf(1L), newest.map { it.remoteId })
+            assertEquals(listOf(1L), lookups)
+            assertEquals(listOf("2027-1@0", "2027-1@2"), listings)
+        }
+    }
+
+    @Test
+    fun `book releases are offered only for bangumi novels`() = runTest {
+        withClient({ error("no request expected") }) { client ->
+            val api = PublicTrackingApi(client)
+            for (site in PublicTrackingSite.entries) {
+                for (kind in listOf("MANGA", "NOVEL", "VIDEO")) {
+                    val supported = site == PublicTrackingSite.BANGUMI && kind == "NOVEL"
+                    assertEquals(supported, site.supportsBookReleases(kind))
+                    if (!supported) assertTrue(api.bookReleases(site, kind, "2026-11-06", "2026-12-05").isEmpty())
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `a failed release listing stays a failure`() = runTest {
+        withClient({ respond("down", HttpStatusCode.ServiceUnavailable) }) { client ->
+            assertThrows(io.ktor.client.plugins.ServerResponseException::class.java) {
+                kotlinx.coroutines.runBlocking {
+                    PublicTrackingApi(client).bookReleases(PublicTrackingSite.BANGUMI, "NOVEL", "2026-11-06", "2026-12-05")
+                }
+            }
+        }
+    }
+
     private suspend fun withClient(handler: MockRequestHandler, block: suspend (HttpClient) -> Unit) {
         val engine = MockEngine(handler)
         val client = HttpClient(engine)

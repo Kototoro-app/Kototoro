@@ -15,8 +15,10 @@ extension EnvironmentValues {
     }
 }
 
-/// The browse tab's single home page, top to bottom: immersive selections from today's schedule or recent activity, “接下来” (reading and favourite updates in one rail), the site's main rail and the local
-/// suggestions collage. Every section's “全部” opens the existing full page; the sources list sits behind “内容源”.
+/// The browse tab's single home page, top to bottom: immersive selections from today's schedule or recent activity,
+/// “接下来” (reading and favourite updates in one rail), up to two of the site's native discovery sections and the local
+/// suggestions collage. A site section's “全部” opens that section on the discovery page; the sources list sits behind
+/// “内容源”.
 struct BrowseHomeView: View {
     @ObservedObject var model: SourcesModel
     let onPreview: (IosTrackingItem) -> Void
@@ -57,25 +59,25 @@ struct BrowseHomeView: View {
     /// Days from today in the schedule strip (0 = today).
     @State private var dayOffset = 0
     @State private var today = Date()
-    @State private var schedule = SiteRail()
-    @State private var railRequest: UUID?
+    /// Loaded first pages of the home sections by their full query; today's schedule also feeds the lead.
+    @State private var rails: [TrackingSectionRequest: RailState] = [:]
     @State private var trendRequest: UUID?
     @State private var trends: (identity: String, items: [IosTrackingItem], expires: Date)?
+    @State private var releaseRequest: UUID?
+    /// Recently released volumes; a day change alters the identity, so a stale set only waits for its replacement.
+    @State private var releases: (identity: String, selection: IosNewReleases?, expires: Date)?
     @State private var heroSelection: String?
     @State private var heroTint: (identity: String, color: Color)?
     @State private var suggestions: [IosSourceContent] = []
     @State private var topInset: CGFloat = 0
     @ScaledMetric(relativeTo: .largeTitle) private var heroHeight: CGFloat = 300
 
-    private struct SiteRail {
-        /// Site, kind, section and today's date: what the lead and today's rail depend on.
-        var base = ""
-        /// [base] and the strip's selected day.
-        var identity = ""
-        var today: [IosTrackingItem] = []
-        var day: [IosTrackingItem] = []
+    private struct RailState {
+        var items: [IosTrackingItem] = []
         var loading = false
         var error: String?
+        /// The newest load of this query; an older one finishing late is dropped.
+        var token: UUID?
     }
 
     // MARK: Selection
@@ -103,18 +105,43 @@ struct BrowseHomeView: View {
         kind ?? (["MANGA", "NOVEL"].contains(preferences.allKind) ? preferences.allKind : "VIDEO")
     }
 
-    private var sections: [IosTrackingSection] {
-        guard let tracking, let selectedSite else { return [] }
-        return tracking.recommendationSections(service: selectedSite.id, mediaKind: siteKind)
+    /// The site's native sections for the kind (`IosTrackingDiscovery`).
+    private var sections: [IosTrackingDiscoverySection] {
+        guard tracking != nil, let selectedSite else { return [] }
+        return IosTrackingDiscovery.shared.sections(service: selectedSite.id, mediaKind: siteKind)
     }
 
-    private var mainSection: String? {
-        IosBrowseHome.shared.mainSection(sections: sections, preferSeries: seriesSchedule)
+    /// The home's preview rails: at most two sections that load without a choice, the most time-bound first.
+    private var homeSections: [IosTrackingDiscoverySection] {
+        IosBrowseHome.shared.homeSections(sections: sections, preferSeries: seriesSchedule)
     }
 
-    private var isSchedule: Bool { mainSection.map { IosBrowseHome.shared.isSchedule(section: $0) } ?? false }
+    /// The release calendar among the home sections, whose today's works lead the page.
+    private var scheduleSection: IosTrackingDiscoverySection? {
+        IosBrowseHome.shared.heroSection(sections: homeSections).flatMap { $0.isSchedule ? $0 : nil }
+    }
+
+    private var isSchedule: Bool { scheduleSection != nil }
 
     private var hasSeriesSchedule: Bool { sections.contains { $0.id == "calendar_tv" } }
+
+    /// A home section's request: the schedule strip's day for a calendar, today otherwise; seasons are the current ones.
+    private func railRequest(_ section: IosTrackingDiscoverySection, day: Date? = nil) -> TrackingSectionRequest {
+        TrackingSectionRequest(section: section, mediaKind: siteKind,
+                               day: day ?? (section.isSchedule ? selectedDay : today), today: today,
+                               season: nil, option: nil, endpoint: bangumiApiBase)
+    }
+
+    /// Every query the home sections show, plus today's schedule for the lead.
+    private var railRequests: [TrackingSectionRequest] {
+        guard tracking != nil else { return [] }
+        var requests = homeSections.map { railRequest($0) }
+        if let scheduleSection {
+            let lead = railRequest(scheduleSection, day: today)
+            if !requests.contains(lead) { requests.append(lead) }
+        }
+        return requests
+    }
 
     private var todayWindow: TrackingScheduleWindow { TrackingScheduleWindow(day: today) }
     private var selectedDay: Date {
@@ -123,32 +150,47 @@ struct BrowseHomeView: View {
     }
 
     private var baseIdentity: String {
-        "\(selectedSite?.id ?? 0)|\(siteKind)|\(mainSection ?? "")|" +
+        "\(selectedSite?.id ?? 0)|\(siteKind)|\(homeSections.map(\.id).joined(separator: ","))|" +
             "\(todayWindow.start)|\(todayWindow.end)|\(bangumiApiBase)|\(tracking != nil)"
-    }
-
-    private var railIdentity: String {
-        "\(baseIdentity)|\(isSchedule ? TrackingScheduleWindow(day: selectedDay).start : 0)"
     }
 
     // MARK: Derived sections
 
-    private var heroes: [IosTrackingItem] {
-        let planned = isSchedule && schedule.base == baseIdentity ? schedule.today : []
-        let recent = trends.flatMap { $0.identity == baseIdentity && $0.expires > Date() ? $0.items : nil } ?? []
-        let withArtwork = planned.filter { $0.coverUrl != nil }
-        guard IosBrowseHome.shared.showsHero(todayAiring: Int32(withArtwork.count),
-                                            datedTrending: Int32(recent.count)) else { return [] }
-        return IosBrowseHome.shared.trackingRail(items: withArtwork.isEmpty ? recent : withArtwork,
-                                                 shown: [], limit: IosBrowseHome.shared.heroLimit)
+    private var newReleases: IosNewReleases? {
+        releases.flatMap { $0.identity == baseIdentity ? $0.selection : nil }
     }
 
-    private var railItems: [IosTrackingItem] {
-        let byDay = isSchedule && dayOffset != 0
-        guard byDay ? schedule.identity == railIdentity : schedule.base == baseIdentity else { return [] }
-        let source = byDay ? schedule.day : schedule.today
-        let limit = isSchedule ? Int32(source.count) : IosBrowseHome.shared.railLimit
-        return IosBrowseHome.shared.trackingRail(items: source, shown: [], limit: limit)
+    private var heroes: [IosTrackingItem] {
+        let planned = scheduleSection.flatMap { rails[railRequest($0, day: today)]?.items } ?? []
+        let recent = trends.flatMap { $0.identity == baseIdentity && $0.expires > Date() ? $0.items : nil } ?? []
+        let withArtwork = planned.filter { $0.coverUrl != nil }
+        let released = newReleases?.items ?? []
+        guard IosBrowseHome.shared.showsHero(todayAiring: Int32(withArtwork.count), datedTrending: Int32(recent.count),
+                                            newReleases: Int32(released.count)) else { return [] }
+        let source = !withArtwork.isEmpty ? withArtwork : !released.isEmpty ? released : recent
+        return IosBrowseHome.shared.trackingRail(items: source, shown: [], limit: IosBrowseHome.shared.heroLimit)
+    }
+
+    /// The works of each home section in order. A calendar keeps the whole selected day; a chart drops what an earlier
+    /// rail already shows and stops at the rail limit.
+    private var railItems: [HomeRail] {
+        var shown = Set<String>()
+        return homeSections.enumerated().map { index, section in
+            let source = rails[railRequest(section)]?.items ?? []
+            let items = section.isSchedule
+                ? IosBrowseHome.shared.trackingRail(items: source, shown: [], limit: Int32(source.count))
+                : IosBrowseHome.shared.trackingRail(items: source, shown: shown, limit: IosBrowseHome.shared.railLimit)
+            shown.formUnion(items.map(\.key))
+            return HomeRail(section: section, items: items, primary: index == 0)
+        }
+    }
+
+    private struct HomeRail: Identifiable {
+        let section: IosTrackingDiscoverySection
+        let items: [IosTrackingItem]
+        /// The first rail, whose “全部” keeps the home's original identifier.
+        let primary: Bool
+        var id: String { section.id }
     }
 
     private func admits(_ content: IosSourceContent) -> Bool {
@@ -205,7 +247,9 @@ struct BrowseHomeView: View {
                 }
                 status
                 if !next.isEmpty { upNextSection(next) }
-                if mainSection != nil { siteSection }
+                ForEach(railItems) { rail in
+                    siteSection(rail.section, items: rail.items, primary: rail.primary)
+                }
                 suggestionsSection(excluding: Set(next.map(\.key)))
             }
             .padding(.bottom, 24)
@@ -231,9 +275,10 @@ struct BrowseHomeView: View {
             }
         }
         .refreshable {
-            async let rail = loadRail(force: true)
+            async let rail = loadRails(force: true)
             async let recent = loadTrends()
-            _ = await (rail, recent)
+            async let volumes = loadReleases(force: true)
+            _ = await (rail, recent, volumes)
         }
         .onChange(of: allSites.map(\.id), initial: true) { _, _ in preferences.migrate(allSites) }
         .onChange(of: baseIdentity) { _, _ in heroSelection = nil }
@@ -241,13 +286,20 @@ struct BrowseHomeView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
             today = Date()
         }
-        .task(id: railIdentity) { await loadRail(force: false) }
+        .task(id: railRequests) { await loadRails(force: false) }
         .task(id: baseIdentity) {
             guard providesBookTrends else { return }
             await loadTrends()
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(Self.freshness)) } catch { return }
                 await loadTrends()
+            }
+        }
+        .task(id: baseIdentity) {
+            guard providesBookReleases else { return }
+            while !Task.isCancelled {
+                await loadReleases(force: false)
+                do { try await Task.sleep(for: .seconds(Self.releaseFreshness)) } catch { return }
             }
         }
         .task(id: suggestionIdentity) { await loadSuggestions() }
@@ -302,6 +354,9 @@ struct BrowseHomeView: View {
     }
 
     private var heroSourceTitle: String {
+        if let newReleases {
+            return newReleases.releasedToday ? String(localized: "今日发售") : String(localized: "本周新刊")
+        }
         if !isSchedule { return String(localized: "近一小时趋势") }
         if selectedSite?.id == 5 { return String(localized: "今日周排期") }
         return String(localized: "今日排期")
@@ -313,6 +368,12 @@ struct BrowseHomeView: View {
             Text("\(item.siteTitle) · \(heroSourceTitle)")
                 .font(.caption.weight(.bold))
                 .foregroundStyle(.tint)
+            if let date = releaseDateLabel(item) {
+                Text("\(date) 发售")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("browse.hero.releaseDate")
+            }
             HStack(alignment: .bottom, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(item.title)
@@ -340,6 +401,14 @@ struct BrowseHomeView: View {
         .padding(.horizontal, 16)
         .frame(maxWidth: .infinity, minHeight: heroHeight, alignment: .bottomLeading)
         .contentShape(Rectangle())
+    }
+
+    /// The actual date of a volume in the release lead, except where "今日发售" already says it.
+    private func releaseDateLabel(_ item: IosTrackingItem) -> String? {
+        guard let newReleases, let value = item.releaseDate,
+              !(newReleases.releasedToday && value == TrackingLocalDate.string(today)),
+              let date = TrackingLocalDate.date(value) else { return nil }
+        return date.formatted(.dateTime.month().day())
     }
 
     private func heroArtwork(_ item: IosTrackingItem) -> some View {
@@ -452,24 +521,37 @@ struct BrowseHomeView: View {
         }
     }
 
-    // MARK: Site rail
+    // MARK: Site rails
 
-    private var siteSection: some View {
-        let items = railItems
-        let section = sections.first { $0.id == mainSection }
+    /// One of the site's native sections: its title with what it ranks, the day strip of a calendar, and its works.
+    /// “全部” opens the section on the discovery page with the day or season shown here.
+    private func siteSection(_ section: IosTrackingDiscoverySection, items: [IosTrackingItem], primary: Bool) -> some View {
+        let request = railRequest(section)
+        let state = rails[request]
         let siteTitle = selectedSite?.title ?? ""
+        let caption = section.isAllTime ? String(localized: "\(siteTitle) · 全时期")
+            : request.season.map { "\(siteTitle) · \(IosTrackingDiscovery.shared.seasonTitle(season: $0))" } ?? siteTitle
         return VStack(alignment: .leading, spacing: 8) {
-            SectionHeader(title: section?.title ?? "",
-                          caption: isSchedule ? siteTitle : String(localized: "\(siteTitle) · 全时期")) {
+            SectionHeader(title: section.title, caption: caption) {
                 NavigationLink {
-                    // The full website charts, which also lead on to the sites' own discovery pages.
-                    TrackingRecommendationsView(spaceKind: siteKind, onPreview: onPreview, initialCategory: mainSection,
-                                                initialDate: isSchedule ? selectedDay : nil)
-                        .navigationTitle("网站推荐")
+                    TrackingDiscoveryView(service: Int(selectedSite?.id ?? 0), mediaKind: siteKind,
+                                          sectionId: section.id,
+                                          date: section.parameter == "DATE" ? (section.isSchedule ? selectedDay : today) : nil,
+                                          season: request.season, onPreview: onPreview)
                 } label: { AllLabel() }
-                    .allEntry(section?.title ?? "", identifier: "browse.site.all")
+                    // The first rail keeps the identifier tests and the single-rail home used.
+                    .allEntry(section.title, identifier: primary ? "browse.site.all" : "browse.site.all.\(section.id)")
             }
-            if isSchedule {
+            if let note = section.note, !note.isEmpty {
+                // What the list ranks, so an all-time chart is never read as current popularity.
+                Text(note)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .padding(.horizontal, 16)
+                    .accessibilityIdentifier("browse.site.note.\(section.id)")
+            }
+            if section.isSchedule {
                 if hasSeriesSchedule {
                     Picker("放送类型", selection: $seriesSchedule) {
                         Text("动画").tag(false)
@@ -483,13 +565,13 @@ struct BrowseHomeView: View {
                 ScheduleStrip(today: today, offset: $dayOffset)
                     .padding(.horizontal, 16)
             }
-            if (schedule.identity != railIdentity || schedule.loading) && items.isEmpty {
+            if (state == nil || state?.loading == true) && items.isEmpty {
                 ProgressView().frame(maxWidth: .infinity, minHeight: 120)
-            } else if let error = schedule.error, items.isEmpty {
+            } else if let error = state?.error, items.isEmpty {
                 HStack(alignment: .firstTextBaseline) {
                     Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.secondary)
                     Spacer()
-                    Button("重试") { Task { await loadRail(force: true) } }.font(.footnote)
+                    Button("重试") { Task { await loadRail(request, force: true) } }.font(.footnote)
                 }
                 .padding(.horizontal, 16)
             } else if items.isEmpty {
@@ -508,7 +590,7 @@ struct BrowseHomeView: View {
                 }
                 .scrollTargetBehavior(.viewAligned)
                 .accessibilityElement(children: .contain)
-                .accessibilityLabel(section?.title ?? "")
+                .accessibilityLabel(section.title)
             }
         }
     }
@@ -531,51 +613,64 @@ struct BrowseHomeView: View {
     }
 
     /// How long a loaded rail is shown again without asking the site; pull to refresh always asks.
-    private static let freshness: TimeInterval = 15 * 60
+    private static let freshness: TimeInterval = TrackingDiscoveryCache.freshness
 
-    @MainActor private func loadRail(force: Bool) async {
-        let key = railIdentity
-        let base = baseIdentity
-        let token = UUID()
-        railRequest = token
-        guard let tracking, let selectedSite, let section = mainSection else {
-            schedule = SiteRail(base: base, identity: key)
-            return
-        }
-        let kind = siteKind
-        let today = todayWindow
-        let day = TrackingScheduleWindow(day: selectedDay)
-        let byDay = IosBrowseHome.shared.isSchedule(section: section) && day.start != today.start
-        if schedule.base != base { schedule = SiteRail(base: base) }
-        if schedule.identity != key { schedule.identity = key; schedule.day = [] }
-        schedule.loading = true
-        schedule.error = nil
-        defer { if railRequest == token { schedule.loading = false } }
-
-        func isCurrent() -> Bool { !Task.isCancelled && railRequest == token && railIdentity == key }
-
-        do {
-            let items = try await request(tracking: tracking, site: selectedSite.id, kind: kind, section: section,
-                                          window: today, force: force, token: token)
-            guard isCurrent() else { return }
-            schedule.today = items
-        } catch {
-            guard isCurrent() else { return }
-            schedule.today = []
-            if !byDay { schedule.error = error.localizedDescription }
-        }
-        if byDay {
-            do {
-                let items = try await request(tracking: tracking, site: selectedSite.id, kind: kind, section: section,
-                                              window: day, force: force, token: token)
-                guard isCurrent() else { return }
-                schedule.day = items
-            } catch {
-                guard isCurrent() else { return }
-                schedule.day = []
-                schedule.error = error.localizedDescription
+    /// The first page of every home section (and today's schedule for the lead), through the discovery page's cache.
+    @MainActor private func loadRails(force: Bool) async {
+        let requests = railRequests
+        // Only the queries the home shows now are kept; the cache still holds the others for the discovery page.
+        rails = rails.filter { requests.contains($0.key) }
+        await withTaskGroup(of: Void.self) { group in
+            for request in requests {
+                group.addTask { @MainActor in await loadRail(request, force: force) }
             }
         }
+    }
+
+    @MainActor private func loadRail(_ request: TrackingSectionRequest, force: Bool) async {
+        guard let tracking else { return }
+        if !force, let cached = TrackingDiscoveryCache.fresh(request, page: 1) {
+            rails[request] = RailState(items: cached.items)
+            return
+        }
+        let token = UUID()
+        var state = rails[request] ?? RailState()
+        state.loading = true
+        state.error = nil
+        state.token = token
+        rails[request] = state
+        do {
+            let entry = try await TrackingDiscoveryCache.load(tracking, request, page: 1)
+            guard rails[request]?.token == token else { return }
+            rails[request] = RailState(items: entry.items)
+        } catch {
+            guard var current = rails[request], current.token == token else { return }
+            current.loading = false
+            current.error = Task.isCancelled ? nil : error.localizedDescription
+            rails[request] = current
+        }
+    }
+
+    /// Release dates change by the day and each load looks up every volume's series, so it is refreshed less often.
+    private static let releaseFreshness: TimeInterval = 60 * 60
+
+    private var providesBookReleases: Bool {
+        guard let tracking, let site = selectedSite else { return false }
+        return tracking.supportsBookReleases(service: site.id, mediaKind: siteKind)
+    }
+
+    @MainActor private func loadReleases(force: Bool) async {
+        let identity = baseIdentity
+        guard providesBookReleases, let tracking, let site = selectedSite else { return }
+        if !force, let releases, releases.identity == identity, releases.expires > Date() { return }
+        let token = UUID()
+        releaseRequest = token
+        let date = TrackingLocalDate.string(today)
+        // A failed reload keeps what this site and day already showed.
+        guard let items = try? await tracking.bookReleases(service: site.id, mediaKind: siteKind, today: date),
+              !Task.isCancelled, releaseRequest == token, baseIdentity == identity else { return }
+        releases = (identity, IosBrowseHome.shared.newReleases(items: items, today: date),
+                    Date().addingTimeInterval(Self.releaseFreshness))
     }
 
     private var providesBookTrends: Bool {
@@ -593,25 +688,6 @@ struct BrowseHomeView: View {
         let items = try? await tracking.bookTrends(service: site.id, mediaKind: kind)
         guard !Task.isCancelled, trendRequest == token, baseIdentity == identity else { return }
         trends = items.map { (identity, $0, Date().addingTimeInterval(Self.freshness)) }
-    }
-
-    /// One page of the site's section for the day, through the website charts' cache.
-    @MainActor private func request(tracking: IosTracking, site: Int32, kind: String, section: String,
-                                    window: TrackingScheduleWindow, force: Bool, token: UUID) async throws -> [IosTrackingItem] {
-        let dated = IosBrowseHome.shared.isSchedule(section: section)
-        let dateKey = dated ? "\(window.start)|\(window.end)" : "all"
-        let cacheKey = "home|\(site)|\(kind)|\(section)|\(dateKey)|\(bangumiApiBase)"
-        if !force, let cached = TrackingRecommendationsCache.entries[cacheKey],
-           Date().timeIntervalSince(cached.loadedAt) < Self.freshness {
-            return cached.items
-        }
-        let items = try await tracking.recommendations(service: site, mediaKind: kind, category: section,
-                                                       weekday: Int32(window.weekday), page: 1,
-                                                       dayStart: window.start, dayEnd: window.end)
-            .filter { $0.mediaKind == kind }
-        guard !Task.isCancelled, railRequest == token else { throw CancellationError() }
-        TrackingRecommendationsCache.entries[cacheKey] = (items, Date())
-        return items
     }
 
     // MARK: Suggestions
@@ -835,7 +911,7 @@ private struct ScheduleStrip: View {
                 Button { withAnimation(reduceMotion ? nil : .snappy) { offset = index } } label: {
                     VStack(spacing: 1) {
                         Text(index == 0 ? String(localized: "今天")
-                             : TrackingRecommendationsView.weekdayTitle(TrackingScheduleWindow(day: date).weekday))
+                             : TrackingScheduleWindow.weekdayTitle(TrackingScheduleWindow(day: date).weekday))
                             .font(.caption2)
                             .foregroundStyle(selected ? Color(uiColor: .systemBackground) : .secondary)
                         Text(date.formatted(.dateTime.day()))
