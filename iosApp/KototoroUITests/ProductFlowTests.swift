@@ -232,7 +232,7 @@ final class ProductFlowTests: XCTestCase {
         XCTAssertTrue(slider.waitForNonExistence(timeout: 5))
         app.navigationBars.buttons.element(boundBy: 0).tap()
 
-        app.mainTab("浏览").tap()
+        app.openSourceCatalog()
         let local = app.buttons["source.LOCAL"]
         for _ in 0..<5 where !local.waitForExistence(timeout: 3) { app.swipeUp() }
         XCTAssertTrue(local.exists, app.debugDescription)
@@ -353,7 +353,7 @@ final class ProductFlowTests: XCTestCase {
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "Batch migration completed with two reviewed targets"; shot.lifetime = .keepAlways; self.add(shot)
         app.terminate(); app.launch()
-        app.mainTab("浏览").tap()
+        app.openSourceCatalog()
         let browseSearch = app.pageSearchField()
         browseSearch.tap(); browseSearch.typeText(secondSource)
         let installedTarget = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
@@ -400,7 +400,7 @@ final class ProductFlowTests: XCTestCase {
         importVideoSite(app, url: "http://127.0.0.1:8765/usage-sites.json?run=\(tag)", title: nil)
         // The browse catalog reads imported sites on launch; searching right after the back navigation misses them.
         app.terminate(); app.launch()
-        app.mainTab("浏览").tap()
+        app.openSourceCatalog()
         let search = app.pageSearchField()
         search.tap(); search.typeText(originSource)
         let source = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
@@ -701,7 +701,7 @@ final class ProductFlowTests: XCTestCase {
         app.terminate()
         app.launchEnvironment["KOTOTORO_SOURCE_DIAGNOSTICS"] = "1"
         app.launch()
-        app.tabBars.buttons["浏览"].tap()
+        app.openSourceCatalog()
         XCTAssertTrue(app.buttons["source.MIHON_524579092615598717"].waitForExistence(timeout: 90))
         let search = app.pageSearchField()
         for _ in 0..<4 where !search.waitForExistence(timeout: 3) { app.collectionViews.firstMatch.swipeDown(velocity: .fast) }
@@ -727,7 +727,7 @@ final class ProductFlowTests: XCTestCase {
         repositoryQuery: String = "copymanga-copy20", kind: String = "MIHON", sourceTitle: String? = nil) throws {
         continueAfterFailure = false
         let app = XCUIApplication(); app.launch()
-        app.tabBars.buttons["浏览"].tap()
+        app.openSourceCatalog()
         guard app.buttons["source.MIHON_524579092615598717"].waitForExistence(timeout: 90) else {
             throw XCTSkip("Requires the real API JVM profile (online)")
         }
@@ -769,7 +769,7 @@ final class ProductFlowTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["repository.status"].label.contains("已安装"))
         XCTAssertTrue(app.buttons["extension.details.\(kind):\(packageName)"].exists, app.debugDescription)
         app.terminate(); app.launch()
-        app.tabBars.buttons["浏览"].tap()
+        app.openSourceCatalog()
         XCTAssertTrue(app.buttons["source.MIHON_524579092615598717"].waitForExistence(timeout: 90))
         app.buttons["sources.repositories"].tap()
         // Another test may have left the persisted ecosystem filter on a different runtime.
@@ -788,7 +788,7 @@ final class ProductFlowTests: XCTestCase {
     @MainActor
     func testJarRepositoryShowsNameAndInstallsPlugin() throws {
         let app = XCUIApplication(); app.launch()
-        app.tabBars.buttons["浏览"].tap()
+        app.openSourceCatalog()
         let started = Date()
         guard app.buttons["source.MIHON_524579092615598717"].waitForExistence(timeout: 300) else {
             let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "Extension runtime not ready"
@@ -847,7 +847,7 @@ final class ProductFlowTests: XCTestCase {
     @MainActor
     func testRepositoryLinkConvertsApkOnDeviceAndPersistsInstallation() throws {
         let app = XCUIApplication(); app.launch()
-        app.tabBars.buttons["浏览"].tap()
+        app.openSourceCatalog()
         guard app.buttons["source.MIHON_524579092615598717"].waitForExistence(timeout: 90) else {
             throw XCTSkip("Requires the real API JVM profile and the local repository fixture")
         }
@@ -883,7 +883,7 @@ final class ProductFlowTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["repository.status"].label.contains("已安装"))
         let screenshot = XCTAttachment(screenshot: app.screenshot()); screenshot.lifetime = .keepAlways; add(screenshot)
         app.terminate(); app.launch()
-        app.tabBars.buttons["浏览"].tap()
+        app.openSourceCatalog()
         XCTAssertTrue(app.buttons["source.MIHON_524579092615598717"].waitForExistence(timeout: 90), app.debugDescription)
         app.buttons["sources.repositories"].tap()
         let search = app.pageSearchField()

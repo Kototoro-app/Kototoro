@@ -32,7 +32,7 @@ final class TrackingSitesTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
-        app.mainTab("浏览").tap()
+        app.openBrowseSection("browse.site.all")
         let entry = app.buttons["sources.tracking"]
         XCTAssertTrue(entry.waitForExistence(timeout: 20))
         entry.tap()
@@ -40,10 +40,14 @@ final class TrackingSitesTests: XCTestCase {
         XCTAssertTrue(tabs.waitForExistence(timeout: 20))
         XCTAssertTrue(app.textFields["tracking.query"].exists)
         tabs.buttons["我的账号"].tap()
-        for id in [5, 2, 3, 4, 1, 6, 7] {
+        for id in [5, 2, 3, 4, 1, 6, 7, 9] {
             let account = app.buttons["tracking.account.\(id)"]
             if !account.isHittable { app.swipeUp() }
             XCTAssertTrue(account.exists, "Missing site \(id)")
+        }
+        for id in [10] {
+            XCTAssertFalse(app.buttons["tracking.account.\(id)"].exists,
+                           "Discovery-only site \(id) must not show an account login row")
         }
         app.swipeDown()
         let bangumi = app.buttons["tracking.account.5"]
@@ -66,6 +70,7 @@ final class TrackingSitesTests: XCTestCase {
         app.buttons["settings.tracking"].tap()
         XCTAssertTrue(app.buttons["tracking.mediaKind"].waitForExistence(timeout: 20))
         XCTAssertFalse(app.buttons["tracking.site.7"].exists, "SIMKL cannot search manga")
+        XCTAssertFalse(app.buttons["tracking.site.9"].exists, "TMDB cannot search manga")
         app.buttons["tracking.mediaKind"].tap()
         app.buttons["动画 / 影视"].tap()
         XCTAssertFalse(app.buttons["tracking.site.6"].exists, "MangaUpdates cannot search video")

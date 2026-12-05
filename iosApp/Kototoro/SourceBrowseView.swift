@@ -701,6 +701,17 @@ final class CoverCache: @unchecked Sendable {
         cache.object(forKey: key(content))
     }
 
+    private func urlKey(_ url: URL) -> NSString { "url|\(url.absoluteString)" as NSString }
+
+    func image(for url: URL) -> UIImage? {
+        cache.object(forKey: urlKey(url))
+    }
+
+    func store(_ image: UIImage, for url: URL) {
+        let cost = image.cgImage.map { $0.bytesPerRow * $0.height } ?? Int(image.size.width * image.size.height * 4)
+        cache.setObject(image, forKey: urlKey(url), cost: cost)
+    }
+
     func clear() {
         cache.removeAllObjects()
         if let dir = Self.diskCacheDirectory {
@@ -722,10 +733,20 @@ final class CoverCache: @unchecked Sendable {
         }
     }
 
-    /// Plain-URL covers (native CMS sources) with persistent disk cache; decoding is bounded and off the main actor.
+    /// Adds host-specific headers required by anti-hotlink CDNs such as Douban's `*.doubanio.com`.
+    static func request(for url: URL) -> URLRequest {
+        var request = URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 20)
+        if let host = url.host?.lowercased(), host == "doubanio.com" || host.hasSuffix(".doubanio.com") {
+            request.setValue("https://m.douban.com/", forHTTPHeaderField: "Referer")
+        }
+        return request
+    }
+
+    /// Plain-URL covers (native CMS sources and tracking sites) with persistent disk cache; decoding is bounded and
+    /// off the main actor.
     static func loadData(_ url: URL) async throws -> Data {
         if let data = cachedData(for: url) { return data }
-        let request = URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 20)
+        let request = Self.request(for: url)
         let (data, response) = try await URLSession.shared.data(for: request)
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
             throw URLError(.badServerResponse)
@@ -734,21 +755,67 @@ final class CoverCache: @unchecked Sendable {
         return data
     }
 
-    static func decode(_ data: Data) async throws -> UIImage {
+    static func decode(_ data: Data, maxPixelSize: Int = 600) async throws -> UIImage {
         try await Task.detached(priority: .userInitiated) {
-            try preparedThumbnail(data)
+            try preparedThumbnail(data, maxPixelSize: maxPixelSize)
         }.value
     }
 
-    private static func preparedThumbnail(_ data: Data) throws -> UIImage {
+    private static func preparedThumbnail(_ data: Data, maxPixelSize: Int = 600) throws -> UIImage {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
                 kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceThumbnailMaxPixelSize: 600,
+                kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
                 kCGImageSourceShouldCacheImmediately: true,
               ] as CFDictionary) else { throw URLError(.cannotDecodeContentData) }
         return UIImage(cgImage: image)
+    }
+}
+
+/// Loads tracking artwork through [CoverCache] (memory + disk) with required headers such as Douban's Referer.
+struct TrackingCoverImage<Placeholder: View>: View {
+    let urlString: String?
+    var maxPixelSize: Int = 600
+    @ViewBuilder let placeholder: () -> Placeholder
+    @State private var image: UIImage?
+    @State private var loadedKey: String?
+
+    private var url: URL? { urlString.flatMap(URL.init(string:)) }
+
+    var body: some View {
+        let key = urlString ?? ""
+        let displayed = (loadedKey == key ? image : nil) ?? url.flatMap { CoverCache.shared.image(for: $0) }
+        Group {
+            if let displayed {
+                Image(uiImage: displayed)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                placeholder()
+            }
+        }
+        .task(id: key) {
+            guard let url else { image = nil; loadedKey = key; return }
+            if let cached = CoverCache.shared.image(for: url) {
+                image = cached
+                loadedKey = key
+                return
+            }
+            if loadedKey != key { image = nil }
+            do {
+                let data = try await gated(RequestGate.covers, priority: 1) { try await CoverCache.loadData(url) }
+                let decoded = try await gated(RequestGate.coverDecoding, priority: 1) {
+                    try await CoverCache.decode(data, maxPixelSize: maxPixelSize)
+                }
+                guard !Task.isCancelled else { return }
+                CoverCache.shared.store(decoded, for: url)
+                image = decoded
+                loadedKey = key
+            } catch {
+                // Keep placeholder when artwork cannot be fetched or decoded.
+            }
+        }
     }
 }
 

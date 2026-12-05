@@ -583,14 +583,17 @@ class IosProductTest {
     }
 
     @Test
-    fun novelChaptersDownloadButVideoIsRefused() {
+    fun novelAndVideoChaptersDownloadButMismatchedSourcesAreRefused() {
         val codec = IosDownloadArchive()
         val novel = content.copy(source = source.copy(contentType = "NOVEL"))
         val novelChapter = chapter.copy(source = novel.source)
         assertEquals(novel.copy(chapters = null), codec.decode(codec.encode(IosSourceContent(novel), IosSourceChapter(novelChapter))).content.value)
+        // Episodes download like chapters since the offline video queue (eb84875f3).
         val video = content.copy(source = source.copy(contentType = "VIDEO"))
+        val videoChapter = chapter.copy(source = video.source)
+        assertEquals(video.copy(chapters = null), codec.decode(codec.encode(IosSourceContent(video), IosSourceChapter(videoChapter))).content.value)
         assertFailsWith<IllegalArgumentException> {
-            codec.encode(IosSourceContent(video), IosSourceChapter(chapter.copy(source = video.source)))
+            codec.encode(IosSourceContent(video), IosSourceChapter(chapter.copy(source = video.source.copy(name = "OTHER"))))
         }
     }
 

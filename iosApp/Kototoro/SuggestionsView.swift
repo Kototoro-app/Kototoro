@@ -35,15 +35,28 @@ struct SuggestionsView: View {
     @State private var cancellation: IosCancellation?
     @State private var direction = "ALL"
 
-    private var candidates: [IosSource] {
+    private var candidates: [IosSource] { Self.candidates(sources) }
+    private var settings: IosSuggestionSettings {
+        Self.settings(excludeNsfw: !showAdult || excludeAdult, preferredTags: preferredTags, excludedTags: excludedTags,
+                      preferredSources: preferredSources, excludedSources: excludedSources,
+                      language: recommendationLanguage, languageOnly: recommendationLanguageOnly,
+                      communityEnabled: communityEnabled, weighSources: weighSources)
+    }
+
+    /// Enabled online sources: the pool suggestions are generated from and their cache is read against.
+    static func candidates(_ sources: SourcesModel) -> [IosSource] {
         sources.sources.filter { $0.kind != "local" && sources.isEnabled($0) }
     }
-    private var settings: IosSuggestionSettings {
-        IosSuggestionSettings(excludeNsfw: !showAdult || excludeAdult, preferredTags: preferredTags,
+
+    /// The stored preferences as the shared generator reads them; the browse home reads the same cache with these.
+    static func settings(excludeNsfw: Bool, preferredTags: String, excludedTags: String, preferredSources: String,
+                         excludedSources: String, language: String, languageOnly: Bool, communityEnabled: Bool,
+                         weighSources: Bool) -> IosSuggestionSettings {
+        IosSuggestionSettings(excludeNsfw: excludeNsfw, preferredTags: preferredTags,
                               excludedTags: excludedTags,
                               preferredSources: SourceFilterOption.decode(preferredSources).sorted(),
                               excludedSources: SourceFilterOption.decode(excludedSources).sorted(),
-                              language: recommendationLanguage, languageOnly: recommendationLanguageOnly,
+                              language: language, languageOnly: languageOnly,
                               systemLanguage: Locale.current.language.languageCode?.identifier ?? "en", communityEnabled: communityEnabled,
                               weighSourcesByUse: weighSources,
                               globalTagBlacklist: TagFilterStore.shared.selected.sorted())
@@ -72,29 +85,35 @@ struct SuggestionsView: View {
         // Resolving a page's type can scan the source catalog; do it once for the whole list.
         let kind = selectedKind
         let selected = direction == "COMMUNITY" && !communityEnabled ? "ALL" : direction
-        let localization = Bundle.main.preferredLocalizations.first ?? "en"
-        let language = localization.hasPrefix("zh") ? "zh" : "en"
-        let traditional = localization == "zh-Hant"
         return items.filter {
             (kind == nil || $0.mediaKind == kind) &&
                 (selected == "ALL" || $0.suggestionDirection == selected)
         }.map { content in
-            ContentItem(content: content,
-                        subtitle: Self.reason(content, label: content.suggestionReasonLabel(language: language,
-                                                                                             traditional: traditional)))
+            ContentItem(content: content, subtitle: Self.reason(content))
         }
     }
 
-    /// Android's reason line under each suggestion: why this work, by the list it came from.
-    private static func reason(_ content: IosSourceContent, label: String?) -> String? {
+    /// The genre a suggestion was asked for, named in the app's language.
+    static func reasonLabel(_ content: IosSourceContent) -> String? {
+        let localization = Bundle.main.preferredLocalizations.first ?? "en"
+        return content.suggestionReasonLabel(language: localization.hasPrefix("zh") ? "zh" : "en",
+                                             traditional: localization == "zh-Hant")
+    }
+
+    /// Android's reason line under each suggestion: why this work, by the list it came from. [strict] leaves out the
+    /// generic lines used when the stored suggestion names no genre or work, so only recorded evidence is shown.
+    static func reason(_ content: IosSourceContent, strict: Bool = false) -> String? {
+        let label = reasonLabel(content)
+        if strict && label == nil && ["TASTE", "EXPLORE"].contains(content.suggestionDirection) { return nil }
+        if strict && content.suggestionDirection == "COMMUNITY" && content.suggestionReason == nil { return nil }
         switch content.suggestionDirection {
-        case "TASTE": label.map { String(localized: "你常读 \($0)") } ?? String(localized: "与你的阅读口味相近")
-        case "EXPLORE": label.map { String(localized: "试试 \($0)") } ?? String(localized: "走出熟悉的题材，试试新的故事。")
-        case "POPULAR": String(localized: "来源热门")
-        case "NEW": String(localized: "新作与近期更新")
+        case "TASTE": return label.map { String(localized: "你常读 \($0)") } ?? String(localized: "与你的阅读口味相近")
+        case "EXPLORE": return label.map { String(localized: "试试 \($0)") } ?? String(localized: "走出熟悉的题材，试试新的故事。")
+        case "POPULAR": return String(localized: "来源热门")
+        case "NEW": return String(localized: "新作与近期更新")
         case "COMMUNITY":
-            content.suggestionReason.map { String(localized: "因为你喜欢《\($0)》") } ?? String(localized: "社区推荐")
-        default: nil
+            return content.suggestionReason.map { String(localized: "因为你喜欢《\($0)》") } ?? String(localized: "社区推荐")
+        default: return nil
         }
     }
 

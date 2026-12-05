@@ -9,7 +9,7 @@ final class SourceRuntimeTests: XCTestCase {
         app.launchEnvironment["KOTOTORO_SOURCE_DIAGNOSTICS"] = "1"
         app.launchArguments += ["-space.enabled", "YES", "-space.kind", "MANGA", "-sources.showAdult", "YES"]
         app.launch()
-        app.mainTab("浏览").tap()
+        app.openSourceCatalog()
         try requireEmbeddedRuntime(app)
         let search = app.pageSearchField()
         XCTAssertTrue(search.waitForExistence(timeout: 30), app.debugDescription)
@@ -55,7 +55,7 @@ final class SourceRuntimeTests: XCTestCase {
         app.launchEnvironment["KOTOTORO_SOURCE_DIAGNOSTICS"] = "1"
         app.launchArguments += ["-space.enabled", "YES", "-space.kind", "MANGA"]
         app.launch()
-        app.mainTab("浏览").tap()
+        app.openSourceCatalog()
         try requireEmbeddedRuntime(app)
         XCTAssertTrue(app.buttons["source.LOCAL"].waitForExistence(timeout: 90), app.debugDescription)
         XCTAssertFalse(app.staticTexts["sources.extensionError"].exists, app.debugDescription)
@@ -70,7 +70,7 @@ final class SourceRuntimeTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
-        app.tabBars.buttons["浏览"].tap()
+        app.openSourceCatalog()
         if !app.staticTexts["独立测试源，仅用于运行时验证"].waitForExistence(timeout: 10) {
             throw XCTSkip("Select the independent fixture preview profile to run this test")
         }
@@ -93,7 +93,7 @@ final class SourceRuntimeTests: XCTestCase {
         defer { XCUIDevice.shared.orientation = .portrait }
         let app = XCUIApplication()
         app.launch()
-        app.tabBars.buttons["浏览"].tap()
+        app.openSourceCatalog()
         if !app.staticTexts["独立测试源，仅用于运行时验证"].waitForExistence(timeout: 10) {
             throw XCTSkip("Select the independent fixture preview profile to run this test")
         }
@@ -165,7 +165,7 @@ final class SourceRuntimeTests: XCTestCase {
     func testIndependentSourceRunsThroughEmbeddedJVM() throws {
         let app = XCUIApplication()
         app.launch()
-        app.tabBars.buttons["浏览"].tap()
+        app.openSourceCatalog()
         if !app.staticTexts["sources.extensionRuntime"].waitForExistence(timeout: 10) {
             throw XCTSkip("Enable the optional simulator JVM preview to run this test")
         }
@@ -178,7 +178,7 @@ final class SourceRuntimeTests: XCTestCase {
         XCTAssertTrue(item(app, "popular 1").waitForExistence(timeout: 30))
         app.terminate()
         app.launch()
-        app.tabBars.buttons["浏览"].tap()
+        app.openSourceCatalog()
         XCTAssertTrue(source.waitForExistence(timeout: 90))
         source.tap()
         XCTAssertTrue(item(app, "popular 1").waitForExistence(timeout: 30))
@@ -272,7 +272,7 @@ final class SourceRuntimeTests: XCTestCase {
         screenshot.lifetime = .keepAlways
         add(screenshot)
         app.terminate(); app.launch()
-        app.tabBars.buttons["浏览"].tap()
+        app.openSourceCatalog()
         XCTAssertTrue(source.waitForExistence(timeout: 90)); source.tap()
         XCTAssertTrue(item(app, "popular 1").waitForExistence(timeout: 30)); item(app, "popular 1").tap()
         XCTAssertTrue(app.detailsReadButton().waitForExistence(timeout: 30)); app.detailsReadButton().tap()
@@ -290,7 +290,7 @@ final class SourceRuntimeTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
-        app.tabBars.buttons["浏览"].tap()
+        app.openSourceCatalog()
         if !app.staticTexts["独立测试源，仅用于运行时验证"].waitForExistence(timeout: 10) {
             throw XCTSkip("Select the independent fixture preview profile to run this test")
         }
@@ -377,7 +377,7 @@ final class SourceRuntimeTests: XCTestCase {
     func testConvertedRealMihonApkRunsOnSimulator() throws {
         let app = XCUIApplication()
         app.launch()
-        app.tabBars.buttons["浏览"].tap()
+        app.openSourceCatalog()
         if !app.staticTexts["sources.extensionRuntime"].waitForExistence(timeout: 10) ||
             app.staticTexts["独立测试源，仅用于运行时验证"].exists {
             throw XCTSkip("Select the real APK preview profile to run this test")
@@ -445,7 +445,7 @@ final class SourceRuntimeTests: XCTestCase {
         let app = XCUIApplication()
         let source = "TSUNDOKU_3273374795580060030"
         func openFirstWork() -> XCUIElement {
-            app.tabBars.buttons["浏览"].tap()
+            app.openSourceCatalog()
             let search = app.pageSearchField()
             XCTAssertTrue(search.waitForExistence(timeout: 30))
             search.tap()
@@ -460,7 +460,7 @@ final class SourceRuntimeTests: XCTestCase {
             return work
         }
         app.launch()
-        app.tabBars.buttons["浏览"].tap()
+        app.openSourceCatalog()
         if !app.staticTexts["sources.extensionRuntime"].waitForExistence(timeout: 15) ||
             app.staticTexts["独立测试源，仅用于运行时验证"].exists {
             throw XCTSkip("Select the real extension preview profile to run this test")
@@ -492,7 +492,7 @@ final class SourceRuntimeTests: XCTestCase {
     func testChapterOrderMenuDefaultsToSourceOrder() throws {
         let app = XCUIApplication()
         app.launch()
-        app.tabBars.buttons["浏览"].tap()
+        app.openSourceCatalog()
         if !app.staticTexts["sources.extensionRuntime"].waitForExistence(timeout: 15) ||
             app.staticTexts["独立测试源，仅用于运行时验证"].exists {
             throw XCTSkip("Select the real extension preview profile to run this test")

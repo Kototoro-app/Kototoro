@@ -2,10 +2,12 @@ import KototoroShared
 import SwiftUI
 
 /// Capture the selected item and service once so parent refreshes do not replace an open preview's navigation.
-struct TrackingPreviewSelection: Identifiable {
+struct TrackingPreviewSelection: Identifiable, Hashable {
     let item: IosTrackingItem
     let tracking: IosTracking
     var id: String { item.key }
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
+    func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }
 
 /// Public catalog search and the metadata authority of a source work share the same picker.
@@ -16,14 +18,21 @@ struct TrackingSitesView: View {
     var initialMediaKind = "MANGA"
     var initialService: Int? = nil
     var initialCategory: String? = nil
-    var initialWeekday: Int? = nil
+    var initialDate: Date? = nil
     var followsSpace = false
     var onChange: () -> Void = {}
     @AppStorage(ContentSpace.key) private var space = ""
     @AppStorage(ContentSpace.enabledKey) private var spacesEnabled = true
-    @AppStorage("tracking.preferredSite") private var service = 5
+    @AppStorage("tracking.preferredSite") private var metadataSite = 5
+    private var preferences = BrowseTrackingPreferences()
+    @ObservedObject private var customSpaces = CustomSpaceStore.shared
     @AppStorage("tracking.bangumi.apiBase") private var bangumiApiBase = "https://api.bgm.tv"
-    @State private var mediaKind = "MANGA"
+    @AppStorage("tracking.tmdb.apiKey") private var tmdbApiKey = ""
+    @State private var catalogKind: String?
+    @State private var initialized = false
+    @State private var resultsIdentity = ""
+    @State private var date: Date?
+    @State private var today = Date()
     @State private var query = ""
     @FocusState private var queryFocused: Bool
     @State private var submittedQuery = ""
@@ -45,15 +54,42 @@ struct TrackingSitesView: View {
     @State private var weekday = 0
     @State private var videoType = "anime"
 
-    private var searchIdentity: String {
-        "\(service)|\(mediaKind)|\(submittedQuery)|\(effectiveCategory)|" +
-            "\(TrackingScheduleWindow(weekday: weekday).start)|\(section)|\(videoType)|\(bangumiApiBase)"
+    init(content: IosSourceContent? = nil, initialMediaKind: String = "MANGA", initialService: Int? = nil,
+         initialCategory: String? = nil, initialDate: Date? = nil, followsSpace: Bool = false,
+         onChange: @escaping () -> Void = {}) {
+        self.content = content
+        self.initialMediaKind = initialMediaKind
+        self.initialService = initialService
+        self.initialCategory = initialCategory
+        self.initialDate = initialDate
+        self.followsSpace = followsSpace
+        self.onChange = onChange
     }
-    private var availableSites: [IosTrackingSite] {
-        library.library?.tracking.sites.filter { $0.supports(mediaKind: mediaKind) } ?? []
+
+    private var spaceKind: String? {
+        guard followsSpace && spacesEnabled else { return nil }
+        return ContentSpace.isCustom(space) ? customSpaces.space(space)?.mediaKind : ContentSpace.kind(space)
+    }
+    private var mediaKind: String { content?.mediaKind ?? spaceKind ?? catalogKind ?? initialMediaKind }
+    private var allSites: [IosTrackingSite] { library.library?.tracking.sites ?? [] }
+    private var availableSites: [IosTrackingSite] { allSites.filter { $0.supports(mediaKind: mediaKind) } }
+    private var service: Int {
+        if content == nil { return preferences.selected(for: mediaKind, among: allSites) }
+        return availableSites.first(where: { Int($0.id) == metadataSite }).map { Int($0.id) } ??
+            availableSites.first.map { Int($0.id) } ?? 0
+    }
+    private var window: TrackingScheduleWindow {
+        if let date = date ?? initialDate { return TrackingScheduleWindow(day: date) }
+        return TrackingScheduleWindow(weekday: weekday, now: today)
+    }
+    private var searchIdentity: String {
+        let day = effectiveCategory.hasPrefix("calendar") ? window.cacheKey : "all"
+        return "\(initialized)|\(service)|\(mediaKind)|\(submittedQuery)|\(effectiveCategory)|" +
+            "\(day)|\(section)|\(videoType)|\(bangumiApiBase)|\(tmdbApiKey)"
     }
     private var catalogSections: [IosTrackingSection] {
-        library.library?.tracking.recommendationSections(service: Int32(service), mediaKind: mediaKind) ?? []
+        guard service != 0 else { return [] }
+        return library.library?.tracking.recommendationSections(service: Int32(service), mediaKind: mediaKind) ?? []
     }
     private var effectiveCategory: String { catalogSections.contains { $0.id == category } ? category : "popular" }
 
@@ -75,11 +111,15 @@ struct TrackingSitesView: View {
                 } footer: { Text(section == "discover" ? "浏览资料无需登录，找到作品后可关联到本地作品。" : "连接账号后，在作品详情开启追踪与进度同步。") }
             }
             if section == "accounts", content == nil {
-                TrackingAccountRows(model: library.trackingAccounts, sites: library.library?.tracking.sites ?? [])
+                TrackingAccountRows(model: library.trackingAccounts,
+                                    sites: (library.library?.tracking.sites ?? []).filter(\.supportsAccount))
             } else {
                 Section {
-                    if content == nil && !(followsSpace && spacesEnabled && !space.isEmpty) {
-                        Picker("作品类型", selection: $mediaKind) {
+                    if content == nil && spaceKind == nil {
+                        Picker("作品类型", selection: Binding(get: { mediaKind }, set: { kind in
+                            catalogKind = kind
+                            if followsSpace { preferences.selectAllKind(kind) }
+                        })) {
                             Text("漫画").tag("MANGA")
                             Text("小说").tag("NOVEL")
                             Text("动画 / 影视").tag("VIDEO")
@@ -89,7 +129,10 @@ struct TrackingSitesView: View {
                     ScrollView(.horizontal) {
                         HStack(spacing: 8) {
                             ForEach(availableSites, id: \.id) { site in
-                                Button { service = Int(site.id) } label: {
+                                Button {
+                                    if content == nil { preferences.select(Int(site.id), for: mediaKind) }
+                                    else { metadataSite = Int(site.id) }
+                                } label: {
                                     Text(site.title).font(.subheadline.weight(.medium))
                                         .padding(.horizontal, 14).padding(.vertical, 8)
                                         .background(service == Int(site.id) ? Color.accentColor.opacity(0.15) : Color(.secondarySystemFill), in: .capsule)
@@ -128,14 +171,19 @@ struct TrackingSitesView: View {
                             ForEach(catalogSections, id: \.id) { Text($0.title).tag($0.id) }
                         }.pickerStyle(.segmented).accessibilityIdentifier("tracking.ranking")
                         if effectiveCategory.hasPrefix("calendar") {
-                            Picker("放送日", selection: $weekday) {
-                                ForEach(1...7, id: \.self) { Text(TrackingRecommendationsView.weekdayTitle($0)).tag($0) }
-                            }.accessibilityIdentifier("tracking.weekday")
+                            if initialDate != nil {
+                                Picker("放送日", selection: Binding(get: { window.date }, set: { date = $0 })) {
+                                    TrackingDateChoices(today: today, selected: window.date)
+                                }.accessibilityIdentifier("tracking.weekday")
+                            } else {
+                                Picker("放送日", selection: $weekday) {
+                                    Text("今天").tag(0)
+                                    ForEach(1...7, id: \.self) { Text(TrackingScheduleWindow.weekdayTitle($0)).tag($0) }
+                                }.accessibilityIdentifier("tracking.weekday")
+                            }
                             if service != 5 {
-                                Text(TrackingScheduleWindow(weekday: weekday).date,
-                                     format: .dateTime.year().month().day())
+                                Text(window.date, format: .dateTime.year().month().day())
                                     .font(.caption).foregroundStyle(.secondary)
-                                Text("按本地时区查看本周排期").font(.caption).foregroundStyle(.secondary)
                             }
                         }
                     } else if !submittedQuery.isEmpty {
@@ -151,14 +199,21 @@ struct TrackingSitesView: View {
                         }.accessibilityIdentifier("tracking.connection")
                     }
                 }
-                if let error {
+                if service == 9 && content == nil {
+                    Section {
+                        NavigationLink { TmdbApiKeyView() } label: {
+                            Label("TMDB API 设置", systemImage: "key")
+                        }.accessibilityIdentifier("tracking.tmdb.settings")
+                    }
+                }
+                if let error, resultsIdentity == searchIdentity {
                     Section {
                         Text(error).foregroundStyle(.red).accessibilityIdentifier("tracking.error")
                         Button("重试") { Task { await search(reset: results.isEmpty) } }
                     }
                 }
                 Section {
-                    ForEach(results, id: \.key) { item in
+                    ForEach(resultsIdentity == searchIdentity ? results : [], id: \.key) { item in
                         HStack(spacing: 10) {
                             Button {
                                 if let tracking = library.library?.tracking {
@@ -182,11 +237,12 @@ struct TrackingSitesView: View {
                         }
                     }
                     if loading { ProgressView(submittedQuery.isEmpty ? "正在读取榜单…" : "正在检索…").frame(maxWidth: .infinity) }
-                    else if !submittedQuery.isEmpty && results.isEmpty && error == nil {
-                        ContentUnavailableView.search(text: submittedQuery)
-                    } else if hasMore {
+                    else if resultsIdentity == searchIdentity && hasMore {
+                        // A page can be empty after type filtering while the site still has more.
                         Button("加载更多") { Task { await search(reset: false) } }
                             .accessibilityIdentifier("tracking.more")
+                    } else if resultsIdentity == searchIdentity && !submittedQuery.isEmpty && results.isEmpty && error == nil {
+                        ContentUnavailableView.search(text: submittedQuery)
                     }
                 }
                 if content == nil {
@@ -208,27 +264,26 @@ struct TrackingSitesView: View {
         }
         .interactiveDismissDisabled(mutating)
         .refreshable { await search(reset: true); await loadBindings() }
-        .task {
-            guard let tracking = library.library?.tracking else { return }
-            mediaKind = content?.mediaKind ??
-                (followsSpace && spacesEnabled && !space.isEmpty ? space : initialMediaKind)
-            if let initialService { service = initialService }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in today = Date() }
+        .task(id: allSites.map(\.id)) {
+            guard let tracking = library.library?.tracking, !initialized else { return }
+            preferences.migrate(allSites)
+            if let initialService, content == nil,
+               availableSites.contains(where: { Int($0.id) == initialService }) {
+                preferences.select(initialService, for: mediaKind)
+            }
             category = initialCategory ?? "popular"
-            weekday = initialWeekday ?? (Calendar.current.component(.weekday, from: Date()) + 5) % 7 + 1
-            ensureSite()
+            if service == 7 && category == "calendar_tv" { videoType = "tv" }
             await loadBindings()
             if let content {
                 query = bindings.first(where: { $0.key == selectedKey })?.title ?? content.title
                 submit()
             }
+            initialized = true
             await library.trackingAccounts.prepare(tracking)
         }
-        .onChange(of: mediaKind) { _, _ in ensureSite() }
         .onChange(of: effectiveCategory) { _, value in
             if service == 7 && value.hasPrefix("calendar") { videoType = value == "calendar_tv" ? "tv" : "anime" }
-        }
-        .onChange(of: space) { _, kind in
-            if followsSpace && spacesEnabled && !kind.isEmpty { mediaKind = kind }
         }
         .task(id: searchIdentity) { await search(reset: true) }
         .sheet(item: $preview, onDismiss: { Task { await library.refresh() } }) { selection in
@@ -254,12 +309,6 @@ struct TrackingSitesView: View {
         .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
     }
 
-    private func ensureSite() {
-        if !availableSites.contains(where: { Int($0.id) == service }), let first = availableSites.first {
-            service = Int(first.id)
-        }
-    }
-
     private func submit() {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
@@ -269,32 +318,35 @@ struct TrackingSitesView: View {
     }
 
     @MainActor private func search(reset: Bool) async {
-        guard section == "discover", let tracking = library.library?.tracking, reset || !loading else { return }
+        guard initialized, section == "discover", service != 0, let tracking = library.library?.tracking,
+              reset || (!loading && resultsIdentity == searchIdentity) else { return }
         let token = UUID()
         let identity = searchIdentity
         request = token
         loading = true; error = nil
         if reset { results = []; page = 0; hasMore = false }
+        resultsIdentity = identity
         let next = page + 1
         defer { if request == token { loading = false } }
         do {
-            let items: [IosTrackingItem]
+            let result: IosTrackingPage
             if service == 7 && (!submittedQuery.isEmpty || !effectiveCategory.hasPrefix("calendar")) {
-                items = try await tracking.videos(query: submittedQuery, remoteType: videoType, page: next)
+                result = try await tracking.videosPage(query: submittedQuery, remoteType: videoType, page: next)
             } else if submittedQuery.isEmpty {
-                let window = TrackingScheduleWindow(weekday: weekday)
-                items = try await tracking.recommendations(service: Int32(service), mediaKind: mediaKind,
-                    category: effectiveCategory, weekday: Int32(weekday), page: next,
+                let window = window
+                result = try await tracking.recommendationsPage(service: Int32(service), mediaKind: mediaKind,
+                    category: effectiveCategory, weekday: Int32(window.weekday), page: next,
                     dayStart: window.start, dayEnd: window.end)
             } else {
-                items = try await tracking.search(service: Int32(service), query: submittedQuery, mediaKind: mediaKind, page: next)
+                result = try await tracking.searchPage(service: Int32(service), query: submittedQuery, mediaKind: mediaKind,
+                                                       page: next)
             }
             guard !Task.isCancelled, request == token, identity == searchIdentity else { return }
             var keys = Set(results.map(\.key))
-            results += items.filter { keys.insert($0.key).inserted }
+            results += result.items.filter { $0.mediaKind == mediaKind && keys.insert($0.key).inserted }
             page = next
-            hasMore = !(submittedQuery.isEmpty && effectiveCategory.hasPrefix("calendar")) &&
-                items.count >= Int(availableSites.first(where: { Int($0.id) == service })?.pageSize ?? 20)
+            // Decided by the shared layer from the site's unfiltered page; calendars are a single page.
+            hasMore = result.hasMore
         } catch {
             if !Task.isCancelled, request == token, identity == searchIdentity {
                 self.error = error.localizedDescription
@@ -362,6 +414,7 @@ enum TrackingBindNotice {
         switch outcome {
         case .linkedAccount: return String(localized: "已关联 \(site)，阅读进度会自动同步") + shown
         case .noAccount: return String(localized: "已关联 \(site)。连接账号后可自动同步进度") + shown
+        case .discoveryOnly: return String(localized: "已关联 \(site)") + shown
         case .accountFailed(let reason): return String(localized: "已关联 \(site)，但同步失败：\(reason)") + shown
         }
     }
@@ -376,9 +429,9 @@ struct TrackingItemRow: View {
 
     private var compactBody: some View {
         HStack(spacing: 10) {
-            AsyncImage(url: item.coverUrl.flatMap(URL.init(string:))) { image in
-                image.resizable().scaledToFill()
-            } placeholder: { Rectangle().fill(.quaternary) }
+            TrackingCoverImage(urlString: item.coverUrl) {
+                Rectangle().fill(.quaternary)
+            }
                 .frame(width: 36, height: 52).clipShape(.rect(cornerRadius: 5))
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title).font(.subheadline.weight(.medium)).lineLimit(2)
@@ -395,9 +448,9 @@ struct TrackingItemRow: View {
 
     private var fullBody: some View {
         HStack(alignment: .top, spacing: 12) {
-            AsyncImage(url: item.coverUrl.flatMap(URL.init(string:))) { image in
-                image.resizable().scaledToFill()
-            } placeholder: { Rectangle().fill(.quaternary).overlay { Image(systemName: "book.closed") } }
+            TrackingCoverImage(urlString: item.coverUrl) {
+                Rectangle().fill(.quaternary).overlay { Image(systemName: "book.closed") }
+            }
                 .frame(width: 54, height: 78).clipShape(.rect(cornerRadius: 6))
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.title).font(.headline)
@@ -418,7 +471,7 @@ private struct TrackingArtwork: View {
     let url: String?
 
     var body: some View {
-        AsyncImage(url: url.flatMap(URL.init(string:))) { image in image.resizable().scaledToFill() } placeholder: {
+        TrackingCoverImage(urlString: url) {
             Rectangle().fill(Color.gray.opacity(0.3)).overlay { Image(systemName: "book.closed").foregroundStyle(.secondary) }
         }
     }
@@ -625,14 +678,16 @@ struct TrackingItemPreview: View {
                     }.disabled(saving)
                 }
                 if let accountNote { Text(accountNote).font(.caption).foregroundStyle(.secondary) }
-                NavigationLink {
-                    TrackingProgressView(content: target, item: displayed, tracking: tracking,
-                        model: library.trackingAccounts, onSaved: onTracked)
-                } label: {
-                    Label(library.trackingAccounts.accounts[displayed.service] == nil ? "连接账号并追踪进度" : "编辑追踪状态与评分",
-                          systemImage: "chart.line.uptrend.xyaxis")
+                if tracking.sites.first(where: { $0.id == displayed.service })?.supportsAccount == true {
+                    NavigationLink {
+                        TrackingProgressView(content: target, item: displayed, tracking: tracking,
+                            model: library.trackingAccounts, onSaved: onTracked)
+                    } label: {
+                        Label(library.trackingAccounts.accounts[displayed.service] == nil ? "连接账号并追踪进度" : "编辑追踪状态与评分",
+                              systemImage: "chart.line.uptrend.xyaxis")
+                    }
+                        .disabled(saving || loading || details == nil).accessibilityIdentifier("tracking.track")
                 }
-                    .disabled(saving || loading || details == nil).accessibilityIdentifier("tracking.track")
             } else if target == nil {
                 Button {
                     sourceQuery = displayed.title
@@ -674,9 +729,9 @@ struct TrackingItemPreview: View {
             Section(title) {
                 ForEach(Array(values.enumerated()), id: \.offset) { _, person in
                     HStack(spacing: 12) {
-                        AsyncImage(url: person.image.flatMap(URL.init(string:))) { image in
-                            image.resizable().scaledToFill()
-                        } placeholder: { Circle().fill(.quaternary).overlay { Image(systemName: "person") } }
+                        TrackingCoverImage(urlString: person.image) {
+                            Circle().fill(.quaternary).overlay { Image(systemName: "person") }
+                        }
                             .frame(width: 42, height: 42).clipShape(.circle)
                         VStack(alignment: .leading, spacing: 3) {
                             if let url = person.url.flatMap(URL.init(string:)) { Link(person.name, destination: url) }
@@ -732,7 +787,7 @@ private struct TrackingAccountRows: View {
     let sites: [IosTrackingSite]
     var body: some View {
         Section {
-            ForEach(sites, id: \.id) { site in
+            ForEach(sites.filter(\.supportsAccount), id: \.id) { site in
                 NavigationLink {
                     TrackingAccountView(site: site, model: model)
                 } label: {
@@ -741,7 +796,9 @@ private struct TrackingAccountRows: View {
                             .frame(width: 40, height: 40).background(.tint.opacity(0.12), in: .rect(cornerRadius: 12))
                         VStack(alignment: .leading, spacing: 4) {
                             Text(site.title).font(.headline)
-                            Text(model.accounts[site.id] ?? String(localized: "连接账号以同步进度"))
+                            Text(model.accounts[site.id] ?? (site.supportsProgress
+                                 ? String(localized: "连接账号以同步进度")
+                                 : String(localized: "连接账号以同步想看与评分")))
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
@@ -804,7 +861,48 @@ struct TrackingConnectionView: View {
     }
 }
 
-private struct TrackingLocalWorkPicker: View {
+struct TmdbApiKeyView: View {
+    @AppStorage("tracking.tmdb.apiKey") private var storedKey = ""
+    @State private var draft = ""
+    @State private var message: String?
+
+    var body: some View {
+        Form {
+            Section {
+                SecureField("留空使用内置 API Key", text: $draft)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .accessibilityIdentifier("tracking.tmdb.apiKey")
+                Button("保存") {
+                    storedKey = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+                    draft = storedKey
+                    message = storedKey.isEmpty
+                        ? String(localized: "已恢复使用内置 TMDB API Key。")
+                        : String(localized: "已保存自定义 TMDB API Key。")
+                }
+                .accessibilityIdentifier("tracking.tmdb.save")
+                if !storedKey.isEmpty {
+                    Button("恢复默认", role: .destructive) {
+                        storedKey = ""
+                        draft = ""
+                        message = String(localized: "已恢复使用内置 TMDB API Key。")
+                    }
+                    .accessibilityIdentifier("tracking.tmdb.reset")
+                }
+                if let message { Text(message).font(.caption).foregroundStyle(.secondary) }
+            } header: {
+                Text("自定义 TMDB API Key")
+            } footer: {
+                Text("可选配置。填写你自己的 TMDB v3 API Key；留空则使用应用内置配置。")
+            }
+        }
+        .navigationTitle("TMDB API 设置")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { draft = storedKey }
+    }
+}
+
+struct TrackingLocalWorkPicker: View {
     let mediaKind: String
     let onSelect: (IosSourceContent) -> Void
     @EnvironmentObject private var library: LibraryModel
@@ -920,8 +1018,18 @@ struct TrackingBindingsPanel: View {
         content.rating > 0 ? String(format: "%.1f", Double(content.rating) * 10) : nil
     }
 
-    private func syncCaption(_ item: IosTrackingItem) -> String {
+    private func supportsAccount(_ service: Int32) -> Bool {
+        library.library?.tracking.sites.first(where: { $0.id == service })?.supportsAccount == true
+    }
+
+    private func supportsProgress(_ service: Int32) -> Bool {
+        library.library?.tracking.sites.first(where: { $0.id == service })?.supportsProgress == true
+    }
+
+    private func syncCaption(_ item: IosTrackingItem) -> String? {
+        guard supportsAccount(item.service) else { return nil }
         if model.accounts[item.service] == nil { return String(localized: "未登录") }
+        if !supportsProgress(item.service) { return String(localized: "已登录") }
         return model.automatic(item.service) ? String(localized: "自动同步") : String(localized: "同步已关闭")
     }
 
@@ -938,10 +1046,11 @@ struct TrackingBindingsPanel: View {
     private func tile(_ item: IosTrackingItem) -> some View {
         Button { select(item) } label: {
             tileLabel(selected: selectedKey == item.key, caption: item.siteTitle, title: item.title,
-                      sync: model.accounts[item.service] != nil && model.automatic(item.service),
+                      sync: model.accounts[item.service] != nil && supportsProgress(item.service) && model.automatic(item.service),
                       rating: score(item)) {
-                AsyncImage(url: item.coverUrl.flatMap(URL.init(string:))) { $0.resizable().scaledToFill() }
-                    placeholder: { Rectangle().fill(.quaternary) }
+                TrackingCoverImage(urlString: item.coverUrl) {
+                    Rectangle().fill(.quaternary)
+                }
             }
         }
         .buttonStyle(.plain)
@@ -1003,8 +1112,9 @@ struct TrackingBindingsPanel: View {
         Button { select(item) } label: {
             rowLabel(selected: selectedKey == item.key, caption: ["\(item.siteTitle)", score(item).map { "★ \($0)" }, syncCaption(item)].compactMap { $0 }.joined(separator: " · "),
                      title: item.title) {
-                AsyncImage(url: item.coverUrl.flatMap(URL.init(string:))) { $0.resizable().scaledToFill() }
-                    placeholder: { Rectangle().fill(.quaternary) }
+                TrackingCoverImage(urlString: item.coverUrl) {
+                    Rectangle().fill(.quaternary)
+                }
             }
         }
         .buttonStyle(.plain)
@@ -1033,10 +1143,12 @@ struct TrackingBindingsPanel: View {
 
     @ViewBuilder private func menu(_ item: IosTrackingItem) -> some View {
         if selectedKey != item.key { Button("用它的资料展示", systemImage: "checkmark.circle") { select(item) } }
-        if model.accounts[item.service] != nil {
-            Button("追踪状态与评分", systemImage: "chart.line.uptrend.xyaxis") { sheet = TrackingPanelSheet(item: item, connect: false) }
-        } else {
-            Button("连接 \(item.siteTitle) 账号", systemImage: "person.badge.key") { sheet = TrackingPanelSheet(item: item, connect: true) }
+        if supportsAccount(item.service) {
+            if model.accounts[item.service] != nil {
+                Button("追踪状态与评分", systemImage: "chart.line.uptrend.xyaxis") { sheet = TrackingPanelSheet(item: item, connect: false) }
+            } else {
+                Button("连接 \(item.siteTitle) 账号", systemImage: "person.badge.key") { sheet = TrackingPanelSheet(item: item, connect: true) }
+            }
         }
         if let url = URL(string: item.url) { Link(destination: url) { Label("在 \(item.siteTitle) 打开", systemImage: "safari") } }
         Button("解除关联", systemImage: "link.badge.minus", role: .destructive) { unbind(item) }

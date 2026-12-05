@@ -333,11 +333,62 @@ enum DetailsTitlePolicy {
     }
 }
 
+/// The one details page of a work. Opened with a source work it lists its chapters at once; opened with a tracking-site
+/// work it shows the site's details straight away, then converges in place on a source work — the one already bound to
+/// that entry, or the source the reader picks from the background matches — without pushing another page. Either way
+/// a bound tracking work's characters, staff and related works are shown with it.
 struct SourceDetailsView: View {
+    @EnvironmentObject private var library: LibraryModel
+    @EnvironmentObject private var sources: SourcesModel
+    @StateObject private var entry: SourceDetailsEntry
+    private let runtime: IosSources?
+    private let autoResume: Bool
+
+    init(runtime: IosSources, content: IosSourceContent, autoResume: Bool = false) {
+        _entry = StateObject(wrappedValue: SourceDetailsEntry(content: content))
+        self.runtime = runtime
+        self.autoResume = autoResume
+    }
+
+    init(trackingItem: IosTrackingItem, tracking: IosTracking) {
+        _entry = StateObject(wrappedValue: SourceDetailsEntry(trackingItem: trackingItem, tracking: tracking))
+        runtime = nil
+        autoResume = false
+    }
+
+    var body: some View {
+        Group {
+            if let work = entry.work, let runtime = runtime ?? sources.runtime {
+                // A new work rebuilds the source part of the page (chapters, records, downloads) in place.
+                SourceWorkDetailsView(runtime: runtime, content: work, autoResume: autoResume, entry: entry)
+                    .id(ContentMarks.key(work))
+            } else if let item = entry.trackingItem, let tracking = entry.tracking {
+                TrackingWorkLanding(entry: entry, item: item, tracking: tracking)
+            } else {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .sheet(isPresented: $entry.switchingSource) {
+            NavigationStack { TrackingSourceSwitchSheet(entry: entry) }
+        }
+        .onDisappear {
+            if entry.takeBoundChange() { Task { await library.refresh() } }
+        }
+    }
+
+    static func chapterSubtitle(_ chapter: IosSourceChapter) -> String? { SourceWorkDetailsView.chapterSubtitle(chapter) }
+
+    static func episodeTitle(_ chapter: IosSourceChapter) -> String { SourceWorkDetailsView.episodeTitle(chapter) }
+}
+
+/// The source work part of the details page: chapters, reading or playing, favourites, downloads and tracking.
+struct SourceWorkDetailsView: View {
     @EnvironmentObject private var library: LibraryModel
     @EnvironmentObject private var sources: SourcesModel
     @EnvironmentObject private var downloads: ReaderDownloadQueue
     @StateObject private var model: SourceDetailsModel
+    @ObservedObject private var entry: SourceDetailsEntry
+    @State private var relatedSelection: TrackingPreviewSelection?
     @AppStorage("community_enabled") private var communityEnabled = false
     @State private var playing: PlaybackRequest?
     @State private var reading: PlaybackRequest?
@@ -380,9 +431,55 @@ struct SourceDetailsView: View {
     private let autoResume: Bool
     @State private var resumed = false
 
-    init(runtime: IosSources, content: IosSourceContent, autoResume: Bool = false) {
+    init(runtime: IosSources, content: IosSourceContent, autoResume: Bool, entry: SourceDetailsEntry) {
         _model = StateObject(wrappedValue: SourceDetailsModel(runtime: runtime, content: content))
         self.autoResume = autoResume
+        self.entry = entry
+    }
+
+    /// The tracking work whose characters, staff and related works are shown: the one this page was opened with,
+    /// else the bound one used for display, else the first bound.
+    private var supplementItem: IosTrackingItem? {
+        entry.displayed ?? boundBindings.first { $0.key == boundSelectedKey } ?? boundBindings.first
+    }
+
+    @ViewBuilder private var trackingSupplement: some View {
+        if let tracking = library.library?.tracking, let item = supplementItem,
+           entry.supplement != nil || entry.supplementError != nil {
+            Section {
+                TrackingSupplementContent(entry: entry, inset: 0) {
+                    relatedSelection = TrackingPreviewSelection(item: $0, tracking: tracking)
+                } retry: {
+                    entry.loadSupplement(item, tracking: tracking, force: true)
+                }
+                .padding(.vertical, 6)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+            }
+            .listRowSeparator(.hidden)
+        }
+    }
+
+    /// Opened from a tracking work: which source it is read or played from, and the way to another one.
+    @ViewBuilder private var trackingSourceSwitch: some View {
+        if entry.trackingItem != nil {
+            Button { entry.switchingSource = true } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "arrow.left.arrow.right")
+                    Text(model.isVideo ? "切换播放源" : "切换阅读源").fontWeight(.medium)
+                    Spacer(minLength: 8)
+                    Text(sources.source(named: model.content.sourceName)?.title ?? model.content.sourceName)
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                }
+                .font(.subheadline)
+                .padding(.horizontal, 12).padding(.vertical, 10)
+                .background(Color(.secondarySystemGroupedBackground).opacity(0.85), in: .rect(cornerRadius: 12))
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("details.trackingSources")
+        }
     }
 
     private func resumeIfAsked() {
@@ -448,6 +545,7 @@ struct SourceDetailsView: View {
                 )
                 .id(Self.ratingSectionID)
                 relatedSection
+                trackingSupplement
             }
         }
         .listStyle(.plain)
@@ -532,6 +630,12 @@ struct SourceDetailsView: View {
                     Button("追踪与资料", systemImage: "link") { managingTracking = true }
                         .disabled(library.library == nil)
                         .accessibilityIdentifier("details.tracking")
+                    if entry.trackingItem != nil {
+                        Button(model.isVideo ? "切换播放源" : "切换阅读源", systemImage: "arrow.left.arrow.right") {
+                            entry.switchingSource = true
+                        }
+                        .accessibilityIdentifier("details.more.trackingSources")
+                    }
                     Button("换源", systemImage: "arrow.triangle.swap") { changingSource = true }
                         .disabled(library.library == nil || (model.details == nil && model.isLoading))
                         .accessibilityIdentifier("details.changeSource")
@@ -571,6 +675,19 @@ struct SourceDetailsView: View {
         }
         .navigationDestination(item: $destinationDetails) { target in
             SourceDetailsView(runtime: model.runtime, content: target)
+        }
+        .navigationDestination(item: $relatedSelection) { selection in
+            SourceDetailsView(trackingItem: selection.item, tracking: selection.tracking)
+        }
+        .task(id: supplementItem?.key) {
+            guard let item = supplementItem, let tracking = library.library?.tracking else { return }
+            entry.loadSupplement(item, tracking: tracking)
+        }
+        // How associating the chosen work went, said once it opens here.
+        .task(id: entry.bindNote) {
+            guard let note = entry.bindNote else { return }
+            entry.bindNote = nil
+            withAnimation { toastMessage = note }
         }
         .navigationDestination(item: $destinationGlobalSearchQuery) { q in
             GlobalSearchView(query: .constant(q))
@@ -663,6 +780,7 @@ struct SourceDetailsView: View {
                 }
                 TrackingSyncBanner(content: model.details ?? model.content, tracking: library.library?.tracking,
                                    model: library.trackingAccounts)
+                trackingSourceSwitch
             }
             .padding(.vertical, 6)
             .listRowBackground(Color.clear)

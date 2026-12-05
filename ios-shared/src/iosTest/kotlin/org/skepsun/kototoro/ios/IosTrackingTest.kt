@@ -10,6 +10,7 @@ import org.skepsun.kototoro.core.source.SourceContent
 import org.skepsun.kototoro.core.source.SourceRef
 import org.skepsun.kototoro.core.source.SourcePage
 import org.skepsun.kototoro.tracking.discovery.TrackingMetadata
+import org.skepsun.kototoro.tracking.discovery.TrackingPage
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSUUID
@@ -115,6 +116,29 @@ class IosTrackingTest {
             val before = requests
             tracking.bind(work, preview)
             assertEquals(before, requests, "Applying a preview reuses the already loaded detail")
+        } finally { library.close() }
+    }
+
+    @Test
+    fun boundContentFindsTheLocalWorkOfABoundTrackingItemOnly() = withDatabase { path ->
+        val library = IosLibrary(path)
+        try {
+            val work = sourceWork()
+            val tracking = library.tracking
+            val item = IosTrackingItem(metadata(5, 401, "反查资料"), detailed = true)
+            assertNull(tracking.boundContent(item), "Nothing is bound yet")
+            tracking.bind(work, item)
+            val bound = assertNotNull(tracking.boundContent(item))
+            assertEquals(work.id, bound.id)
+            assertEquals(work.sourceName, bound.sourceName)
+            assertEquals(work.url, bound.url)
+            assertEquals("反查资料", bound.title, "The bound work keeps its tracking display metadata")
+            assertNull(tracking.boundContent(IosTrackingItem(metadata(5, 402, "其他条目"))))
+            assertNull(tracking.boundContent(IosTrackingItem(metadata(2, 401, "其他网站"))))
+            assertNull(tracking.boundContent(IosTrackingItem(metadata(5, 401, "动画").copy(mediaKind = "VIDEO"))),
+                "A same-ID entry of another media kind is not this work")
+            tracking.unbind(work, 5)
+            assertNull(tracking.boundContent(item), "Unbinding forgets the reverse lookup")
         } finally { library.close() }
     }
 
@@ -249,6 +273,130 @@ class IosTrackingTest {
         assertEquals(work.sourceData, shown.sourceData)
         assertEquals(work.chapters, shown.chapters)
         assertEquals(work.source, shown.source)
+    }
+
+    @Test
+    fun trackingItemsJsonCodecRoundTripsEveryFieldAndEmptyLists() {
+        val full = IosTrackingItem(
+            value = TrackingMetadata(
+                service = 5,
+                remoteId = 3901L,
+                title = "新刊单行本 1",
+                alternateTitles = listOf("Vol. 1", "別名一"),
+                coverUrl = "https://lain.bgm.tv/pic/cover/l/3901.jpg",
+                description = "含全部字段的条目简介",
+                score = 8.7f,
+                scoreMax = 10f,
+                tags = listOf("奇幻", "冒险"),
+                authors = listOf("作者甲", "作者乙"),
+                year = 2026,
+                totalChapters = 12,
+                url = "https://bgm.tv/subject/3901",
+                mediaKind = "NOVEL",
+                remoteType = "anime",
+                releaseDate = "2026-12-05",
+                seriesId = 9001L,
+            ),
+            detailed = true,
+        )
+        val sparse = IosTrackingItem(
+            value = TrackingMetadata(
+                service = 7,
+                remoteId = 777L,
+                title = "稀疏条目",
+                url = "https://simkl.com/tv/777",
+                mediaKind = "VIDEO",
+                remoteType = "tv",
+            ),
+        )
+
+        val encoded = IosTrackingDiscovery.encodeItems(listOf(full, sparse))
+        val decoded = IosTrackingDiscovery.decodeItems(encoded)
+        assertNotNull(decoded)
+        assertEquals(2, decoded.size)
+        assertEquals(full.value, decoded[0].value)
+        assertTrue(decoded[0].detailed)
+        assertEquals("2026-12-05", decoded[0].releaseDate)
+        assertEquals("9001", decoded[0].seriesId)
+        assertEquals("NOVEL", decoded[0].mediaKind)
+        assertEquals("anime", decoded[0].remoteType)
+        assertEquals(listOf("奇幻", "冒险"), decoded[0].tags)
+        assertEquals(listOf("作者甲", "作者乙"), decoded[0].authors)
+        assertEquals("https://bgm.tv/subject/3901", decoded[0].url)
+
+        assertEquals(sparse.value, decoded[1].value)
+        assertFalse(decoded[1].detailed)
+        assertNull(decoded[1].releaseDate)
+        assertNull(decoded[1].seriesId)
+        assertEquals("tv", decoded[1].remoteType)
+
+        val emptyDecoded = IosTrackingDiscovery.decodeItems(IosTrackingDiscovery.encodeItems(emptyList()))
+        assertNotNull(emptyDecoded)
+        assertTrue(emptyDecoded.isEmpty())
+    }
+
+    @Test
+    fun trackingPageJsonCodecRoundTripsItemsAndHasMore() {
+        val item = TrackingMetadata(
+            service = 2,
+            remoteId = 12345L,
+            title = "趋势漫画",
+            alternateTitles = listOf("Trending Manga"),
+            coverUrl = "https://s4.anilist.co/cover.jpg",
+            description = "趋势简介",
+            score = 84f,
+            scoreMax = 100f,
+            tags = listOf("Action", "Drama"),
+            authors = listOf("Author A"),
+            year = 2025,
+            totalChapters = 48,
+            url = "https://anilist.co/manga/12345",
+            mediaKind = "MANGA",
+            remoteType = null,
+            releaseDate = "2026-11-30",
+            seriesId = 54321L,
+        )
+        val page = IosTrackingPage(TrackingPage(listOf(item), hasMore = true))
+
+        val decodedFromPage = IosTrackingDiscovery.decodePage(IosTrackingDiscovery.encodePage(page))
+        assertNotNull(decodedFromPage)
+        assertTrue(decodedFromPage.hasMore)
+        assertEquals(1, decodedFromPage.items.size)
+        assertEquals(item, decodedFromPage.items.single().value)
+
+        val decodedFromArgs = IosTrackingDiscovery.decodePage(
+            IosTrackingDiscovery.encodePage(page.items, hasMore = false),
+        )
+        assertNotNull(decodedFromArgs)
+        assertFalse(decodedFromArgs.hasMore)
+        assertEquals(item, decodedFromArgs.items.single().value)
+    }
+
+    @Test
+    fun trackingJsonCodecSafelyRejectsMalformedOrUnsupportedPayloads() {
+        val malformed = listOf(
+            "",
+            "   ",
+            "not json",
+            "{",
+            "[]",
+            "null",
+            """{"version":999,"items":[]}""",
+            """{"version":999,"items":[],"hasMore":true}""",
+            """{"version":1,"items":[{"service":5}]}""",
+            """{"version":1,"items":"wrong-type"}""",
+        )
+        for (payload in malformed) {
+            assertNull(IosTrackingDiscovery.decodeItems(payload), "Expected null for items payload: $payload")
+            assertNull(IosTrackingDiscovery.decodePage(payload), "Expected null for page payload: $payload")
+        }
+
+        // Unknown future fields should be ignored safely.
+        val forwardCompat = """{"version":1,"extraField":true,"hasMore":true,"items":[{"service":5,"remoteId":1,"title":"A","mediaKind":"VIDEO","url":"https://bgm.tv/subject/1","futureKey":42}]}"""
+        val decoded = IosTrackingDiscovery.decodePage(forwardCompat)
+        assertNotNull(decoded)
+        assertTrue(decoded.hasMore)
+        assertEquals("A", decoded.items.single().title)
     }
 
     private fun sourceWork(): IosSourceContent {

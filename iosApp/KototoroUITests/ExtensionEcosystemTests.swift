@@ -9,7 +9,7 @@ final class ExtensionEcosystemTests: XCTestCase {
         continueAfterFailure = false
         app = XCUIApplication()
         app.launch()
-        app.tabBars.buttons["浏览"].tap()
+        app.openSourceCatalog()
         // Builds without the embedded JVM have no extension section at all: skip at once instead of waiting.
         if !app.staticTexts["sources.extensionRuntime"].waitForExistence(timeout: 15) {
             throw XCTSkip("This build has no embedded JVM")
@@ -60,7 +60,7 @@ final class ExtensionEcosystemTests: XCTestCase {
         }
 
         app.terminate(); app.launch()
-        app.tabBars.buttons["浏览"].tap()
+        app.openSourceCatalog()
         XCTAssertTrue(novel.waitForExistence(timeout: 90), "The space should survive relaunch: \(app.debugDescription)")
         XCTAssertFalse(manga.exists)
         chooseSpace("全部")
@@ -69,7 +69,7 @@ final class ExtensionEcosystemTests: XCTestCase {
         app.terminate()
         app.launchArguments += ["-space.enabled", "NO"]
         app.launch()
-        app.tabBars.buttons["浏览"].tap()
+        app.openSourceCatalog()
         let kinds = app.segmentedControls["contentKind"]
         XCTAssertTrue(kinds.waitForExistence(timeout: 90), app.debugDescription)
         XCTAssertFalse(app.buttons["space.menu"].exists)
@@ -282,7 +282,8 @@ final class ExtensionEcosystemTests: XCTestCase {
     @MainActor
     func testRootPageSearchClosesAndShowsKeyword() throws {
         for (tab, prompt) in [("作品库", "搜索作品库"), ("记录", "搜索历史"), ("浏览", "搜索源")] {
-            app.mainTab(tab).tap()
+            // Browse searches in its source catalog (“内容源”); the home page has no source search.
+            if tab == "浏览" { app.openSourceCatalog() } else { app.mainTab(tab).tap() }
             let field = app.pageSearchField()
             XCTAssertTrue(field.exists && field.isHittable, "\(tab): \(app.debugDescription)")
             XCTAssertEqual(field.placeholderValue, prompt, "\(tab): the page's own search, not the global one")
@@ -308,7 +309,7 @@ final class ExtensionEcosystemTests: XCTestCase {
         app.terminate()
         app.launchArguments += ["-sources.showAdult", "YES", "-space.kind", ""]
         app.launch()
-        app.mainTab("浏览").tap()
+        app.openSourceCatalog()
         let field = searchField()
         field.tap()
         field.typeText("PICACG")
@@ -339,7 +340,7 @@ final class ExtensionEcosystemTests: XCTestCase {
             if round > 0 {
                 // A fresh browse page: the previous round's search text would otherwise be extended.
                 app.terminate(); app.launch()
-                app.mainTab("浏览").tap()
+                app.openSourceCatalog()
             }
             let field = searchField()
             field.tap()
@@ -505,7 +506,7 @@ final class ExtensionEcosystemTests: XCTestCase {
             print("ENABLE \(name): \(toggle.value ?? "")")
         }
         app.terminate(); app.launch()
-        app.tabBars.buttons["浏览"].tap()
+        app.openSourceCatalog()
     }
 
     private func readFirstAvailable(_ names: [String], enabling: Bool = false) throws {
@@ -515,12 +516,12 @@ final class ExtensionEcosystemTests: XCTestCase {
         app.terminate()
         app.launchEnvironment["KOTOTORO_SOURCE_DIAGNOSTICS"] = "1"
         app.launch()
-        app.tabBars.buttons["浏览"].tap()
+        app.openSourceCatalog()
         for (index, name) in names.enumerated() {
             // A fresh launch per candidate: the browse search keeps the previous text (and its cursor) after going back.
             if index > 0 {
                 app.terminate(); app.launch()
-                app.tabBars.buttons["浏览"].tap()
+                app.openSourceCatalog()
             }
             let field = searchField()
             field.tap()
@@ -625,7 +626,7 @@ final class ExtensionEcosystemTests: XCTestCase {
             // Start the next ecosystem from a clean source list.
             app.terminate()
             app.launch()
-            app.tabBars.buttons["浏览"].tap()
+            app.openSourceCatalog()
             XCTAssertTrue(app.staticTexts["sources.extensionRuntime"].waitForExistence(timeout: 90))
         }
     }
@@ -645,7 +646,7 @@ final class ExtensionEcosystemTests: XCTestCase {
         app.terminate()
         app.launchEnvironment["KOTOTORO_SOURCE_DIAGNOSTICS"] = "1"
         app.launch()
-        app.mainTab("浏览").tap()
+        app.openSourceCatalog()
         let field = searchField()
         field.tap()
         field.typeText("轻小说文库")
@@ -689,7 +690,7 @@ final class ExtensionEcosystemTests: XCTestCase {
                                 "-sources.hiddenKinds", "", "-sources.newOnly", "NO"]
         app.launchEnvironment["KOTOTORO_SOURCE_DIAGNOSTICS"] = "1"
         app.launch()
-        app.mainTab("浏览").tap()
+        app.openSourceCatalog()
         let field = searchField()
         field.tap()
         field.typeText("Comix")
@@ -719,7 +720,7 @@ final class ExtensionEcosystemTests: XCTestCase {
                                 "-sources.hiddenKinds", "", "-sources.newOnly", "NO"]
         app.launchEnvironment["KOTOTORO_SOURCE_DIAGNOSTICS"] = "1"
         app.launch()
-        app.mainTab("浏览").tap()
+        app.openSourceCatalog()
         openFirstItem(source: "MIHON_7537715367149829912", search: "Comix")
         let chapter = revealChapter(in: app, timeout: 240)
         let error = element("details.error")
@@ -743,7 +744,7 @@ final class ExtensionEcosystemTests: XCTestCase {
                                 "-sources.hiddenKinds", "", "-sources.newOnly", "NO"]
         app.launchEnvironment["KOTOTORO_SOURCE_DIAGNOSTICS"] = "1"
         app.launch()
-        app.mainTab("浏览").tap()
+        app.openSourceCatalog()
         let name = "MIHON_7537715367149829912"
         let field = searchField()
         field.tap()

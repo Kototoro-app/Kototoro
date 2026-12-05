@@ -2,6 +2,17 @@ import XCTest
 import UIKit
 
 final class SuggestionsTests: XCTestCase {
+    private func fixtureAiringID(offset: Int = 0, index: Int = 1) -> Int {
+        let calendar = Calendar.current
+        let day = calendar.date(byAdding: .day, value: offset, to: Date())!
+        return ((calendar.component(.weekday, from: day) + 5) % 7 + 1) * 100 + index
+    }
+
+    private func fixtureDate(offset: Int = 0) -> String {
+        let day = Calendar.current.date(byAdding: .day, value: offset, to: Date())!
+        return day.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
+    }
+
     @MainActor
     func testWebsiteSearchKeepsItsTitleAndSearchContext() async throws {
         let health = URLRequest(url: URL(string: "http://127.0.0.1:8765/health")!, timeoutInterval: 2)
@@ -12,22 +23,34 @@ final class SuggestionsTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-space.enabled", "YES", "-space.kind", "VIDEO",
             "-sources.layout", "list",
-            "-browse.tracking.site", "5", "-browse.tracking.category", "calendar", "-browse.tracking.weekday", "2",
+            "-browse.tracking.site.VIDEO", "5", "-browse.tracking.category", "calendar",
+            "-tracking.cache.reset", "YES",
             "-tracking.bangumi.apiBase", "http://127.0.0.1:8765/tracking"]
         app.launch()
-        app.mainTab("浏览").tap()
-        app.segmentedControls["browse.page"].buttons["网站推荐"].tap()
-        let work = app.buttons["tracking.preview.201"]
+        app.openBrowseSection("browse.hero.all")
+        let work = app.buttons["tracking.preview.\(fixtureAiringID())"]
         XCTAssertTrue(work.waitForExistence(timeout: 20))
         work.tap()
-        let searchWork = app.buttons["tracking.searchWork"]
+        // The work opens as a full details page that already names its site and matches sources on its own; once a
+        // source work is bound to it (by an earlier test), the same page opens on that work and searches in its sheet.
+        let landing = app.descendants(matching: .any)["tracking.preview.title"]
+        let converged = app.buttons["details.trackingSources"]
+        let opened = NSPredicate { _, _ in landing.exists || converged.exists }
+        wait(for: [XCTNSPredicateExpectation(predicate: opened, object: nil)], timeout: 15)
+        if landing.exists {
+            XCTAssertTrue(app.descendants(matching: .any)["tracking.work.linkedSite"].waitForExistence(timeout: 10),
+                          app.debugDescription)
+            XCTAssertTrue(app.buttons["tracking.work.primary"].exists, app.debugDescription)
+        }
+        let searchWork = app.trackingSourceSearch()
+        for _ in 0..<4 where !(searchWork.exists && searchWork.isHittable) { app.swipeUp() }
         XCTAssertTrue(searchWork.waitForExistence(timeout: 10))
         searchWork.tap()
         let field = app.searchFields["搜索全部来源中的作品"]
         let found = field.waitForExistence(timeout: 5)
         attach(app, "网站关联搜索上下文")
         XCTAssertTrue(found, app.debugDescription)
-        XCTAssertEqual(field.value as? String, "放送作品 201")
+        XCTAssertEqual(field.value as? String, "放送作品 \(fixtureAiringID())")
     }
 
     /// The app lock covers the app while locked, explains when the device has no authentication to offer, and the
@@ -257,26 +280,26 @@ final class SuggestionsTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-space.enabled", "YES", "-space.kind", "VIDEO", "-sources.layout", "list",
-            "-search.pinnedOnly", "NO", "-browse.tracking.site", "5",
-            "-browse.tracking.category", "calendar", "-browse.tracking.weekday", "2",
+            "-search.pinnedOnly", "NO", "-browse.tracking.site.VIDEO", "5",
+            "-browse.tracking.category", "calendar", "-tracking.cache.reset", "YES",
             "-tracking.bangumi.apiBase", "http://127.0.0.1:8765/tracking"]
         app.launch()
         importVideoSite(app, url: "http://127.0.0.1:8765/binding/api.php/provide/vod/", title: "关联搜索测试源")
         app.terminate(); app.launch()
-        app.mainTab("浏览").tap()
-        app.segmentedControls["browse.page"].buttons["网站推荐"].tap()
-        let work = app.buttons["tracking.preview.201"]
+        app.openBrowseSection("browse.hero.all")
+        let work = app.buttons["tracking.preview.\(fixtureAiringID())"]
         XCTAssertTrue(work.waitForExistence(timeout: 20))
         work.tap()
-        let searchWork = app.buttons["tracking.searchWork"]
+        let searchWork = app.trackingSourceSearch()
         XCTAssertTrue(searchWork.waitForExistence(timeout: 15), app.debugDescription)
         attach(app, "网站作品详情信息卡")
+        for _ in 0..<4 where !searchWork.isHittable { app.swipeUp() }
         searchWork.tap()
         let search = app.searchFields["搜索全部来源中的作品"]
         XCTAssertTrue(search.waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertEqual(search.value as? String, "放送作品 201")
+        XCTAssertEqual(search.value as? String, "放送作品 \(fixtureAiringID())")
         search.tap()
-        search.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "放送作品 201".count))
+        search.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "放送作品 \(fixtureAiringID())".count))
         search.typeText("测试动画\n")
         let source = app.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@",
             "search.source.", "关联搜索测试源")).firstMatch
@@ -301,8 +324,18 @@ final class SuggestionsTests: XCTestCase {
         bind.tap()
         let title = app.staticTexts["details.title"]
         XCTAssertTrue(title.waitForExistence(timeout: 20), app.debugDescription)
-        XCTAssertEqual(title.label, "放送作品 201", "The chosen source work must use the bound website metadata")
+        XCTAssertEqual(title.label, "放送作品 \(fixtureAiringID())", "The chosen source work must use the bound website metadata")
         attach(app, "关联后打开来源作品")
+        // The work loaded on the same page, which keeps the way to another source, and one step back leaves it.
+        XCTAssertTrue(app.buttons["details.trackingSources"].waitForExistence(timeout: 10), app.debugDescription)
+        app.navigationBars.buttons["BackButton"].tap()
+        XCTAssertTrue(work.waitForExistence(timeout: 10), "Choosing a source must not push a second details page")
+        // Opened again, the bound work is found locally and shown at once, without searching sources.
+        work.tap()
+        XCTAssertTrue(title.waitForExistence(timeout: 20), app.debugDescription)
+        XCTAssertEqual(title.label, "放送作品 \(fixtureAiringID())")
+        XCTAssertFalse(app.descendants(matching: .any)["tracking.preview.title"].exists)
+        attach(app, "再次打开直接进入已关联作品")
     }
 
     @MainActor
@@ -318,15 +351,15 @@ final class SuggestionsTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-space.enabled", "YES", "-space.kind", "VIDEO", "-sources.layout", "list",
-            "-browse.tracking.site", "5", "-browse.tracking.category", "calendar", "-browse.tracking.weekday", "2",
+            "-browse.tracking.site.VIDEO", "5", "-browse.tracking.category", "calendar",
+            "-tracking.cache.reset", "YES",
             "-tracking.bangumi.apiBase", "http://127.0.0.1:8765/tracking"]
         app.launch()
-        app.mainTab("浏览").tap()
-        app.segmentedControls["browse.page"].buttons["网站推荐"].tap()
-        XCTAssertTrue(app.buttons["tracking.preview.201"].waitForExistence(timeout: 20))
+        app.openBrowseSection("browse.hero.all")
+        XCTAssertTrue(app.buttons["tracking.preview.\(fixtureAiringID())"].waitForExistence(timeout: 20))
         let before = try await requestCount()
-        app.buttons["recommendations.more"].tap()
-        let refresh = app.buttons["recommendations.refresh"]
+        app.buttons["discovery.menu"].tap()
+        let refresh = app.buttons["discovery.refresh"]
         XCTAssertTrue(refresh.isEnabled)
         refresh.tap()
         let deadline = Date().addingTimeInterval(10)
@@ -335,8 +368,8 @@ final class SuggestionsTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(100))
             after = try await requestCount()
         }
-        XCTAssertGreaterThan(after, before, "Manual refresh must reach the server inside the 15-minute cache window")
-        XCTAssertTrue(app.buttons["tracking.preview.201"].exists, "Keep the results visible while refreshing")
+        XCTAssertGreaterThan(after, before, "Manual refresh must reach the server inside the cache window")
+        XCTAssertTrue(app.buttons["tracking.preview.\(fixtureAiringID())"].exists, "Keep the results visible while refreshing")
     }
 
     @MainActor
@@ -352,8 +385,7 @@ final class SuggestionsTests: XCTestCase {
         importVideoSite(app, url: "http://127.0.0.1:8765/api.php/provide/vod/", title: "推荐筛选测试")
         app.terminate()
         app.launch()
-        app.mainTab("浏览").tap()
-        app.segmentedControls["browse.page"].buttons["为你推荐"].tap()
+        app.openBrowseSection("browse.suggestions.all")
         app.buttons["suggestions.settings"].tap()
         let tags = app.textFields["suggestions.preferredTags"]
         XCTAssertTrue(tags.waitForExistence(timeout: 10))
@@ -409,12 +441,10 @@ final class SuggestionsTests: XCTestCase {
         app.launchArguments = ["-suggestions", "NO",
             "-browse.tracking.site", "5", "-tracking.bangumi.apiBase", "http://127.0.0.1:8765/tracking"]
         app.launch()
-        app.mainTab("浏览").tap()
-        let pages = app.segmentedControls["browse.page"]
-        let personal = pages.buttons["为你推荐"]
-        let website = pages.buttons["网站推荐"]
-        XCTAssertTrue(personal.waitForExistence(timeout: 10))
-        personal.tap()
+        // Both full pages are reached from the browse home's “全部”; each keeps its own display mode.
+        func personal() { app.openBrowseSection("browse.suggestions.all") }
+        func website() { app.openBrowseSection("browse.site.all") }
+        personal()
         func choose(_ mode: String) {
             app.buttons["list.mode"].tap()
             let option = app.buttons["list.options.mode.\(mode)"]
@@ -423,13 +453,13 @@ final class SuggestionsTests: XCTestCase {
             app.buttons["list.options.done"].tap()
         }
         choose("list")
-        website.tap()
+        website()
         choose("grid")
-        personal.tap()
+        personal()
         app.buttons["list.mode"].tap()
         XCTAssertTrue(app.buttons["list.options.mode.list"].isSelected)
         app.buttons["list.options.done"].tap()
-        website.tap()
+        website()
         app.buttons["list.mode"].tap()
         XCTAssertTrue(app.buttons["list.options.mode.grid"].isSelected)
     }
@@ -444,53 +474,161 @@ final class SuggestionsTests: XCTestCase {
         let app = XCUIApplication()
         let common = ["-suggestions", "YES", "-suggestions_preferred_tags", "动画",
                       "-sources.layout", "list", "-space.enabled", "YES",
-                      "-browse.tracking.site", "5", "-browse.tracking.category", "calendar",
-                      "-browse.tracking.weekday", "2", "-tracking.bangumi.apiBase", "http://127.0.0.1:8765/tracking"]
+                      "-browse.tracking.site.VIDEO", "5", "-browse.tracking.site.MANGA", "5", "-browse.tracking.site.NOVEL", "5",
+                      "-browse.tracking.category", "calendar", "-tracking.cache.reset", "YES",
+                      "-tracking.bangumi.apiBase", "http://127.0.0.1:8765/tracking"]
         app.launchArguments = common + ["-space.kind", "VIDEO"]
         app.launch()
-        app.mainTab("浏览").tap()
         func showWebsiteShelf() {
-            app.segmentedControls["browse.page"].buttons["网站推荐"].tap()
+            app.openBrowseSection("browse.hero.all")
         }
         showWebsiteShelf()
-        let calendarWork = app.buttons["tracking.preview.201"]
+        let calendarWork = app.buttons["tracking.preview.\(fixtureAiringID())"]
         XCTAssertTrue(calendarWork.waitForExistence(timeout: 25), app.debugDescription)
-        XCTAssertTrue(app.buttons["tracking.preview.202"].exists)
+        XCTAssertTrue(app.buttons["tracking.preview.\(fixtureAiringID(index: 2))"].exists)
         attach(app, "视频空间网站放送")
         app.buttons["sources.tracking"].tap()
         let calendar = app.segmentedControls["tracking.ranking"].buttons["每日放送"]
         XCTAssertTrue(calendar.waitForExistence(timeout: 10))
         XCTAssertTrue(calendar.isSelected)
-        XCTAssertTrue(app.buttons["tracking.result.201"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["tracking.result.\(fixtureAiringID())"].waitForExistence(timeout: 15))
         app.terminate()
 
         app.launchArguments = common + ["-space.kind", "MANGA"]
         app.launch()
-        app.mainTab("浏览").tap()
         showWebsiteShelf()
+        // The manga home leads with Bangumi's new volumes; its other sections sit in the discovery page's section bar.
+        XCTAssertTrue(app.buttons["tracking.preview.3901"].waitForExistence(timeout: 25), app.debugDescription)
+        XCTAssertTrue(app.buttons["discovery.section.new_releases"].isSelected)
+        app.buttons["discovery.section.recent_heat"].tap()
         let manga = app.buttons["tracking.preview.901"]
         XCTAssertTrue(manga.waitForExistence(timeout: 25), app.debugDescription)
         XCTAssertTrue(manga.label.contains("推荐漫画"))
-        XCTAssertFalse(app.buttons["tracking.preview.201"].exists, "Video calendar must disappear in manga space")
-        app.segmentedControls["browse.page"].buttons["为你推荐"].tap()
+        XCTAssertFalse(app.buttons["tracking.preview.\(fixtureAiringID())"].exists, "Video calendar must disappear in manga space")
+        app.openBrowseSection("browse.suggestions.all")
         XCTAssertTrue(app.buttons["suggestions.settings"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
                                                       "suggestion.", "测试动画")).firstMatch.exists)
         showWebsiteShelf()
-        app.buttons["recommendations.more"].tap()
+        XCTAssertTrue(app.buttons["discovery.section.rating"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(app.buttons["discovery.section.calendar"].exists, "Calendar is unavailable outside video")
         XCTAssertFalse(app.buttons["内容类型"].exists, "Media type is controlled by Space")
-        app.buttons["分区"].tap()
-        XCTAssertFalse(app.buttons["每日放送"].exists, "Calendar is unavailable outside video")
         attach(app, "漫画空间与网站分区选择")
         app.terminate()
-        app.launchArguments = common.map { $0 == "calendar" ? "popular" : $0 } + ["-space.kind", ""]
+        app.launchArguments = common + ["-space.kind", "", "-browse.tracking.kind", "NOVEL"]
+        app.launch()
+        showWebsiteShelf()
+        XCTAssertTrue(app.buttons["tracking.preview.4901"].waitForExistence(timeout: 20), app.debugDescription)
+        app.buttons["discovery.section.recent_heat"].tap()
+        XCTAssertTrue(app.buttons["tracking.preview.1901"].waitForExistence(timeout: 20), app.debugDescription)
+        XCTAssertFalse(app.buttons["tracking.preview.901"].exists)
+        XCTAssertFalse(app.buttons["tracking.preview.2901"].exists)
+        attach(app, "全部空间小说榜单")
+    }
+
+    @MainActor
+    func testBrowsePagesFollowTodayAndExactSelectedDate() async throws {
+        let health = URLRequest(url: URL(string: "http://127.0.0.1:8765/health")!, timeoutInterval: 2)
+        guard (try? await URLSession.shared.data(for: health)) != nil else {
+            throw XCTSkip("Start serve-cms-fixture.py first")
+        }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-space.enabled", "YES", "-space.kind", "",
+            "-browse.tracking.kind", "VIDEO", "-browse.tracking.site.VIDEO", "5",
+            "-tracking.cache.reset", "YES",
+            "-tracking.bangumi.apiBase", "http://127.0.0.1:8765/tracking"]
         app.launch()
         app.mainTab("浏览").tap()
-        showWebsiteShelf()
-        for id in [901, 1901, 2901] {
-            XCTAssertTrue(app.buttons["tracking.preview.\(id)"].waitForExistence(timeout: 20), app.debugDescription)
+        let next = app.buttons["browse.hero.next"]
+        XCTAssertTrue(next.waitForExistence(timeout: 20), app.debugDescription)
+        let position = app.staticTexts["browse.hero.position"]
+        XCTAssertTrue(position.label.contains("1"))
+        XCTAssertTrue(position.label.contains("12"), "The lead holds all 12 fixture works (limit 20)")
+        next.tap()
+        XCTAssertTrue(position.label.contains("2"))
+        app.buttons["browse.hero.details"].firstMatch.tap()
+        let search = app.buttons["tracking.searchWork"]
+        XCTAssertTrue(search.waitForExistence(timeout: 15), app.debugDescription)
+        for _ in 0..<4 where !search.isHittable { app.swipeUp() }
+        search.tap()
+        let field = app.searchFields["搜索全部来源中的作品"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        XCTAssertEqual(field.value as? String, "放送作品 \(fixtureAiringID(index: 2))")
+
+        app.terminate()
+        app.launch()
+        app.openBrowseSection("browse.hero.all")
+        XCTAssertTrue(app.buttons["tracking.preview.\(fixtureAiringID())"].waitForExistence(timeout: 20))
+        let day1 = app.buttons["discovery.day.\(fixtureDate(offset: 1))"]
+        XCTAssertTrue(day1.waitForExistence(timeout: 10), app.debugDescription)
+        day1.tap()
+        let day6 = app.buttons["discovery.day.\(fixtureDate(offset: 6))"]
+        for _ in 0..<3 where !(day6.exists && day6.isHittable) { day1.swipeLeft() }
+        XCTAssertTrue(day6.waitForExistence(timeout: 5), app.debugDescription)
+        day6.tap()
+        let lastDateWork = app.buttons["tracking.preview.\(fixtureAiringID(offset: 6))"]
+        XCTAssertTrue(lastDateWork.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertFalse(app.buttons["tracking.preview.\(fixtureAiringID(offset: 1))"].exists)
+        app.buttons["sources.tracking"].tap()
+        XCTAssertTrue(app.buttons["tracking.result.\(fixtureAiringID(offset: 6))"].waitForExistence(timeout: 15))
+    }
+
+    /// The home previews two of the site's native sections; each “全部” opens that section on the discovery page, whose
+    /// notes, option sections and section memory follow the selection.
+    @MainActor
+    func testHomeSectionsOpenTheirDiscoverySections() async throws {
+        let health = URLRequest(url: URL(string: "http://127.0.0.1:8765/health")!, timeoutInterval: 2)
+        guard (try? await URLSession.shared.data(for: health)) != nil else {
+            throw XCTSkip("Start serve-cms-fixture.py first")
         }
-        attach(app, "全部空间混合网站推荐")
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-space.enabled", "YES", "-space.kind", "VIDEO", "-sources.layout", "list",
+            "-browse.tracking.site.VIDEO", "5", "-tracking.discovery.sections", "", "-tracking.discovery.options", "",
+            "-tracking.cache.reset", "YES",
+            "-tracking.bangumi.apiBase", "http://127.0.0.1:8765/tracking"]
+        app.launch()
+        app.mainTab("浏览").tap()
+        // Bangumi's video home: today's airing calendar leads at the top (`browse.hero.all`), so the two rails below
+        // move up to recent heat (`browse.site.all`) and the all-time rating chart (`browse.site.all.rating`).
+        XCTAssertTrue(app.buttons["browse.hero.all"].waitForExistence(timeout: 30), app.debugDescription)
+        let first = app.buttons["browse.site.all"]
+        XCTAssertTrue(first.waitForExistence(timeout: 30), app.debugDescription)
+        for _ in 0..<6 where !first.isHittable { app.swipeUp() }
+        XCTAssertTrue(app.staticTexts["browse.site.note.recent_heat"].exists, app.debugDescription)
+        XCTAssertTrue(app.buttons["browse.site.2901"].waitForExistence(timeout: 20), app.debugDescription)
+        let second = app.buttons["browse.site.all.rating"]
+        for _ in 0..<4 where !second.exists { app.swipeUp() }
+        XCTAssertTrue(second.exists, app.debugDescription)
+        for _ in 0..<4 where !first.isHittable { app.swipeDown() }
+        attach(app, "浏览首页的两个站点分区")
+        first.tap()
+        XCTAssertTrue(app.buttons["discovery.section.recent_heat"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["discovery.section.recent_heat"].isSelected)
+        XCTAssertTrue(app.buttons["tracking.preview.2901"].waitForExistence(timeout: 20), app.debugDescription)
+
+        // All-time charts say so.
+        app.buttons["discovery.section.rating"].tap()
+        let note = app.descendants(matching: .any)["discovery.note"].firstMatch
+        XCTAssertTrue(note.waitForExistence(timeout: 10))
+        XCTAssertTrue(note.label.contains("全时期"), note.label)
+
+        // A tag section waits for a choice, then loads that tag.
+        app.buttons["discovery.section.tag"].tap()
+        let option = app.buttons["discovery.option.原创"]
+        XCTAssertTrue(option.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["tracking.preview.2901"].exists, "A tag section must not load before a tag is chosen")
+        option.tap()
+        XCTAssertTrue(app.buttons["tracking.preview.2901"].waitForExistence(timeout: 20), app.debugDescription)
+        attach(app, "发现页标签分区")
+
+        // The lead's “全部” opens its own section, today's airing calendar.
+        app.navigationBars.buttons["BackButton"].tap()
+        app.openBrowseSection("browse.hero.all")
+        XCTAssertTrue(app.buttons["discovery.section.calendar"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["discovery.section.calendar"].isSelected)
+        XCTAssertTrue(app.buttons["tracking.preview.\(fixtureAiringID())"].waitForExistence(timeout: 20))
     }
 
     @MainActor
@@ -499,10 +637,22 @@ final class SuggestionsTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-suggestions", "NO", "-sources.layout", "list"]
         app.launch()
-        app.mainTab("浏览").tap()
-        let entry = app.segmentedControls["browse.page"].buttons["为你推荐"]
+        // The app opens on 浏览, the first tab, without a tap.
+        let browseTab = app.mainTab("浏览")
+        XCTAssertTrue(browseTab.waitForExistence(timeout: 30), app.debugDescription)
+        XCTAssertTrue(browseTab.isSelected, "The app should launch on the browse tab")
+        XCTAssertTrue(app.buttons["browse.sources"].waitForExistence(timeout: 30), app.debugDescription)
+        let frames = ["浏览", "作品库", "记录", "设置"].map { app.tabBars.buttons[$0].frame }
+        // A bottom tab bar lays tabs out in a row; a sidebar (iPad) stacks them in the same order top to bottom.
+        let positions = Set(frames.map(\.minY)).count == 1 ? frames.map(\.minX) : frames.map(\.minY)
+        XCTAssertEqual(positions, positions.sorted(), "浏览 should lead the tab bar")
+        let entry = app.buttons["browse.suggestions.all"]
+        if !entry.waitForExistence(timeout: 8) {
+            for _ in 0..<12 where !entry.exists { app.swipeUp() }
+        }
         XCTAssertTrue(entry.waitForExistence(timeout: 20), app.debugDescription)
-        for title in ["作品库", "浏览", "记录", "设置"] { XCTAssertTrue(app.tabBars.buttons[title].exists) }
+        for _ in 0..<10 where !entry.isHittable { app.swipeUp() }
+        for title in ["浏览", "作品库", "记录", "设置"] { XCTAssertTrue(app.tabBars.buttons[title].exists) }
         XCTAssertFalse(app.tabBars.buttons["为你推荐"].exists)
         attach(app, "浏览页推荐入口")
         entry.tap()
@@ -536,10 +686,7 @@ final class SuggestionsTests: XCTestCase {
         app.launch()
         importVideoSite(app, url: "http://127.0.0.1:8765/recommendation-sites.json", title: nil)
         app.terminate(); app.launch()
-        app.mainTab("浏览").tap()
-        let entry = app.segmentedControls["browse.page"].buttons["为你推荐"]
-        XCTAssertTrue(entry.waitForExistence(timeout: 20))
-        entry.tap()
+        app.openBrowseSection("browse.suggestions.all")
         let work = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "suggestion.")).firstMatch
         XCTAssertTrue(work.waitForExistence(timeout: 60), app.debugDescription)
         let openedAt = Date()
@@ -575,10 +722,7 @@ final class SuggestionsTests: XCTestCase {
         importVideoSite(app, url: "http://127.0.0.1:8765/api.php/provide/vod/", title: "推荐测试来源")
         app.terminate()
         app.launch()
-        app.mainTab("浏览").tap()
-        let entry = app.segmentedControls["browse.page"].buttons["为你推荐"]
-        XCTAssertTrue(entry.waitForExistence(timeout: 20))
-        entry.tap()
+        app.openBrowseSection("browse.suggestions.all")
         let work = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
                                                     "suggestion.", "测试动画")).firstMatch
         XCTAssertTrue(work.waitForExistence(timeout: 90), app.debugDescription)

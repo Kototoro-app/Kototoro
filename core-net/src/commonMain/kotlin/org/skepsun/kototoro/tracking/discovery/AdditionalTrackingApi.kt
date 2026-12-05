@@ -8,8 +8,13 @@ import io.ktor.http.*
 import kotlinx.serialization.json.*
 import kotlin.time.Instant
 
+internal const val MAL_LIST_FIELDS = "id,title,main_picture,mean,media_type"
+private const val MAL_RANKING_DEPTH = 500
+
 /** Catalog protocols used by the native clients. No proxy or third-party catalog is required. */
 internal class AdditionalTrackingApi(private val client: HttpClient, private val clientIds: Map<Int, String>) {
+    internal val http = TrackingHttp(client, clientIds)
+
     fun catalogItem(site: PublicTrackingSite, json: JsonObject, kind: String): TrackingMetadata = when (site) {
         PublicTrackingSite.SHIKIMORI -> shikimori(json, kind)
         PublicTrackingSite.MAL -> mal(json, kind)
@@ -17,13 +22,13 @@ internal class AdditionalTrackingApi(private val client: HttpClient, private val
         PublicTrackingSite.SIMKL -> simkl(json)
         else -> error("Unsupported catalog")
     }
-    suspend fun search(site: PublicTrackingSite, query: String, kind: String, page: Int): List<TrackingMetadata> =
+    suspend fun search(site: PublicTrackingSite, query: String, kind: String, page: Int): TrackingPage =
         list(site, kind, page, query, true)
 
-    suspend fun browse(site: PublicTrackingSite, kind: String, popular: Boolean, page: Int): List<TrackingMetadata> =
+    suspend fun browse(site: PublicTrackingSite, kind: String, popular: Boolean, page: Int): TrackingPage =
         list(site, kind, page, null, popular)
 
-    suspend fun calendar(site: PublicTrackingSite, day: TrackingScheduleDay, tv: Boolean, page: Int): List<TrackingMetadata> {
+    suspend fun calendar(site: PublicTrackingSite, day: TrackingScheduleDay, remoteType: String, page: Int): List<TrackingMetadata> {
         if (page > 1) return emptyList()
         return when (site) {
             PublicTrackingSite.SHIKIMORI -> get("https://shikimori.io/api/calendar").jsonArray
@@ -31,20 +36,22 @@ internal class AdditionalTrackingApi(private val client: HttpClient, private val
                 .sortedBy { Instant.parse(it.str("next_episode_at")!!).epochSeconds }
                 .map { shikimori(it.obj("anime"), "VIDEO") }
             PublicTrackingSite.SIMKL -> {
-                val type = if (tv) "tv" else "anime"
+                require(remoteType in listOf("anime", "tv", "movies"))
+                // Movies are dated by their release, series and anime by their next episode.
+                val file = if (remoteType == "movies") "movie_release" else remoteType
                 // Local dates may span two UTC months; the v2 archives contain the exact UTC airing timestamps.
                 val months = listOf(day.start, day.end - 1).map { Instant.fromEpochSeconds(it).toString().take(7) }.distinct()
                 val results = ArrayList<Pair<Long, TrackingMetadata>>()
                 for (month in months) {
                     val year = month.substringBefore('-')
                     val number = month.substringAfter('-').toInt()
-                    val data = get("https://data.simkl.in/calendar/v2/$year/$number/$type.json", site = site).jsonObject
+                    val data = get("https://data.simkl.in/calendar/v2/$year/$number/$file.json", site = site).jsonObject
                     val metadata = data.obj("metadata")
                     for (entry in data.arr("calendar").map { it.jsonObject }) {
                         val date = entry.str("date")
                         if (!inDay(date, day)) continue
                         val id = entry.number("simkl_id") ?: continue
-                        val item = simkl(metadata.obj(id.toString()), type)
+                        val item = simkl(metadata.obj(id.toString()), remoteType)
                         results += Instant.parse(date!!).epochSeconds to item
                     }
                 }
@@ -59,43 +66,74 @@ internal class AdditionalTrackingApi(private val client: HttpClient, private val
         return instant >= day.start && instant < day.end
     }
 
-    private suspend fun list(site: PublicTrackingSite, kind: String, page: Int, query: String?, popular: Boolean): List<TrackingMetadata> {
+    private suspend fun list(site: PublicTrackingSite, kind: String, page: Int, query: String?, popular: Boolean): TrackingPage {
         val type = if (kind == "VIDEO") "anime" else "manga"
         return when (site) {
             PublicTrackingSite.SHIKIMORI -> {
-                val value = get("https://shikimori.io/api/${type}s", mapOf(
+                // Novels have their own catalog; the manga one returns nothing when filtered to novel kinds.
+                val catalog = if (kind == "NOVEL") "ranobe" else "${type}s"
+                val value = get("https://shikimori.io/api/$catalog", mapOf(
                     "page" to "$page", "limit" to "20", "order" to if (popular) "popularity" else "ranked",
-                ) + listOfNotNull(query?.let { "search" to it },
-                    "kind".takeIf { kind == "NOVEL" }?.let { it to "light_novel,novel" }).toMap())
-                value.jsonArray.map { shikimori(it.jsonObject, kind) }
+                ) + listOfNotNull(query?.let { "search" to it }).toMap())
+                sitePage(site, value.jsonArray) { shikimori(it, kind) }
             }
             PublicTrackingSite.MAL -> {
+                if (query == null && kind == "NOVEL") return malNovelRanking(popular, page)
                 val path = if (query == null) "ranking" else ""
                 val params = mapOf("limit" to "20", "offset" to "${(page - 1) * 20}",
-                    "fields" to "id,title,main_picture,mean,media_type") +
+                    "fields" to MAL_LIST_FIELDS) +
                     if (query == null) mapOf("ranking_type" to if (popular) "bypopularity" else "all") else mapOf("q" to query)
-                get("https://api.myanimelist.net/v2/$type/$path".trimEnd('/'), params, site).jsonObject
-                    .arr("data").map { mal(it.jsonObject.obj("node"), kind) }
+                val data = get("https://api.myanimelist.net/v2/$type/$path".trimEnd('/'), params, site).jsonObject
+                sitePage(site, data.arr("data")) { mal(it.obj("node"), kind) }
             }
             PublicTrackingSite.MANGAUPDATES -> {
                 val body = buildJsonObject {
                     put("page", page); put("perpage", 20)
                     if (query != null) put("search", query)
-                    else put("orderby", if (popular) "score" else "rating")
+                    // With no keyword, "score" is search relevance and degrades to alphabetical order.
+                    else put("orderby", if (popular) "list_reading" else "rating")
                     if (kind == "NOVEL") put("type", buildJsonArray { add("Novel") })
                 }
                 val data = client.post("https://api.mangaupdates.com/v1/series/search") {
                     expectSuccess = true
                     jsonBody(body)
                 }.bodyAsText()
-                Json.parseToJsonElement(data).jsonObject.arr("results").map { mangaUpdates(it.jsonObject.obj("record"), kind) }
+                sitePage(site, Json.parseToJsonElement(data).jsonObject.arr("results")) {
+                    mangaUpdates(it.obj("record"), kind)
+                }
             }
-            PublicTrackingSite.SIMKL -> {
-                videos(query.orEmpty(), "anime", page)
-            }
+            PublicTrackingSite.SIMKL -> videos(query.orEmpty(), "anime", page)
             else -> error("Unsupported catalog")
         }.filter { it.remoteId > 0 && it.title.isNotBlank() }
     }
+
+    /**
+     * MyAnimeList ranks light novels and other novels in two separate score charts and has no popularity chart for
+     * either. Score order merges the heads of both charts, so it holds across pages up to [MAL_RANKING_DEPTH];
+     * popular order takes half a page from each chart and orders it by the number of lists containing the work.
+     */
+    private suspend fun malNovelRanking(popular: Boolean, page: Int): TrackingPage {
+        val size = PublicTrackingSite.MAL.pageSize
+        val depth = page * size
+        if (!popular && depth > MAL_RANKING_DEPTH) return TrackingPage(emptyList(), hasMore = false)
+        val limit = if (popular) size / 2 else depth
+        val offset = if (popular) (page - 1) * limit else 0
+        val charts = listOf("lightnovels", "novels").map { ranking ->
+            get("https://api.myanimelist.net/v2/manga/ranking", mapOf("ranking_type" to ranking, "limit" to "$limit",
+                "offset" to "$offset", "fields" to "$MAL_LIST_FIELDS,num_list_users"), PublicTrackingSite.MAL)
+                .jsonObject.arr("data").map { it.jsonObject.obj("node") }
+        }
+        val full = charts.any { it.size >= limit }
+        val merged = charts.flatten().distinctBy { it.number("id") }
+        val ordered = if (popular) merged.sortedByDescending { it.number("num_list_users") ?: 0 }
+            else merged.sortedByDescending { it.decimal("mean") ?: 0f }
+        val items = if (popular) ordered else ordered.drop(depth - size).take(size)
+        val hasMore = if (popular) full else depth < MAL_RANKING_DEPTH && (full || ordered.size > depth)
+        return TrackingPage(items.map { mal(it, "NOVEL") }.filter { it.remoteId > 0 && it.title.isNotBlank() }, hasMore)
+    }
+
+    private fun sitePage(site: PublicTrackingSite, rows: JsonArray, item: (JsonObject) -> TrackingMetadata) =
+        TrackingPage(rows.map { item(it.jsonObject) }, hasMore = rows.size >= site.pageSize)
 
     suspend fun details(site: PublicTrackingSite, id: Long, kind: String, remoteType: String = "anime"): TrackingMetadata {
         val type = if (kind == "VIDEO") "anime" else "manga"
@@ -112,34 +150,21 @@ internal class AdditionalTrackingApi(private val client: HttpClient, private val
         }
     }
 
-    suspend fun videos(query: String, remoteType: String, page: Int): List<TrackingMetadata> {
+    suspend fun videos(query: String, remoteType: String, page: Int): TrackingPage {
         require(remoteType in listOf("anime", "tv", "movies") && page > 0)
         val text = query.trim()
         val path = if (text.isNotEmpty()) "search/${if (remoteType == "movies") "movie" else remoteType}"
             else "$remoteType/genres/all/all-types/all-countries/all-years"
-        return get("https://api.simkl.com/$path", mapOf("page" to "$page", "limit" to "10", "extended" to "full") +
-            if (text.isNotEmpty()) mapOf("q" to text) else emptyMap(), PublicTrackingSite.SIMKL)
-            .jsonArray.map { simkl(it.jsonObject, remoteType) }.filter { it.remoteId > 0 && it.title.isNotBlank() }
+        val rows = get("https://api.simkl.com/$path", mapOf("page" to "$page", "limit" to "10", "extended" to "full") +
+            if (text.isNotEmpty()) mapOf("q" to text) else emptyMap(), PublicTrackingSite.SIMKL).jsonArray
+        return sitePage(PublicTrackingSite.SIMKL, rows) { simkl(it, remoteType) }
+            .filter { it.remoteId > 0 && it.title.isNotBlank() }
     }
 
-    private suspend fun get(url: String, params: Map<String, String> = emptyMap(), site: PublicTrackingSite? = null): JsonElement {
-        val response = client.get(url) {
-            params.forEach { (key, value) -> parameter(key, value) }
-            if (site == PublicTrackingSite.MAL || site == PublicTrackingSite.SIMKL) {
-                val id = clientIds[site.id]?.takeIf { it.isNotBlank() } ?: error("此网站缺少应用配置")
-                if (site == PublicTrackingSite.MAL) header("X-MAL-CLIENT-ID", id) else {
-                    parameter("client_id", id)
-                    parameter("app-name", "Kototoro")
-                    parameter("app-version", "1.0")
-                    header("User-Agent", "Kototoro/1.0")
-                }
-            }
-        }
-        check(response.status.isSuccess()) { "HTTP ${response.status.value}" }
-        return Json.parseToJsonElement(response.bodyAsText())
-    }
+    private suspend fun get(url: String, params: Map<String, String> = emptyMap(), site: PublicTrackingSite? = null): JsonElement =
+        http.get(url, params, site)
 
-    private fun shikimori(j: JsonObject, kind: String): TrackingMetadata {
+    internal fun shikimori(j: JsonObject, kind: String): TrackingMetadata {
         val id = j.number("id") ?: 0
         val image = j.obj("image").str("original")
         return TrackingMetadata(1, id, j.str("russian") ?: j.str("name").orEmpty(),
@@ -157,7 +182,7 @@ internal class AdditionalTrackingApi(private val client: HttpClient, private val
             })
     }
 
-    private fun mal(j: JsonObject, kind: String): TrackingMetadata {
+    internal fun mal(j: JsonObject, kind: String): TrackingMetadata {
         val id = j.number("id") ?: 0
         val alts = j.obj("alternative_titles")
         return TrackingMetadata(3, id, j.str("title").orEmpty(),
@@ -178,7 +203,7 @@ internal class AdditionalTrackingApi(private val client: HttpClient, private val
             })
     }
 
-    private fun mangaUpdates(j: JsonObject, kind: String): TrackingMetadata = TrackingMetadata(
+    internal fun mangaUpdates(j: JsonObject, kind: String): TrackingMetadata = TrackingMetadata(
         6, j.number("series_id") ?: 0, j.str("title").orEmpty(),
         j.arr("associated").mapNotNull { it.jsonObject.str("title") },
         j.obj("image").obj("url").str("original"), cleanTrackingDescription(j.str("description")),
@@ -192,7 +217,7 @@ internal class AdditionalTrackingApi(private val client: HttpClient, private val
         },
     )
 
-    private fun simkl(raw: JsonObject, remoteType: String = "anime"): TrackingMetadata {
+    internal fun simkl(raw: JsonObject, remoteType: String = "anime"): TrackingMetadata {
         val j = (raw["show"] as? JsonObject) ?: (raw["movie"] as? JsonObject) ?: raw
         val id = j.obj("ids").number("simkl_id") ?: j.obj("ids").number("simkl") ?: j.number("id") ?: 0
         return TrackingMetadata(7, id, j.str("title").orEmpty(),

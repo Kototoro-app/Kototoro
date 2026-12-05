@@ -62,7 +62,7 @@ final class LocalImportTests: XCTestCase {
         for _ in 0..<3 {
             app.scrollViews.firstMatch.swipeUp()
             XCTAssertFalse(collapsed.exists, "Scrolling must keep the high-frequency navigation available")
-            for title in ["作品库", "浏览", "记录", "设置"] {
+            for title in ["浏览", "作品库", "记录", "设置"] {
                 XCTAssertTrue(app.tabBars.buttons[title].isHittable, app.debugDescription)
             }
         }
@@ -86,7 +86,7 @@ final class LocalImportTests: XCTestCase {
         novel.tap()
         XCTAssertTrue(app.buttons["space.close"].waitForNonExistence(timeout: 5), app.debugDescription)
         XCTAssertTrue(app.buttons["space.menu"].label.contains("小说"))
-        app.mainTab("浏览").tap()
+        app.openSourceCatalog()
         app.buttons["space.menu"].tap()
         XCTAssertTrue(app.buttons["space.select.NOVEL"].isSelected)
         app.buttons["space.select.ALL"].tap()
@@ -122,7 +122,7 @@ final class LocalImportTests: XCTestCase {
         app.buttons["space.select.NOVEL"].tap()
         XCTAssertTrue(app.buttons["space.close"].waitForNonExistence(timeout: 5))
         XCTAssertTrue(menu.label.contains("小说"))
-        app.mainTab("浏览").tap()
+        app.openSourceCatalog()
         app.buttons["space.menu"].tap()
         XCTAssertTrue(app.buttons["space.select.NOVEL"].isSelected)
         app.buttons["space.select.ALL"].tap()
@@ -2346,7 +2346,7 @@ final class LocalImportTests: XCTestCase {
     /// A folder of videos imports as one work with an episode per file.
     @MainActor
     func testVideoFolderImportsAsEpisodes() throws {
-        app.mainTab("浏览").tap()
+        app.openSourceCatalog()
         let space = app.buttons["space.menu"]
         if space.waitForExistence(timeout: 3) {
             space.tap()
@@ -2421,7 +2421,7 @@ final class LocalImportTests: XCTestCase {
         app.terminate()
         app.launchArguments += ["-space.enabled", "YES"]
         app.launch()
-        app.mainTab("浏览").tap()
+        app.openSourceCatalog()
         let menu = app.buttons["space.menu"]
         XCTAssertTrue(menu.waitForExistence(timeout: 15), app.debugDescription)
         menu.tap()
@@ -3105,7 +3105,7 @@ final class LocalImportTests: XCTestCase {
 
     private func importFile(source name: String, file: String, reuse: Bool = false, expectImport: Bool = true) {
         // The tab bar may be collapsed after scrolling; `mainTab` expands it first.
-        app.mainTab("浏览").tap()
+        app.openSourceCatalog()
         let kind = name == "LOCAL_NOVEL" ? "NOVEL" : name == "LOCAL_VIDEO" ? "VIDEO" : "MANGA"
         if app.navigationBars.buttons["关闭"].exists { app.navigationBars.buttons["关闭"].tap() }
         let space = app.buttons["space.menu"]

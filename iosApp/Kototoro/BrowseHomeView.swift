@@ -1,0 +1,2013 @@
+import CoreImage
+import KototoroShared
+import SwiftUI
+import UIKit
+
+/// Switches the main tab bar to the records tab, the full list behind the home page's “接下来”.
+private struct OpenRecordsKey: EnvironmentKey {
+    static let defaultValue: () -> Void = {}
+}
+
+extension EnvironmentValues {
+    var openRecords: () -> Void {
+        get { self[OpenRecordsKey.self] }
+        set { self[OpenRecordsKey.self] = newValue }
+    }
+}
+
+/// The browse tab's single home page, top to bottom: immersive selections from today's schedule or recent activity,
+/// “接下来” (reading and favourite updates in one rail), the site's native discovery sections in varied immersive rails
+/// and the local suggestions collage. A site section's “全部” opens that section on the discovery page; the sources
+/// list sits behind “内容源”.
+struct BrowseHomeView: View {
+    @ObservedObject var model: SourcesModel
+    let onPreview: (IosTrackingItem) -> Void
+    @EnvironmentObject private var library: LibraryModel
+    @Environment(\.openContinueReading) private var openResume
+    @Environment(\.openRecords) private var openRecords
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @ObservedObject private var customSpaces = CustomSpaceStore.shared
+    @ObservedObject private var trackingAccounts = LibraryModel.shared.trackingAccounts
+
+    @AppStorage(ContentSpace.key) private var space = ""
+    @AppStorage(ContentSpace.enabledKey) private var spacesEnabled = true
+    @AppStorage("sources.kind") private var pageKind = ""
+    @AppStorage("sources.showAdult") private var showAdult = false
+    private var preferences = BrowseTrackingPreferences()
+
+    init(model: SourcesModel, onPreview: @escaping (IosTrackingItem) -> Void) {
+        self.model = model
+        self.onPreview = onPreview
+    }
+    /// SIMKL only: the series schedule instead of the anime one.
+    @AppStorage("browse.home.seriesSchedule") private var seriesSchedule = false
+    @AppStorage("tracking.bangumi.apiBase") private var bangumiApiBase = "https://api.bgm.tv"
+    @AppStorage("tracking.tmdb.apiKey") private var tmdbApiKey = ""
+
+    // The suggestion preferences, read to open the same cache the suggestions page writes.
+    @AppStorage("suggestions") private var suggestionsEnabled = false
+    @AppStorage("suggestions_exclude_nsfw") private var excludeAdult = false
+    @AppStorage("suggestions_language") private var recommendationLanguage = "SYSTEM"
+    @AppStorage("suggestions_language_only") private var recommendationLanguageOnly = false
+    @AppStorage("suggestions_preferred_tags") private var preferredTags = ""
+    @AppStorage("suggestions_exclude_tags") private var excludedTags = ""
+    @AppStorage("suggestions_preferred_sources") private var preferredSources = ""
+    @AppStorage("suggestions_excluded_sources") private var excludedSources = ""
+    @AppStorage("suggestions_weigh_sources") private var weighSources = true
+    @AppStorage("community_enabled") private var communityEnabled = false
+
+    /// Days from today in the schedule strip (0 = today).
+    @State private var dayOffset = 0
+    @State private var today = Date()
+    /// Loaded first pages of the home sections by their full query; today's schedule also feeds the lead. Every site's
+    /// and kind's rails stay here, so switching back to a site shows its works at once instead of reloading them.
+    @State private var rails: [TrackingSectionRequest: RailState] = [:]
+    /// The newest trend/release load per home identity; an older one finishing late is dropped.
+    @State private var trendRequests: [String: UUID] = [:]
+    /// Book trends per home identity (`baseIdentity`), kept for every site visited this session.
+    @State private var trends: [String: [IosTrackingItem]] = [:]
+    @State private var releaseRequests: [String: UUID] = [:]
+    /// Recently released volumes per home identity; a day change alters the identity, so a stale set only waits for
+    /// its replacement.
+    @State private var releases: [String: ReleaseSelection] = [:]
+    @State private var heroSelection: String?
+    @State private var heroTint: (identity: String, color: Color)?
+    /// Account-specific recommendations kept only in memory and cleared immediately on account changes.
+    @State private var personalRecommendations: [String: [IosTrackingItem]] = [:]
+    @State private var personalRecommendationTokens: [String: UUID] = [:]
+    @State private var suggestions: [IosSourceContent] = []
+    @State private var accountSheetSite: AccountSheetTarget?
+    @State private var topInset: CGFloat = 0
+    @ScaledMetric(relativeTo: .largeTitle) private var heroHeight: CGFloat = 300
+
+    private struct AccountSheetTarget: Identifiable {
+        let site: IosTrackingSite
+        var id: Int32 { site.id }
+    }
+
+    private struct ReleaseSelection {
+        let selection: IosNewReleases?
+    }
+
+    private struct RailState {
+        var items: [IosTrackingItem] = []
+        var loading = false
+        var error: String?
+        /// The newest load of this query; an older one finishing late is dropped.
+        var token: UUID?
+    }
+
+    // MARK: Selection
+
+    private var availableKinds: Set<String> { model.availableKinds(showAdult: showAdult) }
+
+    /// The content space, or this page's own switch while spaces are off; nil shows every kind.
+    private var kind: String? {
+        if spacesEnabled {
+            return ContentSpace.isCustom(space) ? customSpaces.space(space)?.mediaKind : ContentSpace.kind(space)
+        }
+        return ContentKindPicker.effective(pageKind, available: availableKinds)
+    }
+
+    private var tracking: IosTracking? { library.library?.tracking }
+    private var allSites: [IosTrackingSite] { tracking?.sites ?? [] }
+    private var sites: [IosTrackingSite] { allSites.filter { $0.supports(mediaKind: siteKind) } }
+
+    private var selectedSite: IosTrackingSite? {
+        let id = preferences.selected(for: siteKind, among: allSites)
+        return sites.first { Int($0.id) == id }
+    }
+
+    private var siteKind: String {
+        kind ?? (["MANGA", "NOVEL"].contains(preferences.allKind) ? preferences.allKind : "VIDEO")
+    }
+
+    /// The site's native sections for the kind (`IosTrackingDiscovery`).
+    private var sections: [IosTrackingDiscoverySection] {
+        guard tracking != nil, let selectedSite else { return [] }
+        return IosTrackingDiscovery.shared.sections(service: selectedSite.id, mediaKind: siteKind)
+    }
+
+    /// The home's preview rails when the lead is empty: at most two sections that load without a choice, the most
+    /// time-bound first.
+    private var previewSections: [IosTrackingDiscoverySection] {
+        IosBrowseHome.shared.homeSections(sections: sections, preferSeries: seriesSchedule)
+    }
+
+    /// The section the lead stands for, among all of the site's sections for the kind (not only the preview rails).
+    private var leadSection: IosTrackingDiscoverySection? {
+        IosBrowseHome.shared.heroSection(sections: sections, preferSeries: seriesSchedule)
+    }
+
+    /// The preview rails once the lead shows its section: that section leaves the rails and the next ones move up.
+    private var railsBelowLead: [IosTrackingDiscoverySection] {
+        IosBrowseHome.shared.homeSections(sections: sections, preferSeries: seriesSchedule, excluding: leadSection?.id)
+    }
+
+    /// The rails shown under the lead. The lead's section is left out only while the lead has works, so a failed or
+    /// empty lead never costs the page that section.
+    private func homeSections(leading heroes: [IosTrackingItem]) -> [IosTrackingDiscoverySection] {
+        heroes.isEmpty ? previewSections : railsBelowLead
+    }
+
+    /// The release calendar that leads the page with today's works, whether or not it is also a rail.
+    private var scheduleSection: IosTrackingDiscoverySection? {
+        leadSection.flatMap { $0.isSchedule ? $0 : nil }
+    }
+
+    /// A timely `NONE`-parameter section (such as TMDB trending, Douban now playing or Douban manga new releases)
+    /// whose first page directly drives the hero when neither a schedule nor book releases/trends do.
+    private var recentLeadSection: IosTrackingDiscoverySection? {
+        guard let leadSection,
+              !leadSection.isSchedule,
+              !providesBookReleases,
+              !providesBookTrends,
+              leadSection.parameter == "NONE" else { return nil }
+        return leadSection
+    }
+
+    private var isSchedule: Bool { scheduleSection != nil }
+
+    private var hasSeriesSchedule: Bool { sections.contains { $0.id == "calendar_tv" } }
+
+    /// The site's native genre/format catalog section for the current media kind, used to render the 2×2 cover mosaic.
+    private var genreSection: IosTrackingDiscoverySection? {
+        sections.first { ($0.parameter == "GENRE" || $0.parameter == "FORMAT") && !$0.options.isEmpty }
+    }
+
+    /// Deduplicated tracking items already loaded on the home page, used as zero-network artwork for tag mosaics.
+    private func loadedArtworkPool(leading heroes: [IosTrackingItem]) -> [IosTrackingItem] {
+        var seen = Set<String>()
+        var result: [IosTrackingItem] = []
+        for item in heroes {
+            if item.coverUrl != nil, seen.insert(item.key).inserted { result.append(item) }
+        }
+        for section in previewSections + railsBelowLead {
+            guard let list = rails[railRequest(section)]?.items else { continue }
+            for item in list where item.coverUrl != nil && seen.insert(item.key).inserted {
+                result.append(item)
+            }
+        }
+        return result
+    }
+
+    /// A home section's request: the schedule strip's day for a calendar, today otherwise; seasons are the current ones.
+    private func railRequest(_ section: IosTrackingDiscoverySection, day: Date? = nil) -> TrackingSectionRequest {
+        TrackingSectionRequest(section: section, mediaKind: siteKind,
+                               day: day ?? (section.isSchedule ? selectedDay : today), today: today,
+                               season: nil, option: nil, endpoint: bangumiApiBase)
+    }
+
+    /// Above-the-fold requests loaded immediately (the hero source and the first two rails); lower rails load on demand
+    /// when scrolled into view inside the `LazyVStack`.
+    private var eagerRailRequests: [TrackingSectionRequest] {
+        guard tracking != nil else { return [] }
+        var requests: [TrackingSectionRequest] = []
+        for section in previewSections.prefix(2) + railsBelowLead.prefix(2) {
+            let request = railRequest(section)
+            if !requests.contains(request) { requests.append(request) }
+        }
+        if let scheduleSection {
+            let lead = railRequest(scheduleSection, day: today)
+            if !requests.contains(lead) { requests.append(lead) }
+        }
+        if let recentLeadSection {
+            let lead = railRequest(recentLeadSection)
+            if !requests.contains(lead) { requests.append(lead) }
+        }
+        return requests
+    }
+
+    /// Every request the current site/kind/day may display across all home rails.
+    private var allRailRequests: Set<TrackingSectionRequest> {
+        var set = Set(eagerRailRequests)
+        for section in previewSections + railsBelowLead {
+            set.insert(railRequest(section))
+        }
+        return set
+    }
+
+    private var todayWindow: TrackingScheduleWindow { TrackingScheduleWindow(day: today) }
+    private var selectedDay: Date {
+        let days = TrackingScheduleWindow.upcoming(from: today)
+        return days.indices.contains(dayOffset) ? days[dayOffset] : todayWindow.date
+    }
+
+    private var baseIdentity: String {
+        "\(selectedSite?.id ?? 0)|\(siteKind)|\(previewSections.map(\.id).joined(separator: ","))|" +
+            "\(todayWindow.start)|\(todayWindow.end)|\(bangumiApiBase)|\(tmdbApiKey)|\(tracking != nil)"
+    }
+
+    private var personalRecommendationIdentity: String {
+        "\(selectedSite?.id ?? 0)|\(siteKind)|\(trackingAccounts.revision)"
+    }
+
+    // MARK: Derived sections
+
+    private var newReleases: IosNewReleases? {
+        releases[baseIdentity]?.selection
+    }
+
+    private var heroes: [IosTrackingItem] {
+        let planned = scheduleSection.flatMap { rails[railRequest($0, day: today)]?.items } ?? []
+        let recentLead = recentLeadSection.flatMap { rails[railRequest($0)]?.items } ?? []
+        let recent = trends[baseIdentity] ?? []
+        let withArtwork = planned.filter { $0.coverUrl != nil }
+        let recentLeadWithArtwork = recentLead.filter { $0.coverUrl != nil }
+        let released = newReleases?.items ?? []
+        let datedCount = !recent.isEmpty ? recent.count : recentLeadWithArtwork.count
+        guard IosBrowseHome.shared.showsHero(todayAiring: Int32(withArtwork.count), datedTrending: Int32(datedCount),
+                                            newReleases: Int32(released.count)) else { return [] }
+        let source = !withArtwork.isEmpty ? withArtwork
+            : !released.isEmpty ? released
+            : !recent.isEmpty ? recent
+            : recentLeadWithArtwork
+        return IosBrowseHome.shared.trackingRail(items: source, shown: [], limit: IosBrowseHome.shared.heroLimit)
+    }
+
+    private func personalItems(excluding heroes: [IosTrackingItem]) -> [IosTrackingItem] {
+        guard let site = selectedSite,
+              trackingAccounts.accounts[site.id] != nil,
+              trackingAccounts.supportsRecommendations(service: site.id, kind: siteKind),
+              let raw = personalRecommendations[personalRecommendationIdentity],
+              !raw.isEmpty else { return [] }
+        let filtered = IosBrowseHome.shared.trackingRail(items: raw, shown: Array(Set(heroes.map(\.key))),
+                                                         limit: IosBrowseHome.shared.railLimit)
+        return filtered.isEmpty ? Array(raw.prefix(Int(IosBrowseHome.shared.railLimit))) : filtered
+    }
+
+    /// The works of each home section in order. A calendar keeps the whole selected day; a chart drops what the lead
+    /// or an earlier rail already shows and stops at the rail limit.
+    private func railItems(leading heroes: [IosTrackingItem], personal: [IosTrackingItem]) -> [HomeRail] {
+        var shown = Set(heroes.map(\.key)).union(personal.map(\.key))
+        var previousStyle: HomeRailStyle?
+        return homeSections(leading: heroes).enumerated().map { index, section in
+            let source = rails[railRequest(section)]?.items ?? []
+            let items = section.isSchedule
+                ? IosBrowseHome.shared.trackingRail(items: source, shown: [], limit: Int32(source.count))
+                : IosBrowseHome.shared.trackingRail(items: source, shown: Array(shown), limit: IosBrowseHome.shared.railLimit)
+            shown.formUnion(items.map(\.key))
+            var style = preferredStyle(for: section, index: index)
+            if style != .coverWall && style == previousStyle {
+                switch style {
+                case .featuredMix:
+                    style = siteKind == "VIDEO" ? .movieWide : .immersivePoster
+                case .movieWide:
+                    style = .immersivePoster
+                case .immersivePoster:
+                    style = siteKind == "VIDEO" && index % 2 == 1 ? .movieWide : .featuredMix
+                case .coverWall:
+                    break
+                }
+            }
+            previousStyle = style
+            return HomeRail(section: section, items: items, primary: index == 0, style: style)
+        }
+    }
+
+    private func preferredStyle(for section: IosTrackingDiscoverySection, index: Int) -> HomeRailStyle {
+        if section.isAllTime {
+            return .coverWall
+        }
+        let id = section.id
+        let movieSections: Set<String> = [
+            "now_playing", "trending_movies", "upcoming", "weekly", "global_tv", "best", "best_tv",
+        ]
+        if siteKind == "VIDEO" && movieSections.contains(id) {
+            return .movieWide
+        }
+        if index == 0 || ["trending", "trending_tv", "recent_heat", "new_releases", "releases",
+                          "premieres", "premieres_tv", "light_novels"].contains(id) {
+            return .featuredMix
+        }
+        return .immersivePoster
+    }
+
+    private struct HomeRail: Identifiable {
+        let section: IosTrackingDiscoverySection
+        let items: [IosTrackingItem]
+        /// The first rail, whose “全部” keeps the home's original identifier.
+        let primary: Bool
+        let style: HomeRailStyle
+        var id: String { section.id }
+    }
+
+    private func admits(_ content: IosSourceContent) -> Bool {
+        if let kind, content.mediaKind != kind { return false }
+        if spacesEnabled && !ContentSpace.admits(content, in: ContentSpace.activeCustom(), sources: model) { return false }
+        return true
+    }
+
+    private var upNext: [IosUpNextItem] {
+        let history = library.history.filter { admits($0.content) && !AdultContentFilter.hides($0.content, in: .history) }
+        let updates = library.updates.filter { admits($0.content) && !AdultContentFilter.hides($0.content, in: .feed) }
+        return IosBrowseHome.shared.upNext(history: history, updates: updates, limit: IosBrowseHome.shared.upNextLimit)
+    }
+
+    private var suggestionSettings: IosSuggestionSettings {
+        SuggestionsView.settings(excludeNsfw: !showAdult || excludeAdult, preferredTags: preferredTags,
+                                 excludedTags: excludedTags, preferredSources: preferredSources,
+                                 excludedSources: excludedSources, language: recommendationLanguage,
+                                 languageOnly: recommendationLanguageOnly, communityEnabled: communityEnabled,
+                                 weighSources: weighSources)
+    }
+
+    private var suggestionIdentity: String {
+        [String(suggestionsEnabled), String(!showAdult || excludeAdult), preferredTags, excludedTags, preferredSources,
+         excludedSources, recommendationLanguage, String(recommendationLanguageOnly), String(communityEnabled),
+         String(weighSources), String(model.catalogRevision), String(model.revision),
+         String(library.recordsRevision), String(library.library != nil), kind ?? "ALL"].joined(separator: "|")
+    }
+
+    // MARK: Body
+
+    var body: some View {
+        let items = heroes
+        let lead = items.first(where: { $0.key == heroSelection }) ?? items.first
+        let tintIdentity = lead.map { baseIdentity + "|" + $0.key }
+        let next = upNext
+        let personal = personalItems(excluding: items)
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 22) {
+                if let lead {
+                    heroPager(items, current: lead)
+                }
+                if !spacesEnabled && ContentKindPicker.isShown(availableKinds) {
+                    ContentKindPicker(selection: $pageKind, available: availableKinds).padding(.horizontal, 16)
+                }
+                if kind == nil {
+                    Picker("内容类型", selection: Binding(get: { siteKind }, set: { preferences.selectAllKind($0) })) {
+                        Text("动画 / 影视").tag("VIDEO")
+                        Text("漫画").tag("MANGA")
+                        Text("小说").tag("NOVEL")
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal, 16)
+                    .accessibilityIdentifier("browse.tracking.kind")
+                }
+                status
+                if !next.isEmpty { upNextSection(next) }
+                if let selectedSite, !personal.isEmpty {
+                    personalRecommendationSection(site: selectedSite, items: personal)
+                }
+                ForEach(railItems(leading: items, personal: personal)) { rail in
+                    siteSection(rail.section, items: rail.items, primary: rail.primary, style: rail.style)
+                }
+                if let genreSection, let selectedSite {
+                    genreWallSection(genreSection, site: selectedSite, pool: loadedArtworkPool(leading: items))
+                }
+                suggestionsSection(excluding: Set(next.map(\.key)))
+            }
+            .padding(.bottom, 24)
+            .background(alignment: .top) { pageTint(identity: tintIdentity) }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { topInset = $0 }
+        .background(Color(uiColor: .systemGroupedBackground))
+        .navigationTitle("浏览")
+        .navigationBarTitleDisplayMode(.large)
+        .incognitoNavigationSubtitle()
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                if spacesEnabled { SpaceMenu() }
+            }
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if !sites.isEmpty { siteMenu }
+                if let site = selectedSite, site.supportsAccount {
+                    TrackingAccountAvatarButton(
+                        site: site,
+                        accountsModel: library.trackingAccounts,
+                        onOpenSheet: { accountSheetSite = AccountSheetTarget(site: site) }
+                    )
+                }
+                NavigationLink {
+                    SourceCatalogView(library: library, model: model)
+                } label: {
+                    Label("内容源", systemImage: "square.stack.3d.up")
+                }
+                .accessibilityIdentifier("browse.sources")
+            }
+        }
+        .refreshable {
+            async let rail = loadRails(force: true)
+            async let recent = loadTrends(force: true)
+            async let volumes = loadReleases(force: true)
+            async let personal = loadPersonalRecommendations(force: true)
+            _ = await (rail, recent, volumes, personal)
+        }
+        .onChange(of: allSites.map(\.id), initial: true) { _, _ in preferences.migrate(allSites) }
+        .onChange(of: baseIdentity, initial: true) { _, _ in
+            heroSelection = nil
+            restoreCachedHome()
+        }
+        .onChange(of: trackingAccounts.accounts) { _, _ in
+            personalRecommendations.removeAll()
+            personalRecommendationTokens.removeAll()
+        }
+        .onChange(of: scenePhase) { _, phase in if phase == .active { today = Date() } }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            today = Date()
+        }
+        .task(id: eagerRailRequests) { await loadRails(force: false) }
+        .task(id: baseIdentity) {
+            guard providesBookTrends else { return }
+            while !Task.isCancelled {
+                await loadTrends(force: false)
+                do { try await Task.sleep(for: .seconds(TrackingDiscoveryCache.trendFreshness)) } catch { return }
+            }
+        }
+        .task(id: baseIdentity) {
+            guard providesBookReleases else { return }
+            while !Task.isCancelled {
+                await loadReleases(force: false)
+                do { try await Task.sleep(for: .seconds(TrackingDiscoveryCache.releaseFreshness)) } catch { return }
+            }
+        }
+        .task(id: suggestionIdentity) { await loadSuggestions() }
+        .task(id: personalRecommendationIdentity) { await loadPersonalRecommendations(force: false) }
+        .task(id: tracking != nil) { await library.trackingAccounts.prepare(tracking) }
+        .task(id: tintIdentity) { await loadTint(lead, identity: tintIdentity) }
+        .sheet(item: $accountSheetSite) { target in
+            NavigationStack {
+                TrackingAccountView(site: target.site, model: library.trackingAccounts)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("完成") { accountSheetSite = nil }
+                        }
+                    }
+            }
+        }
+        .sensoryFeedback(.selection, trigger: dayOffset)
+    }
+
+    // MARK: Lead
+
+    private func heroPager(_ items: [IosTrackingItem], current: IosTrackingItem) -> some View {
+        let index = items.firstIndex { $0.key == current.key } ?? 0
+        let position = String(localized: "第 \(index + 1) 页，共 \(items.count) 页")
+        return VStack(spacing: 8) {
+            if items.count == 1 {
+                heroView(current)
+                heroControls { EmptyView() }
+            } else {
+                TabView(selection: Binding(get: { current.key }, set: { heroSelection = $0 })) {
+                    ForEach(items, id: \.key) { item in
+                        heroView(item).tag(item.key)
+                    }
+                }
+                .tabViewStyle(.page(indexDisplayMode: .never))
+                .frame(height: heroHeight)
+                .transaction { if reduceMotion { $0.disablesAnimations = true } }
+                .accessibilityIdentifier("browse.hero.pages")
+                heroControls {
+                    HStack(spacing: 4) {
+                        heroPageButton(named: "上一部", icon: "chevron.left", identifier: "previous",
+                                       items: items, index: index - 1)
+                        Text(verbatim: "\(index + 1) / \(items.count)")
+                            .font(.caption.monospacedDigit())
+                            .accessibilityLabel(position)
+                            .accessibilityIdentifier("browse.hero.position")
+                        heroPageButton(named: "下一部", icon: "chevron.right", identifier: "next",
+                                       items: items, index: index + 1)
+                    }
+                }
+            }
+        }
+        .background(alignment: .top) { heroArtwork(current) }
+    }
+
+    /// The row under the lead: the page controls centred and, at the trailing edge, “全部” for the lead's section.
+    /// Outside the pages, so the entry exists once and never covers the artwork or the title.
+    private func heroControls<Pages: View>(@ViewBuilder pages: () -> Pages) -> some View {
+        ZStack {
+            pages()
+            if let leadSection {
+                HStack {
+                    Spacer(minLength: 0)
+                    NavigationLink {
+                        TrackingDiscoveryView(service: Int(selectedSite?.id ?? 0), mediaKind: siteKind,
+                                              sectionId: leadSection.id, date: today)
+                    } label: {
+                        AllLabel().frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .allEntry(leadSection.title, identifier: "browse.hero.all")
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+    }
+
+    private func heroPageButton(named title: LocalizedStringKey, icon: String, identifier: String,
+                                items: [IosTrackingItem], index: Int) -> some View {
+        Button {
+            if items.indices.contains(index) { heroSelection = items[index].key }
+        } label: {
+            Label(title, systemImage: icon).labelStyle(.iconOnly)
+                .frame(minWidth: 44, minHeight: 44)
+        }
+        .buttonStyle(.plain)
+        .disabled(!items.indices.contains(index))
+        .accessibilityIdentifier("browse.hero.\(identifier)")
+    }
+
+    private var heroSourceTitle: String {
+        if let newReleases {
+            return newReleases.releasedToday ? String(localized: "今日发售") : String(localized: "本周新刊")
+        }
+        if let recentLeadSection { return recentLeadSection.title }
+        if !isSchedule { return String(localized: "近一小时趋势") }
+        if selectedSite?.id == 5 { return String(localized: "今日周排期") }
+        return String(localized: "今日排期")
+    }
+
+    private func heroView(_ item: IosTrackingItem) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Spacer(minLength: 0)
+            Text("\(item.siteTitle) · \(heroSourceTitle)")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(.tint)
+            if let date = releaseDateLabel(item) {
+                Text("\(date) 发售")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("browse.hero.releaseDate")
+            }
+            HStack(alignment: .bottom, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(item.title)
+                        .font(.largeTitle.weight(.bold))
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.7)
+                    if !item.tags.isEmpty {
+                        Text(item.tags.prefix(2).joined(separator: " · "))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+                Button { onPreview(item) } label: {
+                    Label("作品详情", systemImage: "chevron.right")
+                        .labelStyle(TrailingIconLabelStyle())
+                        .font(.subheadline.weight(.semibold))
+                }
+                .buttonStyle(.glassProminent)
+                .accessibilityIdentifier("browse.hero.details")
+            }
+        }
+        .padding(.horizontal, 16)
+        .frame(maxWidth: .infinity, minHeight: heroHeight, alignment: .bottomLeading)
+        .contentShape(Rectangle())
+    }
+
+    /// The actual date of a volume in the release lead, except where "今日发售" already says it.
+    private func releaseDateLabel(_ item: IosTrackingItem) -> String? {
+        guard let newReleases, let value = item.releaseDate,
+              !(newReleases.releasedToday && value == TrackingLocalDate.string(today)),
+              let date = TrackingLocalDate.date(value) else { return nil }
+        return date.formatted(.dateTime.month().day())
+    }
+
+    private func heroArtwork(_ item: IosTrackingItem) -> some View {
+        TrackingCoverImage(urlString: item.coverUrl, maxPixelSize: 1000) {
+            Color.clear
+        }
+        .id(item.key)
+        .frame(height: heroHeight + topInset)
+        .frame(maxWidth: .infinity)
+        .clipped()
+        .overlay {
+            LinearGradient(colors: [Color(uiColor: .systemBackground).opacity(0.7), .clear],
+                           startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.35))
+        }
+        .mask(LinearGradient(stops: [.init(color: .black, location: 0.52), .init(color: .clear, location: 0.9)],
+                             startPoint: .top, endPoint: .bottom))
+        .offset(y: -topInset)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    /// The page colour under the lead: the cover's average tint, fading into the grouped background.
+    @ViewBuilder
+    private func pageTint(identity: String?) -> some View {
+        if let identity, let heroTint, heroTint.identity == identity {
+            LinearGradient(stops: [.init(color: heroTint.color, location: 0), .init(color: heroTint.color, location: 0.55),
+                                   .init(color: .clear, location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+                .frame(height: heroHeight * 1.85 + topInset)
+                .offset(y: -topInset)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private func loadTint(_ item: IosTrackingItem?, identity: String?) async {
+        guard let identity, let url = item?.coverUrl.flatMap(URL.init(string:)) else { heroTint = nil; return }
+        guard let data = try? await CoverCache.loadData(url), !Task.isCancelled else { return }
+        let rgb = await Task.detached(priority: .utility) { Self.averageColor(data) }.value
+        guard !Task.isCancelled else { return }
+        heroTint = rgb.map { (identity, Color(red: $0[0], green: $0[1], blue: $0[2]).opacity(0.38)) }
+    }
+
+    /// The cover's average colour as red, green and blue in 0…1.
+    nonisolated private static func averageColor(_ data: Data) -> [Double]? {
+        guard let image = CIImage(data: data),
+              let filter = CIFilter(name: "CIAreaAverage",
+                                    parameters: [kCIInputImageKey: image,
+                                                 kCIInputExtentKey: CIVector(cgRect: image.extent)]),
+              let output = filter.outputImage else { return nil }
+        var pixel = [UInt8](repeating: 0, count: 4)
+        CIContext(options: [.workingColorSpace: NSNull()]).render(
+            output, toBitmap: &pixel, rowBytes: 4, bounds: CGRect(x: 0, y: 0, width: 1, height: 1),
+            format: .RGBA8, colorSpace: nil)
+        return pixel.prefix(3).map { Double($0) / 255 }
+    }
+
+    // MARK: Status
+
+    @ViewBuilder
+    private var status: some View {
+        if model.isLoading && model.sources.isEmpty {
+            HStack(spacing: 8) {
+                ProgressView()
+                Text("正在读取源…").font(.footnote).foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 16)
+        } else if let error = model.error {
+            HStack(alignment: .firstTextBaseline) {
+                Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.red)
+                Spacer()
+                Button("重试") { Task { await model.load() } }.font(.footnote)
+            }
+            .padding(.horizontal, 16)
+            .accessibilityIdentifier("browse.sourcesError")
+        } else if model.sources.isEmpty {
+            NavigationLink { RepositoriesView(addKind: NativeSourceTransport.isAvailable ? nil : "TVBOX") } label: {
+                Label("还没有来源 · 添加来源", systemImage: "safari").font(.footnote)
+            }
+            .padding(.horizontal, 16)
+            .accessibilityIdentifier("browse.addSource")
+        }
+    }
+
+    // MARK: Up next
+
+    private func upNextSection(_ items: [IosUpNextItem]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionHeader(title: String(localized: "接下来")) {
+                Button { openRecords() } label: { AllLabel() }
+                    .allEntry(String(localized: "接下来"), identifier: "browse.upNext.all")
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 10) {
+                    ForEach(items, id: \.key) { item in
+                        UpNextCard(runtime: model.runtime, item: item) {
+                            openResume(CategoryContent(content: item.content))
+                        }
+                    }
+                }
+                .scrollTargetLayout()
+                .padding(.horizontal, 16)
+                .padding(.vertical, 6)
+            }
+            .scrollTargetBehavior(.viewAligned)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("接下来")
+        }
+    }
+
+    // MARK: Personal recommendations
+
+    private static func personalRecommendationCaption(for site: IosTrackingSite) -> String {
+        switch site.id {
+        case 2: return String(localized: "基于你的 AniList 列表")
+        case 3: return String(localized: "基于你的 MAL 观看记录")
+        case 9: return String(localized: "基于你的 TMDB 评分")
+        default: return String(localized: "基于你的 \(site.title) 列表")
+        }
+    }
+
+    private func personalRecommendationSection(site: IosTrackingSite, items: [IosTrackingItem]) -> some View {
+        let caption = Self.personalRecommendationCaption(for: site)
+        return VStack(alignment: .leading, spacing: 8) {
+            SectionHeader(title: String(localized: "专属推荐"), caption: caption) {
+                NavigationLink {
+                    TrackingPersonalRecommendationsView(site: site, mediaKind: siteKind, caption: caption,
+                                                        accounts: trackingAccounts)
+                } label: { AllLabel() }
+                    .allEntry(String(localized: "专属推荐"), identifier: "browse.personal.all")
+            }
+            FeaturedMixRail(items: items, identifierPrefix: "browse.personal", onPreview: onPreview)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(String(localized: "专属推荐"))
+        }
+    }
+
+    @MainActor private func loadPersonalRecommendations(force: Bool) async {
+        let identity = personalRecommendationIdentity
+        guard let site = selectedSite,
+              trackingAccounts.accounts[site.id] != nil,
+              trackingAccounts.supportsRecommendations(service: site.id, kind: siteKind) else {
+            personalRecommendations.removeValue(forKey: identity)
+            return
+        }
+        if !force, personalRecommendations[identity] != nil { return }
+        let token = UUID()
+        personalRecommendationTokens[identity] = token
+        do {
+            let page = try await trackingAccounts.recommendations(service: site.id, kind: siteKind, page: 1)
+            guard !Task.isCancelled, personalRecommendationTokens[identity] == token,
+                  identity == personalRecommendationIdentity else { return }
+            personalRecommendations[identity] = page.items.filter { $0.mediaKind == siteKind }
+        } catch {
+            guard !Task.isCancelled, personalRecommendationTokens[identity] == token else { return }
+            if !force {
+                personalRecommendations.removeValue(forKey: identity)
+            }
+        }
+    }
+
+    // MARK: Site rails
+
+    /// One of the site's native sections: its title with what it ranks, the day strip of a calendar, and its works.
+    /// “全部” opens the section on the discovery page with the day or season shown here.
+    private func siteSection(_ section: IosTrackingDiscoverySection, items: [IosTrackingItem], primary: Bool,
+                             style: HomeRailStyle) -> some View {
+        let request = railRequest(section)
+        let state = rails[request]
+        let siteTitle = selectedSite?.title ?? ""
+        let caption = section.isAllTime ? String(localized: "\(siteTitle) · 全时期")
+            : request.season.map { "\(siteTitle) · \(IosTrackingDiscovery.shared.seasonTitle(season: $0))" } ?? siteTitle
+        return VStack(alignment: .leading, spacing: 8) {
+            SectionHeader(title: section.title, caption: caption) {
+                NavigationLink {
+                    TrackingDiscoveryView(service: Int(selectedSite?.id ?? 0), mediaKind: siteKind,
+                                          sectionId: section.id,
+                                          date: section.parameter == "DATE" ? (section.isSchedule ? selectedDay : today) : nil,
+                                          season: request.season)
+                } label: { AllLabel() }
+                    // The first rail keeps the identifier tests and the single-rail home used.
+                    .allEntry(section.title, identifier: primary ? "browse.site.all" : "browse.site.all.\(section.id)")
+            }
+            if let note = section.note, !note.isEmpty {
+                // What the list ranks, so an all-time chart is never read as current popularity.
+                Text(note)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .padding(.horizontal, 16)
+                    .accessibilityIdentifier("browse.site.note.\(section.id)")
+            }
+            if section.isSchedule {
+                if hasSeriesSchedule {
+                    Picker("放送类型", selection: $seriesSchedule) {
+                        Text("动画").tag(false)
+                        Text("剧集").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal, 16)
+                    .frame(maxWidth: 360, alignment: .leading)
+                    .accessibilityIdentifier("browse.schedule.kind")
+                }
+                ScheduleStrip(today: today, offset: $dayOffset)
+                    .padding(.horizontal, 16)
+            }
+            if (state == nil || state?.loading == true) && items.isEmpty {
+                ProgressView().frame(maxWidth: .infinity, minHeight: 120)
+            } else if let error = state?.error, items.isEmpty {
+                HStack(alignment: .firstTextBaseline) {
+                    Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("重试") { Task { await loadRail(request, force: true) } }.font(.footnote)
+                }
+                .padding(.horizontal, 16)
+            } else if items.isEmpty {
+                Text("此分区暂无作品").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
+            } else if style == .coverWall {
+                CompactCoverWall(items: Array(items.prefix(8)), columns: sizeClass == .regular ? 6 : 4, onPreview: onPreview)
+                    .padding(.horizontal, 16)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel(section.title)
+            } else if style == .featuredMix {
+                FeaturedMixRail(items: items, onPreview: onPreview)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel(section.title)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: style == .movieWide ? 12 : 10) {
+                        ForEach(items, id: \.key) { item in
+                            Button { onPreview(item) } label: {
+                                ImmersiveTrackingCard(item: item, style: style, isFeatured: false)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("browse.site.\(item.remoteId)")
+                        }
+                    }
+                    .scrollTargetLayout()
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 4)
+                }
+                .scrollTargetBehavior(.viewAligned)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(section.title)
+            }
+        }
+        .task(id: request) { await loadRailIfNeeded(request) }
+    }
+
+    private var siteMenu: some View {
+        Menu {
+            Picker("追踪网站", selection: Binding(get: { selectedSite.map { Int($0.id) } ?? 0 }, set: { preferences.select($0, for: siteKind) })) {
+                ForEach(sites, id: \.id) { Text($0.title).tag(Int($0.id)) }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            HStack(spacing: 3) {
+                Text(selectedSite?.title ?? "")
+                Image(systemName: "chevron.down").font(.caption.weight(.semibold))
+            }
+            .font(.subheadline.weight(.semibold))
+        }
+        .accessibilityLabel(String(localized: "追踪网站：\(selectedSite?.title ?? "")"))
+        .accessibilityIdentifier("browse.site")
+    }
+
+    /// Fills the current site's rails, trends and releases from `TrackingDiscoveryCache` before any load starts, so a
+    /// site switched back to shows what it last loaded at once (a stale entry is then revalidated quietly).
+    @MainActor private func restoreCachedHome() {
+        guard tracking != nil else { return }
+        for request in allRailRequests where rails[request]?.items.isEmpty ?? true {
+            // A rail that failed on an earlier visit tries again when its site comes back.
+            if rails[request]?.error != nil { rails[request] = nil }
+            guard rails[request]?.loading != true, let cached = TrackingDiscoveryCache.cached(request, page: 1),
+                  !cached.entry.items.isEmpty else { continue }
+            rails[request] = RailState(items: cached.entry.items)
+        }
+        guard let site = selectedSite else { return }
+        let identity = baseIdentity
+        if trends[identity] == nil, providesBookTrends {
+            let key = TrackingDiscoveryCache.bookTrendsKey(service: Int(site.id), mediaKind: siteKind,
+                                                           endpoint: bangumiApiBase)
+            if let cached = TrackingDiscoveryCache.cachedList(key: key, freshness: TrackingDiscoveryCache.trendFreshness) {
+                trends[identity] = cached.entry.items
+            }
+        }
+        if releases[identity] == nil, providesBookReleases {
+            let date = TrackingLocalDate.string(today)
+            let key = TrackingDiscoveryCache.bookReleasesKey(service: Int(site.id), mediaKind: siteKind, date: date,
+                                                             endpoint: bangumiApiBase)
+            if let cached = TrackingDiscoveryCache.cachedList(key: key,
+                                                              freshness: TrackingDiscoveryCache.releaseFreshness) {
+                releases[identity] = ReleaseSelection(
+                    selection: IosBrowseHome.shared.doNewReleases(items: cached.entry.items, today: date)
+                )
+            }
+        }
+    }
+
+    /// Loads above-the-fold rails immediately (or refreshes all loaded rails on pull-to-refresh) via the shared cache.
+    /// Rails of other sites, kinds and days stay in state untouched, so switching back to them never flashes empty.
+    @MainActor private func loadRails(force: Bool) async {
+        let allowed = allRailRequests
+        let targets: [TrackingSectionRequest]
+        if force {
+            var list = eagerRailRequests
+            for request in rails.keys where allowed.contains(request) && !list.contains(request) { list.append(request) }
+            targets = list
+        } else {
+            targets = eagerRailRequests
+        }
+        await withTaskGroup(of: Void.self) { group in
+            for request in targets {
+                group.addTask { @MainActor in await loadRail(request, force: force) }
+            }
+        }
+    }
+
+    @MainActor private func loadRailIfNeeded(_ request: TrackingSectionRequest) async {
+        if let state = rails[request], state.loading || state.error != nil { return }
+        // Works kept from an earlier visit only revalidate once the shared cache marks them stale.
+        if rails[request]?.items.isEmpty == false,
+           TrackingDiscoveryCache.cached(request, page: 1)?.isFresh != false { return }
+        await loadRail(request, force: false)
+    }
+
+    @MainActor private func loadRail(_ request: TrackingSectionRequest, force: Bool) async {
+        guard let tracking else { return }
+        var state = rails[request] ?? RailState()
+        var silentRevalidate = false
+        if !force, let cached = TrackingDiscoveryCache.cached(request, page: 1) {
+            if cached.isFresh {
+                rails[request] = RailState(items: cached.entry.items)
+                return
+            }
+            // Stale cache: keep displaying cached works while silently revalidating in the background.
+            state = RailState(items: cached.entry.items)
+            silentRevalidate = true
+        }
+        let token = UUID()
+        state.loading = !silentRevalidate
+        state.error = nil
+        state.token = token
+        rails[request] = state
+        do {
+            let entry = try await TrackingDiscoveryCache.load(tracking, request, page: 1)
+            guard rails[request]?.token == token else { return }
+            TrackingDiscoveryCache.forgetPagesAfter(request, page: 1)
+            rails[request] = RailState(items: entry.items)
+        } catch {
+            guard var current = rails[request], current.token == token else { return }
+            current.loading = false
+            if !silentRevalidate {
+                current.error = Task.isCancelled ? nil : error.localizedDescription
+            }
+            rails[request] = current
+        }
+    }
+
+    private var providesBookReleases: Bool {
+        guard let tracking, let site = selectedSite else { return false }
+        return tracking.supportsBookReleases(service: site.id, mediaKind: siteKind)
+    }
+
+    @MainActor private func loadReleases(force: Bool) async {
+        let identity = baseIdentity
+        guard providesBookReleases, let tracking, let site = selectedSite else { return }
+        let date = TrackingLocalDate.string(today)
+        let key = TrackingDiscoveryCache.bookReleasesKey(service: Int(site.id), mediaKind: siteKind, date: date,
+                                                         endpoint: bangumiApiBase)
+        if !force, let cached = TrackingDiscoveryCache.cachedList(key: key,
+                                                                  freshness: TrackingDiscoveryCache.releaseFreshness) {
+            releases[identity] = ReleaseSelection(
+                selection: IosBrowseHome.shared.doNewReleases(items: cached.entry.items, today: date)
+            )
+            if cached.isFresh { return }
+        }
+        let token = UUID()
+        releaseRequests[identity] = token
+        // A failed reload keeps what this site and day already showed.
+        guard let items = try? await tracking.bookReleases(service: site.id, mediaKind: siteKind, today: date),
+              !Task.isCancelled, releaseRequests[identity] == token else { return }
+        TrackingDiscoveryCache.storeList(items, key: key)
+        releases[identity] = ReleaseSelection(selection: IosBrowseHome.shared.doNewReleases(items: items, today: date))
+    }
+
+    private var providesBookTrends: Bool {
+        guard let tracking, let site = selectedSite else { return false }
+        return tracking.supportsBookTrends(service: site.id, mediaKind: siteKind)
+    }
+
+    @MainActor private func loadTrends(force: Bool) async {
+        let identity = baseIdentity
+        guard providesBookTrends, let tracking, let site = selectedSite else { return }
+        let kind = siteKind
+        let key = TrackingDiscoveryCache.bookTrendsKey(service: Int(site.id), mediaKind: kind, endpoint: bangumiApiBase)
+        if !force, let cached = TrackingDiscoveryCache.cachedList(key: key,
+                                                                  freshness: TrackingDiscoveryCache.trendFreshness) {
+            trends[identity] = cached.entry.items
+            if cached.isFresh { return }
+        }
+        let token = UUID()
+        trendRequests[identity] = token
+        // A failed reload keeps what this site already showed.
+        guard let items = try? await tracking.bookTrends(service: site.id, mediaKind: kind),
+              !Task.isCancelled, trendRequests[identity] == token else { return }
+        TrackingDiscoveryCache.storeList(items, key: key)
+        trends[identity] = items
+    }
+
+    // MARK: Genres
+
+    private func genreWallSection(_ section: IosTrackingDiscoverySection, site: IosTrackingSite,
+                                  pool: [IosTrackingItem]) -> some View {
+        let options = Array(section.options.prefix(8))
+        return VStack(alignment: .leading, spacing: 8) {
+            SectionHeader(title: section.title, caption: site.title) {
+                NavigationLink {
+                    TrackingDiscoveryView(service: Int(site.id), mediaKind: siteKind, sectionId: section.id)
+                } label: { AllLabel() }
+                    .allEntry(section.title, identifier: "browse.genre.all")
+            }
+            GenreCoverMosaicGrid(
+                options: options,
+                pool: pool,
+                columns: sizeClass == .regular ? 6 : 4,
+                destination: { option in
+                    TrackingDiscoveryView(service: Int(site.id), mediaKind: siteKind, sectionId: section.id,
+                                          option: option.value)
+                }
+            )
+            .padding(.horizontal, 16)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(section.title)
+        }
+    }
+
+    // MARK: Suggestions
+
+    @ViewBuilder
+    private func suggestionsSection(excluding shown: Set<String>) -> some View {
+        let wallLimit = max(Int(IosBrowseHome.shared.collageSize), sizeClass == .regular ? 6 : 8)
+        let collage = Array(suggestions.filter { !shown.contains(ContentMarks.key($0)) }.prefix(wallLimit))
+        VStack(alignment: .leading, spacing: 8) {
+            SectionHeader(title: String(localized: "为你推荐"), caption: String(localized: "本地推荐")) {
+                NavigationLink { SuggestionsView().navigationTitle("为你推荐") } label: { AllLabel() }
+                    .allEntry(String(localized: "为你推荐"), identifier: "browse.suggestions.all")
+            }
+            if !suggestionsEnabled {
+                NavigationLink { SuggestionsView().navigationTitle("为你推荐") } label: {
+                    Label("开启推荐", systemImage: "sparkles").font(.footnote)
+                }
+                .padding(.horizontal, 16)
+                .accessibilityIdentifier("browse.suggestions.enable")
+            } else if collage.isEmpty {
+                Text("暂无推荐作品").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
+            } else if let runtime = model.runtime {
+                SuggestionCollage(runtime: runtime, items: collage, columns: sizeClass == .regular ? 6 : 4)
+                    .padding(.horizontal, 16)
+            }
+        }
+    }
+
+    /// The cached suggestions only: generating them stays with the suggestions page (pull to refresh, schedule).
+    @MainActor private func loadSuggestions() async {
+        guard suggestionsEnabled, let database = library.library else { suggestions = []; return }
+        let kind = kind
+        do {
+            let items = try await database.suggestions.items(sources: SuggestionsView.candidates(model),
+                                                              settings: suggestionSettings)
+            guard !Task.isCancelled else { return }
+            suggestions = items.filter { kind == nil || $0.mediaKind == kind }
+        } catch {
+            guard !Task.isCancelled else { return }
+            suggestions = []
+        }
+    }
+}
+
+// MARK: - Parts
+
+/// A section title with an optional caption and, trailing, the “全部 ›” entry to the full page.
+private struct SectionHeader<Trailing: View>: View {
+    let title: String
+    var caption: String?
+    @ViewBuilder let trailing: () -> Trailing
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 7) {
+            Text(title).font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
+            if let caption, !caption.isEmpty {
+                Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            trailing()
+        }
+        .padding(.horizontal, 16)
+    }
+}
+
+/// “全部 ›”, the entry of a section's full page.
+private struct AllLabel: View {
+    var body: some View {
+        HStack(spacing: 1) {
+            Text("全部")
+            Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+        }
+        .font(.subheadline)
+        .foregroundStyle(.secondary)
+    }
+}
+
+private extension View {
+    /// Names a “全部” entry after its section for VoiceOver.
+    func allEntry(_ section: String, identifier: String) -> some View {
+        accessibilityLabel(String(localized: "全部：\(section)")).accessibilityIdentifier(identifier)
+    }
+}
+
+private struct TrailingIconLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 3) {
+            configuration.title
+            configuration.icon.font(.caption.weight(.bold))
+        }
+    }
+}
+
+/// A wide card of “接下来”: cover, title, where to continue or what is new, the progress, and a resume button.
+private struct UpNextCard: View {
+    let runtime: IosSources?
+    let item: IosUpNextItem
+    let resume: () -> Void
+    @ScaledMetric(relativeTo: .subheadline) private var width: CGFloat = 252
+    @ScaledMetric(relativeTo: .subheadline) private var coverWidth: CGFloat = 50
+    @ScaledMetric(relativeTo: .subheadline) private var buttonSide: CGFloat = 34
+
+    private var video: Bool { item.content.mediaKind == "VIDEO" }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 15, style: .continuous)
+        HStack(spacing: 10) {
+            NavigationLink {
+                if let runtime { SourceDetailsView(runtime: runtime, content: item.content) }
+            } label: {
+                HStack(spacing: 10) {
+                    cover
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(item.content.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                        Text(UpNextText.detail(item)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        if item.hasProgress && item.progress > 0 && item.progress < 0.995 {
+                            ProgressView(value: Double(item.progress))
+                                .progressViewStyle(.linear)
+                                .tint(.accentColor)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(UpNextText.accessibility(item))
+            .accessibilityIdentifier("browse.upNext.\(item.content.id)")
+            Button(action: resume) {
+                Image(systemName: video ? "play.fill" : "book.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(width: buttonSide, height: buttonSide)
+                    .background(Color.accentColor.opacity(0.14), in: .circle)
+                    .foregroundStyle(.tint)
+            }
+            .buttonStyle(.plain)
+            .disabled(runtime == nil)
+            .accessibilityLabel(video ? String(localized: "继续播放：\(item.content.title)")
+                                      : String(localized: "继续阅读：\(item.content.title)"))
+            .accessibilityIdentifier("browse.upNext.resume.\(item.content.id)")
+        }
+        .padding(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 9))
+        .frame(width: width)
+        .background(shape.fill(Color(uiColor: .secondarySystemGroupedBackground)))
+        .shadow(color: .black.opacity(0.08), radius: 8, y: 3)
+    }
+
+    @ViewBuilder
+    private var cover: some View {
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        Color.clear
+            .aspectRatio(2 / 3, contentMode: .fit)
+            .overlay { if let runtime { CoverImage(runtime: runtime, content: item.content) } }
+            .clipShape(shape)
+            .background(shape.fill(.quaternary))
+            .frame(width: coverWidth)
+            .accessibilityHidden(true)
+    }
+}
+
+/// The lines of an up-next card, from the work's own records only.
+enum UpNextText {
+    static func number(_ value: Float) -> String {
+        value.rounded() == value ? String(Int(value)) : String(format: "%g", value)
+    }
+
+    /// “续读第 2 话”, “续看第 4 集”, “续读第 3 章”; the chapter's own title when it has no number.
+    static func resume(_ entry: IosLibraryEntry) -> String {
+        let kind = entry.content.mediaKind
+        if entry.lastChapterNumber > 0 {
+            let value = number(entry.lastChapterNumber)
+            switch kind {
+            case "VIDEO": return String(localized: "续看第 \(value) 集")
+            case "NOVEL": return String(localized: "续读第 \(value) 章")
+            default: return String(localized: "续读第 \(value) 话")
+            }
+        }
+        let action = kind == "VIDEO" ? String(localized: "继续播放") : String(localized: "继续阅读")
+        guard let chapter = entry.lastChapterTitle else { return action }
+        return "\(action) · \(chapter)"
+    }
+
+    /// “新增 3 话” from the update checker's count of chapters found since the last read.
+    static func update(_ count: Int32, kind: String) -> String {
+        switch kind {
+        case "VIDEO": String(localized: "新增 \(Int(count)) 集")
+        case "NOVEL": String(localized: "新增 \(Int(count)) 章")
+        default: String(localized: "新增 \(Int(count)) 话")
+        }
+    }
+
+    static func detail(_ item: IosUpNextItem) -> String {
+        var parts: [String] = []
+        if let history = item.history { parts.append(resume(history)) }
+        if item.newChapters > 0 { parts.append(update(item.newChapters, kind: item.content.mediaKind)) }
+        return parts.joined(separator: " · ")
+    }
+
+    static func accessibility(_ item: IosUpNextItem) -> String {
+        var parts = [item.content.title, detail(item)]
+        if item.hasProgress && item.progress > 0 { parts.append(String(localized: "已读 \(Int(item.progress * 100))%")) }
+        return parts.joined(separator: "，")
+    }
+}
+
+/// Seven dated days from today; the selected one is filled.
+private struct ScheduleStrip: View {
+    let today: Date
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Binding var offset: Int
+
+    var body: some View {
+        let days = TrackingScheduleWindow.upcoming(from: today)
+        HStack(spacing: 0) {
+            ForEach(days.indices, id: \.self) { index in
+                let date = days[index]
+                let selected = index == offset
+                Button { withAnimation(reduceMotion ? nil : .snappy) { offset = index } } label: {
+                    VStack(spacing: 1) {
+                        Text(index == 0 ? String(localized: "今天")
+                             : TrackingScheduleWindow.weekdayTitle(TrackingScheduleWindow(day: date).weekday))
+                            .font(.caption2)
+                            .foregroundStyle(selected ? Color(uiColor: .systemBackground) : .secondary)
+                        Text(date.formatted(.dateTime.day()))
+                            .font(.subheadline.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(selected ? Color(uiColor: .systemBackground) : .primary)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background {
+                        if selected { RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.primary) }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(date.formatted(.dateTime.month().day().weekday(.wide)))
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityIdentifier("browse.schedule.day.\(index)")
+            }
+        }
+    }
+}
+
+private enum HomeRailStyle {
+    /// Left 1 large 2:3 poster + right 2-row horizontal grid of small 2:3 immersive posters of matching total height.
+    case featuredMix
+    /// Wide 16:9 movie posters reusing ContentCollection's movie grid proportion and overlay styling.
+    case movieWide
+    /// Standard 2:3 vertical immersive poster cards reusing ContentCollection's compact grid overlay styling.
+    case immersivePoster
+    /// High-density 4-column (6 on regular) immersive compact cover grid for all-time charts.
+    case coverWall
+}
+
+/// Left 1 large 2:3 poster aligned flush with a 2-row horizontal grid of small 2:3 immersive posters on the right.
+private struct FeaturedMixRail: View {
+    let items: [IosTrackingItem]
+    var identifierPrefix = "browse.site"
+    let onPreview: (IosTrackingItem) -> Void
+
+    @ScaledMetric(relativeTo: .caption) private var smallWidthBase: CGFloat = 84
+    private let rowSpacing: CGFloat = 8
+
+    var body: some View {
+        let smallWidth = min(smallWidthBase, 108)
+        let smallHeight = smallWidth * 1.5
+        let totalHeight = smallHeight * 2 + rowSpacing
+        let largeWidth = totalHeight * 2 / 3
+        let rows = [
+            GridItem(.fixed(smallHeight), spacing: rowSpacing),
+            GridItem(.fixed(smallHeight), spacing: rowSpacing),
+        ]
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(alignment: .top, spacing: 8) {
+                if let first = items.first {
+                    Button { onPreview(first) } label: {
+                        ImmersiveTrackingPoster(
+                            item: first,
+                            size: CGSize(width: largeWidth, height: totalHeight),
+                            cornerRadius: 12,
+                            titleFont: .subheadline.weight(.bold),
+                            showsSubtitle: true,
+                            compactBadge: false
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("\(identifierPrefix).\(first.remoteId)")
+                }
+                if items.count > 1 {
+                    LazyHGrid(rows: rows, spacing: 8) {
+                        ForEach(Array(items.dropFirst()), id: \.key) { item in
+                            Button { onPreview(item) } label: {
+                                ImmersiveTrackingPoster(
+                                    item: item,
+                                    size: CGSize(width: smallWidth, height: smallHeight),
+                                    cornerRadius: 9,
+                                    titleFont: .caption2.weight(.semibold),
+                                    showsSubtitle: false,
+                                    compactBadge: true
+                                )
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("\(identifierPrefix).\(item.remoteId)")
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 4)
+        }
+    }
+}
+
+/// Fixed-size 2:3 immersive poster used by FeaturedMixRail (large lead card and right-side 2-row small cards).
+private struct ImmersiveTrackingPoster: View {
+    let item: IosTrackingItem
+    let size: CGSize
+    let cornerRadius: CGFloat
+    let titleFont: Font
+    let showsSubtitle: Bool
+    let compactBadge: Bool
+
+    private var formattedScore: String? {
+        guard let score = item.score, item.scoreMax > 0, score.floatValue > 0 else { return nil }
+        return String(format: "%.1f", score.floatValue / item.scoreMax * 10)
+    }
+
+    private var subtitle: String? {
+        guard showsSubtitle else { return nil }
+        if let date = item.releaseDate.flatMap(TrackingLocalDate.date) {
+            return String(localized: "\(date.formatted(.dateTime.month().day())) 发售")
+        }
+        var parts: [String] = []
+        if let year = item.year, year.intValue > 0 { parts.append(String(year.intValue)) }
+        parts.append(contentsOf: item.tags.prefix(2))
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        ZStack(alignment: .bottomLeading) {
+            TrackingCoverImage(urlString: item.coverUrl, maxPixelSize: showsSubtitle ? 700 : 450) {
+                Rectangle().fill(.quaternary)
+                    .overlay { Image(systemName: "photo").foregroundStyle(.secondary) }
+            }
+            .frame(width: size.width, height: size.height)
+            .clipped()
+
+            LinearGradient(colors: [.black.opacity(0.22), .black.opacity(0.05), .clear],
+                           startPoint: .leading, endPoint: .trailing)
+                .frame(width: 5)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .allowsHitTesting(false)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.title)
+                    .font(titleFont)
+                    .foregroundStyle(.white)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.caption2)
+                        .foregroundStyle(.white.opacity(0.82))
+                        .lineLimit(1)
+                }
+            }
+            .padding(.horizontal, compactBadge ? 6 : 9)
+            .padding(.top, compactBadge ? 18 : 30)
+            .padding(.bottom, compactBadge ? 6 : 9)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                LinearGradient(stops: [
+                    .init(color: .clear, location: 0),
+                    .init(color: .black.opacity(0.42), location: 0.48),
+                    .init(color: .black.opacity(0.82), location: 1),
+                ], startPoint: .top, endPoint: .bottom)
+            )
+            .allowsHitTesting(false)
+        }
+        .frame(width: size.width, height: size.height)
+        .overlay(alignment: .topTrailing) {
+            if let formattedScore {
+                HStack(spacing: 2) {
+                    Image(systemName: "star.fill")
+                        .font(.system(size: compactBadge ? 8 : 10, weight: .bold))
+                        .foregroundStyle(.yellow)
+                    Text(verbatim: formattedScore)
+                        .font((compactBadge ? Font.system(size: 10, weight: .bold) : Font.caption.weight(.bold)).monospacedDigit())
+                        .foregroundStyle(.white)
+                }
+                .padding(.horizontal, compactBadge ? 5 : 7)
+                .padding(.vertical, compactBadge ? 2 : 3)
+                .background(.black.opacity(0.58), in: .capsule)
+                .overlay { Capsule().strokeBorder(.white.opacity(0.18), lineWidth: 0.5) }
+                .padding(compactBadge ? 5 : 7)
+                .allowsHitTesting(false)
+            }
+        }
+        .clipShape(shape)
+        .overlay { shape.strokeBorder(.primary.opacity(0.12), lineWidth: 0.5) }
+        .background {
+            shape.fill(Color(uiColor: .secondarySystemBackground))
+                .shadow(color: .black.opacity(0.14), radius: showsSubtitle ? 5 : 2.5, y: showsSubtitle ? 2.5 : 1)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([item.title, formattedScore.map { String(localized: "评分 \($0)") }, subtitle]
+            .compactMap { $0 }.joined(separator: "，"))
+    }
+}
+
+/// High-density 4-column (6 on regular) immersive compact grid for all-time charts with bottom gradient titles
+/// and top-right score capsules, matching ContentCollection's compact grid style.
+private struct CompactCoverWall: View {
+    let items: [IosTrackingItem]
+    let columns: Int
+    let onPreview: (IosTrackingItem) -> Void
+
+    private var gridColumns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: 6), count: max(columns, 1))
+    }
+
+    private func formattedScore(_ item: IosTrackingItem) -> String? {
+        guard let score = item.score, item.scoreMax > 0, score.floatValue > 0 else { return nil }
+        return String(format: "%.1f", score.floatValue / item.scoreMax * 10)
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        LazyVGrid(columns: gridColumns, spacing: 6) {
+            ForEach(items, id: \.key) { item in
+                let score = formattedScore(item)
+                Button { onPreview(item) } label: {
+                    Color.clear
+                        .aspectRatio(2 / 3, contentMode: .fit)
+                        .overlay {
+                            TrackingCoverImage(urlString: item.coverUrl, maxPixelSize: 400) {
+                                Rectangle().fill(.quaternary)
+                                    .overlay { Image(systemName: "photo").font(.caption).foregroundStyle(.secondary) }
+                            }
+                        }
+                        .overlay(alignment: .bottomLeading) {
+                            Text(item.title)
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                                .padding(.horizontal, 5)
+                                .padding(.top, 16)
+                                .padding(.bottom, 5)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(
+                                    LinearGradient(colors: [.clear, .black.opacity(0.76)],
+                                                   startPoint: .top, endPoint: .bottom)
+                                )
+                        }
+                        .overlay(alignment: .topTrailing) {
+                            if let score {
+                                HStack(spacing: 1.5) {
+                                    Image(systemName: "star.fill")
+                                        .font(.system(size: 7.5, weight: .bold))
+                                        .foregroundStyle(.yellow)
+                                    Text(verbatim: score)
+                                        .font(.system(size: 9.5, weight: .bold).monospacedDigit())
+                                        .foregroundStyle(.white)
+                                }
+                                .padding(.horizontal, 4.5)
+                                .padding(.vertical, 2)
+                                .background(.black.opacity(0.58), in: .capsule)
+                                .padding(4)
+                            }
+                        }
+                        .clipShape(shape)
+                        .overlay { shape.strokeBorder(.primary.opacity(0.12), lineWidth: 0.5) }
+                        .background {
+                            shape.fill(Color(uiColor: .secondarySystemBackground))
+                                .shadow(color: .black.opacity(0.12), radius: 2, y: 1)
+                        }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel([item.title, score.map { String(localized: "评分 \($0)") }]
+                    .compactMap { $0 }.joined(separator: "，"))
+                .accessibilityIdentifier("tracking.preview.\(item.key)")
+            }
+        }
+    }
+}
+
+/// Genre / category entry cards: each card holds an ultra-compact 2×2 textless cover mosaic drawn from already-loaded
+/// home works (zero extra network requests) with the category title overlaid at the bottom.
+private struct GenreCoverMosaicGrid<Destination: View>: View {
+    let options: [IosTrackingSectionOption]
+    let pool: [IosTrackingItem]
+    let columns: Int
+    @ViewBuilder let destination: (IosTrackingSectionOption) -> Destination
+
+    private var gridColumns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: 8), count: max(columns, 1))
+    }
+
+    private func covers(for option: IosTrackingSectionOption, index: Int) -> [String?] {
+        let needleTitle = option.title.lowercased()
+        let needleValue = option.value.lowercased()
+        var urls: [String] = []
+        var seen = Set<String>()
+        for item in pool {
+            guard let url = item.coverUrl else { continue }
+            let matched = item.tags.contains { tag in
+                let lower = tag.lowercased()
+                return lower == needleTitle || lower == needleValue
+                    || lower.contains(needleTitle) || needleTitle.contains(lower)
+            }
+            if matched && seen.insert(url).inserted {
+                urls.append(url)
+                if urls.count == 4 { break }
+            }
+        }
+        if urls.count < 4 && !pool.isEmpty {
+            let start = (index * 4) % pool.count
+            for offset in 0..<pool.count where urls.count < 4 {
+                if let url = pool[(start + offset) % pool.count].coverUrl, seen.insert(url).inserted {
+                    urls.append(url)
+                }
+            }
+        }
+        while urls.count < 4 {
+            urls.append("")
+        }
+        return urls.map { $0.isEmpty ? nil : $0 }
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        LazyVGrid(columns: gridColumns, spacing: 8) {
+            ForEach(Array(options.enumerated()), id: \.element.value) { index, option in
+                let mosaic = covers(for: option, index: index)
+                NavigationLink { destination(option) } label: {
+                    VStack(spacing: 2) {
+                        HStack(spacing: 2) {
+                            tinyTile(mosaic[0])
+                            tinyTile(mosaic[1])
+                        }
+                        HStack(spacing: 2) {
+                            tinyTile(mosaic[2])
+                            tinyTile(mosaic[3])
+                        }
+                    }
+                    .padding(2)
+                    .background(Color(uiColor: .secondarySystemGroupedBackground))
+                    .overlay(alignment: .bottomLeading) {
+                        Text(option.title)
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                            .padding(.horizontal, 6)
+                            .padding(.top, 16)
+                            .padding(.bottom, 5)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(
+                                LinearGradient(colors: [.clear, .black.opacity(0.78)],
+                                               startPoint: .top, endPoint: .bottom)
+                            )
+                    }
+                    .clipShape(shape)
+                    .overlay { shape.strokeBorder(.primary.opacity(0.12), lineWidth: 0.5) }
+                    .shadow(color: .black.opacity(0.1), radius: 2.5, y: 1)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(option.title)
+                .accessibilityIdentifier("browse.genre.\(option.value)")
+            }
+        }
+    }
+
+    private func tinyTile(_ url: String?) -> some View {
+        Color.clear
+            .aspectRatio(2 / 3, contentMode: .fit)
+            .overlay {
+                if let url {
+                    TrackingCoverImage(urlString: url, maxPixelSize: 220) {
+                        Rectangle().fill(.quaternary)
+                    }
+                } else {
+                    Rectangle().fill(.quaternary)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+    }
+}
+
+/// Toolbar avatar control for the selected tracking site: shows the user's avatar or initial when signed in (opening
+/// a quick account menu), or a sign-in avatar prompt when signed out (opening the login sheet).
+private struct TrackingAccountAvatarButton: View {
+    let site: IosTrackingSite
+    @ObservedObject var accountsModel: TrackingAccountsModel
+    let onOpenSheet: () -> Void
+
+    private var username: String? { accountsModel.accounts[site.id] }
+    private var avatarUrl: String? { accountsModel.avatars[site.id] }
+
+    var body: some View {
+        if let username {
+            Menu {
+                Text("\(site.title) · \(username)")
+                Button {
+                    onOpenSheet()
+                } label: {
+                    Label("账号与我的列表", systemImage: "person.crop.circle")
+                }
+                Divider()
+                Button(role: .destructive) {
+                    Task { try? await accountsModel.disconnect(site.id) }
+                } label: {
+                    Label("断开账号连接", systemImage: "rectangle.portrait.and.arrow.right")
+                }
+            } label: {
+                avatarView(username: username)
+            }
+            .accessibilityLabel(String(localized: "\(site.title) 账号：\(username)"))
+            .accessibilityIdentifier("browse.account")
+        } else {
+            Button(action: onOpenSheet) {
+                Image(systemName: "person.crop.circle.badge.plus")
+                    .font(.title3)
+            }
+            .accessibilityLabel(String(localized: "登录 \(site.title) 账号"))
+            .accessibilityIdentifier("browse.account")
+        }
+    }
+
+    @ViewBuilder
+    private func avatarView(username: String) -> some View {
+        if let avatarUrl {
+            TrackingCoverImage(urlString: avatarUrl, maxPixelSize: 120) {
+                initialCircle(username)
+            }
+            .frame(width: 28, height: 28)
+            .clipShape(.circle)
+            .overlay { Circle().strokeBorder(.primary.opacity(0.15), lineWidth: 0.5) }
+        } else {
+            initialCircle(username)
+        }
+    }
+
+    private func initialCircle(_ username: String) -> some View {
+        Text(String(username.prefix(1)).uppercased())
+            .font(.caption.weight(.bold))
+            .foregroundStyle(.tint)
+            .frame(width: 28, height: 28)
+            .background(Color.accentColor.opacity(0.16), in: .circle)
+            .overlay { Circle().strokeBorder(Color.accentColor.opacity(0.3), lineWidth: 0.5) }
+    }
+}
+
+/// Immersive work card for browse home rails: title over a bottom gradient scrim, top-right score capsule when rated,
+/// and subtle book-spine/hairline rim matching ContentCollection's compact and movie grid cards.
+private struct ImmersiveTrackingCard: View {
+    let item: IosTrackingItem
+    let style: HomeRailStyle
+    let isFeatured: Bool
+
+    @ScaledMetric(relativeTo: .caption) private var posterWidth: CGFloat = 112
+    @ScaledMetric(relativeTo: .caption) private var mixPosterWidth: CGFloat = 120
+    @ScaledMetric(relativeTo: .subheadline) private var featuredWidth: CGFloat = 224
+    @ScaledMetric(relativeTo: .subheadline) private var movieWidth: CGFloat = 216
+
+    private var cardSize: CGSize {
+        switch style {
+        case .featuredMix:
+            let baseWidth = min(mixPosterWidth, 148)
+            let height = baseWidth * 1.5
+            return isFeatured ? CGSize(width: min(featuredWidth, 280), height: height)
+                              : CGSize(width: baseWidth, height: height)
+        case .movieWide:
+            let width = min(movieWidth, 264)
+            return CGSize(width: width, height: width * 9 / 16)
+        case .immersivePoster, .coverWall:
+            let width = min(posterWidth, 140)
+            return CGSize(width: width, height: width * 1.5)
+        }
+    }
+
+    private var cornerRadius: CGFloat {
+        if isFeatured { return 14 }
+        return style == .movieWide ? 12 : 10
+    }
+
+    private var isPortrait: Bool { cardSize.width < cardSize.height }
+
+    private var formattedScore: String? {
+        guard let score = item.score, item.scoreMax > 0, score.floatValue > 0 else { return nil }
+        return String(format: "%.1f", score.floatValue / item.scoreMax * 10)
+    }
+
+    private var subtitle: String? {
+        if let date = item.releaseDate.flatMap(TrackingLocalDate.date) {
+            return String(localized: "\(date.formatted(.dateTime.month().day())) 发售")
+        }
+        var parts: [String] = []
+        if let year = item.year, year.intValue > 0 { parts.append(String(year.intValue)) }
+        if isFeatured || style == .movieWide {
+            parts.append(contentsOf: item.tags.prefix(2))
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    var body: some View {
+        let size = cardSize
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        ZStack(alignment: .bottomLeading) {
+            TrackingCoverImage(urlString: item.coverUrl, maxPixelSize: isFeatured || style == .movieWide ? 800 : 600) {
+                Rectangle().fill(.quaternary)
+                    .overlay { Image(systemName: "photo").foregroundStyle(.secondary) }
+            }
+            .frame(width: size.width, height: size.height)
+            .clipped()
+
+            if isPortrait {
+                // Book-spine shading matching ContentCollection's CoverFrame.
+                LinearGradient(colors: [.black.opacity(0.22), .black.opacity(0.05), .clear],
+                               startPoint: .leading, endPoint: .trailing)
+                    .frame(width: 5)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .allowsHitTesting(false)
+            }
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.title)
+                    .font(isFeatured ? .subheadline.weight(.bold) : style == .movieWide ? .footnote.weight(.semibold) : .caption.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                if let subtitle, isFeatured || style == .movieWide {
+                    Text(subtitle)
+                        .font(.caption2)
+                        .foregroundStyle(.white.opacity(0.82))
+                        .lineLimit(1)
+                }
+            }
+            .padding(.horizontal, isFeatured || style == .movieWide ? 10 : 7)
+            .padding(.top, isFeatured ? 34 : 24)
+            .padding(.bottom, isFeatured || style == .movieWide ? 9 : 7)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                LinearGradient(stops: [
+                    .init(color: .clear, location: 0),
+                    .init(color: .black.opacity(0.42), location: 0.48),
+                    .init(color: .black.opacity(0.82), location: 1),
+                ], startPoint: .top, endPoint: .bottom)
+            )
+            .allowsHitTesting(false)
+        }
+        .frame(width: size.width, height: size.height)
+        .overlay(alignment: .topTrailing) {
+            if let formattedScore {
+                HStack(spacing: 2.5) {
+                    Image(systemName: "star.fill")
+                        .font(.system(size: isFeatured ? 10 : 9, weight: .bold))
+                        .foregroundStyle(.yellow)
+                    Text(verbatim: formattedScore)
+                        .font((isFeatured ? Font.caption.weight(.bold) : Font.caption2.weight(.bold)).monospacedDigit())
+                        .foregroundStyle(.white)
+                }
+                .padding(.horizontal, isFeatured ? 7 : 6)
+                .padding(.vertical, 3)
+                .background(.black.opacity(0.58), in: .capsule)
+                .overlay { Capsule().strokeBorder(.white.opacity(0.18), lineWidth: 0.5) }
+                .padding(isFeatured ? 8 : 6)
+                .allowsHitTesting(false)
+            }
+        }
+        .clipShape(shape)
+        .overlay { shape.strokeBorder(.primary.opacity(0.12), lineWidth: 0.5) }
+        .background {
+            shape.fill(Color(uiColor: .secondarySystemBackground))
+                .shadow(color: .black.opacity(0.14), radius: isFeatured ? 6 : 3, y: isFeatured ? 3 : 1.5)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([item.title, formattedScore.map { String(localized: "评分 \($0)") }, subtitle]
+            .compactMap { $0 }.joined(separator: "，"))
+    }
+}
+
+/// High-density 4-column (6 on regular) immersive compact grid for local taste suggestions.
+private struct SuggestionCollage: View {
+    let runtime: IosSources
+    let items: [IosSourceContent]
+    let columns: Int
+
+    private var gridColumns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: 6), count: max(columns, 1))
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        LazyVGrid(columns: gridColumns, spacing: 6) {
+            ForEach(items, id: \.id) { content in
+                NavigationLink { SourceDetailsView(runtime: runtime, content: content) } label: {
+                    Color.clear
+                        .aspectRatio(2 / 3, contentMode: .fit)
+                        .overlay { CoverImage(runtime: runtime, content: content) }
+                        .overlay(alignment: .bottomLeading) {
+                            Text(content.title)
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                                .padding(.horizontal, 5)
+                                .padding(.top, 16)
+                                .padding(.bottom, 5)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(
+                                    LinearGradient(colors: [.clear, .black.opacity(0.76)],
+                                                   startPoint: .top, endPoint: .bottom)
+                                )
+                        }
+                        .clipShape(shape)
+                        .overlay { shape.strokeBorder(.primary.opacity(0.12), lineWidth: 0.5) }
+                        .background {
+                            shape.fill(Color(uiColor: .secondarySystemBackground))
+                                .shadow(color: .black.opacity(0.12), radius: 2, y: 1)
+                        }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(content.title)
+                .accessibilityIdentifier("browse.suggestion.\(content.id)")
+            }
+        }
+    }
+}
+
+/// Paged full view for an account's personalized recommendations; kept in memory only and cleared on sign-out.
+private struct TrackingPersonalRecommendationsView: View {
+    let site: IosTrackingSite
+    let mediaKind: String
+    let caption: String
+    @ObservedObject var accounts: TrackingAccountsModel
+    @EnvironmentObject private var library: LibraryModel
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @State private var items: [IosTrackingItem] = []
+    @State private var page: Int32 = 0
+    @State private var hasMore = false
+    @State private var loading = false
+    @State private var error: String?
+    @State private var request: UUID?
+    @State private var openedWork: TrackingPreviewSelection?
+
+    private var identity: String { "\(site.id)|\(mediaKind)|\(accounts.revision)" }
+    private var posterWidth: CGFloat { sizeClass == .regular ? 132 : 108 }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text(caption)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 16)
+                if accounts.accounts[site.id] == nil {
+                    ContentUnavailableView("请先连接账号", systemImage: "person.crop.circle.badge.exclamationmark",
+                                           description: Text("登录 \(site.title) 后即可查看专属推荐。"))
+                        .padding(.horizontal, 16)
+                } else if items.isEmpty && loading {
+                    ProgressView("正在读取…")
+                        .frame(maxWidth: .infinity, minHeight: 160)
+                } else if items.isEmpty, let error {
+                    VStack(spacing: 10) {
+                        Text(error).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center)
+                        Button("重试") { Task { await load(reset: true) } }
+                            .buttonStyle(.bordered)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 160)
+                    .padding(.horizontal, 16)
+                } else if items.isEmpty {
+                    ContentUnavailableView("暂无专属推荐", systemImage: "sparkles",
+                                           description: Text("在 \(site.title) 记录更多作品或评分后，这里会为你生成推荐。"))
+                        .padding(.horizontal, 16)
+                } else {
+                    let size = CGSize(width: posterWidth, height: posterWidth * 1.5)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: posterWidth), spacing: 10, alignment: .top)],
+                              spacing: 12) {
+                        ForEach(items, id: \.key) { item in
+                            Button {
+                                if let tracking = library.library?.tracking {
+                                    openedWork = TrackingPreviewSelection(item: item, tracking: tracking)
+                                }
+                            } label: {
+                                ImmersiveTrackingPoster(
+                                    item: item,
+                                    size: size,
+                                    cornerRadius: 10,
+                                    titleFont: .caption.weight(.semibold),
+                                    showsSubtitle: false,
+                                    compactBadge: true
+                                )
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("tracking.preview.\(item.remoteId)")
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    if loading {
+                        ProgressView().frame(maxWidth: .infinity).padding(.vertical, 12)
+                    } else if let error {
+                        VStack(spacing: 8) {
+                            Text(error).font(.footnote).foregroundStyle(.red)
+                            Button("重试") { Task { await load(reset: false) } }
+                                .buttonStyle(.bordered)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                    } else if hasMore {
+                        Button("加载更多") { Task { await load(reset: false) } }
+                            .buttonStyle(.bordered)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                            .accessibilityIdentifier("browse.personal.loadMore")
+                    }
+                }
+            }
+            .padding(.vertical, 12)
+        }
+        .background(Color(uiColor: .systemGroupedBackground))
+        .navigationTitle("专属推荐")
+        .navigationBarTitleDisplayMode(.inline)
+        .refreshable { await load(reset: true) }
+        .onChange(of: accounts.accounts) { _, _ in
+            items = []
+            page = 0
+            hasMore = false
+            error = nil
+            request = nil
+        }
+        .task(id: identity) { await load(reset: true) }
+        .navigationDestination(item: $openedWork) { selection in
+            SourceDetailsView(trackingItem: selection.item, tracking: selection.tracking)
+        }
+    }
+
+    @MainActor private func load(reset: Bool) async {
+        guard accounts.accounts[site.id] != nil,
+              accounts.supportsRecommendations(service: site.id, kind: mediaKind) else {
+            items = []; page = 0; hasMore = false; error = nil
+            return
+        }
+        guard reset || (!loading && hasMore) else { return }
+        let token = UUID()
+        request = token
+        loading = true
+        error = nil
+        if reset { items = []; page = 0; hasMore = false }
+        defer { if request == token { loading = false } }
+        do {
+            let next = page + 1
+            let result = try await accounts.recommendations(service: site.id, kind: mediaKind, page: next)
+            guard !Task.isCancelled, request == token else { return }
+            var keys = Set(items.map(\.key))
+            items += result.items.filter { $0.mediaKind == mediaKind && keys.insert($0.key).inserted }
+            page = next
+            hasMore = result.hasMore
+        } catch {
+            if !Task.isCancelled, request == token {
+                self.error = error.localizedDescription
+            }
+        }
+    }
+}

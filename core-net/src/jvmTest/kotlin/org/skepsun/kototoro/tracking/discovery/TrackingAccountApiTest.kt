@@ -11,7 +11,8 @@ import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 
 class TrackingAccountApiTest {
-    private val configs = (1..7).associateWith { TrackingClientConfig("client-$it", "secret-$it") }
+    private val configs = (1..7).associateWith { TrackingClientConfig("client-$it", "secret-$it") } +
+        (9 to TrackingClientConfig("tmdb-key"))
 
     @Test
     fun `manual tracking creates entries in every service and an absent rating remains unrated`() = runTest {
@@ -95,7 +96,7 @@ class TrackingAccountApiTest {
     }
 
     @Test
-    fun `OAuth binds state redirect and MAL verifier to the registered client`() {
+    fun `OAuth binds state redirect and MAL verifier to the registered client`() = runTest {
         val client = HttpClient(MockEngine { error("Authorization URL must not make a request") })
         try {
             val api = TrackingAccountApi(client, configs)
@@ -227,6 +228,187 @@ class TrackingAccountApiTest {
             org.junit.jupiter.api.assertThrows<IllegalArgumentException> {
                 kotlinx.coroutines.runBlocking { api.update(TrackingSession(7, "token"), "MANGA", TrackingEntry(42), false) }
             }
+        } finally { client.close() }
+    }
+
+    @Test
+    fun `TMDB sign-in turns the approved request token into a session and reads the account`() = runTest {
+        val client = HttpClient(MockEngine { request ->
+            assertEquals("tmdb-key", request.url.parameters["api_key"])
+            assertNull(request.headers[HttpHeaders.Authorization])
+            when (request.url.encodedPath) {
+                "/3/authentication/token/new" -> respondJson("""{"success":true,"request_token":"req-token"}""")
+                "/3/authentication/session/new" -> {
+                    assertEquals("POST", request.method.value)
+                    assertEquals("approved-token", json(request.body.toByteArray().decodeToString()).str("request_token"))
+                    respondJson("""{"success":true,"session_id":"sess-1"}""")
+                }
+                "/3/account" -> {
+                    assertEquals("sess-1", request.url.parameters["session_id"])
+                    respondJson("""{"id":77,"username":"","name":"Viewer","avatar":{"gravatar":{"hash":"abc"},"tmdb":{"avatar_path":"/me.jpg"}}}""")
+                }
+                else -> error("Unexpected ${request.url}")
+            }
+        })
+        try {
+            val api = TrackingAccountApi(client, configs)
+            assertEquals("https://www.themoviedb.org/authenticate/req-token?redirect_to=kototoro://tmdb-auth",
+                api.authorizationUrl(9, "state", "verifier"))
+            val session = api.authorize(9, "approved-token", "")
+            assertEquals(TrackingSession(9, "sess-1", null, "77", "Viewer", "https://image.tmdb.org/t/p/w185/me.jpg"), session)
+        } finally { client.close() }
+    }
+
+    @Test
+    fun `TMDB avatar falls back to gravatar and failures never expose the key or session`() = runTest {
+        val client = HttpClient(MockEngine { request ->
+            if (request.url.encodedPath == "/3/account") respondJson("""{"id":5,"username":"me","avatar":{"gravatar":{"hash":"abc"},"tmdb":{"avatar_path":null}}}""")
+            else respondJson("""{"status_message":"Invalid"}""", HttpStatusCode.Unauthorized)
+        })
+        try {
+            val api = TrackingAccountApi(client, configs)
+            assertEquals("https://www.gravatar.com/avatar/abc", api.connectToken(9, "sess-1").avatarUrl)
+            val error = org.junit.jupiter.api.assertThrows<RedactedResponseException> {
+                kotlinx.coroutines.runBlocking { api.entry(TrackingSession(9, "sess-1", userId = "5"), 84, "VIDEO") }
+            }
+            assertEquals(401, error.response.status.value)
+            assertFalse(error.message.contains("tmdb-key")); assertFalse(error.message.contains("sess-1"))
+        } finally { client.close() }
+    }
+
+    @Test
+    fun `TMDB maps watchlist to planned and ratings to completed for movies and shows`() = runTest {
+        val client = HttpClient(MockEngine { request ->
+            assertEquals("sess", request.url.parameters["session_id"])
+            respondJson(when (request.url.encodedPath) {
+                "/3/account/5/watchlist/movies" -> """{"results":[{"id":10,"title":"电影"}],"total_pages":1}"""
+                "/3/account/5/watchlist/tv" -> """{"results":[{"id":20,"name":"剧集"}],"total_pages":1}"""
+                "/3/account/5/rated/movies" -> """{"results":[{"id":11,"title":"评分电影","rating":8.5}]}"""
+                "/3/movie/10/account_states" -> """{"id":10,"rated":false,"watchlist":true}"""
+                "/3/tv/20/account_states" -> """{"id":20,"rated":{"value":7.5},"watchlist":false}"""
+                "/3/movie/12/account_states" -> """{"id":12,"rated":false,"watchlist":false}"""
+                else -> error("Unexpected ${request.url}")
+            })
+        })
+        try {
+            val api = TrackingAccountApi(client, configs)
+            val session = TrackingSession(9, "sess", userId = "5")
+            val planned = api.collection(session, "VIDEO", "PLANNED", 1)
+            assertEquals(listOf(20L, 41L), planned.map { it.item.remoteId })
+            assertEquals(listOf("movie", "tv"), planned.map { it.item.remoteType })
+            assertTrue(planned.all { it.entry.status == "PLANNED" && it.entry.score == 0f })
+            val rated = api.collection(session, "VIDEO_MOVIE", "COMPLETED", 1).single()
+            assertEquals(22L, rated.item.remoteId); assertEquals(8.5f, rated.entry.score); assertEquals("COMPLETED", rated.entry.status)
+            assertTrue(api.collection(session, "VIDEO", "READING", 1).isEmpty())
+            assertEquals("PLANNED", api.entry(session, 20, "VIDEO")!!.status)
+            api.entry(session, 41, "VIDEO_TV")!!.let { assertEquals("COMPLETED", it.status); assertEquals(7.5f, it.score) }
+            assertNull(api.entry(session, 24, "VIDEO"))
+        } finally { client.close() }
+    }
+
+    @Test
+    fun `TMDB update toggles the watchlist, rounds ratings to half steps and ignores progress and notes`() = runTest {
+        val calls = mutableListOf<String>()
+        val client = HttpClient(MockEngine { request ->
+            val body = request.body.toByteArray().decodeToString()
+            calls += "${request.method.value} ${request.url.encodedPath} $body"
+            if (request.method == HttpMethod.Delete) respondJson("{}", HttpStatusCode.NotFound) else respondJson("""{"success":true}""")
+        })
+        try {
+            val api = TrackingAccountApi(client, configs)
+            val session = TrackingSession(9, "sess", userId = "5")
+            val planned = api.update(session, "VIDEO", TrackingEntry(41, status = "PLANNED", progress = 3, score = 7.3f, note = "n"), false)
+            assertEquals(TrackingEntry(41, status = "PLANNED", score = 7.5f, remoteStatus = "watchlist"), planned)
+            assertEquals("""POST /3/account/5/watchlist {"media_type":"tv","media_id":20,"watchlist":true}""", calls[0])
+            assertEquals("""POST /3/tv/20/rating {"value":7.5}""", calls[1])
+            calls.clear()
+            api.update(session, "VIDEO", TrackingEntry(20, status = "COMPLETED", score = 0.1f), true)
+            assertEquals("""POST /3/account/5/watchlist {"media_type":"movie","media_id":10,"watchlist":false}""", calls[0])
+            assertEquals("""POST /3/movie/10/rating {"value":0.5}""", calls[1])
+            calls.clear()
+            api.update(session, "VIDEO", TrackingEntry(20, status = "DROPPED"), true)
+            assertTrue(calls[1].startsWith("DELETE /3/movie/10/rating"))
+            calls.clear()
+            assertEquals(TrackingEntry(20, progress = 1), api.advance(session, "VIDEO", TrackingEntry(20, progress = 1), 2))
+            assertTrue(calls.isEmpty())
+        } finally { client.close() }
+    }
+
+    @Test
+    fun `personalized recommendations are limited to supported sites and kinds`() {
+        val api = TrackingAccountApi(HttpClient(MockEngine { error("no request") }), configs)
+        for (kind in listOf("VIDEO", "MANGA", "NOVEL")) assertTrue(api.supportsPersonalizedRecommendations(2, kind))
+        assertTrue(api.supportsPersonalizedRecommendations(3, "VIDEO"))
+        assertFalse(api.supportsPersonalizedRecommendations(3, "MANGA"))
+        assertTrue(api.supportsPersonalizedRecommendations(9, "VIDEO"))
+        assertFalse(api.supportsPersonalizedRecommendations(9, "NOVEL"))
+        for (service in listOf(1, 4, 5, 6, 7, 10)) assertFalse(api.supportsPersonalizedRecommendations(service, "VIDEO"))
+    }
+
+    @Test
+    fun `MAL suggestions page with offsets and report more from paging next`() = runTest {
+        val client = HttpClient(MockEngine { request ->
+            assertEquals("/v2/anime/suggestions", request.url.encodedPath)
+            assertEquals("20", request.url.parameters["offset"])
+            assertEquals("Bearer token", request.headers[HttpHeaders.Authorization])
+            respondJson("""{"data":[{"node":{"id":1,"title":"A","main_picture":{"large":"https://img/a.jpg"},"mean":8.1,
+                "start_date":"2020-04-01","num_episodes":12}},{"node":{"id":1,"title":"A"}},{"node":{"id":2,"title":"B"}}],
+                "paging":{"next":"https://api.myanimelist.net/v2/anime/suggestions?offset=40"}}""")
+        })
+        try {
+            val page = TrackingAccountApi(client, configs).personalizedRecommendations(TrackingSession(3, "token"), "VIDEO", 2)
+            assertEquals(listOf(1L, 2L), page.items.map { it.remoteId })
+            assertEquals(2020, page.items.first().year); assertEquals(12, page.items.first().totalChapters)
+            assertTrue(page.hasMore)
+        } finally { client.close() }
+    }
+
+    @Test
+    fun `AniList recommendations keep the requested kind and skip works already on the list`() = runTest {
+        val client = HttpClient(MockEngine { request ->
+            val query = json(request.body.toByteArray().decodeToString()).str("query")!!
+            assertTrue(query.contains("onList: true")); assertTrue(query.contains("page: 3"))
+            respondJson("""{"data":{"Page":{"pageInfo":{"hasNextPage":true},"recommendations":[
+                {"mediaRecommendation":{"id":1,"type":"MANGA","format":"NOVEL","title":{"userPreferred":"Novel"},"mediaListEntry":null}},
+                {"mediaRecommendation":{"id":2,"type":"MANGA","format":"MANGA","title":{"userPreferred":"Manga"},"mediaListEntry":null}},
+                {"mediaRecommendation":{"id":3,"type":"MANGA","format":"NOVEL","title":{"userPreferred":"Read"},"mediaListEntry":{"id":9}}},
+                {"mediaRecommendation":null},
+                {"mediaRecommendation":{"id":1,"type":"MANGA","format":"NOVEL","title":{"userPreferred":"Novel"}}}]}}}""")
+        })
+        try {
+            val page = TrackingAccountApi(client, configs).personalizedRecommendations(TrackingSession(2, "token", userId = "1"), "NOVEL", 3)
+            assertEquals(listOf(1L), page.items.map { it.remoteId })
+            assertEquals("NOVEL", page.items.single().mediaKind)
+            assertTrue(page.hasMore)
+        } finally { client.close() }
+    }
+
+    @Test
+    fun `TMDB recommendations seed from top ratings and leave out titles already on the account`() = runTest {
+        val requested = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val client = HttpClient(MockEngine { request ->
+            val path = request.url.encodedPath
+            requested += path
+            respondJson(when (path) {
+                "/3/account/5/rated/movies" -> """{"results":[{"id":1,"title":"M1","rating":6},{"id":2,"title":"M2","rating":9}]}"""
+                "/3/account/5/rated/tv" -> """{"results":[{"id":3,"name":"T3","rating":8}]}"""
+                "/3/account/5/watchlist/movies" -> """{"results":[{"id":4,"title":"W4"},{"id":5,"title":"W5"}]}"""
+                "/3/account/5/watchlist/tv" -> """{"results":[]}"""
+                "/3/movie/2/recommendations" -> """{"results":[{"id":100,"title":"R100","media_type":"movie"},{"id":1,"title":"M1","media_type":"movie"}]}"""
+                "/3/tv/3/recommendations" -> """{"results":[{"id":200,"name":"R200","media_type":"tv"},{"id":100,"title":"R100","media_type":"movie"}]}"""
+                "/3/movie/1/recommendations" -> """{"results":[{"id":4,"title":"W4","media_type":"movie"},{"id":300,"title":"R300"}]}"""
+                "/3/movie/4/recommendations" -> """{"results":[{"id":400,"title":"R400"}]}"""
+                else -> error("Unexpected $path")
+            })
+        })
+        try {
+            val api = TrackingAccountApi(client, configs)
+            val session = TrackingSession(9, "sess", userId = "5")
+            val page = api.personalizedRecommendations(session, "VIDEO", 1)
+            assertEquals(listOf(200L, 401L, 800L, 600L), page.items.map { it.remoteId })
+            assertFalse(page.hasMore)
+            assertFalse(requested.contains("/3/movie/5/recommendations"))
+            assertTrue(api.personalizedRecommendations(session, "VIDEO", 2).items.isEmpty())
         } finally { client.close() }
     }
 
