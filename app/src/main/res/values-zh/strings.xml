@@ -3271,6 +3271,7 @@
     <string name="novel_reader_tts_not_ready">TTS 尚未准备好</string>
     <string name="novel_reader_tts_start_failed">TTS 启动失败: %1$s</string>
     <string name="novel_reader_tts_no_system_voice">未检测到可用的系统音色</string>
+    <string name="novel_reader_tts_engine_failed">朗读引擎无法启动。请在系统设置中选择或安装语音引擎，或在朗读设置中换用其他引擎。</string>
     <string name="novel_reader_tts_no_http_config">尚未导入任何网络音源配置，请前往设置导入</string>
     <string name="novel_reader_tts_notification_reading">朗读中...</string>
     <string name="novel_reader_no_chapters">暂无章节</string>

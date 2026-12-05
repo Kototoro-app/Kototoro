@@ -476,6 +476,11 @@ class NovelReaderActivity :
                     } else if (state == org.skepsun.kototoro.reader.novel.tts.TtsState.IDLE) {
                         ttsPlaybackChapterId = null
                         composeReaderViewModel.publishTtsHighlight(null, null)
+                    } else if (state == org.skepsun.kototoro.reader.novel.tts.TtsState.ERROR) {
+                        // Nothing could be synthesized (no engine starts, or every request failed): say so and stop
+                        // instead of sitting on a silent "playing" session.
+                        showReaderMessage(getString(R.string.novel_reader_tts_engine_failed), 3500L)
+                        ttsService?.stopTts()
                     }
 
                     // 当当前页朗读完成时，自动翻页并继续朗读
@@ -2684,9 +2689,9 @@ class NovelReaderActivity :
         val isSystem = prefs.getString("tts_engine_type", "SYSTEM") == "SYSTEM"
 
         if (isSystem) {
-            var localTts: android.speech.tts.TextToSpeech? = null
-            localTts = android.speech.tts.TextToSpeech(this) { status ->
-                if (status == android.speech.tts.TextToSpeech.SUCCESS) {
+            // Falls back to each installed engine when no default engine is set (see openSystemTextToSpeech).
+            org.skepsun.kototoro.reader.novel.tts.engine.openSystemTextToSpeech(this) { localTts ->
+                if (localTts != null) {
                     val voices = try { localTts?.voices?.toList() ?: emptyList() } catch (e: Exception) { emptyList() }
 
                     runOnUiThread {
@@ -2735,7 +2740,7 @@ class NovelReaderActivity :
                         }
                     }
                 } else {
-                    localTts?.shutdown()
+                    runOnUiThread { showReaderMessage(getString(R.string.novel_reader_tts_no_system_voice), 2000L) }
                 }
             }
         } else {

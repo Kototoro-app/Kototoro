@@ -3713,6 +3713,7 @@
     <string name="novel_reader_tts_not_ready">語音朗讀尚未準備就緒</string>
     <string name="novel_reader_tts_start_failed">啟動語音朗讀失敗：%1$s</string>
     <string name="novel_reader_tts_no_system_voice">沒有可用的系統語音</string>
+    <string name="novel_reader_tts_engine_failed">朗讀引擎無法啟動。請喺系統設定揀選或安裝語音引擎，或者喺朗讀設定改用其他引擎。</string>
     <string name="novel_reader_tts_no_http_config">尚未匯入線上語音設定。請至「設定」中匯入</string>
     <string name="novel_reader_tts_notification_reading">正在朗讀…</string>
     <string name="novel_reader_no_chapters">沒有章節</string>
