@@ -10,8 +10,6 @@ import androidx.compose.ui.unit.dp
 import org.skepsun.kototoro.core.extensions.SourceInputIntent
 import org.skepsun.kototoro.core.extensions.detectSourceInput
 import java.nio.file.Path
-import javax.swing.JFileChooser
-import javax.swing.filechooser.FileNameExtensionFilter
 import org.skepsun.kototoro.core.ui.buttons.Button
 import org.skepsun.kototoro.core.ui.buttons.OutlinedButton
 import org.skepsun.kototoro.core.ui.buttons.TextButton
@@ -98,13 +96,8 @@ internal fun DesktopExtensionImportDialog(
                 Text(desktopText("extensions.localFileHint"), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedButton({
-                    val chooser = JFileChooser().apply {
-                        fileFilter = FileNameExtensionFilter(desktopText("extensions.localFileFilter"),
-                            "jar", "apk", "cs3", "json")
-                    }
-                    if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
-                        onFile(chooser.selectedFile.toPath())
-                    }
+                    DesktopFileDialogs.openFile(AndroidStrings["import_file"], "jar", "apk", "cs3", "json")
+                        ?.let { onFile(it.toPath()) }
                 }, enabled = enabled, modifier = Modifier.testTag("extension-import-file")) {
                     Text(AndroidStrings["import_file"])
                 }

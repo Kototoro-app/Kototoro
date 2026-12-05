@@ -26,7 +26,6 @@ import org.skepsun.kototoro.core.ui.settings.SettingsSliderRow
 import org.skepsun.kototoro.core.ui.settings.SettingsSwitchRow
 import java.text.DateFormat
 import java.util.Date
-import javax.swing.JFileChooser
 
 /**
  * Android's WebDAV backup destination on the backups page: where the files live, a connection test, the library upload,
@@ -181,14 +180,10 @@ internal fun DesktopWebDavSection(controller: DesktopController, ui: DesktopWebD
                     modifier = Modifier.testTag("webdav-local-open"),
                 ) {
                     TextButton(onClick = {
-                        val chooser = JFileChooser().apply {
-                            fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
-                            dialogTitle = AndroidStrings["backups_output_directory"]
-                            ui.localDirectory?.let { selectedFile = it.toFile() }
-                        }
-                        if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
-                            controller.webDavOutputDirectory(chooser.selectedFile.toPath())
-                        }
+                        DesktopFileDialogs.chooseDirectory(
+                            AndroidStrings["backups_output_directory"],
+                            ui.localDirectory?.toFile(),
+                        )?.let { controller.webDavOutputDirectory(it.toPath()) }
                     }, enabled = enabled, modifier = Modifier.testTag("webdav-local-choose")) {
                         Text(desktopText("webdav.choose"))
                     }

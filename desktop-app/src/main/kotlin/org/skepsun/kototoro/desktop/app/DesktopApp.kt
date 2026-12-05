@@ -76,8 +76,6 @@ import org.skepsun.kototoro.list.ui.compose.contentCardBadgeMetricsFor
 import org.skepsun.kototoro.list.ui.compose.rememberCoverRimBorderBrush
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import javax.swing.JFileChooser
-import javax.swing.filechooser.FileNameExtensionFilter
 
 @Composable
 fun DesktopStartup(error: String?) = DesktopTheme {
@@ -337,10 +335,10 @@ internal fun DesktopSourcePane(controller: DesktopController, state: DesktopAppS
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(desktopText("browse.mySources"), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Ink)
         Button(onClick = {
-            val chooser = JFileChooser().apply {
-                fileFilter = FileNameExtensionFilter(desktopText("browse.importFilter"), "jar", "apk", "cs3")
-            }
-            if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) controller.importJar(chooser.selectedFile.toPath())
+            // The native picker accepts the same three containers the importer reads.
+            val file = DesktopFileDialogs.openFile(desktopText("browse.importExtension"), "jar", "apk", "cs3")
+                ?: return@Button
+            controller.importJar(file.toPath())
         }, enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text(desktopText("browse.importExtension")) }
         HorizontalDivider()
         Text(desktopText("browse.sources", sources.size), fontWeight = FontWeight.SemiBold)

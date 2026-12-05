@@ -21,8 +21,6 @@ import org.skepsun.kototoro.core.ui.settings.SettingsValueRow
 import java.util.Date
 import java.text.DateFormat
 import java.util.Locale
-import javax.swing.JFileChooser
-import javax.swing.filechooser.FileNameExtensionFilter
 import org.skepsun.kototoro.core.ui.buttons.Button
 import org.skepsun.kototoro.core.ui.buttons.OutlinedButton
 
@@ -49,13 +47,13 @@ internal fun DesktopBackupsPanel(controller: DesktopController, closing: Boolean
                 summary = desktopText("backups.exportDetail"),
             ) {
                 Button(onClick = {
-                    val chooser = JFileChooser().apply {
-                        fileFilter = FileNameExtensionFilter(desktopText("backups.filterName"), "zip")
-                        selectedFile = java.io.File("kototoro-library-${System.currentTimeMillis()}.zip")
-                    }
-                    if (chooser.showSaveDialog(null) == JFileChooser.APPROVE_OPTION) {
-                        controller.exportLibraryBackup(chooser.selectedFile.toPath())
-                    }
+                    // The host's native save dialog, with the archive name already in the field.
+                    val file = DesktopFileDialogs.saveFile(
+                        desktopText("backups.export"),
+                        "kototoro-library-${System.currentTimeMillis()}.zip",
+                        "zip",
+                    ) ?: return@Button
+                    controller.exportLibraryBackup(file.toPath())
                 }, enabled = enabled, modifier = Modifier.testTag("backup-export")) { Text(desktopText("backups.export")) }
             }
             SettingsRowDivider()
@@ -67,10 +65,8 @@ internal fun DesktopBackupsPanel(controller: DesktopController, closing: Boolean
                 value = null,
                 enabled = enabled,
                 onClick = {
-                    val chooser = JFileChooser().apply { fileFilter = FileNameExtensionFilter(desktopText("backups.filterNameBoth"), "zip") }
-                    if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
-                        controller.previewLibraryBackup(chooser.selectedFile.toPath())
-                    }
+                    DesktopFileDialogs.openFile(AndroidStrings["restore_backup"], "zip")
+                        ?.let { controller.previewLibraryBackup(it.toPath()) }
                 },
                 testTag = "backup-open",
             )

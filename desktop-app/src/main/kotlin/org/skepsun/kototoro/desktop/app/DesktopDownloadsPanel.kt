@@ -21,7 +21,6 @@ import org.skepsun.kototoro.core.ui.settings.SettingsGroup
 import org.skepsun.kototoro.core.ui.settings.SettingsRowDivider
 import org.skepsun.kototoro.core.ui.settings.SettingsSectionHeader
 import org.skepsun.kototoro.core.ui.settings.SettingsSwitchRow
-import javax.swing.JFileChooser
 
 @Composable
 internal fun DesktopDownloadsPanel(controller: DesktopController, closing: Boolean, inline: Boolean = false) {
@@ -93,13 +92,8 @@ internal fun DesktopDownloadsPanel(controller: DesktopController, closing: Boole
                     Text(desktopText("downloads.batchRemove", batch.removable))
                 }
                 OutlinedButton({
-                    val chooser = JFileChooser().apply {
-                        fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
-                        dialogTitle = desktopText("downloads.exportAll")
-                    }
-                    if (chooser.showSaveDialog(null) == JFileChooser.APPROVE_OPTION) {
-                        controller.exportAllDownloads(chooser.selectedFile.toPath())
-                    }
+                    DesktopFileDialogs.chooseSaveDirectory(desktopText("downloads.exportAll"))
+                        ?.let { controller.exportAllDownloads(it.toPath()) }
                 }, enabled = !closing && !state.busy && completedCount > 0,
                     modifier = Modifier.testTag("download-export-all")) {
                     Text(desktopText("downloads.exportAll"))
@@ -220,13 +214,8 @@ private fun downloadRowActions(
         filled = true, tag = "download-read:$key")
     if (item.status == DesktopDownloadStatus.COMPLETE) {
         actions += DownloadQueueAction(desktopText("downloads.export"), {
-            val chooser = JFileChooser().apply {
-                fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
-                dialogTitle = desktopText("downloads.export")
-            }
-            if (chooser.showSaveDialog(null) == JFileChooser.APPROVE_OPTION) {
-                controller.exportDownload(item.record, chooser.selectedFile.toPath())
-            }
+            DesktopFileDialogs.chooseSaveDirectory(desktopText("downloads.export"))
+                ?.let { controller.exportDownload(item.record, it.toPath()) }
         }, enabled = !closing && !busy, tag = "download-export:$key")
     }
     return actions
