@@ -1090,24 +1090,6 @@ struct TmdbApiKeyView: View {
 
     var body: some View {
         Form {
-            if isLoggedIn || isUsingMirror {
-                Section {
-                    Label {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(isLoggedIn ? "已登录 Bangumi 账号 · 请注意镜像数据风险" : "正在使用第三方镜像接口")
-                                .font(.subheadline.weight(.semibold))
-                            Text("第三方镜像站由社区或个人维护，可能记录访问与检索数据，存在隐私与数据泄露风险。请勿向非官方站点输入账号密码或 Token；本应用的账号授权与进度同步始终直连 Bangumi 官方接口。")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    } icon: {
-                        Image(systemName: "exclamationmark.shield.fill")
-                            .foregroundStyle(.orange)
-                    }
-                    .accessibilityIdentifier("tracking.bangumi.mirrorWarning")
-                }
-            }
-
             Section {
                 SecureField("留空使用内置 API Key", text: $draft)
                     .textInputAutocapitalization(.never)
