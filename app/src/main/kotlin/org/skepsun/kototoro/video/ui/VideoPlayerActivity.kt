@@ -4974,7 +4974,9 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         }
         // What counts as watched. A suspiciously short Cloudstream stream is likely an ad, so it is not snapped.
         val isLikelyAd = currentVideoSource is CloudstreamSource && isSuspiciousCloudstreamPlaybackDuration(dur)
-        val episodePercent = if (completed || isLikelyAd) playedFraction else videoEpisodeProgress(pos, dur)
+        val episodePercent = if (completed || isLikelyAd) playedFraction else {
+            videoEpisodeProgress(pos, dur, appSettings.videoWatchedThreshold)
+        }
 
         android.util.Log.d("VideoPlayer", "Save progress: pos=$pos, dur=$dur, episodePercent=$episodePercent")
 

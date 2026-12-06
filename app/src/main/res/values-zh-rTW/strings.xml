@@ -2475,6 +2475,8 @@
     <string name="video_fallback_super_res_disabled">已臨時關閉視頻超分，以提升播放穩定性</string>
     <string name="video_fast_forward_time">快進 %1$s 秒</string>
     <string name="video_gradient_alpha">視頻漸變不透明度 (%)</string>
+    <string name="video_watched_threshold">劇集看完門檻</string>
+    <string name="video_watched_threshold_summary" formatted="false">播放到該進度即視為看完本集；設為 100% 時需播放到結尾。</string>
     <string name="video_info_audio_codec">音頻編碼: %s</string>
     <string name="video_info_auto">自動</string>
     <string name="video_info_chapter">章節: %s</string>

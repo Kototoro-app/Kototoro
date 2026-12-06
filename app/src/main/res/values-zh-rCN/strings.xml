@@ -1727,6 +1727,8 @@
     <string name="video_cache_size_summary">%1$d MB</string>
     <string name="video_controls_alpha">控件不透明度 (%)</string>
     <string name="video_gradient_alpha">视频渐变不透明度 (%)</string>
+    <string name="video_watched_threshold">剧集看完阈值</string>
+    <string name="video_watched_threshold_summary" formatted="false">播放到该进度即视为看完本集；设为 100% 时需播放到结尾。</string>
     <string name="built_in_sources">内置</string>
     <string name="download_threads">下载线程数</string>
     <string name="download_threads_summary">同时下载图片的任务数量 (1-10)</string>

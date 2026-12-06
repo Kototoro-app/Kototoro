@@ -68,4 +68,12 @@ class ReadingProgressRulesTest {
         assertEquals(0f, videoEpisodeProgress(positionMs = 5_000, durationMs = 0))
         assertEquals(0f, videoEpisodeProgress(positionMs = -1, durationMs = 100))
     }
+
+    @Test
+    fun `the watched threshold is the user's choice within its range`() {
+        assertEquals(1f, videoEpisodeProgress(85, 100, thresholdPercent = 85))
+        assertEquals(0.99f, videoEpisodeProgress(99, 100, thresholdPercent = 100), 0.0001f)
+        assertEquals(1f, videoEpisodeProgress(100, 100, thresholdPercent = 100))
+        assertEquals(0.5f, videoEpisodeProgress(50, 100, thresholdPercent = 0), 0.0001f)
+    }
 }

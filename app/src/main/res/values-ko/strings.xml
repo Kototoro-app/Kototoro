@@ -1446,6 +1446,8 @@
     <string name="network_cache_limit">네트워크 캐시 한도</string>
     <string name="video_controls_alpha">컨트롤 불투명도 (%)</string>
     <string name="video_gradient_alpha">동영상 그라데이션 불투명도 (%)</string>
+    <string name="video_watched_threshold">시청 완료 기준</string>
+    <string name="video_watched_threshold_summary" formatted="false">이 지점까지 재생하면 에피소드를 시청한 것으로 처리합니다. 100%는 끝까지 재생해야 합니다.</string>
     <string name="state_abandoned">하차함</string>
     <string name="enhanced_colors_summary">색조 줄무늬를 줄이지만 성능에 영향을 줄 수 있습니다</string>
     <string name="enhanced_colors">32비트 색상 모드</string>
