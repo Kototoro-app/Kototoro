@@ -813,12 +813,17 @@ private struct TrackingAccountRows: View {
 
 struct TrackingConnectionView: View {
     @AppStorage("tracking.bangumi.apiBase") private var base = "https://api.bgm.tv"
+    @ObservedObject private var trackingAccounts = LibraryModel.shared.trackingAccounts
     @State private var mode = "official"
     @State private var custom = ""
     @State private var message: String?
     @State private var probing = false
     @State private var mirrorStatuses: [MirrorProbe] = []
     @State private var mirrorNote: String?
+    @State private var pendingMirrorUrl: String?
+
+    private var isLoggedIn: Bool { trackingAccounts.accounts[5] != nil }
+    private var isUsingMirror: Bool { base != "https://api.bgm.tv" }
 
     private struct MirrorProbe: Identifiable {
         let url: String
@@ -836,6 +841,24 @@ struct TrackingConnectionView: View {
 
     var body: some View {
         Form {
+            if isLoggedIn || isUsingMirror {
+                Section {
+                    Label {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(isLoggedIn ? "已登录 Bangumi 账号 · 请注意镜像数据风险" : "正在使用第三方镜像接口")
+                                .font(.subheadline.weight(.semibold))
+                            Text("第三方镜像站由社区或个人维护，可能记录访问与检索数据，存在隐私与数据泄露风险。请勿向非官方站点输入账号密码或 Token；本应用的账号授权与进度同步始终直连 Bangumi 官方接口。")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    } icon: {
+                        Image(systemName: "exclamationmark.shield.fill")
+                            .foregroundStyle(.orange)
+                    }
+                    .accessibilityIdentifier("tracking.bangumi.mirrorWarning")
+                }
+            }
+
             Section {
                 Picker("公开资料接口", selection: $mode) {
                     Text("Bangumi 官方").tag("official")
@@ -868,7 +891,7 @@ struct TrackingConnectionView: View {
 
                 ForEach(mirrorStatuses) { item in
                     Button {
-                        applyMirror(item.url)
+                        requestMirrorSwitch(item.url)
                     } label: {
                         HStack(spacing: 10) {
                             Image(systemName: item.available ? "checkmark.circle.fill" : "xmark.circle")
@@ -908,7 +931,33 @@ struct TrackingConnectionView: View {
         .onChange(of: mode) { _, value in
             message = nil
             if value == "official" { base = "https://api.bgm.tv" }
-            if value == "mirror" { base = "https://api.bangumi.pro" }
+            if value == "mirror" { requestMirrorSwitch("https://api.bangumi.pro") }
+        }
+        .alert("使用第三方镜像风险提示", isPresented: Binding(
+            get: { pendingMirrorUrl != nil },
+            set: { if !$0 { pendingMirrorUrl = nil } }
+        )) {
+            Button("取消", role: .cancel) {
+                pendingMirrorUrl = nil
+                mode = base == "https://api.bgm.tv" ? "official" : base == "https://api.bangumi.pro" ? "mirror" : "custom"
+            }
+            Button("继续使用镜像") {
+                if let url = pendingMirrorUrl {
+                    pendingMirrorUrl = nil
+                    applyMirror(url)
+                }
+            }
+        } message: {
+            Text("你当前已登录 Bangumi 账号。第三方镜像由外部维护，存在数据或隐私泄露风险；虽然账号授权与进度同步仍走官方接口，但公开检索与浏览请求将经过该镜像。")
+        }
+    }
+
+    private func requestMirrorSwitch(_ url: String) {
+        let normalized = url.hasSuffix("/") ? String(url.dropLast()) : url
+        if normalized != "https://api.bgm.tv", isLoggedIn, base != normalized {
+            pendingMirrorUrl = normalized
+        } else {
+            applyMirror(normalized)
         }
     }
 
@@ -945,10 +994,10 @@ struct TrackingConnectionView: View {
         }
         mirrorStatuses = results
         if autoSelectBest, let fastest = results.first(where: \.available) {
-            applyMirror(fastest.url)
+            requestMirrorSwitch(fastest.url)
             mirrorNote = fetchedFromWiki
-                ? String(localized: "已从 bangumi.wiki 获取镜像并自动选用最快节点（\(fastest.latencyMs ?? 0) ms）。")
-                : String(localized: "已自动选用最快可用节点（\(fastest.latencyMs ?? 0) ms）。")
+                ? String(localized: "已从 bangumi.wiki 获取镜像并检测到最快节点（\(fastest.latencyMs ?? 0) ms）。")
+                : String(localized: "已检测到最快可用节点（\(fastest.latencyMs ?? 0) ms）。")
         } else if results.allSatisfy({ !$0.available }) {
             mirrorNote = String(localized: "暂未检测到可用的 Bangumi 接口，请检查网络或手动输入自定义地址。")
         }
@@ -1041,6 +1090,24 @@ struct TmdbApiKeyView: View {
 
     var body: some View {
         Form {
+            if isLoggedIn || isUsingMirror {
+                Section {
+                    Label {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(isLoggedIn ? "已登录 Bangumi 账号 · 请注意镜像数据风险" : "正在使用第三方镜像接口")
+                                .font(.subheadline.weight(.semibold))
+                            Text("第三方镜像站由社区或个人维护，可能记录访问与检索数据，存在隐私与数据泄露风险。请勿向非官方站点输入账号密码或 Token；本应用的账号授权与进度同步始终直连 Bangumi 官方接口。")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    } icon: {
+                        Image(systemName: "exclamationmark.shield.fill")
+                            .foregroundStyle(.orange)
+                    }
+                    .accessibilityIdentifier("tracking.bangumi.mirrorWarning")
+                }
+            }
+
             Section {
                 SecureField("留空使用内置 API Key", text: $draft)
                     .textInputAutocapitalization(.never)
