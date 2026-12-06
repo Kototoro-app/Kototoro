@@ -215,6 +215,7 @@ internal fun DetailsScrollableContent(
     pendingAuthorSearch: (String, ContentSource) -> Unit,
     onInfoCardBoundsSync: (Float, Float) -> Unit,
     onFavoriteClick: () -> Unit,
+    onFavoriteLongClick: (() -> Unit)? = null,
     onSupplementalRelationClick: (EntityRelationItem) -> Unit,
     onOpenMetadataSourceSheet: () -> Unit,
     onOpenReadingSourceSheet: () -> Unit,
@@ -348,6 +349,7 @@ internal fun DetailsScrollableContent(
             onInfoCardBoundsSync = onInfoCardBoundsSync,
             onCoverClick = { onActionClick(DetailsAction.OpenCover) },
             onFavoriteClick = onFavoriteClick,
+            onFavoriteLongClick = onFavoriteLongClick,
             onSourceClick = { onActionClick(DetailsAction.OpenSource(it)) },
             onTrackingSourceClick = { option ->
                 option.trackingService?.let { service ->

@@ -192,6 +192,7 @@ fun DetailsHeader(
     onInfoCardBoundsSync: (Float, Float) -> Unit,
     onCoverClick: (String?) -> Unit,
     onFavoriteClick: () -> Unit,
+    onFavoriteLongClick: (() -> Unit)? = null,
     onSourceClick: (ContentSource) -> Unit,
     onTrackingSourceClick: (DetailsSourceOption) -> Unit,
     onOpenTrackingDiscover: (ScrobblerService) -> Unit,
@@ -477,6 +478,7 @@ fun DetailsHeader(
                         DetailsHeaderIconButton(
                             iconRes = if (isFavourite) R.drawable.ic_heart else R.drawable.ic_heart_outline,
                             onClick = onFavoriteClick,
+                            onLongClick = onFavoriteLongClick,
                             filled = isFavourite,
                             buttonSize = 36.dp,
                             iconSize = 18.dp,
@@ -634,6 +636,7 @@ fun DetailsHeader(
                         DetailsHeaderIconButton(
                             iconRes = if (isFavourite) R.drawable.ic_heart else R.drawable.ic_heart_outline,
                             onClick = onFavoriteClick,
+                            onLongClick = onFavoriteLongClick,
                             filled = isFavourite,
                             buttonSize = 32.dp,
                             iconSize = 17.dp,
@@ -825,6 +828,7 @@ fun DetailsHeader(
                         DetailsHeaderIconButton(
                             iconRes = if (isFavourite) R.drawable.ic_heart else R.drawable.ic_heart_outline,
                             onClick = onFavoriteClick,
+                            onLongClick = onFavoriteLongClick,
                             filled = isFavourite,
                             buttonSize = 32.dp,
                             iconSize = 17.dp,

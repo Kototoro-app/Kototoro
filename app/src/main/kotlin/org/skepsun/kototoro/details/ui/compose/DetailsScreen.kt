@@ -63,6 +63,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -186,6 +187,7 @@ import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 internal fun Color.withDetailsMinAlpha(minAlpha: Float): Color {
@@ -577,6 +579,20 @@ private fun DetailsScreenContent(
     val duplicateResult by duplicateViewModel.duplicates.collectAsStateWithLifecycle()
     var pendingDuplicateCheck by remember { mutableStateOf(false) }
     var skipDuplicateSheet by remember { mutableStateOf(false) }
+    // A plain tap on the heart saves into the default category when one is set; a long press always asks.
+    var saveToDefaultCategory by remember { mutableStateOf(false) }
+    val favouriteScope = rememberCoroutineScope()
+    val startFavouriteFlow: (Boolean) -> Unit = { useDefault ->
+        val current = content
+        if (current != null && favouriteCategories.isEmpty()) {
+            skipDuplicateSheet = false
+            saveToDefaultCategory = useDefault
+            pendingDuplicateCheck = true
+            duplicateViewModel.check(current)
+        } else {
+            detailsScreenState.setShowFavoriteDialog(true)
+        }
+    }
     val sourceHealth by duplicateViewModel.health.collectAsStateWithLifecycle()
     val isFavourite = favouriteCategories.isNotEmpty()
     LaunchedEffect(content?.id, isFavourite) {
@@ -1595,16 +1611,8 @@ private fun DetailsScreenContent(
                                             detailsScreenState.setPendingAuthorSearch(PendingAuthorSearch(author = author, source = source))
                                         },
                                         onInfoCardBoundsSync = syncInfoCardBounds,
-                                        onFavoriteClick = {
-                                            val current = content
-                                            if (current != null && favouriteCategories.isEmpty()) {
-                                                skipDuplicateSheet = false
-                                                pendingDuplicateCheck = true
-                                                duplicateViewModel.check(current)
-                                            } else {
-                                                detailsScreenState.setShowFavoriteDialog(true)
-                                            }
-                                        },
+                                        onFavoriteClick = { startFavouriteFlow(true) },
+                                        onFavoriteLongClick = { startFavouriteFlow(false) },
                                         onSupplementalRelationClick = { item ->
                                             when {
                                                 shouldOpenTrackingRelationSheet(item) -> {
@@ -1824,16 +1832,8 @@ private fun DetailsScreenContent(
                                     detailsScreenState.setPendingAuthorSearch(PendingAuthorSearch(author = author, source = source))
                                 },
                                 onInfoCardBoundsSync = syncInfoCardBounds,
-                                onFavoriteClick = {
-                                    val current = content
-                                    if (current != null && favouriteCategories.isEmpty()) {
-                                        skipDuplicateSheet = false
-                                        pendingDuplicateCheck = true
-                                        duplicateViewModel.check(current)
-                                    } else {
-                                        detailsScreenState.setShowFavoriteDialog(true)
-                                    }
-                                },
+                                onFavoriteClick = { startFavouriteFlow(true) },
+                                onFavoriteLongClick = { startFavouriteFlow(false) },
                                 onSupplementalRelationClick = { item ->
                                     when {
                                         shouldOpenTrackingRelationSheet(item) -> {
@@ -2116,7 +2116,15 @@ private fun DetailsScreenContent(
                     found == null -> Unit
                     found.isEmpty() || skipDuplicateSheet -> {
                         pendingDuplicateCheck = false
-                        detailsScreenState.setShowFavoriteDialog(true)
+                        if (saveToDefaultCategory) {
+                            favouriteScope.launch {
+                                if (!viewModel.saveToDefaultFavouriteCategory()) {
+                                    detailsScreenState.setShowFavoriteDialog(true)
+                                }
+                            }
+                        } else {
+                            detailsScreenState.setShowFavoriteDialog(true)
+                        }
                     }
                     else -> org.skepsun.kototoro.migration.ui.duplicate.DuplicateFavouriteSheet(
                         content = content,

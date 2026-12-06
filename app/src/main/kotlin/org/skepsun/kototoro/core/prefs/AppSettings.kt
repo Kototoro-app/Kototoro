@@ -2723,6 +2723,14 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getEnumValue(KEY_FAVORITES_ORDER, ListSortOrder.NEWEST)
         set(value) = prefs.edit { putEnumValue(KEY_FAVORITES_ORDER, value) }
 
+    /**
+     * Category that the details page's favourite button saves into without asking; 0 keeps the category dialog.
+     * An id that no longer matches a category is ignored by the caller, so a deleted category falls back to the dialog.
+     */
+    var defaultFavouriteCategoryId: Long
+        get() = prefs.getLong(KEY_DEFAULT_FAVOURITE_CATEGORY, 0L)
+        set(value) = prefs.edit { putLong(KEY_DEFAULT_FAVOURITE_CATEGORY, value) }
+
     var isFavouritesShelfEnabled: Boolean
         get() = prefs.getBoolean(KEY_FAVOURITES_SHELF, true)
         set(value) = prefs.edit { putBoolean(KEY_FAVOURITES_SHELF, value) }
@@ -3551,6 +3559,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_DOWNLOADS_VIDEO_QUALITY = "downloads_video_quality"
         const val KEY_DOWNLOADS_NOVEL_IMAGES = "downloads_novel_images"
         const val KEY_ALL_FAVOURITES_VISIBLE = "all_favourites_visible"
+        const val KEY_DEFAULT_FAVOURITE_CATEGORY = "favourite_default_category"
         const val KEY_DOH = "doh"
         const val KEY_DOH_CUSTOM_URL = "doh_custom_url"
         const val KEY_DOH_CUSTOM_IPS = "doh_custom_ips"

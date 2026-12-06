@@ -203,6 +203,8 @@
     <string name="sources_reorder_tip">點擊並按住一個項目以重新排序它們</string>
     <string name="speed">速度</string>
     <string name="show_on_shelf">在書架上顯示</string>
+    <string name="default_favourite_category">預設收藏分類</string>
+    <string name="default_favourite_category_summary">在作品詳情頁點按愛心時直接收藏到這裡，不再詢問；長按愛心可選擇其他分類。</string>
     <string name="comics_archive_import_description">您可以選擇一個或多個 .cbz 或 .zip 檔案，每個檔案將被認定為個別的漫畫。</string>
     <string name="folder_with_images_import_description">您可以選擇一個圖片資料夾或壓縮檔。每個壓縮檔 (或子目錄) 將被認定為個別的章節；如果該資料夾下有多個子目錄，則每個子目錄都會被導入為獨立漫畫。</string>
     <string name="find_similar">尋找相似</string>

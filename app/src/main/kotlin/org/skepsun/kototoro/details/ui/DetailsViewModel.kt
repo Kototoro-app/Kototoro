@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
@@ -3903,6 +3904,21 @@ class DetailsViewModel @Inject constructor(
 
     fun setShowAllCategories(showAll: Boolean) {
         showAllPickerCategories.value = showAll
+    }
+
+    /**
+     * Saves the open title into the category chosen as the default one and returns true; returns false, changing
+     * nothing, when no default is set or it was deleted, so the caller falls back to the category dialog.
+     */
+    suspend fun saveToDefaultFavouriteCategory(): Boolean = kotlinx.coroutines.withContext(Dispatchers.Default) {
+        val defaultId = settings.defaultFavouriteCategoryId
+        if (defaultId == 0L) return@withContext false
+        val content = getContentOrNull() ?: return@withContext false
+        if (favouritesRepository.observeCategories().first().none { it.id == defaultId }) {
+            return@withContext false
+        }
+        favouritesRepository.addToCategory(defaultId, listOf(content))
+        true
     }
 
     fun setFavouriteCategory(categoryId: Long, isChecked: Boolean) {

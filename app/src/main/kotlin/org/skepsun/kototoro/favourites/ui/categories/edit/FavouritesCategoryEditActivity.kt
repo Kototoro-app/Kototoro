@@ -35,6 +35,7 @@ class FavouritesCategoryEditActivity :
     private var title by mutableStateOf("")
     private var isTrackerEnabled by mutableStateOf(false)
     private var isVisibleOnShelf by mutableStateOf(true)
+    private var isDefaultCategory by mutableStateOf(false)
     private var errorMessage by mutableStateOf<String?>(null)
 
     private val pickCoverLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument(), this)
@@ -68,6 +69,7 @@ class FavouritesCategoryEditActivity :
                     selectedSortOrder = category.order
                     isTrackerEnabled = category.isTrackingEnabled
                     isVisibleOnShelf = category.isVisibleInLibrary
+                    isDefaultCategory = viewModel.isDefaultCategory.value
                 }
             }
             LaunchedEffect(category) {
@@ -99,9 +101,11 @@ class FavouritesCategoryEditActivity :
                 onSortOrderChanged = { selectedSortOrder = it },
                 onTrackerChanged = { isTrackerEnabled = it },
                 onShelfChanged = { isVisibleOnShelf = it },
+                isDefaultCategory = isDefaultCategory,
+                onDefaultCategoryChanged = { isDefaultCategory = it },
                 onSave = {
                     errorMessage = null
-                    viewModel.save(title.trim(), selectedSortOrder ?: category?.order ?: ListSortOrder.NEWEST, isTrackerEnabled, isVisibleOnShelf)
+                    viewModel.save(title.trim(), selectedSortOrder ?: category?.order ?: ListSortOrder.NEWEST, isTrackerEnabled, isVisibleOnShelf, isDefaultCategory)
                 },
                 onBack = ::finish,
                 coverModel = coverPreview,

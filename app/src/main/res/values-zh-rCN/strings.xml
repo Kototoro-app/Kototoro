@@ -758,6 +758,8 @@
     <string name="got_it">知道了</string>
     <string name="speed">速度</string>
     <string name="show_on_shelf">在收藏中显示</string>
+    <string name="default_favourite_category">默认收藏分类</string>
+    <string name="default_favourite_category_summary">在作品详情页点按爱心时直接收藏到这里，不再询问；长按爱心可选择其他分类。</string>
     <string name="comics_archive_import_description">可选择一个或多个 CBZ 或 ZIP 文件，每个文件都将识别为一个单独的漫画。</string>
     <string name="folder_with_images_import_description">可选择一个包含压缩包或图片的文件夹。每个压缩包 (或子文件夹) 会被识别为一个章节；如果该文件夹下包含多个子文件夹，则每个子文件夹都会被导入为单独的漫画。</string>
     <string name="folder_single_manga">图片文件夹（单个漫画）</string>

@@ -74,6 +74,8 @@ internal fun FavouritesCategoryEditScreen(
     onShelfChanged: (Boolean) -> Unit,
     onSave: () -> Unit,
     onBack: () -> Unit,
+    isDefaultCategory: Boolean = false,
+    onDefaultCategoryChanged: (Boolean) -> Unit = {},
     coverModel: Any? = null,
     canRemoveCover: Boolean = false,
     onPickCover: () -> Unit = {},
@@ -179,6 +181,16 @@ internal fun FavouritesCategoryEditScreen(
                                 iconRes = R.drawable.ic_eye,
                                 enabled = enabled,
                                 onCheckedChange = onShelfChanged,
+                            )
+                        }
+                        item {
+                            SettingsSwitchPreference(
+                                title = stringResource(R.string.default_favourite_category),
+                                summary = stringResource(R.string.default_favourite_category_summary),
+                                checked = isDefaultCategory,
+                                iconRes = R.drawable.ic_heart,
+                                enabled = enabled,
+                                onCheckedChange = onDefaultCategoryChanged,
                             )
                         }
                         if (isTrackerAvailable) {

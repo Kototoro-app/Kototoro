@@ -60,6 +60,9 @@ class FavouritesCategoryEditViewModel @Inject constructor(
     /** The order arranged in the manual-order dialog, applied on save; null keeps the order shown now. */
     private var manualOrder: List<Long>? = null
 
+    /** Whether this category is the one the details page saves into without asking. */
+    val isDefaultCategory = MutableStateFlow(categoryId != NO_ID && settings.defaultFavouriteCategoryId == categoryId)
+
     val isTrackerEnabled = flow {
         emit(settings.isTrackerEnabled && AppSettings.TRACK_FAVOURITES in settings.trackSources)
     }.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, false)
@@ -137,6 +140,7 @@ class FavouritesCategoryEditViewModel @Inject constructor(
         sortOrder: ListSortOrder,
         isTrackerEnabled: Boolean,
         isVisibleOnShelf: Boolean,
+        isDefault: Boolean = false,
     ) {
         launchLoadingJob(Dispatchers.Default) {
             check(title.isNotEmpty())
@@ -151,6 +155,11 @@ class FavouritesCategoryEditViewModel @Inject constructor(
                 repository.updateCategory(categoryId, title, sortOrder, isTrackerEnabled, isVisibleOnShelf)
                 order?.let { repository.reorderCategory(categoryId, it) }
                 categoryId
+            }
+            if (isDefault) {
+                settings.defaultFavouriteCategoryId = targetId
+            } else if (settings.defaultFavouriteCategoryId == targetId) {
+                settings.defaultFavouriteCategoryId = 0L
             }
             saveCover(targetId)
             onSaved.call(Unit)
