@@ -199,6 +199,7 @@ fun DesktopApp(controller: DesktopController, closing: Boolean = false, fullscre
                                 DesktopScreen.UPDATED -> DesktopUpdatesPage(controller, state, !closing)
                                 DesktopScreen.SUGGESTIONS -> DesktopSuggestionsPage(controller, state, !closing)
                                 DesktopScreen.EXPLORE -> Browse(controller, listState, !closing)
+                                DesktopScreen.SEARCH -> Unit // Search opens in a dialog now; the screen stays in the enum for saved state.
                                 DesktopScreen.LIBRARY, DesktopScreen.HISTORY -> DesktopLibraryPanel(controller, listState, !closing,
                                     if (listState.screen == DesktopScreen.HISTORY) historyCollection else favouritesCollection)
                                 DesktopScreen.DETAILS -> Details(controller, state)
