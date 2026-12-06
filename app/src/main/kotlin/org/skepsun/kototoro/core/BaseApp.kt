@@ -10,6 +10,9 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.ComposeFoundationFlags
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.hilt.work.HiltWorkerFactory
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.room.InvalidationTracker
 import androidx.work.Configuration
 import dagger.hilt.EntryPoint
@@ -19,9 +22,11 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import com.kyant.backdrop.BackdropQuality
+import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.OkHttp
 import org.acra.ACRA
 import org.acra.ReportField
@@ -122,7 +127,21 @@ open class BaseApp : App(), Configuration.Provider, SingletonImageLoader.Factory
         }
         // Building this part of the Dagger graph (schedulers, scrobbler storages, extension managers)
         // on the main thread slowed down startup and the UI, so it is all initialized in the background.
+        // The extension scan also competed with the first frame (measured on an SM-A356E cold start), so
+        // both background blocks wait for the process's first ON_RESUME before doing any work.
         processLifecycleScope.launch(Dispatchers.Default) {
+            suspendCancellableCoroutine<Unit> { cont ->
+                val observer = object : DefaultLifecycleObserver {
+                    override fun onResume(owner: LifecycleOwner) {
+                        owner.lifecycle.removeObserver(this)
+                        if (cont.isActive) {
+                            cont.resume(Unit)
+                        }
+                    }
+                }
+                ProcessLifecycleOwner.get().lifecycle.addObserver(observer)
+                cont.invokeOnCancellation { ProcessLifecycleOwner.get().lifecycle.removeObserver(observer) }
+            }
             try {
                 entryPoint.workScheduleManager().init()
             } catch (e: Throwable) {
@@ -150,6 +169,18 @@ open class BaseApp : App(), Configuration.Provider, SingletonImageLoader.Factory
             }
         }
         processLifecycleScope.launch(Dispatchers.IO) {
+            suspendCancellableCoroutine<Unit> { cont ->
+                val observer = object : DefaultLifecycleObserver {
+                    override fun onResume(owner: LifecycleOwner) {
+                        owner.lifecycle.removeObserver(this)
+                        if (cont.isActive) {
+                            cont.resume(Unit)
+                        }
+                    }
+                }
+                ProcessLifecycleOwner.get().lifecycle.addObserver(observer)
+                cont.invokeOnCancellation { ProcessLifecycleOwner.get().lifecycle.removeObserver(observer) }
+            }
             try {
                 BaseAppHolder.setCloudstreamRuntimeManager(entryPoint.cloudstreamRuntimeManager())
                 entryPoint.cloudstreamRuntimeManager().initialize()
