@@ -55,6 +55,7 @@ import org.skepsun.kototoro.list.ui.RetainedPagingSnapshot
 import org.skepsun.kototoro.list.ui.RetainedPagingSnapshotHost
 import org.skepsun.kototoro.list.ui.RetainedPagingSnapshotStore
 import org.skepsun.kototoro.favourites.domain.FavouritesRepository
+import org.skepsun.kototoro.tracker.domain.feed.withoutDismissedEntries
 import org.skepsun.kototoro.tracker.domain.TrackingRepository
 import org.skepsun.kototoro.tracker.domain.UpdatesListQuickFilter
 import org.skepsun.kototoro.tracker.domain.model.ContentTracking
@@ -319,7 +320,12 @@ class FeedViewModel @Inject constructor(
     fun clearLibraryQuery() = librarySearchQueries.clear(LibrarySearchScope.FEED)
 
     val content: StateFlow<List<ListModel>> = combine(
-        feedSnapshotStore.observe(),
+        combine(
+            feedSnapshotStore.observe(),
+            settings.observeAsFlow(AppSettings.KEY_DISMISSED_FEED_ENTRIES) { dismissedFeedEntries },
+        ) { snapshot, dismissed ->
+            snapshot.withoutDismissedEntries(dismissed)
+        },
         feedLimitFlow,
         quickFilter.appliedOptions,
         feedScope,
@@ -440,10 +446,7 @@ class FeedViewModel @Inject constructor(
 
     fun clearFeed(clearCounters: Boolean) {
         launchLoadingJob(Dispatchers.Default) {
-            repository.clearLogs()
-            if (clearCounters) {
-                repository.clearCounters()
-            }
+            repository.clearFeed(clearCounters)
             onActionDone.call(ReversibleAction(R.string.updates_feed_cleared, null))
         }
     }

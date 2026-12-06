@@ -67,6 +67,14 @@ class FeedDeriverTest {
 
     private fun snapshot(rows: List<FeedCardRow>) = FeedSnapshot(rows = rows, updateRowsByOwnerId = emptyMap())
 
+    @Test
+    fun clearingTimelineLeavesNewArrivalsVisible() {
+        val snapshot = snapshot(listOf(row(1), row(2)))
+        val visible = snapshot.withoutDismissedEntries(setOf(feedEntryKey(1, 10)))
+        assertEquals(listOf(2L), visible.rows.map { it.logId })
+        assertTrue(snapshot.updateRowsByOwnerId === visible.updateRowsByOwnerId)
+    }
+
     private fun input(
         rows: List<FeedCardRow>,
         feedLimit: Int = 200,

@@ -1326,7 +1326,9 @@ internal fun FeedTopLevelRouteContent(
             onExploreSourceSelectionTopBarChanged(
                 RouteScopedTopBarOverrideState(
                     TOP_BAR_OWNER_FEED,
-                    null,
+                    LayeredTopBarOverrideState(onClearFeed = {
+                        org.skepsun.kototoro.tracker.ui.feed.showClearFeedDialog(messageContext, viewModel)
+                    }),
                 ),
             )
         }

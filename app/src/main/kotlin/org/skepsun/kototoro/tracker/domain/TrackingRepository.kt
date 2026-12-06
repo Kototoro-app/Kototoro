@@ -28,6 +28,7 @@ import org.skepsun.kototoro.tracker.data.TrackEntity
 import org.skepsun.kototoro.tracker.data.TrackLogEntity
 import org.skepsun.kototoro.tracker.data.TrackQueueEntry
 import org.skepsun.kototoro.tracker.data.TRACK_LOG_RETAINED_SIZE
+import org.skepsun.kototoro.tracker.domain.feed.feedEntryKey
 import org.skepsun.kototoro.tracker.data.clearUnrecordedTrackCounters
 import org.skepsun.kototoro.tracker.domain.model.ContentTracking
 import org.skepsun.kototoro.tracker.domain.model.MangaUpdates
@@ -287,6 +288,16 @@ class TrackingRepository @Inject constructor(
     suspend fun getLogsCount(): Int = db.getTrackLogsDao().count()
 
     suspend fun clearLogs() = db.getTrackLogsDao().clear()
+
+    suspend fun clearFeed(clearCounters: Boolean) = db.withTransaction {
+        if (clearCounters) {
+            clearCounters()
+            clearLogs()
+        } else {
+            settings.dismissedFeedEntries = db.getTrackLogsDao().dump()
+                .mapTo(HashSet()) { feedEntryKey(it.id, it.createdAt) }
+        }
+    }
 
     suspend fun clearCounters() = db.withTransaction {
         for (mangaId in db.getTracksDao().findAllIds()) {

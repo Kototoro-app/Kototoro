@@ -968,10 +968,13 @@ fun KototoroApp(
         }
     }
     val displayOptionsExtraContent: (@Composable (() -> Unit) -> Unit)? = if (chromeTopLevelKey == FeedNavKey) {
-        { _ ->
+        { dismiss ->
             FeedDisplayOptionsContent(
                 feedLimit = feedLimit,
                 onFeedLimitChanged = { appSettings.feedLimit = it },
+                onClearFeed = layeredTopBarOverrideState?.onClearFeed?.let { clear ->
+                    { dismiss(); clear() }
+                },
             )
         }
     } else {

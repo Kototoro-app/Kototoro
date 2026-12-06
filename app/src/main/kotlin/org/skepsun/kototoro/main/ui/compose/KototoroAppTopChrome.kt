@@ -269,6 +269,7 @@ private fun LayeredTopBarContainer(modifier: Modifier, content: @Composable () -
 internal fun FeedDisplayOptionsContent(
     feedLimit: Int,
     onFeedLimitChanged: (Int) -> Unit,
+    onClearFeed: (() -> Unit)? = null,
 ) {
     val jumps = remember { listOf(50, 100, 200, 500, 1000, 2000) }
     val limitIndex = remember(feedLimit) { jumps.indexOf(feedLimit).coerceAtLeast(0) }
@@ -310,6 +311,11 @@ internal fun FeedDisplayOptionsContent(
                     steps = jumps.size - 2,
                 ),
         )
+        if (onClearFeed != null) {
+            androidx.compose.material3.TextButton(onClick = onClearFeed) {
+                Text(stringResource(R.string.clear_updates_feed))
+            }
+        }
     }
 }
 

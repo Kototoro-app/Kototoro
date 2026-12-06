@@ -49,3 +49,9 @@ class FeedSnapshotStore @Inject constructor(
         chapterCounts: List<TrackedChapterCountRow>,
     ): FeedSnapshot = assembler.buildSnapshot(logRows, updateRows, tagFacets, overrides, chapterCounts)
 }
+
+
+internal fun feedEntryKey(id: Long, createdAt: Long) = "$id:$createdAt"
+
+internal fun FeedSnapshot.withoutDismissedEntries(keys: Set<String>): FeedSnapshot =
+    if (keys.isEmpty()) this else copy(rows = rows.filterNot { feedEntryKey(it.logId, it.createdAt) in keys })

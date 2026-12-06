@@ -45,20 +45,24 @@ class FeedMenuProvider(
         }
 
         R.id.action_clear_feed -> {
-            val checkListener = RememberCheckListener(true)
-            buildAlertDialog(context, isCentered = true) {
-                setIcon(R.drawable.ic_clear_all)
-                setTitle(R.string.clear_updates_feed)
-                setMessage(R.string.text_clear_updates_feed_prompt)
-                setNegativeButton(android.R.string.cancel, null)
-                setCheckbox(R.string.clear_new_chapters_counters, true, checkListener)
-                setPositiveButton(R.string.clear) { _, _ ->
-                    viewModel.clearFeed(checkListener.isChecked)
-                }
-            }.show()
+            showClearFeedDialog(context, viewModel)
             true
         }
 
         else -> false
     }
+}
+
+internal fun showClearFeedDialog(context: Context, viewModel: FeedViewModel) {
+    val checkListener = RememberCheckListener(false)
+    buildAlertDialog(context, isCentered = true) {
+        setIcon(R.drawable.ic_clear_all)
+        setTitle(R.string.clear_updates_feed)
+        setMessage(R.string.text_clear_updates_feed_prompt)
+        setNegativeButton(android.R.string.cancel, null)
+        setCheckbox(R.string.clear_new_chapters_counters, false, checkListener)
+        setPositiveButton(R.string.clear) { _, _ ->
+            viewModel.clearFeed(checkListener.isChecked)
+        }
+    }.show()
 }

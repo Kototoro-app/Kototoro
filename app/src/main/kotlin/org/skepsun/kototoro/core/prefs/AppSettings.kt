@@ -1618,6 +1618,10 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getSafeInt(KEY_FEED_LIMIT, 200)
         set(value) = prefs.edit { putInt(KEY_FEED_LIMIT, value) }
 
+    var dismissedFeedEntries: Set<String>
+        get() = prefs.getStringSet(KEY_DISMISSED_FEED_ENTRIES, emptySet()).orEmpty()
+        set(value) = prefs.edit { putStringSet(KEY_DISMISSED_FEED_ENTRIES, value) }
+
     var feedLastOpenTime: Long
         get() = prefs.getLong(KEY_FEED_LAST_OPEN_TIME, 0L)
         set(value) = prefs.edit { putLong(KEY_FEED_LAST_OPEN_TIME, value) }
@@ -3837,6 +3841,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_COMMUNITY_ENABLED = "community_enabled"
         const val KEY_COMMUNITY_NSFW = "community_nsfw_ratings"
         const val KEY_COMMUNITY_SHARE_SOURCES = "community_share_sources"
+        const val KEY_DISMISSED_FEED_ENTRIES = "dismissed_feed_entries"
         const val KEY_FEED_HEADER = "feed_header"
         const val KEY_FEED_LIMIT = "feed_limit"
         const val KEY_FEED_LAST_OPEN_TIME = "feed_last_open_time"
