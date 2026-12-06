@@ -112,6 +112,8 @@ struct TrackingCommunityFeedView: View {
                 mediaKind: mediaKind,
                 remoteId: nil,
                 workTitle: nil,
+                tracking: tracking,
+                suggestedWorks: posts.compactMap(\.subject),
                 accountsModel: accountsModel
             )
         }
@@ -138,20 +140,16 @@ struct TrackingCommunityFeedView: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                 Spacer(minLength: 0)
-                if service == 2 {
+                if canPost {
                     Button {
                         showingComposer = true
                     } label: {
-                        Label("发表动态", systemImage: "square.and.pencil")
+                        Label("发表内容", systemImage: "square.and.pencil")
                             .font(.subheadline.weight(.semibold))
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
                     .accessibilityIdentifier("discovery.community.compose")
-                } else if canPost {
-                    Text("打开任意作品即可发表评论")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                 }
             } else if let site, site.supportsAccount {
                 Label("登录后可发表评论与回复", systemImage: "person.crop.circle")
@@ -300,6 +298,7 @@ struct BrowseCommunitySection: View {
     let mediaKind: String
     let tracking: IosTracking
     @ObservedObject var accountsModel: TrackingAccountsModel
+    var suggestedWorks: [IosTrackingItem] = []
     let onOpenWork: (IosTrackingItem) -> Void
     let onLogin: () -> Void
 
@@ -309,6 +308,7 @@ struct BrowseCommunitySection: View {
 
     private var service32: Int32 { site.id }
     private var isLoggedIn: Bool { accountsModel.accounts[service32] != nil }
+    private var canPost: Bool { accountsModel.supportsCommunityPosting(service: service32) }
 
     var body: some View {
         if tracking.supportsCommunity(service: service32, mediaKind: mediaKind) {
@@ -319,13 +319,17 @@ struct BrowseCommunitySection: View {
                         Text("\(site.title) 最新长评与讨论").font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 8)
-                    if isLoggedIn && site.id == 2 {
+                    if isLoggedIn && canPost {
                         Button("发表") { showingComposer = true }
                             .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.secondary)
+                            .buttonStyle(.plain)
                             .accessibilityIdentifier("browse.community.compose")
                     } else if !isLoggedIn && site.supportsAccount {
                         Button("登录") { onLogin() }
                             .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.secondary)
+                            .buttonStyle(.plain)
                             .accessibilityIdentifier("browse.community.login")
                     }
                     NavigationLink {
@@ -335,12 +339,14 @@ struct BrowseCommunitySection: View {
                             sectionId: TrackingCommunitySectionId
                         )
                     } label: {
-                        HStack(spacing: 3) {
+                        HStack(spacing: 1) {
                             Text("全部")
-                            Image(systemName: "chevron.right").font(.caption2.weight(.bold))
+                            Image(systemName: "chevron.right").font(.caption.weight(.semibold))
                         }
-                        .font(.subheadline.weight(.medium))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                     }
+                    .buttonStyle(.plain)
                     .accessibilityIdentifier("browse.community.all")
                 }
                 .padding(.horizontal, 16)
@@ -403,9 +409,14 @@ struct BrowseCommunitySection: View {
             }
             .task(id: "\(site.id)|\(mediaKind)") {
                 loading = true
-                if let page = try? await tracking.communityFeed(service: service32, mediaKind: mediaKind,
-                                                                kind: "REVIEW", page: 1) {
-                    posts = page.posts
+                let reviews = (try? await tracking.communityFeed(service: service32, mediaKind: mediaKind,
+                                                                 kind: "REVIEW", page: 1))?.posts ?? []
+                if !reviews.isEmpty {
+                    posts = reviews
+                } else {
+                    let comments = (try? await tracking.communityFeed(service: service32, mediaKind: mediaKind,
+                                                                      kind: "COMMENT", page: 1))?.posts ?? []
+                    posts = comments
                 }
                 loading = false
             }
@@ -416,6 +427,8 @@ struct BrowseCommunitySection: View {
                     mediaKind: mediaKind,
                     remoteId: nil,
                     workTitle: nil,
+                    tracking: tracking,
+                    suggestedWorks: suggestedWorks + posts.compactMap(\.subject),
                     accountsModel: accountsModel
                 )
             }
@@ -815,18 +828,106 @@ struct TrackingCommunityComposerSheet: View {
     let mediaKind: String
     let remoteId: Int64?
     let workTitle: String?
+    var tracking: IosTracking? = nil
+    var suggestedWorks: [IosTrackingItem] = []
     @ObservedObject var accountsModel: TrackingAccountsModel
 
     @State private var text = ""
+    @State private var score = 0
+    @State private var selectedWork: IosTrackingItem?
+    @State private var searchQuery = ""
+    @State private var searchResults: [IosTrackingItem] = []
+    @State private var searching = false
     @State private var sending = false
     @State private var error: String?
+
+    private var effectiveRemoteId: Int64? {
+        remoteId ?? selectedWork.flatMap { Int64($0.remoteId) }
+    }
+
+    private var effectiveWorkTitle: String? {
+        workTitle ?? selectedWork?.title
+    }
+
+    private var requiresWork: Bool {
+        service != 2
+    }
+
+    private var canSubmit: Bool {
+        !sending && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+            (!requiresWork || effectiveRemoteId != nil)
+    }
 
     var body: some View {
         NavigationStack {
             Form {
-                if let workTitle, !workTitle.isEmpty {
+                if let fixedTitle = workTitle, !fixedTitle.isEmpty {
                     Section {
-                        LabeledContent("关联作品", value: workTitle)
+                        LabeledContent("关联作品", value: fixedTitle)
+                    }
+                } else {
+                    Section {
+                        if let picked = selectedWork {
+                            HStack(spacing: 10) {
+                                TrackingCoverImage(urlString: picked.coverUrl) {
+                                    Rectangle().fill(.quaternary)
+                                }
+                                .frame(width: 34, height: 48)
+                                .clipShape(.rect(cornerRadius: 6))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(verbatim: picked.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                                    Text(picked.siteTitle).font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer(minLength: 0)
+                                Button("重选") { selectedWork = nil }
+                                    .font(.caption.weight(.medium))
+                            }
+                        } else {
+                            HStack {
+                                TextField("搜索并选择关联作品…", text: $searchQuery)
+                                    .submitLabel(.search)
+                                    .onSubmit { Task { await runSearch() } }
+                                if searching {
+                                    ProgressView()
+                                } else if !searchQuery.trimmingCharacters(in: .whitespaces).isEmpty {
+                                    Button("搜索") { Task { await runSearch() } }
+                                }
+                            }
+                            let candidates = searchResults.isEmpty ? Array(suggestedWorks.prefix(8)) : searchResults
+                            if !candidates.isEmpty {
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack(spacing: 8) {
+                                        ForEach(candidates, id: \.key) { item in
+                                            Button {
+                                                selectedWork = item
+                                            } label: {
+                                                HStack(spacing: 6) {
+                                                    TrackingCoverImage(urlString: item.coverUrl) {
+                                                        Rectangle().fill(.quaternary)
+                                                    }
+                                                    .frame(width: 22, height: 32)
+                                                    .clipShape(.rect(cornerRadius: 4))
+                                                    Text(verbatim: item.title)
+                                                        .font(.caption)
+                                                        .lineLimit(1)
+                                                }
+                                                .padding(.horizontal, 8).padding(.vertical, 5)
+                                                .background(Color(.secondarySystemFill), in: .capsule)
+                                            }
+                                            .buttonStyle(.plain)
+                                        }
+                                    }
+                                    .padding(.vertical, 2)
+                                }
+                            }
+                        }
+                    } header: {
+                        Text(requiresWork ? "关联作品（必选）" : "关联作品（可选，不选则发为动态）")
+                    }
+                }
+                if effectiveRemoteId != nil {
+                    Section {
+                        Stepper(score > 0 ? "评分：\(score) / 10" : "评分：不评分", value: $score, in: 0...10)
                     }
                 }
                 Section {
@@ -844,7 +945,7 @@ struct TrackingCommunityComposerSheet: View {
                     }
                 }
             }
-            .navigationTitle(remoteId == nil ? "发表动态" : "发表评论 / 读后感")
+            .navigationTitle(effectiveRemoteId == nil ? "发表动态" : "发表评论 / 读后感")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -854,19 +955,34 @@ struct TrackingCommunityComposerSheet: View {
                     Button(sending ? "发送中…" : "发布") {
                         Task { await publish() }
                     }
-                    .disabled(sending || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(!canSubmit)
                     .accessibilityIdentifier("tracking.community.submit")
                 }
             }
         }
     }
 
+    private func runSearch() async {
+        let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty, let tracking else { return }
+        searching = true
+        if let page = try? await tracking.searchPage(service: service, query: q, mediaKind: mediaKind, page: 1) {
+            searchResults = page.items
+        }
+        searching = false
+    }
+
     private func publish() async {
         sending = true
         error = nil
         do {
-            try await accountsModel.postCommunityComment(service: service, kind: mediaKind,
-                                                         remoteId: remoteId, text: text)
+            try await accountsModel.postCommunityComment(
+                service: service,
+                kind: mediaKind,
+                remoteId: effectiveRemoteId,
+                text: text,
+                score: score > 0 ? Float(score) : nil
+            )
             dismiss()
         } catch {
             self.error = error.localizedDescription

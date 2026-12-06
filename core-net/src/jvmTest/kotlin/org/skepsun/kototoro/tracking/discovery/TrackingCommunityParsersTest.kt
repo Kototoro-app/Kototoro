@@ -96,4 +96,27 @@ class TrackingCommunityParsersTest {
         assertEquals("Peak fiction!", comments[0].content)
         assertEquals("KitsuUser", comments[0].author)
     }
+
+    @Test
+    fun parseBangumiBlogPageExtractsEntryList() {
+        val html = """
+            <div id="columnA" class="column column-main"><div id="entry_list" class="entry-list ">
+              <div class="item clearit" data-item-user="276758">
+                <a href="/blog/383986" title="可嗑" class="avatar"><img src="//lain.bgm.tv/pic/user/s/000/27/67/276758.jpg" /></a>
+                <div class="entry">
+                  <h2 class="title"><a href="/blog/383986" class="l">可嗑</a></h2>
+                  <div class="content"><a href="/blog/383986">这一对好像没成但又好像还能蒸。</a></div>
+                  <div class="tools"><a href="/user/276758">UserA</a></div>
+                </div>
+              </div>
+            </div></div><div id="footer"></div>
+        """.trimIndent()
+
+        val page = parseBangumiBlogPage(html, "VIDEO")
+        assertEquals(1, page.posts.size)
+        assertEquals("可嗑", page.posts[0].title)
+        assertEquals("UserA", page.posts[0].author)
+        assertEquals("https://bgm.tv/blog/383986", page.posts[0].url)
+        assertTrue(page.posts[0].content.contains("这一对好像没成"))
+    }
 }

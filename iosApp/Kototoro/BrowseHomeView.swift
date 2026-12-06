@@ -80,6 +80,8 @@ struct BrowseHomeView: View {
     @State private var releases: [String: ReleaseSelection] = [:]
     @State private var heroSelection: String?
     @State private var heroTint: (identity: String, color: Color)?
+    @State private var heroSampleSalt = Int.random(in: 0..<100_000)
+    @State private var heroSupplements: [String: IosTrackingSupplement] = [:]
     /// Account-specific recommendations kept only in memory and cleared immediately on account changes.
     @State private var personalRecommendations: [String: [IosTrackingItem]] = [:]
     @State private var personalRecommendationTokens: [String: UUID] = [:]
@@ -276,11 +278,36 @@ struct BrowseHomeView: View {
                                             datedTrending: Int32(datedCount),
                                             newReleases: Int32(released.count),
                                             fallback: Int32(fallbackCount)) else { return [] }
-        let source = !withArtwork.isEmpty ? withArtwork
+        let primarySource = !withArtwork.isEmpty ? withArtwork
             : !released.isEmpty ? released
             : !recent.isEmpty ? recent
             : recentLeadWithArtwork
-        return IosBrowseHome.shared.trackingRail(items: source, shown: [], limit: IosBrowseHome.shared.heroLimit)
+        let limit = Int(IosBrowseHome.shared.heroLimit)
+        let primaryCount = max(1, min(primarySource.count, max(3, limit - 2)))
+        var combined = Array(primarySource.prefix(primaryCount))
+        var seen = Set(combined.map(\.key))
+        if combined.count < limit {
+            let belowPool = previewSections.flatMap { rails[railRequest($0)]?.items ?? [] }
+                .filter { $0.coverUrl != nil && !seen.contains($0.key) }
+                .sorted { lhs, rhs in
+                    var h1 = Hasher(); h1.combine(lhs.key); h1.combine(heroSampleSalt)
+                    var h2 = Hasher(); h2.combine(rhs.key); h2.combine(heroSampleSalt)
+                    return h1.finalize() < h2.finalize()
+                }
+            for item in belowPool where combined.count < limit {
+                if seen.insert(item.key).inserted {
+                    combined.append(item)
+                }
+            }
+        }
+        if combined.count < limit {
+            for item in primarySource.dropFirst(primaryCount) where combined.count < limit {
+                if seen.insert(item.key).inserted {
+                    combined.append(item)
+                }
+            }
+        }
+        return IosBrowseHome.shared.trackingRail(items: combined, shown: [], limit: IosBrowseHome.shared.heroLimit)
     }
 
     private func personalItems(excluding heroes: [IosTrackingItem]) -> [IosTrackingItem] {
@@ -434,6 +461,7 @@ struct BrowseHomeView: View {
                         mediaKind: siteKind,
                         tracking: tracking,
                         accountsModel: library.trackingAccounts,
+                        suggestedWorks: loadedArtworkPool(leading: items),
                         onOpenWork: onPreview,
                         onLogin: { accountSheetSite = AccountSheetTarget(site: selectedSite) }
                     )
@@ -471,6 +499,7 @@ struct BrowseHomeView: View {
             }
         }
         .refreshable {
+            heroSampleSalt = Int.random(in: 0..<100_000)
             async let rail = loadRails(force: true)
             async let recent = loadTrends(force: true)
             async let volumes = loadReleases(force: true)
@@ -509,6 +538,12 @@ struct BrowseHomeView: View {
         .task(id: personalRecommendationIdentity) { await loadPersonalRecommendations(force: false) }
         .task(id: tracking != nil) { await library.trackingAccounts.prepare(tracking) }
         .task(id: tintIdentity) { await loadTint(lead, identity: tintIdentity) }
+        .task(id: lead?.key) {
+            guard let lead, let tracking, heroSupplements[lead.key] == nil else { return }
+            if let sup = try? await tracking.supplement(item: lead) {
+                heroSupplements[lead.key] = sup
+            }
+        }
         .sheet(item: $accountSheetSite) { target in
             NavigationStack {
                 TrackingAccountView(site: target.site, model: library.trackingAccounts)
@@ -558,24 +593,12 @@ struct BrowseHomeView: View {
         .background(alignment: .top) { heroArtwork(current) }
     }
 
-    /// The row under the lead: the page controls centred and, at the trailing edge, “全部” for the lead's section.
-    /// Outside the pages, so the entry exists once and never covers the artwork or the title.
+    /// The row under the lead: the page controls centred without an extra “全部” button.
     private func heroControls<Pages: View>(@ViewBuilder pages: () -> Pages) -> some View {
-        ZStack {
+        HStack {
+            Spacer(minLength: 0)
             pages()
-            if let leadSection {
-                HStack {
-                    Spacer(minLength: 0)
-                    NavigationLink {
-                        TrackingDiscoveryView(service: Int(selectedSite?.id ?? 0), mediaKind: siteKind,
-                                              sectionId: leadSection.id, date: today)
-                    } label: {
-                        AllLabel().frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .allEntry(leadSection.title, identifier: "browse.hero.all")
-                }
-            }
+            Spacer(minLength: 0)
         }
         .padding(.horizontal, 16)
     }
@@ -616,11 +639,37 @@ struct BrowseHomeView: View {
     }
 
     private func heroView(_ item: IosTrackingItem) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        let sup = heroSupplements[item.key]
+        let quote: String? = {
+            if let c = sup?.comments.first, !c.content.isEmpty {
+                return "“\(c.content)” — \(c.author)"
+            }
+            if let r = sup?.reviews.first, !r.excerpt.isEmpty {
+                return "“\(r.excerpt)” — \(r.author)"
+            }
+            return item.summary?.trimmingCharacters(in: .whitespacesAndNewlines).flatMap { $0.isEmpty ? nil : $0 }
+        }()
+        return VStack(alignment: .leading, spacing: 6) {
             Spacer(minLength: 0)
-            Text("\(item.siteTitle) · \(heroSourceTitle)")
-                .font(.caption.weight(.bold))
-                .foregroundStyle(.tint)
+            HStack(spacing: 8) {
+                Text("\(item.siteTitle) · \(heroSourceTitle)")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.tint)
+                if let score = item.score, item.scoreMax > 0 {
+                    HStack(spacing: 3) {
+                        Image(systemName: "star.fill").font(.caption2).foregroundStyle(.orange)
+                        Text(String(format: "%.1f", score.floatValue / item.scoreMax * 10))
+                            .font(.caption.weight(.bold).monospacedDigit())
+                    }
+                    .padding(.horizontal, 7).padding(.vertical, 2)
+                    .background(.ultraThinMaterial, in: .capsule)
+                }
+                if let year = item.year {
+                    Text(verbatim: String(year.intValue))
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+            }
             if let date = releaseDateLabel(item) {
                 Text(siteKind == "VIDEO" ? "\(date) 播出 / 上映" : "\(date) 发售")
                     .font(.caption)
@@ -634,10 +683,16 @@ struct BrowseHomeView: View {
                         .lineLimit(2)
                         .minimumScaleFactor(0.7)
                     if !item.tags.isEmpty {
-                        Text(item.tags.prefix(2).joined(separator: " · "))
+                        Text(item.tags.prefix(3).joined(separator: " · "))
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
+                    }
+                    if let quote {
+                        Text(verbatim: quote)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -1226,9 +1281,11 @@ private struct AllLabel: View {
 }
 
 private extension View {
-    /// Names a “全部” entry after its section for VoiceOver.
+    /// Names a “全部” entry after its section for VoiceOver and keeps the label's muted style instead of link blue.
     func allEntry(_ section: String, identifier: String) -> some View {
-        accessibilityLabel(String(localized: "全部：\(section)")).accessibilityIdentifier(identifier)
+        buttonStyle(.plain)
+            .accessibilityLabel(String(localized: "全部：\(section)"))
+            .accessibilityIdentifier(identifier)
     }
 }
 

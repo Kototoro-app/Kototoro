@@ -206,46 +206,7 @@ internal class TrackingCommunityApi(
             return TrackingCommunityPage(posts, false)
         }
         val html = client.get("https://bgm.tv/$channel/blog?page=$page") { expectSuccess = true }.bodyAsText()
-        val listBlock = html.substringAfter("id=\"news_list\"", "").substringBefore("<div id=\"footer\"", "")
-        if (listBlock.isBlank()) return TrackingCommunityPage(emptyList(), false)
-        val items = listBlock.split("<div class=\"item").drop(1).take(15)
-        val posts = items.mapIndexedNotNull { idx, item ->
-            val linkMatch = Regex("""href="(/blog/\d+|https?://bgm\.tv/blog/\d+)"[^>]*>([^<]+)</a>""").find(item)
-                ?: return@mapIndexedNotNull null
-            val href = linkMatch.groupValues[1].trim()
-            val title = linkMatch.groupValues[2].trim()
-            val author = Regex("""href="/user/[^"]+"[^>]*>([^<]+)</a>""").find(item)?.groupValues?.get(1)?.trim() ?: "Bangumi"
-            val excerpt = Regex("""class="content"[^>]*>(.*?)</div>""", RegexOption.DOT_MATCHES_ALL)
-                .find(item)?.groupValues?.get(1)?.let(::cleanTrackingDescription)?.trim().orEmpty()
-            val subjectMatch = Regex("""href="/subject/(\d+)"[^>]*>([^<]+)</a>""").find(item)
-            val subjectId = subjectMatch?.groupValues?.get(1)?.toLongOrNull()
-            val subjectTitle = subjectMatch?.groupValues?.get(2)?.trim().orEmpty()
-            val cover = Regex("""src="(//[^"]+|https?://[^"]+)"[^>]*class="cover"""").find(item)?.groupValues?.get(1)
-                ?.let { if (it.startsWith("//")) "https:$it" else it }
-            val subject = subjectId?.let {
-                TrackingMetadata(
-                    service = PublicTrackingSite.BANGUMI.id,
-                    remoteId = it,
-                    title = subjectTitle.ifBlank { title },
-                    coverUrl = cover,
-                    url = "https://bgm.tv/subject/$it",
-                    mediaKind = mediaKind,
-                )
-            }
-            val url = if (href.startsWith("/")) "https://bgm.tv$href" else href
-            TrackingCommunityPost(
-                id = "bgm_blog_${href.substringAfter("/blog/").substringBefore("/").ifBlank { idx.toString() }}",
-                service = PublicTrackingSite.BANGUMI.id,
-                mediaKind = mediaKind,
-                kind = TrackingCommunityKinds.REVIEW,
-                title = title,
-                content = excerpt.ifBlank { title }.take(400),
-                author = author,
-                url = url,
-                subject = subject,
-            )
-        }
-        return TrackingCommunityPage(posts, items.size >= 10)
+        return parseBangumiBlogPage(html, mediaKind)
     }
 
     private suspend fun kitsu(mediaKind: String, kind: String, page: Int): TrackingCommunityPage {
@@ -410,4 +371,50 @@ internal class TrackingCommunityApi(
         private const val ANILIST_MEDIA_FIELDS =
             "id type format title { userPreferred native } coverImage { large } averageScore meanScore genres startDate { year } episodes chapters siteUrl"
     }
+}
+
+internal fun parseBangumiBlogPage(html: String, mediaKind: String): TrackingCommunityPage {
+    val listBlock = html.substringAfter("id=\"entry_list\"", "")
+        .ifBlank { html.substringAfter("id=\"news_list\"", "") }
+        .substringBefore("<div id=\"footer\"", "")
+    if (listBlock.isBlank()) return TrackingCommunityPage(emptyList(), false)
+    val items = listBlock.split("<div class=\"item").drop(1).take(15)
+    val posts = items.mapIndexedNotNull { idx, item ->
+        val linkMatch = Regex("""<h2 class="title">\s*<a[^>]*href="(/blog/\d+|https?://bgm\.tv/blog/\d+)"[^>]*>([^<]+)</a>""", RegexOption.DOT_MATCHES_ALL).find(item)
+            ?: Regex("""href="(/blog/\d+|https?://bgm\.tv/blog/\d+)"[^>]*>([^<]+)</a>""").find(item)
+            ?: return@mapIndexedNotNull null
+        val href = linkMatch.groupValues[1].trim()
+        val title = linkMatch.groupValues[2].trim()
+        val author = Regex("""href="/user/[^"]+"[^>]*>([^<]+)</a>""").find(item)?.groupValues?.get(1)?.trim() ?: "Bangumi"
+        val excerpt = Regex("""class="content"[^>]*>(.*?)</div>""", RegexOption.DOT_MATCHES_ALL)
+            .find(item)?.groupValues?.get(1)?.let(::cleanTrackingDescription)?.trim().orEmpty()
+        val subjectMatch = Regex("""href="/subject/(\d+)"[^>]*>([^<]+)</a>""").find(item)
+        val subjectId = subjectMatch?.groupValues?.get(1)?.toLongOrNull()
+        val subjectTitle = subjectMatch?.groupValues?.get(2)?.trim().orEmpty()
+        val cover = Regex("""src="(//[^"]+|https?://[^"]+)"[^>]*class="cover"""").find(item)?.groupValues?.get(1)
+            ?.let { if (it.startsWith("//")) "https:$it" else it }
+        val subject = subjectId?.let {
+            TrackingMetadata(
+                service = PublicTrackingSite.BANGUMI.id,
+                remoteId = it,
+                title = subjectTitle.ifBlank { title },
+                coverUrl = cover,
+                url = "https://bgm.tv/subject/$it",
+                mediaKind = mediaKind,
+            )
+        }
+        val url = if (href.startsWith("/")) "https://bgm.tv$href" else href
+        TrackingCommunityPost(
+            id = "bgm_blog_${href.substringAfter("/blog/").substringBefore("/").ifBlank { idx.toString() }}",
+            service = PublicTrackingSite.BANGUMI.id,
+            mediaKind = mediaKind,
+            kind = TrackingCommunityKinds.REVIEW,
+            title = title,
+            content = excerpt.ifBlank { title }.take(400),
+            author = author,
+            url = url,
+            subject = subject,
+        )
+    }
+    return TrackingCommunityPage(posts, items.size >= 10)
 }
