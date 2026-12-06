@@ -2830,29 +2830,22 @@ class WebViewExecutor @Inject constructor(
 
 	@MainThread
 	private fun WebView.configureForMihonCloudflare(userAgent: String?) {
+		configureCloudflareWebViewBase(
+			userAgent = userAgent ?: defaultUserAgent,
+			enableDatabase = false,
+		)
 		with(settings) {
-			javaScriptEnabled = true
-			domStorageEnabled = true
-			useWideViewPort = true
-			loadWithOverviewMode = true
-			cacheMode = WebSettings.LOAD_DEFAULT
 			setSupportMultipleWindows(true)
 			setSupportZoom(true)
 			builtInZoomControls = true
 			displayZoomControls = false
-			userAgentString = userAgent ?: defaultUserAgent
 		}
-		CookieManager.getInstance().acceptThirdPartyCookies(this)
 	}
 
 	@MainThread
 	private fun configureBrowserSession(webView: WebView, userAgent: String? = null) {
 		webView.configureForMihonCloudflare(userAgent)
 		webView.settings.blockNetworkImage = false
-		CookieManager.getInstance().apply {
-			setAcceptCookie(true)
-			setAcceptThirdPartyCookies(webView, true)
-		}
 	}
 
 	@MainThread

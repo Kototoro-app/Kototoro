@@ -256,6 +256,7 @@ open class BaseApp : App(), Configuration.Provider, SingletonImageLoader.Factory
         fun captchaAutoResolveCoordinator(): org.skepsun.kototoro.core.exceptions.resolve.CaptchaAutoResolveCoordinator
         fun cloudflareSolveCoordinator(): org.skepsun.kototoro.core.network.webview.CloudflareSolveCoordinator
         fun webViewClearanceSolver(): org.skepsun.kototoro.core.network.webview.WebViewClearanceSolver
+        fun proxyProvider(): org.skepsun.kototoro.core.network.proxy.ProxyProvider
         fun cloudstreamRuntimeManager(): org.skepsun.kototoro.cloudstream.runtime.CloudstreamRuntimeManager
         fun jsonSourceManager(): org.skepsun.kototoro.core.jsonsource.JsonSourceManager
         fun externalExtensionRepoRepository(): org.skepsun.kototoro.extensions.repo.ExternalExtensionRepoRepository

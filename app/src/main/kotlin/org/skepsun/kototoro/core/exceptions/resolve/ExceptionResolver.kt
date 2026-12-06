@@ -19,6 +19,7 @@ import org.skepsun.kototoro.core.exceptions.ProxyConfigException
 import org.skepsun.kototoro.core.exceptions.UnsupportedSourceException
 import org.skepsun.kototoro.core.nav.AppRouter
 import org.skepsun.kototoro.core.nav.router
+import org.skepsun.kototoro.core.network.webview.CF_CLEARANCE_COOKIE
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.SourceSettings
 import org.skepsun.kototoro.core.ui.dialog.buildAlertDialog
@@ -133,13 +134,7 @@ class ExceptionResolver private constructor(
 
     private suspend fun resolveCF(e: CloudFlareProtectedException, tryAutoResolve: Boolean): Boolean {
         if (!tryAutoResolve) {
-            return resolveBrowserAction(
-                InteractiveActionRequiredException(
-                    source = e.source,
-                    url = CloudFlareHelper.getChallengeUrl(e.url),
-                    userAgent = e.headers[org.skepsun.kototoro.core.network.CommonHeaders.USER_AGENT],
-                ),
-            )
+            return resolveBrowserAction(buildManualCloudFlareAction(e))
         }
         val autoResolveEnabled = tryAutoResolve &&
             (host.context?.let { !SourceSettings(it, e.source).isCaptchaAutoResolveDisabled } ?: true)
@@ -278,5 +273,18 @@ class ExceptionResolver private constructor(
         }
 
         fun canResolve(e: Throwable) = getResolveStringId(e) != 0
+
+        internal fun buildManualCloudFlareAction(
+            e: CloudFlareProtectedException,
+        ): InteractiveActionRequiredException {
+            val challengeUrl = CloudFlareHelper.getBrowserChallengeUrl(e.url)
+            return InteractiveActionRequiredException(
+                source = e.source,
+                url = challengeUrl,
+                userAgent = e.headers[org.skepsun.kototoro.core.network.CommonHeaders.USER_AGENT],
+                successCookieUrl = challengeUrl,
+                successCookieName = CF_CLEARANCE_COOKIE,
+            )
+        }
     }
 }

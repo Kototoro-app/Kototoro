@@ -17,6 +17,7 @@ import com.lagradost.cloudstream3.CommonActivity
 import com.lagradost.cloudstream3.MainAPI
 import com.lagradost.cloudstream3.app
 import com.lagradost.cloudstream3.actions.VideoClickActionHolder
+import com.lagradost.cloudstream3.network.WebViewResolver
 import com.lagradost.cloudstream3.plugins.BasePlugin
 import com.lagradost.cloudstream3.plugins.Plugin
 import com.lagradost.cloudstream3.ui.settings.Globals
@@ -35,6 +36,8 @@ import org.skepsun.kototoro.core.network.ContentHttpClient
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.ui.DefaultActivityLifecycleCallbacks
 import org.skepsun.kototoro.core.ui.adaptive.resolveUiPresentationConfig
+import org.skepsun.kototoro.core.network.UserAgentProvider
+import org.skepsun.kototoro.core.network.proxy.ProxyProvider
 import org.skepsun.kototoro.core.network.webview.CloudflareSolveCoordinator
 import org.skepsun.kototoro.core.network.webview.WebViewClearanceSolver
 import org.skepsun.kototoro.core.network.webview.WebViewExecutor
@@ -61,6 +64,7 @@ class CloudstreamRuntimeManager @Inject constructor(
     private val settings: AppSettings,
     private val solveCoordinator: CloudflareSolveCoordinator,
     private val clearanceSolver: WebViewClearanceSolver,
+    private val proxyProvider: ProxyProvider,
 ) {
 
     private val loadedPlugins = ConcurrentHashMap<String, LoadedCloudstreamPlugin>()
@@ -248,13 +252,21 @@ class CloudstreamRuntimeManager @Inject constructor(
         CloudStreamApp.context = context
         val cloudstreamUserAgent = com.lagradost.cloudstream3.USER_AGENT
         CloudstreamRequestContext.userAgent = cloudstreamUserAgent
+        WebViewResolver.proxyConfigApplier = { proxyProvider.applyWebViewConfig() }
         app.baseClient = contentHttpClient.newBuilder()
             .apply {
                 interceptors().add(0, CloudstreamRequestContext.interceptor())
                 webViewExecutor?.let {
                     interceptors().add(
                         1,
-                        CloudstreamCloudflareInterceptor(it, settings, solveCoordinator, clearanceSolver),
+                        CloudstreamCloudflareInterceptor(
+                            webViewExecutor = it,
+                            settings = settings,
+                            solveCoordinator = solveCoordinator,
+                            clearanceSolver = clearanceSolver,
+                            userAgentProvider = { UserAgentProvider.get(context) },
+                            applyProxyConfig = { proxyProvider.applyWebViewConfig() },
+                        ),
                     )
                 }
             }

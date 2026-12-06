@@ -9,6 +9,7 @@ import org.koitharu.kotatsu.parsers.bitmap.Bitmap as KTBitmap
 import org.koitharu.kotatsu.parsers.model.MangaSource as KTContentSource
 import org.skepsun.kototoro.core.exceptions.CloudFlareProtectedException
 import org.skepsun.kototoro.core.exceptions.InteractiveActionRequiredException
+import org.skepsun.kototoro.core.network.CommonHeaders
 import org.skepsun.kototoro.parsers.ContentLoaderContext
 import org.skepsun.kototoro.parsers.network.CloudFlareHelper
 import org.skepsun.kototoro.parsers.config.ContentSourceConfig
@@ -51,7 +52,7 @@ internal class KotatsuLoaderContextAdapter(
         throw CloudFlareProtectedException(
             url = CloudFlareHelper.getBrowserChallengeUrl(url),
             source = KotatsuParserSource(parser.source),
-            headers = Headers.headersOf(),
+            headers = Headers.headersOf(CommonHeaders.USER_AGENT, delegate.getDefaultUserAgent()),
             originalUrl = url,
         )
     }

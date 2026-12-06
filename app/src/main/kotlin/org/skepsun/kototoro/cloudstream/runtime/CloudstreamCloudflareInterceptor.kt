@@ -14,9 +14,10 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.skepsun.kototoro.core.exceptions.CloudFlareProtectedException
+import org.skepsun.kototoro.core.network.CloudflareHostCooldown
 import org.skepsun.kototoro.core.network.CommonHeaders
+import org.skepsun.kototoro.core.network.cloudflare.ClearanceSolver
 import org.skepsun.kototoro.core.network.webview.CloudflareSolveCoordinator
-import org.skepsun.kototoro.core.network.webview.WebViewClearanceSolver
 import org.skepsun.kototoro.core.network.webview.WebViewExecutor
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.CloudflareStrategy
@@ -34,8 +35,10 @@ import java.util.concurrent.ConcurrentHashMap
 internal class CloudstreamCloudflareInterceptor(
     private val webViewExecutor: WebViewExecutor,
     private val settings: AppSettings? = null,
-    private val solveCoordinator: CloudflareSolveCoordinator? = null,
-    private val clearanceSolver: WebViewClearanceSolver? = null,
+    private val solveCoordinator: CloudflareSolveCoordinator = CloudflareSolveCoordinator(CloudflareHostCooldown()),
+    private val clearanceSolver: ClearanceSolver? = null,
+    private val userAgentProvider: (() -> String)? = null,
+    private val applyProxyConfig: (suspend () -> Unit)? = null,
 ) : Interceptor {
     private val resolverMutexes = ConcurrentHashMap<String, Mutex>()
     private val lastResolverAttemptAt = ConcurrentHashMap<String, Long>()
@@ -78,12 +81,15 @@ internal class CloudstreamCloudflareInterceptor(
         originalError: CloudFlareProtectedException,
     ): Response {
         Log.i(TAG, "Cloudstream resolver start: ${request.url}")
-        val hadClearance = hasClearance(request.url.toString())
-        val resolvedRequest = prepareBrowserSession(request)
-        val hasClearance = hasClearance(request.url.toString())
-        if (!hadClearance && hasClearance) {
+        runCatching { applyProxyConfig?.invoke() }
+        val effectiveUserAgent = resolveEffectiveUserAgent(request)
+        val effectiveRequest = request.withUserAgent(effectiveUserAgent)
+        val hadClearance = hasClearance(effectiveRequest.url.toString())
+        prepareBrowserSession(effectiveRequest, effectiveUserAgent)
+        val hasClearanceAfter = hasClearance(effectiveRequest.url.toString())
+        if (!hadClearance && hasClearanceAfter) {
             try {
-                return chain.proceed(resolvedRequest)
+                return chain.proceed(effectiveRequest)
             } catch (retryError: CloudFlareProtectedException) {
                 Log.w(TAG, "OkHttp retry still protected; trying global solver: ${request.url}")
             }
@@ -94,15 +100,12 @@ internal class CloudstreamCloudflareInterceptor(
         }
 
         // 全局求解器回退：Cloudstream 插件自带 CF 求解器优先，失败后回到全局 host 协调求解器（与 MIHON 共享同一 CookieManager）。
-        val globalSolved = runBlocking {
-            val coordinator = solveCoordinator
-            val solver = clearanceSolver
-            coordinator != null && solver != null &&
-                coordinator.solve(request.url.host) { solver.solve(request) }
-        }
+        val globalSolved = clearanceSolver?.let { solver ->
+            solveCoordinator.solve(effectiveRequest.url.host) { solver.solve(effectiveRequest) }
+        } == true
         if (globalSolved) {
             try {
-                return chain.proceed(resolvedRequest)
+                return chain.proceed(effectiveRequest)
             } catch (retryError: CloudFlareProtectedException) {
                 Log.w(TAG, "Global solver retry still protected: ${request.url}")
             }
@@ -118,10 +121,9 @@ internal class CloudstreamCloudflareInterceptor(
 
         val browserResponse = runCatchingCancellable {
             webViewExecutor.fetchWithBrowserContext(
-                url = request.url.toString(),
-                userAgent = resolvedRequest.header(CommonHeaders.USER_AGENT)
-                    ?: WebViewResolver.getWebViewUserAgent(),
-                headers = resolvedRequest.headers.toBrowserHeaders(),
+                url = effectiveRequest.url.toString(),
+                userAgent = effectiveUserAgent ?: WebViewResolver.getWebViewUserAgent(),
+                headers = effectiveRequest.headers.toBrowserHeaders(),
                 allowInteractiveChallenge = false,
                 settleDelayMs = BROWSER_SETTLE_DELAY_MS,
                 timeoutMs = BROWSER_TIMEOUT_MS,
@@ -138,20 +140,19 @@ internal class CloudstreamCloudflareInterceptor(
             "Browser response accepted: url=${request.url} status=${browserResponse.status} " +
                 "bodyLength=${browserResponse.body.length}",
         )
-        return browserResponse.toOkHttpResponse(resolvedRequest)
+        return browserResponse.toOkHttpResponse(effectiveRequest)
     }
 
-    private suspend fun prepareBrowserSession(request: Request): Request {
+    private suspend fun prepareBrowserSession(request: Request, effectiveUserAgent: String?) {
         val host = request.url.host
         if (!hasClearance(request.url.toString())) {
             val now = System.currentTimeMillis()
             val lastAttempt = lastResolverAttemptAt[host] ?: 0L
             if (now - lastAttempt >= RESOLVER_RETRY_COOLDOWN_MS) {
                 lastResolverAttemptAt[host] = now
-                resolveWithCloudstream(request)
+                resolveWithCloudstream(request, effectiveUserAgent)
             }
         }
-        return request.withWebViewUserAgent()
     }
 
     private fun exactRequestError(
@@ -161,40 +162,54 @@ internal class CloudstreamCloudflareInterceptor(
         url = request.url.toString(),
         source = cause.source,
         headers = request.headers,
+        method = request.method,
+        body = cause.body,
+        contentType = cause.contentType ?: request.body?.contentType()?.toString() ?: request.header("Content-Type"),
+        originalUrl = cause.originalUrl,
     ).also { error ->
         if (cause !== error) error.addSuppressed(cause)
     }
 
-    private suspend fun resolveWithCloudstream(request: Request): Request {
+    private suspend fun resolveWithCloudstream(request: Request, effectiveUserAgent: String?) {
         var sameHostRequestCount = 0
         val host = request.url.host
         val resolver = WebViewResolver(
             interceptUrl = Regex(".^"),
-            userAgent = null,
+            userAgent = effectiveUserAgent,
             useOkhttp = false,
             additionalUrls = listOf(Regex(".")),
             timeout = RESOLVER_TIMEOUT_MS,
         )
-        resolver.resolveUsingWebView(request) { webViewRequest ->
-            if (webViewRequest.url.host != host || webViewRequest.url.encodedPath.startsWith("/cdn-cgi/")) {
-                return@resolveUsingWebView false
+        runCatchingCancellable {
+            resolver.resolveUsingWebView(request) { webViewRequest ->
+                if (webViewRequest.url.host != host || webViewRequest.url.encodedPath.startsWith("/cdn-cgi/")) {
+                    return@resolveUsingWebView false
+                }
+                sameHostRequestCount++
+                sameHostRequestCount > 1 && hasClearance(request.url.toString())
             }
-            sameHostRequestCount++
-            sameHostRequestCount > 1 && hasClearance(request.url.toString())
+        }.onFailure { failure ->
+            Log.w(TAG, "Cloudstream WebView resolver failed: ${request.url}", failure)
         }
-        return request.withWebViewUserAgent()
     }
 
-    private fun Request.withWebViewUserAgent(): Request {
-        val userAgent = WebViewResolver.getWebViewUserAgent()
-        return if (userAgent.isNullOrBlank()) this else newBuilder()
+    internal fun resolveEffectiveUserAgent(request: Request): String? {
+        return request.header(CommonHeaders.USER_AGENT)?.takeIf { it.isNotBlank() }
+            ?: userAgentProvider?.invoke()?.takeIf { it.isNotBlank() }
+    }
+
+    private fun Request.withUserAgent(userAgent: String?): Request {
+        if (userAgent.isNullOrBlank() || header(CommonHeaders.USER_AGENT) == userAgent) {
+            return this
+        }
+        return newBuilder()
             .header(CommonHeaders.USER_AGENT, userAgent)
             .build()
     }
 
     private fun hasClearance(url: String): Boolean {
         return (
-            CookieManager.getInstance().getCookie(url)
+            runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()
                 ?.split(';')
                 ?.any { it.trim().startsWith("cf_clearance=") }
                 == true

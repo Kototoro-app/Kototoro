@@ -14,9 +14,9 @@ import okio.IOException
 import kotlinx.coroutines.runBlocking
 import org.skepsun.kototoro.core.exceptions.CloudFlareBlockedException
 import org.skepsun.kototoro.core.exceptions.CloudFlareProtectedException
+import org.skepsun.kototoro.core.network.cloudflare.ClearanceSolver
 import org.skepsun.kototoro.core.network.cloudflare.solveClearanceAndRetry
 import org.skepsun.kototoro.core.network.webview.CloudflareSolveCoordinator
-import org.skepsun.kototoro.core.network.webview.WebViewClearanceSolver
 import org.skepsun.kototoro.core.network.webview.WebViewExecutor
 import org.skepsun.kototoro.core.parser.kotatsu.KotatsuParserSource
 import org.skepsun.kototoro.core.prefs.AppSettings
@@ -28,7 +28,7 @@ import org.koitharu.kotatsu.parsers.model.MangaSource as KotatsuMangaSource
 class CloudFlareInterceptor(
     private val webViewExecutor: Lazy<WebViewExecutor>? = null,
     private val settings: AppSettings? = null,
-    private val clearanceSolver: WebViewClearanceSolver? = null,
+    private val clearanceSolver: ClearanceSolver? = null,
     private val solveCoordinator: CloudflareSolveCoordinator? = null,
 ) : Interceptor {
 
@@ -73,16 +73,51 @@ class CloudFlareInterceptor(
                 )
                 val policy = request.tag(CloudFlareHandlingPolicy::class.java)
                 val strategy = settings?.cloudflareStrategy ?: CloudflareStrategy.MIHON
+                var responseClosed = false
                 if (policy?.allowBrowserTransport != false) {
                     when (strategy) {
                         CloudflareStrategy.MIHON -> {
-                            val retried = response.use { resolveAndRetryWithWebView(chain, request) }
-                            if (retried != null) return retried
+                            val solver = clearanceSolver
+                            if (solver != null) {
+                                response.close()
+                                responseClosed = true
+                                val retried = resolveAndRetryWithWebView(chain, request, solver)
+                                if (retried != null) {
+                                    return retried.verifyClearedCloudflareResponse(
+                                        blockedExceptionProvider = {
+                                            CloudFlareBlockedException(
+                                                url = request.url.toString(),
+                                                source = source,
+                                            )
+                                        },
+                                        protectedError = error,
+                                        allowBlockedResponse = policy?.allowBlockedResponse == true,
+                                        allowCaptchaResponse = policy?.allowCaptchaResponse == true,
+                                        onBlockedAllowed = {
+                                            Log.w(
+                                                TAG,
+                                                "CloudFlare blocked response allowed by request policy after retry: url=${request.url} source=${source?.name}",
+                                            )
+                                        },
+                                        onStillProtected = { detectedError ->
+                                            Log.w(TAG, "WebView clearance retry still protected: ${request.url}")
+                                            if (policy?.allowCaptchaResponse == true) {
+                                                policy.onCaptchaDetected?.invoke(detectedError)
+                                            }
+                                        },
+                                    )
+                                }
+                            }
                         }
 
                         CloudflareStrategy.TRANSPORT -> {
                             if (webViewExecutor != null) {
-                                val browserResponse = response.use { executeWithBrowserTransport(request) }
+                                val browserResponse = if (policy?.allowCaptchaResponse == true) {
+                                    executeWithBrowserTransport(request)?.also { response.close() }
+                                } else {
+                                    responseClosed = true
+                                    response.use { executeWithBrowserTransport(request) }
+                                }
                                 if (browserResponse != null) return browserResponse
                             }
                         }
@@ -96,10 +131,14 @@ class CloudFlareInterceptor(
                         TAG,
                         "CloudFlare captcha response allowed by request policy: url=${request.url} source=${source?.name}",
                     )
-                    response
-                } else {
-                    response.closeThrowing(error)
+                    if (!responseClosed) {
+                        return response
+                    }
                 }
+                if (responseClosed) {
+                    throw error
+                }
+                response.closeThrowing(error)
             }
 
             else -> response
@@ -161,11 +200,15 @@ class CloudFlareInterceptor(
         return browserResponse
     }
 
-    private fun resolveAndRetryWithWebView(chain: Interceptor.Chain, request: Request): Response? {
-        val solver = clearanceSolver ?: return null
+    internal fun resolveAndRetryWithWebView(
+        chain: Interceptor.Chain,
+        request: Request,
+        solver: ClearanceSolver? = clearanceSolver,
+    ): Response? {
+        val activeSolver = solver ?: return null
         return try {
             // Mihon's default solver, shared with Windows: one off-screen solve per host, one retry per request.
-            chain.solveClearanceAndRetry(request, solver, solveCoordinator).also { retried ->
+            chain.solveClearanceAndRetry(request, activeSolver, solveCoordinator).also { retried ->
                 if (retried != null) {
                     Log.i(TAG, "WebView clearance solved; retrying request: " + request.url)
                 } else {
@@ -216,20 +259,53 @@ class CloudFlareInterceptor(
             .build()
     }
 
-    private fun Response.closeThrowing(error: IOException): Nothing {
-        try {
-            close()
-        } catch (e: Exception) {
-            error.addSuppressed(e)
-        }
-        throw error
-    }
-
     private companion object {
         const val TAG = "CloudFlareInterceptor"
         const val MAX_BROWSER_REQUEST_BODY_BYTES = 2L * 1024L * 1024L
         val BINARY_MEDIA_TYPES = setOf("image/", "audio/", "video/", "application/octet-stream")
     }
+}
+
+internal inline fun Response.verifyClearedCloudflareResponse(
+    blockedExceptionProvider: () -> CloudFlareBlockedException,
+    protectedError: CloudFlareProtectedException,
+    allowBlockedResponse: Boolean = false,
+    allowCaptchaResponse: Boolean = false,
+    onProtectionChecked: (Int) -> Unit = {},
+    onBlockedAllowed: () -> Unit = {},
+    onStillProtected: (CloudFlareProtectedException) -> Unit = {},
+): Response {
+    val protection = CloudFlareHelper.checkResponseForProtection(this)
+    onProtectionChecked(protection)
+    return when (protection) {
+        CloudFlareHelper.PROTECTION_NOT_DETECTED -> this
+        CloudFlareHelper.PROTECTION_BLOCKED -> {
+            if (allowBlockedResponse) {
+                onBlockedAllowed()
+                this
+            } else {
+                closeThrowing(blockedExceptionProvider())
+            }
+        }
+
+        else -> {
+            onStillProtected(protectedError)
+            if (allowCaptchaResponse) {
+                this
+            } else {
+                closeThrowing(protectedError)
+            }
+        }
+    }
+}
+
+internal fun Response.closeThrowing(error: Throwable): Nothing {
+    try {
+        close()
+    } catch (e: Exception) {
+        error.addSuppressed(e)
+    }
+    throw error
 }
 
 internal fun Request.resolveContentSource(): ContentSource? {
