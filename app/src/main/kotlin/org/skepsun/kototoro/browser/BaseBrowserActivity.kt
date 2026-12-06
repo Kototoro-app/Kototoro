@@ -117,6 +117,10 @@ abstract class BaseBrowserActivity : BaseComposeActivity(), BrowserCallback {
         val userAgent = intent?.getStringExtra(AppRouter.KEY_USER_AGENT)?.nullIfEmpty()
             ?: repository?.getRequestHeaders()?.get(CommonHeaders.USER_AGENT)
         browserWebView.configureForParser(userAgent)
+        // No onCreateWindow handler exists here, so with multiple windows enabled window.open() (used by site
+        // comment/profile modals) is silently dropped and the page stays stuck behind its loading overlay.
+        // Single-window mode makes such calls load in this WebView instead.
+        browserWebView.settings.setSupportMultipleWindows(false)
 
         onCreate2(savedInstanceState, mangaSource, repository)
     }
