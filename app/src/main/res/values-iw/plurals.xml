@@ -3,74 +3,145 @@
     <plurals name="items">
         <item quantity="one">פריט אחד</item>
         <item quantity="two">שתי פריטים</item>
+        <item quantity="many">%1$d פריטים</item>
         <item quantity="other">%1$d פריטים</item>
     </plurals>
     <plurals name="new_chapters">
         <item quantity="one">פרק אחד חדש</item>
         <item quantity="two">שתי פרקים חדשים</item>
+        <item quantity="many">%1$d פרקים חדשים</item>
         <item quantity="other">%1$d פרקים חדשים</item>
     </plurals>
     <plurals name="months_ago">
         <item quantity="one">לפני חודש</item>
         <item quantity="two">לפני חודשיים</item>
+        <item quantity="many">לפני %1$d חודשים</item>
         <item quantity="other">לפני %1$d חודשים</item>
     </plurals>
     <plurals name="chapters">
         <item quantity="one">פרק אחד</item>
         <item quantity="two">שתי פרקים</item>
+        <item quantity="many">%1$d פרקים</item>
         <item quantity="other">%1$d פרקים</item>
     </plurals>
     <plurals name="minutes_ago">
         <item quantity="one">לפני דקה</item>
         <item quantity="two">לפני שתי דקות</item>
+        <item quantity="many">לפני %1$d דקות</item>
         <item quantity="other">לפני %1$d דקות</item>
     </plurals>
     <plurals name="hours_ago">
         <item quantity="one">לפני שעה</item>
         <item quantity="two">לפני שעתיים</item>
+        <item quantity="many">לפני %1$d שעות</item>
         <item quantity="other">לפני %1$d שעות</item>
     </plurals>
     <plurals name="days_ago">
         <item quantity="one">לפני יום</item>
         <item quantity="two">לפני יומיים</item>
+        <item quantity="many">לפני %1$d ימים</item>
         <item quantity="other">לפני %1$d ימים</item>
     </plurals>
     <plurals name="hours">
         <item quantity="one">שעה</item>
         <item quantity="two">שעתיים</item>
+        <item quantity="many">%1$d שעות</item>
         <item quantity="other">%1$d שעות</item>
     </plurals>
     <plurals name="minutes">
         <item quantity="one">דקה</item>
         <item quantity="two">שתי דקות</item>
+        <item quantity="many">%1$d דקות</item>
         <item quantity="other">%1$d דקות</item>
     </plurals>
     <plurals name="feed_timeline_updates">
         <item quantity="one">עדכון %1$d</item>
+        <item quantity="two">שני עדכונים</item>
+        <item quantity="many">%1$d עדכונים</item>
         <item quantity="other">%1$d עדכונים</item>
     </plurals>
     <plurals name="history_grouped_sources">
         <item quantity="one">מקור %1$d</item>
+        <item quantity="two">שני מקורות</item>
+        <item quantity="many">%1$d מקורות</item>
         <item quantity="other">%1$d מקורות</item>
     </plurals>
     <plurals name="home_enabled_sources">
         <item quantity="one">מקור פעיל %1$d</item>
+        <item quantity="two">שני מקורות פעילים</item>
+        <item quantity="many">%1$d מקורות פעילים</item>
         <item quantity="other">%1$d מקורות פעילים</item>
     </plurals>
     <plurals name="home_updates_new_chapters">
         <item quantity="one">פרק חדש %1$d</item>
+        <item quantity="two">שני פרקים חדשים</item>
+        <item quantity="many">%1$d פרקים חדשים</item>
         <item quantity="other">%1$d פרקים חדשים</item>
     </plurals>
     <plurals name="old_chapters_in_total">
         <item quantity="one">פרק ישן אחד מתוך %1$d</item>
+        <item quantity="two">שני פרקים ישנים</item>
+        <item quantity="many">%1$d פרקים ישנים בסך הכל</item>
         <item quantity="other">%1$d פרקים ישנים בסך הכל</item>
     </plurals>
     <plurals name="tracker_failed_in_a_row">
         <item quantity="one">נכשל פעם אחת ברציפות (%1$d)</item>
+        <item quantity="two">נכשל פעמיים ברציפות</item>
+        <item quantity="many">נכשל %1$d פעמים ברציפות</item>
         <item quantity="other">נכשל %1$d פעמים ברציפות</item>
     </plurals>
     <plurals name="tracker_failing_titles_summary">
         <item quantity="one">כותר %1$d נכשל ב-%2$d בדיקות או יותר ברציפות</item>
+        <item quantity="two">שני כותרים נכשלו ב-%2$d בדיקות או יותר ברציפות</item>
+        <item quantity="many">%1$d כותרים נכשלו ב-%2$d בדיקות או יותר ברציפות</item>
         <item quantity="other">%1$d כותרים נכשלו ב-%2$d בדיקות או יותר ברציפות</item>
+    </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">הייבוא הזה הביא %1$d קבוצת כפילויות אפשרית.</item>
+        <item quantity="two">הייבוא הזה הביא שתי קבוצות כפילויות אפשריות.</item>
+        <item quantity="many">הייבוא הזה הביא %1$d קבוצות כפילויות אפשריות.</item>
+        <item quantity="other">הייבוא הזה הביא %1$d קבוצות כפילויות אפשריות.</item>
+    </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">%1$d יצירה</item>
+        <item quantity="two">%1$d יצירות</item>
+        <item quantity="many">%1$d יצירות</item>
+        <item quantity="other">%1$d יצירות</item>
+    </plurals>
+    <plurals name="search_failure_count">
+        <item quantity="one">%d נכשל</item>
+        <item quantity="two">%d נכשלו</item>
+        <item quantity="many">%d נכשלו</item>
+        <item quantity="other">%d נכשלו</item>
+    </plurals>
+    <plurals name="search_result_count">
+        <item quantity="one">%1$d תוצאה</item>
+        <item quantity="two">%1$d תוצאות</item>
+        <item quantity="many">%d תוצאות</item>
+        <item quantity="other">%d תוצאות</item>
+    </plurals>
+    <plurals name="search_result_count_so_far">
+        <item quantity="one">%1$d תוצאה עד כה</item>
+        <item quantity="two">%1$d תוצאות עד כה</item>
+        <item quantity="many">%d תוצאות עד כה</item>
+        <item quantity="other">%d תוצאות עד כה</item>
+    </plurals>
+    <plurals name="search_retrying_sources">
+        <item quantity="one">מנסה שוב %d מקור…</item>
+        <item quantity="two">מנסה שוב %d מקורות…</item>
+        <item quantity="many">מנסה שוב %d מקורות…</item>
+        <item quantity="other">מנסה שוב %d מקורות…</item>
+    </plurals>
+    <plurals name="search_source_progress">
+        <item quantity="one">%1$d/%2$d מקור</item>
+        <item quantity="two">%1$d/%2$d מקורות</item>
+        <item quantity="many">%1$d/%2$d מקורות</item>
+        <item quantity="other">%1$d/%2$d מקורות</item>
+    </plurals>
+    <plurals name="search_sources_searched">
+        <item quantity="one">מקור %d נסרק</item>
+        <item quantity="two">%d מקורות נסרקו</item>
+        <item quantity="many">%d מקורות נסרקו</item>
+        <item quantity="other">%d מקורות נסרקו</item>
     </plurals>
 </resources>

@@ -73,4 +73,43 @@
         <item quantity="one">%1$d títol ha fallat %2$d o més comprovacions seguides</item>
         <item quantity="other">%1$d títols han fallat %2$d o més comprovacions seguides</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">%1$d grup de possibles duplicats ha arribat amb aquesta importació.</item>
+        <item quantity="other">%1$d grups de possibles duplicats han arribat amb aquesta importació.</item>
+    </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">%1$d obra</item>
+        <item quantity="many">%1$d obres</item>
+        <item quantity="other">%1$d obres</item>
+    </plurals>
+    <plurals name="search_failure_count">
+        <item quantity="one">%d fallit</item>
+        <item quantity="many">%d fallits</item>
+        <item quantity="other">%d fallits</item>
+    </plurals>
+    <plurals name="search_result_count">
+        <item quantity="one">%d resultat</item>
+        <item quantity="many">%d resultats</item>
+        <item quantity="other">%d resultats</item>
+    </plurals>
+    <plurals name="search_result_count_so_far">
+        <item quantity="one">%d resultat fins ara</item>
+        <item quantity="many">%d resultats fins ara</item>
+        <item quantity="other">%d resultats fins ara</item>
+    </plurals>
+    <plurals name="search_retrying_sources">
+        <item quantity="one">S\'està reintentant %d font…</item>
+        <item quantity="many">S\'està reintentant %d fonts…</item>
+        <item quantity="other">S\'està reintentant %d fonts…</item>
+    </plurals>
+    <plurals name="search_source_progress">
+        <item quantity="one">%1$d/%2$d font</item>
+        <item quantity="many">%1$d/%2$d fonts</item>
+        <item quantity="other">%1$d/%2$d fonts</item>
+    </plurals>
+    <plurals name="search_sources_searched">
+        <item quantity="one">%d font cercada</item>
+        <item quantity="many">%d fonts cercades</item>
+        <item quantity="other">%d fonts cercades</item>
+    </plurals>
 </resources>

@@ -64,4 +64,36 @@
         <item quantity="one">%1$d ശീർഷകം തുടർച്ചയായി %2$d തവണയോ അതിലധികമോ പരിശോധനകളിൽ പരാജയപ്പെട്ടു</item>
         <item quantity="other">%1$d ശീർഷകങ്ങൾ തുടർച്ചയായി %2$d തവണയോ അതിലധികമോ പരിശോധനകളിൽ പരാജയപ്പെട്ടു</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">ഈ ഇറക്കുമതിയിൽ %1$d സാധ്യമായ ഇരട്ട ഗ്രൂപ്പ് ഉണ്ടായിരുന്നു.</item>
+        <item quantity="other">ഈ ഇറക്കുമതിയിൽ %1$d സാധ്യമായ ഇരട്ട ഗ്രൂപ്പുകൾ ഉണ്ടായിരുന്നു.</item>
+    </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">%1$d കൃതി</item>
+        <item quantity="other">%1$d കൃതികൾ</item>
+    </plurals>
+    <plurals name="search_failure_count">
+        <item quantity="one">%d പരാജയപ്പെട്ടു</item>
+        <item quantity="other">%d പരാജയപ്പെട്ടു</item>
+    </plurals>
+    <plurals name="search_result_count">
+        <item quantity="one">%d ഫലം</item>
+        <item quantity="other">%d ഫലങ്ങൾ</item>
+    </plurals>
+    <plurals name="search_result_count_so_far">
+        <item quantity="one">%d ഫലം ഇതുവരെ</item>
+        <item quantity="other">%d ഫലങ്ങൾ ഇതുവരെ</item>
+    </plurals>
+    <plurals name="search_retrying_sources">
+        <item quantity="one">%d ഉറവിടം വീണ്ടും ശ്രമിക്കുന്നു…</item>
+        <item quantity="other">%d ഉറവിടങ്ങൾ വീണ്ടും ശ്രമിക്കുന്നു…</item>
+    </plurals>
+    <plurals name="search_source_progress">
+        <item quantity="one">%1$d/%2$d ഉറവിടം</item>
+        <item quantity="other">%1$d/%2$d ഉറവിടങ്ങൾ</item>
+    </plurals>
+    <plurals name="search_sources_searched">
+        <item quantity="one">%d ഉറവിടം തിരഞ്ഞു</item>
+        <item quantity="other">%d ഉറവിടങ്ങൾ തിരഞ്ഞു</item>
+    </plurals>
 </resources>

@@ -64,4 +64,36 @@
         <item quantity="one">%1$d атау қатарынан %2$d немесе одан көп тексеруден өтпеді</item>
         <item quantity="other">%1$d атау қатарынан %2$d немесе одан көп тексеруден өтпеді</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">Осы импортпен %1$d ықтимал дубликат тобы келді.</item>
+        <item quantity="other">Осы импортпен %1$d ықтимал дубликат тобы келді.</item>
+    </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">%1$d туынды</item>
+        <item quantity="other">%1$d туынды</item>
+    </plurals>
+    <plurals name="search_failure_count">
+        <item quantity="one">%d қате</item>
+        <item quantity="other">%d қате</item>
+    </plurals>
+    <plurals name="search_result_count">
+        <item quantity="one">%d нәтиже</item>
+        <item quantity="other">%d нәтиже</item>
+    </plurals>
+    <plurals name="search_result_count_so_far">
+        <item quantity="one">Әзірге %d нәтиже</item>
+        <item quantity="other">Әзірге %d нәтиже</item>
+    </plurals>
+    <plurals name="search_retrying_sources">
+        <item quantity="one">%d көз қайталануда…</item>
+        <item quantity="other">%d көз қайталануда…</item>
+    </plurals>
+    <plurals name="search_source_progress">
+        <item quantity="one">%1$d/%2$d көз</item>
+        <item quantity="other">%1$d/%2$d көз</item>
+    </plurals>
+    <plurals name="search_sources_searched">
+        <item quantity="one">%d көз ізделді</item>
+        <item quantity="other">%d көз ізделді</item>
+    </plurals>
 </resources>

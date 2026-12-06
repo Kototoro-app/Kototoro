@@ -785,7 +785,26 @@ RELEASE_KEY_PASSWORD=***
 - `chore: ...` - 杂项
 
 ### 翻译
-项目不使用 Weblate：翻译直接修改 `app/src/main/res/values-*/strings.xml`（社区 PR 也是这样提交的），改动时保持占位符的序号与类型不变。桌面端文案由 `prepareDesktopStrings` 从同一份资源导出，会一起生效。
+项目不使用 Weblate：翻译直接修改 `app/src/main/res/values-*/strings.xml`（社区 PR 也是这样提交的），改动时保持占位符的序号与类型不变。桌面端文案由 `prepareDesktopStrings` 从同一份资源导出，但只导出已有桌面目录（`desktop-strings_<tag>.properties`）的语言。
+
+### 语言支持完整性
+新增或修改**任何用户可见文案**时，同一次提交必须同步到所有已存在的语言，不能只改英文源（`values/`）而让译文缺失或停留在英文。这是 PR 的合并条件之一，不是可选的后续工作。
+
+- 语言以目录为准：Android 看 `app/src/main/res/values-<tag>/`，桌面看 `desktop-app/src/main/resources/i18n/desktop-strings_<tag>.properties`；目录/文件存在即视为支持该语言，新增文案就要补齐。
+- 占位符（`%1$s`、`%2$d` 等）、转义（`\'`、`\"`、`&amp;`）和 `\n` 原样保留，顺序不可改；`plurals` 的数量项与英文一致，语言的语法需要额外 quantity（如俄语、波兰语的 few/many）时补齐。
+- 同一语言内术语保持一致（土耳其语当前对照见文末术语表，其他语言各自维护）；品牌与技术名不翻译：Kototoro、Mihon、Aniyomi、Cloudstream、Tsundoku、IReader、LNReader、Legado、TVBox、JAR、WebDAV、TMDB、Shikimori、Simkl、MangaUpdates、AniList、Venera。
+- 译文写自然口语，不做逐词直译；按钮用简短命令式。
+- 文案来源分两类：Android 与桌面共享的改 `app/src/main/res/values-*`，`prepareDesktopStrings` 会导出成 `build/generated/android-strings/i18n/android-strings*.properties`；仅桌面使用的文案（如 `extensions.repositoryRemoved`）改 `desktop-app/src/main/resources/i18n/desktop-strings.properties`，并同步各语言文件。桌面语言由 `desktop-strings_<tag>.properties` 是否存在决定，代码里不维护语言列表。
+- 某种语言无法在同一次提交补齐时，PR 描述里必须逐条列出缺失的语言和原因，不允许静默留空。
+- 提交前检查缺 key（`<tag>` 换成语言标签）。字符串分散在 `values/` 下的多个文件（`strings.xml` 与 `strings_*.xml`），只查 `strings.xml` 会漏掉约 250 个 key，必须按目录比对：
+  ```bash
+  comm -23 \
+    <(grep -ohE '<string name="[^"]+"' app/src/main/res/values/*.xml | sed -E 's/.*name="([^"]+)".*/\1/' | sort -u) \
+    <(grep -ohE '<string name="[^"]+"' app/src/main/res/values-<tag>/*.xml | sed -E 's/.*name="([^"]+)".*/\1/' | sort -u)
+  ```
+  `plurals` 单独比对：同样命令把 `<string name=` 换成 `<plurals name=`，并核对每条的数量项（`<item quantity=…>`）。改动涉及的 key 结果必须为空；`translatable="false"` 的条目和 `constants.xml` 一类技术资源不计入。存量缺口随每次翻译变化，不要在本文件里写死数字，以命令输出为准。
+
+术语表（土耳其语当前对照）：source=Kaynak、repository=Depo、extension/plugin=Eklenti、mirror=Ayna、library=Kitaplık、backup=Yedek、chapter=Bölüm、reader=Okuyucu、settings=Ayarlar、filter=Filtre。
 
 ### 发布流程
 参考 `.github/RELEASE_GUIDE.md`：

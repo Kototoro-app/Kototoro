@@ -56,30 +56,92 @@
     </plurals>
     <plurals name="feed_timeline_updates">
         <item quantity="one">%1$d aktualizacja</item>
+        <item quantity="few">%1$d aktualizacje</item>
+        <item quantity="many">%1$d aktualizacji</item>
         <item quantity="other">%1$d aktualizacji</item>
     </plurals>
     <plurals name="history_grouped_sources">
         <item quantity="one">%1$d źródło</item>
+        <item quantity="few">%1$d źródła</item>
+        <item quantity="many">%1$d źródeł</item>
         <item quantity="other">%1$d źródeł</item>
     </plurals>
     <plurals name="home_enabled_sources">
         <item quantity="one">%1$d włączone źródło</item>
+        <item quantity="few">%1$d włączone źródła</item>
+        <item quantity="many">%1$d włączonych źródeł</item>
         <item quantity="other">%1$d włączonych źródeł</item>
     </plurals>
     <plurals name="home_updates_new_chapters">
         <item quantity="one">%1$d nowy rozdział</item>
+        <item quantity="few">%1$d nowe rozdziały</item>
+        <item quantity="many">%1$d nowych rozdziałów</item>
         <item quantity="other">%1$d nowych rozdziałów</item>
     </plurals>
     <plurals name="old_chapters_in_total">
         <item quantity="one">Łącznie %1$d stary rozdział</item>
+        <item quantity="few">Łącznie %1$d stare rozdziały</item>
+        <item quantity="many">Łącznie %1$d starych rozdziałów</item>
         <item quantity="other">Łącznie %1$d starych rozdziałów</item>
     </plurals>
     <plurals name="tracker_failed_in_a_row">
         <item quantity="one">Błąd %1$d raz z rzędu</item>
+        <item quantity="few">Błąd %1$d razy z rzędu</item>
+        <item quantity="many">Błąd %1$d razy z rzędu</item>
         <item quantity="other">Błąd %1$d razy z rzędu</item>
     </plurals>
     <plurals name="tracker_failing_titles_summary">
         <item quantity="one">%1$d tytuł nie przeszedł %2$d lub więcej sprawdz. z rzędu</item>
+        <item quantity="few">%1$d tytuły nie przeszły %2$d lub więcej sprawdz. z rzędu</item>
+        <item quantity="many">%1$d tytułów nie przeszło %2$d lub więcej sprawdz. z rzędu</item>
         <item quantity="other">%1$d tytułów nie przeszło %2$d lub więcej sprawdz. z rzędu</item>
+    </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">Ten import zawiera %1$d możliwą grupę duplikatów.</item>
+        <item quantity="few">Ten import zawiera %1$d możliwe grupy duplikatów.</item>
+        <item quantity="many">Ten import zawiera %1$d możliwych grup duplikatów.</item>
+        <item quantity="other">Ten import zawiera %1$d możliwych grup duplikatów.</item>
+    </plurals>
+    <plurals name="search_result_count">
+        <item quantity="one">%d wynik</item>
+        <item quantity="few">%d wyniki</item>
+        <item quantity="many">%d wyników</item>
+        <item quantity="other">%d wyników</item>
+    </plurals>
+    <plurals name="search_result_count_so_far">
+        <item quantity="one">%d wynik do tej pory</item>
+        <item quantity="few">%d wyniki do tej pory</item>
+        <item quantity="many">%d wyników do tej pory</item>
+        <item quantity="other">%d wyników do tej pory</item>
+    </plurals>
+    <plurals name="search_source_progress">
+        <item quantity="one">%1$d/%2$d źródło</item>
+        <item quantity="few">%1$d/%2$d źródła</item>
+        <item quantity="many">%1$d/%2$d źródeł</item>
+        <item quantity="other">%1$d/%2$d źródeł</item>
+    </plurals>
+    <plurals name="search_failure_count">
+        <item quantity="one">%d nieudane</item>
+        <item quantity="few">%d nieudanych</item>
+        <item quantity="many">%d nieudanych</item>
+        <item quantity="other">%d nieudanych</item>
+    </plurals>
+    <plurals name="search_sources_searched">
+        <item quantity="one">%d źródło przeszukane</item>
+        <item quantity="few">%d źródła przeszukane</item>
+        <item quantity="many">%d źródeł przeszukanych</item>
+        <item quantity="other">%d źródeł przeszukanych</item>
+    </plurals>
+    <plurals name="search_retrying_sources">
+        <item quantity="one">Ponawianie: %d źródło…</item>
+        <item quantity="few">Ponawianie: %d źródła…</item>
+        <item quantity="many">Ponawianie: %d źródeł…</item>
+        <item quantity="other">Ponawianie: %d źródeł…</item>
+    </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">%1$d dzieło</item>
+        <item quantity="few">%1$d dzieła</item>
+        <item quantity="many">%1$d dzieł</item>
+        <item quantity="other">%1$d dzieł</item>
     </plurals>
 </resources>

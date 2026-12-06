@@ -3,74 +3,145 @@
     <plurals name="items">
         <item quantity="one">%1$d předmět</item>
         <item quantity="few">%1$d předměty</item>
+        <item quantity="many">%1$d předmětu</item>
         <item quantity="other">%1$d předmětů</item>
     </plurals>
     <plurals name="new_chapters">
         <item quantity="one">%1$d nová kapitola</item>
         <item quantity="few">%1$d nové kapitoly</item>
+        <item quantity="many">%1$d nové kapitoly</item>
         <item quantity="other">%1$d nových kapitol</item>
     </plurals>
     <plurals name="chapters">
         <item quantity="one">%1$d kapitola</item>
         <item quantity="few">%1$d kapitoly</item>
+        <item quantity="many">%1$d kapitoly</item>
         <item quantity="other">%1$d kapitol</item>
     </plurals>
     <plurals name="minutes_ago">
         <item quantity="one">před %1$d minutou</item>
         <item quantity="few">před %1$d minutami</item>
+        <item quantity="many">před %1$d minutou</item>
         <item quantity="other">před %1$d minutami</item>
     </plurals>
     <plurals name="hours_ago">
         <item quantity="one">před %1$d hodinou</item>
         <item quantity="few">před %1$d hodinami</item>
+        <item quantity="many">před %1$d hodinou</item>
         <item quantity="other">před %1$d hodinami</item>
     </plurals>
     <plurals name="days_ago">
         <item quantity="one">před %1$d dnem</item>
         <item quantity="few">před %1$d dny</item>
+        <item quantity="many">před %1$d dnem</item>
         <item quantity="other">před %1$d dny</item>
     </plurals>
     <plurals name="months_ago">
         <item quantity="one">před %1$d měsícem</item>
         <item quantity="few">před %1$d měsíci</item>
+        <item quantity="many">před %1$d měsícem</item>
         <item quantity="other">před %1$d měsíci</item>
     </plurals>
     <plurals name="hours">
         <item quantity="one">%1$d hodina</item>
         <item quantity="few">%1$d hodiny</item>
+        <item quantity="many">%1$d hodiny</item>
         <item quantity="other">%1$d hodin</item>
     </plurals>
     <plurals name="minutes">
         <item quantity="one">%1$d minuta</item>
         <item quantity="few">%1$d minuty</item>
+        <item quantity="many">%1$d minuty</item>
         <item quantity="other">%1$d minut</item>
     </plurals>
     <plurals name="feed_timeline_updates">
         <item quantity="one">%1$d aktualizace</item>
+        <item quantity="few">%1$d aktualizace</item>
+        <item quantity="many">%1$d aktualizace</item>
         <item quantity="other">%1$d aktualizací</item>
     </plurals>
     <plurals name="history_grouped_sources">
         <item quantity="one">%1$d zdroj</item>
+        <item quantity="few">%1$d zdroje</item>
+        <item quantity="many">%1$d zdroje</item>
         <item quantity="other">%1$d zdrojů</item>
     </plurals>
     <plurals name="home_enabled_sources">
         <item quantity="one">%1$d aktivní zdroj</item>
+        <item quantity="few">%1$d aktivní zdroje</item>
+        <item quantity="many">%1$d aktivního zdroje</item>
         <item quantity="other">%1$d aktivních zdrojů</item>
     </plurals>
     <plurals name="home_updates_new_chapters">
         <item quantity="one">%1$d nová kapitola</item>
+        <item quantity="few">%1$d nové kapitoly</item>
+        <item quantity="many">%1$d nové kapitoly</item>
         <item quantity="other">%1$d nových kapitol</item>
     </plurals>
     <plurals name="old_chapters_in_total">
         <item quantity="one">Celkem %1$d stará kapitola</item>
+        <item quantity="few">Celkem %1$d staré kapitoly</item>
+        <item quantity="many">Celkem %1$d staré kapitoly</item>
         <item quantity="other">Celkem %1$d starých kapitol</item>
     </plurals>
     <plurals name="tracker_failed_in_a_row">
         <item quantity="one">Selhalo %1$dkrát v řadě</item>
+        <item quantity="few">Selhalo %1$dkrát v řadě</item>
+        <item quantity="many">Selhalo %1$dkrát v řadě</item>
         <item quantity="other">Selhalo %1$dkrát v řadě</item>
     </plurals>
     <plurals name="tracker_failing_titles_summary">
         <item quantity="one">%1$d titul selhal při %2$d nebo více kontrolách v řadě</item>
+        <item quantity="few">%1$d tituly selhaly při %2$d nebo více kontrolách v řadě</item>
+        <item quantity="many">%1$d titulu selhalo při %2$d nebo více kontrolách v řadě</item>
         <item quantity="other">%1$d titulů selhalo při %2$d nebo více kontrolách v řadě</item>
+    </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">Tento import přinesl %1$d možnou skupinu duplikátů.</item>
+        <item quantity="few">Tento import přinesl %1$d možné skupiny duplikátů.</item>
+        <item quantity="many">Tento import přinesl %1$d možné skupiny duplikátů.</item>
+        <item quantity="other">Tento import přinesl %1$d možných skupin duplikátů.</item>
+    </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">%1$d dílo</item>
+        <item quantity="few">%1$d díla</item>
+        <item quantity="many">%1$d díla</item>
+        <item quantity="other">%1$d děl</item>
+    </plurals>
+    <plurals name="search_failure_count">
+        <item quantity="one">%d selhání</item>
+        <item quantity="few">%d selhání</item>
+        <item quantity="many">%d selhání</item>
+        <item quantity="other">%d selhání</item>
+    </plurals>
+    <plurals name="search_result_count">
+        <item quantity="one">%d výsledek</item>
+        <item quantity="few">%d výsledky</item>
+        <item quantity="many">%d výsledku</item>
+        <item quantity="other">%d výsledků</item>
+    </plurals>
+    <plurals name="search_result_count_so_far">
+        <item quantity="one">%d výsledek zatím</item>
+        <item quantity="few">%d výsledky zatím</item>
+        <item quantity="many">%d výsledku zatím</item>
+        <item quantity="other">%d výsledků zatím</item>
+    </plurals>
+    <plurals name="search_retrying_sources">
+        <item quantity="one">Opakování: %d zdroj…</item>
+        <item quantity="few">Opakování: %d zdroje…</item>
+        <item quantity="many">Opakování: %d zdroje…</item>
+        <item quantity="other">Opakování: %d zdrojů…</item>
+    </plurals>
+    <plurals name="search_source_progress">
+        <item quantity="one">%1$d/%2$d zdroj</item>
+        <item quantity="few">%1$d/%2$d zdroje</item>
+        <item quantity="many">%1$d/%2$d zdroje</item>
+        <item quantity="other">%1$d/%2$d zdrojů</item>
+    </plurals>
+    <plurals name="search_sources_searched">
+        <item quantity="one">%d zdroj prohledán</item>
+        <item quantity="few">%d zdroje prohledány</item>
+        <item quantity="many">%d zdroje prohledány</item>
+        <item quantity="other">%d zdrojů prohledáno</item>
     </plurals>
 </resources>
