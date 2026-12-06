@@ -897,7 +897,7 @@ struct BrowseHomeView: View {
         let rows = Array(repeating: GridItem(.fixed(tileHeight), spacing: 8), count: items.count > 2 ? 2 : 1)
         return VStack(alignment: .leading, spacing: 8) {
             SectionHeader(title: String(localized: "接下来")) {
-                Button { openRecords() } label: { AllLabel() }
+                NavigationLink { RecordsPage() } label: { AllLabel() }
                     .allEntry(String(localized: "接下来"), identifier: "browse.upNext.all")
             }
             ScrollView(.horizontal, showsIndicators: false) {

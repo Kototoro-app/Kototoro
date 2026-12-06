@@ -29,7 +29,7 @@ struct LibraryRecordsView: View {
     }
 }
 
-private struct RecordsPage: View {
+struct RecordsPage: View {
     @EnvironmentObject private var library: LibraryModel
     @EnvironmentObject private var sources: SourcesModel
     @EnvironmentObject private var downloadQueue: ReaderDownloadQueue
