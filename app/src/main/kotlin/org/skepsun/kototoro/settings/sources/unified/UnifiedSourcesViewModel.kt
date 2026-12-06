@@ -2242,16 +2242,16 @@ class UnifiedSourcesViewModel @Inject constructor(
         )
     }
 
-    private fun RepoAvailableExtension.toUnifiedPackageItem(
-        installedPackage: UnifiedSourcePackageItem?,
-        downloadState: ExtensionInstallDownloadState?,
-        isInstalling: Boolean = false,
     private fun RepoAvailableExtension.isForeignToInstalledRepository(installed: UnifiedSourcePackageItem): Boolean {
         if (type != ExternalExtensionType.CLOUDSTREAM && type != ExternalExtensionType.JAR) return false
         val installedRepoId = installed.repositoryId ?: return false
         return installedRepoId != repositoryIdForAction(installed.kind, repoUrl)
     }
 
+    private fun RepoAvailableExtension.toUnifiedPackageItem(
+        installedPackage: UnifiedSourcePackageItem?,
+        downloadState: ExtensionInstallDownloadState?,
+        isInstalling: Boolean = false,
     ): UnifiedSourcePackageItem {
         val isInstalled = installedPackage != null
         val isTrusted = installedPackage == null ||
