@@ -65,6 +65,7 @@ internal class TrackingSupplementApi(
         PublicTrackingSite.SHIKIMORI -> shikimori(id, kind)
         PublicTrackingSite.MAL -> mal(id, kind)
         PublicTrackingSite.KITSU -> kitsu(id, kind)
+        PublicTrackingSite.MANGAUPDATES -> mangaUpdates(id)
         else -> TrackingSupplement()
     }
 
@@ -347,6 +348,28 @@ internal class TrackingSupplementApi(
     }
 
     private suspend fun get(url: String): JsonElement = client.get(url) { expectSuccess = true }.bodyAsText().let(Json::parseToJsonElement)
+
+    private suspend fun mangaUpdates(id: Long): TrackingSupplement {
+        val comments = runCatching {
+            val res = client.post("https://api.mangaupdates.com/v1/series/$id/comments/search") {
+                expectSuccess = true
+                jsonBody(buildJsonObject { put("page", 1); put("perpage", 12) })
+            }.bodyAsText().let { Json.parseToJsonElement(it).jsonObject }
+            res.arr("results").mapNotNull { el ->
+                val item = (el as? JsonObject)?.obj("record") ?: return@mapNotNull null
+                val author = item.obj("author").str("username").orEmpty()
+                val content = cleanTrackingDescription(item.str("content")).orEmpty().trim()
+                if (author.isBlank() || content.isBlank()) return@mapNotNull null
+                TrackingCommentThread(
+                    id = item.str("id").orEmpty(),
+                    author = author,
+                    postedAt = item.obj("time_added").str("as_string")?.take(10),
+                    content = content,
+                )
+            }
+        }.getOrDefault(emptyList())
+        return TrackingSupplement(comments = comments)
+    }
 
     companion object {
         private const val RELATED_FIELDS = "id type format title { userPreferred native } coverImage { large } siteUrl"

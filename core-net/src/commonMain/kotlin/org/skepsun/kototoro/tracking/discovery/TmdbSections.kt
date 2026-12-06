@@ -125,7 +125,7 @@ internal class TmdbSections(
 
     suspend fun supplement(id: Long): TrackingSupplement {
         val (tmdbId, isTv) = decodeId(id)
-        val data = get("/${mediaPath(isTv)}/$tmdbId", mapOf("append_to_response" to "credits,recommendations"))
+        val data = get("/${mediaPath(isTv)}/$tmdbId", mapOf("append_to_response" to "credits,recommendations,reviews"))
         val credits = data.obj("credits")
         val cast = credits.arr("cast").mapNotNull { entry ->
             val person = entry as? JsonObject ?: return@mapNotNull null
@@ -157,7 +157,27 @@ internal class TmdbSections(
             val item = (entry as? JsonObject)?.let { toMetadata(it, defaultIsTv = isTv) } ?: return@mapNotNull null
             TrackingRelated(item, "推荐")
         }
-        return TrackingSupplement(characters = cast, staff = staff, recommendations = recommendations)
+        val reviews = data.obj("reviews").arr("results").mapNotNull { entry ->
+            val r = entry as? JsonObject ?: return@mapNotNull null
+            val content = cleanTrackingDescription(r.str("content")).orEmpty().trim()
+            val author = r.str("author").orEmpty().ifBlank { r.obj("author_details").str("username").orEmpty() }
+            if (content.isBlank() || author.isBlank()) return@mapNotNull null
+            val avatarPath = r.obj("author_details").str("avatar_path")
+            val avatarUrl = avatarPath?.let {
+                if (it.startsWith("/http")) it.drop(1) else if (it.startsWith("/")) AVATAR_URL + it else it
+            }
+            TrackingReview(
+                id = r.str("id").orEmpty(),
+                title = content.lineSequence().firstOrNull()?.take(48).orEmpty(),
+                author = author,
+                avatarUrl = avatarUrl,
+                postedAt = r.str("created_at")?.take(10),
+                excerpt = content.take(280),
+                url = r.str("url").orEmpty(),
+                rating = r.obj("author_details").decimal("rating"),
+            )
+        }.take(10)
+        return TrackingSupplement(characters = cast, staff = staff, recommendations = recommendations, reviews = reviews)
     }
 
     private fun toPage(

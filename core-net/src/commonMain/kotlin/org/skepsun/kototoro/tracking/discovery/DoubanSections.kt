@@ -101,6 +101,12 @@ internal class DoubanSections(private val client: HttpClient) {
         } else {
             null
         }
+        val interestsDeferred = async {
+            safeGet("/$path/$id/interests?count=12&order_by=hot", referer) as? JsonObject
+        }
+        val reviewsDeferred = async {
+            safeGet("/$path/$id/reviews?count=10", referer) as? JsonObject
+        }
         val credits = creditsDeferred?.await()
         val people = credits?.arr("items").orEmpty().mapNotNull { it as? JsonObject }
         val staff = people.filter { person ->
@@ -109,10 +115,48 @@ internal class DoubanSections(private val client: HttpClient) {
         val characters = people.filter { person ->
             person.arr("roles").none { (it as? JsonPrimitive)?.contentOrNull in STAFF_ROLES }
         }.mapNotNull { toPerson(it) }.take(MAX_PEOPLE)
+        val comments = interestsDeferred.await()?.arr("interests").orEmpty().mapNotNull { el ->
+            val j = el as? JsonObject ?: return@mapNotNull null
+            val user = j.obj("user")
+            val author = user.str("name").orEmpty()
+            val comment = j.str("comment").orEmpty().trim()
+            if (author.isBlank() || comment.isBlank()) return@mapNotNull null
+            TrackingCommentThread(
+                id = j.str("id").orEmpty(),
+                author = author,
+                avatarUrl = user.str("avatar"),
+                userUrl = user.str("url"),
+                rating = j.obj("rating").decimal("value")?.let { it * 2f },
+                postedAt = j.str("create_time")?.take(10),
+                content = comment,
+            )
+        }
+        val reviews = reviewsDeferred.await()?.arr("reviews").orEmpty().mapNotNull { el ->
+            val j = el as? JsonObject ?: return@mapNotNull null
+            val user = j.obj("user")
+            val author = user.str("name").orEmpty()
+            val title = j.str("title").orEmpty().trim()
+            val excerpt = cleanTrackingDescription(j.str("abstract")).orEmpty().trim()
+            val url = j.str("url").orEmpty()
+            if (author.isBlank() || (title.isBlank() && excerpt.isBlank())) return@mapNotNull null
+            TrackingReview(
+                id = j.str("id").orEmpty(),
+                title = title.ifBlank { excerpt.take(48) },
+                author = author,
+                avatarUrl = user.str("avatar"),
+                userUrl = user.str("url"),
+                postedAt = j.str("create_time")?.take(10),
+                excerpt = excerpt.ifBlank { title }.take(280),
+                url = url,
+                rating = j.obj("rating").decimal("value")?.let { it * 2f },
+            )
+        }
         TrackingSupplement(
             characters = characters,
             staff = staff,
             recommendations = recsDeferred.await(),
+            comments = comments,
+            reviews = reviews,
         )
     }
 
