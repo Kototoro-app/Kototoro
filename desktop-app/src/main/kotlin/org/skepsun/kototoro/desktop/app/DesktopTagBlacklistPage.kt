@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,7 +43,7 @@ import org.skepsun.kototoro.core.ui.settings.SettingsInfoRow
 internal fun DesktopTagBlacklistPage(controller: DesktopController, state: DesktopAppState) {
     val settings = state.sourceSettings
     val active = !state.busy
-    var query by remember { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
     var details by remember { mutableStateOf<DesktopBlacklistChip?>(null) }
     val languageTag by DesktopStrings.tag
     val chips = remember(languageTag) { desktopBlacklistChips(languageTag) }

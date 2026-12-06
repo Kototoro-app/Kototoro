@@ -116,30 +116,30 @@ internal object DesktopRepositoriesProbe {
                     }
                     check(controller.state.value.sources.any { it.sourceId == 9007199254740993L })
                     onNodeWithTag("extension-install:${metadata.packageName}").assertTextContains("已安装")
-                    // §181: Android's package header expands into the sources it declares; the label opens that
-                    // source's own settings, the switch only enables or disables it.
+                    // §181: the packages tab carries package-level rows only; the sources a package declares are the
+                    // sources tab's list, where the label opens that source's own settings and the switch only
+                    // enables or disables it.
                     val installedName = installedSourceName()
                     onNodeWithTag("extensions-installed-tab").performClick(); idle()
                     onNodeWithTag("installed-list").performScrollToNode(
-                        hasTestTag("extension-sources:${metadata.packageName}"))
+                        hasTestTag("extension-uninstall:${metadata.packageName}"))
                     check(controller.state.value.installedEntries.single().sourceNames == listOf(installedName)) {
                         controller.state.value.installedEntries.single().sourceNames.toString()
                     }
-                    onNodeWithTag("extension-source:$installedName").assertDoesNotExist()
-                    onNodeWithTag("extension-sources:${metadata.packageName}").performClick(); idle()
-                    // The expanded rows land below the fold of this page; a click only reaches a row that is on screen.
-                    onNodeWithTag("installed-list").performScrollToNode(hasTestTag("extension-source:$installedName"))
-                    onNodeWithTag("extension-source:$installedName").assertExists()
+                    onNodeWithTag("extension-sources:${metadata.packageName}").assertDoesNotExist()
+                    onNodeWithTag("extensions-tab:0").performClick(); idle()
+                    onNodeWithTag("source-enable-list").performScrollToNode(hasTestTag("source-enabled:$installedName"))
+                    onNodeWithTag("source-enabled:$installedName").assertExists()
                     waitForIdle()
                     snapshot("installed-sources")
-                    snapshotTag("installed-list", "installed-rows")
-                    onNodeWithTag("extension-source:$installedName").performClick(); idle()
+                    snapshotTag("source-enable-list", "installed-rows")
+                    onNodeWithTag("source-enabled:$installedName").performClick(); idle()
                     check(controller.state.value.disabledSources == setOf(installedName))
-                    onNodeWithTag("extension-source:$installedName").performClick(); idle()
+                    onNodeWithTag("source-enabled:$installedName").performClick(); idle()
                     check(controller.state.value.disabledSources.isEmpty())
-                    onNodeWithTag("installed-list").performScrollToNode(
-                        hasTestTag("extension-source-open:$installedName"))
-                    onNodeWithTag("extension-source-open:$installedName").performClick(); idle()
+                    onNodeWithTag("source-enable-list").performScrollToNode(
+                        hasTestTag("source-settings:$installedName"))
+                    onNodeWithTag("source-settings:$installedName").performClick(); idle()
                     check(controller.state.value.screen == DesktopScreen.PREFERENCES)
                     check(controller.state.value.selectedSource?.source?.name == installedName)
                     check(controller.state.value.preferences?.source?.name == installedName)

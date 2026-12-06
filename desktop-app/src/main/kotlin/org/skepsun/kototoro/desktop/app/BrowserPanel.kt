@@ -15,7 +15,7 @@ import org.skepsun.kototoro.core.ui.buttons.OutlinedButton
 
 /** Interactive browser and HTML/JS debug operations on the session-owned bridge. */
 @Composable
-internal fun BrowserPanel(session: DesktopSession) {
+internal fun BrowserPanel(session: DesktopSession, inline: Boolean = false) {
     var html by remember { mutableStateOf("<html><head><title>Kototoro Windows</title></head><body>${desktopText("browser.offlinePage")}</body></html>") }
     var url by remember { mutableStateOf("") }
     var script by remember { mutableStateOf("document.title") }
@@ -36,7 +36,8 @@ internal fun BrowserPanel(session: DesktopSession) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(desktopText("browser.title"), style = MaterialTheme.typography.titleLarge)
+        // Inline (inside the More pane's breadcrumb shell) the page draws no title of its own.
+        if (!inline) Text(desktopText("browser.title"), style = MaterialTheme.typography.titleLarge)
         val engine = session.browser
         if (engine == null) {
             Text(desktopText("browser.hint"))

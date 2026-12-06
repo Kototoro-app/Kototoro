@@ -69,7 +69,7 @@ internal object DesktopTabletProbe {
                 waitUntil(timeoutMillis = 15_000) { controller.state.value.sources.size == 1 }
                 idle()
                 val rail = onNodeWithTag("tablet-navigation").fetchSemanticsNode().boundsInRoot
-                check(rail.width == 80f)
+                check(rail.width == 72f)
                 onNodeWithTag("source:${controller.state.value.sources.single().source.name}").performClick()
                 waitUntil(timeoutMillis = 15_000) { controller.state.value.items.isNotEmpty() }; idle()
                 snapshot("browse")
@@ -663,7 +663,7 @@ internal object DesktopTabletProbe {
                 snapshot("more")
                 // Android's reader settings page: the same preferences the reader panel edits, reachable without
                 // opening a chapter and edited through one dialog per value instead of chips in the panel.
-                onNodeWithTag("reader-settings-open").performScrollTo().performClick(); idle()
+                controller.showReaderSettings(); idle()
                 check(controller.state.value.screen == DesktopScreen.READER_SETTINGS)
                 snapshot("reader-settings")
                 onNodeWithTag("reader-setting-mode").performScrollTo().performClick(); idle()
@@ -689,7 +689,7 @@ internal object DesktopTabletProbe {
                 check(controller.state.value.screen == DesktopScreen.MORE)
                 // Android's source settings page: order, overview layout, language groups and the adult targets were
                 // fixed values in the browse page; they are edited here through the shared dialogs.
-                onNodeWithTag("source-settings-open").performScrollTo().performClick(); idle()
+                controller.showSourceSettings(); idle()
                 check(controller.state.value.screen == DesktopScreen.SOURCE_SETTINGS)
                 snapshot("source-settings")
                 onNodeWithTag("source-setting-sort").performScrollTo().performClick(); idle()
@@ -724,7 +724,7 @@ internal object DesktopTabletProbe {
                 check(controller.state.value.screen == DesktopScreen.MORE)
                 // Android's global tag blacklist has its own screen. The chips are the shared taxonomy, the search
                 // field narrows the catalogue, and the stored strings are what every shelf deriver matches.
-                onNodeWithTag("source-settings-open").performScrollTo().performClick(); idle()
+                controller.showSourceSettings(); idle()
                 onNodeWithTag("source-setting-tag-blacklist").performScrollTo().performClick(); idle()
                 check(controller.state.value.screen == DesktopScreen.TAG_BLACKLIST)
                 snapshot("tag-blacklist")
@@ -784,7 +784,7 @@ internal object DesktopTabletProbe {
                 snapshot("feed-nsfw")
                 // Dropping only the timeline target brings the row back while the carousel stays hidden.
                 onNodeWithTag("nav:更多").performClick(); idle()
-                onNodeWithTag("source-settings-open").performScrollTo().performClick(); idle()
+                controller.showSourceSettings(); idle()
                 onNodeWithTag("source-setting-nsfw").performScrollTo().performClick(); idle()
                 onNodeWithTag("source-nsfw:FEED").performClick(); idle()
                 check(!controller.state.value.sourceSettings.hidesNsfw(
@@ -796,7 +796,7 @@ internal object DesktopTabletProbe {
                 onNodeWithTag("feed-updated:${content.id}").assertDoesNotExist()
                 // Dropping the updates target restores the carousel, and the work goes back to safe afterwards.
                 onNodeWithTag("nav:更多").performClick(); idle()
-                onNodeWithTag("source-settings-open").performScrollTo().performClick(); idle()
+                controller.showSourceSettings(); idle()
                 onNodeWithTag("source-setting-nsfw").performScrollTo().performClick(); idle()
                 onNodeWithTag("source-nsfw:UPDATES").performClick(); idle()
                 check(!controller.state.value.sourceSettings.hidesNsfw(
@@ -872,13 +872,25 @@ internal object DesktopTabletProbe {
                 snapshot("source-overview-list")
                 onNodeWithTag("nav:更多").performClick(); idle()
                 check(controller.state.value.screen == DesktopScreen.MORE)
+                if (narrow) {
+                    // Under 1000dp the page is one column: the entry itself is the level-2 route.
+                    onNodeWithTag("appearance-open").performScrollTo().performClick(); idle()
+                } else {
+                    onNodeWithTag("settings-section:SETTINGS").performClick(); idle()
+                    onNodeWithTag("appearance-open").performScrollTo().performClick(); idle()
+                }
                 onNodeWithTag("settings-tracker-frequency").performScrollTo().performClick(); idle()
                 onNodeWithTag("settings-tracker-frequency:2.0").performClick(); idle()
                 check(controller.state.value.trackerSettings.frequency == 2f)
                 check((session.storage.preferences.open("desktop_background").snapshot()["tracker_freq"]
                     as? org.skepsun.kototoro.core.source.SourcePreferenceValue.Text)?.value == "2.0")
                 onNodeWithTag("settings-tracker-dialog").assertDoesNotExist()
-                onNodeWithTag("services-open").performScrollTo().performClick(); idle()
+                if (narrow) {
+                    onNodeWithTag("more-back").performClick(); idle()
+                    onNodeWithTag("services-open").performScrollTo().performClick(); idle()
+                } else {
+                    onNodeWithTag("more-entry:SERVICES").performScrollTo().performClick(); idle()
+                }
                 onNodeWithTag("services-suggestions").performScrollTo().performClick(); idle()
                 check(controller.state.value.screen == DesktopScreen.RECOMMENDATIONS)
                 onNodeWithTag("settings-suggestions-enabled").assertExists()

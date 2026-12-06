@@ -38,10 +38,29 @@ internal class ParserPreferences(
     fun owns(parser: ContentParser): Boolean = this.parser === parser
 
     suspend fun screen(): SourcePreferenceScreen {
-        val configNodes = keys.map { (id, key) -> node(id, key) }
+        val configNodes = keys.map { (id, key) -> listOf(node(id, key)) + resetNode(id, key) }.flatten()
         val authGroup = buildAuthGroup()
         val allNodes = if (authGroup != null) listOf(authGroup) + configNodes else configNodes
         return SourcePreferenceScreen(source, revision, allNodes)
+    }
+
+    /**
+     * A stored domain (the source's base address) can be cleared back to the parser's declared default,
+     * which a blank text value cannot express: `ConfigKey.Domain` rejects an empty string.
+     */
+    private fun resetNode(id: String, key: ConfigKey<*>): List<SourcePreferenceNode> {
+        if (key !is ConfigKey.Domain || !config.contains(key.key)) return emptyList()
+        return listOf(
+            SourcePreferenceNode(
+                id = "$id:reset",
+                key = null,
+                title = "重置为默认地址",
+                summary = "清除自定义地址，恢复解析器自带的地址",
+                kind = SourcePreferenceKind.ACTION,
+                enabled = true,
+                visible = true,
+            ),
+        )
     }
 
     suspend fun update(expectedRevision: String, nodeId: String, value: SourcePreferenceValue): SourcePreferenceUpdate {
@@ -93,6 +112,19 @@ internal class ParserPreferences(
                 }
                 return saveCredential(STORE_PASSWORD, null)
             }
+        }
+
+        // A domain's reset row is keyed `<nodeId>:reset`; it clears the stored value instead of writing one.
+        val domainReset = keys.entries.firstOrNull { (id, _) -> nodeId == "$id:reset" }?.value
+        if (domainReset is ConfigKey.Domain) {
+            if (value !is SourcePreferenceValue.Action) throw SourceInvalidArgumentException()
+            revision = UUID.randomUUID().toString()
+            val status = if (config.remove(domainReset.key)) {
+                SourcePreferenceUpdateStatus.ACCEPTED
+            } else {
+                SourcePreferenceUpdateStatus.PERSISTENCE_FAILED
+            }
+            return SourcePreferenceUpdate(status, screen())
         }
 
         val key = keys[nodeId] ?: throw SourceInvalidArgumentException()

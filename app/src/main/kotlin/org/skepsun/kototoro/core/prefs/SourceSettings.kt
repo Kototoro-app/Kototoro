@@ -74,6 +74,14 @@ class SourceSettings(context: Context, source: ContentSource) : ContentSourceCon
         }
     }
 
+    /** Whether the user ever stored a value for [key] (so the row can offer a reset). */
+    fun contains(key: ConfigKey<*>): Boolean = prefs.contains(key.key)
+
+    /** Forgets the stored value, so [get] falls back to the key's declared default. */
+    fun remove(key: ConfigKey<*>) = prefs.edit {
+        remove(key.key)
+    }
+
     fun subscribe(listener: OnSharedPreferenceChangeListener) {
         prefs.registerOnSharedPreferenceChangeListener(listener)
     }

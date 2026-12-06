@@ -50,11 +50,8 @@ internal object DesktopProxyProbe {
                     waitForIdle()
                 }
                 idle()
-                onNodeWithTag("nav:更多").performClick()
-                waitUntil(timeoutMillis = 15_000) { controller.state.value.screen == DesktopScreen.MORE }
-                idle()
+                controller.showStorage()
                 // Android reaches the proxy page from storage and network; the hub is the only entry point now.
-                onNodeWithTag("storage-settings-open").performScrollTo().performClick()
                 waitUntil(timeoutMillis = 15_000) { controller.state.value.screen == DesktopScreen.STORAGE }
                 idle()
                 onNodeWithTag("proxy-settings-open").performScrollTo().performClick()
@@ -122,10 +119,7 @@ internal object DesktopProxyProbe {
 
                 // The import leaves for the extensions page, as Android's add-source flow does; the proxy page is one
                 // "more" visit and one hub visit away.
-                onNodeWithTag("nav:更多").performClick()
-                waitUntil(timeoutMillis = 15_000) { controller.state.value.screen == DesktopScreen.MORE }
-                idle()
-                onNodeWithTag("storage-settings-open").performScrollTo().performClick()
+                controller.showStorage()
                 waitUntil(timeoutMillis = 15_000) { controller.state.value.screen == DesktopScreen.STORAGE }
                 idle()
                 onNodeWithTag("proxy-settings-open").performScrollTo().performClick()

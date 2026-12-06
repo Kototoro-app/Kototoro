@@ -66,11 +66,8 @@ internal object DesktopStatsProbe {
                 idle()
                 check(runBlocking { session.library.history() }.isNotEmpty()) { "the read recorded the history" }
 
-                onNodeWithTag("nav:更多").performClick()
-                waitUntil(timeoutMillis = 15_000) { controller.state.value.screen == DesktopScreen.MORE }
-                idle()
+                controller.showServices()
                 // Android keeps the statistics entry on its 服务 page, behind the 更多 list.
-                onNodeWithTag("services-open").performScrollTo().performClick()
                 waitUntil(timeoutMillis = 15_000) { controller.state.value.screen == DesktopScreen.SERVICES }
                 idle()
                 onNodeWithTag("services-stats-open").performScrollTo().performClick()

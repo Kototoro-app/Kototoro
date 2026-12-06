@@ -33,6 +33,12 @@ def prepareDesktopIcons = tasks.register('prepareDesktopIcons') {
         def target = desktopIconResources.get().dir('icons').asFile
         target.mkdirs()
         vectors.each { vectorFile ->
+            // A few source icons are <bitmap> wrappers around a PNG mask; the SVG export below only understands
+            // <vector>, so leave them out and let the runtime icon fallback stand in.
+            if (!vectorFile.getText('UTF-8').contains('<vector')) {
+                logger.info("Skipping non-vector icon ${vectorFile.name}")
+                return
+            }
             def vector = new groovy.xml.XmlParser(false, false).parse(vectorFile)
             def render
             render = { node ->
@@ -153,12 +159,15 @@ tasks.named('processResources').configure { dependsOn prepareDesktopAppIcons }
 // all it takes to add a language — so untranslated Android folders never ship and the distribution stays small.
 def desktopI18nDirectory = file('src/main/resources/i18n')
 def desktopAndroidResources = rootProject.file('app/src/main/res')
+/** Android's legacy resource folder codes, whose BCP-47 tag differs (`values-in`, `values-iw`). */
+def legacyAndroidFolderTags = [in: 'id', iw: 'he']
 /** Language tags with a desktop catalog, in the order the settings page lists them. */
 def desktopLocales = { ->
     def tags = new LinkedHashSet<String>()
     def files = desktopI18nDirectory.isDirectory() ? desktopI18nDirectory.listFiles() : null
     files?.findAll { it.name ==~ /desktop-strings_[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*\.properties/ }?.sort { it.name }?.each {
-        tags << it.name.substring('desktop-strings_'.length(), it.name.length() - '.properties'.length())
+        def tag = it.name.substring('desktop-strings_'.length(), it.name.length() - '.properties'.length())
+        tags << (['values-in': 'id', 'values-iw': 'he']["values-${tag}"] ?: tag)
     }
     // `en` is the base catalog (desktop-strings.properties) and always ships.
     tags.add('en')
@@ -181,6 +190,8 @@ def androidResourceDirectoryFor = { String tag ->
         candidates << "values-b+${language}+${parts[1]}"
     }
     if (language != 'en') candidates << "values-${language}"
+    def legacyFolder = legacyAndroidFolderTags.find { it.value == language }?.key
+    if (legacyFolder != null) candidates << "values-${legacyFolder}"
     candidates << 'values'
     candidates.find { new File(desktopAndroidResources, it).isDirectory() }
 }
@@ -308,7 +319,8 @@ def verifyDesktopStrings = tasks.register('verifyDesktopStrings') {
     inputs.files(kotlinSources)
     inputs.file(modelKeySource)
     doLast {
-        def placeholders = ~/%\d+\$?[-#+ 0,(]*\d*(?:\.\d+)?[a-zA-Z%]/
+        def placeholders = java.util.regex.Pattern.compile('%([0-9]+[$])?[sd]')
+        def extract = { String value -> value == null ? [] : (value =~ placeholders).collect { it } }
         def load = { File file ->
             def bundle = new Properties()
             file.withInputStream { stream -> bundle.load(new InputStreamReader(stream, 'UTF-8')) }
@@ -325,9 +337,9 @@ def verifyDesktopStrings = tasks.register('verifyDesktopStrings') {
             if (missing) throw new GradleException("${file.name} misses ${missing.size()} keys: ${missing.take(5)}")
             if (extra) throw new GradleException("${file.name} has ${extra.size()} unknown keys: ${extra.take(5)}")
             baseKeys.each { key ->
-                def expected = (baseBundle.getProperty(key) =~ placeholders).collect { it }
-                def actual = (bundle.getProperty(key) =~ placeholders).collect { it }
-                if (expected.sort() != actual.sort()) {
+                def expected = extract(baseBundle.getProperty(key))
+                def actual = extract(bundle.getProperty(key))
+                if (expected != actual) {
                     throw new GradleException("${file.name}: '${key}' placeholders ${actual} do not match the base catalog ${expected}")
                 }
             }
@@ -609,13 +621,16 @@ def prepareBundledThirdParty = tasks.register('prepareBundledThirdParty') {
         } else {
             project.copy { from pinnedArtifact('libmpv', null); into mpv; rename { 'libmpv-2.dll' } }
         }
-        ['realcugan', 'realesrgan'].each { key ->
+        // Upscaler programs and models are not bundled (about 41 MB compressed); DesktopSuperResolution.install downloads them on first use.
+        [].each { key ->
             def supplied = ncnnDirectory != null ? new File(ncnnDirectory, bundledDownloads[key].asset) : null
             def archive = pinnedArtifact(key, supplied)
             def target = new File(root, "windows/upscale/$key")
             project.copy {
                 from(project.zipTree(archive)) {
-                    exclude '**/*.mp4', '**/*.jpg', '**/*.png', '**/*.webp', '**/vcomp140d.dll'
+                    // Only models-se (Real-CUGAN) and the two anime Real-ESRGAN models are used by DesktopSuperResolution.
+                    exclude '**/*.mp4', '**/*.jpg', '**/*.png', '**/*.webp', '**/vcomp140d.dll',
+                        '**/models-pro/**', '**/models-nose/**', '**/models/realesrgan-x4plus.bin', '**/models/realesrgan-x4plus.param'
                     // Strip the archive's top folder when it has one.
                     eachFile { details ->
                         def segments = details.relativePath.segments
@@ -744,6 +759,7 @@ compose.desktop {
     application {
         mainClass = 'org.skepsun.kototoro.desktop.app.DesktopMainKt'
         javaHome = desktopLauncher.get().metadata.installationPath.asFile.absolutePath
+        jvmArgs "-Xmx2g"
         if (bundleDesktopRuntime) {
             disableDefaultConfiguration()
             mainJar.set(tasks.named('jar').flatMap { it.archiveFile })
@@ -1019,8 +1035,8 @@ if (bundleWindowsRuntime) {
             if (upscale.isDirectory()) {
                 upscale.eachFileRecurse(groovy.io.FileType.FILES) { if (it.name.endsWith('.exe')) executables << it }
             }
-            if (executables.size() != 5 || !executables.every { it.isFile() }) {
-                throw new GradleException("Expected the launcher, java/javaw and two ncnn tools, found ${executables*.name}")
+            if (executables.size() < 3 || !executables.every { it.isFile() }) {
+                throw new GradleException("Expected the launcher, java/javaw and any bundled ncnn tools, found ${executables*.name}")
             }
             executables.each { executable ->
                 def process = new ProcessBuilder('powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass',
