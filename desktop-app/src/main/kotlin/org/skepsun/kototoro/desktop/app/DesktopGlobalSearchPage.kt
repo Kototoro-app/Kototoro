@@ -1,7 +1,9 @@
 package org.skepsun.kototoro.desktop.app
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -9,7 +11,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilterChip
@@ -27,18 +34,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.delay
 import org.skepsun.kototoro.core.source.SourceContent
 import org.skepsun.kototoro.core.ui.buttons.IconButton
+import org.skepsun.kototoro.core.ui.compose.CompactPosterCardStyle
+import org.skepsun.kototoro.list.ui.compose.TabletPosterCover
+import org.skepsun.kototoro.list.ui.compose.rememberCoverRimBorderBrush
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderPanelIcons
 import org.skepsun.kototoro.search.domain.AdvancedSearchParams
 import org.skepsun.kototoro.search.domain.SearchHistoryRules
@@ -141,20 +153,12 @@ internal fun GlobalSearchContent(controller: DesktopController, state: DesktopAp
     }
     val titles = remember(state.sources) { state.sources.associate { it.source.name to it.displayName } }
     val libraryIds = remember(search.history, search.favourites) { (search.history + search.favourites).mapTo(HashSet()) { it.id } }
-    // The grid keys its cards by work, so a work shown in a library group is left out of the source groups.
+    // The results key their cards by work, so a work shown in a library group is left out of the source groups.
     val sourceResults = remember(search.results, libraryIds) {
         search.results.mapValues { (_, works) -> works.filterNot { it.id in libraryIds } }.filterValues { it.isNotEmpty() }
     }
-    val contents = remember(search.history, search.favourites, sourceResults) {
-        search.history + search.favourites + sourceResults.values.flatten()
-    }
-    val groups = remember(search.history, search.favourites, sourceResults, titles) {
-        buildMap<Long, String> {
-            search.history.forEach { put(it.id, AndroidStrings["history"]) }
-            search.favourites.forEach { put(it.id, AndroidStrings["favourites"]) }
-            sourceResults.forEach { (name, works) -> works.forEach { put(it.id, titles[name] ?: name) } }
-        }
-    }
+    val library = remember(search.history, search.favourites) { search.history + search.favourites }
+    val hasResults = library.isNotEmpty() || sourceResults.isNotEmpty()
     val suggestions = remember(search.recent, search.query) { SearchHistoryRules.suggest(search.recent, search.query) }
     Column(modifier.fillMaxSize().testTag("global-search-panel"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -197,19 +201,19 @@ internal fun GlobalSearchContent(controller: DesktopController, state: DesktopAp
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 !search.isActive -> Unit
-                contents.isEmpty() && search.pending.isEmpty() -> Column(
+                !hasResults && search.pending.isEmpty() -> Column(
                     Modifier.align(Alignment.Center),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(AndroidStrings["nothing_found"])
                     if (!search.searchedDisabled) OutlinedButton({ controller.searchDisabledSources() }, enabled = enabled,
                         modifier = Modifier.testTag("global-search-disabled")) { Text(AndroidStrings["search_disabled_sources"]) }
                 }
-                else -> ContentGrid(contents, enabled, controller.session.covers, onOpen,
-                    groupOf = { groups[it.id] })
+                else -> SearchResults(search.history, search.favourites, sourceResults, titles,
+                    enabled, controller.session.covers, onOpen)
             }
             if (search.pending.isNotEmpty()) Text(desktopText("globalSearch.pending", search.pending.size),
                 modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp).testTag("global-search-pending"))
-            else if (search.isActive && contents.isNotEmpty() && !search.searchedDisabled) {
+            else if (search.isActive && hasResults && !search.searchedDisabled) {
                 OutlinedButton({ controller.searchDisabledSources() }, enabled = enabled,
                     modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp).testTag("global-search-disabled")) {
                     Text(AndroidStrings["search_disabled_sources"])
@@ -217,4 +221,95 @@ internal fun GlobalSearchContent(controller: DesktopController, state: DesktopAp
             }
         }
     }
+}
+
+/** One source's row carries at most this many works; the header to its right says how many were left out. */
+private const val MAX_SOURCE_RESULTS = 20
+
+// The shelf cards' size from DesktopHomePanel: search reuses it instead of inventing its own.
+private val SEARCH_CARD_WIDTH = 112.dp
+private val SEARCH_CARD_HEIGHT = 158.dp
+private val SEARCH_CARD_GAP = 8.dp
+
+/**
+ * The results body. The works the user already has (history, then favourites) keep the grouped poster grid they had,
+ * while each source's answer becomes one horizontal row under its own header, so a source with many works can no
+ * longer push the other sources off the page.
+ */
+@Composable
+private fun SearchResults(history: List<SourceContent>, favourites: List<SourceContent>,
+    sourceResults: Map<String, List<SourceContent>>, titles: Map<String, String>, enabled: Boolean,
+    covers: DesktopCovers, onOpen: (SourceContent) -> Unit) {
+    val isIosStyle = LocalDesktopInterfaceStyle.current == DesktopInterfaceStyle.IOS
+    val rim = rememberCoverRimBorderBrush(isIosStyle, isDark = LocalDesktopDark.current)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // The library groups keep the poster grid: as many fixed-width cards as the window fits, one Row per line.
+        val columns = remember(maxWidth) {
+            ((maxWidth + SEARCH_CARD_GAP) / (SEARCH_CARD_WIDTH + SEARCH_CARD_GAP)).toInt().coerceAtLeast(1)
+        }
+        LazyColumn(Modifier.fillMaxSize().testTag("global-search-results"),
+            verticalArrangement = Arrangement.spacedBy(SEARCH_CARD_GAP)) {
+            if (history.isNotEmpty()) {
+                item(key = "history-header") { SearchSectionHeader(AndroidStrings["history"]) }
+                items(history.chunked(columns), key = { "history:${it.first().id}" }) { row ->
+                    SearchCardRow(row, enabled, covers, rim, onOpen)
+                }
+            }
+            if (favourites.isNotEmpty()) {
+                item(key = "favourites-header") { SearchSectionHeader(AndroidStrings["favourites"]) }
+                items(favourites.chunked(columns), key = { "favourites:${it.first().id}" }) { row ->
+                    SearchCardRow(row, enabled, covers, rim, onOpen)
+                }
+            }
+            sourceResults.forEach { (name, works) ->
+                item(key = "source:$name") {
+                    SearchSourceRow(titles[name] ?: name, works, enabled, covers, rim, onOpen)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchCardRow(row: List<SourceContent>, enabled: Boolean, covers: DesktopCovers, rim: Brush,
+    onOpen: (SourceContent) -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(SEARCH_CARD_GAP)) {
+        row.forEach { SearchResultCard(it, enabled, covers, rim, onOpen) }
+    }
+}
+
+/** One source: its name, the count it left out and a single horizontal row of the first [MAX_SOURCE_RESULTS] works. */
+@Composable
+private fun SearchSourceRow(title: String, works: List<SourceContent>, enabled: Boolean, covers: DesktopCovers,
+    rim: Brush, onOpen: (SourceContent) -> Unit) {
+    val shown = remember(works) { works.take(MAX_SOURCE_RESULTS) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        SearchSectionHeader(title, remaining = works.size - shown.size)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(SEARCH_CARD_GAP),
+            modifier = Modifier.fillMaxWidth().testTag("global-search-source:$title")) {
+            items(shown, key = { it.id }) { SearchResultCard(it, enabled, covers, rim, onOpen) }
+        }
+    }
+}
+
+@Composable
+private fun SearchSectionHeader(title: String, remaining: Int = 0) {
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+        if (remaining > 0) Text("+$remaining", style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun SearchResultCard(content: SourceContent, enabled: Boolean, covers: DesktopCovers, rim: Brush,
+    onOpen: (SourceContent) -> Unit) {
+    val style = remember { CompactPosterCardStyle(SEARCH_CARD_WIDTH, SEARCH_CARD_HEIGHT, 12.dp) }
+    TabletPosterCover(content.title, style, rim,
+        cover = { DesktopCover(content, covers, Modifier.matchParentSize()) },
+        modifier = Modifier.width(SEARCH_CARD_WIDTH).height(SEARCH_CARD_HEIGHT)
+            .clickable(enabled = enabled) { onOpen(content) }
+            .testTag("content:${content.id}"))
 }
