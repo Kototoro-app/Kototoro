@@ -60,9 +60,8 @@ internal object DesktopBrowserProbe {
             runDesktopComposeUiTest(width = 1260, height = 850) {
                 setContent { DesktopApp(owner) }
                 waitUntil(timeoutMillis = 15_000) { !owner.state.value.busy }
-                onNodeWithTag("nav:更多").performClick()
-                waitUntil(timeoutMillis = 15_000) { !owner.state.value.busy }
-                // The "more" page grew settings sections above the advanced tools.
+                openMoreSection(owner, "ABOUT")
+                // The browser tooling sits in the "about" section of the master-detail page.
                 onNodeWithText("浏览器调试", useUnmergedTree = true).performScrollTo().performClick()
                 waitUntil(timeoutMillis = 15_000) { owner.state.value.screen == DesktopScreen.BROWSER && !owner.state.value.busy }
                 fun click(tag: String, expected: String) {

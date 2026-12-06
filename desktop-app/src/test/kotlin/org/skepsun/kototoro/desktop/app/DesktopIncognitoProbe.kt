@@ -58,10 +58,7 @@ internal object DesktopIncognitoProbe {
                 idle()
                 // Android hides the dock item while the session is already incognito; here it is a new session again.
                 onNodeWithTag("preview-incognito").assertExists()
-                onNodeWithTag("nav:更多").performClick()
-                waitUntil(timeoutMillis = 15_000) { controller.state.value.screen == DesktopScreen.MORE }
-                idle()
-                onNodeWithTag("source-settings-open").performScrollTo().performClick()
+                controller.showSourceSettings()
                 waitUntil(timeoutMillis = 15_000) { controller.state.value.screen == DesktopScreen.SOURCE_SETTINGS }
                 idle()
                 onNodeWithTag("source-setting-incognito-nsfw").performScrollTo().performClick()

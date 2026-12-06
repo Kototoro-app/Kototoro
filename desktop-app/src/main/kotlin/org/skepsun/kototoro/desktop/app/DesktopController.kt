@@ -102,6 +102,11 @@ private const val LAST_APP_UPDATE_CHECK = "last_app_update_check"
 private const val NEXT_CHAPTER_LOOKAHEAD = 2
 /** First pages of the next chapter loaded with it. */
 private const val NEXT_CHAPTER_PAGES = 2
+/**
+ * A details fetch this recent answers an automatic open; anything older (and every explicit refresh) asks the source
+ * again, so opening the same work twice in a row does not pay for the same network round trip twice.
+ */
+private const val DETAILS_CACHE_TTL_MILLIS = 10L * 60 * 1000
 /** After a failed automatic upload, how long the timer waits before it tries the same server again. */
 private const val AUTO_BACKUP_RETRY_MILLIS = 10L * 60 * 1000
 /** The total image budget lives in the settings store Android keeps for Windows-only storage choices. */
@@ -182,6 +187,7 @@ internal val DesktopScreen.settingsBackTag: String?
         DesktopScreen.SERVICES -> "services-back"
         DesktopScreen.READER_SETTINGS -> "reader-settings-back"
         DesktopScreen.SOURCE_SETTINGS -> "source-settings-back"
+        DesktopScreen.PREFERENCES -> "source-preferences-back"
         DesktopScreen.STORAGE -> "storage-settings-back"
         DesktopScreen.PLAYBACK_SETTINGS -> "playback-settings-back"
         DesktopScreen.DOWNLOAD_SETTINGS -> "downloads-settings-back"
@@ -547,6 +553,14 @@ class DesktopController(
     private var mirrorProbeJob: Job? = null
     /** The related-works request of the open details; a new details cancels the old one. */
     private var relatedJob: Job? = null
+    /**
+     * Details fetched lately, keyed by the work's source, id and address (see [DETAILS_CACHE_TTL_MILLIS]); [version] is
+     * the last tracker run the fetch reflects, so a run that learned new chapters makes the entry stale, not unusable.
+     */
+    private class CachedDetails(val content: SourceContent, val at: Long, val version: Long)
+    private val detailsCache = object : LinkedHashMap<String, CachedDetails>(16, .75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedDetails>?) = size > 16
+    }
     private var globalSearchJob: Job? = null
     private val searchPreferences = session.storage.preferences.open("desktop_search")
     /** Android's community ratings and comments (§206); its own flows, never the operation gate. */
@@ -1233,6 +1247,23 @@ class DesktopController(
             .sortedBy { order.indexOf(it.repository.indexUrl).let { index -> if (index < 0) Int.MAX_VALUE else index } }
     }
 
+    /** Renames a saved repository; the index address stays what refresh and signatures resolve against. */
+    fun renameRepository(repository: DesktopRepository, name: String) = action {
+        val trimmed = name.trim()
+        require(session.repositories.rename(repository.indexUrl, trimmed)) { desktopText("extensions.repositoryMissing") }
+        mutableState.update { current ->
+            current.copy(
+                repositories = session.repositories.saved(),
+                extensionCatalog = current.extensionCatalog?.let { catalog ->
+                    if (catalog.repository.indexUrl == repository.indexUrl) catalog.renamed(trimmed) else catalog
+                },
+                extensionCatalogs = current.extensionCatalogs.map { catalog ->
+                    if (catalog.repository.indexUrl == repository.indexUrl) catalog.renamed(trimmed) else catalog
+                },
+            )
+        }
+    }
+
     /** Drops a saved repository; its extensions stay installed, matching Android's "forget the source" behavior. */
     fun removeRepository(repository: DesktopRepository) = action {
         require(session.repositories.remove(repository.indexUrl)) { desktopText("extensions.repositoryMissing") }
@@ -1559,12 +1590,35 @@ class DesktopController(
 
     fun details(content: SourceContent) = navigate { detailsOnIo(content) }
 
-    private suspend fun detailsOnIo(content: SourceContent) {
+    /**
+     * An automatic open reuses a fetch younger than [DETAILS_CACHE_TTL_MILLIS], so the screen appears as soon as the
+     * library reads answer instead of after the source does; [refresh] and a stale entry still fetch and re-save.
+     *
+     * [revalidate] is the feed's open after an update check: a fresh entry is still served without a second request,
+     * but a stale one is fetched and, when the source cannot answer (offline), the cached details are shown anyway.
+     */
+    private suspend fun detailsOnIo(content: SourceContent, refresh: Boolean = false, revalidate: Boolean = false) {
         val previous = state.value
         val origin = if (previous.screen == DesktopScreen.DETAILS) previous.detailsOrigin
             else previous.screen.takeIf { it in DetailsOrigins }
-        val details = session.sources.getDetails(content, SourceDetailsFetchMode.FORCE_REFRESH)
-        session.library.save(details)
+        val key = "${content.source.name}\u0000${content.id}\u0000${content.url}"
+        val now = System.currentTimeMillis()
+        val version = lastRun(LAST_TRACKER_RUN)
+        // A tracker run may have learned new chapters for this work: the entry it predates is stale, not absent.
+        val cached = if (refresh) null else synchronized(detailsCache) { detailsCache[key] }
+        val fresh = cached?.takeIf { it.version == version && now - it.at < DETAILS_CACHE_TTL_MILLIS }
+        val details = when {
+            fresh != null -> fresh.content
+            else -> try {
+                fetchDetails(content, key, version, now)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                // A revalidating open keeps working offline by showing the last fetched details, however old.
+                if (!revalidate) throw error
+                cached?.content ?: throw error
+            }
+        }
         val favourite = session.library.isFavourite(details.id)
         val progress = session.library.progress(details.id)
         val chapterId = progress?.let { recoverHistoryChapterId(false, it.chapterId, it.parentChapterId,
@@ -1579,6 +1633,14 @@ class DesktopController(
             bookmarks = bookmarks, detailsReadingTime = readingTime) }
         loadRelatedWorks(details)
     }
+
+    /** The one network path for an open: a successful fetch replaces the cached entry for [version]. */
+    private suspend fun fetchDetails(content: SourceContent, key: String, version: Long,
+        now: Long): SourceContent =
+        session.sources.getDetails(content, SourceDetailsFetchMode.FORCE_REFRESH).also { fetched ->
+            session.library.save(fetched)
+            synchronized(detailsCache) { detailsCache[key] = CachedDetails(fetched, now, version) }
+        }
 
     /**
      * Android's `RelatedContentUseCase` for the open details, off the operation gate: a related request or its search
@@ -1938,6 +2000,11 @@ class DesktopController(
     private fun SourceContent.asSearchCandidate() = SearchCandidate(
         title = title, altTitle = altTitles.firstOrNull(), authors = authors, tags = tags.map { it.title })
 
+    /** Clears the transient message bar shown by the window (DesktopApp's DesktopTransientMessage). */
+    fun dismissMessage() {
+        mutableState.update { it.copy(message = null) }
+    }
+
     /** Android's home: hero, history and updates rows over the shared history/tracker tables. */
     fun home() = navigate {
         val history = session.library.snapshot(history = true)
@@ -2204,7 +2271,9 @@ class DesktopController(
             logIds.forEach { session.storage.database.getTrackLogsDao().markAsRead(it) }
         }
         val content = requireNotNull(session.library.find(mangaId)) { desktopText("error.workNotFound") }
-        detailsOnIo(content)
+        // A feed entry is opened after an update check: revalidate, and fall back to the cache when the source cannot
+        // answer (offline), instead of forcing a request that would leave the entry unopenable.
+        detailsOnIo(content, revalidate = true)
         loadFeedOnIo()
     }
 
@@ -2261,7 +2330,7 @@ class DesktopController(
     fun continueTracked(mangaId: Long) = navigate {
         session.tracker.markSeen(mangaId)
         val content = requireNotNull(session.library.find(mangaId)) { desktopText("error.workNotFound") }
-        detailsOnIo(content)
+        detailsOnIo(content, revalidate = true)
         startReading(DesktopReadingRequest.Chapter(null))
     }
 
@@ -2978,6 +3047,7 @@ class DesktopController(
     /** Frees every unprotected blob; saved chapters keep theirs, so offline reading still works afterwards. */
     fun clearImageCache() = action {
         val report = session.enforceImageBudget(imageBudgetMb(), clear = true)
+        DesktopCoverBitmaps.clear()
         mutableState.update { it.copy(imageCache = report, message =
             if (report.deletedFiles > 0) desktopText("downloads.imageCacheCleared", report.deletedFiles,
                 desktopCacheSize(report.deletedBytes))
@@ -4155,6 +4225,7 @@ class DesktopController(
                 SourcePreferenceValue.Toggle(settings.continuousHorizontalReversed),
             "reader_mode_detect" to SourcePreferenceValue.Toggle(settings.readerModeDetection),
             "reader_chapter_break" to SourcePreferenceValue.Toggle(settings.chapterBreak),
+            "webtoon_width_percent" to SourcePreferenceValue.Integer(settings.webtoonWidthPercent),
             "as_speed" to SourcePreferenceValue.FloatBits(settings.autoScrollSpeed.toRawBits()),
             "double_cover" to SourcePreferenceValue.Toggle(settings.doublePageCover),
         ) + tapGridPreferences(settings.tapGrid)))
@@ -4227,6 +4298,8 @@ class DesktopController(
             // Android's autodetect switch; AppSettings.isReaderModeDetectionEnabled defaults it to on.
             (snapshot["reader_mode_detect"] as? SourcePreferenceValue.Toggle)?.value ?: true,
             (snapshot["reader_chapter_break"] as? SourcePreferenceValue.Toggle)?.value ?: false,
+            ((snapshot["webtoon_width_percent"] as? SourcePreferenceValue.Integer)?.value ?: 100)
+                .coerceIn(MIN_WEBTOON_WIDTH_PERCENT, MAX_WEBTOON_WIDTH_PERCENT),
         ).also { session.upscale = it.upscale; session.cropPages = it.cropActive }
     }
 
@@ -4459,6 +4532,8 @@ class DesktopController(
         DesktopScreen.TAG_BLACKLIST, DesktopScreen.SETUP_WIZARD -> showSourceSettings()
         DesktopScreen.READING_STATS, DesktopScreen.RECOMMENDATIONS -> showServices()
         DesktopScreen.SOURCE_TEST, DesktopScreen.EXTENSION_SETTINGS -> showExtensions()
+        // A source's own settings belong to its page, so back returns to that source, not to the settings root.
+        DesktopScreen.PREFERENCES -> explore()
         else -> more()
     }
 

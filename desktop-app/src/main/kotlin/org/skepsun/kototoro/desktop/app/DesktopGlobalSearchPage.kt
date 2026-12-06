@@ -81,7 +81,7 @@ internal fun DesktopGlobalSearchPage(controller: DesktopController, state: Deskt
     }
     val suggestions = remember(search.recent, text) { SearchHistoryRules.suggest(search.recent, text) }
     val open: (SourceContent) -> Unit = { controller.rememberSearch(); controller.details(it) }
-    DesktopPageBar(bar = {
+    DesktopPageBar(barWidth = Modifier.desktopRailBleed().fillMaxWidth(), bar = {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {

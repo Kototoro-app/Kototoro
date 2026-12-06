@@ -30,7 +30,11 @@ internal fun DesktopControlSurface(modifier: Modifier, shape: Shape,
         SharedLiquidGlassSurface(backdrop, LocalGlassTuning.current ?: emptyGlassTuningState(),
             GlassStyle(.82f, .24f, 0.dp, 4.dp), shape, role, modifier = modifier, content = content)
     } else {
-        Surface(modifier, shape = shape, color = MaterialTheme.colorScheme.surfaceContainer,
+        // Without a backdrop the glass style still falls back to the panel tone it was tuned against; the
+        // palette-derived container belongs to the Material branch.
+        val flat = if (LocalDesktopInterfaceStyle.current == DesktopInterfaceStyle.IOS) iosGlassPanelColor()
+            else MaterialTheme.colorScheme.surfaceContainer
+        Surface(modifier, shape = shape, color = flat,
             contentColor = MaterialTheme.colorScheme.onSurface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .24f))) {
             Box(content = content)

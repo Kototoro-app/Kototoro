@@ -2,14 +2,18 @@ package org.skepsun.kototoro.desktop.app
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -36,6 +40,7 @@ import org.skepsun.kototoro.core.ui.settings.SettingsSectionHeader
 import org.skepsun.kototoro.core.ui.settings.SettingsSwitchRow
 import org.skepsun.kototoro.core.ui.settings.SettingsValueRow
 import org.skepsun.kototoro.reader.core.ZoomMode
+import kotlin.math.roundToInt
 
 /**
  * Desktop host for shared reader setting groups and speed control. Direction and automatic chapter switching
@@ -105,7 +110,12 @@ internal fun DesktopReaderSettingsPage(controller: DesktopController, state: Des
         }
         if (webtoon) {
             ReaderWebtoonSettingsContent(settings.webtoonGaps,
-                { controller.readerSettings(settings.copy(webtoonGaps = it)) }, enabled = active)
+                { controller.readerSettings(settings.copy(webtoonGaps = it)) }, enabled = active,
+                platformControls = {
+                    WebtoonWidthControl(settings.webtoonWidthPercent, active) { percent ->
+                        controller.readerSettings(settings.copy(webtoonWidthPercent = percent))
+                    }
+                })
         }
         SettingsSectionHeader(desktopText("reader.settingsTurning"))
         SettingsGroup {
@@ -162,3 +172,33 @@ private val DesktopReaderSettings.directionTitle: String
         "RTL" -> desktopText("reader.direction.rtl")
         else -> desktopText("reader.direction.ltr")
     }
+
+/**
+ * The vertical strip's width percentage, laid out like the auto-scroll speed control: the value follows the thumb
+ * while it is dragged and is committed on release.
+ */
+@Composable
+private fun WebtoonWidthControl(percent: Int, enabled: Boolean, onPercentChange: (Int) -> Unit) {
+    var draft by remember(percent) { mutableFloatStateOf(percent.toFloat()) }
+    var pendingCommit by remember(percent) { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Row(Modifier.fillMaxWidth()) {
+            Text(AndroidStrings["reader_webtoon_width"], Modifier.weight(1f))
+            Text(AndroidStrings.format("percent_string_pattern", draft.roundToInt()),
+                color = MaterialTheme.colorScheme.primary)
+        }
+        Slider(
+            value = draft,
+            onValueChange = { draft = it; pendingCommit = true },
+            onValueChangeFinished = {
+                if (enabled && pendingCommit) {
+                    onPercentChange(draft.roundToInt().coerceIn(MIN_WEBTOON_WIDTH_PERCENT, MAX_WEBTOON_WIDTH_PERCENT))
+                }
+                pendingCommit = false
+            },
+            valueRange = MIN_WEBTOON_WIDTH_PERCENT.toFloat()..MAX_WEBTOON_WIDTH_PERCENT.toFloat(),
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth().testTag("reader-setting-webtoon-width"),
+        )
+    }
+}

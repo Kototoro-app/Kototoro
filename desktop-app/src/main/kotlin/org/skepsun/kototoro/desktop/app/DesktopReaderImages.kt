@@ -38,6 +38,54 @@ internal class DesktopReaderImages(
     init { require(maximumRecords > 0) }
 
     /**
+     * The persisted index, decoded once and kept here: every page used to re-decode the whole document and sort it for
+     * eviction. Access order makes the first entry the least recently read one, the order [cachedFile] maintains, so
+     * eviction is O(1) and a page turn that already has a record writes nothing.
+     */
+    private val indexLock = Any()
+    private val index = LinkedHashMap<String, DesktopReaderRecord>(256, .75f, true)
+    /** Keys whose stored value no longer decodes: never served, and the first to go when the index has to shrink. */
+    private val undecodable = LinkedHashSet<String>()
+    private var indexLoaded = false
+
+    /** Decodes the store once; a value that no longer decodes stays known so eviction can drop it. */
+    private fun ensureIndexLocked() {
+        if (indexLoaded) return
+        for ((key, value) in preferences.snapshot()) {
+            val decoded = record(value)
+            if (decoded != null) index[key] = decoded else undecodable += key
+        }
+        indexLoaded = true
+    }
+
+    private fun indexedRecord(key: String): DesktopReaderRecord? = synchronized(indexLock) {
+        ensureIndexLocked()
+        index[key]
+    }
+
+    /** Writes [entry] to the in-memory index and returns the store edit that mirrors it, evictions included. */
+    private fun rememberRecord(key: String, entry: DesktopReaderRecord): SourcePreferenceEdit = synchronized(indexLock) {
+        ensureIndexLocked()
+        undecodable.remove(key)
+        index.remove(key)
+        index[key] = entry
+        val removals = LinkedHashSet<String>()
+        // A value that no longer decodes goes before a readable record, as the old storedAt sort put it first.
+        val stale = undecodable.iterator()
+        while (index.size + undecodable.size > maximumRecords && stale.hasNext()) {
+            removals += stale.next()
+            stale.remove()
+        }
+        val eldest = index.entries.iterator()
+        while (index.size + undecodable.size > maximumRecords && eldest.hasNext()) {
+            removals += eldest.next().key
+            eldest.remove()
+        }
+        SourcePreferenceEdit(changes = removals.associateWith { null } +
+            mapOf(key to SourcePreferenceValue.Text(SourceProtocolJson.encodeToString(entry))))
+    }
+
+    /**
      * [priority] is Android's `PageLoader` scale ([PRIORITY_PREFETCH] < [PRIORITY_VISIBLE] < [PRIORITY_RETRY]): a page
      * on screen is served before queued prefetches, and asking for a page that is already queued as a prefetch
      * promotes that request instead of waiting behind it.
@@ -56,7 +104,7 @@ internal class DesktopReaderImages(
     suspend fun prepareDownload(page: SourcePage, extensionRevision: String,
         known: SourceImageArtifact?): DesktopReaderFile = withContext(Dispatchers.IO) {
         val key = imageKey((extensionRevision + "\u0000" + SourceProtocolJson.encodeToString(page)).toByteArray())
-        val cached = known ?: record(preferences.snapshot()[key])?.artifact
+        val cached = known ?: indexedRecord(key)?.artifact
             ?.takeIf { it.pageId == page.id && it.source.name == page.source.name }
         cached?.let { artifact ->
             openArtifact(page, artifact)?.let { return@withContext DesktopReaderFile(it, artifact) }
@@ -101,16 +149,8 @@ internal class DesktopReaderImages(
                         }
                         val image = header(path)
                         currentCoroutineContext().ensureActive()
-                        val snapshot = preferences.snapshot()
-                        val surplus = snapshot.size + (if (key in snapshot) 0 else 1) - maximumRecords
-                        val removals = snapshot.entries.filter { it.key != key }
-                            .sortedBy { record(it.value)?.storedAt ?: Long.MIN_VALUE }
-                            .take(surplus.coerceAtLeast(0)).map { it.key }.toSet()
-                        preferences.edit(SourcePreferenceEdit(changes = removals.associateWith { null } + mapOf(
-                            key to SourcePreferenceValue.Text(SourceProtocolJson.encodeToString(
-                                DesktopReaderRecord(artifact, System.currentTimeMillis(), image.width, image.height),
-                            )),
-                        )))
+                        preferences.edit(rememberRecord(key, DesktopReaderRecord(
+                            artifact, System.currentTimeMillis(), image.width, image.height)))
                         DesktopReaderFile(image, artifact)
                     }
                 }
@@ -121,9 +161,10 @@ internal class DesktopReaderImages(
 
     /** The indexed page when its blob still passes the integrity check, else null. */
     private suspend fun cachedFile(key: String, page: SourcePage): DesktopReaderFile? = gate.withLock {
-        val cachedRecord = record(preferences.snapshot()[key])
-        val cached = cachedRecord?.artifact
-            ?.takeIf { it.pageId == page.id && it.source.name == page.source.name } ?: return@withLock null
+        val cachedRecord = indexedRecord(key)?.takeIf { cached ->
+            cached.artifact.let { it.pageId == page.id && it.source.name == page.source.name }
+        } ?: return@withLock null
+        val cached = cachedRecord.artifact
         val cachedPath = verifiedImagePath(directory, cached.relativePath, cached.sha256, cached.byteSize)
             ?: return@withLock null
         val image = header(cachedPath)
@@ -131,12 +172,16 @@ internal class DesktopReaderImages(
         // page): eviction drops the least recently read page, as Android's disk LRU does, not the oldest stored one.
         val now = System.currentTimeMillis()
         val stale = now - cachedRecord.storedAt > TOUCH_INTERVAL_MILLIS
+        val touched = cachedRecord.copy(storedAt = if (stale) now else cachedRecord.storedAt,
+            width = image.width, height = image.height)
+        synchronized(indexLock) {
+            ensureIndexLocked()
+            index[key] = touched
+        }
         if (stale || cachedRecord.width != image.width || cachedRecord.height != image.height) {
             currentCoroutineContext().ensureActive()
             preferences.edit(SourcePreferenceEdit(changes = mapOf(key to SourcePreferenceValue.Text(
-                SourceProtocolJson.encodeToString(cachedRecord.copy(storedAt = if (stale) now else cachedRecord.storedAt,
-                    width = image.width, height = image.height)),
-            ))))
+                SourceProtocolJson.encodeToString(touched)))))
         }
         DesktopReaderFile(image, cached)
     }
@@ -148,7 +193,13 @@ internal class DesktopReaderImages(
      */
     suspend fun clearIndex(): Int = withContext(Dispatchers.IO) {
         gate.withLock {
-            val keys = preferences.snapshot().keys
+            val keys = synchronized(indexLock) {
+                ensureIndexLocked()
+                (index.keys + undecodable).toList().also {
+                    index.clear()
+                    undecodable.clear()
+                }
+            }
             if (keys.isNotEmpty()) {
                 preferences.edit(SourcePreferenceEdit(changes = keys.associateWith { null }))
             }
@@ -157,16 +208,22 @@ internal class DesktopReaderImages(
     }
 
     /** How many pages the index remembers; the cleanup page shows it next to the clear action. */
-    fun size(): Int = preferences.snapshot().size
+    fun size(): Int = synchronized(indexLock) {
+        ensureIndexLocked()
+        index.size + undecodable.size
+    }
 
     /** Geometry is only a hint; the visible artifact still passes load's full integrity check. */
     suspend fun geometry(pages: List<SourcePage>, extensionRevision: String): Map<Long, IntSize> = withContext(Dispatchers.IO) {
         gate.withLock {
-            val snapshot = preferences.snapshot()
+            val records = synchronized(indexLock) {
+                ensureIndexLocked()
+                LinkedHashMap(index)
+            }
             buildMap {
                 for (page in pages) {
                     val key = imageKey((extensionRevision + "\u0000" + SourceProtocolJson.encodeToString(page)).toByteArray())
-                    val record = record(snapshot[key]) ?: continue
+                    val record = records[key] ?: continue
                     val artifact = record.artifact
                     val path = directory.resolve(artifact.relativePath)
                     if (record.width > 0 && record.height > 0 && artifact.pageId == page.id &&

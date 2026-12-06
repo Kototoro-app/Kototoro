@@ -44,10 +44,7 @@ internal object DesktopNavigationConfigProbe {
                     "a fresh data root should hold the default order: ${stored()}"
                 }
                 check(stored() == DesktopNavigationSettings().items) { "the default order should be the rail's own" }
-                onNodeWithTag("nav:更多").performClick()
-                waitUntil(timeoutMillis = 15_000) { controller.state.value.screen == DesktopScreen.MORE }
-                idle()
-                onNodeWithTag("nav-config-open").performScrollTo().performClick()
+                controller.showNavigationConfig()
                 waitUntil(timeoutMillis = 15_000) { controller.state.value.screen == DesktopScreen.NAV_CONFIG }
                 idle()
                 defaultDesktopNavItems.forEach { item -> onNodeWithTag("nav-config-item:${item.name}").assertExists() }

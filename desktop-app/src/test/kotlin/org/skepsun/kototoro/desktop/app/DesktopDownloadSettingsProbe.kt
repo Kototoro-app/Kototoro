@@ -34,10 +34,7 @@ internal object DesktopDownloadSettingsProbe {
                 }
                 fun stored() = runBlocking { session.downloadPreferences.current() }
                 idle()
-                onNodeWithTag("nav:更多").performClick()
-                waitUntil(timeoutMillis = 15_000) { controller.state.value.screen == DesktopScreen.MORE }
-                idle()
-                onNodeWithTag("download-settings-open").performScrollTo().performClick()
+                controller.showDownloadSettings()
                 waitUntil(timeoutMillis = 15_000) { controller.state.value.screen == DesktopScreen.DOWNLOAD_SETTINGS }
                 idle()
 

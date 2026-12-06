@@ -63,11 +63,20 @@ internal fun DesktopScrollReader(controller: DesktopController, state: DesktopAp
         // The horizontal strip has no such switch on Android, so its pages stay flush.
         val gap = if (!horizontal && state.readerSettings.webtoonGaps) WEBTOON_PAGE_GAP_DP.dp else 0.dp
         val spacing = with(density) { gap.roundToPx() }
-        // The strip can be zoomed in: pages grow past the window across the strip and it pans in that direction. The restore key
-        // stays on the window width, so zooming keeps the position instead of replaying the saved one.
+        // The vertical strip scales about the width: a page fills the configured percentage of the window and its
+        // height follows, so the strip can shrink below the window as well as grow past it. The horizontal strip keeps
+        // its fit-to-height zoom. [zoom] multiplies the configured width, so changing the setting rescales the strip
+        // while keeping the reader's relative zoom. The restore key stays on the window width, so zooming keeps the
+        // position instead of replaying the saved one.
+        val verticalStrip = !horizontal
+        val baseZoom = if (verticalStrip) state.readerSettings.webtoonWidthScale else 1f
+        val minZoom = if (verticalStrip) MIN_WEBTOON_WIDTH_PERCENT / 100f else 1f
         var zoom by remember { mutableFloatStateOf(1f) }
-        val contentWidth = if (horizontal) width else (width * zoom).roundToInt().coerceAtLeast(1)
-        val contentHeight = if (horizontal) (height * zoom).roundToInt().coerceAtLeast(1) else height
+        val totalZoom = baseZoom * zoom
+        val contentWidth = if (horizontal) width else (width * totalZoom).roundToInt().coerceAtLeast(1)
+        val contentHeight = if (horizontal) (height * totalZoom).roundToInt().coerceAtLeast(1) else height
+        // A strip narrower than the window is centered in it; a wider one fills it and pans.
+        val stripOffset = if (verticalStrip) ((width - contentWidth) / 2).coerceAtLeast(0) else 0
         val layout: DesktopStripLayout = remember(state.pages, state.readerImages, state.readerGeometry, contentWidth, contentHeight,
             spacing, horizontal, reversed) {
             if (horizontal) DesktopHorizontalScrollLayout(state.pages, state.readerImages, width, contentHeight, spacing,
@@ -129,11 +138,13 @@ internal fun DesktopScrollReader(controller: DesktopController, state: DesktopAp
                 list.scrollBy(step)
             }
         }
-        var appliedZoom by remember { mutableFloatStateOf(1f) }
-        LaunchedEffect(zoom) {
-            if (zoom == appliedZoom) return@LaunchedEffect
-            val ratio = zoom / appliedZoom
-            appliedZoom = zoom
+        // Scroll offsets are pixels at the current scale: when the scale changes, scaling the offset by the same ratio
+        // keeps the reading position on screen. This also runs when the width setting changes the base scale.
+        var appliedZoom by remember { mutableFloatStateOf(totalZoom) }
+        LaunchedEffect(totalZoom) {
+            if (totalZoom == appliedZoom) return@LaunchedEffect
+            val ratio = totalZoom / appliedZoom
+            appliedZoom = totalZoom
             list.scrollToItem(list.firstVisibleItemIndex, (list.firstVisibleItemScrollOffset * ratio).roundToInt())
         }
         val panState = rememberScrollState()
@@ -332,25 +343,33 @@ internal fun DesktopScrollReader(controller: DesktopController, state: DesktopAp
                     }
                 } else {
                     Box(Modifier.fillMaxSize().padding(end = 16.dp).horizontalScroll(panState)) {
-                        LazyColumn(state = list, userScrollEnabled = !closing && restored,
-                            verticalArrangement = Arrangement.spacedBy(gap),
-                            modifier = Modifier.width(with(density) { contentWidth.toDp() }).fillMaxHeight()
-                                .testTag("reader-scroll-list"), content = pageContent)
+                        // A strip narrower than the window is centered by shifting it; the page geometry keeps its
+                        // own width, so this only moves the drawn strip.
+                        Box(Modifier.padding(start = with(density) { stripOffset.toDp() })) {
+                            LazyColumn(state = list, userScrollEnabled = !closing && restored,
+                                verticalArrangement = Arrangement.spacedBy(gap),
+                                modifier = Modifier.width(with(density) { contentWidth.toDp() }).fillMaxHeight()
+                                    .testTag("reader-scroll-list"), content = pageContent)
+                        }
                     }
                 }
                 if (controlsVisible) androidx.compose.runtime.CompositionLocalProvider(
                     androidx.compose.material3.LocalContentColor provides LocalDesktopReaderPageStyle.current.text,
                 ) {
                     org.skepsun.kototoro.reader.ui.compose.design.ReaderZoomControls(
-                        onZoomIn = { zoom = (zoom * 1.25f).coerceAtMost(MAX_STRIP_ZOOM); focus.requestFocus() },
-                        onZoomOut = { zoom = (zoom / 1.25f).coerceAtLeast(1f); focus.requestFocus() },
+                        onZoomIn = {
+                            zoom = stripZoomMultiplier(totalZoom, 1.25f, baseZoom, minZoom); focus.requestFocus()
+                        },
+                        onZoomOut = {
+                            zoom = stripZoomMultiplier(totalZoom, 1f / 1.25f, baseZoom, minZoom); focus.requestFocus()
+                        },
                         zoomInDescription = AndroidStrings["zoom_in"],
                         zoomOutDescription = AndroidStrings["zoom_out"],
-                        zoomInEnabled = restored && zoom < MAX_STRIP_ZOOM,
-                        zoomOutEnabled = restored && zoom > 1f,
+                        zoomInEnabled = restored && totalZoom < MAX_STRIP_ZOOM - 1e-4f,
+                        zoomOutEnabled = restored && totalZoom > minZoom + 1e-4f,
                         modifier = Modifier.align(Alignment.CenterEnd).padding(end = 16.dp),
                     ) {
-                        Text("${(zoom * 100).roundToInt()}%",
+                        Text("${(totalZoom * 100).roundToInt()}%",
                             style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
                             modifier = Modifier.clip(androidx.compose.foundation.shape.CircleShape)
                                 .clickable(enabled = restored) { zoom = 1f; focus.requestFocus() }
@@ -375,4 +394,12 @@ private data class ObservedViewport(val indices: List<Int>, val first: Int, val 
     val atEnd: Boolean, val stable: Boolean, val loaded: Boolean)
 
 /** Largest zoom of the continuous vertical strip, as a multiple of the window width. */
-private const val MAX_STRIP_ZOOM = 4f
+internal const val MAX_STRIP_ZOOM = 4f
+
+/**
+ * The strip's zoom multiplier after one step. The total scale ([totalZoom] times [factor]) is clamped to
+ * [minZoom]..[MAX_STRIP_ZOOM] and expressed relative to [baseZoom], the width the settings configure, so the setting
+ * and the reader's own zoom stay separate: a setting change rescales the strip without losing the relative zoom.
+ */
+internal fun stripZoomMultiplier(totalZoom: Float, factor: Float, baseZoom: Float, minZoom: Float): Float =
+    (totalZoom * factor).coerceIn(minZoom, MAX_STRIP_ZOOM) / baseZoom

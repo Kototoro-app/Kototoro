@@ -59,9 +59,7 @@ internal object DesktopWizardProbe {
                     check(controller.state.value.screen == screen) { "$what landed on ${controller.state.value.screen}" }
                 }
                 fun openWizard() {
-                    onNodeWithTag("nav:更多").performClick()
-                    expectScreen(DesktopScreen.MORE, "更多")
-                    onNodeWithTag("source-settings-open").performScrollTo().performClick()
+                    controller.showSourceSettings()
                     expectScreen(DesktopScreen.SOURCE_SETTINGS, "来源设置")
                     onNodeWithTag("source-setting-wizard").performScrollTo().performClick()
                     expectScreen(DesktopScreen.SETUP_WIZARD, "设置向导")
@@ -76,9 +74,7 @@ internal object DesktopWizardProbe {
                     idle()
                 }
                 idle()
-                onNodeWithTag("nav:更多").performClick()
-                expectScreen(DesktopScreen.MORE, "更多")
-                onNodeWithTag("source-settings-open").performScrollTo().performClick()
+                controller.showSourceSettings()
                 expectScreen(DesktopScreen.SOURCE_SETTINGS, "来源设置")
                 // Android's overview group ends with the wizard entry; it has to be reachable without leaving the page.
                 onNodeWithTag("source-setting-wizard").performScrollTo().assertExists()

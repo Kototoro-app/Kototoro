@@ -107,6 +107,7 @@ internal fun DesktopHomePanel(controller: DesktopController, state: DesktopAppSt
     FloatingTopBarScaffold(
         modifier = Modifier.fillMaxSize().testTag("home-panel"),
         backdropColor = Canvas, scrimColor = Canvas,
+        topBarWidth = Modifier.desktopRailBleed().fillMaxWidth(),
         topBar = {
             Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = inset + 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -126,6 +127,9 @@ internal fun DesktopHomePanel(controller: DesktopController, state: DesktopAppSt
             initialized = true,
             tabletLayoutEnabled = true,
             modifier = Modifier.fillMaxSize(),
+            // Windows already narrows the pane with the right rail; Android's 1200dp reading cap only left a
+            // band of background between the home page and that rail.
+            contentMaxWidth = null,
             estimatedHeroHeight = HomeHeroCardHeight + 8.dp + barTop,
             // Without a hero the list itself starts below the bar; with one, the hero's own padding does.
             contentPadding = PaddingValues(top = if (hero.isEmpty()) barTop else 0.dp, bottom = 12.dp),

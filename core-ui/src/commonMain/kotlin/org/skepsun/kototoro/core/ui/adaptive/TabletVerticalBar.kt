@@ -43,6 +43,14 @@ data class TabletNavigationDestination(val id: Int, val title: String)
 val TabletVerticalBarControlWidth: Dp = 56.dp
 
 /**
+ * Height the destinations capsule takes at the roomiest step. A host that floats the bar over the page sizes the bar
+ * by this (clamped to the space it has) instead of letting it fill the window, so [resolveVerticalBarLayout] still
+ * compresses a short window rather than being measured unbounded.
+ */
+fun tabletVerticalBarCapsuleHeight(itemCount: Int, showLabels: Boolean = true): Dp =
+    (if (showLabels) LabelledItemHeight else ItemHeight) * itemCount + CapsuleInset * 2
+
+/**
  * The size the bar gives its circular controls (header and accessory). Hosts size those buttons with it,
  * because a short bar shrinks them instead of dropping them.
  */

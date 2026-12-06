@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,15 +18,14 @@ import org.skepsun.kototoro.core.source.SourcePreferenceNode
 import org.skepsun.kototoro.core.source.SourcePreferenceValue
 import org.skepsun.kototoro.core.source.sourcePreferenceRowTitle
 import org.skepsun.kototoro.core.source.sourcePreferenceSections
-import org.skepsun.kototoro.core.ui.buttons.OutlinedButton
 import org.skepsun.kototoro.core.ui.settings.SourcePreferencesContent
 
 /**
  * Android's per-source settings screen (`settings/compose/SourceSettingsScreen.kt` with `ComposePreferenceAdapter`).
  * The Windows host receives the same tree as `SourcePreferenceNode`s over the source protocol, so this file only folds
  * it into Android's sections (`sourcePreferenceSections` — shared with the DTOs), hands the rows to
- * `SourcePreferencesContent` in `core-ui`, and owns what stays local: the back button, the three dialogs that edit a
- * value, and the controller calls that write it back.
+ * `SourcePreferencesContent` in `core-ui`, and owns what stays local: the three dialogs that edit a value and the
+ * controller calls that write it back. Back is the header's arrow (`settingsBackTag`), as on every settings page.
  */
 
 @Composable
@@ -42,7 +40,6 @@ internal fun DesktopSourcePreferences(controller: DesktopController, state: Desk
         modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = LocalDesktopTopInset.current),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        OutlinedButton({ controller.browse() }, enabled = enabled) { Text(desktopText("browse.backToBrowse")) }
         SourcePreferencesContent(
             sections = sections,
             active = enabled,

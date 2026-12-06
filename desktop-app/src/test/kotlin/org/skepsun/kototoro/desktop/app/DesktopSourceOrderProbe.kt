@@ -92,10 +92,7 @@ internal object DesktopSourceOrderProbe {
                 check(controller.state.value.sources.map { it.source.name }.containsAll(listOf(first, second)))
                 // The rail follows the installation order until an order is stored.
                 check(controller.state.value.sourceSettings.sort == DesktopSourceSort.DEFAULT)
-                onNodeWithTag("nav:更多").performClick()
-                waitUntil(timeoutMillis = 20_000) { controller.state.value.screen == DesktopScreen.MORE }
-                idle()
-                onNodeWithTag("source-settings-open").performScrollTo().performClick()
+                controller.showSourceSettings()
                 waitUntil(timeoutMillis = 20_000) { controller.state.value.screen == DesktopScreen.SOURCE_SETTINGS }
                 idle()
                 // Android only offers the editor while the hand-picked order is the chosen one.
@@ -179,10 +176,7 @@ internal object DesktopSourceOrderProbe {
                 check(readsBefore(secondBounds, firstBounds)) {
                     "the restored overview kept $second at $secondBounds after $first at $firstBounds"
                 }
-                onNodeWithTag("nav:更多").performClick()
-                waitUntil(timeoutMillis = 20_000) { controller.state.value.screen == DesktopScreen.MORE }
-                idle()
-                onNodeWithTag("source-settings-open").performScrollTo().performClick()
+                controller.showSourceSettings()
                 waitUntil(timeoutMillis = 20_000) { controller.state.value.screen == DesktopScreen.SOURCE_SETTINGS }
                 idle()
                 onNodeWithTag("source-setting-reorder").performScrollTo().assertExists()

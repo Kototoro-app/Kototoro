@@ -8,7 +8,8 @@ import org.skepsun.kototoro.core.ui.buttons.OutlinedButton
 import org.skepsun.kototoro.core.ui.buttons.TextButton
 import org.skepsun.kototoro.core.ui.progress.CircularProgressIndicator
 import org.skepsun.kototoro.core.ui.progress.LinearProgressIndicator
-import org.skepsun.kototoro.core.ui.topbar.SourceResultsTopBar
+import org.skepsun.kototoro.core.ui.topbar.SourceResultsActionRail
+import org.skepsun.kototoro.core.ui.topbar.TopBarTitleBlock
 import org.skepsun.kototoro.core.ui.topbar.FloatingTopBarScaffold
 import org.skepsun.kototoro.list.ui.compose.ContentCollectionError
 import org.skepsun.kototoro.list.ui.compose.ContentGridLoadingSkeleton
@@ -45,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.skepsun.kototoro.core.source.*
 import org.skepsun.kototoro.desktop.runtime.DesktopNsfwTarget
@@ -112,24 +114,32 @@ fun DesktopApp(controller: DesktopController, closing: Boolean = false, fullscre
         // Record the canvas before controls draw, so a glass surface never samples itself.
         Box(Modifier.matchParentSize().layerBackdrop(backdrop).background(Canvas).background(desktopCanvasBrush()))
         val glassModel by controller.glass.model.collectAsState()
+        // Android's floating top chrome: the page draws under it and scrolls beneath it; the bar (the generic
+        // header, the challenge and failure notices, the progress line) floats over the page.
+        val pagePadding = if (reading || listState.screen == DesktopScreen.HOME) 0.dp else 24.dp
+        // The root bar keeps the window's full width; only the page content stops clear of the floating rail.
+        val pageEndPadding = 0.dp
+        // The rail covers the page's right edge, so scrolling content gets this end inset; readers keep full width.
+        val contentRailEndPadding = if (reading) 0.dp else DesktopRailReservedWidth
         CompositionLocalProvider(LocalDesktopWindowWidth provides maxWidth, LocalDesktopBackdrop provides backdrop,
             org.skepsun.kototoro.core.ui.glass.LocalGlassTuning provides glassModel.tuning,
             LocalDesktopGlassEnabled provides glassModel.enabled) {
-            Row(Modifier.fillMaxSize()) {
-                // Android's floating top chrome: the page draws under it and scrolls beneath it; the bar (the generic
-                // header, the challenge and failure notices, the progress line) floats over the page.
-                val pagePadding = if (reading || listState.screen == DesktopScreen.HOME) 0.dp else 24.dp
-                val headerPage = !reading && listState.screen !in OwnChromeScreens
+            Box(Modifier.fillMaxSize()) {
+                // "more" is a master-detail page now: its sections and entries carry their own headings, and an
+                // entry page shown in place must not get a second title or a second back arrow above it.
+                val headerPage = !reading && listState.screen !in OwnChromeScreens &&
+                    listState.screen != DesktopScreen.MORE
                 // The progress line is not part of the bar: a load must not move the page's own bar and rows.
-                val rootBar = headerPage || challenge != null || state.error != null || state.message != null
-                Box(Modifier.weight(1f).fillMaxHeight()) {
+                val rootBar = headerPage || challenge != null || (blockedSites.isNotEmpty() && !reading) ||
+                    state.error != null
+                Box(Modifier.fillMaxSize()) {
                 FloatingTopBarScaffold(
                     modifier = Modifier.fillMaxSize(),
                     backdropColor = Canvas, scrimColor = Canvas,
                     // Native video/browser windows cannot be recorded into a layer.
                     recordBackdrop = !reading && listState.screen != DesktopScreen.BROWSER,
                     topBar = { if (rootBar) Column(Modifier.fillMaxWidth()
-                        .padding(start = pagePadding, end = pagePadding, top = pagePadding, bottom = 14.dp),
+                        .padding(start = pagePadding, end = pageEndPadding, top = pagePadding, bottom = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     if (headerPage) Header(listState, controller, !closing)
                     challenge?.let { pending ->
@@ -159,22 +169,26 @@ fun DesktopApp(controller: DesktopController, closing: Boolean = false, fullscre
                         }
                     }
                     state.error?.let { Notice(it, true) }
-                    state.message?.let { Notice(it, false) }
                     } },
                 ) { inner ->
                     // Pages with their own floating bar start it at this inset and scroll beneath it themselves; the
                     // others are placed below the bar.
                     val inset = if (rootBar) inner.calculateTopPadding() else pagePadding
-                    Box(Modifier.fillMaxSize().padding(start = pagePadding, end = pagePadding, bottom = pagePadding)
+                    // The page keeps its insets and stops clear of the floating rail: rows scroll beside the capsule
+                    // instead of underneath it. The navigation bar and the details panel are laid over the whole page
+                    // area instead: the bar reaches the window's bottom edge, and the panel draws above it.
+                    val pageInsets = Modifier.fillMaxSize()
+                        .padding(start = pagePadding, end = contentRailEndPadding, bottom = pagePadding)
                         // A reader keeps its own floating toolbars, so a notice above it pushes it down instead.
                         .padding(top = if (listState.screen in OwnChromeScreens || listState.screen in ScrollUnderScreens) 0.dp
-                            else inset)) {
+                            else inset)
                     CompositionLocalProvider(LocalDesktopTopInset provides when (listState.screen) {
                         in OwnChromeScreens -> inset
                         in ScrollUnderScreens -> if (rootBar) inner.calculateTopPadding() else 0.dp
                         else -> 0.dp
                     }) {
                     Box(Modifier.fillMaxSize()) {
+                    Box(pageInsets) {
                         when (listState.screen) {
                             DesktopScreen.HOME -> DesktopHomePanel(controller, listState, !closing)
                             DesktopScreen.FEED -> DesktopFeedPanel(controller, listState, !closing)
@@ -217,7 +231,21 @@ fun DesktopApp(controller: DesktopController, closing: Boolean = false, fullscre
                             DesktopScreen.GLASS_SETTINGS -> DesktopGlassSettingsPage(controller, state)
                             DesktopScreen.MORE -> DesktopMorePanel(controller, !closing, onExitRequest)
                         }
-                        if (state.screen == DesktopScreen.DETAILS && state.detailsOrigin != null) {
+                    }
+                    // The modal dim spans the whole page and swallows its clicks, so the right strip cannot fall
+                    // through to the page. It sits below the rail, so the capsule itself stays clickable.
+                    val detailsOpen = state.screen == DesktopScreen.DETAILS && state.detailsOrigin != null
+                    if (detailsOpen) DesktopDetailsScrim(!state.busy && !closing) { controller.dismissDetails() }
+                    // The vertical bar floats at the window's bottom-right corner, like Android's tablet bar, and is
+                    // only as tall as its capsule (the rail clamps that to the window). Outside the capsule the page
+                    // keeps its clicks and wheel.
+                    if (!reading) Box(Modifier.align(Alignment.BottomEnd)) {
+                        DesktopNavigationRail(controller, listState, !closing)
+                    }
+                    // Above the dim. pageInsets already stops clear of the rail, so the overlay does not add the
+                    // reserved width a second time.
+                    if (detailsOpen) {
+                        Box(pageInsets) {
                             DesktopDetailsOverlay(controller, state, !state.busy && !closing)
                         }
                     }
@@ -227,17 +255,29 @@ fun DesktopApp(controller: DesktopController, closing: Boolean = false, fullscre
                 // Over everything, at the top edge, without taking room from the bars below it.
                 if (state.busy || closing) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopStart))
                 // Android's "captcha required" notification: a subtle corner pill so background challenges never push
-                // the top bar or page content down.
+                // the top bar or page content down. It sits left of the floating rail instead of under it.
                 if (blockedSites.isNotEmpty() && challenge == null && !reading) {
                     BlockedSitesCornerPill(
                         count = blockedSites.size,
                         onClick = { blockedDialogOpen = true },
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 20.dp),
+                        modifier = Modifier.align(Alignment.BottomEnd)
+                            .padding(end = 20.dp + DesktopRailReservedWidth, bottom = 20.dp),
                     )
                 }
                 }
-                // The vertical bar sits on the window's right edge, like Android's tablet bar.
-                if (!reading) DesktopNavigationRail(controller, listState, !closing)
+            }
+            // Transient notes used to live in the top bar and never cleared, so one removed repository kept
+            // ~70dp of the window and every list below it lost that height. They float over the page now and
+            // retire themselves; errors stay in the top bar, where they can be read and copied.
+            state.message?.let { message ->
+                DesktopTransientMessage(message, controller::dismissMessage,
+                    Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp))
+            }
+            LaunchedEffect(state.message) {
+                if (state.message != null) {
+                    delay(5_000)
+                    controller.dismissMessage()
+                }
             }
             // Android asks inside its reader; the question belongs to the window, not to one screen, so it overlays
             // whichever list or details page started the read.
@@ -337,10 +377,11 @@ internal val LocalDesktopTopInset = androidx.compose.runtime.compositionLocalOf 
  */
 @Composable
 internal fun DesktopPageBar(bar: @Composable () -> Unit, modifier: Modifier = Modifier,
-    content: @Composable (PaddingValues) -> Unit) {
+    barWidth: Modifier = Modifier.fillMaxWidth(), content: @Composable (PaddingValues) -> Unit) {
     val inset = LocalDesktopTopInset.current
     // The scaffold takes its size from the caller, not from the page under the bar.
-    FloatingTopBarScaffold(modifier = modifier.fillMaxHeight(), backdropColor = Canvas, scrimColor = Canvas, topBar = {
+    FloatingTopBarScaffold(modifier = modifier.fillMaxHeight(), backdropColor = Canvas, scrimColor = Canvas,
+        topBarWidth = barWidth, topBar = {
         Box(Modifier.fillMaxWidth().padding(top = inset, bottom = 12.dp)) { bar() }
     }) { inner -> content(PaddingValues(top = inner.calculateTopPadding())) }
 }
@@ -490,6 +531,24 @@ internal fun BlockedSitesDialog(
     )
 }
 
+/**
+ * A floating note under the page: Android's transient message, dismissed by a tap or after a few seconds.
+ * Errors keep [Notice], which stays in the top bar because a failure has to be readable and copyable.
+ */
+@Composable
+private fun DesktopTransientMessage(message: String, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier.clickable(onClick = onDismiss).testTag("notice-message"),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(20.dp),
+        shadowElevation = 6.dp,
+    ) {
+        Text(message, color = MaterialTheme.colorScheme.onSurface, maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+    }
+}
+
 @Composable
 private fun Notice(message: String, error: Boolean) {
     Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(16.dp)) {
@@ -517,100 +576,28 @@ private fun Browse(controller: DesktopController, state: DesktopAppState, enable
 
 @Composable
 private fun SourceResults(controller: DesktopController, state: DesktopAppState, enabled: Boolean) {
-    if (state.selectedSource == null) {
+    val source = state.selectedSource
+    if (source == null) {
         EmptyPanel(desktopText("browse.worksEmptyTitle"), desktopText("browse.worksEmptyDetail"))
         return
     }
-    var query by remember(state.selectedSource.source.name, state.query) { mutableStateOf(state.query) }
+    var query by remember(source.source.name, state.query) { mutableStateOf(state.query) }
     if (state.filterDialogOpen) DesktopFilters(controller, state, query)
-    var tagCatalog by remember(state.selectedSource.source.name) { mutableStateOf(false) }
+    var tagCatalog by remember(source.source.name) { mutableStateOf(false) }
     val tagGroups = state.browseTagGroups.orEmpty()
     if (tagCatalog && tagGroups.isNotEmpty()) BrowseTagCatalog(tagGroups, state.browseTags, enabled,
         controller::toggleBrowseTag, { controller.clearBrowseTags() }, { tagCatalog = false })
-    // Android's floating results bar: the top bar, the search row and the tag chips float over the grid, which scrolls
-    // beneath them.
+    // Android's floating results bar keeps the search row and the tag chips over the grid; the source's own controls
+    // (back, sort, filters, settings) are the vertical strip on the right, so the page never draws beneath them.
     val inset = LocalDesktopTopInset.current
-    FloatingTopBarScaffold(modifier = Modifier.fillMaxSize(), backdropColor = Canvas, scrimColor = Canvas, topBar = {
+    Row(Modifier.fillMaxSize()) {
+    Column(Modifier.weight(1f).fillMaxHeight()) {
+    FloatingTopBarScaffold(modifier = Modifier.fillMaxSize(), backdropColor = Canvas, scrimColor = Canvas,
+        topBarWidth = Modifier.desktopRailBleed().fillMaxWidth(), topBar = {
     Column(Modifier.fillMaxWidth().padding(top = inset, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        // Android's source-results top bar: back, the source's name and the action capsule (sort, filters, settings).
-        val orders = state.descriptor?.sortOrders.orEmpty()
-        val popular = state.descriptor == null || "POPULARITY" in orders
-        val latest = "UPDATED" in orders
-        val currentOrder = state.browseOrder ?: state.descriptor?.defaultSortOrder.orEmpty()
-        SourceResultsTopBar(
-            title = state.selectedSource.displayName,
-            onBack = { if (enabled) controller.exitSource() },
-            // Android's forward arrow, mirrored.
-            backIcon = {
-                Icon(painterResource("icons/ic_arrow_forward.svg"), contentDescription = null, tint = Ink,
-                    modifier = Modifier.size(22.dp).graphicsLayer(scaleX = -1f))
-            },
-            backLabel = desktopText("browse.backToSources"),
-            actions = listOfNotNull(
-                TopBarActionItem(
-                    key = "sort",
-                    icon = painterResource("icons/ic_sort.svg"),
-                    label = desktopText("browse.sort", DesktopSourceLabels.sortOrder(currentOrder)),
-                    enabled = enabled,
-                    modifier = Modifier.testTag("source-sort"),
-                    menu = { dismiss ->
-                        // Mihon's two listings first, then every order a parser plugin declares.
-                        if (popular) CompactDropdownMenuItem({ CompactDropdownMenuText(desktopText("browse.popular")) },
-                            { dismiss(); query = ""; controller.browseUnfiltered() },
-                            modifier = Modifier.testTag("source-listing:popular"))
-                        if (latest) CompactDropdownMenuItem({ CompactDropdownMenuText(desktopText("browse.latest")) },
-                            { dismiss(); query = ""; controller.browseUnfiltered(latest = true) },
-                            modifier = Modifier.testTag("source-listing:latest"))
-                        // Android's sort button opens the filter sheet, whose tag section this item stands for.
-                        if (tagGroups.isNotEmpty()) {
-                            CompactDropdownMenuItem({ CompactDropdownMenuText(
-                                if (state.browseTags.isEmpty()) AndroidStrings["tags"]
-                                else "${AndroidStrings["tags"]} (${state.browseTags.size})") },
-                                { dismiss(); tagCatalog = true }, modifier = Modifier.testTag("source-tags"))
-                            HorizontalDivider()
-                        }
-                        val others = orders.filter { it != "POPULARITY" && it != "UPDATED" }
-                        if (others.isNotEmpty()) {
-                            if (popular || latest) HorizontalDivider()
-                            orders.forEach { order ->
-                                CompactDropdownMenuItem({ CompactDropdownMenuText(DesktopSourceLabels.sortOrder(order)) },
-                                    { dismiss(); controller.browseOrdered(order) },
-                                    modifier = Modifier.testTag("source-sort:$order"),
-                                    trailingIcon = if (order == state.browseOrder) {
-                                        { Icon(painterResource("icons/ic_check.svg"), null,
-                                            tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp)) }
-                                    } else null)
-                            }
-                        }
-                    },
-                ),
-                TopBarActionItem(
-                    key = "filters",
-                    icon = painterResource("icons/ic_filter_menu.svg"),
-                    label = if (state.appliedFilters.isEmpty()) desktopText("browse.filters")
-                        else desktopText("browse.filtersApplied"),
-                    onClick = { controller.filters() },
-                    enabled = enabled,
-                    badge = state.appliedFilters.isNotEmpty(),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.testTag("source-filters"),
-                ).takeIf { state.descriptor?.isDynamicFilteringSupported == true },
-                TopBarActionItem(
-                    key = "settings",
-                    icon = painterResource("icons/ic_settings.svg"),
-                    label = desktopText("browse.sourceSettings"),
-                    onClick = { controller.preferences() },
-                    enabled = enabled,
-                    modifier = Modifier.testTag("source-settings"),
-                ).takeIf { state.descriptor?.isPreferencesSupported == true },
-            ),
-            moreIcon = painterResource("icons/ic_more_vert.svg"),
-            moreLabel = desktopText("common.more"),
-            surface = { modifier, content -> DesktopControlSurface(modifier, RoundedCornerShape(percent = 50), content = content) },
-            menuHost = { expanded, onDismiss, _, content -> DropdownMenu(expanded, onDismiss, content = content) },
-            backModifier = Modifier.testTag("source-back"),
-        )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            // The source's name left the bar with its buttons; it leads the search row, as on the source grid.
+            TopBarTitleBlock(source.displayName)
             DesktopSearchField(query, { query = it }, desktopText("browse.searchWorks"), enabled = enabled,
                 modifier = Modifier.weight(1f), tag = "source-query")
             Button({ controller.browse(0, query) }, enabled = enabled) { Text(desktopText("browse.search")) }
@@ -658,6 +645,87 @@ private fun SourceResults(controller: DesktopController, state: DesktopAppState,
             }
         }
     }
+    }
+    }
+    // Android's source-results bar, turned on its side: the same back button and action capsule stacked at the page's
+    // top right. The strip owns its width, so the grid beside it never runs beneath the buttons.
+    val orders = state.descriptor?.sortOrders.orEmpty()
+    val popular = state.descriptor == null || "POPULARITY" in orders
+    val latest = "UPDATED" in orders
+    val currentOrder = state.browseOrder ?: state.descriptor?.defaultSortOrder.orEmpty()
+    SourceResultsActionRail(
+        onBack = { if (enabled) controller.exitSource() },
+        // Android's forward arrow, mirrored.
+        backIcon = {
+            Icon(painterResource("icons/ic_arrow_forward.svg"), contentDescription = null, tint = Ink,
+                modifier = Modifier.size(22.dp).graphicsLayer(scaleX = -1f))
+        },
+        backLabel = desktopText("browse.backToSources"),
+        actions = listOfNotNull(
+            TopBarActionItem(
+                key = "sort",
+                icon = painterResource("icons/ic_sort.svg"),
+                label = desktopText("browse.sort", DesktopSourceLabels.sortOrder(currentOrder)),
+                enabled = enabled,
+                modifier = Modifier.testTag("source-sort"),
+                menu = { dismiss ->
+                    // Mihon's two listings first, then every order a parser plugin declares.
+                    if (popular) CompactDropdownMenuItem({ CompactDropdownMenuText(desktopText("browse.popular")) },
+                        { dismiss(); query = ""; controller.browseUnfiltered() },
+                        modifier = Modifier.testTag("source-listing:popular"))
+                    if (latest) CompactDropdownMenuItem({ CompactDropdownMenuText(desktopText("browse.latest")) },
+                        { dismiss(); query = ""; controller.browseUnfiltered(latest = true) },
+                        modifier = Modifier.testTag("source-listing:latest"))
+                    // Android's sort button opens the filter sheet, whose tag section this item stands for.
+                    if (tagGroups.isNotEmpty()) {
+                        CompactDropdownMenuItem({ CompactDropdownMenuText(
+                            if (state.browseTags.isEmpty()) AndroidStrings["tags"]
+                            else "${AndroidStrings["tags"]} (${state.browseTags.size})") },
+                            { dismiss(); tagCatalog = true }, modifier = Modifier.testTag("source-tags"))
+                        HorizontalDivider()
+                    }
+                    val others = orders.filter { it != "POPULARITY" && it != "UPDATED" }
+                    if (others.isNotEmpty()) {
+                        if (popular || latest) HorizontalDivider()
+                        orders.forEach { order ->
+                            CompactDropdownMenuItem({ CompactDropdownMenuText(DesktopSourceLabels.sortOrder(order)) },
+                                { dismiss(); controller.browseOrdered(order) },
+                                modifier = Modifier.testTag("source-sort:$order"),
+                                trailingIcon = if (order == state.browseOrder) {
+                                    { Icon(painterResource("icons/ic_check.svg"), null,
+                                        tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp)) }
+                                } else null)
+                        }
+                    }
+                },
+            ),
+            TopBarActionItem(
+                key = "filters",
+                icon = painterResource("icons/ic_filter_menu.svg"),
+                label = if (state.appliedFilters.isEmpty()) desktopText("browse.filters")
+                    else desktopText("browse.filtersApplied"),
+                onClick = { controller.filters() },
+                enabled = enabled,
+                badge = state.appliedFilters.isNotEmpty(),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("source-filters"),
+            ).takeIf { state.descriptor?.isDynamicFilteringSupported == true },
+            TopBarActionItem(
+                key = "settings",
+                icon = painterResource("icons/ic_settings.svg"),
+                label = desktopText("browse.sourceSettings"),
+                onClick = { controller.preferences() },
+                enabled = enabled,
+                modifier = Modifier.testTag("source-settings"),
+            ).takeIf { state.descriptor?.isPreferencesSupported == true },
+        ),
+        moreIcon = painterResource("icons/ic_more_vert.svg"),
+        moreLabel = desktopText("common.more"),
+        surface = { modifier, content -> DesktopControlSurface(modifier, RoundedCornerShape(percent = 50), content = content) },
+        menuHost = { expanded, onDismiss, _, content -> DropdownMenu(expanded, onDismiss, content = content) },
+        modifier = Modifier.padding(top = inset, start = 12.dp),
+        backModifier = Modifier.testTag("source-back"),
+    )
     }
 }
 

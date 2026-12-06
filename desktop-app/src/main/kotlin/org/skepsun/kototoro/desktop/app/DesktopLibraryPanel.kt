@@ -138,7 +138,8 @@ internal fun DesktopLibraryPanel(controller: DesktopController, state: DesktopAp
         // grid, which scrolls beneath them.
         val inset = LocalDesktopTopInset.current
         val display = if (history) state.historyDisplay else state.libraryDisplay
-        FloatingTopBarScaffold(modifier = Modifier.fillMaxSize(), backdropColor = Canvas, scrimColor = Canvas, topBar = {
+        FloatingTopBarScaffold(modifier = Modifier.fillMaxSize(), backdropColor = Canvas, scrimColor = Canvas,
+            topBarWidth = Modifier.desktopRailBleed().fillMaxWidth(), topBar = {
         Column(Modifier.fillMaxWidth().padding(top = inset, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (checkedIds.isNotEmpty()) DesktopLibrarySelectionBar(
                 count = checkedIds.size, history = history, allPinned = allPinned, enabled = enabled,

@@ -15,6 +15,11 @@ on:
         required: false
         default: 'nightly'
         type: string
+      trim_jre:
+        description: 'Bundle a jlink-trimmed JRE (set false to ship the full JRE)'
+        required: false
+        default: 'true'
+        type: string
   workflow_call:
     secrets:
       GOOGLE_DRIVE_DESKTOP_CLIENT_SECRET:
@@ -152,6 +157,7 @@ jobs:
         env:
           CHANNEL: ${{ inputs.channel }}
           VERSION_NAME: ${{ inputs.version-name }}
+          TRIM_JRE: ${{ inputs.trim_jre }}
           KOTOTORO_GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DRIVE_DESKTOP_CLIENT_SECRET }}
         run: |
           if ($env:CHANNEL -notin @('release', 'nightly')) { throw 'Unknown Windows channel.' }
@@ -178,6 +184,23 @@ jobs:
             if (!$wixBin) { throw 'WiX 3 build tools are missing.' }
             $arguments += @("-PwindowsWixDirectory=$wixBin", ':desktop-app:windowsMsiContentsCheck')
           }
+          if ($env:TRIM_JRE -ne 'false') {
+            $trimInitLines = @(
+              "allprojects { p ->"
+              "    if (p.path == ':desktop-app') {"
+              "        p.afterEvaluate {"
+              "            p.compose.desktop.application.nativeDistributions {"
+              "                includeAllModules = false"
+              "                modules('java.base','java.desktop','java.logging','java.naming','java.net.http','java.sql','java.management','java.xml','java.xml.crypto','java.prefs','java.scripting','java.instrument','java.security.jgss','java.security.sasl','java.datatransfer','java.rmi','jdk.unsupported','jdk.crypto.ec','jdk.crypto.cryptoki','jdk.charsets','jdk.zipfs','jdk.localedata','jdk.management','jdk.net','jdk.jfr','jdk.naming.dns','jdk.xml.dom')"
+              "            }"
+              "        }"
+              "    }"
+              "}"
+            )
+            $trimInitScript = $trimInitLines -join "`n"
+            [System.IO.File]::WriteAllText("$env:RUNNER_TEMP/trim-jre.init.gradle", $trimInitScript, [System.Text.UTF8Encoding]::new($false))
+            $arguments += @('--init-script', "$env:RUNNER_TEMP/trim-jre.init.gradle")
+          }
           & "./gradlew.bat" @arguments
           if ($LASTEXITCODE -ne 0) { throw 'Windows packaging or distribution checks failed.' }
           # The self-update compares this copy against the published releases, so what the image says about itself has
@@ -203,13 +226,57 @@ jobs:
           New-Item -ItemType Directory -Path 'release-windows' -Force | Out-Null
           $assetStem = "Kototoro-$versionName-windows-x64-$env:CHANNEL"
           Copy-Item -LiteralPath "desktop-app/build/compose/binaries/main/portable/Kototoro-Windows-local-preview-$packageVersion.zip" -Destination "release-windows/$assetStem.zip"
-          if ($env:CHANNEL -eq 'release') {
-            Copy-Item -LiteralPath "desktop-app/build/compose/binaries/main/msi/Kototoro-$packageVersion.msi" -Destination "release-windows/$assetStem.msi"
-          }
+          # The MSI is still built and checked for the release channel, but it stays out of the artifact: the
+          # portable ZIP is what this fork ships, and carrying both doubled every download.
           $checksums = Get-ChildItem -LiteralPath 'release-windows' -File | Sort-Object Name | ForEach-Object {
             "$((Get-FileHash -LiteralPath "$($_.FullName)" -Algorithm SHA256).Hash.ToLowerInvariant())  $($_.Name)"
           }
           $checksums | Set-Content -LiteralPath "release-windows/$assetStem.sha256" -Encoding utf8
+
+      - name: Report package size
+        if: always()
+        shell: pwsh
+        run: |
+          $lines = @()
+          $zips = @(Get-ChildItem -Path 'desktop-app/build/compose/binaries/main/portable/*.zip' -File -ErrorAction SilentlyContinue)
+          if ($zips.Count -eq 0) { $lines += 'portable/*.zip: missing' }
+          foreach ($zip in $zips) {
+            $lines += ('portable/{0}: {1:N2} MB' -f $zip.Name, ($zip.Length / 1MB))
+          }
+          $modules = 'desktop-app/build/compose/binaries/main/app/Kototoro/runtime/lib/modules'
+          if (Test-Path -LiteralPath $modules) {
+            $lines += ('app/Kototoro/runtime/lib/modules: {0:N2} MB' -f ((Get-Item -LiteralPath $modules).Length / 1MB))
+          } else {
+            $lines += 'app/Kototoro/runtime/lib/modules: missing'
+          }
+          $appDir = 'desktop-app/build/compose/binaries/main/app/Kototoro'
+          if (Test-Path -LiteralPath $appDir) {
+            $appBytes = (Get-ChildItem -LiteralPath $appDir -Recurse -File | Measure-Object -Property Length -Sum).Sum
+            if (!$appBytes) { $appBytes = 0 }
+            $lines += ('app/Kototoro: {0:N2} MB' -f ($appBytes / 1MB))
+          } else {
+            $lines += 'app/Kototoro: missing'
+          }
+          $lines | ForEach-Object { Write-Output $_ }
+          $lines | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+
+      - name: Report zip composition
+        if: always()
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = Get-ChildItem -Path 'desktop-app/build/compose/binaries/main/portable/*.zip' -File -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($zip) {
+            $archive = [System.IO.Compression.ZipFile]::OpenRead($zip.FullName)
+            $entries = $archive.Entries | Where-Object { $_.Length -gt 0 }
+            $lines = @('zip composition (compressed MB / raw MB)')
+            $lines += $entries | Group-Object { ($_.FullName -split '/')[0..([Math]::Min(3, ($_.FullName -split '/').Count - 2))] -join '/' } | ForEach-Object { [pscustomobject]@{ Name = $_.Name; C = ($_.Group | Measure-Object CompressedLength -Sum).Sum; R = ($_.Group | Measure-Object Length -Sum).Sum } } | Sort-Object C -Descending | Select-Object -First 25 | ForEach-Object { ('{0,8:N1} / {1,8:N1}  {2}' -f ($_.C / 1MB), ($_.R / 1MB), $_.Name) }
+            $lines += 'largest entries:'
+            $lines += $entries | Sort-Object CompressedLength -Descending | Select-Object -First 15 | ForEach-Object { ('{0,8:N1} / {1,8:N1}  {2}' -f ($_.CompressedLength / 1MB), ($_.Length / 1MB), $_.FullName) }
+            $archive.Dispose()
+            $lines | ForEach-Object { Write-Output $_ }
+            $lines | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+          }
 
       - name: Upload Windows package
         uses: actions/upload-artifact@v6
@@ -219,6 +286,13 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
+
+      - name: Print packaging diagnostics
+        if: failure()
+        shell: pwsh
+        run: |
+          Get-ChildItem -Path 'desktop-app/build/reports/windows-distribution' -Filter '*.log' -ErrorAction SilentlyContinue | ForEach-Object { Write-Output "=== $($_.Name)"; Get-Content -LiteralPath $_.FullName -Tail 40 }
+          Get-ChildItem -Path 'desktop-app/build/test-results/windowsDistributionTest' -Filter '*.xml' -ErrorAction SilentlyContinue | ForEach-Object { Write-Output "=== $($_.Name)"; Select-String -Path $_.FullName -Pattern 'AssertionFailedError|expected|but was|timed out|Exception' | Select-Object -First 12 | ForEach-Object { $_.Line.Trim() } }
 
       - name: Upload packaging diagnostics
         if: failure()

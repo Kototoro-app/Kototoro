@@ -64,12 +64,9 @@ internal object DesktopCrashLogsProbe {
                     waitForIdle()
                 }
                 idle()
-                onNodeWithTag("nav:更多").performClick()
-                waitUntil(timeoutMillis = 15_000) { controller.state.value.screen == DesktopScreen.MORE }
-                idle()
+                controller.showCrashLogs()
 
                 // Android's about screen keeps "crash logs" between the update card and the support links.
-                onNodeWithTag("app-crash-logs").performScrollTo().performClick()
                 waitUntil(timeoutMillis = 15_000) { controller.state.value.screen == DesktopScreen.CRASH_LOGS }
                 waitUntil(timeoutMillis = 15_000) { controller.crashLogs.value.files?.size == 2 }
                 idle()

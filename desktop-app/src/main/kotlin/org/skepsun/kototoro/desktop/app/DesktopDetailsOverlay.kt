@@ -24,6 +24,16 @@ import org.skepsun.kototoro.core.ui.adaptive.tabletPreviewCardWidth
 import org.skepsun.kototoro.core.ui.buttons.TextButton
 import org.skepsun.kototoro.core.ui.preview.TabletPreviewSurface
 
+/**
+ * The modal dim behind a details panel. It spans the whole page and swallows clicks, so nothing underneath reacts
+ * while the panel is open; the host draws it *below* the floating navigation rail, so the capsule stays clickable.
+ */
+@Composable
+internal fun DesktopDetailsScrim(enabled: Boolean, onDismiss: () -> Unit) {
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .12f))
+        .testTag("details-dismiss").clickable(enabled = enabled) { onDismiss() })
+}
+
 /** Keep the owning list composed underneath details so its scroll and search draft survive dismissal. */
 @Composable
 internal fun DesktopDetailsOverlay(controller: DesktopController, state: DesktopAppState, enabled: Boolean) {
@@ -38,8 +48,6 @@ internal fun DesktopDetailsOverlay(controller: DesktopController, state: Desktop
         val windowWidth = LocalDesktopWindowWidth.current
         val floating = tabletLayoutClass(windowWidth.value.toInt(), true) == TabletLayoutClass.EXPANDED &&
             !state.detailsExpanded
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .12f))
-            .testTag("details-dismiss").clickable(enabled = enabled) { controller.dismissDetails() })
         val panel = if (floating) Modifier.align(Alignment.CenterEnd).padding(12.dp)
             .width(tabletPreviewCardWidth(windowWidth)).fillMaxHeight()
             else Modifier.fillMaxSize()

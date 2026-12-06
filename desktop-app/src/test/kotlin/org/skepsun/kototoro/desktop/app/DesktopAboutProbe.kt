@@ -40,9 +40,7 @@ internal object DesktopAboutProbe {
                     waitForIdle()
                 }
                 idle()
-                onNodeWithTag("nav:更多").performClick()
-                waitUntil(timeoutMillis = 15_000) { controller.state.value.screen == DesktopScreen.MORE }
-                idle()
+                openMoreEntry(controller, "ABOUT", "more-app-updates")
 
                 // Android's switch, on the about card: checked when this copy follows the nightly repository.
                 if (org.skepsun.kototoro.desktop.runtime.DesktopUpdateTarget.current() != null) {
@@ -89,6 +87,8 @@ internal object DesktopAboutProbe {
                     check(!controller.state.value.update.checking)
                     check(controller.state.value.update.available == null)
                 }
+
+                onNodeWithTag("more-entry:SUPPORT").performScrollTo().performClick(); idle()
 
                 // Android's support group: five rows, each naming the address it opens.
                 val links = desktopAboutLinks()

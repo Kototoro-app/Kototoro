@@ -26,6 +26,10 @@ enum class DesktopReaderMode {
 /** Android's `R.dimen.webtoon_pages_gap`, the gap "gaps in webtoon mode" puts between continuous pages. */
 internal const val WEBTOON_PAGE_GAP_DP = 24
 
+/** How much of the window's width a webtoon page may fill: it shrinks to a tenth and grows to twice the width. */
+internal const val MIN_WEBTOON_WIDTH_PERCENT = 10
+internal const val MAX_WEBTOON_WIDTH_PERCENT = 200
+
 data class DesktopReaderSettings(
     val mode: DesktopReaderMode = DesktopReaderMode.SINGLE,
     val rightToLeft: Boolean = false,
@@ -84,9 +88,20 @@ data class DesktopReaderSettings(
      * chapter break card — what was finished, what comes next and a button to go there.
      */
     val chapterBreak: Boolean = false,
+    /**
+     * How much of the window's width a page fills in the vertical continuous (webtoon) strip, as a percentage
+     * ([MIN_WEBTOON_WIDTH_PERCENT]..[MAX_WEBTOON_WIDTH_PERCENT]). Manhwa pages keep their horizontal ratio and their
+     * vertical length follows it, so the strip scales about the width. Paged modes keep their own scene scaling and
+     * ignore it.
+     */
+    val webtoonWidthPercent: Int = 100,
 ) {
     /** Whether pages are cropped in the current reading mode. */
     val cropActive: Boolean get() = if (mode.isContinuous) cropContinuous else cropPaged
+
+    /** [webtoonWidthPercent] within its bounds, as the vertical strip's zoom factor. */
+    val webtoonWidthScale: Float
+        get() = webtoonWidthPercent.coerceIn(MIN_WEBTOON_WIDTH_PERCENT, MAX_WEBTOON_WIDTH_PERCENT) / 100f
 }
 
 /** Android's `ReaderColorFilter`, applied with the shared [org.skepsun.kototoro.reader.domain.ReaderColorMatrix]. */

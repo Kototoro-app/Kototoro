@@ -188,7 +188,12 @@ fun ComposeWebtoonReader(
     // from Coil's cache, its height is known before the bitmap is drawn, preventing scroll jumps.
     val imageSizes = remember { mutableStateMapOf<Long, WebtoonImageSize>() }
     val initialPageKey = pageKeys[initialPosition]
-    val initialPageSize = imageSizes[initialPageKey]
+    // Per-key derived state: a SnapshotStateMap read subscribes to the whole map, so writing one
+    // page's size used to invalidate every visible item. Deriving the entry keeps the item's
+    // subscription scoped to its own key.
+    val initialPageSize by remember(initialPageKey) {
+        derivedStateOf { imageSizes[initialPageKey] }
+    }
     var pendingAnchor by remember { mutableStateOf<WebtoonListAnchor?>(null) }
     var viewportWidthPx by remember { mutableIntStateOf(0) }
     var viewportHeightPx by remember { mutableIntStateOf(0) }
@@ -846,8 +851,27 @@ fun ComposeWebtoonReader(
                     key = { pages[it].readerKey },
                     contentType = { WEBTOON_PAGE_CONTENT_TYPE },
                 ) { position ->
-                    val measurement = measurementFor(position)
                     val currentPage = pages[position]
+                    // Scope the size lookup to this page: reading `imageSizes` directly subscribes
+                    // the item to the whole snapshot map, so every page that reported a size
+                    // invalidated all visible items. The derived value only notifies when this
+                    // page's own entry changes.
+                    val imageSize by remember(currentPage.readerKey) {
+                        derivedStateOf { imageSizes[currentPage.readerKey] }
+                    }
+                    val measurement = remember(
+                        currentPage.readerKey,
+                        imageSize,
+                        viewportWidthPx,
+                        viewportHeightPx,
+                    ) {
+                        measureWebtoonViewport(
+                            viewportHeightPx = viewportHeightPx,
+                            availableWidthPx = viewportWidthPx,
+                            imageWidthPx = imageSize?.width,
+                            imageHeightPx = imageSize?.height,
+                        )
+                    }
                     // The card sits under the last page of a chapter, so the items above it never change when
                     // a neighbouring chapter loads and the scroll anchors stay valid.
                     // The list holds whole chapters, so the last page is a chapter's last page; the card shows there
