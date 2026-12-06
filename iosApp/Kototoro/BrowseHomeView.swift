@@ -87,6 +87,7 @@ struct BrowseHomeView: View {
     @State private var personalRecommendationTokens: [String: UUID] = [:]
     @State private var suggestions: [IosSourceContent] = []
     @State private var accountSheetSite: AccountSheetTarget?
+    @State private var showingBangumiConnection = false
     @State private var topInset: CGFloat = 0
     @ScaledMetric(relativeTo: .largeTitle) private var heroHeight: CGFloat = 300
 
@@ -489,7 +490,8 @@ struct BrowseHomeView: View {
                     TrackingAccountAvatarButton(
                         site: site,
                         accountsModel: library.trackingAccounts,
-                        onOpenSheet: { accountSheetSite = AccountSheetTarget(site: site) }
+                        onOpenSheet: { accountSheetSite = AccountSheetTarget(site: site) },
+                        onOpenConnection: site.id == 5 ? { showingBangumiConnection = true } : nil
                     )
                 }
                 NavigationLink(value: SourceCatalogRoute()) {
@@ -550,6 +552,16 @@ struct BrowseHomeView: View {
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
                             Button("完成") { accountSheetSite = nil }
+                        }
+                    }
+            }
+        }
+        .sheet(isPresented: $showingBangumiConnection) {
+            NavigationStack {
+                TrackingConnectionView()
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("完成") { showingBangumiConnection = false }
                         }
                     }
             }
@@ -647,7 +659,8 @@ struct BrowseHomeView: View {
             if let r = sup?.reviews.first, !r.excerpt.isEmpty {
                 return "“\(r.excerpt)” — \(r.author)"
             }
-            return item.summary?.trimmingCharacters(in: .whitespacesAndNewlines).flatMap { $0.isEmpty ? nil : $0 }
+            let trimmed = item.summary?.trimmingCharacters(in: .whitespacesAndNewlines)
+            return (trimmed?.isEmpty == false) ? trimmed : nil
         }()
         return VStack(alignment: .leading, spacing: 6) {
             Spacer(minLength: 0)
@@ -1858,6 +1871,7 @@ private struct TrackingAccountAvatarButton: View {
     let site: IosTrackingSite
     @ObservedObject var accountsModel: TrackingAccountsModel
     let onOpenSheet: () -> Void
+    var onOpenConnection: (() -> Void)? = nil
 
     private var username: String? { accountsModel.accounts[site.id] }
     private var avatarUrl: String? { accountsModel.avatars[site.id] }
@@ -1871,6 +1885,13 @@ private struct TrackingAccountAvatarButton: View {
                 } label: {
                     Label("账号与我的列表", systemImage: "person.crop.circle")
                 }
+                if let onOpenConnection {
+                    Button {
+                        onOpenConnection()
+                    } label: {
+                        Label("镜像与连接设置", systemImage: "network")
+                    }
+                }
                 Divider()
                 Button(role: .destructive) {
                     Task { try? await accountsModel.disconnect(site.id) }
@@ -1881,6 +1902,24 @@ private struct TrackingAccountAvatarButton: View {
                 avatarView(username: username)
             }
             .accessibilityLabel(String(localized: "\(site.title) 账号：\(username)"))
+            .accessibilityIdentifier("browse.account")
+        } else if let onOpenConnection {
+            Menu {
+                Button {
+                    onOpenSheet()
+                } label: {
+                    Label("登录 \(site.title) 账号", systemImage: "person.crop.circle.badge.plus")
+                }
+                Button {
+                    onOpenConnection()
+                } label: {
+                    Label("镜像与连接设置", systemImage: "network")
+                }
+            } label: {
+                Image(systemName: "person.crop.circle.badge.plus")
+                    .font(.title3)
+            }
+            .accessibilityLabel(String(localized: "登录 \(site.title) 账号"))
             .accessibilityIdentifier("browse.account")
         } else {
             Button(action: onOpenSheet) {
