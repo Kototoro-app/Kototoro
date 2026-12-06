@@ -1433,11 +1433,10 @@ class DesktopController(
         refreshExtensionState()
         val saved = session.repositories.saved()
         if (saved.isEmpty()) return
-        val savedAtStart = saved.mapTo(HashSet()) { it.indexUrl }
         action {
             val failures = mutableListOf<String>()
             for (repository in saved) {
-                val catalog = try { session.repositories.fetch(repository.indexUrl, savedAtStart) }
+                val catalog = try { session.repositories.fetch(repository.indexUrl) }
                     catch (error: CancellationException) { throw error }
                     catch (error: Exception) { failures += "${repository.name}：${error.message ?: error.javaClass.simpleName}"; continue }
                 mutableState.update { current ->

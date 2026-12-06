@@ -9,6 +9,7 @@ import org.skepsun.kototoro.core.ui.extensions.ExtensionManagementTabs
 import kotlinx.coroutines.launch
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -391,6 +392,8 @@ private fun InstalledExtensions(
     modifier: Modifier = Modifier,
 ) {
     var confirm by remember { mutableStateOf<DesktopInstalledEntry?>(null) }
+    // Android's UnifiedPackageList keeps its expanded packages in the screen's own state; the same here, keyed by id.
+    var expanded by remember { mutableStateOf(emptySet<String>()) }
     // The package row carries package-level facts only; the sources a package declares are the Sources tab's list.
     var query by remember { mutableStateOf("") }
     val entries = state.installedEntries.filter {
