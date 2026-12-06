@@ -102,4 +102,46 @@
         <item quantity="many">Tento import přinesl %1$d možné skupiny duplikátů.</item>
         <item quantity="other">Tento import přinesl %1$d možných skupin duplikátů.</item>
     </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">%1$d dílo</item>
+        <item quantity="few">%1$d díla</item>
+        <item quantity="many">%1$d díla</item>
+        <item quantity="other">%1$d děl</item>
+    </plurals>
+    <plurals name="search_failure_count">
+        <item quantity="one">%d selhání</item>
+        <item quantity="few">%d selhání</item>
+        <item quantity="many">%d selhání</item>
+        <item quantity="other">%d selhání</item>
+    </plurals>
+    <plurals name="search_result_count">
+        <item quantity="one">%d výsledek</item>
+        <item quantity="few">%d výsledky</item>
+        <item quantity="many">%d výsledku</item>
+        <item quantity="other">%d výsledků</item>
+    </plurals>
+    <plurals name="search_result_count_so_far">
+        <item quantity="one">%d výsledek zatím</item>
+        <item quantity="few">%d výsledky zatím</item>
+        <item quantity="many">%d výsledku zatím</item>
+        <item quantity="other">%d výsledků zatím</item>
+    </plurals>
+    <plurals name="search_retrying_sources">
+        <item quantity="one">Opakování: %d zdroj…</item>
+        <item quantity="few">Opakování: %d zdroje…</item>
+        <item quantity="many">Opakování: %d zdroje…</item>
+        <item quantity="other">Opakování: %d zdrojů…</item>
+    </plurals>
+    <plurals name="search_source_progress">
+        <item quantity="one">%1$d/%2$d zdroj</item>
+        <item quantity="few">%1$d/%2$d zdroje</item>
+        <item quantity="many">%1$d/%2$d zdroje</item>
+        <item quantity="other">%1$d/%2$d zdrojů</item>
+    </plurals>
+    <plurals name="search_sources_searched">
+        <item quantity="one">%d zdroj prohledán</item>
+        <item quantity="few">%d zdroje prohledány</item>
+        <item quantity="many">%d zdroje prohledány</item>
+        <item quantity="other">%d zdrojů prohledáno</item>
+    </plurals>
 </resources>

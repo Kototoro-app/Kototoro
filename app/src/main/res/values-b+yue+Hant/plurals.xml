@@ -72,4 +72,28 @@
         <item quantity="one">%1$d 部作品</item>
         <item quantity="other">%1$d 部作品</item>
     </plurals>
+    <plurals name="search_failure_count">
+        <item quantity="one">%d 個失敗</item>
+        <item quantity="other">%d 個失敗</item>
+    </plurals>
+    <plurals name="search_result_count">
+        <item quantity="one">%d 個結果</item>
+        <item quantity="other">%d 個結果</item>
+    </plurals>
+    <plurals name="search_result_count_so_far">
+        <item quantity="one">目前 %d 個結果</item>
+        <item quantity="other">目前 %d 個結果</item>
+    </plurals>
+    <plurals name="search_retrying_sources">
+        <item quantity="one">重試 %d 個來源…</item>
+        <item quantity="other">重試 %d 個來源…</item>
+    </plurals>
+    <plurals name="search_source_progress">
+        <item quantity="one">%1$d/%2$d 個來源</item>
+        <item quantity="other">%1$d/%2$d 個來源</item>
+    </plurals>
+    <plurals name="search_sources_searched">
+        <item quantity="one">已搜尋 %d 個來源</item>
+        <item quantity="other">已搜尋 %d 個來源</item>
+    </plurals>
 </resources>
