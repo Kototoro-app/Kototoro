@@ -2163,7 +2163,11 @@ class UnifiedSourcesViewModel @Inject constructor(
         val handledInstalledKeys = LinkedHashSet<String>()
         val availablePackages = availableExtensions.map { extension ->
             val installedKey = extension.type.normalizePackageNameForMatching(extension.pkgName)
-            val installedPackage = installedByKey[installedKey]
+            val installedPackage = installedByKey[installedKey]?.takeUnless { installed ->
+                // Cloudstream/JAR plugins carry no signature, so a same-named build from another repository would
+                // silently replace the one installed. Pin an installed plugin to the repository it came from.
+                extension.isForeignToInstalledRepository(installed)
+            }
             if (installedPackage != null) {
                 handledInstalledKeys += installedKey
             }
@@ -2242,6 +2246,12 @@ class UnifiedSourcesViewModel @Inject constructor(
         installedPackage: UnifiedSourcePackageItem?,
         downloadState: ExtensionInstallDownloadState?,
         isInstalling: Boolean = false,
+    private fun RepoAvailableExtension.isForeignToInstalledRepository(installed: UnifiedSourcePackageItem): Boolean {
+        if (type != ExternalExtensionType.CLOUDSTREAM && type != ExternalExtensionType.JAR) return false
+        val installedRepoId = installed.repositoryId ?: return false
+        return installedRepoId != repositoryIdForAction(installed.kind, repoUrl)
+    }
+
     ): UnifiedSourcePackageItem {
         val isInstalled = installedPackage != null
         val isTrusted = installedPackage == null ||
