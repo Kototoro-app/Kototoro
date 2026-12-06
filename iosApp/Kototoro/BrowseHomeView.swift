@@ -387,7 +387,7 @@ struct BrowseHomeView: View {
     private var upNext: [IosUpNextItem] {
         let history = library.history.filter { admits($0.content) && !AdultContentFilter.hides($0.content, in: .history) }
         let updates = library.updates.filter { admits($0.content) && !AdultContentFilter.hides($0.content, in: .feed) }
-        return IosBrowseHome.shared.upNext(history: history, updates: updates, limit: IosBrowseHome.shared.upNextLimit)
+        return IosBrowseHome.shared.upNext(history: history, updates: updates, limit: 24)
     }
 
     private var suggestionSettings: IosSuggestionSettings {
