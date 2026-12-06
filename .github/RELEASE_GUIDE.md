@@ -47,7 +47,7 @@
 
 3. **填写发布信息**
    - Release tag: 输入版本标签（如 `v1.0.0`）
-   - Release notes: 输入发布说明（可选）
+   - Release notes: 输入双语发布说明（可选），工作流会在正文后生成版本对比链接和带作者署名的完整提交列表。
 
 4. **运行工作流**
    - 点击绿色的 "Run workflow" 按钮
@@ -125,10 +125,11 @@ defaultConfig {
 - [ ] 更新版本号（versionCode 和 versionName）
 - [ ] 测试所有功能正常工作
 - [ ] 提交所有代码更改
-- [ ] 编写更新日志
+- [ ] 按 [更新日志规范](../AGENTS.md#release-notes-format) 编写双语正文，核对社区贡献并标注贡献者
 - [ ] 创建并推送Git标签
 - [ ] 等待GitHub Actions构建完成
 - [ ] 验证Release页面的APK可以正常下载和安装
+- [ ] 核对末尾的「完整提交列表」，确认每条提交都标注作者，已关联 GitHub 账号的作者使用 `@用户名`
 
 ## 常见问题
 

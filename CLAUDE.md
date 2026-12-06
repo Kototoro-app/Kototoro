@@ -811,11 +811,13 @@ GitHub Release 正文按最近版本（如 v2.4.0）的固定格式手写，CI �
    有关联 issue 时把编号放进标题括号里。
 4. 写给用户看：说明可感知的行为、修复后的效果、新设置的位置与默认值（默认关闭要写明原因），不写类名、模块名或实现细节；
    同一功能的多个提交合并为一条；纯 `docs`/`chore`/`refactor`/`test` 不单列；不得夸大，未完成或有前提的要如实注明。
+   检查完整版本范围里的社区贡献，把用户可感知的改动写进相关双语条目，并在中英文中都用 `@用户名` 标注已核实的贡献者。
 5. `下载与安装` 节固定为五行表格（Android、Windows x64、Linux x64、macOS、iOS / iPadOS），沿用上一版措辞并替换版本号；
    某平台产物未发布时在该行如实说明原因。
 6. 表格后依次是 `**完整变更 / Full changelog:** [vPREV...vCUR](https://github.com/Kototoro-app/Kototoro/compare/vPREV...vCUR)`，
-   以及折叠的提交列表：`<details><summary>完整提交列表 / Full commit list</summary>`，内容为
-   `git log --no-merges --pretty='- %s (%h)' vPREV..vCUR`（新→旧，含版本号提交）。
+   以及折叠的提交列表 `<details><summary>完整提交列表 / Full commit list</summary>`。列出范围内所有非合并提交（新→旧，含版本号提交），
+   每行格式为 `- 提交标题 (短哈希) — @用户名`。使用 GitHub 关联的提交作者账号。未关联账号且无法从 GitHub noreply 地址识别用户名时，
+   保留 Git 作者名。两个正式发布工作流都通过 `.github/scripts/release_notes.py` 生成此附录。
 7. 写之前用 `gh release view <上一版本>` 对照最近一版的措辞与表格，保持一致。
 
 ## 重要文档

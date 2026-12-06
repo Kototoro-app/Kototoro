@@ -86,8 +86,9 @@ GitHub Release bodies are hand-written in the fixed format of recent releases (e
    ```
    Chinese uses full-width colon/parentheses and 「」 for UI labels; the English title ends with `:` inside the bold and uses `*italics*` for UI labels and `→` for settings paths. Put related issue numbers in the title parentheses.
 4. Write for users: observable behavior, what a fix changes, where a new setting lives and its default (explain why if it defaults to off). No class/module names or implementation detail. Merge commits of one feature into one item; do not list pure `docs`/`chore`/`refactor`/`test` commits; do not overstate — note preconditions or unfinished parts.
+   Review the full version range for community changes. Include user-visible contributions in the relevant bilingual items and credit verified GitHub contributors with `@username` in both languages.
 5. `下载与安装` is the fixed five-row table (Android, Windows x64, Linux x64, macOS, iOS / iPadOS); reuse the previous wording with the new version, and state plainly when a platform's package is not published.
-6. Then `**完整变更 / Full changelog:** [vPREV...vCUR](https://github.com/Kototoro-app/Kototoro/compare/vPREV...vCUR)` and a collapsed `<details><summary>完整提交列表 / Full commit list</summary>` holding `git log --no-merges --pretty='- %s (%h)' vPREV..vCUR` (newest first, including the version bump).
+6. Then `**完整变更 / Full changelog:** [vPREV...vCUR](https://github.com/Kototoro-app/Kototoro/compare/vPREV...vCUR)` and a collapsed `<details><summary>完整提交列表 / Full commit list</summary>`. Include every non-merge commit in the range, newest first and including the version bump, as `- subject (short SHA) — @username`. Use the GitHub commit author's login. If no account is linked and the GitHub noreply address has no login, use the Git author name without an `@`. Both stable release workflows generate this appendix with `.github/scripts/release_notes.py`.
 
 ## Security & Contributor Notes
 - Never commit `local.properties`, signing files, secrets, caches, or generated artifacts.

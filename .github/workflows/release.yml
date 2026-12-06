@@ -31,29 +31,6 @@ jobs:
         submodules: recursive
         fetch-depth: 0
     
-    - name: Generate Changelog
-      id: changelog
-      run: |
-        CURRENT_TAG="${{ env.TAG_NAME }}"
-        echo "Current Tag: $CURRENT_TAG"
-
-        # Find the most recent tag before the current one
-        PREVIOUS_TAG=$(git describe --tags --abbrev=0 --exclude="$CURRENT_TAG" 2>/dev/null || echo "")
-        echo "Previous Tag: $PREVIOUS_TAG"
-
-        if [ -z "$PREVIOUS_TAG" ]; then
-          echo "No previous tag found. Getting all logs."
-          CHANGELOG=$(git log --pretty=format:"- %s (%h)" --no-merges)
-        else
-          echo "Getting logs between $PREVIOUS_TAG and $CURRENT_TAG"
-          CHANGELOG=$(git log --pretty=format:"- %s (%h)" "$PREVIOUS_TAG..$CURRENT_TAG" --no-merges)
-        fi
-
-        echo "changelog<<EOF" >> $GITHUB_OUTPUT
-        echo "$CHANGELOG" >> $GITHUB_OUTPUT
-        echo "EOF" >> $GITHUB_OUTPUT
-        echo "previous_tag=$PREVIOUS_TAG" >> $GITHUB_OUTPUT
-
     - name: Set up JDK
       uses: actions/setup-java@v5
       with:
@@ -128,13 +105,20 @@ jobs:
           cp "$apk" "$target"
         done
     
+    - name: Generate Changelog
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        python3 .github/scripts/release_notes.py "$TAG_NAME" --ref HEAD \
+          --use-published-notes --output "$RUNNER_TEMP/release-notes.md"
+
     - name: Create Release
       uses: softprops/action-gh-release@v2
       with:
         tag_name: ${{ env.TAG_NAME }}
         files: |
           release/*.apk
-        body: ${{ steps.changelog.outputs.changelog }}
+        body_path: ${{ runner.temp }}/release-notes.md
         draft: false
         prerelease: false
       env:
