@@ -12,6 +12,8 @@ import androidx.annotation.FloatRange
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.collection.ArraySet
 import androidx.core.content.edit
+import org.skepsun.kototoro.list.domain.VIDEO_WATCHED_THRESHOLD_DEFAULT
+import org.skepsun.kototoro.list.domain.VIDEO_WATCHED_THRESHOLD_RANGE
 import org.skepsun.kototoro.core.download.DownloadPolicy
 import androidx.core.os.LocaleListCompat
 import androidx.documentfile.provider.DocumentFile
@@ -1554,6 +1556,12 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
     var videoControlsAlpha: Float
         get() = prefs.getSafeInt(KEY_VIDEO_CONTROLS_ALPHA, 90) / 100f
         set(@FloatRange(0.3, 1.0) value) = prefs.edit { putInt(KEY_VIDEO_CONTROLS_ALPHA, (value * 100).toInt()) }
+
+    /** Percent of an episode's duration from which history records it as watched. */
+    var videoWatchedThreshold: Int
+        get() = prefs.getSafeInt(KEY_VIDEO_WATCHED_THRESHOLD, VIDEO_WATCHED_THRESHOLD_DEFAULT)
+            .coerceIn(VIDEO_WATCHED_THRESHOLD_RANGE)
+        set(value) = prefs.edit { putInt(KEY_VIDEO_WATCHED_THRESHOLD, value.coerceIn(VIDEO_WATCHED_THRESHOLD_RANGE)) }
 
     var preferredVideoQuality: String
         get() = prefs.getString(KEY_VIDEO_PREFERRED_QUALITY, "1080p, 720p, 480p") ?: "1080p, 720p, 480p"
@@ -3643,6 +3651,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_VIDEO_SWIPE_SEEK_RANGE_SEC = "video_swipe_seek_range_sec"
         const val KEY_VIDEO_CONTROLS_ALPHA = "video_controls_alpha"
         const val KEY_VIDEO_GRADIENT_ALPHA = "video_gradient_alpha"
+        const val KEY_VIDEO_WATCHED_THRESHOLD = "video_watched_threshold"
         const val KEY_READER_SCREEN_ON = "reader_screen_on"
         const val KEY_SHORTCUTS = "dynamic_shortcuts"
         const val KEY_READER_TAP_ACTIONS = "reader_tap_actions"

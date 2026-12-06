@@ -2323,6 +2323,8 @@
     <string name="video_fallback_super_res_disabled">再生安定性向上のため、スーパーレゾリューションを一時的に無効にしました</string>
     <string name="video_fast_forward_time">%1$s秒早送り</string>
     <string name="video_gradient_alpha">動画グラデーションの不透明度（%）</string>
+    <string name="video_watched_threshold">視聴済みにする再生位置</string>
+    <string name="video_watched_threshold_summary" formatted="false">この位置まで再生するとエピソードを視聴済みにします。100%では最後まで再生する必要があります。</string>
     <string name="video_info_audio_codec">音声コーデック：%s</string>
     <string name="video_info_auto">自動</string>
     <string name="video_info_chapter">チャプター：%s</string>

@@ -56,7 +56,7 @@ internal class AniListSections(
         const val RECENT_START_DAYS = 90
         private const val PAGE_SIZE = 20
         private const val FIELDS = """id type format title { userPreferred romaji native english }
-            coverImage { extraLarge large medium } siteUrl meanScore genres startDate { year } episodes chapters
+            coverImage { extraLarge large medium } siteUrl meanScore genres startDate { year month day } episodes chapters
             trending"""
     }
 }

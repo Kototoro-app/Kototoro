@@ -203,9 +203,27 @@ internal class DoubanSections(private val client: HttpClient) {
             // Recommend feeds occasionally mix in editorial chart cards with non-numeric IDs.
             if (mediaKind == "VIDEO" && type != null && type !in VIDEO_TYPES) return@mapNotNull null
             if (mediaKind != "VIDEO" && type != null && type != "book") return@mapNotNull null
-            toMetadata(obj, mediaKind)
+            val item = toMetadata(obj, mediaKind) ?: return@mapNotNull null
+            if (!matchesBookKind(obj, item, mediaKind)) return@mapNotNull null
+            item
         }
         return TrackingPage(items, hasMore(start, raw.size, data.integer("total")))
+    }
+
+    private fun matchesBookKind(json: JsonObject, item: TrackingMetadata, mediaKind: String): Boolean {
+        if (mediaKind != "MANGA" && mediaKind != "NOVEL") return true
+        val haystack = buildString {
+            append(item.title).append(' ')
+            append(json.str("card_subtitle").orEmpty()).append(' ')
+            item.tags.forEach { append(it).append(' ') }
+        }
+        val hasNovelMarker = NOVEL_MARKERS.any { it in haystack }
+        val hasMangaMarker = MANGA_MARKERS.any { it in haystack }
+        return when (mediaKind) {
+            "MANGA" -> !(hasNovelMarker && !hasMangaMarker) && !("轻小说" in haystack && !("漫画版" in haystack || "漫画" in item.title))
+            "NOVEL" -> !(hasMangaMarker && !hasNovelMarker)
+            else -> true
+        }
     }
 
     internal fun toMetadata(json: JsonObject, mediaKind: String, forcedType: String? = null): TrackingMetadata? {
@@ -243,8 +261,11 @@ internal class DoubanSections(private val client: HttpClient) {
             json.arr("directors").mapNotNull { (it as? JsonObject)?.str("name") } +
                 json.arr("author").mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank) }
             ).distinct()
+        val pubdate = json.arr("pubdate").firstOrNull()?.let { (it as? JsonPrimitive)?.contentOrNull }
+        val releaseDate = pubdate?.takeIf(TrackingDates::isDate)
+            ?: FULL_DATE_REGEX.find(json.str("card_subtitle").orEmpty())?.value?.takeIf(TrackingDates::isDate)
         val year = json.str("year")?.take(4)?.toIntOrNull()
-            ?: json.arr("pubdate").firstOrNull()?.let { (it as? JsonPrimitive)?.contentOrNull?.take(4)?.toIntOrNull() }
+            ?: pubdate?.take(4)?.toIntOrNull()
             ?: YEAR_REGEX.find(json.str("card_subtitle").orEmpty())?.value?.toIntOrNull()
         val canonicalUrl = if (remoteType == "book") {
             "https://book.douban.com/subject/$id/"
@@ -267,6 +288,7 @@ internal class DoubanSections(private val client: HttpClient) {
             url = canonicalUrl,
             mediaKind = mediaKind,
             remoteType = remoteType,
+            releaseDate = releaseDate,
         )
     }
 
@@ -336,5 +358,8 @@ internal class DoubanSections(private val client: HttpClient) {
         private val VIDEO_TYPES = setOf("movie", "tv")
         private val STAFF_ROLES = setOf("导演", "编剧", "制片人", "监制")
         private val YEAR_REGEX = Regex("\\b(19|20)\\d{2}\\b")
+        private val FULL_DATE_REGEX = Regex("\\b(19|20)\\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])\\b")
+        private val NOVEL_MARKERS = listOf("小说", "轻小说", "散文", "随笔", "文学", "长篇小说", "短篇小说", "文库")
+        private val MANGA_MARKERS = listOf("漫画", "绘本", "连环画", "コミック", "画集")
     }
 }

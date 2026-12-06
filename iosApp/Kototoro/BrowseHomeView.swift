@@ -43,6 +43,8 @@ struct BrowseHomeView: View {
     }
     /// SIMKL only: the series schedule instead of the anime one.
     @AppStorage("browse.home.seriesSchedule") private var seriesSchedule = false
+    /// TMDB only: anime catalog instead of live-action movies and TV shows.
+    @AppStorage("browse.home.tmdbAnime") private var tmdbAnime = false
     @AppStorage("tracking.bangumi.apiBase") private var bangumiApiBase = "https://api.bgm.tv"
     @AppStorage("tracking.tmdb.apiKey") private var tmdbApiKey = ""
 
@@ -60,6 +62,8 @@ struct BrowseHomeView: View {
 
     /// Days from today in the schedule strip (0 = today).
     @State private var dayOffset = 0
+    /// Selected publication/release date filter per sectionId (`nil` = all dates).
+    @State private var selectedReleaseDates: [String: String] = [:]
     @State private var today = Date()
     /// Loaded first pages of the home sections by their full query; today's schedule also feeds the lead. Every site's
     /// and kind's rails stay here, so switching back to a site shows its works at once instead of reloading them.
@@ -133,17 +137,18 @@ struct BrowseHomeView: View {
     /// The home's preview rails when the lead is empty: at most two sections that load without a choice, the most
     /// time-bound first.
     private var previewSections: [IosTrackingDiscoverySection] {
-        IosBrowseHome.shared.homeSections(sections: sections, preferSeries: seriesSchedule)
+        IosBrowseHome.shared.homeSections(sections: sections, preferSeries: seriesSchedule, preferAnime: tmdbAnime)
     }
 
     /// The section the lead stands for, among all of the site's sections for the kind (not only the preview rails).
     private var leadSection: IosTrackingDiscoverySection? {
-        IosBrowseHome.shared.heroSection(sections: sections, preferSeries: seriesSchedule)
+        IosBrowseHome.shared.heroSection(sections: sections, preferSeries: seriesSchedule, preferAnime: tmdbAnime)
     }
 
     /// The preview rails once the lead shows its section: that section leaves the rails and the next ones move up.
     private var railsBelowLead: [IosTrackingDiscoverySection] {
-        IosBrowseHome.shared.homeSections(sections: sections, preferSeries: seriesSchedule, excluding: leadSection?.id)
+        IosBrowseHome.shared.homeSections(sections: sections, preferSeries: seriesSchedule,
+                                          excluding: leadSection?.id, preferAnime: tmdbAnime)
     }
 
     /// The rails shown under the lead. The lead's section is left out only while the lead has works, so a failed or
@@ -157,14 +162,14 @@ struct BrowseHomeView: View {
         leadSection.flatMap { $0.isSchedule ? $0 : nil }
     }
 
-    /// A timely `NONE`-parameter section (such as TMDB trending, Douban now playing or Douban manga new releases)
-    /// whose first page directly drives the hero when neither a schedule nor book releases/trends do.
+    /// A non-calendar section (timely `NONE`/`DATE` feed or fallback chart) whose first page directly drives the hero
+    /// when neither a schedule nor book releases/trends do.
     private var recentLeadSection: IosTrackingDiscoverySection? {
         guard let leadSection,
               !leadSection.isSchedule,
               !providesBookReleases,
               !providesBookTrends,
-              leadSection.parameter == "NONE" else { return nil }
+              leadSection.parameter == "NONE" || leadSection.parameter == "DATE" else { return nil }
         return leadSection
     }
 
@@ -236,7 +241,8 @@ struct BrowseHomeView: View {
     }
 
     private var baseIdentity: String {
-        "\(selectedSite?.id ?? 0)|\(siteKind)|\(previewSections.map(\.id).joined(separator: ","))|" +
+        "\(selectedSite?.id ?? 0)|\(siteKind)|\(seriesSchedule)|\(tmdbAnime)|" +
+            "\(previewSections.map(\.id).joined(separator: ","))|" +
             "\(todayWindow.start)|\(todayWindow.end)|\(bangumiApiBase)|\(tmdbApiKey)|\(tracking != nil)"
     }
 
@@ -257,9 +263,13 @@ struct BrowseHomeView: View {
         let withArtwork = planned.filter { $0.coverUrl != nil }
         let recentLeadWithArtwork = recentLead.filter { $0.coverUrl != nil }
         let released = newReleases?.items ?? []
-        let datedCount = !recent.isEmpty ? recent.count : recentLeadWithArtwork.count
-        guard IosBrowseHome.shared.showsHero(todayAiring: Int32(withArtwork.count), datedTrending: Int32(datedCount),
-                                            newReleases: Int32(released.count)) else { return [] }
+        let timelyLead = recentLeadSection?.canLeadHero == true
+        let datedCount = !recent.isEmpty ? recent.count : (timelyLead ? recentLeadWithArtwork.count : 0)
+        let fallbackCount = (!timelyLead && recent.isEmpty) ? recentLeadWithArtwork.count : 0
+        guard IosBrowseHome.shared.showsHero(todayAiring: Int32(withArtwork.count),
+                                            datedTrending: Int32(datedCount),
+                                            newReleases: Int32(released.count),
+                                            fallback: Int32(fallbackCount)) else { return [] }
         let source = !withArtwork.isEmpty ? withArtwork
             : !released.isEmpty ? released
             : !recent.isEmpty ? recent
@@ -313,13 +323,13 @@ struct BrowseHomeView: View {
         }
         let id = section.id
         let movieSections: Set<String> = [
-            "now_playing", "trending_movies", "upcoming", "weekly", "global_tv", "best", "best_tv",
+            "now_playing", "trending_movies", "upcoming", "weekly", "global_tv", "best", "best_tv", "anime_movies",
         ]
         if siteKind == "VIDEO" && movieSections.contains(id) {
             return .movieWide
         }
         if index == 0 || ["trending", "trending_tv", "recent_heat", "new_releases", "releases",
-                          "premieres", "premieres_tv", "light_novels"].contains(id) {
+                          "premieres", "premieres_tv", "light_novels", "airing_anime", "anime_tv"].contains(id) {
             return .featuredMix
         }
         return .immersivePoster
@@ -386,6 +396,16 @@ struct BrowseHomeView: View {
                     .pickerStyle(.segmented)
                     .padding(.horizontal, 16)
                     .accessibilityIdentifier("browse.tracking.kind")
+                }
+                if selectedSite?.id == 9 && siteKind == "VIDEO" {
+                    Picker("TMDB 内容", selection: $tmdbAnime) {
+                        Text("影视剧集").tag(false)
+                        Text("动画").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal, 16)
+                    .frame(maxWidth: 360, alignment: .leading)
+                    .accessibilityIdentifier("browse.tmdb.mode")
                 }
                 status
                 if !next.isEmpty { upNextSection(next) }
@@ -569,7 +589,7 @@ struct BrowseHomeView: View {
                 .font(.caption.weight(.bold))
                 .foregroundStyle(.tint)
             if let date = releaseDateLabel(item) {
-                Text("\(date) 发售")
+                Text(siteKind == "VIDEO" ? "\(date) 播出 / 上映" : "\(date) 发售")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("browse.hero.releaseDate")
@@ -603,10 +623,10 @@ struct BrowseHomeView: View {
         .contentShape(Rectangle())
     }
 
-    /// The actual date of a volume in the release lead, except where "今日发售" already says it.
+    /// The actual date of a volume or release in the hero lead, except where "今日发售" already says it.
     private func releaseDateLabel(_ item: IosTrackingItem) -> String? {
-        guard let newReleases, let value = item.releaseDate,
-              !(newReleases.releasedToday && value == TrackingLocalDate.string(today)),
+        guard let value = item.releaseDate,
+              !(newReleases?.releasedToday == true && value == TrackingLocalDate.string(today)),
               let date = TrackingLocalDate.date(value) else { return nil }
         return date.formatted(.dateTime.month().day())
     }
@@ -815,6 +835,22 @@ struct BrowseHomeView: View {
                 ScheduleStrip(today: today, offset: $dayOffset)
                     .padding(.horizontal, 16)
             }
+            let releaseDates = Array(Set(items.compactMap(\.releaseDate))).sorted(by: >)
+            let showReleaseDates = !section.isSchedule && releaseDates.count > 1
+                && (["new_releases", "releases", "recent_start", "airing_anime", "now_playing", "upcoming"].contains(section.id)
+                    || section.parameter == "DATE")
+            let selectedDate = showReleaseDates ? selectedReleaseDates[section.id].flatMap { releaseDates.contains($0) ? $0 : nil } : nil
+            let visibleItems = selectedDate.map { target in items.filter { $0.releaseDate == target } } ?? items
+            if showReleaseDates {
+                ReleaseDateStrip(
+                    dates: releaseDates,
+                    today: today,
+                    selection: Binding(
+                        get: { selectedDate },
+                        set: { selectedReleaseDates[section.id] = $0 }
+                    )
+                )
+            }
             if (state == nil || state?.loading == true) && items.isEmpty {
                 ProgressView().frame(maxWidth: .infinity, minHeight: 120)
             } else if let error = state?.error, items.isEmpty {
@@ -824,21 +860,21 @@ struct BrowseHomeView: View {
                     Button("重试") { Task { await loadRail(request, force: true) } }.font(.footnote)
                 }
                 .padding(.horizontal, 16)
-            } else if items.isEmpty {
+            } else if visibleItems.isEmpty {
                 Text("此分区暂无作品").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
             } else if style == .coverWall {
-                CompactCoverWall(items: Array(items.prefix(8)), columns: sizeClass == .regular ? 6 : 4, onPreview: onPreview)
+                CompactCoverWall(items: Array(visibleItems.prefix(8)), columns: sizeClass == .regular ? 6 : 4, onPreview: onPreview)
                     .padding(.horizontal, 16)
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel(section.title)
             } else if style == .featuredMix {
-                FeaturedMixRail(items: items, onPreview: onPreview)
+                FeaturedMixRail(items: visibleItems, onPreview: onPreview)
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel(section.title)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: style == .movieWide ? 12 : 10) {
-                        ForEach(items, id: \.key) { item in
+                        ForEach(visibleItems, id: \.key) { item in
                             Button { onPreview(item) } label: {
                                 ImmersiveTrackingCard(item: item, style: style, isFeatured: false)
                             }
@@ -1251,6 +1287,51 @@ enum UpNextText {
     }
 }
 
+/// Horizontal date capsule strip for publication/release date sequences (books, recent starts, TMDB dates).
+private struct ReleaseDateStrip: View {
+    let dates: [String]
+    let today: Date
+    @Binding var selection: String?
+
+    var body: some View {
+        let todayKey = TrackingLocalDate.string(today)
+        let yesterdayKey = Calendar.current.date(byAdding: .day, value: -1, to: today)
+            .map(TrackingLocalDate.string)
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                chip(title: String(localized: "全部"), value: nil)
+                ForEach(dates.prefix(14), id: \.self) { value in
+                    let label: String = {
+                        if value == todayKey { return String(localized: "今天") }
+                        if value == yesterdayKey { return String(localized: "昨天") }
+                        if let parsed = TrackingLocalDate.date(value) {
+                            return parsed.formatted(.dateTime.month().day())
+                        }
+                        return value
+                    }()
+                    chip(title: label, value: value)
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+    }
+
+    private func chip(title: String, value: String?) -> some View {
+        let selected = selection == value
+        return Button { selection = value } label: {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(selected ? Color(uiColor: .systemBackground) : .secondary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background {
+                    Capsule().fill(selected ? AnyShapeStyle(.primary) : AnyShapeStyle(.quaternary))
+                }
+        }
+        .buttonStyle(.plain)
+    }
+}
+
 /// Seven dated days from today; the selected one is filled.
 private struct ScheduleStrip: View {
     let today: Date
@@ -1375,7 +1456,8 @@ private struct ImmersiveTrackingPoster: View {
     private var subtitle: String? {
         guard showsSubtitle else { return nil }
         if let date = item.releaseDate.flatMap(TrackingLocalDate.date) {
-            return String(localized: "\(date.formatted(.dateTime.month().day())) 发售")
+            let formatted = date.formatted(.dateTime.month().day())
+            return item.mediaKind == "VIDEO" ? formatted : String(localized: "\(formatted) 发售")
         }
         var parts: [String] = []
         if let year = item.year, year.intValue > 0 { parts.append(String(year.intValue)) }

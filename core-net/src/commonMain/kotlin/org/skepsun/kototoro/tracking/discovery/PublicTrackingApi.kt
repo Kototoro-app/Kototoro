@@ -41,8 +41,8 @@ enum class PublicTrackingSite(
 
     fun supportsBookTrends(kind: String): Boolean = this == ANILIST && kind in listOf("MANGA", "NOVEL")
 
-    /** Dated single-volume releases; only Bangumi's novel category is connected. */
-    fun supportsBookReleases(kind: String): Boolean = this == BANGUMI && kind == "NOVEL"
+    /** Dated single-volume releases; Bangumi's manga and novel categories are connected. */
+    fun supportsBookReleases(kind: String): Boolean = this == BANGUMI && kind in listOf("MANGA", "NOVEL")
 
     fun supports(kind: String): Boolean = kind in listOf("MANGA", "NOVEL", "VIDEO") && when (this) {
         MANGAUPDATES -> kind != "VIDEO"
@@ -222,6 +222,7 @@ class PublicTrackingApi(
     ): List<TrackingMetadata> {
         if (!site.supportsBookReleases(mediaKind) || limit <= 0) return emptyList()
         require(isCalendarDate(since) && isCalendarDate(today) && since <= today) { "无效的发售日期范围" }
+        val category = if (mediaKind == "NOVEL") BangumiDiscoveryApi.NOVEL_CATEGORY else BangumiDiscoveryApi.MANGA_CATEGORY
         val releases = LinkedHashMap<Long, TrackingMetadata>()
         var year = today.substring(0, 4).toInt()
         var month = today.substring(5, 7).toInt()
@@ -231,7 +232,7 @@ class PublicTrackingApi(
             var offset = 0
             do {
                 check(offset < BOOK_RELEASE_PAGE * 40) { "Bangumi 新刊分页超出范围" }
-                val data = parse(bangumi.bookReleases(year, month, offset, BOOK_RELEASE_PAGE, bangumiBaseUrl))
+                val data = parse(bangumi.bookVolumes(category, year, month, offset, BOOK_RELEASE_PAGE, bangumiBaseUrl))
                 val rows = data.array("data").map { it.jsonObject }
                 for (row in rows) {
                     val item = bangumiItem(row, mediaKind)
@@ -473,6 +474,8 @@ class PublicTrackingApi(
     private fun anilistItem(json: JsonObject, kind: String, fullCover: Boolean = true): TrackingMetadata {
         val title = json.obj("title")
         val cover = json.obj("coverImage")
+        val startDate = json.obj("startDate")
+        val releaseDate = formatFuzzyDate(startDate.int("year"), startDate.int("month"), startDate.int("day"))
         return TrackingMetadata(2, json.long("id") ?: 0,
             title.text("userPreferred") ?: title.text("romaji") ?: title.text("native").orEmpty(),
             listOfNotNull(title.text("native"), title.text("english")),
@@ -483,14 +486,21 @@ class PublicTrackingApi(
                 val role = it.text("role").orEmpty()
                 role.contains("Story") || role.contains("Art") || role == "Original Creator" || role == "Director"
             }?.obj("node")?.obj("name")?.text("full") }.distinct(),
-            json.obj("startDate").int("year"), json.int(if (kind == "VIDEO") "episodes" else "chapters"),
+            startDate.int("year"), json.int(if (kind == "VIDEO") "episodes" else "chapters"),
             json.text("siteUrl")
                 ?: "https://anilist.co/${if (kind == "VIDEO") "anime" else "manga"}/${json.long("id")}",
             when {
                 json.text("type") == "ANIME" -> "VIDEO"
                 json.text("format") == "NOVEL" -> "NOVEL"
                 else -> "MANGA"
-            })
+            },
+            releaseDate = releaseDate)
+    }
+
+    private fun formatFuzzyDate(year: Int?, month: Int?, day: Int?): String? {
+        if (year == null || month == null || day == null) return null
+        val value = "${year.toString().padStart(4, '0')}-${month.toString().padStart(2, '0')}-${day.toString().padStart(2, '0')}"
+        return value.takeIf { TrackingDates.isDate(it) }
     }
 
     private fun kitsuItem(json: JsonObject, type: String, kind: String, fullCover: Boolean = true): TrackingMetadata {

@@ -62,9 +62,13 @@ class BrowseHomeRulesTest {
     }
 
     @Test
-    fun `the lead prefers today's releases then dated trends and is otherwise left out`() {
+    fun `the lead prefers today's releases then dated trends then fallback charts`() {
         assertEquals(BrowseHeroSource.DAILY_AIRING, BrowseHomeRules.heroSource(todayAiring = 3, datedTrending = 5))
         assertEquals(BrowseHeroSource.DATED_TRENDING, BrowseHomeRules.heroSource(todayAiring = 0, datedTrending = 5))
+        assertEquals(
+            BrowseHeroSource.SECTION_FALLBACK,
+            BrowseHomeRules.heroSource(todayAiring = 0, datedTrending = 0, fallback = 4),
+        )
         assertNull(BrowseHomeRules.heroSource(todayAiring = 0, datedTrending = 0))
     }
 
@@ -225,30 +229,38 @@ class BrowseHomeRulesTest {
     }
 
     @Test
-    fun `only schedules and charts with a stated recent period may lead the page`() {
+    fun `every supported site and media kind has a lead section with timely feeds preferred`() {
         val c = TrackingDiscoveryCatalog
-        fun hero(site: Int, kind: String) =
-            BrowseHomeRules.heroSection(BrowseHomeRules.homeSections(c.sections(site, kind)))?.sectionId
+        fun hero(site: Int, kind: String, preferAnime: Boolean = false) =
+            BrowseHomeRules.heroSection(c.sections(site, kind), preferAnime = preferAnime)?.sectionId
         assertEquals(c.TRENDING, hero(c.ANILIST, "NOVEL"))
         assertEquals(c.NEW_RELEASES, hero(c.BANGUMI, "MANGA"))
         assertEquals(c.CALENDAR, hero(c.BANGUMI, "VIDEO"))
         assertEquals(c.TRENDING, hero(c.TMDB, "VIDEO"))
+        assertEquals(c.AIRING_ANIME, hero(c.TMDB, "VIDEO", preferAnime = true))
         assertEquals(c.NOW_PLAYING, hero(c.DOUBAN, "VIDEO"))
         assertEquals(c.NEW_RELEASES, hero(c.DOUBAN, "MANGA"))
         assertEquals(c.NEW_RELEASES, hero(c.DOUBAN, "NOVEL"))
-        assertNull(hero(c.KITSU, "VIDEO"))
-        assertNull(hero(c.MAL, "VIDEO"))
-        assertNull(hero(c.SHIKIMORI, "NOVEL"))
+        assertEquals(c.TRENDING, hero(c.KITSU, "VIDEO"))
+        assertEquals(c.POPULAR, hero(c.KITSU, "NOVEL"))
+        assertEquals(c.SEASON, hero(c.MAL, "VIDEO"))
+        assertEquals(c.POPULAR, hero(c.SHIKIMORI, "NOVEL"))
+        for (site in listOf(1, 2, 3, 4, 5, 6, 7, 9, 10)) for (kind in listOf("MANGA", "NOVEL", "VIDEO")) {
+            val sections = c.sections(site, kind)
+            if (sections.isNotEmpty()) {
+                assertTrue(BrowseHomeRules.heroSection(sections) != null, "Missing hero for $site $kind")
+            }
+        }
     }
     @Test
     fun `the lead picks from every timely section and the rails below move up past it`() {
         val c = TrackingDiscoveryCatalog
-        fun lead(site: Int, kind: String, series: Boolean = false) =
-            BrowseHomeRules.heroSection(c.sections(site, kind), series)?.sectionId
-        fun below(site: Int, kind: String, series: Boolean = false): List<String> {
+        fun lead(site: Int, kind: String, series: Boolean = false, anime: Boolean = false) =
+            BrowseHomeRules.heroSection(c.sections(site, kind), series, anime)?.sectionId
+        fun below(site: Int, kind: String, series: Boolean = false, anime: Boolean = false): List<String> {
             val sections = c.sections(site, kind)
-            val hero = BrowseHomeRules.heroSection(sections, series)
-            return BrowseHomeRules.homeSections(sections, series, excludedSectionId = hero?.sectionId)
+            val hero = BrowseHomeRules.heroSection(sections, series, anime)
+            return BrowseHomeRules.homeSections(sections, series, excludedSectionId = hero?.sectionId, preferAnime = anime)
                 .map { it.sectionId }
         }
         assertEquals(c.NEW_RELEASES, lead(c.BANGUMI, "NOVEL"))
@@ -264,11 +276,12 @@ class BrowseHomeRulesTest {
             listOf(c.AIRING, c.NOW_PLAYING, c.UPCOMING, c.TRENDING_MOVIES, c.TRENDING_TV, c.POPULAR, c.RATING),
             below(c.TMDB, "VIDEO"),
         )
+        assertEquals(c.AIRING_ANIME, lead(c.TMDB, "VIDEO", anime = true))
+        assertEquals(listOf(c.ANIME_TV, c.ANIME_MOVIES, c.ANIME_RATING), below(c.TMDB, "VIDEO", anime = true))
         assertEquals(c.NOW_PLAYING, lead(c.DOUBAN, "VIDEO"))
         assertEquals(listOf(c.WEEKLY, c.TRENDING, c.GLOBAL_TV, c.RATING), below(c.DOUBAN, "VIDEO"))
-        // A site without a lead keeps its usual rails.
-        assertNull(lead(c.KITSU, "VIDEO"))
-        assertEquals(home(c.KITSU, "VIDEO"), below(c.KITSU, "VIDEO"))
+        assertEquals(c.TRENDING, lead(c.KITSU, "VIDEO"))
+        assertEquals(listOf(c.POPULAR, c.RATING), below(c.KITSU, "VIDEO"))
         for (site in listOf(1, 2, 3, 4, 5, 6, 7, 9, 10)) for (kind in listOf("MANGA", "NOVEL", "VIDEO")) for (series in listOf(false, true)) {
             val rails = below(site, kind, series)
             assertTrue(rails.size <= BrowseHomeRules.HOME_SECTION_LIMIT)

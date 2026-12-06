@@ -28,3 +28,22 @@ fun readingProgressOf(
     val perChapter = 1f / chaptersCount
     return perChapter * chapterIndex + perChapter * pagePercent
 }
+
+/**
+ * How far into an episode, in percent of its duration, it counts as watched: what remains is typically the ending
+ * credits. The user picks the value; the top of [VIDEO_WATCHED_THRESHOLD_RANGE] leaves only a full playback.
+ */
+const val VIDEO_WATCHED_THRESHOLD_DEFAULT = 90
+val VIDEO_WATCHED_THRESHOLD_RANGE: IntRange = 70..100
+
+/** Progress inside one episode as recorded in history; snaps to 1 from [thresholdPercent] of the duration on. */
+fun videoEpisodeProgress(
+    positionMs: Long,
+    durationMs: Long,
+    thresholdPercent: Int = VIDEO_WATCHED_THRESHOLD_DEFAULT,
+): Float {
+    if (durationMs <= 0L) return 0f
+    val fraction = positionMs.toDouble() / durationMs
+    val threshold = thresholdPercent.coerceIn(VIDEO_WATCHED_THRESHOLD_RANGE) / 100.0
+    return if (fraction >= threshold) 1f else fraction.coerceAtLeast(0.0).toFloat()
+}

@@ -380,16 +380,68 @@ class PublicTrackingApiTest {
     }
 
     @Test
-    fun `book releases are offered only for bangumi novels`() = runTest {
+    fun `book releases are offered for bangumi manga and novels`() = runTest {
         withClient({ error("no request expected") }) { client ->
             val api = PublicTrackingApi(client)
             for (site in PublicTrackingSite.entries) {
                 for (kind in listOf("MANGA", "NOVEL", "VIDEO")) {
-                    val supported = site == PublicTrackingSite.BANGUMI && kind == "NOVEL"
+                    val supported = site == PublicTrackingSite.BANGUMI && kind in listOf("MANGA", "NOVEL")
                     assertEquals(supported, site.supportsBookReleases(kind))
                     if (!supported) assertTrue(api.bookReleases(site, kind, "2026-11-06", "2026-12-05").isEmpty())
                 }
             }
+        }
+    }
+
+    @Test
+    fun `tmdb separates live action and anime sections`() = runTest {
+        val paths = mutableListOf<String>()
+        withClient({ request ->
+            paths += request.url.encodedPath + "?" + request.url.encodedQuery
+            when {
+                request.url.encodedPath.endsWith("/trending/all/day") -> respond(
+                    """{"page":1,"total_pages":1,"results":[
+                        {"id":1,"media_type":"tv","name":"Live Drama","genre_ids":[18],"first_air_date":"2026-12-01"},
+                        {"id":2,"media_type":"tv","name":"Anime Show","genre_ids":[16,18],"first_air_date":"2026-12-01"}
+                    ]}"""
+                )
+                request.url.encodedPath.endsWith("/discover/tv") -> respond(
+                    """{"page":1,"total_pages":1,"results":[
+                        {"id":2,"name":"Anime Show","genre_ids":[16],"first_air_date":"2026-11-01"}
+                    ]}"""
+                )
+                else -> error("Unexpected ${request.url}")
+            }
+        }) { client ->
+            val api = PublicTrackingApi(client, mapOf(PublicTrackingSite.TMDB.id to "test-key"))
+            val live = api.sectionPage(PublicTrackingSite.TMDB, "VIDEO", TrackingQuery(TrackingSectionIds.TRENDING, 1))
+            assertEquals(listOf("Live Drama"), live.items.map { it.title })
+
+            val anime = api.sectionPage(
+                PublicTrackingSite.TMDB,
+                "VIDEO",
+                TrackingQuery(TrackingSectionIds.AIRING_ANIME, 1, date = "2026-12-06"),
+            )
+            assertEquals(listOf("Anime Show"), anime.items.map { it.title })
+            assertTrue(paths.last().contains("with_genres=16"))
+            assertTrue(paths.last().contains("with_origin_country=JP"))
+        }
+    }
+
+    @Test
+    fun `douban manga excludes novel-marked books`() = runTest {
+        withClient({
+            respond(
+                """{"items":[
+                    {"id":"101","type":"book","title":"纯正漫画","tags":[{"name":"漫画"}],"pubdate":["2026-12-01"]},
+                    {"id":"102","type":"book","title":"某轻小说","tags":[{"name":"轻小说"},{"name":"小说"}],"card_subtitle":"作者 / 小说"}
+                ],"total":2}"""
+            )
+        }) { client ->
+            val api = PublicTrackingApi(client)
+            val page = api.sectionPage(PublicTrackingSite.DOUBAN, "MANGA", TrackingQuery(TrackingSectionIds.NEW_RELEASES, 1))
+            assertEquals(listOf("纯正漫画"), page.items.map { it.title })
+            assertEquals("2026-12-01", page.items.single().releaseDate)
         }
     }
 

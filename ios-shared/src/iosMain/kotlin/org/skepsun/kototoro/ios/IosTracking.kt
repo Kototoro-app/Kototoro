@@ -64,6 +64,8 @@ class IosTrackingDiscoverySection internal constructor(internal val value: Track
     val paged: Boolean get() = value.paged
     /** `anime`, `tv` or `movies` on SIMKL, for its details requests; null elsewhere. */
     val simklType: String? get() = value.simklType
+    /** TMDB's catalog mode (`live` or `anime`); null elsewhere. */
+    val tmdbMode: String? get() = value.tmdbMode
     val isSchedule: Boolean get() = value.isSchedule
     val isAllTime: Boolean get() = value.isAllTime
     val canLeadHero: Boolean get() = value.canLeadHero

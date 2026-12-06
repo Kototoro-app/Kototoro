@@ -52,4 +52,28 @@ class ReadingProgressRulesTest {
         assertEquals(ReadingProgress.PROGRESS_NONE, readingProgressOf(0, 10, 0, 0))
         assertEquals(ReadingProgress.PROGRESS_NONE, readingProgressOf(-1, 10, 0, 10))
     }
+
+    @Test
+    fun `leaving during the ending credits counts the episode as watched`() {
+        assertEquals(1f, videoEpisodeProgress(positionMs = 1_080_000, durationMs = 1_200_000))
+        assertEquals(1f, videoEpisodeProgress(positionMs = 1_200_000, durationMs = 1_200_000))
+        // The last of 181 episodes then completes the title.
+        assertTrue(isReadingCompleted(1f / 181 * 180 + 1f / 181 * videoEpisodeProgress(95, 100)))
+    }
+
+    @Test
+    fun `an episode left earlier keeps its playback position`() {
+        assertEquals(0.5f, videoEpisodeProgress(positionMs = 600_000, durationMs = 1_200_000), 0.0001f)
+        assertTrue(videoEpisodeProgress(positionMs = 1_079_000, durationMs = 1_200_000) < 0.9f)
+        assertEquals(0f, videoEpisodeProgress(positionMs = 5_000, durationMs = 0))
+        assertEquals(0f, videoEpisodeProgress(positionMs = -1, durationMs = 100))
+    }
+
+    @Test
+    fun `the watched threshold is the user's choice within its range`() {
+        assertEquals(1f, videoEpisodeProgress(85, 100, thresholdPercent = 85))
+        assertEquals(0.99f, videoEpisodeProgress(99, 100, thresholdPercent = 100), 0.0001f)
+        assertEquals(1f, videoEpisodeProgress(100, 100, thresholdPercent = 100))
+        assertEquals(0.5f, videoEpisodeProgress(50, 100, thresholdPercent = 0), 0.0001f)
+    }
 }

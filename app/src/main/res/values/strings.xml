@@ -1570,6 +1570,8 @@
     <string name="network_cache_limit">Network cache limit</string>
     <string name="video_controls_alpha">Controls opacity (%)</string>
     <string name="video_gradient_alpha">Video gradient opacity (%)</string>
+    <string name="video_watched_threshold">Mark episode as watched at</string>
+    <string name="video_watched_threshold_summary" formatted="false">Playback progress from which an episode counts as watched. At 100% it must play to the end.</string>
     <string name="state_abandoned">Dropped</string>
     <string name="enhanced_colors_summary">Reduces banding, but may impact performance</string>
     <string name="enhanced_colors">32-bit color mode</string>

@@ -66,10 +66,26 @@ internal class MangaUpdatesSections(
             put("include_metadata", true)
         }
         val rows = http.post("$BASE/releases/search", body).jsonObject.arr("results")
-        val ids = rows.mapNotNull { (it as? JsonObject)?.obj("metadata")?.obj("series")?.number("series_id") }
-            .filter { it > 0 }.distinct()
-        val series = ids.chunked(SERIES_LOOKUPS).flatMap { batch ->
-            coroutineScope { batch.map { id -> async { lookup(id, kind) } }.awaitAll() }
+        val datesBySeries = LinkedHashMap<Long, String?>()
+        for (entry in rows) {
+            val obj = entry as? JsonObject ?: continue
+            val id = obj.obj("metadata").obj("series").number("series_id")?.takeIf { it > 0 } ?: continue
+            val date = obj.obj("record").str("release_date")?.takeIf(TrackingDates::isDate)
+            if (id !in datesBySeries) {
+                datesBySeries[id] = date
+            }
+        }
+        val series = datesBySeries.keys.toList().chunked(SERIES_LOOKUPS).flatMap { batch ->
+            coroutineScope {
+                batch.map { id ->
+                    async {
+                        lookup(id, kind)?.let { meta ->
+                            val date = datesBySeries[id]
+                            if (date != null && meta.releaseDate == null) meta.copy(releaseDate = date) else meta
+                        }
+                    }
+                }.awaitAll()
+            }
         }.filterNotNull()
         return TrackingPage(series, hasMore = rows.size >= PAGE_SIZE)
     }
