@@ -28,3 +28,13 @@ fun readingProgressOf(
     val perChapter = 1f / chaptersCount
     return perChapter * chapterIndex + perChapter * pagePercent
 }
+
+/** An episode left this far in counts as watched: what remains is typically the ending credits (issue #823). */
+private const val VIDEO_EPISODE_FINISHED_FRACTION = 0.9
+
+/** Progress inside one episode as recorded in history; snaps to 1 from [VIDEO_EPISODE_FINISHED_FRACTION] on. */
+fun videoEpisodeProgress(positionMs: Long, durationMs: Long): Float {
+    if (durationMs <= 0L) return 0f
+    val fraction = positionMs.toDouble() / durationMs
+    return if (fraction >= VIDEO_EPISODE_FINISHED_FRACTION) 1f else fraction.coerceAtLeast(0.0).toFloat()
+}

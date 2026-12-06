@@ -66,6 +66,7 @@ import org.skepsun.kototoro.core.nav.ReaderIntent
 import androidx.core.net.toUri
 import androidx.media3.ui.PlayerView
 import org.skepsun.kototoro.video.ui.compose.AssVideoGeometry
+import org.skepsun.kototoro.list.domain.videoEpisodeProgress
 import org.skepsun.kototoro.local.data.ContentIndex
 import org.skepsun.kototoro.reader.ui.ReaderState
 import org.skepsun.kototoro.parsers.model.Content
@@ -4890,6 +4891,12 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             android.util.Log.d("VideoPlayer", "Invalid history percent: $overall")
             return
         }
+        // The saved playback position; `percent` already counts a nearly finished episode as whole.
+        val savedFraction = (history.scroll / 10000f).takeIf { it > 0f && it <= 1f }
+        if (savedFraction != null) {
+            pendingInitialSeekPercent = savedFraction
+            return
+        }
         if (overall >= 0.98f) {
             android.util.Log.d("VideoPlayer", "Skip history seek: overall=$overall")
             return
@@ -4959,11 +4966,15 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         val dur = exo.durationMs
         val pos = exo.positionMs
         // 当时长未知（直播或刚开始播放）时，也保存一个有效百分比以建立历史记?
-        val episodePercent = if (completed) {
-            1f
-        } else if (dur > 0) {
-            (pos.toFloat() / dur).coerceIn(0f, 1f)
-        } else 0f
+        // Where playback actually is: history keeps it in `scroll` so that resuming is unaffected by the snap below.
+        val playedFraction = when {
+            completed -> 1f
+            dur > 0 -> (pos.toFloat() / dur).coerceIn(0f, 1f)
+            else -> 0f
+        }
+        // What counts as watched. A suspiciously short Cloudstream stream is likely an ad, so it is not snapped.
+        val isLikelyAd = currentVideoSource is CloudstreamSource && isSuspiciousCloudstreamPlaybackDuration(dur)
+        val episodePercent = if (completed || isLikelyAd) playedFraction else videoEpisodeProgress(pos, dur)
 
         android.util.Log.d("VideoPlayer", "Save progress: pos=$pos, dur=$dur, episodePercent=$episodePercent")
 
@@ -5036,7 +5047,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                 android.util.Log.d("VideoPlayer", "Saving history with ReaderState: chapterId=${state.chapterId}, overall=$overall")
                 val timedState = state.copy(
                     page = (if (completed && dur > 0L) dur else pos).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
-                    scroll = episodePercentToScroll(episodePercent),
+                    scroll = episodePercentToScroll(playedFraction),
                 )
                 ensureReadingSession(timedState, overall)
                 if (requireHistory) {
@@ -5056,7 +5067,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                     val overall = computeSeriesPercent(manga, fallbackState, episodePercent)
                     val timedState = fallbackState.copy(
                         page = (if (completed && dur > 0L) dur else pos).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
-                        scroll = episodePercentToScroll(episodePercent),
+                        scroll = episodePercentToScroll(playedFraction),
                     )
                     ensureReadingSession(timedState, overall)
                     if (requireHistory) {
