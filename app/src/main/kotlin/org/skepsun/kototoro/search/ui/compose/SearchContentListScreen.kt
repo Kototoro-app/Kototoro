@@ -177,6 +177,30 @@ internal fun lerpFloat(
     fraction: Float,
 ): Float = start + (endInclusive - start) * fraction.coerceIn(0f, 1f)
 
+internal fun resolveSearchTopBarCollapseOffset(
+    collapseOffsetPx: Float,
+    maxCollapsePx: Float,
+    isNavBarPinned: Boolean,
+): Float {
+    if (isNavBarPinned) return 0f
+    return collapseOffsetPx.coerceIn(0f, maxCollapsePx.coerceAtLeast(0f))
+}
+
+internal fun updateSearchTopBarCollapseOffset(
+    currentOffsetPx: Float,
+    consumedDeltaY: Float,
+    maxCollapsePx: Float,
+    isNavBarPinned: Boolean,
+    searchMode: Boolean,
+): Float {
+    if (isNavBarPinned) return 0f
+    val safeMax = maxCollapsePx.coerceAtLeast(0f)
+    if (searchMode || consumedDeltaY == 0f) {
+        return currentOffsetPx.coerceIn(0f, safeMax)
+    }
+    return (currentOffsetPx - consumedDeltaY).coerceIn(0f, safeMax)
+}
+
 @Composable
 private fun SearchFilterSheetSurface(
     modifier: Modifier = Modifier,
@@ -356,6 +380,9 @@ fun AppSearchContentListRoute(
     }
     val globalTagBlacklist by settings.observeAsState(AppSettings.KEY_GLOBAL_TAG_BLACKLIST) {
         this.globalTagBlacklist
+    }
+    val isNavBarPinned by settings.observeAsState(AppSettings.KEY_NAV_PINNED) {
+        isNavBarPinned
     }
     val isWideAdaptiveLayout = remember(context, configuration.orientation, configuration.screenWidthDp, tabletUiMode) {
         FoldableUtils.shouldUseTabletLayout(context, settings, configuration)
@@ -594,15 +621,25 @@ fun AppSearchContentListRoute(
         if (previewContent != null) viewModel.panels.closePreview() else viewModel.panels.setFilterOpen(false)
     }
 
-    val nestedScrollConnection = remember(maxCollapsePx, searchMode) {
+    LaunchedEffect(isNavBarPinned) {
+        if (isNavBarPinned && collapseOffsetPx != 0f) {
+            collapseOffsetPx = 0f
+        }
+    }
+
+    val nestedScrollConnection = remember(maxCollapsePx, searchMode, isNavBarPinned) {
         object : NestedScrollConnection {
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (searchMode) return Offset.Zero
-                val totalY = consumed.y
-                if (totalY == 0f) return Offset.Zero
-                val delta = -totalY
-                val newOffset = (collapseOffsetPx + delta).coerceIn(0f, maxCollapsePx)
-                collapseOffsetPx = newOffset
+                val newOffset = updateSearchTopBarCollapseOffset(
+                    currentOffsetPx = collapseOffsetPx,
+                    consumedDeltaY = consumed.y,
+                    maxCollapsePx = maxCollapsePx,
+                    isNavBarPinned = isNavBarPinned,
+                    searchMode = searchMode,
+                )
+                if (newOffset != collapseOffsetPx) {
+                    collapseOffsetPx = newOffset
+                }
                 return Offset.Zero
             }
         }
@@ -706,7 +743,11 @@ fun AppSearchContentListRoute(
                 listMode = listMode,
                 gridSize = gridSize,
                 topActionsHeight = topActionsHeight,
-                collapseOffsetPx = collapseOffsetPx,
+                collapseOffsetPx = resolveSearchTopBarCollapseOffset(
+                    collapseOffsetPx = collapseOffsetPx,
+                    maxCollapsePx = maxCollapsePx,
+                    isNavBarPinned = isNavBarPinned,
+                ),
                 isRandomLoading = isRandomLoading,
                 activeSpaceId = activeSpaceId,
                 onBackClick = onBackClick,
