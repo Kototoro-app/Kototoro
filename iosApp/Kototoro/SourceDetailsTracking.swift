@@ -330,15 +330,11 @@ final class SourceDetailsEntry: ObservableObject {
             self.recommendedTrackingMatches = Array(sorted.prefix(8))
             self.recommendedTrackingItem = sorted.first
             self.isSearchingTracking = false
-            if let best = sorted.first {
-                self.loadSupplement(best, tracking: tracking)
-            }
         }
     }
 
     func selectRecommendedTracking(_ item: IosTrackingItem, tracking: IosTracking) {
         recommendedTrackingItem = item
-        loadSupplement(item, tracking: tracking)
     }
 
     func acceptRecommendedTracking(_ item: IosTrackingItem, for content: IosSourceContent, useMetadata: Bool,
