@@ -328,11 +328,13 @@ struct BrowseCommunitySection: View {
                             .font(.subheadline.weight(.medium))
                             .accessibilityIdentifier("browse.community.login")
                     }
-                    NavigationLink(value: TrackingDiscoveryRoute(
-                        service: Int(site.id),
-                        mediaKind: mediaKind,
-                        sectionId: TrackingCommunitySectionId
-                    )) {
+                    NavigationLink {
+                        TrackingDiscoveryView(
+                            service: Int(site.id),
+                            mediaKind: mediaKind,
+                            sectionId: TrackingCommunitySectionId
+                        )
+                    } label: {
                         HStack(spacing: 3) {
                             Text("全部")
                             Image(systemName: "chevron.right").font(.caption2.weight(.bold))
@@ -445,7 +447,12 @@ struct WorkCommunitySection: View {
     @State private var replyingCommunity: IosCommunityComment?
     @State private var composingTracking = false
     @State private var replyingTracking: IosTrackingCommentThread?
-    @State private var loginSite: IosTrackingSite?
+    @State private var loginTarget: LoginSiteTarget?
+
+    private struct LoginSiteTarget: Identifiable {
+        let site: IosTrackingSite
+        var id: Int32 { site.id }
+    }
 
     private var trackingSite: IosTrackingSite? {
         guard let item = trackingItem, let tracking else { return nil }
@@ -498,7 +505,7 @@ struct WorkCommunitySection: View {
                         service: item.service,
                         siteTitle: item.siteTitle,
                         mediaKind: item.mediaKind,
-                        remoteId: item.remoteId,
+                        remoteId: Int64(item.remoteId),
                         workTitle: item.title,
                         accountsModel: accountsModel
                     )
@@ -519,11 +526,11 @@ struct WorkCommunitySection: View {
                     )
                 }
             }
-            .sheet(item: $loginSite) { site in
+            .sheet(item: $loginTarget) { target in
                 NavigationStack {
-                    TrackingAccountView(site: site, model: accountsModel)
+                    TrackingAccountView(site: target.site, model: accountsModel)
                         .toolbar {
-                            ToolbarItem(placement: .cancellationAction) { Button("完成") { loginSite = nil } }
+                            ToolbarItem(placement: .cancellationAction) { Button("完成") { loginTarget = nil } }
                         }
                 }
             }
@@ -548,7 +555,7 @@ struct WorkCommunitySection: View {
                         }
                         .accessibilityIdentifier("details.tracker.compose")
                     } else if let site = trackingSite, site.supportsAccount {
-                        Button("登录发表") { loginSite = site }
+                        Button("登录发表") { loginTarget = LoginSiteTarget(site: site) }
                             .font(.subheadline.weight(.medium))
                             .accessibilityIdentifier("details.tracker.login")
                     }
