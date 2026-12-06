@@ -404,6 +404,7 @@ struct TrackingDiscoveryView: View {
 
     @State private var serviceOverride: Int?
     @State private var sectionOverride: String?
+    @State private var simklCategoryOverride: String?
     @State private var day: Date?
     @State private var seasons: [String: String] = [:]
     @State private var options: [String: String] = [:]
@@ -450,8 +451,24 @@ struct TrackingDiscoveryView: View {
     private var service: Int { serviceOverride ?? initialService }
     private var siteTitle: String { sites.first { Int($0.id) == service }?.title ?? "" }
 
-    private var sections: [IosTrackingDiscoverySection] {
+    private var allSections: [IosTrackingDiscoverySection] {
         IosTrackingDiscovery.shared.sections(service: Int32(service), mediaKind: mediaKind)
+    }
+
+    private var activeSimklCategory: String {
+        if let simklCategoryOverride { return simklCategoryOverride }
+        if serviceOverride == nil, let initialSection,
+           let matched = allSections.first(where: { $0.id == initialSection })?.simklType {
+            return matched
+        }
+        return "anime"
+    }
+
+    private var sections: [IosTrackingDiscoverySection] {
+        let all = allSections
+        guard service == 7 else { return all }
+        let filtered = all.filter { $0.simklType == activeSimklCategory }
+        return filtered.isEmpty ? all : filtered
     }
 
     private var supportsCommunitySection: Bool {
@@ -512,6 +529,19 @@ struct TrackingDiscoveryView: View {
         let feed = request.flatMap { feeds[$0] }
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                if service == 7 {
+                    Picker("SIMKL 分类", selection: Binding(
+                        get: { activeSimklCategory },
+                        set: { simklCategoryOverride = $0 }
+                    )) {
+                        Text("动画").tag("anime")
+                        Text("剧集").tag("tv")
+                        Text("电影").tag("movies")
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal)
+                    .accessibilityIdentifier("discovery.simkl.category")
+                }
                 sectionBar(all, selectedId: communityActive ? TrackingCommunitySectionId : section?.id)
                 if communityActive, let tracking {
                     TrackingCommunityFeedView(

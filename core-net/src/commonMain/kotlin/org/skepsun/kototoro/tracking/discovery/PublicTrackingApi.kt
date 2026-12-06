@@ -97,7 +97,6 @@ class PublicTrackingApi(
     private val bangumi = BangumiDiscoveryApi(client)
     private val additional = AdditionalTrackingApi(client, clientIds)
     private val supplements = TrackingSupplementApi(client, clientIds, ::catalogItem, bangumiBaseUrl)
-    private val community = TrackingCommunityApi(client, ::catalogItem)
     private val bangumiSections = BangumiSections(bangumi, bangumiBaseUrl) { json, kind -> bangumiItem(json, kind) }
     private val anilistSections = AniListSections(additional.http) { json, kind -> anilistItem(json, kind) }
     private val malSections = MalSections(additional.http, additional::mal)
@@ -111,6 +110,9 @@ class PublicTrackingApi(
     }
     private val tmdbSections = TmdbSections(client, clientIds)
     private val doubanSections = DoubanSections(client)
+    private val community = TrackingCommunityApi(client, ::catalogItem) { kind, page ->
+        doubanSections.browse(kind, popular = true, page = page)
+    }
 
     /** Whether [sectionPage] serves [sectionId] for the site and media kind ([TrackingSectionIds.supported]). */
     fun supportsSection(site: PublicTrackingSite, mediaKind: String, sectionId: String): Boolean =

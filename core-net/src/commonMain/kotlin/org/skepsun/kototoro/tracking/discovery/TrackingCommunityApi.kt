@@ -5,7 +5,13 @@ import io.ktor.client.plugins.expectSuccess
 import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.client.statement.bodyAsText
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.Json
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
@@ -48,6 +54,7 @@ data class TrackingCommunityPage(
 internal class TrackingCommunityApi(
     private val client: HttpClient,
     private val catalog: (PublicTrackingSite, JsonObject, String) -> TrackingMetadata,
+    private val doubanBrowse: suspend (String, Int) -> TrackingPage = { _, _ -> TrackingPage(emptyList(), false) },
 ) {
     fun supports(site: PublicTrackingSite, mediaKind: String): Boolean =
         site.supports(mediaKind) && site in listOf(
@@ -56,6 +63,7 @@ internal class TrackingCommunityApi(
             PublicTrackingSite.KITSU,
             PublicTrackingSite.SHIKIMORI,
             PublicTrackingSite.MAL,
+            PublicTrackingSite.DOUBAN,
         )
 
     suspend fun feed(site: PublicTrackingSite, mediaKind: String, kind: String, page: Int): TrackingCommunityPage {
@@ -67,6 +75,7 @@ internal class TrackingCommunityApi(
             PublicTrackingSite.KITSU -> kitsu(mediaKind, kind, page)
             PublicTrackingSite.SHIKIMORI -> shikimori(mediaKind, kind, page)
             PublicTrackingSite.MAL -> mal(mediaKind, kind, page)
+            PublicTrackingSite.DOUBAN -> douban(mediaKind, kind, page)
             else -> TrackingCommunityPage(emptyList(), false)
         }
     }
@@ -355,6 +364,78 @@ internal class TrackingCommunityApi(
         return TrackingCommunityPage(posts, hasMore)
     }
 
+    private suspend fun douban(mediaKind: String, kind: String, page: Int): TrackingCommunityPage = coroutineScope {
+        val worksPage = runCatching { doubanBrowse(mediaKind, page) }.getOrNull()
+            ?: return@coroutineScope TrackingCommunityPage(emptyList(), false)
+        val seeds = worksPage.items.take(4)
+        if (seeds.isEmpty()) return@coroutineScope TrackingCommunityPage(emptyList(), false)
+        val posts = seeds.map { work ->
+            async {
+                val path = if (mediaKind == "VIDEO") (work.remoteType ?: "movie") else "book"
+                val referer = "https://m.douban.com/$path/subject/${work.remoteId}/"
+                val endpoint = if (kind == TrackingCommunityKinds.REVIEW) {
+                    "https://m.douban.com/rexxar/api/v2/$path/${work.remoteId}/reviews?count=4"
+                } else {
+                    "https://m.douban.com/rexxar/api/v2/$path/${work.remoteId}/interests?count=4&order_by=hot"
+                }
+                val json = runCatching {
+                    client.get(endpoint) {
+                        header("Referer", referer)
+                        header("User-Agent", DOUBAN_MOBILE_UA)
+                    }.bodyAsText().let { Json.parseToJsonElement(it).jsonObject }
+                }.getOrNull() ?: return@async emptyList()
+                if (kind == TrackingCommunityKinds.REVIEW) {
+                    json.arr("reviews").mapNotNull { el ->
+                        val j = el as? JsonObject ?: return@mapNotNull null
+                        val user = j.obj("user")
+                        val author = user.str("name").orEmpty()
+                        val title = j.str("title").orEmpty().trim()
+                        val excerpt = cleanTrackingDescription(j.str("abstract")).orEmpty().trim()
+                        if (author.isBlank() || (title.isBlank() && excerpt.isBlank())) return@mapNotNull null
+                        TrackingCommunityPost(
+                            id = "db_rev_${j.str("id").orEmpty()}",
+                            service = PublicTrackingSite.DOUBAN.id,
+                            mediaKind = mediaKind,
+                            kind = TrackingCommunityKinds.REVIEW,
+                            title = title.ifBlank { excerpt.take(48) },
+                            content = excerpt.ifBlank { title }.take(400),
+                            author = author,
+                            authorAvatarUrl = user.str("avatar"),
+                            authorUrl = user.str("url"),
+                            postedAt = j.str("create_time")?.take(10),
+                            rating = j.obj("rating").decimal("value")?.let { it * 2f },
+                            url = j.str("url"),
+                            subject = work,
+                        )
+                    }
+                } else {
+                    json.arr("interests").mapNotNull { el ->
+                        val j = el as? JsonObject ?: return@mapNotNull null
+                        val user = j.obj("user")
+                        val author = user.str("name").orEmpty()
+                        val comment = j.str("comment").orEmpty().trim()
+                        if (author.isBlank() || comment.isBlank()) return@mapNotNull null
+                        TrackingCommunityPost(
+                            id = "db_int_${j.str("id").orEmpty()}",
+                            service = PublicTrackingSite.DOUBAN.id,
+                            mediaKind = mediaKind,
+                            kind = TrackingCommunityKinds.COMMENT,
+                            title = work.title,
+                            content = comment,
+                            author = author,
+                            authorAvatarUrl = user.str("avatar"),
+                            authorUrl = user.str("url"),
+                            postedAt = j.str("create_time")?.take(10),
+                            rating = j.obj("rating").decimal("value")?.let { it * 2f },
+                            subject = work,
+                        )
+                    }
+                }
+            }
+        }.awaitAll().flatten()
+        TrackingCommunityPage(posts, worksPage.hasMore)
+    }
+
     private suspend fun postAnilist(query: String): JsonObject {
         val result = client.post("https://graphql.anilist.co") {
             expectSuccess = true
@@ -370,6 +451,8 @@ internal class TrackingCommunityApi(
     companion object {
         private const val ANILIST_MEDIA_FIELDS =
             "id type format title { userPreferred native } coverImage { large } averageScore meanScore genres startDate { year } episodes chapters siteUrl"
+        private const val DOUBAN_MOBILE_UA =
+            "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
     }
 }
 

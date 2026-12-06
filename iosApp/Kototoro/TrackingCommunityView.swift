@@ -587,15 +587,23 @@ struct WorkCommunitySection: View {
                                 comments: [IosTrackingCommentThread]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                Text("\(item.siteTitle) 评论与读后感")
-                    .font(.title3.weight(.bold))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(item.siteTitle) 评论与读后感")
+                        .font(.title3.weight(.bold))
+                    if item.service == 5 || item.service == 2 {
+                        Text("发表短评会同步更新你在 \(item.siteTitle) 的条目收藏备注")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
                 Spacer(minLength: 8)
                 if canPostToTracker {
                     if isLoggedInToTracker {
                         Button {
                             composingTracking = true
                         } label: {
-                            Label("写短评", systemImage: "square.and.pencil")
+                            Label((item.service == 5 || item.service == 2) ? "同步收藏短评" : "发表短评",
+                                  systemImage: "square.and.pencil")
                                 .font(.subheadline.weight(.medium))
                         }
                         .accessibilityIdentifier("details.tracker.compose")
@@ -727,7 +735,12 @@ struct WorkCommunitySection: View {
         let taskKey = "\(content?.contentKey ?? "")|\(trackingItem?.key ?? "")|\(communityRequest)"
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                Text("社区评论与读后感").font(.title3.weight(.bold))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Kototoro 社区读后感").font(.title3.weight(.bold))
+                    Text("公开社区 · 支持多条读后感与楼层回复")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 Spacer(minLength: 8)
                 Button {
                     composingCommunity = true
@@ -969,7 +982,11 @@ struct TrackingCommunityComposerSheet: View {
                 } header: {
                     Text("内容")
                 } footer: {
-                    Text("将使用已登录的 \(siteTitle) 账号发布。")
+                    if (service == 5 || service == 2), effectiveRemoteId != nil {
+                        Text("将同步更新你已登录的 \(siteTitle) 账号对该作品的收藏短评（每个作品仅保留一条）。")
+                    } else {
+                        Text("将使用已登录的 \(siteTitle) 账号发布。")
+                    }
                 }
                 if let error {
                     Section {
