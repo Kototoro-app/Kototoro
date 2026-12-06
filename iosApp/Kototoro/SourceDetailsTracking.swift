@@ -202,6 +202,10 @@ final class SourceDetailsEntry: ObservableObject {
     @Published private(set) var detailsError: String?
     @Published private(set) var supplement: IosTrackingSupplement?
     @Published private(set) var supplementError: String?
+    /// Automatic tracking-site match when opened from a plain source work without an existing binding.
+    @Published private(set) var recommendedTrackingItem: IosTrackingItem?
+    @Published private(set) var recommendedTrackingMatches: [IosTrackingItem] = []
+    @Published private(set) var isSearchingTracking = false
     /// The local work bound to the tracking work has been looked up, found or not.
     @Published private(set) var checkedBinding: Bool
     @Published private(set) var saving = false
@@ -216,6 +220,8 @@ final class SourceDetailsEntry: ObservableObject {
     private var supplementKey: String?
     private var supplementTask: Task<Void, Never>?
     private var detailsTask: Task<Void, Never>?
+    private var trackingSearchKey: String?
+    private var trackingSearchTask: Task<Void, Never>?
     private var boundChanged = false
 
     init(content: IosSourceContent) {
@@ -264,6 +270,91 @@ final class SourceDetailsEntry: ObservableObject {
         if Task.isCancelled && bound == nil { return }
         if let bound, work == nil { work = bound }
         checkedBinding = true
+    }
+
+    /// Automatically searches tracking sites for a plain source work that has no saved binding yet.
+    func autoMatchTracking(for content: IosSourceContent, tracking: IosTracking, preferredService: Int,
+                           existingBindings: [IosTrackingItem]) {
+        guard trackingItem == nil, existingBindings.isEmpty else {
+            recommendedTrackingItem = nil
+            recommendedTrackingMatches = []
+            isSearchingTracking = false
+            return
+        }
+        let key = "\(content.contentKey)|\(content.title)|\(preferredService)"
+        guard trackingSearchKey != key else { return }
+        trackingSearchKey = key
+        trackingSearchTask?.cancel()
+        let rawTitles = ([content.title] + content.altTitles)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        guard !rawTitles.isEmpty else { return }
+        let queries = Array(rawTitles.prefix(2))
+        let kind = content.mediaKind
+        let supported = tracking.sites.filter { $0.supports(mediaKind: kind) }.map { Int($0.id) }
+        var orderedSites: [Int] = []
+        if supported.contains(preferredService) { orderedSites.append(preferredService) }
+        for fallback in [5, 2, 9, 6, 3, 4, 1, 10] where supported.contains(fallback) && !orderedSites.contains(fallback) {
+            orderedSites.append(fallback)
+        }
+        let targetSites = Array(orderedSites.prefix(3))
+        guard !targetSites.isEmpty else { return }
+
+        isSearchingTracking = true
+        trackingSearchTask = Task { [weak self] in
+            var found: [IosTrackingItem] = []
+            let wanted = Set(rawTitles.map(TrackingSourceMatcher.normalized).filter { !$0.isEmpty })
+            for siteId in targetSites {
+                guard !Task.isCancelled else { return }
+                for query in queries {
+                    guard !Task.isCancelled else { return }
+                    if let page = try? await tracking.searchPage(service: Int32(siteId), query: query,
+                                                                 mediaKind: kind, page: 1),
+                       !page.items.isEmpty {
+                        found.append(contentsOf: page.items)
+                        break
+                    }
+                }
+            }
+            guard let self, !Task.isCancelled, self.trackingSearchKey == key else { return }
+            var seen = Set<String>()
+            let unique = found.filter { seen.insert($0.key).inserted }
+            let sorted = unique.sorted { lhs, rhs in
+                let lhsTitles = ([lhs.title] + lhs.alternateTitles).map(TrackingSourceMatcher.normalized)
+                let rhsTitles = ([rhs.title] + rhs.alternateTitles).map(TrackingSourceMatcher.normalized)
+                let lhsExact = lhsTitles.contains { wanted.contains($0) }
+                let rhsExact = rhsTitles.contains { wanted.contains($0) }
+                if lhsExact != rhsExact { return lhsExact }
+                return (lhs.score?.floatValue ?? 0) > (rhs.score?.floatValue ?? 0)
+            }
+            self.recommendedTrackingMatches = Array(sorted.prefix(8))
+            self.recommendedTrackingItem = sorted.first
+            self.isSearchingTracking = false
+            if let best = sorted.first {
+                self.loadSupplement(best, tracking: tracking)
+            }
+        }
+    }
+
+    func selectRecommendedTracking(_ item: IosTrackingItem, tracking: IosTracking) {
+        recommendedTrackingItem = item
+        loadSupplement(item, tracking: tracking)
+    }
+
+    func acceptRecommendedTracking(_ item: IosTrackingItem, for content: IosSourceContent, useMetadata: Bool,
+                                   accounts: TrackingAccountsModel, tracking: IosTracking) async {
+        saving = true
+        defer { saving = false }
+        do {
+            let outcome = try await accounts.bind(content: content, item: item, useMetadata: useMetadata,
+                                                  tracking: tracking)
+            boundChanged = true
+            bindNote = TrackingBindNotice.text(outcome, site: item.siteTitle, usedMetadata: useMetadata)
+            recommendedTrackingItem = nil
+            recommendedTrackingMatches = []
+        } catch {
+            bindNote = String(localized: "关联失败：\(error.localizedDescription)")
+        }
     }
 
     /// The site's full details. Owned by the entry rather than a view, so leaving or converging the page while
@@ -357,6 +448,7 @@ struct TrackingWorkLanding: View {
     @EnvironmentObject private var sources: SourcesModel
     @AppStorage("sources.showAdult") private var showAdult = false
     @AppStorage("tracking.work.autoBind") private var autoBind = true
+    @AppStorage("community_enabled") private var communityEnabled = false
     @State private var expandedSummary = false
     @State private var relatedSelection: TrackingPreviewSelection?
     @State private var scrollOffset: CGFloat = 0
@@ -398,6 +490,16 @@ struct TrackingWorkLanding: View {
                 } retry: {
                     entry.loadSupplement(item, tracking: tracking, force: true)
                 }
+                WorkCommunitySection(
+                    content: nil,
+                    trackingItem: displayed,
+                    supplement: entry.supplement,
+                    tracking: tracking,
+                    community: communityEnabled ? library.library?.community : nil,
+                    accountsModel: library.trackingAccounts,
+                    inset: 20,
+                    onRefreshSupplement: { entry.loadSupplement(item, tracking: tracking, force: true) }
+                )
             }
             .padding(.bottom, 32)
             .background(alignment: .top) { backdrop }

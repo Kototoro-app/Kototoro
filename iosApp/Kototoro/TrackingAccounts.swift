@@ -205,6 +205,29 @@ final class TrackingAccountsModel: NSObject, ObservableObject, ASWebAuthenticati
         } catch { try? await persist(service); throw error }
     }
 
+    func supportsCommunityPosting(service: Int32) -> Bool {
+        api?.supportsCommunityPosting(service: service) == true
+    }
+
+    func postCommunityComment(service: Int32, kind: String, remoteId: Int64?, text: String, score: Float? = nil) async throws {
+        guard let api else { throw TrackingError.message(String(localized: "请先连接账号")) }
+        do {
+            _ = try await api.postCommunityComment(service: service, mediaKind: kind,
+                                                   remoteId: remoteId.map { KotlinLong(value: $0) },
+                                                   text: text, score: score.map { KotlinFloat(value: $0) })
+            try await persist(service)
+        } catch { try? await persist(service); throw error }
+    }
+
+    func replyToCommunityThread(service: Int32, targetId: String, isForumThread: Bool, text: String) async throws {
+        guard let api else { throw TrackingError.message(String(localized: "请先连接账号")) }
+        do {
+            _ = try await api.replyToCommunityThread(service: service, targetId: targetId,
+                                                     isForumThread: isForumThread, text: text)
+            try await persist(service)
+        } catch { try? await persist(service); throw error }
+    }
+
     func syncAfterReading(_ content: IosSourceContent, tracking: IosTracking?) async {
         await prepare(tracking)
         guard let api, !syncing.contains(content.id) else { return }

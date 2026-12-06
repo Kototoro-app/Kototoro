@@ -147,19 +147,10 @@ struct BrowseHomeView: View {
         IosBrowseHome.shared.heroSection(sections: sections, preferSeries: seriesSchedule, preferAnime: tmdbAnime)
     }
 
-    /// The preview rails once the lead shows its section: that section leaves the rails and the next ones move up.
-    private var railsBelowLead: [IosTrackingDiscoverySection] {
-        // A calendar that leads the page stays as a rail: its day strip is the only way to browse other days, and the
-        // lead shows too few works for the overlap to matter.
-        IosBrowseHome.shared.homeSections(sections: sections, preferSeries: seriesSchedule,
-                                          excluding: scheduleSection == nil ? leadSection?.id : nil,
-                                          preferAnime: tmdbAnime)
-    }
-
-    /// The rails shown under the lead. A non-calendar lead's section is left out only while the lead has works, so a
-    /// failed or empty lead never costs the page that section; a calendar always stays, for its day strip.
+    /// The rails shown under the lead. Keeps the lead's section in place so its header, controls and "全部" entry
+    /// stay accessible; `railItems` deduplicates items already shown in the top immersive hero.
     private func homeSections(leading heroes: [IosTrackingItem]) -> [IosTrackingDiscoverySection] {
-        heroes.isEmpty ? previewSections : railsBelowLead
+        previewSections
     }
 
     /// The release calendar that leads the page with today's works, whether or not it is also a rail.
@@ -194,7 +185,7 @@ struct BrowseHomeView: View {
         for item in heroes {
             if item.coverUrl != nil, seen.insert(item.key).inserted { result.append(item) }
         }
-        for section in previewSections + railsBelowLead {
+        for section in previewSections {
             guard let list = rails[railRequest(section)]?.items else { continue }
             for item in list where item.coverUrl != nil && seen.insert(item.key).inserted {
                 result.append(item)
@@ -215,7 +206,7 @@ struct BrowseHomeView: View {
     private var eagerRailRequests: [TrackingSectionRequest] {
         guard tracking != nil else { return [] }
         var requests: [TrackingSectionRequest] = []
-        for section in previewSections.prefix(2) + railsBelowLead.prefix(2) {
+        for section in previewSections.prefix(2) {
             let request = railRequest(section)
             if !requests.contains(request) { requests.append(request) }
         }
@@ -233,7 +224,7 @@ struct BrowseHomeView: View {
     /// Every request the current site/kind/day may display across all home rails.
     private var allRailRequests: Set<TrackingSectionRequest> {
         var set = Set(eagerRailRequests)
-        for section in previewSections + railsBelowLead {
+        for section in previewSections {
             set.insert(railRequest(section))
         }
         return set
@@ -262,12 +253,22 @@ struct BrowseHomeView: View {
     }
 
     private var heroes: [IosTrackingItem] {
-        let planned = scheduleSection.flatMap { rails[railRequest($0, day: today)]?.items } ?? []
-        let recentLead = recentLeadSection.flatMap { rails[railRequest($0)]?.items } ?? []
+        let planned = scheduleSection.flatMap { rails[railRequest($0)]?.items } ?? []
+        let recentLeadRaw = recentLeadSection.flatMap { rails[railRequest($0)]?.items } ?? []
+        let recentLeadDate = recentLeadSection.flatMap { selectedReleaseDates[$0.id] }
+        let recentLead = recentLeadDate.map { d in
+            let filtered = recentLeadRaw.filter { $0.releaseDate == d }
+            return filtered.isEmpty ? recentLeadRaw : filtered
+        } ?? recentLeadRaw
         let recent = trends[baseIdentity] ?? []
         let withArtwork = planned.filter { $0.coverUrl != nil }
         let recentLeadWithArtwork = recentLead.filter { $0.coverUrl != nil }
-        let released = newReleases?.items ?? []
+        let releasedRaw = newReleases?.items ?? []
+        let releasedDate = selectedReleaseDates["new_releases"]
+        let released = releasedDate.map { d in
+            let filtered = releasedRaw.filter { $0.releaseDate == d }
+            return filtered.isEmpty ? releasedRaw : filtered
+        } ?? releasedRaw
         let timelyLead = recentLeadSection?.canLeadHero == true
         let datedCount = !recent.isEmpty ? recent.count : (timelyLead ? recentLeadWithArtwork.count : 0)
         let fallbackCount = (!timelyLead && recent.isEmpty) ? recentLeadWithArtwork.count : 0
@@ -414,15 +415,31 @@ struct BrowseHomeView: View {
                 }
                 status
                 releaseFailureNotice
-                if !next.isEmpty { upNextSection(next) }
+                ForEach(railItems(leading: items, personal: personal)) { rail in
+                    let rawEmpty = rails[railRequest(rail.section)]?.items.isEmpty ?? true
+                    if rail.section.isSchedule || !rail.items.isEmpty || rawEmpty {
+                        siteSection(rail.section, items: rail.items, primary: rail.primary, style: rail.style)
+                    }
+                }
                 if let selectedSite, !personal.isEmpty {
                     personalRecommendationSection(site: selectedSite, items: personal)
                 }
-                ForEach(railItems(leading: items, personal: personal)) { rail in
-                    siteSection(rail.section, items: rail.items, primary: rail.primary, style: rail.style)
-                }
                 if let genreSection, let selectedSite {
                     genreWallSection(genreSection, site: selectedSite, pool: loadedArtworkPool(leading: items))
+                }
+                if !next.isEmpty { upNextSection(next) }
+                if let selectedSite, let tracking {
+                    BrowseCommunitySection(
+                        site: selectedSite,
+                        mediaKind: siteKind,
+                        tracking: tracking,
+                        accountsModel: library.trackingAccounts,
+                        onOpenWork: onPreview,
+                        onLogin: { accountSheetSite = AccountSheetTarget(site: selectedSite) }
+                    )
+                }
+                if communityEnabled, let community = library.library?.community {
+                    CommunityHighlightsSection(community: community)
                 }
                 suggestionsSection(excluding: Set(next.map(\.key)))
             }
@@ -578,10 +595,22 @@ struct BrowseHomeView: View {
 
     private var heroSourceTitle: String {
         if let newReleases {
+            if let date = selectedReleaseDates["new_releases"] {
+                return "\(date) 发售"
+            }
             return newReleases.releasedToday ? String(localized: "今日发售") : String(localized: "本周新刊")
         }
-        if let recentLeadSection { return recentLeadSection.title }
+        if let recentLeadSection {
+            if let date = selectedReleaseDates[recentLeadSection.id] {
+                return "\(recentLeadSection.title) · \(date)"
+            }
+            return recentLeadSection.title
+        }
         if !isSchedule { return String(localized: "近一小时趋势") }
+        if dayOffset != 0 {
+            let dayText = selectedDay.formatted(.dateTime.month().day().weekday(.abbreviated))
+            return selectedSite?.id == 5 ? "\(dayText) 周排期" : "\(dayText) 排期"
+        }
         if selectedSite?.id == 5 { return String(localized: "今日周排期") }
         return String(localized: "今日排期")
     }
@@ -738,22 +767,26 @@ struct BrowseHomeView: View {
     // MARK: Up next
 
     private func upNextSection(_ items: [IosUpNextItem]) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let tileWidth: CGFloat = 76
+        let tileHeight: CGFloat = 114
+        let rows = Array(repeating: GridItem(.fixed(tileHeight), spacing: 8), count: items.count > 2 ? 2 : 1)
+        return VStack(alignment: .leading, spacing: 8) {
             SectionHeader(title: String(localized: "接下来")) {
                 Button { openRecords() } label: { AllLabel() }
                     .allEntry(String(localized: "接下来"), identifier: "browse.upNext.all")
             }
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 10) {
+                LazyHGrid(rows: rows, spacing: 8) {
                     ForEach(items, id: \.key) { item in
                         UpNextCard(runtime: model.runtime, item: item) {
                             openResume(CategoryContent(content: item.content))
                         }
+                        .frame(width: tileWidth, height: tileHeight)
                     }
                 }
                 .scrollTargetLayout()
                 .padding(.horizontal, 16)
-                .padding(.vertical, 6)
+                .padding(.vertical, 4)
             }
             .scrollTargetBehavior(.viewAligned)
             .accessibilityElement(children: .contain)
@@ -1208,72 +1241,75 @@ private struct TrailingIconLabelStyle: LabelStyle {
     }
 }
 
-/// A wide card of “接下来”: cover, title, where to continue or what is new, the progress, and a resume button.
+/// A compact, title-free portrait cover tile of “接下来” with a subtle progress bar and quick resume button.
 private struct UpNextCard: View {
     let runtime: IosSources?
     let item: IosUpNextItem
     let resume: () -> Void
-    @ScaledMetric(relativeTo: .subheadline) private var width: CGFloat = 252
-    @ScaledMetric(relativeTo: .subheadline) private var coverWidth: CGFloat = 50
-    @ScaledMetric(relativeTo: .subheadline) private var buttonSide: CGFloat = 34
 
     private var video: Bool { item.content.mediaKind == "VIDEO" }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 15, style: .continuous)
-        HStack(spacing: 10) {
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        ZStack(alignment: .bottomTrailing) {
             NavigationLink {
                 if let runtime { SourceDetailsView(runtime: runtime, content: item.content) }
             } label: {
-                HStack(spacing: 10) {
-                    cover
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(item.content.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                        Text(UpNextText.detail(item)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                Color.clear
+                    .aspectRatio(2 / 3, contentMode: .fit)
+                    .overlay { if let runtime { CoverImage(runtime: runtime, content: item.content) } }
+                    .overlay(alignment: .bottom) {
+                        LinearGradient(
+                            colors: [.clear, .black.opacity(0.45)],
+                            startPoint: .center,
+                            endPoint: .bottom
+                        )
+                    }
+                    .overlay(alignment: .topTrailing) {
+                        if item.newChapters > 0 {
+                            Text(verbatim: "+\(item.newChapters)")
+                                .font(.system(size: 10, weight: .bold).monospacedDigit())
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 2)
+                                .background(Color.accentColor, in: .capsule)
+                                .padding(5)
+                        }
+                    }
+                    .overlay(alignment: .bottom) {
                         if item.hasProgress && item.progress > 0 && item.progress < 0.995 {
                             ProgressView(value: Double(item.progress))
                                 .progressViewStyle(.linear)
-                                .tint(.accentColor)
+                                .tint(.white)
+                                .scaleEffect(y: 0.7, anchor: .bottom)
+                                .padding(.horizontal, 5)
+                                .padding(.bottom, 4)
                                 .accessibilityHidden(true)
                         }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .contentShape(Rectangle())
+                    .clipShape(shape)
+                    .background(shape.fill(.quaternary))
+                    .contentShape(shape)
             }
             .buttonStyle(.plain)
-            .accessibilityElement(children: .combine)
             .accessibilityLabel(UpNextText.accessibility(item))
             .accessibilityIdentifier("browse.upNext.\(item.content.id)")
+
             Button(action: resume) {
                 Image(systemName: video ? "play.fill" : "book.fill")
-                    .font(.subheadline.weight(.semibold))
-                    .frame(width: buttonSide, height: buttonSide)
-                    .background(Color.accentColor.opacity(0.14), in: .circle)
-                    .foregroundStyle(.tint)
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 24, height: 24)
+                    .background(.ultraThinMaterial, in: .circle)
             }
             .buttonStyle(.plain)
             .disabled(runtime == nil)
+            .padding(5)
             .accessibilityLabel(video ? String(localized: "继续播放：\(item.content.title)")
                                       : String(localized: "继续阅读：\(item.content.title)"))
             .accessibilityIdentifier("browse.upNext.resume.\(item.content.id)")
         }
-        .padding(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 9))
-        .frame(width: width)
-        .background(shape.fill(Color(uiColor: .secondarySystemGroupedBackground)))
-        .shadow(color: .black.opacity(0.08), radius: 8, y: 3)
-    }
-
-    @ViewBuilder
-    private var cover: some View {
-        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
-        Color.clear
-            .aspectRatio(2 / 3, contentMode: .fit)
-            .overlay { if let runtime { CoverImage(runtime: runtime, content: item.content) } }
-            .clipShape(shape)
-            .background(shape.fill(.quaternary))
-            .frame(width: coverWidth)
-            .accessibilityHidden(true)
+        .shadow(color: .black.opacity(0.08), radius: 4, y: 2)
     }
 }
 

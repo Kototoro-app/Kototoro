@@ -454,7 +454,19 @@ struct TrackingDiscoveryView: View {
         IosTrackingDiscovery.shared.sections(service: Int32(service), mediaKind: mediaKind)
     }
 
+    private var supportsCommunitySection: Bool {
+        tracking?.supportsCommunity(service: Int32(service), mediaKind: mediaKind) == true
+    }
+
+    private var isCommunitySelected: Bool {
+        guard supportsCommunitySection else { return false }
+        let wanted = sectionOverride ?? (serviceOverride == nil ? initialSection : nil)
+            ?? memory.section(service: service, kind: mediaKind)
+        return wanted == TrackingCommunitySectionId
+    }
+
     private var section: IosTrackingDiscoverySection? {
+        if isCommunitySelected { return nil }
         let all = sections
         // The home's section applies to the site it was opened for; another site falls back to its remembered one.
         let wanted = sectionOverride ?? (serviceOverride == nil ? initialSection : nil)
@@ -495,12 +507,22 @@ struct TrackingDiscoveryView: View {
     var body: some View {
         let all = sections
         let section = self.section
+        let communityActive = isCommunitySelected
         let request = self.request
         let feed = request.flatMap { feeds[$0] }
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                sectionBar(all, selectedId: section?.id)
-                if let section {
+                sectionBar(all, selectedId: communityActive ? TrackingCommunitySectionId : section?.id)
+                if communityActive, let tracking {
+                    TrackingCommunityFeedView(
+                        service: service,
+                        mediaKind: mediaKind,
+                        site: sites.first { Int($0.id) == service },
+                        tracking: tracking,
+                        accountsModel: library.trackingAccounts,
+                        onOpenWork: onPreview
+                    )
+                } else if let section {
                     controls(section)
                     header(section)
                     results(section: section, request: request, feed: feed)
@@ -547,6 +569,19 @@ struct TrackingDiscoveryView: View {
                         .accessibilityAddTraits(selected ? .isSelected : [])
                         .accessibilityIdentifier("discovery.section.\(item.id)")
                         .id(item.id)
+                    }
+                    if supportsCommunitySection {
+                        let selected = selectedId == TrackingCommunitySectionId
+                        Button {
+                            sectionOverride = TrackingCommunitySectionId
+                            memory.remember(section: TrackingCommunitySectionId, service: service, kind: mediaKind)
+                        } label: {
+                            DiscoveryChip(title: String(localized: "社区 · 评论与文章"), selected: selected)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                        .accessibilityIdentifier("discovery.section.community")
+                        .id(TrackingCommunitySectionId)
                     }
                 }
                 .padding(.horizontal)

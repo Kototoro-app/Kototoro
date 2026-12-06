@@ -95,6 +95,7 @@ class PublicTrackingApi(
     private val bangumi = BangumiDiscoveryApi(client)
     private val additional = AdditionalTrackingApi(client, clientIds)
     private val supplements = TrackingSupplementApi(client, clientIds, ::catalogItem, bangumiBaseUrl)
+    private val community = TrackingCommunityApi(client, ::catalogItem)
     private val bangumiSections = BangumiSections(bangumi, bangumiBaseUrl) { json, kind -> bangumiItem(json, kind) }
     private val anilistSections = AniListSections(additional.http) { json, kind -> anilistItem(json, kind) }
     private val malSections = MalSections(additional.http, additional::mal)
@@ -277,6 +278,16 @@ class PublicTrackingApi(
             else -> supplements.load(site, id, kind)
         }
     }
+
+    fun supportsCommunity(site: PublicTrackingSite, mediaKind: String): Boolean =
+        community.supports(site, mediaKind)
+
+    suspend fun communityFeed(
+        site: PublicTrackingSite,
+        mediaKind: String,
+        kind: String = TrackingCommunityKinds.REVIEW,
+        page: Int = 1,
+    ): TrackingCommunityPage = community.feed(site, mediaKind, kind, page)
 
     internal fun catalogItem(site: PublicTrackingSite, json: JsonObject, kind: String): TrackingMetadata = when (site) {
         PublicTrackingSite.BANGUMI -> bangumiItem(json, kind)

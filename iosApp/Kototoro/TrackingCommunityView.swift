@@ -1,0 +1,928 @@
+import KototoroShared
+import SwiftUI
+
+let TrackingCommunitySectionId = "community"
+
+// MARK: - Tracking Site Community Feed (Browse & Discovery Pages)
+
+/// Community articles/reviews and discussions/comments for one tracking site and media kind, with login & posting.
+struct TrackingCommunityFeedView: View {
+    let service: Int
+    let mediaKind: String
+    let site: IosTrackingSite?
+    let tracking: IosTracking
+    @ObservedObject var accountsModel: TrackingAccountsModel
+    let onOpenWork: (IosTrackingItem) -> Void
+
+    @State private var postKind = "REVIEW"
+    @State private var posts: [IosTrackingCommunityPost] = []
+    @State private var page = 1
+    @State private var hasMore = false
+    @State private var loading = false
+    @State private var error: String?
+    @State private var expandedIds: Set<String> = []
+    @State private var showingLogin = false
+    @State private var showingComposer = false
+    @State private var replyTarget: ReplyPostTarget?
+
+    private struct ReplyPostTarget: Identifiable {
+        let post: IosTrackingCommunityPost
+        var id: String { post.id }
+    }
+
+    private var service32: Int32 { Int32(service) }
+    private var isLoggedIn: Bool { accountsModel.accounts[service32] != nil }
+    private var canPost: Bool { accountsModel.supportsCommunityPosting(service: service32) }
+    private var requestIdentity: String { "\(service)|\(mediaKind)|\(postKind)" }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Picker("社区内容", selection: $postKind) {
+                Text("文章 / 长评").tag("REVIEW")
+                Text("评论 / 讨论").tag("COMMENT")
+            }
+            .pickerStyle(.segmented)
+            .padding(.horizontal)
+            .accessibilityIdentifier("discovery.community.kind")
+
+            accountActionBar
+                .padding(.horizontal)
+
+            if loading && posts.isEmpty {
+                ProgressView("正在读取社区内容…")
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 32)
+            } else if let error, posts.isEmpty {
+                VStack(spacing: 10) {
+                    Text(error).font(.subheadline).foregroundStyle(.secondary)
+                    Button("重试") { Task { await load(page: 1, reset: true) } }
+                        .buttonStyle(.bordered)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 28)
+            } else if posts.isEmpty {
+                ContentUnavailableView(
+                    postKind == "REVIEW" ? "暂无文章或长评" : "暂无评论或讨论",
+                    systemImage: "text.bubble",
+                    description: Text("该追踪网站当前分区暂无可展示的公开社区内容。")
+                )
+            } else {
+                LazyVStack(spacing: 12) {
+                    ForEach(posts, id: \.id) { post in
+                        communityPostCard(post)
+                    }
+                    if hasMore {
+                        Button {
+                            Task { await load(page: page + 1, reset: false) }
+                        } label: {
+                            HStack(spacing: 8) {
+                                if loading { ProgressView() }
+                                Text(loading ? "正在加载…" : "加载更多")
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(loading)
+                    }
+                }
+                .padding(.horizontal)
+            }
+        }
+        .task(id: requestIdentity) {
+            await accountsModel.prepare(tracking)
+            await load(page: 1, reset: true)
+        }
+        .sheet(isPresented: $showingLogin) {
+            if let site {
+                NavigationStack {
+                    TrackingAccountView(site: site, model: accountsModel)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) { Button("完成") { showingLogin = false } }
+                        }
+                }
+            }
+        }
+        .sheet(isPresented: $showingComposer, onDismiss: {
+            Task { await load(page: 1, reset: true) }
+        }) {
+            TrackingCommunityComposerSheet(
+                service: service32,
+                siteTitle: site?.title ?? "",
+                mediaKind: mediaKind,
+                remoteId: nil,
+                workTitle: nil,
+                accountsModel: accountsModel
+            )
+        }
+        .sheet(item: $replyTarget, onDismiss: {
+            Task { await load(page: 1, reset: true) }
+        }) { target in
+            TrackingThreadReplySheet(
+                service: service32,
+                targetId: target.post.replyTargetId ?? "",
+                author: target.post.author,
+                excerpt: target.post.title.isEmpty ? target.post.content : target.post.title,
+                isForumThread: true,
+                accountsModel: accountsModel
+            )
+        }
+    }
+
+    @ViewBuilder
+    private var accountActionBar: some View {
+        HStack(spacing: 12) {
+            if let username = accountsModel.accounts[service32] {
+                Label("已登录 · \(username)", systemImage: "person.crop.circle.badge.checkmark")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                if service == 2 {
+                    Button {
+                        showingComposer = true
+                    } label: {
+                        Label("发表动态", systemImage: "square.and.pencil")
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .accessibilityIdentifier("discovery.community.compose")
+                } else if canPost {
+                    Text("打开任意作品即可发表评论")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            } else if let site, site.supportsAccount {
+                Label("登录后可发表评论与回复", systemImage: "person.crop.circle")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+                Button("登录 \(site.title)") { showingLogin = true }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .accessibilityIdentifier("discovery.community.login")
+            }
+        }
+        .padding(12)
+        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 14))
+    }
+
+    private func communityPostCard(_ post: IosTrackingCommunityPost) -> some View {
+        let expanded = expandedIds.contains(post.id)
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                CommunityAuthorAvatar(name: post.author, avatarUrl: post.authorAvatarUrl, size: 32)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: post.author).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    if let postedAt = post.postedAt, !postedAt.isEmpty {
+                        Text(verbatim: postedAt).font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
+                Spacer(minLength: 0)
+                if let rating = post.rating, rating.floatValue > 0 {
+                    HStack(spacing: 3) {
+                        Image(systemName: "star.fill").font(.caption2).foregroundStyle(.orange)
+                        Text(String(format: "%.1f", rating.floatValue)).font(.caption.weight(.semibold).monospacedDigit())
+                    }
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(Color.orange.opacity(0.12), in: .capsule)
+                }
+            }
+
+            if !post.title.isEmpty {
+                Text(verbatim: post.title)
+                    .font(.headline)
+                    .lineLimit(expanded ? nil : 2)
+            }
+
+            if !post.content.isEmpty && post.content != post.title {
+                Text(verbatim: post.content)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(expanded ? nil : 4)
+                    .textSelection(.enabled)
+                if post.content.count > 120 {
+                    Button(expanded ? "收起" : "展开全文") {
+                        if expanded { expandedIds.remove(post.id) } else { expandedIds.insert(post.id) }
+                    }
+                    .font(.caption.weight(.semibold))
+                }
+            }
+
+            if let subject = post.subject {
+                Button { onOpenWork(subject) } label: {
+                    HStack(spacing: 10) {
+                        TrackingCoverImage(urlString: subject.coverUrl) {
+                            Rectangle().fill(.quaternary)
+                        }
+                        .frame(width: 34, height: 48)
+                        .clipShape(.rect(cornerRadius: 6))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: subject.title)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                            Text("查看关联作品详情")
+                                .font(.caption2)
+                                .foregroundStyle(Color.accentColor)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary)
+                    }
+                    .padding(8)
+                    .background(Color(.tertiarySystemFill).opacity(0.6), in: .rect(cornerRadius: 10))
+                }
+                .buttonStyle(.plain)
+            }
+
+            HStack(spacing: 14) {
+                if let count = post.repliesCount {
+                    Label("\(count.intValue) 条回复", systemImage: "bubble.right")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                if post.replyTargetId != nil, isLoggedIn, (service == 1 || service == 2) {
+                    Button {
+                        replyTarget = ReplyPostTarget(post: post)
+                    } label: {
+                        Label("回复", systemImage: "arrowshape.turn.up.left")
+                            .font(.caption.weight(.medium))
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                }
+                if let urlStr = post.url, let url = URL(string: urlStr) {
+                    Link(destination: url) {
+                        Label("原文", systemImage: "arrow.up.right.square").font(.caption.weight(.medium))
+                    }
+                }
+            }
+        }
+        .padding(14)
+        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 16))
+        .accessibilityIdentifier("discovery.community.post.\(post.id)")
+    }
+
+    private func load(page targetPage: Int, reset: Bool) async {
+        if reset { posts = []; page = 1; hasMore = false }
+        loading = true
+        error = nil
+        do {
+            let result = try await tracking.communityFeed(
+                service: service32,
+                mediaKind: mediaKind,
+                kind: postKind,
+                page: Int32(targetPage)
+            )
+            guard !Task.isCancelled else { return }
+            if reset {
+                posts = result.posts
+            } else {
+                let existing = Set(posts.map(\.id))
+                posts.append(contentsOf: result.posts.filter { !existing.contains($0.id) })
+            }
+            page = targetPage
+            hasMore = result.hasMore
+        } catch {
+            guard !Task.isCancelled else { return }
+            self.error = error.localizedDescription
+        }
+        loading = false
+    }
+}
+
+// MARK: - Browse Home Community Rail
+
+/// Community preview rail on the iOS Browse home page for the active tracking site and media kind.
+struct BrowseCommunitySection: View {
+    let site: IosTrackingSite
+    let mediaKind: String
+    let tracking: IosTracking
+    @ObservedObject var accountsModel: TrackingAccountsModel
+    let onOpenWork: (IosTrackingItem) -> Void
+    let onLogin: () -> Void
+
+    @State private var posts: [IosTrackingCommunityPost] = []
+    @State private var loading = false
+    @State private var showingComposer = false
+
+    private var service32: Int32 { site.id }
+    private var isLoggedIn: Bool { accountsModel.accounts[service32] != nil }
+
+    var body: some View {
+        if tracking.supportsCommunity(service: service32, mediaKind: mediaKind) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .firstTextBaseline) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("社区 · 评论与文章").font(.title3.weight(.bold))
+                        Text("\(site.title) 最新长评与讨论").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 8)
+                    if isLoggedIn && site.id == 2 {
+                        Button("发表") { showingComposer = true }
+                            .font(.subheadline.weight(.medium))
+                            .accessibilityIdentifier("browse.community.compose")
+                    } else if !isLoggedIn && site.supportsAccount {
+                        Button("登录") { onLogin() }
+                            .font(.subheadline.weight(.medium))
+                            .accessibilityIdentifier("browse.community.login")
+                    }
+                    NavigationLink {
+                        TrackingDiscoveryView(
+                            service: Int(site.id),
+                            mediaKind: mediaKind,
+                            sectionId: TrackingCommunitySectionId
+                        )
+                    } label: {
+                        HStack(spacing: 3) {
+                            Text("全部")
+                            Image(systemName: "chevron.right").font(.caption2.weight(.bold))
+                        }
+                        .font(.subheadline.weight(.medium))
+                    }
+                    .accessibilityIdentifier("browse.community.all")
+                }
+                .padding(.horizontal, 16)
+
+                if loading && posts.isEmpty {
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 16)
+                } else if posts.isEmpty {
+                    Text("点击“全部”浏览或发表社区评论与文章")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 16)
+                } else {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(alignment: .top, spacing: 12) {
+                            ForEach(posts.prefix(10), id: \.id) { post in
+                                Button {
+                                    if let subject = post.subject { onOpenWork(subject) }
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 8) {
+                                        HStack(spacing: 6) {
+                                            CommunityAuthorAvatar(name: post.author, avatarUrl: post.authorAvatarUrl, size: 22)
+                                            Text(verbatim: post.author).font(.caption.weight(.semibold)).lineLimit(1)
+                                            Spacer(minLength: 0)
+                                            if let rating = post.rating, rating.floatValue > 0 {
+                                                Label(String(format: "%.1f", rating.floatValue), systemImage: "star.fill")
+                                                    .font(.caption2.weight(.semibold))
+                                                    .foregroundStyle(.orange)
+                                            }
+                                        }
+                                        if !post.title.isEmpty {
+                                            Text(verbatim: post.title)
+                                                .font(.subheadline.weight(.semibold))
+                                                .foregroundStyle(.primary)
+                                                .lineLimit(2)
+                                        }
+                                        Text(verbatim: post.content)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(3)
+                                        Spacer(minLength: 0)
+                                        if let subject = post.subject {
+                                            Text(verbatim: subject.title)
+                                                .font(.caption2.weight(.medium))
+                                                .foregroundStyle(Color.accentColor)
+                                                .lineLimit(1)
+                                        }
+                                    }
+                                    .padding(12)
+                                    .frame(width: 240, height: 152, alignment: .topLeading)
+                                    .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 16))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                    }
+                }
+            }
+            .task(id: "\(site.id)|\(mediaKind)") {
+                loading = true
+                if let page = try? await tracking.communityFeed(service: service32, mediaKind: mediaKind,
+                                                                kind: "REVIEW", page: 1) {
+                    posts = page.posts
+                }
+                loading = false
+            }
+            .sheet(isPresented: $showingComposer) {
+                TrackingCommunityComposerSheet(
+                    service: service32,
+                    siteTitle: site.title,
+                    mediaKind: mediaKind,
+                    remoteId: nil,
+                    workTitle: nil,
+                    accountsModel: accountsModel
+                )
+            }
+        }
+    }
+}
+
+// MARK: - Unified Work Detail Community Section
+
+/// Inline comments, reviews/articles, and reply/compose actions for a work's unified details page.
+struct WorkCommunitySection: View {
+    let content: IosSourceContent?
+    let trackingItem: IosTrackingItem?
+    let supplement: IosTrackingSupplement?
+    let tracking: IosTracking?
+    let community: IosCommunityDetails?
+    @ObservedObject var accountsModel: TrackingAccountsModel
+    let inset: CGFloat
+    let onRefreshSupplement: () -> Void
+
+    @State private var communityComments: [IosCommunityComment] = []
+    @State private var loadingCommunity = false
+    @State private var communityError: String?
+    @State private var communityRequest = 0
+    @State private var revealedSpoilers: Set<String> = []
+    @State private var expandedReviews: Set<String> = []
+
+    @State private var composingCommunity = false
+    @State private var replyingCommunity: IosCommunityComment?
+    @State private var composingTracking = false
+    @State private var replyingTracking: IosTrackingCommentThread?
+    @State private var loginTarget: LoginSiteTarget?
+
+    private struct LoginSiteTarget: Identifiable {
+        let site: IosTrackingSite
+        var id: Int32 { site.id }
+    }
+
+    private var trackingSite: IosTrackingSite? {
+        guard let item = trackingItem, let tracking else { return nil }
+        return tracking.sites.first { $0.id == item.service }
+    }
+
+    private var isLoggedInToTracker: Bool {
+        guard let item = trackingItem else { return false }
+        return accountsModel.accounts[item.service] != nil
+    }
+
+    private var canPostToTracker: Bool {
+        guard let item = trackingItem else { return false }
+        return accountsModel.supportsCommunityPosting(service: item.service)
+    }
+
+    var body: some View {
+        let reviews = supplement?.reviews ?? []
+        let trackerComments = supplement?.comments ?? []
+        let hasAnyTracker = trackingItem != nil && (!reviews.isEmpty || !trackerComments.isEmpty || canPostToTracker)
+        let hasCommunity = community != nil && (content?.isNsfw != true)
+
+        if hasAnyTracker || hasCommunity {
+            VStack(alignment: .leading, spacing: 20) {
+                if hasAnyTracker, let item = trackingItem {
+                    trackerSection(item: item, reviews: reviews, comments: trackerComments)
+                }
+                if hasCommunity, let community {
+                    kototoroCommunitySection(community: community)
+                }
+            }
+            .sheet(isPresented: $composingCommunity, onDismiss: { communityRequest += 1 }) {
+                if let community {
+                    CommunityCommentComposer(community: community, content: content,
+                                             trackingItem: trackingItem, replyTo: nil)
+                }
+            }
+            .sheet(item: Binding(
+                get: { replyingCommunity.map { CommunityReplyBox(comment: $0) } },
+                set: { if $0 == nil { replyingCommunity = nil } }
+            ), onDismiss: { communityRequest += 1 }) { box in
+                if let community {
+                    CommunityCommentComposer(community: community, content: content,
+                                             trackingItem: trackingItem, replyTo: box.comment)
+                }
+            }
+            .sheet(isPresented: $composingTracking, onDismiss: onRefreshSupplement) {
+                if let item = trackingItem {
+                    TrackingCommunityComposerSheet(
+                        service: item.service,
+                        siteTitle: item.siteTitle,
+                        mediaKind: item.mediaKind,
+                        remoteId: Int64(item.remoteId),
+                        workTitle: item.title,
+                        accountsModel: accountsModel
+                    )
+                }
+            }
+            .sheet(item: Binding(
+                get: { replyingTracking.map { TrackerReplyBox(thread: $0) } },
+                set: { if $0 == nil { replyingTracking = nil } }
+            ), onDismiss: onRefreshSupplement) { box in
+                if let item = trackingItem {
+                    TrackingThreadReplySheet(
+                        service: item.service,
+                        targetId: box.thread.replyTargetId ?? "",
+                        author: box.thread.author,
+                        excerpt: box.thread.content,
+                        isForumThread: item.service == 1,
+                        accountsModel: accountsModel
+                    )
+                }
+            }
+            .sheet(item: $loginTarget) { target in
+                NavigationStack {
+                    TrackingAccountView(site: target.site, model: accountsModel)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) { Button("完成") { loginTarget = nil } }
+                        }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func trackerSection(item: IosTrackingItem, reviews: [IosTrackingReview],
+                                comments: [IosTrackingCommentThread]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("\(item.siteTitle) 评论与读后感")
+                    .font(.title3.weight(.bold))
+                Spacer(minLength: 8)
+                if canPostToTracker {
+                    if isLoggedInToTracker {
+                        Button {
+                            composingTracking = true
+                        } label: {
+                            Label("写短评", systemImage: "square.and.pencil")
+                                .font(.subheadline.weight(.medium))
+                        }
+                        .accessibilityIdentifier("details.tracker.compose")
+                    } else if let site = trackingSite, site.supportsAccount {
+                        Button("登录发表") { loginTarget = LoginSiteTarget(site: site) }
+                            .font(.subheadline.weight(.medium))
+                            .accessibilityIdentifier("details.tracker.login")
+                    }
+                }
+            }
+            .padding(.horizontal, inset)
+
+            if !reviews.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("长评 / 文章")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, inset)
+                    ForEach(reviews.prefix(6), id: \.id) { review in
+                        let expanded = expandedReviews.contains(review.id)
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 8) {
+                                CommunityAuthorAvatar(name: review.author, avatarUrl: review.avatarUrl, size: 24)
+                                Text(verbatim: review.author).font(.caption.weight(.semibold))
+                                if let postedAt = review.postedAt, !postedAt.isEmpty {
+                                    Text(verbatim: postedAt).font(.caption2).foregroundStyle(.secondary)
+                                }
+                                Spacer(minLength: 0)
+                                if let rating = review.rating, rating.floatValue > 0 {
+                                    Label(String(format: "%.1f", rating.floatValue), systemImage: "star.fill")
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(.orange)
+                                }
+                            }
+                            if !review.title.isEmpty {
+                                Text(verbatim: review.title).font(.subheadline.weight(.semibold))
+                            }
+                            if !review.excerpt.isEmpty {
+                                Text(verbatim: review.excerpt)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(expanded ? nil : 3)
+                                    .textSelection(.enabled)
+                            }
+                            HStack(spacing: 12) {
+                                if review.excerpt.count > 100 {
+                                    Button(expanded ? "收起" : "展开") {
+                                        if expanded { expandedReviews.remove(review.id) } else { expandedReviews.insert(review.id) }
+                                    }
+                                    .font(.caption.weight(.medium))
+                                }
+                                if let url = URL(string: review.url), !review.url.isEmpty {
+                                    Link(destination: url) {
+                                        Label("阅读全文", systemImage: "arrow.up.right.square").font(.caption)
+                                    }
+                                }
+                            }
+                        }
+                        .padding(12)
+                        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 14))
+                        .padding(.horizontal, inset)
+                    }
+                }
+            }
+
+            if !comments.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("短评 / 讨论")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, inset)
+                    ForEach(comments.prefix(12), id: \.id) { thread in
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(alignment: .top, spacing: 8) {
+                                CommunityAuthorAvatar(name: thread.author, avatarUrl: thread.avatarUrl, size: 28)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    HStack(spacing: 6) {
+                                        Text(verbatim: thread.author).font(.subheadline.weight(.semibold)).lineLimit(1)
+                                        if let rating = thread.rating, rating.floatValue > 0 {
+                                            Label(String(format: "%.0f", rating.floatValue), systemImage: "star.fill")
+                                                .font(.caption2).foregroundStyle(.orange)
+                                        }
+                                        if let postedAt = thread.postedAt, !postedAt.isEmpty {
+                                            Text(verbatim: postedAt).font(.caption2).foregroundStyle(.secondary)
+                                        }
+                                    }
+                                    Text(verbatim: thread.content)
+                                        .font(.subheadline)
+                                        .textSelection(.enabled)
+                                    if thread.replyTargetId != nil, isLoggedInToTracker,
+                                       (item.service == 1 || item.service == 2) {
+                                        Button {
+                                            replyingTracking = thread
+                                        } label: {
+                                            Label("回复", systemImage: "arrowshape.turn.up.left")
+                                                .font(.caption.weight(.medium))
+                                        }
+                                        .buttonStyle(.plain)
+                                        .foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                            if !thread.replies.isEmpty {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    ForEach(thread.replies, id: \.id) { reply in
+                                        HStack(alignment: .top, spacing: 6) {
+                                            CommunityAuthorAvatar(name: reply.author, avatarUrl: reply.avatarUrl, size: 20)
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text(verbatim: reply.author).font(.caption.weight(.semibold))
+                                                Text(verbatim: reply.content).font(.caption).foregroundStyle(.secondary)
+                                            }
+                                        }
+                                    }
+                                }
+                                .padding(.leading, 36)
+                            }
+                        }
+                        .padding(12)
+                        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 14))
+                        .padding(.horizontal, inset)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func kototoroCommunitySection(community: IosCommunityDetails) -> some View {
+        let taskKey = "\(content?.contentKey ?? "")|\(trackingItem?.key ?? "")|\(communityRequest)"
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("社区评论与读后感").font(.title3.weight(.bold))
+                Spacer(minLength: 8)
+                Button {
+                    composingCommunity = true
+                } label: {
+                    Label("写读后感", systemImage: "square.and.pencil")
+                        .font(.subheadline.weight(.medium))
+                }
+                .accessibilityIdentifier("details.community.inlineCompose")
+            }
+            .padding(.horizontal, inset)
+
+            if loadingCommunity && communityComments.isEmpty {
+                ProgressView("正在读取社区评论…")
+                    .font(.subheadline)
+                    .padding(.horizontal, inset)
+            } else if let communityError, communityComments.isEmpty {
+                HStack(spacing: 8) {
+                    Text(communityError).font(.caption).foregroundStyle(.secondary)
+                    Button("重试") { communityRequest += 1 }.font(.caption.weight(.medium))
+                }
+                .padding(.horizontal, inset)
+            } else if communityComments.isEmpty {
+                Text("还没有读后感，点击右上角写下你的第一条评论。")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, inset)
+            } else {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(communityComments.prefix(20), id: \.id) { comment in
+                        HStack(alignment: .top, spacing: 10) {
+                            CommunityAvatar(name: comment.author, size: comment.isReply ? 24 : 30)
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack(spacing: 6) {
+                                    Text(verbatim: comment.author).font(.subheadline.weight(.semibold)).lineLimit(1)
+                                    if comment.isPending {
+                                        Text("待发送").font(.caption).foregroundStyle(.tint)
+                                    } else {
+                                        Text(Date(timeIntervalSince1970: TimeInterval(comment.createdAt)), style: .relative)
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
+                                if comment.spoiler && !revealedSpoilers.contains(comment.id) {
+                                    Button { revealedSpoilers.insert(comment.id) } label: {
+                                        Label("显示剧透内容", systemImage: "eye.slash").font(.caption)
+                                    }
+                                    .buttonStyle(.bordered).controlSize(.small)
+                                } else {
+                                    Text(verbatim: comment.content)
+                                        .font(.subheadline)
+                                        .textSelection(.enabled)
+                                }
+                                if !comment.isPending {
+                                    Button { replyingCommunity = comment } label: {
+                                        Label("回复", systemImage: "arrowshape.turn.up.left")
+                                            .font(.caption.weight(.medium))
+                                    }
+                                    .buttonStyle(.plain)
+                                    .foregroundStyle(.secondary)
+                                }
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(12)
+                        .padding(.leading, comment.isReply ? 24 : 0)
+                        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 14))
+                        .padding(.horizontal, inset)
+                    }
+                }
+            }
+        }
+        .task(id: taskKey) {
+            loadingCommunity = true
+            communityError = nil
+            do {
+                let result: [IosCommunityComment]
+                if let content {
+                    result = try await community.comments(content: content)
+                } else if let trackingItem {
+                    result = try await community.commentsForTracking(item: trackingItem)
+                } else {
+                    result = []
+                }
+                guard !Task.isCancelled else { return }
+                communityComments = result
+            } catch {
+                guard !Task.isCancelled else { return }
+                communityError = error.localizedDescription
+            }
+            loadingCommunity = false
+        }
+    }
+
+    private struct CommunityReplyBox: Identifiable {
+        let comment: IosCommunityComment
+        var id: String { comment.id }
+    }
+
+    private struct TrackerReplyBox: Identifiable {
+        let thread: IosTrackingCommentThread
+        var id: String { thread.id }
+    }
+}
+
+// MARK: - Helpers & Composers
+
+private struct CommunityAuthorAvatar: View {
+    let name: String
+    let avatarUrl: String?
+    let size: CGFloat
+
+    var body: some View {
+        if let avatarUrl, !avatarUrl.isEmpty, let url = URL(string: avatarUrl) {
+            AsyncImage(url: url) { image in
+                image.resizable().scaledToFill()
+            } placeholder: {
+                CommunityAvatar(name: name, size: size)
+            }
+            .frame(width: size, height: size)
+            .clipShape(.circle)
+        } else {
+            CommunityAvatar(name: name, size: size)
+        }
+    }
+}
+
+struct TrackingCommunityComposerSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let service: Int32
+    let siteTitle: String
+    let mediaKind: String
+    let remoteId: Int64?
+    let workTitle: String?
+    @ObservedObject var accountsModel: TrackingAccountsModel
+
+    @State private var text = ""
+    @State private var sending = false
+    @State private var error: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if let workTitle, !workTitle.isEmpty {
+                    Section {
+                        LabeledContent("关联作品", value: workTitle)
+                    }
+                }
+                Section {
+                    TextEditor(text: $text)
+                        .frame(minHeight: 140)
+                        .accessibilityIdentifier("tracking.community.editor")
+                } header: {
+                    Text("内容")
+                } footer: {
+                    Text("将使用已登录的 \(siteTitle) 账号发布。")
+                }
+                if let error {
+                    Section {
+                        Text(error).foregroundStyle(.red).font(.footnote)
+                    }
+                }
+            }
+            .navigationTitle(remoteId == nil ? "发表动态" : "发表评论 / 读后感")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(sending ? "发送中…" : "发布") {
+                        Task { await publish() }
+                    }
+                    .disabled(sending || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityIdentifier("tracking.community.submit")
+                }
+            }
+        }
+    }
+
+    private func publish() async {
+        sending = true
+        error = nil
+        do {
+            try await accountsModel.postCommunityComment(service: service, kind: mediaKind,
+                                                         remoteId: remoteId, text: text)
+            dismiss()
+        } catch {
+            self.error = error.localizedDescription
+        }
+        sending = false
+    }
+}
+
+struct TrackingThreadReplySheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let service: Int32
+    let targetId: String
+    let author: String
+    let excerpt: String
+    let isForumThread: Bool
+    @ObservedObject var accountsModel: TrackingAccountsModel
+
+    @State private var text = ""
+    @State private var sending = false
+    @State private var error: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("回复 @\(author)") {
+                    Text(verbatim: excerpt).font(.caption).foregroundStyle(.secondary).lineLimit(3)
+                }
+                Section("回复内容") {
+                    TextEditor(text: $text).frame(minHeight: 120)
+                }
+                if let error {
+                    Section { Text(error).foregroundStyle(.red).font(.footnote) }
+                }
+            }
+            .navigationTitle("回复讨论")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(sending ? "发送中…" : "发送") { Task { await send() } }
+                        .disabled(sending || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+    }
+
+    private func send() async {
+        sending = true
+        error = nil
+        do {
+            try await accountsModel.replyToCommunityThread(service: service, targetId: targetId,
+                                                           isForumThread: isForumThread, text: text)
+            dismiss()
+        } catch {
+            self.error = error.localizedDescription
+        }
+        sending = false
+    }
+}
