@@ -74,6 +74,7 @@ class LocalListViewModel @Inject constructor(
     captchaAutoResolveCoordinator: org.skepsun.kototoro.core.exceptions.resolve.CaptchaAutoResolveCoordinator,
     detailsLoadUseCase: DetailsLoadUseCase,
     private val globalFavoritesState: org.skepsun.kototoro.favourites.domain.GlobalFavoritesState,
+    favouritesRepository: org.skepsun.kototoro.favourites.domain.FavouritesRepository,
     private val localContentIndex: LocalContentIndex,
     private val librarySearchQueries: LibrarySearchQueries,
     private val spaceContentPolicy: SpaceContentPolicy,
@@ -91,6 +92,7 @@ class LocalListViewModel @Inject constructor(
     captchaAutoResolveCoordinator = captchaAutoResolveCoordinator,
     detailsLoadUseCase = detailsLoadUseCase,
     localStorageChanges = localStorageChanges,
+    favouritesRepository = favouritesRepository,
 ), SharedPreferences.OnSharedPreferenceChangeListener, QuickFilterListener, SpaceBindableViewModel {
 
     override fun displaySection() = org.skepsun.kototoro.list.ui.ListDisplaySection.LOCAL

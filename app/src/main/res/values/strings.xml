@@ -2074,6 +2074,7 @@
     <string name="auto_double_foldable">Auto Two-Page On Foldable</string>
     <string name="two_page_scroll_sensitivity">Two-Page Scroll Sensitivity</string>
     <string name="default_webtoon_zoom_out">Default webtoon zoom out</string>
+    <string name="hide_titles_in_library">Hide titles already in library</string>
     <string name="webtoon_lock_min_zoom">Lock minimum zoom to screen width</string>
     <string name="webtoon_lock_min_zoom_summary">Pinching out in webtoon mode stops at the screen width, so no black bars appear at the sides. Zooming in still works; the default zoom-out value is ignored while this is on.</string>
     <string name="webtoon_volume_key_scroll_distance">Volume key scroll distance</string>

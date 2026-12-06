@@ -126,6 +126,14 @@ class FilterCoordinator internal constructor(
         .observeAsFlow(AppSettings.KEY_GLOBAL_TAG_BLACKLIST) { this.globalTagBlacklist }
         .stateIn(coroutineScope, SharingStarted.Eagerly, settings.globalTagBlacklist)
 
+    val hideInLibrary: StateFlow<Boolean> = settings
+        .observeAsFlow(AppSettings.KEY_BROWSE_HIDE_IN_LIBRARY) { isBrowseHideInLibrary }
+        .stateIn(coroutineScope, SharingStarted.Eagerly, settings.isBrowseHideInLibrary)
+
+    fun setHideInLibrary(value: Boolean) {
+        settings.isBrowseHideInLibrary = value
+    }
+
     val sortOrder: StateFlow<FilterProperty<SortOrder>> = currentSortOrder.map { selected ->
         FilterProperty(
             availableItems = availableSortOrders,

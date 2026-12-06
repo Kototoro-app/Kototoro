@@ -2764,6 +2764,11 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
             MAX_WEBTOON_VOLUME_KEY_SCROLL_DISTANCE,
         )
 
+    /** Hides titles already in the library (favourites) from source catalogs; off by default. */
+    var isBrowseHideInLibrary: Boolean
+        get() = prefs.getBoolean(KEY_BROWSE_HIDE_IN_LIBRARY, false)
+        set(value) = prefs.edit { putBoolean(KEY_BROWSE_HIDE_IN_LIBRARY, value) }
+
     /** Keeps the vertical webtoon strip from being pinched narrower than the screen; zooming in is unaffected. */
     val isWebtoonMinZoomLocked: Boolean
         get() = prefs.getBoolean(KEY_WEBTOON_LOCK_MIN_ZOOM, false)
@@ -3682,6 +3687,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_WEBTOON_ZOOM = "webtoon_zoom"
         const val KEY_WEBTOON_ZOOM_OUT = "webtoon_zoom_out"
         const val KEY_WEBTOON_LOCK_MIN_ZOOM = "webtoon_lock_min_zoom"
+        const val KEY_BROWSE_HIDE_IN_LIBRARY = "browse_hide_in_library"
         const val KEY_WEBTOON_VOLUME_KEY_SCROLL_DISTANCE = "webtoon_volume_key_scroll_distance"
         const val DEFAULT_WEBTOON_VOLUME_KEY_SCROLL_DISTANCE = 90
         const val MIN_WEBTOON_VOLUME_KEY_SCROLL_DISTANCE = 10

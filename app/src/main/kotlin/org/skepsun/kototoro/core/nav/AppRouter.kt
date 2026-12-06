@@ -1171,6 +1171,7 @@ class AppRouter(
                     onOpenTagCatalog = { groupTitle, excludeMode ->
                         showTagsCatalogSheet(excludeMode = excludeMode, groupTitle = groupTitle)
                     },
+                    showHideInLibrary = !filterOwner.filterCoordinator.mangaSource.isLocal,
                 )
             }
             return true

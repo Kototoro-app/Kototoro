@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
@@ -40,6 +41,7 @@ import org.skepsun.kototoro.core.parser.ContentRepository
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.ListMode
 import org.skepsun.kototoro.core.prefs.observeAsFlow
+import org.skepsun.kototoro.favourites.domain.FavouritesRepository
 import org.skepsun.kototoro.core.util.ext.MutableEventFlow
 import org.skepsun.kototoro.core.util.ext.call
 import org.skepsun.kototoro.core.util.ext.findCloudFlareException
@@ -86,6 +88,7 @@ open class RemoteListViewModel @Inject constructor(
     private val captchaAutoResolveCoordinator: CaptchaAutoResolveCoordinator,
     private val detailsLoadUseCase: DetailsLoadUseCase,
     @LocalStorageChanges localStorageChanges: SharedFlow<LocalContent?>,
+    private val favouritesRepository: FavouritesRepository,
 ) : ContentListViewModel(settings, mangaDataRepository, localStorageChanges), FilterCoordinator.Owner {
 
     override fun displaySection() = ListDisplaySection.SEARCH
@@ -124,13 +127,18 @@ open class RemoteListViewModel @Inject constructor(
         hasNextPage,
         selectedGroupTab, // Adding these to match the base class requirement if creating a new combine
         selectedSourceTags, // but RemoteListViewModel might not use them.
+        settings.observeAsFlow(AppSettings.KEY_BROWSE_HIDE_IN_LIBRARY) { isBrowseHideInLibrary },
+        // Favouriting or un-favouriting a title re-evaluates the hidden set without reloading the page.
+        favouritesRepository.observeFavouriteBadgeChanges().onStart { emit(Unit) },
         // Wait, RemoteListViewModel overrides `content`. The error was:
         // Cannot infer type for this parameter. Specify it explicitly.
     ) { values: Array<Any?> ->
-        val list = values[0] as List<Content>?
+        val loaded = values[0] as List<Content>?
         val mode = values[1] as ListMode
         val error = values[2] as Throwable?
         val hasNext = values[3] as Boolean
+        val hideInLibrary = values[6] as Boolean && !source.isLocal
+        val list = if (hideInLibrary) loaded?.withoutLibraryTitles() else loaded
 
         buildList(list?.size?.plus(2) ?: 2) {
             when {
@@ -142,6 +150,8 @@ open class RemoteListViewModel @Inject constructor(
                 )
 
                 list == null -> add(LoadingState)
+                // Everything loaded so far is already in the library: keep paging instead of showing "nothing here".
+                list.isEmpty() && !loaded.isNullOrEmpty() && hasNext -> add(LoadingFooter())
                 list.isEmpty() -> add(createEmptyState(canResetFilter = filterCoordinator.isFilterApplied))
                 else -> {
                     mapContentList(this, list, mode)
@@ -393,6 +403,11 @@ open class RemoteListViewModel @Inject constructor(
         // filter coordinator peek first), so it must clear the process-wide hand-off.
         val sourceName = resolveContentListSourceName(savedStateHandle, consumePending = true)
         return ContentSource(sourceName)
+    }
+
+    private suspend fun List<Content>.withoutLibraryTitles(): List<Content> {
+        val categories = favouritesRepository.getCategoriesIds(map { it.id })
+        return filter { categories[it.id].isNullOrEmpty() }
     }
 
     protected open suspend fun onBuildList(list: MutableList<ListModel>) = Unit

@@ -27,6 +27,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
@@ -89,6 +90,7 @@ fun FilterSheetRoute(
     onDismiss: () -> Unit,
     onOpenTagCatalog: (groupTitle: String?, excludeMode: Boolean) -> Unit,
     applyAutoSavedFilters: Boolean = true,
+    showHideInLibrary: Boolean = false,
 ) {
     val snapshot by filter.observe().collectAsStateWithLifecycle(initialValue = filter.snapshot())
     val sortOrderProperty by filter.sortOrder.collectAsStateWithLifecycle()
@@ -105,6 +107,7 @@ fun FilterSheetRoute(
     val yearProperty by filter.year.collectAsStateWithLifecycle()
     val yearRangeProperty by filter.yearRange.collectAsStateWithLifecycle()
     val globalTagBlacklist by filter.globalTagBlacklist.collectAsStateWithLifecycle()
+    val hideInLibrary by filter.hideInLibrary.collectAsStateWithLifecycle()
     var pendingSaveName by remember { mutableStateOf<String?>(null) }
     var pendingRenameFilter by remember { mutableStateOf<PersistableFilter?>(null) }
     var pendingOverwriteName by remember { mutableStateOf<String?>(null) }
@@ -136,6 +139,9 @@ fun FilterSheetRoute(
         yearProperty = yearProperty,
         yearRangeProperty = yearRangeProperty,
         blacklistedTagCount = globalTagBlacklist.size,
+        showHideInLibrary = showHideInLibrary,
+        hideInLibrary = hideInLibrary,
+        onHideInLibraryChange = filter::setHideInLibrary,
         isSaveEnabled = snapshot.listFilter.isNotEmpty() && savedFiltersProperty.selectedItems.isEmpty(),
         isEmbedded = isEmbedded,
         onDismiss = onDismiss,
@@ -395,6 +401,9 @@ private fun FilterSheetContent(
     yearProperty: FilterProperty<Int>,
     yearRangeProperty: FilterProperty<Int>,
     blacklistedTagCount: Int,
+    showHideInLibrary: Boolean,
+    hideInLibrary: Boolean,
+    onHideInLibraryChange: (Boolean) -> Unit,
     isSaveEnabled: Boolean,
     isEmbedded: Boolean,
     onDismiss: () -> Unit,
@@ -453,6 +462,20 @@ private fun FilterSheetContent(
                 blacklistedTagCount = blacklistedTagCount,
                 onClick = onOpenGlobalTagBlacklist,
             )
+
+            if (showHideInLibrary) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = LocalContext.current.getString(R.string.hide_titles_in_library),
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(checked = hideInLibrary, onCheckedChange = onHideInLibraryChange)
+                }
+            }
 
             FilterSection(
                 title = LocalContext.current.getString(R.string.sort_order),

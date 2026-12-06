@@ -1227,6 +1227,7 @@
     <string name="email_password_enter_hint">输入邮箱和密码以继续</string>
     <string name="fullscreen_mode">全屏模式</string>
     <string name="default_webtoon_zoom_out">条漫默认缩小值</string>
+    <string name="hide_titles_in_library">隐藏已在书库中的作品</string>
     <string name="webtoon_lock_min_zoom">锁定最小缩放为屏幕宽度</string>
     <string name="webtoon_lock_min_zoom_summary">条漫模式下缩小时最多缩到屏幕宽度，两侧不会出现黑边；放大不受影响。开启后“条漫默认缩小值”不再生效。</string>
     <string name="reader_fullscreen_summary">将系统状态栏与通知栏隐藏</string>
