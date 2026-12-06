@@ -84,32 +84,31 @@ class TrackingSectionsTest {
     }
 
     @Test
-    fun `bangumi new releases skip announced dates read the month in order and keep paging honest`() = runTest {
-        val offsets = mutableListOf<Int>()
-        // 60 future volumes, then 15 released ones, then two undated ones.
-        val month = (1..60).map { "2026-12-${10 + it % 18}" } + (1..15).map { "2026-12-0${1 + it % 5}" } + listOf(null, null)
+    fun `bangumi new releases are one search of the past thirty days ordered by date and paged locally`() = runTest {
+        val bodies = mutableListOf<JsonObject>()
+        // Heat order with an announced date (14), an undated entry (15) and dates out of order.
+        val dates = (1..13).map { "2026-11-${10 + it}" } + listOf("2026-12-06", null)
         json({ request ->
-            assertEquals("1001", request.url.parameters["cat"])
-            assertEquals("2026", request.url.parameters["year"])
-            assertEquals("12", request.url.parameters["month"])
-            val offset = request.url.parameters["offset"]!!.toInt()
-            offsets += offset
-            val rows = month.drop(offset).take(request.url.parameters["limit"]!!.toInt()).mapIndexed { index, date ->
-                val id = offset + index + 1
-                """{"id":$id,"name":"卷$id","type":1${date?.let { ",\"date\":\"$it\"" } ?: ""}}"""
+            assertEquals("/v0/search/subjects", request.url.encodedPath)
+            assertEquals("50", request.url.parameters["limit"])
+            assertEquals("0", request.url.parameters["offset"])
+            bodies += body(request)
+            val rows = (1..15).reversed().joinToString { id ->
+                """{"id":$id,"name":"卷$id","type":1${dates[id - 1]?.let { ",\"date\":\"$it\"" } ?: ""}}"""
             }
-            """{"total":${month.size},"data":[${rows.joinToString()}]}"""
+            """{"data":[$rows]}"""
         }) { client ->
             val api = PublicTrackingApi(client)
             val first = api.sectionPage(PublicTrackingSite.BANGUMI, "MANGA", TrackingQuery(Ids.NEW_RELEASES, date = "2026-12-05"))
-            assertEquals((61L..70L).toList(), first.items.map { it.remoteId })
-            assertTrue(first.items.all { it.releaseDate!! <= "2026-12-05" })
+            assertEquals((13L downTo 4L).toList(), first.items.map { it.remoteId })
             assertTrue(first.hasMore)
-            assertEquals(listOf(0, 50), offsets)
             val second = api.sectionPage(PublicTrackingSite.BANGUMI, "MANGA", TrackingQuery(Ids.NEW_RELEASES, page = 2,
                 date = "2026-12-05"))
-            assertEquals((71L..75L).toList(), second.items.map { it.remoteId })
+            assertEquals(listOf(3L, 2L, 1L), second.items.map { it.remoteId })
             assertFalse(second.hasMore)
+            val filter = bodies.first()["filter"]!!.jsonObject
+            assertEquals("[\">=2026-11-06\",\"<=2026-12-05\"]", filter["air_date"].toString())
+            assertEquals("heat", bodies.first()["sort"]!!.jsonPrimitive.content)
         }
     }
 

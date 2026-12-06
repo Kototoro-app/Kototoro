@@ -31633,18 +31633,18 @@
         }
       }
     },
-    "按月列出已发售的单行本，未到发售日的预约不显示": {
+    "近 30 日已发售的作品，按发售日期排序；预约不显示": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Released volumes by month; preorders before their release date are not shown"
+            "value": "Works released in the past 30 days, by release date; preorders are not shown"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "按月列出已發售的單行本，未到發售日的預約不顯示"
+            "value": "近 30 日已發售的作品，按發售日期排序；預約不顯示"
           }
         }
       }

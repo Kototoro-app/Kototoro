@@ -208,10 +208,10 @@ class PublicTrackingApi(
     }
 
     /**
-     * Bangumi's single novel volumes dated within [since]..[today] (both yyyy-MM-dd), newest first, at most [limit],
-     * each with the series it belongs to. The listing is per month, newest first, and starts with announced future
-     * dates, so months are paged until the window is covered. Undated, adult and coverless entries are left out.
-     * A volume whose series cannot be read keeps a null [TrackingMetadata.seriesId].
+     * Bangumi's manga or novels released within [since]..[today] (both yyyy-MM-dd), newest first, at most [limit], each
+     * with the series it belongs to. One search request ranked by collections, so a busy window keeps its most
+     * collected works; undated, adult and coverless entries are left out. [onPartial] receives them before their
+     * series are looked up, and a work whose series cannot be read keeps a null [TrackingMetadata.seriesId].
      */
     suspend fun bookReleases(
         site: PublicTrackingSite,
@@ -223,47 +223,13 @@ class PublicTrackingApi(
     ): List<TrackingMetadata> {
         if (!site.supportsBookReleases(mediaKind) || limit <= 0) return emptyList()
         require(isCalendarDate(since) && isCalendarDate(today) && since <= today) { "无效的发售日期范围" }
-        val category = if (mediaKind == "NOVEL") BangumiDiscoveryApi.NOVEL_CATEGORY else BangumiDiscoveryApi.MANGA_CATEGORY
-        val releases = LinkedHashMap<Long, TrackingMetadata>()
-        var reported = 0
-        // The listing is slow, so each page that adds volumes is handed out at once, before series are looked up.
-        suspend fun reportProgress() {
-            if (releases.size > reported) {
-                reported = releases.size
-                onPartial?.invoke(releases.values.toList())
-            }
-        }
-        var year = today.substring(0, 4).toInt()
-        var month = today.substring(5, 7).toInt()
-        val firstYear = since.substring(0, 4).toInt()
-        val firstMonth = since.substring(5, 7).toInt()
-        months@ while (year > firstYear || (year == firstYear && month >= firstMonth)) {
-            var offset = 0
-            do {
-                check(offset < BOOK_RELEASE_PAGE * 40) { "Bangumi 新刊分页超出范围" }
-                val data = parse(bangumi.bookVolumes(category, year, month, offset, BOOK_RELEASE_PAGE, bangumiBaseUrl))
-                val rows = data.array("data").map { it.jsonObject }
-                for (row in rows) {
-                    val item = bangumiItem(row, mediaKind)
-                    val date = item.releaseDate ?: continue
-                    if (date > today) continue
-                    if (date < since) break@months
-                    if (item.remoteId <= 0 || item.title.isBlank() || item.coverUrl == null) continue
-                    if (item.mediaKind != mediaKind || row.text("nsfw") == "true") continue
-                    releases[item.remoteId] = item
-                    if (releases.size >= limit) break@months
-                }
-                reportProgress()
-                offset += rows.size
-                // Offsets past the total are rejected by the site.
-            } while (rows.isNotEmpty() && offset < (data.int("total") ?: 0))
-            if (--month == 0) {
-                month = 12
-                year--
-            }
-        }
-        reportProgress()
-        return releases.values.toList().chunked(SERIES_LOOKUPS).flatMap { batch ->
+        val releases = bangumiSections.recentReleases(mediaKind, since, today)
+            .filter { it.remoteId > 0 && it.title.isNotBlank() && it.coverUrl != null && it.mediaKind == mediaKind }
+            .distinctBy { it.remoteId }
+            .take(limit)
+        // The volumes show at once; their series (one request each) follow.
+        onPartial?.invoke(releases)
+        return releases.chunked(SERIES_LOOKUPS).flatMap { batch ->
             coroutineScope {
                 batch.map { async { it.copy(seriesId = bangumiSeries(it.remoteId)) } }.awaitAll()
             }

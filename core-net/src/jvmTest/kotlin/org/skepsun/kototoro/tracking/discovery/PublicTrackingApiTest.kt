@@ -321,35 +321,26 @@ class PublicTrackingApiTest {
     }
 
     @Test
-    fun `bangumi novel releases page past future dates cross months and resolve series`() = runTest {
-        val listings = mutableListOf<String>()
+    fun `bangumi releases come from one search newest first and resolve series after the list is shown`() = runTest {
+        var searches = 0
         val lookups = mutableListOf<Long>()
-        fun row(id: Int, date: String?, extra: String = "") =
+        fun row(id: Int, date: String?, cover: Boolean = true) =
             """{"id":$id,"type":1,"name":"卷 $id","date":${date?.let { "\"$it\"" }},
-                "images":{"large":"https://image.invalid/$id"}$extra}"""
+                "images":${if (cover) """{"large":"https://image.invalid/$id"}""" else "null"}}"""
         withClient({ request ->
             assertEquals("mirror.invalid", request.url.host)
             val path = request.url.encodedPath
-            if (path == "/v0/subjects") {
-                val query = request.url.parameters
-                assertEquals("1", query["type"])
-                assertEquals("1002", query["cat"])
-                assertEquals("false", query["series"])
-                assertEquals("date", query["sort"])
-                val month = "${query["year"]}-${query["month"]}"
-                val offset = query["offset"]!!.toInt()
-                listings += "$month@$offset"
-                val rows = when (month) {
-                    "2027-1" -> if (offset == 0) listOf(row(90, "2027-01-30"), row(91, "2027-01-06"))
-                        else listOf(row(1, "2027-01-05"), row(2, "2027-01-02"),
-                            row(92, "2027-01-02", ""","nsfw":true"""), """{"id":93,"type":1,"name":"无封面","date":"2027-01-01"}""",
-                            row(94, null))
-                    "2026-12" -> listOf(row(3, "2026-12-31"), row(4, "2026-12-07"), row(95, "2026-12-06"),
-                        row(96, "2026-12-01"))
-                    else -> error("unexpected month $month")
-                }
-                val total = if (month == "2027-1") 7 else 400
-                respond("""{"total":$total,"data":[${rows.joinToString()}]}""")
+            if (path == "/v0/search/subjects") {
+                searches++
+                assertEquals("50", request.url.parameters["limit"])
+                val sent = (request.body as io.ktor.http.content.TextContent).text
+                assertTrue(""""air_date":[">=2026-12-07","<=2027-01-05"]""" in sent.replace(" ", ""), sent)
+                assertTrue(""""tag":["小说"]""" in sent.replace(" ", ""), sent)
+                // Heat order: not by date; one undated, one coverless, one before the window.
+                respond("""{"total":7,"data":[${listOf(
+                    row(3, "2026-12-31"), row(1, "2027-01-05"), row(95, null), row(4, "2026-12-07"),
+                    row(93, "2027-01-01", cover = false), row(2, "2027-01-02"), row(96, "2026-12-06"),
+                ).joinToString()}]}""")
             } else {
                 val id = path.removeSuffix("/subjects").substringAfterLast('/').toLong()
                 lookups += id
@@ -365,23 +356,19 @@ class PublicTrackingApiTest {
             val partials = mutableListOf<List<Long>>()
             val items = api.bookReleases(PublicTrackingSite.BANGUMI, "NOVEL", "2026-12-07", "2027-01-05",
                 onPartial = { partials += it.map { item -> item.remoteId } })
-            assertEquals(listOf("2027-1@0", "2027-1@2", "2026-12@0"), listings)
-            // Volumes are handed out per page, before any series lookup, and only when a page added some.
-            assertTrue(partials.isNotEmpty() && partials.first().size < items.size, partials.toString())
-            assertEquals(items.map { it.remoteId }, partials.last())
-            assertTrue(partials.zipWithNext().all { (a, b) -> b.size > a.size })
+            assertEquals(1, searches)
             assertEquals(listOf(1L, 2L, 3L, 4L), items.map { it.remoteId })
             assertEquals(listOf("2027-01-05", "2027-01-02", "2026-12-31", "2026-12-07"), items.map { it.releaseDate })
+            // The list is handed out once, before any series lookup, and the lookups follow.
+            assertEquals(listOf(listOf(1L, 2L, 3L, 4L)), partials)
             assertEquals(listOf(500L, null, 500L, null), items.map { it.seriesId })
             assertTrue(items.all { it.mediaKind == "NOVEL" && it.service == 5 })
             assertEquals(setOf(1L, 2L, 3L, 4L), lookups.toSet())
 
-            listings.clear()
             lookups.clear()
             val newest = api.bookReleases(PublicTrackingSite.BANGUMI, "NOVEL", "2026-12-07", "2027-01-05", limit = 1)
             assertEquals(listOf(1L), newest.map { it.remoteId })
             assertEquals(listOf(1L), lookups)
-            assertEquals(listOf("2027-1@0", "2027-1@2"), listings)
         }
     }
 

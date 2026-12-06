@@ -224,9 +224,9 @@ object TrackingDiscoveryCatalog {
         section(BANGUMI, CALENDAR, video, "每日放送", day, Time.DAILY, paged = false,
             note = "Bangumi 的每周排期，不代表当日一定有新集")
         section(BANGUMI, NEW_RELEASES, manga, "漫画新刊", day, Time.RECENT,
-            note = "按月列出已发售的单行本，未到发售日的预约不显示")
+            note = "近 30 日已发售的作品，按发售日期排序；预约不显示")
         section(BANGUMI, NEW_RELEASES, novel, "小说新刊", day, Time.RECENT,
-            note = "按月列出已发售的单行本，未到发售日的预约不显示")
+            note = "近 30 日已发售的作品，按发售日期排序；预约不显示")
         section(BANGUMI, RECENT_HEAT, video, "近期注目", day, Time.RECENT, note = "近 30 日开播的作品，按收藏人数排序")
         section(BANGUMI, RECENT_HEAT, books, "近期注目", day, Time.RECENT, note = "近 30 日发售的作品，按收藏人数排序")
         section(BANGUMI, RATING, video, "动画排行", timeliness = Time.ALL_TIME, note = ALL_TIME_NOTE)

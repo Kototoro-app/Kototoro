@@ -40,7 +40,16 @@ internal class BangumiSections(
         sort: String,
         extra: Pair<String, JsonArray>? = null,
         tag: String? = null,
-    ): TrackingPage {
+    ): TrackingPage = trackingPage(searchRows(kind, page, sort, extra, tag, size), size) { item(it, kind) }
+
+    private suspend fun searchRows(
+        kind: String,
+        page: Int,
+        sort: String,
+        extra: Pair<String, JsonArray>?,
+        tag: String?,
+        limit: Int,
+    ): JsonArray {
         val anime = kind == "VIDEO"
         // The book type holds both manga and novels; the site's own platform tag tells them apart.
         val tags = listOfNotNull(tag, if (anime) null else if (kind == "NOVEL") "小说" else "漫画")
@@ -50,48 +59,35 @@ internal class BangumiSections(
             if (tags.isNotEmpty()) put("tag", JsonArray(tags.map(::JsonPrimitive)))
             extra?.let { put(it.first, it.second) }
         })
-        val rows = Json.parseToJsonElement(api.searchSubjects(filter, sort, (page - 1) * size, size, baseUrl))
+        return Json.parseToJsonElement(api.searchSubjects(filter, sort, (page - 1) * limit, limit, baseUrl))
             .jsonObject.arr("data")
-        return trackingPage(rows, size) { item(it, kind) }
     }
 
     /**
-     * Single volumes of the month of [today], newest first, without announced future dates or undated entries. The
-     * month listing puts future dates first, so it is read from its start until the requested page is filled.
+     * Works of the book [kind] released from [since] to [today] (yyyy-MM-dd), newest first. One search request: the
+     * site's per-month volume listing puts the month's announced future dates first and each of its pages takes
+     * 9-48 s, so reaching released volumes took minutes. The search ranks by collections and reads at most
+     * [RECENT_LIMIT] works, so a window with more releases than that keeps its most collected ones; it cannot tell
+     * single volumes from other books, which is why the section says "近期发售".
      */
+    suspend fun recentReleases(kind: String, since: String, today: String): List<TrackingMetadata> {
+        val range = "air_date" to JsonArray(listOf(JsonPrimitive(">=$since"), JsonPrimitive("<=$today")))
+        return searchRows(kind, 1, "heat", range, null, RECENT_LIMIT)
+            .mapNotNull { (it as? JsonObject)?.let { row -> item(row, kind) } }
+            .filter { (it.releaseDate ?: "") in since..today }
+            .sortedByDescending { it.releaseDate }
+    }
+
     private suspend fun newReleases(kind: String, today: String, page: Int): TrackingPage {
-        val (year, month) = TrackingDates.yearMonth(today)
-        val category = if (kind == "NOVEL") BangumiDiscoveryApi.NOVEL_CATEGORY else BangumiDiscoveryApi.MANGA_CATEGORY
-        val wanted = page * size
-        val released = ArrayList<TrackingMetadata>()
-        var offset = 0
-        var exhausted = false
-        var requests = 0
-        while (released.size <= wanted) {
-            check(requests++ < MAX_MONTH_REQUESTS) { "Bangumi 新刊分页超出范围" }
-            val data = Json.parseToJsonElement(api.bookVolumes(category, year, month, offset, MONTH_PAGE, baseUrl))
-                .jsonObject
-            val rows = data.arr("data").mapNotNull { it as? JsonObject }
-            for (row in rows) {
-                if (row.str("nsfw") == "true") continue
-                val volume = item(row, kind)
-                val date = volume.releaseDate ?: continue
-                if (date <= today) released += volume
-            }
-            offset += rows.size
-            // Offsets past the total are rejected by the site.
-            if (rows.isEmpty() || offset >= (data.integer("total") ?: 0)) {
-                exhausted = true
-                break
-            }
-        }
-        return TrackingPage(released.drop(wanted - size).take(size), hasMore = !exhausted || released.size > wanted)
+        val since = TrackingDates.minusDays(today, RECENT_DAYS - 1)
+        val all = recentReleases(kind, since, today)
+        return TrackingPage(all.drop((page - 1) * size).take(size), hasMore = all.size > page * size)
     }
 
     companion object {
         /** Days, today included, of the recent section's window. */
         const val RECENT_DAYS = 30
-        private const val MONTH_PAGE = 50
-        private const val MAX_MONTH_REQUESTS = 40
+        /** The most works one search reads (the site's page-size limit). */
+        const val RECENT_LIMIT = 50
     }
 }
