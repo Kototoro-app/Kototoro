@@ -123,6 +123,8 @@ fun ComposeWebtoonReader(
     webtoonZoomCommand: ComposeWebtoonZoomCommand? = null,
     isZoomEnabled: Boolean = false,
     defaultScale: Float = 1f,
+    /** Lowest canvas scale; 1f stops the strip from shrinking below the screen width. */
+    minScale: Float = 0.5f,
     isGapsEnabled: Boolean = false,
     isPullGestureEnabled: Boolean = false,
     canGoPreviousChapter: Boolean = true,
@@ -203,7 +205,7 @@ fun ComposeWebtoonReader(
         ).second.toDp()
     }
     var pullState by remember { mutableStateOf(WebtoonPullState()) }
-    var canvasScale by remember(defaultScale) { mutableFloatStateOf(defaultScale.coerceIn(0.5f, 1f)) }
+    var canvasScale by remember(defaultScale) { mutableFloatStateOf(defaultScale.coerceIn(minScale, 1f)) }
     var canvasOffsetX by remember { mutableFloatStateOf(0f) }
     var canvasOffsetY by remember { mutableFloatStateOf(0f) }
     val zoomAnimationScope = rememberCoroutineScope()
@@ -414,7 +416,7 @@ fun ComposeWebtoonReader(
             webtoonZoomAnimationJob = animationJob
             try {
                 animateWebtoonScaleTo(
-                    (canvasScale * command.factor).coerceIn(0.5f, READER_WEBTOON_MAX_ZOOM_SCALE),
+                    (canvasScale * command.factor).coerceIn(minScale, READER_WEBTOON_MAX_ZOOM_SCALE),
                 )
             } finally {
                 if (webtoonZoomAnimationJob === animationJob) webtoonZoomAnimationJob = null
@@ -647,13 +649,13 @@ fun ComposeWebtoonReader(
                                 down = down,
                                 viewportHeight = viewportHeightPx.toFloat(),
                                 startingScale = canvasScale,
-                                scaleRange = 0.5f..READER_WEBTOON_MAX_ZOOM_SCALE,
+                                scaleRange = minScale..READER_WEBTOON_MAX_ZOOM_SCALE,
                                 reverseDirection = reverseDoubleTapDrag,
                                 onScale = { applyCanvasScaleAtFocus(it, down.position) },
                             )
                             if (tapped) {
                                 val targetScale = if (kotlin.math.abs(canvasScale - defaultScale) > 0.001f) {
-                                    defaultScale.coerceIn(0.5f, 1f)
+                                    defaultScale.coerceIn(minScale, 1f)
                                 } else {
                                     READER_DOUBLE_TAP_ZOOM_SCALE
                                 }
@@ -722,7 +724,7 @@ fun ComposeWebtoonReader(
                                 ) {
                                     val previousScale = canvasScale
                                     val nextScale = (previousScale * zoom)
-                                        .coerceIn(0.5f, READER_WEBTOON_MAX_ZOOM_SCALE)
+                                        .coerceIn(minScale, READER_WEBTOON_MAX_ZOOM_SCALE)
                                     applyCanvasScaleAtFocus(nextScale, centroid, isTransformGesture = true)
                                     applyCanvasPan(pan, isTransformGesture = true)
                                 }

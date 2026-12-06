@@ -74,6 +74,7 @@ fun ComposeReaderScreenRoot(
         isTv = LocalUiPresentationConfig.current.isTv,
     )
     val isWebtoonZoomEnabled by viewModel.isWebtoonZooEnabled.collectAsStateWithLifecycle()
+    val isWebtoonMinZoomLocked by viewModel.isWebtoonMinZoomLocked.collectAsStateWithLifecycle()
     val defaultWebtoonZoomOut by viewModel.defaultWebtoonZoomOut.collectAsStateWithLifecycle(initialValue = 0f)
     val isWebtoonGapsEnabled by viewModel.isWebtoonGapsEnabled.collectAsStateWithLifecycle(initialValue = false)
     val isWebtoonPullGestureEnabled by viewModel.isWebtoonPullGestureEnabled.collectAsStateWithLifecycle(initialValue = false)
@@ -330,6 +331,7 @@ fun ComposeReaderScreenRoot(
                 webtoonZoomCommand = webtoonZoomCommand,
                 isZoomEnabled = isWebtoonZoomEnabled,
                 defaultScale = 1f - defaultWebtoonZoomOut,
+                minScale = if (isWebtoonMinZoomLocked) 1f else 0.5f,
                 isGapsEnabled = isWebtoonGapsEnabled,
                 isPullGestureEnabled = isWebtoonPullGestureEnabled,
                 canGoPreviousChapter = readerUiState?.hasPreviousChapter() != false,
@@ -380,6 +382,7 @@ fun ComposeReaderScreenRoot(
                 webtoonZoomCommand = webtoonZoomCommand,
                 isZoomEnabled = isWebtoonZoomEnabled,
                 defaultScale = 1f - defaultWebtoonZoomOut,
+                minScale = if (isWebtoonMinZoomLocked) 1f else 0.5f,
                 isGapsEnabled = isWebtoonGapsEnabled,
                 isPullGestureEnabled = isWebtoonPullGestureEnabled,
                 canGoPreviousChapter = readerUiState?.hasPreviousChapter() != false,

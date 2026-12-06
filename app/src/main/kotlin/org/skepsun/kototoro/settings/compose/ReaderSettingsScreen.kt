@@ -871,6 +871,16 @@ private fun ReaderMangaSettingsPage(
                 onValueChange = { settings.prefs.edit { putInt(AppSettings.KEY_WEBTOON_ZOOM_OUT, it) } },
             )
             SettingsRowDivider()
+            SettingsSwitchPreference(
+                title = stringResource(R.string.webtoon_lock_min_zoom),
+                summary = stringResource(R.string.webtoon_lock_min_zoom_summary),
+                iconRes = R.drawable.ic_zoom_out,
+                checked = settings.observeAsState(AppSettings.KEY_WEBTOON_LOCK_MIN_ZOOM) {
+                    isWebtoonMinZoomLocked
+                }.value,
+                onCheckedChange = { settings.prefs.edit { putBoolean(AppSettings.KEY_WEBTOON_LOCK_MIN_ZOOM, it) } },
+            )
+            SettingsRowDivider()
             SettingsSliderPreference(
                 title = stringResource(R.string.webtoon_volume_key_scroll_distance),
                 summary = stringResource(R.string.webtoon_volume_key_scroll_distance_summary),

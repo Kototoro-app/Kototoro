@@ -304,6 +304,12 @@ class ReaderViewModel @Inject constructor(
         valueProducer = { webtoonVolumeKeyScrollDistancePercent / 100f },
     )
 
+    val isWebtoonMinZoomLocked = settings.observeAsStateFlow(
+        scope = viewModelScope + Dispatchers.Default,
+        key = AppSettings.KEY_WEBTOON_LOCK_MIN_ZOOM,
+        valueProducer = { isWebtoonMinZoomLocked },
+    )
+
     val defaultWebtoonZoomOut = isWebtoonZooEnabled.flatMapLatest {
         if (it) {
             observeWebtoonZoomOut()

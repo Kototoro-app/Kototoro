@@ -586,6 +586,8 @@
     <string name="config_reset_confirm">重置設定為預設值？此動作無法撤銷。</string>
     <string name="use_two_pages_landscape">在橫向模式下使用雙頁佈局（測試版）</string>
     <string name="default_webtoon_zoom_out">預設網頁漫畫縮小</string>
+    <string name="webtoon_lock_min_zoom">鎖定最小縮放為螢幕寬度</string>
+    <string name="webtoon_lock_min_zoom_summary">條漫模式下縮小時最多縮到螢幕寬度，兩側不會出現黑邊；放大不受影響。開啟後「條漫預設縮小值」不再生效。</string>
     <string name="fullscreen_mode">全螢幕模式</string>
     <string name="reader_fullscreen_summary">隱藏系統狀態欄和導航欄</string>
     <string name="show_menu">顯示選單</string>
