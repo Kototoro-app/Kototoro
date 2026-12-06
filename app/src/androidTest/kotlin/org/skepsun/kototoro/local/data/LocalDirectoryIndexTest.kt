@@ -120,6 +120,20 @@ class LocalDirectoryIndexTest {
     }
 
     @Test
+    fun downloadedArchiveKeepsRemoteIdentityAndLocalStorageUri() = runBlocking {
+        val remoteUrl = "https://example.org/manga/42"
+        val archive = createArchive(root, "Downloaded", remoteUrl)
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", archive)
+        val file = checkNotNull(UniFile.fromUri(context, uri))
+        val local = LocalContentParser(file, context.cacheDir).getContent(withDetails = true)
+
+        assertEquals(42L, local.manga.id)
+        assertEquals(remoteUrl, local.manga.url)
+        assertEquals(remoteUrl, local.manga.publicUrl)
+        assertEquals(uri, local.toUri())
+    }
+
+    @Test
     fun contentUriArchiveScanningReleasesCopiesAndPreservesIdentity() = runBlocking {
         val directory = File(root, "scoped-copy-directory").apply { mkdirs() }
         val archive = createArchive(directory)
@@ -239,7 +253,7 @@ class LocalDirectoryIndexTest {
         assertTrue("A removed directory must not leave stale entries", repository.getList(0, null, null).isEmpty())
     }
 
-    private fun createArchive(directory: File, embeddedTitle: String? = null): File {
+    private fun createArchive(directory: File, embeddedTitle: String? = null, remoteUrl: String? = null): File {
         val archive = File(directory, "Directory sample.cbz")
         val bitmap = Bitmap.createBitmap(32, 48, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLUE) }
         try {
@@ -251,8 +265,9 @@ class LocalDirectoryIndexTest {
                     val metadata = org.json.JSONObject()
                         .put("id", 42)
                         .put("title", embeddedTitle)
-                        .put("url", archive.toUri().toString())
-                        .put("source", org.skepsun.kototoro.core.model.LocalMangaSource.name)
+                        .put("url", remoteUrl ?: archive.toUri().toString())
+                        .put("public_url", remoteUrl)
+                        .put("source", if (remoteUrl == null) org.skepsun.kototoro.core.model.LocalMangaSource.name else "TEST")
                         .put("tags", org.json.JSONArray())
                         .put("chapters", org.json.JSONObject())
                     zip.putNextEntry(ZipEntry("index.json"))

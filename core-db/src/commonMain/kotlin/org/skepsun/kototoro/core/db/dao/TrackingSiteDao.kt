@@ -10,6 +10,9 @@ import org.skepsun.kototoro.core.db.entity.TrackingSiteLinkEntity
 @Dao
 abstract class TrackingSiteDao {
 
+    @Query("UPDATE OR IGNORE tracking_site_links SET manga_id = :ownerId WHERE manga_id = :downloadId")
+    abstract suspend fun moveDownloadLinks(downloadId: Long, ownerId: Long)
+
     @Query("SELECT * FROM tracking_site_items WHERE service = :service AND remote_id = :remoteId")
     abstract suspend fun findItem(service: Int, remoteId: Long): TrackingSiteItemEntity?
 

@@ -173,16 +173,8 @@ class LocalMangaRepository @Inject constructor(
 
     override suspend fun getDetails(manga: Content): Content = when {
         !manga.isLocal -> {
-            // For saved manga, always re-parse from disk to get fresh chapter data
-            // This ensures we get updated chapters after EPUB download/extraction
-            // Bypass localContentIndex cache by using LocalContentParser.find directly
-            val parser = findParser(manga)
-            if (parser != null) {
-                // Parse directly from disk to get fresh data
-                parser.getContent(withDetails = true).manga
-            } else {
-                throw IllegalArgumentException("Content is not local or saved")
-            }
+            findSavedContent(manga, withDetails = true)?.manga
+                ?: throw IllegalArgumentException("Content is not local or saved")
         }
 
         else -> {

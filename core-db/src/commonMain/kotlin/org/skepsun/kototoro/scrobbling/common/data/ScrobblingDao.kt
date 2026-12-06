@@ -27,6 +27,9 @@ abstract class ScrobblingDao {
         """
     }
 
+    @Query("UPDATE OR IGNORE scrobblings SET manga_id = :ownerId WHERE manga_id = :downloadId")
+    abstract suspend fun moveDownloadBindings(downloadId: Long, ownerId: Long)
+
     @Query("SELECT * FROM scrobblings WHERE scrobbler = :scrobbler AND manga_id = :mangaId")
     abstract suspend fun findByLocalManga(scrobbler: Int, mangaId: Long): ScrobblingEntity?
 

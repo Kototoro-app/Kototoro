@@ -446,7 +446,7 @@ class LocalContentParser {
                 }
 
                 content
-            }.let { org.skepsun.kototoro.local.domain.model.LocalContent(it, rootFile) }
+            }.let { org.skepsun.kototoro.local.domain.model.LocalContent(it, rootFile, rootFile.toUri()) }
             }
         }
     }
@@ -601,10 +601,11 @@ class LocalContentParser {
                     ?.takeIf(String::isNotBlank)
                     ?.let { entry -> file.uri.toZipUri(entry).toString() }
                 val localManga = parsed.manga.copy(
-                    url = file.uri.toString(),
-                    publicUrl = file.uri.toString(),
+                    url = if (parsed.manga.isLocal) file.uri.toString() else parsed.manga.url,
+                    publicUrl = if (parsed.manga.isLocal) file.uri.toString() else parsed.manga.publicUrl,
                     coverUrl = stableCoverUrl ?: parsed.manga.coverUrl,
                     chapters = parsed.manga.chapters?.map { chapter ->
+                        if (!chapter.source.isLocal && !chapter.url.isLocalChapterUrl()) return@map chapter
                         val chapterUri = parseEpubChapterIndex(chapter.url)?.let { chapterIndex ->
                             buildEpubChapterUrl(file.uri.buildUpon().fragment(null).build().toString(), chapterIndex)
                         } ?: file.uri.withFragmentFrom(chapter.url.toUri()).toString()
@@ -677,8 +678,8 @@ class LocalContentParser {
             ?: info.coverUrl.takeIfLocalUrl()
             ?: runInterruptible(Dispatchers.IO) { file.findFirstPageUrl() }
         val manga = info.copy(
-            url = file.uri.toString(),
-            publicUrl = file.uri.toString(),
+            url = if (info.isLocal) file.uri.toString() else info.url,
+            publicUrl = if (info.isLocal) file.uri.toString() else info.publicUrl,
             coverUrl = coverUrl ?: info.coverUrl,
             largeCoverUrl = if (coverUrl != null) null else info.largeCoverUrl,
             chapters = chapters,
