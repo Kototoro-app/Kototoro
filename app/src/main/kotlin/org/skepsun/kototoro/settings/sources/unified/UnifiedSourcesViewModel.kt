@@ -1164,7 +1164,21 @@ class UnifiedSourcesViewModel @Inject constructor(
                         }
                 }
             }
-            else -> Unit // These repositories take their name from the remote index; nothing to rename in place.
+            UnifiedSourceKind.CLOUDSTREAM,
+            UnifiedSourceKind.MIHON,
+            UnifiedSourceKind.ANIYOMI,
+            UnifiedSourceKind.IREADER,
+            UnifiedSourceKind.JAR,
+            UnifiedSourceKind.TSUNDOKU -> {
+                // External repositories keep their name in the database; updating the row makes
+                // the Room-backed catalog flow emit the new name to the UI.
+                val type = repository.kind.toExternalExtensionType() ?: return
+                val baseUrl = externalBaseUrlFor(repository) ?: return
+                extensionRepoRepository.rename(type, baseUrl, newName)
+            }
+            UnifiedSourceKind.NATIVE,
+            UnifiedSourceKind.JS,
+            UnifiedSourceKind.LNREADER -> Unit
         }
     }
 
