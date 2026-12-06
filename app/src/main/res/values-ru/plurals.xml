@@ -102,4 +102,46 @@
         <item quantity="many">При импорте добавлено %1$d групп возможных дубликатов.</item>
         <item quantity="other">При импорте добавлено %1$d группы возможных дубликатов.</item>
     </plurals>
+    <plurals name="search_result_count">
+        <item quantity="one">%d результат</item>
+        <item quantity="few">%d результата</item>
+        <item quantity="many">%d результатов</item>
+        <item quantity="other">%d результата</item>
+    </plurals>
+    <plurals name="search_result_count_so_far">
+        <item quantity="one">%d результат на данный момент</item>
+        <item quantity="few">%d результата на данный момент</item>
+        <item quantity="many">%d результатов на данный момент</item>
+        <item quantity="other">%d результата на данный момент</item>
+    </plurals>
+    <plurals name="search_source_progress">
+        <item quantity="one">%1$d/%2$d источник</item>
+        <item quantity="few">%1$d/%2$d источника</item>
+        <item quantity="many">%1$d/%2$d источников</item>
+        <item quantity="other">%1$d/%2$d источника</item>
+    </plurals>
+    <plurals name="search_failure_count">
+        <item quantity="one">%d ошибка</item>
+        <item quantity="few">%d ошибки</item>
+        <item quantity="many">%d ошибок</item>
+        <item quantity="other">%d ошибки</item>
+    </plurals>
+    <plurals name="search_sources_searched">
+        <item quantity="one">%d источник проверен</item>
+        <item quantity="few">%d источника проверено</item>
+        <item quantity="many">%d источников проверено</item>
+        <item quantity="other">%d источника проверено</item>
+    </plurals>
+    <plurals name="search_retrying_sources">
+        <item quantity="one">Повторная попытка: %d источник…</item>
+        <item quantity="few">Повторная попытка: %d источника…</item>
+        <item quantity="many">Повторная попытка: %d источников…</item>
+        <item quantity="other">Повторная попытка: %d источника…</item>
+    </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">%1$d произведение</item>
+        <item quantity="few">%1$d произведения</item>
+        <item quantity="many">%1$d произведений</item>
+        <item quantity="other">%1$d произведения</item>
+    </plurals>
 </resources>
