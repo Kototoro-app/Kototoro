@@ -565,11 +565,18 @@ struct TrackingWorkLanding: View {
                 .accessibilityIdentifier("tracking.work.cover")
 
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(displayed.title)
-                        .font(.title3.weight(.bold)).lineSpacing(2).lineLimit(5)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .textSelection(.enabled)
-                        .accessibilityIdentifier("tracking.preview.title")
+                    TrackingTitleLogo(
+                        urlString: displayed.logoUrl ?? entry.supplement?.logoUrl,
+                        maxWidth: 200,
+                        maxHeight: 56,
+                        alignment: .leading
+                    ) {
+                        Text(displayed.title)
+                            .font(.title3.weight(.bold)).lineSpacing(2).lineLimit(5)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled)
+                            .accessibilityIdentifier("tracking.preview.title")
+                    }
                     if let alternate = displayed.alternateTitles.first, !alternate.isEmpty {
                         Text(alternate).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                     }

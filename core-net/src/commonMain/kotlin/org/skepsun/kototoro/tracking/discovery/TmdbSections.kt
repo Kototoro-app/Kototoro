@@ -118,14 +118,23 @@ internal class TmdbSections(
 
     suspend fun details(id: Long): TrackingMetadata {
         val (tmdbId, isTv) = decodeId(id)
-        val data = get("/${mediaPath(isTv)}/$tmdbId", mapOf("append_to_response" to "credits"))
+        val data = get(
+            "/${mediaPath(isTv)}/$tmdbId",
+            mapOf("append_to_response" to "credits,images", "include_image_language" to "zh,en,ja,null"),
+        )
         return toMetadata(data, defaultIsTv = isTv, fullDetails = true)
             ?: error("追踪网站返回了无效的作品详情")
     }
 
     suspend fun supplement(id: Long): TrackingSupplement {
         val (tmdbId, isTv) = decodeId(id)
-        val data = get("/${mediaPath(isTv)}/$tmdbId", mapOf("append_to_response" to "credits,recommendations,reviews"))
+        val data = get(
+            "/${mediaPath(isTv)}/$tmdbId",
+            mapOf(
+                "append_to_response" to "credits,recommendations,reviews,images",
+                "include_image_language" to "zh,en,ja,null",
+            ),
+        )
         val credits = data.obj("credits")
         val cast = credits.arr("cast").mapNotNull { entry ->
             val person = entry as? JsonObject ?: return@mapNotNull null
@@ -177,7 +186,13 @@ internal class TmdbSections(
                 rating = r.obj("author_details").decimal("rating"),
             )
         }.take(10)
-        return TrackingSupplement(characters = cast, staff = staff, recommendations = recommendations, reviews = reviews)
+        return TrackingSupplement(
+            characters = cast,
+            staff = staff,
+            recommendations = recommendations,
+            reviews = reviews,
+            logoUrl = bestLogoUrl(data.obj("images")),
+        )
     }
 
     private fun toPage(
@@ -239,7 +254,22 @@ internal class TmdbSections(
             mediaKind = "VIDEO",
             remoteType = mediaPath(isTv),
             releaseDate = date?.takeIf(TrackingDates::isDate),
+            logoUrl = bestLogoUrl(json.obj("images")),
         )
+    }
+
+    private fun bestLogoUrl(images: JsonObject): String? {
+        val logos = images.arr("logos").mapNotNull { it as? JsonObject }
+            .filter {
+                val path = it.str("file_path") ?: return@filter false
+                !path.endsWith(".svg", ignoreCase = true)
+            }
+        if (logos.isEmpty()) return null
+        val preferredOrder = listOf("zh", "en", "ja", null)
+        val chosen = preferredOrder.firstNotNullOfOrNull { lang ->
+            logos.firstOrNull { it.str("iso_639_1") == lang }
+        } ?: logos.first()
+        return chosen.str("file_path")?.let { IMAGE_URL + it }
     }
 
     private suspend fun get(path: String, params: Map<String, String> = emptyMap()): JsonObject {

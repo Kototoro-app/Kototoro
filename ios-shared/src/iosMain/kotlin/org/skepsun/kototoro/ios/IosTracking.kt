@@ -210,6 +210,7 @@ class IosTrackingItem internal constructor(
     /** yyyy-MM-dd, when the site dates the release. */
     val releaseDate: String? get() = value.releaseDate
     val seriesId: String? get() = value.seriesId?.toString()
+    val logoUrl: String? get() = value.logoUrl
 }
 
 /** One page of a catalog; [hasMore] reflects the site's page, not the number of [items] left after filtering. */
@@ -239,6 +240,7 @@ private data class CachedTrackingItem(
     val remoteType: String? = null,
     val releaseDate: String? = null,
     val seriesId: Long? = null,
+    val logoUrl: String? = null,
     val detailed: Boolean = false,
 )
 
@@ -273,6 +275,7 @@ private fun IosTrackingItem.toCached() = CachedTrackingItem(
     remoteType = value.remoteType,
     releaseDate = value.releaseDate,
     seriesId = value.seriesId,
+    logoUrl = value.logoUrl,
     detailed = detailed,
 )
 
@@ -295,6 +298,7 @@ private fun CachedTrackingItem.toIosItem() = IosTrackingItem(
         remoteType = remoteType,
         releaseDate = releaseDate,
         seriesId = seriesId,
+        logoUrl = logoUrl,
     ),
     detailed = detailed,
 )
@@ -378,6 +382,7 @@ class IosTrackingSupplement internal constructor(value: TrackingSupplement) {
     val recommendations = value.recommendations.map(::IosTrackingRelated)
     val comments = value.comments.map(::IosTrackingCommentThread)
     val reviews = value.reviews.map(::IosTrackingReview)
+    val logoUrl = value.logoUrl
 }
 
 internal fun trackingSiteTitle(service: Int): String =

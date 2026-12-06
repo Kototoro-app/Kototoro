@@ -76,6 +76,8 @@ data class TrackingMetadata(
     val releaseDate: String? = null,
     /** The series a single volume belongs to; null when unknown or the work stands alone. */
     val seriesId: Long? = null,
+    /** Optional title logo / wordmark artwork URL (e.g. TMDB `images.logos`). */
+    val logoUrl: String? = null,
 )
 
 /**

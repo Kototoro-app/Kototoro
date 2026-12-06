@@ -678,10 +678,17 @@ struct BrowseHomeView: View {
             }
             HStack(alignment: .bottom, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(item.title)
-                        .font(.largeTitle.weight(.bold))
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.7)
+                    TrackingTitleLogo(
+                        urlString: item.logoUrl ?? sup?.logoUrl,
+                        maxWidth: 220,
+                        maxHeight: 62,
+                        alignment: .leading
+                    ) {
+                        Text(item.title)
+                            .font(.largeTitle.weight(.bold))
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.7)
+                    }
                     if !item.tags.isEmpty {
                         Text(item.tags.prefix(3).joined(separator: " · "))
                             .font(.footnote)

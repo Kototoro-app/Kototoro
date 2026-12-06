@@ -436,6 +436,38 @@ struct BrowseCommunitySection: View {
     }
 }
 
+/// Renders a tracking work's official title logo artwork (e.g. TMDB `images.logos`) with a clean text fallback.
+struct TrackingTitleLogo<Fallback: View>: View {
+    let urlString: String?
+    let maxWidth: CGFloat
+    let maxHeight: CGFloat
+    let alignment: Alignment
+    @ViewBuilder let fallback: () -> Fallback
+
+    var body: some View {
+        if let urlString, !urlString.isEmpty, let url = URL(string: urlString) {
+            AsyncImage(url: url) { phase in
+                switch phase {
+                case .success(let image):
+                    image
+                        .resizable()
+                        .scaledToFit()
+                        .frame(maxWidth: maxWidth, maxHeight: maxHeight, alignment: alignment)
+                        .shadow(color: .black.opacity(0.28), radius: 6, y: 2)
+                case .failure:
+                    fallback()
+                case .empty:
+                    fallback()
+                @unknown default:
+                    fallback()
+                }
+            }
+        } else {
+            fallback()
+        }
+    }
+}
+
 // MARK: - Unified Work Detail Community Section
 
 /// Inline comments, reviews/articles, and reply/compose actions for a work's unified details page.

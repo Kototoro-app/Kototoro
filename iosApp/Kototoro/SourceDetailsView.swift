@@ -946,7 +946,14 @@ struct SourceWorkDetailsView: View {
                     .onTapGesture { previewingCover = true }
 
                 VStack(spacing: 6) {
-                    titleText(shown, centered: true)
+                    TrackingTitleLogo(
+                        urlString: supplementItem?.logoUrl ?? entry.supplement?.logoUrl,
+                        maxWidth: 240,
+                        maxHeight: 64,
+                        alignment: .center
+                    ) {
+                        titleText(shown, centered: true)
+                    }
 
                     if let alt = shown.altTitles.first, !alt.isEmpty {
                         Text(alt)
@@ -1013,7 +1020,14 @@ struct SourceWorkDetailsView: View {
                 .onTapGesture { previewingCover = true }
 
             VStack(alignment: .leading, spacing: 8) {
-                titleText(shown, centered: false)
+                TrackingTitleLogo(
+                    urlString: supplementItem?.logoUrl ?? entry.supplement?.logoUrl,
+                    maxWidth: 200,
+                    maxHeight: 52,
+                    alignment: .leading
+                ) {
+                    titleText(shown, centered: false)
+                }
 
                 if let alt = shown.altTitles.first, !alt.isEmpty {
                     Text(alt)

@@ -50,6 +50,7 @@ data class TrackingSupplement(
     val recommendations: List<TrackingRelated> = emptyList(),
     val comments: List<TrackingCommentThread> = emptyList(),
     val reviews: List<TrackingReview> = emptyList(),
+    val logoUrl: String? = null,
 )
 
 /** Optional detail sections load independently of the work's core metadata and local binding. */
