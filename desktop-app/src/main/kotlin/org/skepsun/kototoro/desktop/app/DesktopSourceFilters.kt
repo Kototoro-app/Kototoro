@@ -192,14 +192,14 @@ internal fun DesktopSourceFilterControls(filter: DesktopSourceFilter, sources: L
                 }
                 var tagMenu by remember { mutableStateOf(false) }
                 Box {
-                    TopBarIconAction(rememberDesktopPainter(filter.tags.singleOrNull()?.desktopIconName() ?: "icons/ic_filter_menu.svg"),
+                    TopBarIconAction(painterResource(filter.tags.singleOrNull()?.desktopIcon() ?: "icons/ic_filter_menu.svg"),
                         desktopText("source.type"), { tagMenu = true }, active = filter.tags.isNotEmpty(), enabled = enabled,
                         modifier = Modifier.testTag("$tagPrefix-source-tags"))
                     DropdownMenu(tagMenu && enabled, { tagMenu = false }) {
                         SourceTypeMenuItems(
                             allLabel = desktopText("common.all"),
                             entries = SourceTag.menuOrder(DesktopSourceTagEntries, filter.tags).map { tag ->
-                                SourceTypeMenuEntry(tag, tag.desktopTitle(), rememberDesktopPainter(tag.desktopIconName()),
+                                SourceTypeMenuEntry(tag, tag.desktopTitle(), painterResource(tag.desktopIcon()),
                                     selected = tag in filter.tags, enabled = tag in enabledTags)
                             },
                             onSelect = { tag -> tagMenu = false; onChange(filter.toggle(tag)) },
