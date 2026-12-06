@@ -396,6 +396,116 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
         return result.copy(items = result.items.filter { it.remoteId > 0 && it.title.isNotBlank() }.distinctBy { it.remoteId })
     }
 
+    /** Whether the tracking site's authenticated API supports publishing comments, impressions, or replies. */
+    fun supportsCommunityPosting(service: Int): Boolean = service in listOf(1, 2, 4, 5)
+
+    /**
+     * Publishes a comment / reading impression on a specific work on the tracking site (or a general text post when
+     * [remoteId] is null on AniList).
+     */
+    suspend fun postCommunityComment(
+        session: TrackingSession,
+        mediaKind: String,
+        remoteId: Long?,
+        text: String,
+        score: Float? = null,
+    ) {
+        val body = text.trim()
+        require(body.isNotEmpty()) { "请输入内容" }
+        require(supportsCommunityPosting(session.service)) { "此网站暂不支持直接发表评论" }
+        when (session.service) {
+            1 -> {
+                val id = requireNotNull(remoteId) { "Shikimori 需要关联具体作品" }
+                val linkedType = if (mediaKind == "VIDEO") "Anime" else "Manga"
+                request("https://shikimori.io/api/topics", "POST", session = session, body = buildJsonObject {
+                    put("topic", buildJsonObject {
+                        put("body", body)
+                        put("forum_id", 1)
+                        put("linked_id", id)
+                        put("linked_type", linkedType)
+                        put("title", body.lineSequence().firstOrNull()?.take(48) ?: "评论")
+                        put("type", "Topic")
+                    })
+                })
+            }
+            2 -> {
+                if (remoteId != null) {
+                    val escaped = Json.encodeToString(kotlinx.serialization.serializer<String>(), body)
+                    val scorePart = score?.takeIf { it > 0f }?.let { ", score: $it" }.orEmpty()
+                    graphql("mutation { SaveMediaListEntry(mediaId: $remoteId, notes: $escaped$scorePart) { id } }", session)
+                } else {
+                    val escaped = Json.encodeToString(kotlinx.serialization.serializer<String>(), body)
+                    graphql("mutation { SaveTextActivity(text: $escaped) { id } }", session)
+                }
+            }
+            4 -> {
+                val id = requireNotNull(remoteId) { "Kitsu 需要关联具体作品" }
+                val type = if (mediaKind == "VIDEO") "anime" else "manga"
+                request("https://kitsu.app/api/edge/media-reactions", "POST", session = session, body = buildJsonObject {
+                    put("data", buildJsonObject {
+                        put("type", "mediaReactions")
+                        put("attributes", buildJsonObject { put("reaction", body.take(140)) })
+                        put("relationships", buildJsonObject {
+                            put(type, buildJsonObject {
+                                put("data", buildJsonObject { put("type", type); put("id", id.toString()) })
+                            })
+                            if (session.userId.isNotBlank()) {
+                                put("user", buildJsonObject {
+                                    put("data", buildJsonObject { put("type", "users"); put("id", session.userId) })
+                                })
+                            }
+                        })
+                    })
+                })
+            }
+            5 -> {
+                val id = requireNotNull(remoteId) { "Bangumi 需要关联具体作品" }
+                val existing = entry(session, id, mediaKind)
+                val payload = buildJsonObject {
+                    put("type", existing?.remoteStatus?.toIntOrNull() ?: 2)
+                    if (score != null && score > 0f) put("rate", score.roundToInt())
+                    put("comment", body)
+                }
+                request("https://api.bgm.tv/v0/users/-/collections/$id", if (existing != null) "PATCH" else "POST",
+                    session = session, body = payload)
+            }
+        }
+    }
+
+    /** Replies to an existing comment/activity/topic thread on AniList or Shikimori. */
+    suspend fun replyToCommunityThread(
+        session: TrackingSession,
+        targetId: String,
+        isForumThread: Boolean,
+        text: String,
+    ) {
+        val body = text.trim()
+        require(body.isNotEmpty() && targetId.isNotBlank()) { "请输入回复内容" }
+        when (session.service) {
+            1 -> {
+                val id = requireNotNull(targetId.toLongOrNull()) { "无效的话题 ID" }
+                request("https://shikimori.io/api/comments", "POST", session = session, body = buildJsonObject {
+                    put("comment", buildJsonObject {
+                        put("body", body)
+                        put("commentable_id", id)
+                        put("commentable_type", "Topic")
+                    })
+                })
+            }
+            2 -> {
+                val id = requireNotNull(targetId.toLongOrNull()) { "无效的讨论 ID" }
+                val escaped = Json.encodeToString(kotlinx.serialization.serializer<String>(), body)
+                val mutation = if (isForumThread) {
+                    "mutation { SaveThreadComment(threadId: $id, comment: $escaped) { id } }"
+                } else {
+                    "mutation { SaveActivityReply(activityId: $id, text: $escaped) { id } }"
+                }
+                graphql(mutation, session)
+            }
+            else -> error("此网站暂不支持直接回复讨论")
+        }
+    }
+
     private suspend fun tmdbIdentify(session: TrackingSession): TrackingSession {
         val data = tmdb(session, "/account")
         val id = requireNotNull(data.str("id")) { "网站未返回账号身份" }

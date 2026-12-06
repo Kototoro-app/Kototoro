@@ -233,6 +233,31 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
         }
     }
 
+    fun supportsCommunityPosting(service: Int): Boolean = api.supportsCommunityPosting(service)
+
+    @Throws(Exception::class)
+    suspend fun postCommunityComment(
+        service: Int,
+        mediaKind: String,
+        remoteId: Long?,
+        text: String,
+        score: Float? = null,
+    ): Boolean = authenticated(service) { session ->
+        api.postCommunityComment(session, mediaKind, remoteId, text, score)
+        true
+    }
+
+    @Throws(Exception::class)
+    suspend fun replyToCommunityThread(
+        service: Int,
+        targetId: String,
+        isForumThread: Boolean,
+        text: String,
+    ): Boolean = authenticated(service) { session ->
+        api.replyToCommunityThread(session, targetId, isForumThread, text)
+        true
+    }
+
     private fun supportsAccount(service: Int): Boolean =
         PublicTrackingSite.entries.firstOrNull { it.id == service }?.supportsAccount == true
 

@@ -421,6 +421,8 @@ struct SourceWorkDetailsView: View {
     /// "source" (default) or "number"; see SourceDetailsModel.orderByNumber.
     @AppStorage("details.chapterOrder") private var chapterOrder = "source"
     @AppStorage(TagFilterStore.warningsKey) private var tagWarnings = true
+    @AppStorage("tracking.preferredSite") private var metadataSite = 5
+    @AppStorage("tracking.work.useMetadata") private var useMetadata = true
     @State private var headerReadVisible = true
     /// Set by the header's rating button to scroll the rating section into view.
     @State private var ratingScrollRequest: UUID?
@@ -438,9 +440,10 @@ struct SourceWorkDetailsView: View {
     }
 
     /// The tracking work whose characters, staff and related works are shown: the one this page was opened with,
-    /// else the bound one used for display, else the first bound.
+    /// else the bound one used for display, else the first bound, else the auto-matched recommendation.
     private var supplementItem: IosTrackingItem? {
         entry.displayed ?? boundBindings.first { $0.key == boundSelectedKey } ?? boundBindings.first
+            ?? entry.recommendedTrackingItem
     }
 
     @ViewBuilder private var trackingSupplement: some View {
@@ -457,6 +460,87 @@ struct SourceWorkDetailsView: View {
                 .listRowInsets(EdgeInsets())
             }
             .listRowSeparator(.hidden)
+        }
+    }
+
+    @ViewBuilder private var recommendedTrackingSection: some View {
+        if entry.trackingItem == nil, boundBindings.isEmpty, let tracking = library.library?.tracking {
+            if entry.isSearchingTracking && entry.recommendedTrackingItem == nil {
+                Section {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text("正在自动检索关联追踪站作品…").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 4)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                }
+                .listRowSeparator(.hidden)
+            } else if let rec = entry.recommendedTrackingItem {
+                Section {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "sparkles").font(.caption).foregroundStyle(Color.accentColor)
+                            Text("推荐关联 · \(rec.siteTitle)").font(.caption.weight(.semibold))
+                                .foregroundStyle(Color.accentColor)
+                            Spacer(minLength: 0)
+                            if entry.recommendedTrackingMatches.count > 1 {
+                                Menu("切换匹配 (\(entry.recommendedTrackingMatches.count))") {
+                                    ForEach(entry.recommendedTrackingMatches, id: \.key) { candidate in
+                                        Button {
+                                            entry.selectRecommendedTracking(candidate, tracking: tracking)
+                                        } label: {
+                                            Text("\(candidate.title) · \(candidate.siteTitle)")
+                                        }
+                                    }
+                                }
+                                .font(.caption.weight(.medium))
+                            }
+                        }
+                        HStack(spacing: 12) {
+                            TrackingCoverImage(urlString: rec.coverUrl) {
+                                Rectangle().fill(.quaternary)
+                            }
+                            .frame(width: 48, height: 70)
+                            .clipShape(.rect(cornerRadius: 8))
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(verbatim: rec.title).font(.subheadline.weight(.semibold)).lineLimit(2)
+                                HStack(spacing: 8) {
+                                    if let year = rec.year { Text(verbatim: String(year.intValue)) }
+                                    if let score = rec.score, rec.scoreMax > 0 {
+                                        Label(String(format: "%.1f", score.floatValue / rec.scoreMax * 10),
+                                              systemImage: "star.fill")
+                                            .foregroundStyle(.orange)
+                                    }
+                                }
+                                .font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 0)
+                            Button {
+                                Task {
+                                    await entry.acceptRecommendedTracking(
+                                        rec, for: model.details ?? model.content, useMetadata: useMetadata,
+                                        accounts: library.trackingAccounts, tracking: tracking
+                                    )
+                                    await refreshMetadata()
+                                }
+                            } label: {
+                                if entry.saving { ProgressView() }
+                                else { Text("关联").font(.subheadline.weight(.semibold)) }
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+                            .disabled(entry.saving)
+                            .accessibilityIdentifier("details.tracking.acceptMatch")
+                        }
+                    }
+                    .padding(12)
+                    .background(Color(.secondarySystemGroupedBackground).opacity(0.9), in: .rect(cornerRadius: 16))
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0))
+                }
+                .listRowSeparator(.hidden)
+            }
         }
     }
 
@@ -529,6 +613,8 @@ struct SourceWorkDetailsView: View {
                     }
                     .listRowSeparator(.hidden).listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
+                } else {
+                    recommendedTrackingSection
                 }
                 chapterPreview(details)
                 if !model.isVideo && !bookmarks.isEmpty { bookmarkPreview(details) }
@@ -546,6 +632,26 @@ struct SourceWorkDetailsView: View {
                 .id(Self.ratingSectionID)
                 relatedSection
                 trackingSupplement
+                Section {
+                    WorkCommunitySection(
+                        content: details,
+                        trackingItem: supplementItem,
+                        supplement: entry.supplement,
+                        tracking: library.library?.tracking,
+                        community: community,
+                        accountsModel: library.trackingAccounts,
+                        inset: 0,
+                        onRefreshSupplement: {
+                            if let item = supplementItem, let tracking = library.library?.tracking {
+                                entry.loadSupplement(item, tracking: tracking, force: true)
+                            }
+                        }
+                    )
+                    .padding(.vertical, 6)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
+                }
+                .listRowSeparator(.hidden)
             }
         }
         .listStyle(.plain)
@@ -750,6 +856,7 @@ struct SourceWorkDetailsView: View {
     private var boundSiteTitles: [String] { boundBindings.map(\.siteTitle) }
 
     private func refreshMetadata() async {
+        entry.loadDetails()
         guard let tracking = library.library?.tracking else { return }
         let request = UUID()
         metadataRequest = request
@@ -760,6 +867,10 @@ struct SourceWorkDetailsView: View {
             metadataContent = result
             boundBindings = (try? await tracking.bindings(content: original)) ?? []
             boundSelectedKey = try? await tracking.selected(content: original)?.key
+            if entry.trackingItem == nil && boundBindings.isEmpty {
+                entry.autoMatchTracking(for: original, tracking: tracking,
+                                        preferredService: metadataSite, existingBindings: boundBindings)
+            }
         } catch { recordError = error.localizedDescription }
     }
 

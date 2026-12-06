@@ -22,10 +22,15 @@ import org.skepsun.kototoro.core.library.decodeTrackingStrings
 import org.skepsun.kototoro.explore.home.BrowseHomeRules
 import org.skepsun.kototoro.tracking.discovery.PublicTrackingApi
 import org.skepsun.kototoro.tracking.discovery.PublicTrackingSite
+import org.skepsun.kototoro.tracking.discovery.TrackingCommentReply
+import org.skepsun.kototoro.tracking.discovery.TrackingCommentThread
+import org.skepsun.kototoro.tracking.discovery.TrackingCommunityPage
+import org.skepsun.kototoro.tracking.discovery.TrackingCommunityPost
 import org.skepsun.kototoro.tracking.discovery.TrackingMetadata
 import org.skepsun.kototoro.tracking.discovery.TrackingPage
 import org.skepsun.kototoro.tracking.discovery.TrackingPerson
 import org.skepsun.kototoro.tracking.discovery.TrackingRelated
+import org.skepsun.kototoro.tracking.discovery.TrackingReview
 import org.skepsun.kototoro.tracking.discovery.TrackingSupplement
 import org.skepsun.kototoro.tracking.discovery.TrackingScheduleDay
 import org.skepsun.kototoro.tracking.discovery.TrackingQuery
@@ -308,11 +313,71 @@ class IosTrackingRelated internal constructor(value: TrackingRelated) {
     val relation = value.relation
 }
 
+class IosTrackingCommentReply internal constructor(value: TrackingCommentReply) {
+    val id = value.id
+    val author = value.author
+    val avatarUrl = value.avatarUrl
+    val userUrl = value.userUrl
+    val postedAt = value.postedAt
+    val content = value.content
+}
+
+class IosTrackingCommentThread internal constructor(value: TrackingCommentThread) {
+    val id = value.id
+    val author = value.author
+    val avatarUrl = value.avatarUrl
+    val userUrl = value.userUrl
+    val rating = value.rating
+    val status = value.status
+    val postedAt = value.postedAt
+    val content = value.content
+    val replies = value.replies.map(::IosTrackingCommentReply)
+    val replyTargetId = value.replyTargetId
+}
+
+class IosTrackingReview internal constructor(value: TrackingReview) {
+    val id = value.id
+    val title = value.title
+    val author = value.author
+    val avatarUrl = value.avatarUrl
+    val userUrl = value.userUrl
+    val postedAt = value.postedAt
+    val excerpt = value.excerpt
+    val url = value.url
+    val repliesCount = value.repliesCount
+    val rating = value.rating
+}
+
+class IosTrackingCommunityPost internal constructor(value: TrackingCommunityPost) {
+    val id = value.id
+    val service = value.service
+    val mediaKind = value.mediaKind
+    val kind = value.kind
+    val title = value.title
+    val content = value.content
+    val author = value.author
+    val authorAvatarUrl = value.authorAvatarUrl
+    val authorUrl = value.authorUrl
+    val postedAt = value.postedAt
+    val rating = value.rating
+    val url = value.url
+    val repliesCount = value.repliesCount
+    val replyTargetId = value.replyTargetId
+    val subject = value.subject?.let(::IosTrackingItem)
+}
+
+class IosTrackingCommunityPage internal constructor(value: TrackingCommunityPage) {
+    val posts = value.posts.map(::IosTrackingCommunityPost)
+    val hasMore = value.hasMore
+}
+
 class IosTrackingSupplement internal constructor(value: TrackingSupplement) {
     val characters = value.characters.map(::IosTrackingPerson)
     val staff = value.staff.map(::IosTrackingPerson)
     val related = value.related.map(::IosTrackingRelated)
     val recommendations = value.recommendations.map(::IosTrackingRelated)
+    val comments = value.comments.map(::IosTrackingCommentThread)
+    val reviews = value.reviews.map(::IosTrackingReview)
 }
 
 internal fun trackingSiteTitle(service: Int): String =
@@ -426,6 +491,14 @@ class IosTracking internal constructor(
     @Throws(Exception::class)
     suspend fun supplement(item: IosTrackingItem): IosTrackingSupplement = request {
         IosTrackingSupplement(api.supplement(site(item.service), item.value.remoteId, item.mediaKind, item.remoteType))
+    }
+
+    fun supportsCommunity(service: Int, mediaKind: String): Boolean =
+        PublicTrackingSite.entries.firstOrNull { it.id == service }?.let { api.supportsCommunity(it, mediaKind) } == true
+
+    @Throws(Exception::class)
+    suspend fun communityFeed(service: Int, mediaKind: String, kind: String, page: Int): IosTrackingCommunityPage = request {
+        IosTrackingCommunityPage(api.communityFeed(site(service), mediaKind, kind, page))
     }
 
     @Throws(Exception::class)

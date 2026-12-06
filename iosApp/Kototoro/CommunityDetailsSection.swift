@@ -407,6 +407,7 @@ private struct CommunityCommentsView: View {
     @State private var request = 0
     @State private var revealed: Set<String> = []
     @State private var composing = false
+    @State private var replyingTo: IosCommunityComment?
 
     var body: some View {
         NavigationStack {
@@ -444,6 +445,15 @@ private struct CommunityCommentsView: View {
                                     Text(verbatim: comment.content)
                                         .textSelection(.enabled)
                                 }
+                                if !comment.isPending {
+                                    Button { replyingTo = comment } label: {
+                                        Label("回复", systemImage: "arrowshape.turn.up.left")
+                                            .font(.caption.weight(.medium))
+                                    }
+                                    .buttonStyle(.plain)
+                                    .foregroundStyle(.secondary)
+                                    .padding(.top, 2)
+                                }
                             }
                         }
                         .padding(.leading, comment.isReply ? 44 : 0)
@@ -462,7 +472,13 @@ private struct CommunityCommentsView: View {
                 }
             }
             .sheet(isPresented: $composing, onDismiss: { request += 1 }) {
-                CommunityCommentComposer(community: community, content: content)
+                CommunityCommentComposer(community: community, content: content, trackingItem: nil, replyTo: nil)
+            }
+            .sheet(item: Binding(
+                get: { replyingTo.map { ReplyTarget(comment: $0) } },
+                set: { if $0 == nil { replyingTo = nil } }
+            ), onDismiss: { request += 1 }) { target in
+                CommunityCommentComposer(community: community, content: content, trackingItem: nil, replyTo: target.comment)
             }
             .task(id: request) {
                 loading = true
@@ -481,8 +497,13 @@ private struct CommunityCommentsView: View {
     }
 }
 
+private struct ReplyTarget: Identifiable {
+    let comment: IosCommunityComment
+    var id: String { comment.id }
+}
+
 /// A round initial in a colour picked from the author's name, so one author looks the same in every thread.
-private struct CommunityAvatar: View {
+struct CommunityAvatar: View {
     let name: String
     let size: CGFloat
     private static let palette: [Color] = [.blue, .teal, .indigo, .orange, .pink, .green, .purple, .brown]
@@ -533,24 +554,46 @@ private struct CommunityRatingView: View {
     }
 }
 
-private struct CommunityCommentComposer: View {
+struct CommunityCommentComposer: View {
     let community: IosCommunityDetails
-    let content: IosSourceContent
+    let content: IosSourceContent?
+    let trackingItem: IosTrackingItem?
+    let replyTo: IosCommunityComment?
     @State private var text = ""
     @State private var spoiler = false
 
     var body: some View {
         CommunityPublishingForm(
-            title: "写社区评论", community: community, publishTitle: "公开发布评论",
+            title: replyTo == nil ? "写社区评论 / 读后感" : "回复评论",
+            community: community,
+            publishTitle: replyTo == nil ? "公开发布" : "发送回复",
             publishIdentifier: "details.community.publishComment",
             canPublish: !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
                 text.utf16.count <= Int(community.maxCommentLength),
             operation: { identity in
-                let result = try await community.postComment(content: content, text: text, spoiler: spoiler, identity: identity)
+                let result: IosCommunityPublication
+                if let content {
+                    result = try await community.replyComment(content: content, text: text, parentId: replyTo?.id,
+                                                          spoiler: spoiler, identity: identity)
+                } else if let trackingItem {
+                    result = try await community.postCommentForTracking(item: trackingItem, text: text,
+                                                                    parentId: replyTo?.id, spoiler: spoiler,
+                                                                    identity: identity)
+                } else {
+                    throw NSError(domain: "Community", code: 1,
+                                  userInfo: [NSLocalizedDescriptionKey: String(localized: "缺少关联作品")])
+                }
                 text = ""
                 return result
             }
         ) {
+            if let replyTo {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("回复 @\(replyTo.author)").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    Text(verbatim: replyTo.content).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                }
+                .padding(.vertical, 4)
+            }
             TextEditor(text: $text).frame(minHeight: 100)
                 .accessibilityLabel("评论内容")
             Toggle("包含剧透", isOn: $spoiler)

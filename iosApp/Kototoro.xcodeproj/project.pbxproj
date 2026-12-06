@@ -71,6 +71,7 @@
 		C00000000000000000000001 /* SourceDetailsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000011 /* SourceDetailsView.swift */; };
 		CF0000000000000000000021 /* CommunityDetailsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0000000000000000000022 /* CommunityDetailsSection.swift */; };
 		CF0000000000000000000023 /* CommunityHighlightsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0000000000000000000024 /* CommunityHighlightsSection.swift */; };
+		CF0000000000000000000025 /* TrackingCommunityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0000000000000000000026 /* TrackingCommunityView.swift */; };
 		C00000000000000000000002 /* SourceReaderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000012 /* SourceReaderView.swift */; };
 		C00000000000000000000003 /* SourceImageFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000013 /* SourceImageFile.swift */; };
 		C00000000000000000000004 /* SourceImageLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000014 /* SourceImageLoader.swift */; };
@@ -250,6 +251,7 @@
 		C00000000000000000000011 /* SourceDetailsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceDetailsView.swift; sourceTree = "<group>"; };
 		CF0000000000000000000022 /* CommunityDetailsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommunityDetailsSection.swift; sourceTree = "<group>"; };
 		CF0000000000000000000024 /* CommunityHighlightsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommunityHighlightsSection.swift; sourceTree = "<group>"; };
+		CF0000000000000000000026 /* TrackingCommunityView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackingCommunityView.swift; sourceTree = "<group>"; };
 		C00000000000000000000012 /* SourceReaderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceReaderView.swift; sourceTree = "<group>"; };
 		C00000000000000000000013 /* SourceImageFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceImageFile.swift; sourceTree = "<group>"; };
 		C00000000000000000000014 /* SourceImageLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceImageLoader.swift; sourceTree = "<group>"; };
@@ -455,6 +457,7 @@
 				C00000000000000000000011 /* SourceDetailsView.swift */,
 				CF0000000000000000000022 /* CommunityDetailsSection.swift */,
 				CF0000000000000000000024 /* CommunityHighlightsSection.swift */,
+				CF0000000000000000000026 /* TrackingCommunityView.swift */,
 				AD0000000000000000000004 /* DetailsChapterPreview.swift */,
 				AD0000000000000000000007 /* DetailsChaptersView.swift */,
 				AB0000000000000000000002 /* SourceChangeView.swift */,
@@ -781,6 +784,7 @@
 				C00000000000000000000001 /* SourceDetailsView.swift in Sources */,
 				CF0000000000000000000021 /* CommunityDetailsSection.swift in Sources */,
 				CF0000000000000000000023 /* CommunityHighlightsSection.swift in Sources */,
+				CF0000000000000000000025 /* TrackingCommunityView.swift in Sources */,
 				AD0000000000000000000001 /* DetailsChapterPreview.swift in Sources */,
 				AD0000000000000000000006 /* DetailsChaptersView.swift in Sources */,
 				AB0000000000000000000001 /* SourceChangeView.swift in Sources */,
