@@ -68,4 +68,32 @@
         <item quantity="one">%1$d gropo de doublos possiblo est venu avouéc ceta emportacion.</item>
         <item quantity="other">%1$d groupos de doublos possiblos sont venus avouéc ceta emportacion.</item>
     </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">%1$d ôvre</item>
+        <item quantity="other">%1$d ôvres</item>
+    </plurals>
+    <plurals name="search_failure_count">
+        <item quantity="one">%d fracàs</item>
+        <item quantity="other">%d fracàs</item>
+    </plurals>
+    <plurals name="search_result_count">
+        <item quantity="one">%d rèsultat</item>
+        <item quantity="other">%d rèsultats</item>
+    </plurals>
+    <plurals name="search_result_count_so_far">
+        <item quantity="one">Por lo moment %d rèsultat</item>
+        <item quantity="other">Por lo moment %d rèsultats</item>
+    </plurals>
+    <plurals name="search_retrying_sources">
+        <item quantity="one">Tornar èprovar %d sôrsa…</item>
+        <item quantity="other">Tornar èprovar %d sôrses…</item>
+    </plurals>
+    <plurals name="search_source_progress">
+        <item quantity="one">%1$d/%2$d sôrsa</item>
+        <item quantity="other">%1$d/%2$d sôrses</item>
+    </plurals>
+    <plurals name="search_sources_searched">
+        <item quantity="one">%d sôrsa cherchée</item>
+        <item quantity="other">%d sôrses cherchées</item>
+    </plurals>
 </resources>
