@@ -893,7 +893,7 @@ struct BrowseHomeView: View {
 
     private func upNextSection(_ items: [IosUpNextItem]) -> some View {
         let tileWidth: CGFloat = 76
-        let tileHeight: CGFloat = 144
+        let tileHeight: CGFloat = 114
         let rows = Array(repeating: GridItem(.fixed(tileHeight), spacing: 8), count: items.count > 2 ? 2 : 1)
         return VStack(alignment: .leading, spacing: 8) {
             SectionHeader(title: String(localized: "接下来")) {
@@ -906,7 +906,7 @@ struct BrowseHomeView: View {
                         UpNextCard(runtime: model.runtime, item: item) {
                             openResume(CategoryContent(content: item.content))
                         }
-                        .frame(width: tileWidth, height: tileHeight, alignment: .top)
+                        .frame(width: tileWidth, height: tileHeight)
                     }
                 }
                 .scrollTargetLayout()
@@ -1368,84 +1368,87 @@ private struct TrailingIconLabelStyle: LabelStyle {
     }
 }
 
-/// A compact portrait cover tile of “接下来” with title, subtle progress bar and quick resume button.
+/// A compact portrait cover tile of “接下来” with an inline title, subtle progress bar, and quick resume button.
 private struct UpNextCard: View {
     let runtime: IosSources?
     let item: IosUpNextItem
     let resume: () -> Void
 
     private var video: Bool { item.content.mediaKind == "VIDEO" }
+    private var showsProgressBar: Bool { item.hasProgress && item.progress > 0 && item.progress < 0.995 }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
-        VStack(alignment: .leading, spacing: 4) {
-            ZStack(alignment: .bottomTrailing) {
-                NavigationLink {
-                    if let runtime { SourceDetailsView(runtime: runtime, content: item.content) }
-                } label: {
-                    Color.clear
-                        .aspectRatio(2 / 3, contentMode: .fit)
-                        .overlay { if let runtime { CoverImage(runtime: runtime, content: item.content) } }
-                        .overlay(alignment: .bottom) {
-                            LinearGradient(
-                                colors: [.clear, .black.opacity(0.45)],
-                                startPoint: .center,
-                                endPoint: .bottom
-                            )
+        ZStack(alignment: .bottomTrailing) {
+            NavigationLink {
+                if let runtime { SourceDetailsView(runtime: runtime, content: item.content) }
+            } label: {
+                Color.clear
+                    .aspectRatio(2 / 3, contentMode: .fit)
+                    .overlay { if let runtime { CoverImage(runtime: runtime, content: item.content) } }
+                    .overlay(alignment: .bottom) {
+                        LinearGradient(
+                            colors: [.clear, .black.opacity(0.35), .black.opacity(0.78)],
+                            startPoint: .center,
+                            endPoint: .bottom
+                        )
+                    }
+                    .overlay(alignment: .topTrailing) {
+                        if item.newChapters > 0 {
+                            Text(verbatim: "+\(item.newChapters)")
+                                .font(.system(size: 10, weight: .bold).monospacedDigit())
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 2)
+                                .background(Color.accentColor, in: .capsule)
+                                .padding(5)
                         }
-                        .overlay(alignment: .topTrailing) {
-                            if item.newChapters > 0 {
-                                Text(verbatim: "+\(item.newChapters)")
-                                    .font(.system(size: 10, weight: .bold).monospacedDigit())
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 5)
-                                    .padding(.vertical, 2)
-                                    .background(Color.accentColor, in: .capsule)
-                                    .padding(5)
-                            }
+                    }
+                    .overlay(alignment: .bottomLeading) {
+                        Text(item.content.title)
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                            .shadow(color: .black.opacity(0.55), radius: 1, y: 1)
+                            .padding(.leading, 5)
+                            .padding(.trailing, 31)
+                            .padding(.bottom, showsProgressBar ? 10 : 6)
+                    }
+                    .overlay(alignment: .bottom) {
+                        if showsProgressBar {
+                            ProgressView(value: Double(item.progress))
+                                .progressViewStyle(.linear)
+                                .tint(.white)
+                                .scaleEffect(y: 0.7, anchor: .bottom)
+                                .padding(.horizontal, 5)
+                                .padding(.bottom, 4)
+                                .accessibilityHidden(true)
                         }
-                        .overlay(alignment: .bottom) {
-                            if item.hasProgress && item.progress > 0 && item.progress < 0.995 {
-                                ProgressView(value: Double(item.progress))
-                                    .progressViewStyle(.linear)
-                                    .tint(.white)
-                                    .scaleEffect(y: 0.7, anchor: .bottom)
-                                    .padding(.horizontal, 5)
-                                    .padding(.bottom, 4)
-                                    .accessibilityHidden(true)
-                            }
-                        }
-                        .clipShape(shape)
-                        .background(shape.fill(.quaternary))
-                        .contentShape(shape)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(UpNextText.accessibility(item))
-                .accessibilityIdentifier("browse.upNext.\(item.content.id)")
-
-                Button(action: resume) {
-                    Image(systemName: video ? "play.fill" : "book.fill")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 24, height: 24)
-                        .background(.ultraThinMaterial, in: .circle)
-                }
-                .buttonStyle(.plain)
-                .disabled(runtime == nil)
-                .padding(5)
-                .accessibilityLabel(video ? String(localized: "继续播放：\(item.content.title)")
-                                          : String(localized: "继续阅读：\(item.content.title)"))
-                .accessibilityIdentifier("browse.upNext.resume.\(item.content.id)")
+                    }
+                    .clipShape(shape)
+                    .background(shape.fill(.quaternary))
+                    .contentShape(shape)
             }
-            .shadow(color: .black.opacity(0.08), radius: 4, y: 2)
+            .buttonStyle(.plain)
+            .accessibilityLabel(UpNextText.accessibility(item))
+            .accessibilityIdentifier("browse.upNext.\(item.content.id)")
 
-            Text(item.content.title)
-                .font(.caption2.weight(.medium))
-                .foregroundStyle(.primary)
-                .lineLimit(2)
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .topLeading)
+            Button(action: resume) {
+                Image(systemName: video ? "play.fill" : "book.fill")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 24, height: 24)
+                    .background(.ultraThinMaterial, in: .circle)
+            }
+            .buttonStyle(.plain)
+            .disabled(runtime == nil)
+            .padding(5)
+            .accessibilityLabel(video ? String(localized: "继续播放：\(item.content.title)")
+                                      : String(localized: "继续阅读：\(item.content.title)"))
+            .accessibilityIdentifier("browse.upNext.resume.\(item.content.id)")
         }
+        .shadow(color: .black.opacity(0.08), radius: 4, y: 2)
     }
 }
 
