@@ -103,6 +103,25 @@ class ExternalExtensionRepoRepository @Inject constructor(
         dao.delete(repo.type, repo.baseUrl)
     }
 
+    /**
+     * Stores a user-edited display name. [refresh] keeps this name instead of the one
+     * published by the index, so a rename survives every repository refresh.
+     */
+    suspend fun rename(type: ExternalExtensionType, baseUrl: String, name: String) {
+        val existing = dao.get(type, baseUrl) ?: return
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        // displayName prefers shortName, so it has to be cleared for the user name to show.
+        if (existing.name == trimmed && existing.shortName == null) return
+        dao.upsert(
+            existing.copy(
+                name = trimmed,
+                shortName = null,
+                updatedAt = System.currentTimeMillis(),
+            ),
+        )
+    }
+
     suspend fun refresh(type: ExternalExtensionType) {
         upgradeLegacyCloudstreamReposIfNeeded(type)
         getByType(type).forEach { refresh(it) }
@@ -113,6 +132,10 @@ class ExternalExtensionRepoRepository @Inject constructor(
         val now = System.currentTimeMillis()
         val entity = if (refreshed.isSuccess) {
             refreshed.getOrThrow().copy(
+                // Keep the locally stored name: it may be a user rename. The index only names
+                // the repository on first add, a refresh must not revert it.
+                name = repo.name,
+                shortName = repo.shortName,
                 createdAt = repo.createdAt,
                 updatedAt = now,
                 lastSuccessAt = now,
@@ -127,6 +150,7 @@ class ExternalExtensionRepoRepository @Inject constructor(
                     ?: appContext.getString(R.string.extension_repository_refresh_failed_message),
             ).toEntity()
         }
+        if (dao.get(repo.type, repo.baseUrl) == null) return
         if (entity.baseUrl != repo.baseUrl) {
             dao.delete(repo.type, repo.baseUrl)
         }
@@ -183,6 +207,9 @@ class ExternalExtensionRepoRepository @Inject constructor(
                                 dao.delete(type, repo.baseUrl)
                                 dao.upsert(
                                     resolved.copy(
+                                        // Keep a user rename across the legacy address migration.
+                                        name = repo.name,
+                                        shortName = repo.shortName,
                                         createdAt = repo.createdAt,
                                         updatedAt = maxOf(repo.updatedAt, System.currentTimeMillis()),
                                         lastSuccessAt = maxOf(repo.lastSuccessAt, System.currentTimeMillis()),
@@ -205,6 +232,7 @@ class ExternalExtensionRepoRepository @Inject constructor(
 
     private suspend fun clearCatalogRefreshError(repo: ExternalExtensionRepo) {
         if (repo.lastError == null) return
+        if (dao.get(repo.type, repo.baseUrl) == null) return
         dao.upsert(
             repo.copy(
                 updatedAt = System.currentTimeMillis(),
@@ -214,6 +242,7 @@ class ExternalExtensionRepoRepository @Inject constructor(
     }
 
     private suspend fun markCatalogRefreshFailed(repo: ExternalExtensionRepo, error: Throwable) {
+        if (dao.get(repo.type, repo.baseUrl) == null) return
         dao.upsert(
             repo.copy(
                 updatedAt = System.currentTimeMillis(),

@@ -92,6 +92,17 @@ class KotoInjektBridge(
             })
 
             initialized = true
+            // Every Mihon/Aniyomi/Tsundoku request registers its source here, so the stored
+            // "source address" override is installed into the extension before it builds URLs.
+            MihonRequestContext.onSourceRegistered = { source ->
+                val name = MihonSourceAddressOverride.preferencesName(source)
+                if (name != null) {
+                    MihonSourceAddressOverride.apply(
+                        source,
+                        application.getSharedPreferences(name, Context.MODE_PRIVATE),
+                    )
+                }
+            }
             android.util.Log.d("KotoInjektBridge", "Injekt initialized with Kototoro dependencies")
         } catch (e: Throwable) {
             android.util.Log.e("KotoInjektBridge", "CRITICAL: Failed to initialize Injekt bridge", e)
