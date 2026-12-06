@@ -269,7 +269,7 @@ class IosCommunityDetails internal constructor(
             }
             checkNotNull(CommunitySnapshotReader.moderationOrNull(file)) { localized("暂时无法读取社区审核规则") }
         }
-        val group = snapshot.groups(mapOf(item.remoteId to identity.keys), requireListedFiles = true)[item.remoteId]
+        val group = snapshot.groups(mapOf(item.value.remoteId to identity.keys), requireListedFiles = true)[item.value.remoteId]
         val summary = group?.let { snapshot.works(listOf(it))[it] }
         if (summary?.nsfw == true) return emptyList()
         val page = service.comments(identity, summary)
@@ -298,15 +298,13 @@ class IosCommunityDetails internal constructor(
             6 -> CommunityExternalService.MANGAUPDATES
             else -> null
         }
-        val strong = externalService?.let {
-            CommunityWorkKeys.strongKey(CommunityExternalRef(it, item.remoteId), medium)
-        }
-        val titleKeys = CommunityWorkKeys.titleKeys(
-            titles = listOf(item.title) + item.alternateTitles,
+        val ref = externalService?.let { CommunityExternalRef(it, item.value.remoteId) }
+        val keys = CommunityWorkKeys.keys(
             medium = medium,
+            titles = listOf(item.title) + item.alternateTitles,
+            refs = listOfNotNull(ref),
             fold = ::foldCommunityTitle,
-        )
-        val keys = (listOfNotNull(strong) + titleKeys).distinct().take(MAX_KEYS)
+        ).take(MAX_KEYS)
         return CommunityWorkIdentity(
             medium = medium,
             contentType = item.mediaKind,
