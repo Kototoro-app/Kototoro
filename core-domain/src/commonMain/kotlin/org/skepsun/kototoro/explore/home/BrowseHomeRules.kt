@@ -117,14 +117,19 @@ object BrowseHomeRules {
     }
 
     /**
-     * Where the immersive lead at the top of the page comes from, best first. The lead is today's scheduled work when the
-     * site publishes a schedule, then dated new releases; otherwise only a chart the site itself limits to a stated
-     * recent period may lead. All-time popularity or score charts never lead: with no source the lead is left out (null).
+     * Where the immersive lead at the top of the page comes from, best first: today's scheduled works, then dated
+     * new releases, then recent/dated trends, and finally a site's fallback chart when it offers no recent feed.
      */
-    fun heroSource(todayAiring: Int, datedTrending: Int, newReleases: Int = 0): BrowseHeroSource? = when {
+    fun heroSource(
+        todayAiring: Int,
+        datedTrending: Int,
+        newReleases: Int = 0,
+        fallback: Int = 0,
+    ): BrowseHeroSource? = when {
         todayAiring > 0 -> BrowseHeroSource.DAILY_AIRING
         newReleases > 0 -> BrowseHeroSource.NEW_RELEASE
         datedTrending > 0 -> BrowseHeroSource.DATED_TRENDING
+        fallback > 0 -> BrowseHeroSource.SECTION_FALLBACK
         else -> null
     }
 
@@ -185,31 +190,42 @@ object BrowseHomeRules {
         preferSeries: Boolean = false,
         limit: Int = HOME_SECTION_LIMIT,
         excludedSectionId: String? = null,
+        preferAnime: Boolean = false,
     ): List<TrackingDiscoverySection> {
         if (limit <= 0) return emptyList()
-        return candidateSections(sections, preferSeries)
+        return candidateSections(sections, preferSeries, preferAnime)
             .filter { it.sectionId != excludedSectionId }
             .take(limit)
     }
 
     /**
-     * The section whose works may lead the page (see [TrackingDiscoverySection.canLeadHero]), if any: the most
-     * time-bound among all of the site's [sections] that load without a choice, whatever the home rails' limit.
-     * Passing the home rails themselves still works, as those are already filtered and ordered.
+     * The section whose works may lead the page among all of the site's [sections] that load without a choice,
+     * preferring timely sections ([TrackingDiscoverySection.canLeadHero]) and falling back to the highest-ranked
+     * default-loadable chart so every supported site/kind has an immersive lead.
      */
     fun heroSection(
         sections: List<TrackingDiscoverySection>,
         preferSeries: Boolean = false,
-    ): TrackingDiscoverySection? = candidateSections(sections, preferSeries).firstOrNull { it.canLeadHero }
+        preferAnime: Boolean = false,
+    ): TrackingDiscoverySection? {
+        val candidates = candidateSections(sections, preferSeries, preferAnime)
+        return candidates.firstOrNull { it.canLeadHero } ?: candidates.firstOrNull()
+    }
 
-    /** Sections the home may preview: loaded without a choice, the SIMKL list type kept, most time-bound first. */
+    /** Sections the home may preview: loaded without a choice, SIMKL/TMDB mode kept, most time-bound first. */
     private fun candidateSections(
         sections: List<TrackingDiscoverySection>,
         preferSeries: Boolean,
+        preferAnime: Boolean,
     ): List<TrackingDiscoverySection> {
         val simklType = if (preferSeries) "tv" else "anime"
+        val tmdbMode = if (preferAnime) "anime" else "live"
         return sections
-            .filter { it.loadsByDefault && (it.simklType == null || it.simklType == simklType) }
+            .filter {
+                it.loadsByDefault &&
+                    (it.simklType == null || it.simklType == simklType) &&
+                    (it.tmdbMode == null || it.tmdbMode == tmdbMode)
+            }
             .distinctBy { it.sectionId }
             .sortedBy { it.timeliness.ordinal }
     }
@@ -257,4 +273,7 @@ enum class BrowseHeroSource {
 
     /** A trending chart the site limits to a stated recent period (week, season). */
     DATED_TRENDING,
+
+    /** A site's highest-ranked chart when it publishes no schedule or recent feed. */
+    SECTION_FALLBACK,
 }

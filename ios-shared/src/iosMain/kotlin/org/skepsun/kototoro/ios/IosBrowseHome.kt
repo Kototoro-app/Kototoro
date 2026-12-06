@@ -57,9 +57,13 @@ object IosBrowseHome {
         return entries.map { IosUpNextItem(historyByKey[it.key], updateByKey[it.key], it) }
     }
 
-    /** Only today's planned releases, dated new volumes or a trend with a documented recent window qualify. */
-    fun showsHero(todayAiring: Int, datedTrending: Int, newReleases: Int): Boolean =
-        BrowseHomeRules.heroSource(todayAiring, datedTrending, newReleases) != null
+    /** Only today's planned releases, dated new volumes, recent trends, or fallback charts qualify. */
+    fun showsHero(
+        todayAiring: Int,
+        datedTrending: Int,
+        newReleases: Int,
+        fallback: Int = 0,
+    ): Boolean = BrowseHomeRules.heroSource(todayAiring, datedTrending, newReleases, fallback) != null
 
     /** The volumes the release lead shows on [today] (yyyy-MM-dd), or null when none qualifies. */
     fun newReleases(items: List<IosTrackingItem>, today: String): IosNewReleases? {
@@ -81,7 +85,8 @@ object IosBrowseHome {
     fun homeSections(
         sections: List<IosTrackingDiscoverySection>,
         preferSeries: Boolean,
-    ): List<IosTrackingDiscoverySection> = homeSections(sections, preferSeries, excluding = null)
+        preferAnime: Boolean = false,
+    ): List<IosTrackingDiscoverySection> = homeSections(sections, preferSeries, excluding = null, preferAnime = preferAnime)
 
     /**
      * The preview rails without [excluding] (the id of the section the lead shows, see [heroSection]), the next
@@ -91,20 +96,29 @@ object IosBrowseHome {
         sections: List<IosTrackingDiscoverySection>,
         preferSeries: Boolean,
         excluding: String?,
+        preferAnime: Boolean = false,
     ): List<IosTrackingDiscoverySection> =
-        BrowseHomeRules.homeSections(sections.map { it.value }, preferSeries, excludedSectionId = excluding)
-            .map(::IosTrackingDiscoverySection)
+        BrowseHomeRules.homeSections(
+            sections.map { it.value },
+            preferSeries = preferSeries,
+            excludedSectionId = excluding,
+            preferAnime = preferAnime,
+        ).map(::IosTrackingDiscoverySection)
 
-    /** The section whose works may lead the page, or null when none has a stated recent period. */
+    /** The section whose works may lead the page, or null when none exists. */
     fun heroSection(sections: List<IosTrackingDiscoverySection>): IosTrackingDiscoverySection? =
-        heroSection(sections, preferSeries = false)
+        heroSection(sections, preferSeries = false, preferAnime = false)
 
     /**
      * The section whose works may lead the page among all of the site's [sections] for the kind (not only the home
-     * rails); on SIMKL [preferSeries] picks the TV schedule. Null when none has a stated recent period.
+     * rails); on SIMKL [preferSeries] picks the TV schedule; on TMDB [preferAnime] picks anime over live-action.
      */
-    fun heroSection(sections: List<IosTrackingDiscoverySection>, preferSeries: Boolean): IosTrackingDiscoverySection? =
-        BrowseHomeRules.heroSection(sections.map { it.value }, preferSeries)?.let(::IosTrackingDiscoverySection)
+    fun heroSection(
+        sections: List<IosTrackingDiscoverySection>,
+        preferSeries: Boolean,
+        preferAnime: Boolean = false,
+    ): IosTrackingDiscoverySection? =
+        BrowseHomeRules.heroSection(sections.map { it.value }, preferSeries, preferAnime)?.let(::IosTrackingDiscoverySection)
 
     /** The main rail's section among [sections], or null when the site has none. Superseded by [homeSections]. */
     fun mainSection(sections: List<IosTrackingSection>, preferSeries: Boolean): String? =

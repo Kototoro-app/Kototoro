@@ -80,7 +80,10 @@ class TrackingDiscoveryCatalogTest {
         assertTrue(C.section(C.MANGAUPDATES, "NOVEL", C.RELEASES)!!.title.contains("小说"))
         assertTrue(C.section(C.KITSU, "VIDEO", C.TRENDING)!!.note!!.contains("未说明"))
         assertEquals(
-            setOf(C.TRENDING, C.TRENDING_MOVIES, C.TRENDING_TV, C.AIRING, C.NOW_PLAYING, C.UPCOMING, C.POPULAR, C.RATING, C.GENRE),
+            setOf(
+                C.TRENDING, C.TRENDING_MOVIES, C.TRENDING_TV, C.AIRING, C.NOW_PLAYING, C.UPCOMING,
+                C.POPULAR, C.RATING, C.AIRING_ANIME, C.ANIME_TV, C.ANIME_MOVIES, C.ANIME_RATING, C.GENRE,
+            ),
             ids(C.TMDB, "VIDEO"),
         )
         assertTrue(C.sections(C.TMDB, "MANGA").isEmpty())

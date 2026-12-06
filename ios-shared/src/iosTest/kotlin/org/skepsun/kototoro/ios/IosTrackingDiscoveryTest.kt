@@ -30,7 +30,10 @@ class IosTrackingDiscoveryTest {
 
         val tmdbVideo = IosTrackingDiscovery.sections(9, "VIDEO")
         assertEquals(
-            listOf("trending", "trending_movies", "trending_tv", "airing", "now_playing", "upcoming", "popular", "rating", "genre"),
+            listOf(
+                "trending", "trending_movies", "trending_tv", "airing", "now_playing", "upcoming",
+                "popular", "rating", "airing_anime", "anime_tv", "anime_movies", "anime_rating", "genre",
+            ),
             tmdbVideo.map { it.id },
         )
         assertTrue(tmdbVideo.first().canLeadHero)
@@ -59,11 +62,12 @@ class IosTrackingDiscoveryTest {
         val simkl = IosBrowseHome.homeSections(IosTrackingDiscovery.sections(7, "VIDEO"), preferSeries = true)
         assertEquals(listOf("calendar_tv", "trending_tv", "premieres_tv", "airing_tv", "best_tv"), simkl.map { it.id })
         val kitsu = IosBrowseHome.homeSections(IosTrackingDiscovery.sections(4, "VIDEO"), preferSeries = false)
-        assertNull(IosBrowseHome.heroSection(kitsu))
+        assertEquals("trending", IosBrowseHome.heroSection(kitsu)?.id)
         assertEquals(8, IosBrowseHome.homeSectionLimit)
 
         val tmdb = IosTrackingDiscovery.sections(9, "VIDEO")
         assertEquals("trending", IosBrowseHome.heroSection(tmdb)?.id)
+        assertEquals("airing_anime", IosBrowseHome.heroSection(tmdb, preferSeries = false, preferAnime = true)?.id)
         assertEquals(
             listOf("airing", "now_playing", "upcoming", "trending_movies", "trending_tv", "popular", "rating"),
             IosBrowseHome.homeSections(tmdb, false, excluding = "trending").map { it.id },

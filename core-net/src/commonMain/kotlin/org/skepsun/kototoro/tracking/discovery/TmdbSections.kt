@@ -18,21 +18,75 @@ internal class TmdbSections(
     private val client: HttpClient,
     private val clientIds: Map<Int, String>,
 ) {
+    private data class QuerySpec(
+        val path: String,
+        val defaultIsTv: Boolean?,
+        val extra: Map<String, String> = emptyMap(),
+        val excludeAnimation: Boolean = false,
+    )
+
     suspend fun page(query: TrackingQuery): TrackingPage {
         val page = query.page
-        val (path, defaultIsTv, extra) = when (query.sectionId) {
-            Ids.TRENDING -> Triple("/trending/all/day", null, emptyMap())
-            Ids.TRENDING_MOVIES -> Triple("/trending/movie/week", false, emptyMap())
-            Ids.TRENDING_TV -> Triple("/trending/tv/week", true, emptyMap())
-            Ids.AIRING -> Triple("/tv/airing_today", true, emptyMap())
-            Ids.NOW_PLAYING -> Triple("/movie/now_playing", false, emptyMap())
-            Ids.UPCOMING -> Triple("/movie/upcoming", false, emptyMap())
-            Ids.POPULAR -> Triple("/movie/popular", false, emptyMap())
-            Ids.RATING -> Triple("/movie/top_rated", false, emptyMap())
+        val spec = when (query.sectionId) {
+            Ids.TRENDING -> QuerySpec("/trending/all/day", null, excludeAnimation = true)
+            Ids.TRENDING_MOVIES -> QuerySpec("/trending/movie/week", false, excludeAnimation = true)
+            Ids.TRENDING_TV -> QuerySpec("/trending/tv/week", true, excludeAnimation = true)
+            Ids.AIRING -> QuerySpec("/tv/airing_today", true, excludeAnimation = true)
+            Ids.NOW_PLAYING -> QuerySpec("/movie/now_playing", false, excludeAnimation = true)
+            Ids.UPCOMING -> QuerySpec("/movie/upcoming", false, excludeAnimation = true)
+            Ids.POPULAR -> QuerySpec("/movie/popular", false, excludeAnimation = true)
+            Ids.RATING -> QuerySpec("/movie/top_rated", false, excludeAnimation = true)
+            Ids.AIRING_ANIME -> {
+                val today = query.date ?: "2026-01-01"
+                QuerySpec(
+                    "/discover/tv",
+                    true,
+                    mapOf(
+                        "sort_by" to "popularity.desc",
+                        "with_origin_country" to "JP",
+                        "with_genres" to ANIMATION_GENRE_ID,
+                        "include_adult" to "false",
+                        "air_date.gte" to TrackingDates.minusDays(today, 7),
+                        "air_date.lte" to TrackingDates.plusDays(today, 7),
+                        "first_air_date.gte" to TrackingDates.minusDays(today, 180),
+                    ),
+                )
+            }
+            Ids.ANIME_TV -> QuerySpec(
+                "/discover/tv",
+                true,
+                mapOf(
+                    "sort_by" to "popularity.desc",
+                    "with_origin_country" to "JP",
+                    "with_genres" to ANIMATION_GENRE_ID,
+                    "vote_count.gte" to "20",
+                    "include_adult" to "false",
+                ),
+            )
+            Ids.ANIME_MOVIES -> QuerySpec(
+                "/discover/movie",
+                false,
+                mapOf(
+                    "sort_by" to "popularity.desc",
+                    "with_genres" to ANIMATION_GENRE_ID,
+                    "vote_count.gte" to "20",
+                    "include_adult" to "false",
+                ),
+            )
+            Ids.ANIME_RATING -> QuerySpec(
+                "/discover/tv",
+                true,
+                mapOf(
+                    "sort_by" to "vote_average.desc",
+                    "with_genres" to ANIMATION_GENRE_ID,
+                    "vote_count.gte" to "100",
+                    "include_adult" to "false",
+                ),
+            )
             Ids.GENRE -> {
                 val genre = requireNotNull(query.genre?.takeIf(String::isNotBlank)) { "请选择类型" }
                 require(genre.all(Char::isDigit)) { "无效的类型编号" }
-                Triple(
+                QuerySpec(
                     "/discover/movie",
                     false,
                     mapOf(
@@ -45,8 +99,8 @@ internal class TmdbSections(
             }
             else -> error("Unsupported TMDB section: ${query.sectionId}")
         }
-        val data = get(path, extra + ("page" to "$page"))
-        return toPage(data, page, defaultIsTv)
+        val data = get(spec.path, spec.extra + ("page" to "$page"))
+        return toPage(data, page, spec.defaultIsTv, spec.excludeAnimation)
     }
 
     suspend fun browse(popular: Boolean, page: Int): TrackingPage {
@@ -106,13 +160,26 @@ internal class TmdbSections(
         return TrackingSupplement(characters = cast, staff = staff, recommendations = recommendations)
     }
 
-    private fun toPage(data: JsonObject, page: Int, defaultIsTv: Boolean?): TrackingPage {
+    private fun toPage(
+        data: JsonObject,
+        page: Int,
+        defaultIsTv: Boolean?,
+        excludeAnimation: Boolean = false,
+    ): TrackingPage {
         val rows = data.arr("results")
-        val items = rows.mapNotNull { (it as? JsonObject)?.let { row -> toMetadata(row, defaultIsTv) } }
+        val items = rows.mapNotNull { entry ->
+            val row = entry as? JsonObject ?: return@mapNotNull null
+            if (excludeAnimation && hasGenre(row, ANIMATION_GENRE_ID_INT)) return@mapNotNull null
+            toMetadata(row, defaultIsTv)
+        }
         val totalPages = data.integer("total_pages")
         val hasMore = if (totalPages != null) page < totalPages && rows.isNotEmpty() else rows.size >= PAGE_SIZE
         return TrackingPage(items, hasMore)
     }
+
+    private fun hasGenre(row: JsonObject, genreId: Int): Boolean =
+        row.arr("genre_ids").any { (it as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull() == genreId } ||
+            row.arr("genres").any { (it as? JsonObject)?.integer("id") == genreId }
 
     internal fun toMetadata(json: JsonObject, defaultIsTv: Boolean?, fullDetails: Boolean = false): TrackingMetadata? {
         val isTv = when (json.str("media_type")) {
@@ -175,6 +242,8 @@ internal class TmdbSections(
         private const val LANGUAGE = "zh-CN"
         private const val PAGE_SIZE = 20
         private const val MAX_PEOPLE = 12
+        private const val ANIMATION_GENRE_ID = "16"
+        private const val ANIMATION_GENRE_ID_INT = 16
         private val STAFF_JOBS = setOf("Director", "Writer", "Screenplay", "Creator")
 
         fun encodeId(tmdbId: Long, isTv: Boolean): Long = tmdbId * 2 + if (isTv) 1 else 0

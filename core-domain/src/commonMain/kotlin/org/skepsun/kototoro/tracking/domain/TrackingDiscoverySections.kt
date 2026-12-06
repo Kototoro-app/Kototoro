@@ -69,6 +69,8 @@ data class TrackingDiscoverySection(
     val note: String? = null,
     /** SIMKL's catalog of the section (`anime`, `tv` or `movies`); null on the other sites. */
     val simklType: String? = null,
+    /** TMDB's catalog mode (`live` for live-action movies/shows, `anime` for animation); null elsewhere. */
+    val tmdbMode: String? = null,
     val options: List<TrackingSectionOption> = emptyList(),
 ) {
     val isSchedule: Boolean get() = sectionId.startsWith(TrackingDiscoveryCatalog.CALENDAR)
@@ -136,6 +138,10 @@ object TrackingDiscoveryCatalog {
     const val CATALOG_MOVIES = "catalog_movies"
     const val NOW_PLAYING = "now_playing"
     const val GLOBAL_TV = "global_tv"
+    const val AIRING_ANIME = "airing_anime"
+    const val ANIME_TV = "anime_tv"
+    const val ANIME_MOVIES = "anime_movies"
+    const val ANIME_RATING = "anime_rating"
 
     private const val MANGA = "MANGA"
     private const val NOVEL = "NOVEL"
@@ -198,9 +204,11 @@ object TrackingDiscoveryCatalog {
             site: Int, id: String, kinds: Set<String>, title: String,
             parameter: TrackingSectionParameter = TrackingSectionParameter.NONE,
             timeliness: Time, paged: Boolean = true, note: String? = null,
-            simklType: String? = null, options: List<TrackingSectionOption> = emptyList(),
+            simklType: String? = null, tmdbMode: String? = null, options: List<TrackingSectionOption> = emptyList(),
         ) = add(
-            TrackingDiscoverySection(id, site, kinds, title, parameter, timeliness, paged, note, simklType, options),
+            TrackingDiscoverySection(
+                id, site, kinds, title, parameter, timeliness, paged, note, simklType, tmdbMode, options,
+            ),
         )
 
         val books = setOf(MANGA, NOVEL)
@@ -314,17 +322,29 @@ object TrackingDiscoveryCatalog {
             note = "按 SIMKL 记录的上映日期，各地区可能不同", simklType = "movies")
         section(SIMKL, CATALOG_MOVIES, video, "目录 · 电影", timeliness = Time.CATALOG, simklType = "movies")
 
-        // TMDB: movies and TV shows share one video space with encoded IDs.
-        section(TMDB, TRENDING, video, "今日趋势", timeliness = Time.RECENT, note = "TMDB 今日趋势（电影与剧集）")
+        // TMDB: live-action movies/shows and anime are separated into two modes; movies and TV share one video space.
+        section(TMDB, TRENDING, video, "今日趋势", timeliness = Time.RECENT, note = "TMDB 今日趋势（影视剧集）",
+            tmdbMode = "live")
         section(TMDB, TRENDING_MOVIES, video, "本周趋势 · 电影", timeliness = Time.SITE_TRENDING,
-            note = "TMDB 本周热门电影")
+            note = "TMDB 本周热门电影", tmdbMode = "live")
         section(TMDB, TRENDING_TV, video, "本周趋势 · 剧集", timeliness = Time.SITE_TRENDING,
-            note = "TMDB 本周热门剧集")
-        section(TMDB, AIRING, video, "今日播出 · 剧集", timeliness = Time.RECENT, note = "TMDB 今日播出的剧集")
-        section(TMDB, NOW_PLAYING, video, "影院热映 · 电影", timeliness = Time.RECENT, note = "TMDB 正在影院上映的电影")
-        section(TMDB, UPCOMING, video, "即将上映", timeliness = Time.RECENT, note = "TMDB 即将上映的电影")
-        section(TMDB, POPULAR, video, "热门影视", timeliness = Time.ALL_TIME, note = ALL_TIME_NOTE)
-        section(TMDB, RATING, video, "高分影视", timeliness = Time.ALL_TIME, note = ALL_TIME_NOTE)
+            note = "TMDB 本周热门剧集（不含动画）", tmdbMode = "live")
+        section(TMDB, AIRING, video, "今日播出 · 剧集", timeliness = Time.RECENT,
+            note = "TMDB 今日播出的真人剧集", tmdbMode = "live")
+        section(TMDB, NOW_PLAYING, video, "影院热映 · 电影", timeliness = Time.RECENT,
+            note = "TMDB 正在影院上映的电影", tmdbMode = "live")
+        section(TMDB, UPCOMING, video, "即将上映", timeliness = Time.RECENT, note = "TMDB 即将上映的电影",
+            tmdbMode = "live")
+        section(TMDB, POPULAR, video, "热门影视", timeliness = Time.ALL_TIME, note = ALL_TIME_NOTE, tmdbMode = "live")
+        section(TMDB, RATING, video, "高分影视", timeliness = Time.ALL_TIME, note = ALL_TIME_NOTE, tmdbMode = "live")
+        section(TMDB, AIRING_ANIME, video, "在播动画", day, Time.RECENT,
+            note = "TMDB 近 7 日有新集播出的日本动画", tmdbMode = "anime")
+        section(TMDB, ANIME_TV, video, "热门动画 · 剧集", timeliness = Time.CURRENT,
+            note = "TMDB 人气日本动画剧集", tmdbMode = "anime")
+        section(TMDB, ANIME_MOVIES, video, "动画电影", timeliness = Time.CURRENT,
+            note = "TMDB 人气动画电影", tmdbMode = "anime")
+        section(TMDB, ANIME_RATING, video, "高分动画", timeliness = Time.ALL_TIME, note = ALL_TIME_NOTE,
+            tmdbMode = "anime")
         section(TMDB, GENRE, video, "影视类型", genre, Time.CATALOG, note = "按人气排序", options = tmdbGenres)
 
         // Douban: public Rexxar discovery across video, novels and manga (discovery-only, no account sync).
