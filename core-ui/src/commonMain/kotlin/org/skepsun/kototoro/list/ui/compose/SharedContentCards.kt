@@ -51,6 +51,7 @@ fun ContentPosterCard(
     coverModifier: Modifier = Modifier,
     caption: String? = null,
     titleBottomInset: androidx.compose.ui.unit.Dp = 0.dp,
+    isFolder: Boolean = false,
     overlays: @Composable BoxScope.() -> Unit = {},
     progress: @Composable BoxScope.() -> Unit = {},
 ) {
@@ -61,7 +62,7 @@ fun ContentPosterCard(
         TabletPosterCover(model.title, style, rimBorderBrush, cover,
             modifier = Modifier.fillMaxWidth().aspectRatio(style.itemWidth.value / style.posterHeight.value)
                 .then(coverModifier),
-            compactOverlay = compactOverlay, titleBottomInset = titleBottomInset,
+            compactOverlay = compactOverlay, titleBottomInset = titleBottomInset, isFolder = isFolder,
             overlays = {
                 if (isSelected) {
                     Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.primary.copy(alpha = .4f)))

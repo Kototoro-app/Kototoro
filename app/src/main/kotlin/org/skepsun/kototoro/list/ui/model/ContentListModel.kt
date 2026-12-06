@@ -30,6 +30,9 @@ sealed class ContentListModel : ListModel {
     /** Works gathered in this card when it stands for a favourites folder; 0 for a single work. */
     open val folderSize: Int = 0
 
+    /** Up to 4 works whose covers form a collage for a favourites folder card. */
+    open val folderCoverItems: List<Content> = emptyList()
+
     open val id: Long
         get() = manga.id
 

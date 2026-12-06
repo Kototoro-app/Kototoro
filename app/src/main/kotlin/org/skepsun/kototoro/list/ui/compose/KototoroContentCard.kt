@@ -320,6 +320,7 @@ fun KototoroContentCardGrid(
         rimBorderBrush = rimBorderBrush,
         compactOverlay = compactOverlay,
         titleBottomInset = titleBottomInset,
+        isFolder = renderModel.folderSize > 0,
         coverModifier = Modifier
             .then(
                 if (sharedTransitionEnabled) {
@@ -341,13 +342,13 @@ fun KototoroContentCardGrid(
                 } else Modifier,
             ),
         cover = {
-            ContentCardCoverImage(
+            ContentCardCoverOrFolderCollage(
+                context = context,
+                renderModel = renderModel,
                 coverRequest = coverRequest,
-                contentDescription = renderModel.title,
                 sharedKey = sharedKey,
-                retainSnapshot = shouldRetainContentCoverSnapshot(sharedTransitionEnabled),
+                sharedTransitionEnabled = sharedTransitionEnabled,
             )
-
         },
         overlays = {
             val ringOnTop = compactOverlay && resolvedUiPrefs.cardProgressStyle == CardProgressStyle.CIRCULAR_BADGE
@@ -505,11 +506,12 @@ fun KototoroContentCardList(
                         shape = CompactContentCoverShape,
                     )
             ) {
-                ContentCardCoverImage(
+                ContentCardCoverOrFolderCollage(
+                    context = context,
+                    renderModel = renderModel,
                     coverRequest = coverRequest,
-                    contentDescription = renderModel.title,
                     sharedKey = sharedKey,
-                    retainSnapshot = shouldRetainContentCoverSnapshot(sharedTransitionEnabled),
+                    sharedTransitionEnabled = sharedTransitionEnabled,
                 )
                 ContentCardCoverBadges(
                     prefs = resolvedUiPrefs,
@@ -882,11 +884,12 @@ fun KototoroContentCardDetailedList(
                         shape = ContentCoverShape,
                     )
             ) {
-                ContentCardCoverImage(
+                ContentCardCoverOrFolderCollage(
+                    context = context,
+                    renderModel = renderModel,
                     coverRequest = coverRequest,
-                    contentDescription = renderModel.title,
                     sharedKey = sharedKey,
-                    retainSnapshot = shouldRetainContentCoverSnapshot(sharedTransitionEnabled),
+                    sharedTransitionEnabled = sharedTransitionEnabled,
                 )
                 ContentCardCoverBadges(
                     prefs = resolvedUiPrefs,
@@ -1104,6 +1107,44 @@ fun ContentCardNsfwBadge(
     metrics = metrics,
     modifier = modifier,
 )
+
+@Composable
+private fun BoxScope.ContentCardCoverOrFolderCollage(
+    context: android.content.Context,
+    renderModel: ContentCardRenderModel,
+    coverRequest: ImageRequest?,
+    sharedKey: String,
+    sharedTransitionEnabled: Boolean,
+) {
+    val retainSnapshot = shouldRetainContentCoverSnapshot(sharedTransitionEnabled)
+    if (renderModel.folderSize > 0 && renderModel.folderCoverItems.size > 1) {
+        FolderCollageCover(
+            count = renderModel.folderCoverItems.size,
+            modifier = Modifier.matchParentSize(),
+        ) { index ->
+            val coverItem = renderModel.folderCoverItems[index]
+            val itemRequest = rememberContentCoverRequest(
+                context = context,
+                coverUrl = coverItem.coverUrl,
+                manga = coverItem,
+                allowCrossfade = !sharedTransitionEnabled,
+            )
+            ContentCardCoverImage(
+                coverRequest = itemRequest,
+                contentDescription = coverItem.title,
+                sharedKey = "$sharedKey:folder:$index",
+                retainSnapshot = index == 0 && retainSnapshot,
+            )
+        }
+    } else {
+        ContentCardCoverImage(
+            coverRequest = coverRequest,
+            contentDescription = renderModel.title,
+            sharedKey = sharedKey,
+            retainSnapshot = retainSnapshot,
+        )
+    }
+}
 
 @Composable
 private fun BoxScope.ContentCardCoverImage(

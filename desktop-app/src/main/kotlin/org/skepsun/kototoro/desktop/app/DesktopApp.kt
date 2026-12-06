@@ -12,6 +12,7 @@ import org.skepsun.kototoro.core.ui.topbar.SourceResultsTopBar
 import org.skepsun.kototoro.core.ui.topbar.FloatingTopBarScaffold
 import org.skepsun.kototoro.list.ui.compose.ContentCollectionError
 import org.skepsun.kototoro.list.ui.compose.ContentGridLoadingSkeleton
+import org.skepsun.kototoro.list.ui.compose.FolderCollageCover
 import org.skepsun.kototoro.core.ui.topbar.TopBarActionItem
 import org.skepsun.kototoro.main.ui.compose.CompactDropdownMenuItem
 import org.skepsun.kototoro.main.ui.compose.CompactDropdownMenuText
@@ -669,6 +670,8 @@ internal fun ContentGrid(contents: List<SourceContent>, enabled: Boolean, covers
     pinnedOf: (SourceContent) -> Boolean = { false },
     /** Android's favourites folders: the works a folder card gathers, 0 for a single work. */
     folderSizeOf: (SourceContent) -> Int = { 0 },
+    /** Up to 4 works whose covers form a collage for a favourites folder card. */
+    folderCoversOf: (SourceContent) -> List<SourceContent> = { emptyList() },
     /** Null is plain browsing; a set turns each card into a selection target, as Android's list does on long press. */
     selectedIds: Set<Long>? = null, onToggleSelection: (SourceContent) -> Unit = {},
     /** Android's list mode: the shelves can render one work per row instead of the poster grid. */
@@ -697,7 +700,7 @@ internal fun ContentGrid(contents: List<SourceContent>, enabled: Boolean, covers
     val rows = remember(contents, groupOf) { contentRows(contents, groupOf) }
     if (!listMode.isGrid) {
         ContentRowList(contents, rows, enabled, covers, onOpen, progressOf, newChaptersOf, pinnedOf, folderSizeOf,
-            selectedIds, onToggleSelection, metaOf, collectionState?.list,
+            folderCoversOf, selectedIds, onToggleSelection, metaOf, collectionState?.list,
             detailed = listMode == org.skepsun.kototoro.core.prefs.ListMode.DETAILED_LIST, contentPadding = contentPadding,
             header = header)
         return
@@ -744,8 +747,11 @@ internal fun ContentGrid(contents: List<SourceContent>, enabled: Boolean, covers
                 cellContentPadding = PaddingValues(0.dp),
                 // Android keeps the cover title clear of the progress bar the same way.
                 titleBottomInset = if (titleOverlay && hasProgressBar) ContentCardBottomProgressBarHeight else 0.dp,
+                isFolder = folderSizeOf(content) > 0,
                 modifier = Modifier.testTag("content:${content.id}"),
-                cover = { DesktopCover(content, covers, Modifier.matchParentSize()) },
+                cover = {
+                    DesktopFolderOrSingleCover(content, folderCoversOf(content), covers, Modifier.matchParentSize())
+                },
                 overlays = {
                     // The shared two-group layout Android's cards use: each badge is placed by its kind
                     // (the language with where the work comes from, the pin with its state) and the
@@ -831,6 +837,7 @@ private fun ContentGroupHeader(title: String) {
 private fun ContentRowList(contents: List<SourceContent>, rows: List<ContentRow>, enabled: Boolean, covers: DesktopCovers,
     onOpen: (SourceContent) -> Unit, progressOf: (SourceContent) -> Float?, newChaptersOf: (SourceContent) -> Int,
     pinnedOf: (SourceContent) -> Boolean, folderSizeOf: (SourceContent) -> Int,
+    folderCoversOf: (SourceContent) -> List<SourceContent>,
     selectedIds: Set<Long>?, onToggleSelection: (SourceContent) -> Unit, metaOf: (SourceContent) -> String,
     listState: LazyListState? = null,
     /** Android's DETAILED_LIST: a larger cover and the work's tags under the supporting line. */
@@ -862,7 +869,9 @@ private fun ContentRowList(contents: List<SourceContent>, rows: List<ContentRow>
             cover = {
                 TabletPosterCover(content.title, CompactPosterCardStyle(coverWidth, coverHeight, 10.dp),
                     rimBorderBrush = rimBorderBrush, modifier = Modifier.width(coverWidth).height(coverHeight),
-                    cover = { DesktopCover(content, covers, Modifier.matchParentSize()) }, compactOverlay = false)
+                    cover = {
+                        DesktopFolderOrSingleCover(content, folderCoversOf(content), covers, Modifier.matchParentSize())
+                    }, compactOverlay = false, isFolder = folderSizeOf(content) > 0)
             },
             titleLeading = {
                 if (folderSizeOf(content) > 0) Icon(painterResource("icons/ic_folder.svg"),
@@ -881,6 +890,22 @@ private fun ContentRowList(contents: List<SourceContent>, rows: List<ContentRow>
             },
         )
         }
+    }
+}
+
+@Composable
+private fun DesktopFolderOrSingleCover(
+    content: SourceContent,
+    folderCovers: List<SourceContent>,
+    covers: DesktopCovers,
+    modifier: Modifier = Modifier,
+) {
+    if (folderCovers.size > 1) {
+        FolderCollageCover(count = folderCovers.size, modifier = modifier) { index ->
+            DesktopCover(folderCovers[index], covers, Modifier.matchParentSize())
+        }
+    } else {
+        DesktopCover(content, covers, modifier)
     }
 }
 

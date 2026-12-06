@@ -228,6 +228,10 @@ internal fun DesktopLibraryPanel(controller: DesktopController, state: DesktopAp
                         val groupOf = if (history) historyGroupOf(selection.order) else null
                         groupOf?.let { group -> entries.associate { it.content.id to group(it) } }
                     }
+                    val entriesById = remember(entries) { entries.associate { it.content.id to it.content } }
+                    val folderCoversByCard = remember(foldersByCard, entriesById) {
+                        foldersByCard.mapValues { (_, folder) -> folder.ids.take(4).mapNotNull { entriesById[it] } }
+                    }
                     ContentGrid(cards, enabled, controller.session.covers,
                         { content -> foldersByCard[content.id]?.let { openFolder = it.name } ?: controller.details(content) },
                         groupOf = groups?.let { labels -> { content: org.skepsun.kototoro.core.source.SourceContent -> labels[content.id] } },
@@ -238,6 +242,7 @@ internal fun DesktopLibraryPanel(controller: DesktopController, state: DesktopAp
                             foldersByCard[content.id]?.ids?.any { pinned[it] == true } ?: (pinned[content.id] == true)
                         },
                         folderSizeOf = { foldersByCard[it.id]?.ids?.size ?: 0 },
+                        folderCoversOf = { folderCoversByCard[it.id].orEmpty() },
                         selectedIds = checkedCards.takeIf { it.isNotEmpty() },
                         onToggleSelection = ::toggleSelection,
                         listMode = display.listMode,

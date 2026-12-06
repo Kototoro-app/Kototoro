@@ -234,9 +234,19 @@ class FavouritesListHost internal constructor(
             ),
         )
         if (folders.isEmpty()) return cards
+        val extraCoverIds = folders.values.flatMap { it.ids.drop(1).take(3) }.distinct()
+        val extraCoversById = if (extraCoverIds.isEmpty()) emptyMap() else {
+            cardMapper.map(
+                rows = extraCoverIds.mapNotNull { byId[it] },
+                slice = FavouritesCardMapper.Slice(mode = ListMode.GRID, pinnedEntityIds = emptySet()),
+            ).filterIsInstance<ContentListModel>().associateBy { it.id }
+        }
         return cards.map { card ->
             val folder = folders[card.id] ?: return@map card
-            card.asFolderCard(folder, folder.ids.mapNotNull { byId[it] })
+            val coverItems = folder.ids.take(4).mapNotNull { id ->
+                if (id == card.id) card.toContentWithOverride() else extraCoversById[id]?.toContentWithOverride()
+            }
+            card.asFolderCard(folder, folder.ids.mapNotNull { byId[it] }, coverItems)
         }
     }
 
@@ -261,6 +271,7 @@ class FavouritesListHost internal constructor(
     private fun ContentListModel.asFolderCard(
         folder: FavouriteFolderEntry.Folder,
         rows: List<FavouriteCardRow>,
+        coverItems: List<org.skepsun.kototoro.parsers.model.Content>,
     ): ContentListModel {
         val title = ContentOverride(coverUrl = coverUrl, title = folder.name, contentRating = override?.contentRating)
         val subtitle = container.folderCountText(folder.ids.size)
@@ -270,17 +281,17 @@ class FavouritesListHost internal constructor(
             is ContentGridModel -> copy(
                 override = title, subtitle = subtitle, counter = counter, progress = null, isPinned = pinned,
                 metadataTrackingService = null, scoreText = null, readingStatus = null, recommendationReason = null,
-                folderSize = folder.ids.size,
+                folderSize = folder.ids.size, folderCoverItems = coverItems,
             )
             is ContentCompactListModel -> copy(
                 override = title, subtitle = subtitle, supportingText = null, counter = counter, progress = null,
                 isPinned = pinned, metadataTrackingService = null, scoreText = null, readingStatus = null,
-                folderSize = folder.ids.size,
+                folderSize = folder.ids.size, folderCoverItems = coverItems,
             )
             is ContentDetailedListModel -> copy(
                 override = title, subtitle = subtitle, supportingText = null, counter = counter, progress = null,
                 tags = emptyList(), isPinned = pinned, metadataTrackingService = null, scoreText = null,
-                readingStatus = null, folderSize = folder.ids.size,
+                readingStatus = null, folderSize = folder.ids.size, folderCoverItems = coverItems,
             )
         }
     }

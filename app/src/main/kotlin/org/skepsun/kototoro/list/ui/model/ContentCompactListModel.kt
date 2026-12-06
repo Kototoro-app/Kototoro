@@ -19,4 +19,5 @@ data class ContentCompactListModel(
     override val scoreText: String? = null,
     override val readingStatus: ScrobblingStatus? = null,
     override val folderSize: Int = 0,
+    override val folderCoverItems: List<Content> = emptyList(),
 ) : ContentListModel()

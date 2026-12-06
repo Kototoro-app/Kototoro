@@ -36,20 +36,92 @@ fun TabletPosterCover(
     modifier: Modifier = Modifier,
     compactOverlay: Boolean = true,
     titleBottomInset: Dp = 0.dp,
+    isFolder: Boolean = false,
     overlays: @Composable BoxScope.() -> Unit = {},
     progress: @Composable BoxScope.() -> Unit = {},
 ) {
     val shape = RoundedCornerShape(style.cornerRadius)
-    // Only the rim on top of the art: no drop shadow or book-spine gradient, so the badges and the
-    // title scrim are the only layers drawn over a cover.
-    Box(modifier.clip(shape)
-        .background(MaterialTheme.colorScheme.surfaceVariant).border(0.5.dp, rimBorderBrush, shape)) {
-        cover()
-        overlays()
-        if (compactOverlay) CompactGridTitleOverlay(title, compactGridTitleOverlayHeight(style.posterHeight),
-            compactPosterTitleFontSize(style), Modifier.align(Alignment.BottomCenter),
-            bottomInset = titleBottomInset)
-        progress()
+    if (!isFolder) {
+        // Only the rim on top of the art: no drop shadow or book-spine gradient, so the badges and the
+        // title scrim are the only layers drawn over a cover.
+        Box(modifier.clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceVariant).border(0.5.dp, rimBorderBrush, shape)) {
+            cover()
+            overlays()
+            if (compactOverlay) CompactGridTitleOverlay(title, compactGridTitleOverlayHeight(style.posterHeight),
+                compactPosterTitleFontSize(style), Modifier.align(Alignment.BottomCenter),
+                bottomInset = titleBottomInset)
+            progress()
+        }
+        return
+    }
+    // Stacked folder silhouette: two inset back plates peek above the front cover within the same outer bounds.
+    val step = if (style.posterHeight >= 100.dp) 3.dp else 2.dp
+    val backShape = RoundedCornerShape((style.cornerRadius - 2.dp).coerceAtLeast(4.dp))
+    val midShape = RoundedCornerShape((style.cornerRadius - 1.dp).coerceAtLeast(4.dp))
+    Box(modifier) {
+        Box(Modifier.matchParentSize().padding(horizontal = step * 3.5f)
+            .clip(backShape).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .border(0.5.dp, rimBorderBrush, backShape))
+        Box(Modifier.matchParentSize().padding(top = step, start = step * 1.75f, end = step * 1.75f)
+            .clip(midShape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .border(0.5.dp, rimBorderBrush, midShape))
+        Box(Modifier.matchParentSize().padding(top = step * 2).clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceVariant).border(0.5.dp, rimBorderBrush, shape)) {
+            cover()
+            overlays()
+            if (compactOverlay) CompactGridTitleOverlay(title, compactGridTitleOverlayHeight(style.posterHeight),
+                compactPosterTitleFontSize(style), Modifier.align(Alignment.BottomCenter),
+                bottomInset = titleBottomInset)
+            progress()
+        }
+    }
+}
+
+/**
+ * Renders up to 4 covers as a crisp collage inside a folder card (1: full bleed, 2: 2-column split,
+ * 3: 1 large left + 2 stacked right, 4+: 2x2 grid).
+ */
+@Composable
+fun FolderCollageCover(
+    count: Int,
+    modifier: Modifier = Modifier,
+    gap: Dp = 1.5.dp,
+    item: @Composable BoxScope.(index: Int) -> Unit,
+) {
+    when {
+        count <= 0 -> Unit
+        count == 1 -> Box(modifier) { item(0) }
+        count == 2 -> Row(
+            modifier.background(MaterialTheme.colorScheme.surface),
+            horizontalArrangement = Arrangement.spacedBy(gap),
+        ) {
+            Box(Modifier.weight(1f).fillMaxHeight()) { item(0) }
+            Box(Modifier.weight(1f).fillMaxHeight()) { item(1) }
+        }
+        count == 3 -> Row(
+            modifier.background(MaterialTheme.colorScheme.surface),
+            horizontalArrangement = Arrangement.spacedBy(gap),
+        ) {
+            Box(Modifier.weight(1f).fillMaxHeight()) { item(0) }
+            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
+                Box(Modifier.weight(1f).fillMaxWidth()) { item(1) }
+                Box(Modifier.weight(1f).fillMaxWidth()) { item(2) }
+            }
+        }
+        else -> Column(
+            modifier.background(MaterialTheme.colorScheme.surface),
+            verticalArrangement = Arrangement.spacedBy(gap),
+        ) {
+            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                Box(Modifier.weight(1f).fillMaxHeight()) { item(0) }
+                Box(Modifier.weight(1f).fillMaxHeight()) { item(1) }
+            }
+            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                Box(Modifier.weight(1f).fillMaxHeight()) { item(2) }
+                Box(Modifier.weight(1f).fillMaxHeight()) { item(3) }
+            }
+        }
     }
 }
 

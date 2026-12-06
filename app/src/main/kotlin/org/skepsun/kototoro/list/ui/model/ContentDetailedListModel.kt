@@ -25,6 +25,7 @@ data class ContentDetailedListModel(
     override val scoreText: String? = null,
     override val readingStatus: ScrobblingStatus? = null,
     override val folderSize: Int = 0,
+    override val folderCoverItems: List<Content> = emptyList(),
 ) : ContentListModel() {
 
     override fun getChangePayload(previousState: ListModel): Any? = when {

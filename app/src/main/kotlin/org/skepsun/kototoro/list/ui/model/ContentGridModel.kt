@@ -23,6 +23,7 @@ data class ContentGridModel(
     override val readingStatus: ScrobblingStatus? = null,
     val recommendationReason: String? = null,
     override val folderSize: Int = 0,
+    override val folderCoverItems: List<Content> = emptyList(),
 ) : ContentListModel() {
 
     override fun getChangePayload(previousState: ListModel): Any? = when {

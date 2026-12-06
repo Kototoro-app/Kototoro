@@ -7,6 +7,7 @@ import org.skepsun.kototoro.list.ui.model.ContentCompactListModel
 import org.skepsun.kototoro.list.ui.model.ContentDetailedListModel
 import org.skepsun.kototoro.list.ui.model.ContentGridModel
 import org.skepsun.kototoro.list.ui.model.ContentListModel
+import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblingStatus
 
@@ -31,6 +32,8 @@ data class ContentCardRenderModel(
     val readingStatus: ScrobblingStatus? = null,
     /** Works in the favourites folder this card stands for; 0 for a single work. */
     val folderSize: Int = 0,
+    /** Up to 4 works whose covers form a collage for a favourites folder card. */
+    val folderCoverItems: List<Content> = emptyList(),
 )
 
 internal fun ContentListModel.toContentCardRenderModel(): ContentCardRenderModel = ContentCardRenderModel(
@@ -74,4 +77,5 @@ internal fun ContentListModel.toContentCardRenderModel(): ContentCardRenderModel
     isNsfw = manga.isNsfw(),
     readingStatus = readingStatus,
     folderSize = folderSize,
+    folderCoverItems = folderCoverItems,
 )
