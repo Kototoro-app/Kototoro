@@ -102,4 +102,46 @@
         <item quantity="many">הייבוא הזה הביא %1$d קבוצות כפילויות אפשריות.</item>
         <item quantity="other">הייבוא הזה הביא %1$d קבוצות כפילויות אפשריות.</item>
     </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">%1$d יצירה</item>
+        <item quantity="two">%1$d יצירות</item>
+        <item quantity="many">%1$d יצירות</item>
+        <item quantity="other">%1$d יצירות</item>
+    </plurals>
+    <plurals name="search_failure_count">
+        <item quantity="one">%d נכשל</item>
+        <item quantity="two">%d נכשלו</item>
+        <item quantity="many">%d נכשלו</item>
+        <item quantity="other">%d נכשלו</item>
+    </plurals>
+    <plurals name="search_result_count">
+        <item quantity="one">%1$d תוצאה</item>
+        <item quantity="two">%1$d תוצאות</item>
+        <item quantity="many">%d תוצאות</item>
+        <item quantity="other">%d תוצאות</item>
+    </plurals>
+    <plurals name="search_result_count_so_far">
+        <item quantity="one">%1$d תוצאה עד כה</item>
+        <item quantity="two">%1$d תוצאות עד כה</item>
+        <item quantity="many">%d תוצאות עד כה</item>
+        <item quantity="other">%d תוצאות עד כה</item>
+    </plurals>
+    <plurals name="search_retrying_sources">
+        <item quantity="one">מנסה שוב %d מקור…</item>
+        <item quantity="two">מנסה שוב %d מקורות…</item>
+        <item quantity="many">מנסה שוב %d מקורות…</item>
+        <item quantity="other">מנסה שוב %d מקורות…</item>
+    </plurals>
+    <plurals name="search_source_progress">
+        <item quantity="one">%1$d/%2$d מקור</item>
+        <item quantity="two">%1$d/%2$d מקורות</item>
+        <item quantity="many">%1$d/%2$d מקורות</item>
+        <item quantity="other">%1$d/%2$d מקורות</item>
+    </plurals>
+    <plurals name="search_sources_searched">
+        <item quantity="one">מקור %d נסרק</item>
+        <item quantity="two">%d מקורות נסרקו</item>
+        <item quantity="many">%d מקורות נסרקו</item>
+        <item quantity="other">%d מקורות נסרקו</item>
+    </plurals>
 </resources>

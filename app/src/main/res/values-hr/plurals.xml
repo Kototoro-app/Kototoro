@@ -85,4 +85,39 @@
         <item quantity="few">S ovim uvozom stigle su %1$d moguće skupine duplikata.</item>
         <item quantity="other">S ovim uvozom stiglo je %1$d mogućih skupina duplikata.</item>
     </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">%1$d djelo</item>
+        <item quantity="few">%1$d djela</item>
+        <item quantity="other">%1$d djela</item>
+    </plurals>
+    <plurals name="search_failure_count">
+        <item quantity="one">%d neuspješno</item>
+        <item quantity="few">%d neuspješno</item>
+        <item quantity="other">%d neuspješno</item>
+    </plurals>
+    <plurals name="search_result_count">
+        <item quantity="one">%1$d rezultat</item>
+        <item quantity="few">%1$d rezultata</item>
+        <item quantity="other">%1$d rezultata</item>
+    </plurals>
+    <plurals name="search_result_count_so_far">
+        <item quantity="one">Do sada %1$d rezultat</item>
+        <item quantity="few">Do sada %1$d rezultata</item>
+        <item quantity="other">Do sada %1$d rezultata</item>
+    </plurals>
+    <plurals name="search_retrying_sources">
+        <item quantity="one">Ponovni pokušaj: %1$d izvor…</item>
+        <item quantity="few">Ponovni pokušaj: %1$d izvora…</item>
+        <item quantity="other">Ponovni pokušaj: %1$d izvora…</item>
+    </plurals>
+    <plurals name="search_source_progress">
+        <item quantity="one">%1$d/%2$d izvor</item>
+        <item quantity="few">%1$d/%2$d izvora</item>
+        <item quantity="other">%1$d/%2$d izvora</item>
+    </plurals>
+    <plurals name="search_sources_searched">
+        <item quantity="one">%1$d izvor pretražen</item>
+        <item quantity="few">%1$d izvora pretražena</item>
+        <item quantity="other">%1$d izvora pretraženo</item>
+    </plurals>
 </resources>
