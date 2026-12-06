@@ -41,8 +41,10 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.net.Proxy
 import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.browser.AdListUpdateWorker
 import org.skepsun.kototoro.core.network.DoHProvider
 import org.skepsun.kototoro.core.github.GitHubMirrorCatalogMeta
 import org.skepsun.kototoro.core.github.GitHubMirrorSyncState
@@ -461,7 +463,14 @@ fun StorageAndNetworkSettingsRoute(
                     iconRes = R.drawable.ic_disable,
                     checked = adBlock,
                     summary = context.getString(R.string.adblock_summary),
-                    onCheckedChange = { settings.isAdBlockEnabled = it },
+                    onCheckedChange = { enabled ->
+                        settings.isAdBlockEnabled = enabled
+                        if (enabled) {
+                            coroutineScope.launch(Dispatchers.Default) {
+                                AdListUpdateWorker.enqueue(context)
+                            }
+                        }
+                    },
                 )
             }
         },

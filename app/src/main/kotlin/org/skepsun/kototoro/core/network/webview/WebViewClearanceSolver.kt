@@ -1,17 +1,24 @@
 package org.skepsun.kototoro.core.network.webview
 
 import android.content.Context
-import dagger.hilt.android.qualifiers.ApplicationContext
+import android.net.http.SslError
+import android.os.Handler
+import android.os.Looper
+import android.webkit.CookieManager
+import android.webkit.SslErrorHandler
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.core.content.ContextCompat
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.CookieJar
 import okhttp3.Request
+import org.skepsun.kototoro.core.network.UserAgentProvider
 import org.skepsun.kototoro.core.network.cloudflare.CLEARANCE_COOKIE_NAMES
 import org.skepsun.kototoro.core.network.cloudflare.CLEARANCE_SOLVE_TIMEOUT_MS
 import org.skepsun.kototoro.core.network.cloudflare.ClearanceSolveDecision
@@ -19,6 +26,8 @@ import org.skepsun.kototoro.core.network.cloudflare.ClearanceSolveTracker
 import org.skepsun.kototoro.core.network.cloudflare.ClearanceSolver
 import org.skepsun.kototoro.core.network.cloudflare.safeForBrowser
 import org.skepsun.kototoro.core.network.cookies.MutableCookieJar
+import org.skepsun.kototoro.core.network.proxy.ProxyProvider
+import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.parsers.network.CloudFlareHelper
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
@@ -45,7 +54,10 @@ import kotlin.coroutines.resume
 class WebViewClearanceSolver @Inject constructor(
     @ApplicationContext private val context: Context,
     private val cookieJar: CookieJar,
+    private val proxyProvider: ProxyProvider,
+    private val settings: AppSettings,
 ) : ClearanceSolver {
+
     private val executor = ContextCompat.getMainExecutor(context)
 
     /**
@@ -58,6 +70,9 @@ class WebViewClearanceSolver @Inject constructor(
      */
     override suspend fun solve(request: Request): Boolean {
         val url = request.url.toString()
+        runCatching { proxyProvider.applyWebViewConfig() }.onFailure { error ->
+            android.util.Log.w(TAG, "applyWebViewConfig failed: $url", error)
+        }
         val oldClearance = CloudFlareHelper.getClearanceCookie(cookieJar, url)
         removeClearance(request)
         val headers = request.headers.safeForBrowser()
@@ -84,18 +99,19 @@ class WebViewClearanceSolver @Inject constructor(
             request.url,
             androidx.core.util.Predicate { it.name in CLEARANCE_COOKIE_NAMES },
         )
+        runCatching { CookieManager.getInstance().flush() }
     }
 
     private fun createWebView(request: Request): WebView {
         return WebView(context.applicationContext).apply {
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.cacheMode = WebSettings.LOAD_NO_CACHE
             // 沿用请求的 UA，保证 WebView 与 OkHttp 指纹一致（Cloudflare 按 UA 绑定 cookie）。
             // CloudFlareInterceptor 先于 CommonHeadersInterceptor 运行，请求此时往往还没有 UA；
             // 重试时实际发出的是 UserAgentProvider 的 UA，所以这里也用它，而不是 WebView 自带的（含 "; wv"）。
-            settings.userAgentString = request.header("User-Agent")
-                ?: org.skepsun.kototoro.core.network.UserAgentProvider.get(context)
+            configureCloudflareWebViewBase(
+                userAgent = request.header("User-Agent") ?: UserAgentProvider.get(context),
+                cacheMode = WebSettings.LOAD_NO_CACHE,
+            )
+            layoutOffscreenForChallenge()
         }
     }
 
@@ -116,8 +132,32 @@ class WebViewClearanceSolver @Inject constructor(
         /** Mihon's solve rules, shared with the Windows solver. */
         private val tracker = ClearanceSolveTracker(url)
 
+        private val mainHandler = Handler(Looper.getMainLooper())
         private val settled = AtomicBoolean(false)
         private val destroyed = AtomicBoolean(false)
+
+        private val pollRunnable = object : Runnable {
+            override fun run() {
+                if (settled.get() || destroyed.get()) return
+                val activeView = webView
+                if (activeView == null) {
+                    decide(ClearanceSolveDecision.FAILED)
+                    return
+                }
+                if (hasNewClearance()) {
+                    settle(true)
+                    return
+                }
+                activeView.evaluateJavascript(CF_STATE_JS) { raw ->
+                    if (settled.get() || destroyed.get()) return@evaluateJavascript
+                    val state = parseCloudFlarePageState(raw)
+                    decide(tracker.onPageState(state, hasNewClearance(), System.currentTimeMillis()))
+                    if (!settled.get() && !destroyed.get()) {
+                        mainHandler.postDelayed(this, CF_STATE_POLL_INTERVAL_MS)
+                    }
+                }
+            }
+        }
 
         fun start() {
             executor.execute {
@@ -135,11 +175,7 @@ class WebViewClearanceSolver @Inject constructor(
                 webView = created
                 if (destroyed.get()) {
                     // destroy 与创建发生竞态，立即在主线程销毁。
-                    runCatching {
-                        created.stopLoading()
-                        created.loadUrl("about:blank")
-                        created.destroy()
-                    }
+                    created.destroySafely()
                     return@execute
                 }
                 created.webViewClient = object : WebViewClient() {
@@ -157,8 +193,50 @@ class WebViewClearanceSolver @Inject constructor(
                             decide(tracker.onMainFrameHttpError(errorResponse?.statusCode ?: 0))
                         }
                     }
+
+                    override fun onReceivedError(
+                        view: WebView?,
+                        request: WebResourceRequest?,
+                        error: WebResourceError?,
+                    ) {
+                        if (request?.isForMainFrame != true) return
+                        if (hasNewClearance()) {
+                            settle(true)
+                            return
+                        }
+                        val errorCode = error?.errorCode
+                        if (errorCode == ERROR_UNKNOWN) {
+                            android.util.Log.d(
+                                TAG,
+                                "Ignoring transient main-frame ERROR_UNKNOWN during clearance solve: url=$url",
+                            )
+                            return
+                        }
+                        android.util.Log.w(
+                            TAG,
+                            "Main-frame error during clearance solve: code=$errorCode, url=$url",
+                        )
+                        decide(ClearanceSolveDecision.FAILED)
+                    }
+
+                    override fun onReceivedSslError(
+                        view: WebView?,
+                        handler: SslErrorHandler?,
+                        error: SslError?,
+                    ) {
+                        if (settings.isSSLBypassEnabled) {
+                            handler?.proceed()
+                            return
+                        }
+                        handler?.cancel()
+                        android.util.Log.w(TAG, "SSL error during clearance solve: url=$url")
+                        decide(ClearanceSolveDecision.FAILED)
+                    }
                 }
                 created.loadUrl(url, headers)
+                if (!settled.get() && !destroyed.get()) {
+                    mainHandler.postDelayed(pollRunnable, CF_STATE_POLL_INTERVAL_MS)
+                }
             }
         }
 
@@ -172,15 +250,9 @@ class WebViewClearanceSolver @Inject constructor(
             if (!destroyed.compareAndSet(false, true)) {
                 return
             }
+            mainHandler.removeCallbacks(pollRunnable)
             executor.execute {
-                val wv = webView
-                if (wv != null) {
-                    runCatching {
-                        wv.stopLoading()
-                        wv.loadUrl("about:blank")
-                        wv.destroy()
-                    }
-                }
+                webView?.destroySafely()
             }
         }
 
@@ -194,6 +266,10 @@ class WebViewClearanceSolver @Inject constructor(
 
         private fun settle(result: Boolean) {
             if (settled.compareAndSet(false, true)) {
+                mainHandler.removeCallbacks(pollRunnable)
+                if (result) {
+                    runCatching { CookieManager.getInstance().flush() }
+                }
                 onSettled(result)
             }
         }
@@ -201,5 +277,6 @@ class WebViewClearanceSolver @Inject constructor(
 
     private companion object {
         const val TAG = "WebViewClearanceSolver"
+        const val CF_STATE_POLL_INTERVAL_MS = 500L
     }
 }

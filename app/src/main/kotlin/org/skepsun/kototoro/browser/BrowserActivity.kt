@@ -12,9 +12,14 @@ import androidx.activity.result.contract.ActivityResultContract
 import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.skepsun.kototoro.core.network.jsonsource.LegadoHttpClient
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.exceptions.InteractiveActionRequiredException
@@ -24,7 +29,9 @@ import org.skepsun.kototoro.core.nav.AppRouter
 import org.skepsun.kototoro.core.nav.router
 import org.skepsun.kototoro.core.parser.ParserContentRepository
 import org.skepsun.kototoro.core.network.CommonHeaders
+import org.skepsun.kototoro.core.network.cookies.MutableCookieJar
 import org.skepsun.kototoro.core.network.cookies.sensitiveValueFingerprint
+import org.skepsun.kototoro.core.network.webview.CF_CLEARANCE_COOKIE
 import org.skepsun.kototoro.core.util.ext.getDisplayMessage
 import org.skepsun.kototoro.core.util.ext.printStackTraceDebug
 import org.skepsun.kototoro.parsers.model.ContentSource
@@ -39,6 +46,11 @@ class BrowserActivity : BaseBrowserActivity() {
     @javax.inject.Inject
     lateinit var captchaAutoResolveCoordinator: CaptchaAutoResolveCoordinator
 
+    @javax.inject.Inject
+    lateinit var cookieJar: MutableCookieJar
+
+    private var clearancePollingJob: Job? = null
+
     private var pendingResult = RESULT_CANCELED
     private var successCookieUrl: String? = null
     private var successCookieName: String? = null
@@ -47,7 +59,6 @@ class BrowserActivity : BaseBrowserActivity() {
     private var browserWaitCompleted = false
     private var initialHtml: String? = null
     private var refetchAfterSuccess: Boolean = true
-    private var sawChallengePage = false
     private var autoSavingVerificationResult = false
     private var cfResolveResultNotified = false
     private var sourceRequestHeaders: Map<String, String> = emptyMap()
@@ -60,7 +71,8 @@ class BrowserActivity : BaseBrowserActivity() {
         browserWaitToken = intent?.getStringExtra(AppRouter.KEY_BROWSER_WAIT_TOKEN)
         initialHtml = intent?.getStringExtra(AppRouter.KEY_BROWSER_HTML)
         refetchAfterSuccess = intent?.getBooleanExtra(AppRouter.KEY_BROWSER_REFETCH_AFTER_SUCCESS, true) ?: true
-        browserWebView.webViewClient = BrowserClient(this, adBlock)
+        val isCloudflareVerification = isCloudflareVerificationSession()
+        browserWebView.webViewClient = BrowserClient(this, adBlock, bypassAdBlock = isCloudflareVerification)
         initialSuccessCookieValue = getSuccessCookieValue()
         logCookieState("open", initialSuccessCookieValue)
         logBrowserState("open", intent?.dataString)
@@ -70,6 +82,21 @@ class BrowserActivity : BaseBrowserActivity() {
             } catch (e: Exception) {
                 e.printStackTraceDebug()
                 showBrowserMessage(e.getDisplayMessage(resources))
+            }
+            if (isCloudflareVerification && savedInstanceState == null) {
+                val cookieHttpUrl = successCookieUrl?.toHttpUrlOrNull()
+                if (cookieHttpUrl != null) {
+                    withContext(Dispatchers.Default) {
+                        cookieJar.removeCookies(cookieHttpUrl) { cookie ->
+                            cookie.name == successCookieName
+                        }
+                    }
+                    flushBrowserCookies()
+                    initialSuccessCookieValue = getSuccessCookieValue()
+                }
+            }
+            if (isCloudflareVerification) {
+                startSuccessCookiePolling()
             }
             if (savedInstanceState == null) {
                 val url = intent?.dataString
@@ -84,10 +111,18 @@ class BrowserActivity : BaseBrowserActivity() {
                     if (!html.isNullOrBlank()) {
                         browserWebView.loadDataWithBaseURL(url, html, "text/html", "UTF-8", url)
                     } else {
-                        if (sourceRequestHeaders.isEmpty()) {
+                        val loadHeaders = if (isCloudflareVerification) {
+                            sourceRequestHeaders.filterKeys { key ->
+                                !key.equals(CommonHeaders.USER_AGENT, ignoreCase = true) &&
+                                    !key.equals(CommonHeaders.COOKIE, ignoreCase = true)
+                            }
+                        } else {
+                            sourceRequestHeaders
+                        }
+                        if (loadHeaders.isEmpty()) {
                             browserWebView.loadUrl(url)
                         } else {
-                            browserWebView.loadUrl(url, sourceRequestHeaders)
+                            browserWebView.loadUrl(url, loadHeaders)
                         }
                     }
                 }
@@ -113,11 +148,9 @@ class BrowserActivity : BaseBrowserActivity() {
         }
         lifecycleScope.launch {
             val hasChallengeMarker = runCatching { detectChallengeMarker(webView) }.getOrDefault(false)
-            if (hasChallengeMarker) {
-                sawChallengePage = true
-                return@launch
+            if (!hasChallengeMarker) {
+                maybeAutoFinishAfterVerification()
             }
-            maybeAutoFinishAfterVerification()
         }
     }
 
@@ -125,11 +158,17 @@ class BrowserActivity : BaseBrowserActivity() {
         if (browserWaitToken != null && !browserWaitCompleted) {
             browserWaitCompleted = true
             lifecycleScope.launch {
-                completeBrowserWait()
-                finish()
+                try {
+                    withContext(NonCancellable) {
+                        completeBrowserWait()
+                    }
+                } finally {
+                    finish()
+                }
             }
             return
         }
+        clearancePollingJob?.cancel()
         logBrowserState("finish")
         flushBrowserCookies()
         val currentValue = getSuccessCookieValue()
@@ -195,7 +234,6 @@ class BrowserActivity : BaseBrowserActivity() {
     private fun isSuccessCookieSatisfied(currentValue: String? = null): Boolean {
         val cookieUrl = successCookieUrl ?: return true
         val cookieName = successCookieName ?: return true
-        runCatching { CookieManager.getInstance().flush() }
         val resolvedCurrentValue = currentValue ?: getCookieValue(cookieUrl, cookieName)
         val isSatisfied = !resolvedCurrentValue.isNullOrEmpty() && resolvedCurrentValue != initialSuccessCookieValue
         android.util.Log.d(
@@ -276,29 +314,48 @@ class BrowserActivity : BaseBrowserActivity() {
         if (!hasSuccessCookieTarget()) return
         val currentValue = getSuccessCookieValue()
         if (!isSuccessCookieSatisfied(currentValue)) return
+        autoSavingVerificationResult = true
+        pendingResult = RESULT_OK
         logCookieState("auto_complete", currentValue)
         flushBrowserCookies()
-        pendingResult = RESULT_OK
-        autoSavingVerificationResult = true
         if (browserWaitToken != null) {
             browserWaitCompleted = true
-            completeBrowserWait()
+            try {
+                withContext(NonCancellable) {
+                    completeBrowserWait()
+                }
+            } finally {
+                if (!isFinishing && !isDestroyed) {
+                    finish()
+                }
+            }
+        } else {
+            // Funnel every completion through finish(): setResult, cookie flush and the
+            // coordinator notification live in exactly one place, so no completion path
+            // can bypass notifyCfResolveResult() again.
+            finish()
         }
-        // Funnel every completion through finish(): setResult, cookie flush and the
-        // coordinator notification live in exactly one place, so no completion path
-        // can bypass notifyCfResolveResult() again.
-        finish()
-    }
-
-    private fun shouldAutoCompleteVerification(): Boolean {
-        if (browserWaitToken == null || !hasSuccessCookieTarget()) {
-            return false
-        }
-        return sawChallengePage || isSuccessCookieSatisfied()
     }
 
     private fun hasSuccessCookieTarget(): Boolean {
         return !successCookieUrl.isNullOrBlank() && !successCookieName.isNullOrBlank()
+    }
+
+    private fun isCloudflareVerificationSession(): Boolean {
+        return hasSuccessCookieTarget() && successCookieName == CF_CLEARANCE_COOKIE
+    }
+
+    private fun startSuccessCookiePolling() {
+        if (clearancePollingJob?.isActive == true) return
+        clearancePollingJob = lifecycleScope.launch {
+            while (isActive && !isFinishing && !isDestroyed && !browserWaitCompleted && !autoSavingVerificationResult) {
+                delay(CLEARANCE_POLL_INTERVAL_MS)
+                if (isFinishing || isDestroyed || browserWaitCompleted || autoSavingVerificationResult) {
+                    return@launch
+                }
+                maybeAutoFinishAfterVerification()
+            }
+        }
     }
 
     private fun flushBrowserCookies() {
@@ -386,5 +443,6 @@ class BrowserActivity : BaseBrowserActivity() {
     companion object {
         const val EXTRA_CF_RESOLVE_KEY = "cf_resolve_key"
         const val TAG = "BrowserActivity"
+        private const val CLEARANCE_POLL_INTERVAL_MS = 500L
     }
 }

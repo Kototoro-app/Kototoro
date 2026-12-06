@@ -5,11 +5,15 @@ import android.content.Context
 import android.net.http.SslError
 import android.os.Handler
 import android.os.Looper
+import android.webkit.CookieManager
 import android.webkit.SslErrorHandler
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import org.skepsun.kototoro.core.network.webview.configureCloudflareWebViewBase
+import org.skepsun.kototoro.core.network.webview.destroySafely
+import org.skepsun.kototoro.core.network.webview.layoutOffscreenForChallenge
 import com.lagradost.api.Log
 import com.lagradost.api.getContext
 import com.lagradost.cloudstream3.app
@@ -42,6 +46,9 @@ class WebViewResolver(
 
 	companion object {
 		var webViewUserAgent: String? = null
+
+		@Volatile
+		internal var proxyConfigApplier: (suspend () -> Unit)? = null
 
 		val DEFAULT_TIMEOUT: Long = 60_000L
 		private const val TAG = "WebViewResolver"
@@ -112,8 +119,8 @@ class WebViewResolver(
 
 		fun destroyWebView() {
 			mainHandler.post {
-				webView?.stopLoading()
-				webView?.destroy()
+				runCatching { CookieManager.getInstance().flush() }
+				webView?.destroySafely()
 				webView = null
 				shouldExit.set(true)
 				Log.i(TAG, "Destroyed webview")
@@ -123,19 +130,20 @@ class WebViewResolver(
 		val fixedRequest = AtomicReference<Request?>()
 		val extraRequestList = atomicListOf<Request>()
 
+		runCatching { proxyConfigApplier?.invoke() }.onFailure { error ->
+			Log.w(TAG, "applyWebViewConfig failed: $url (${error.message})")
+		}
+
 		withContext(Dispatchers.Main.immediate) {
 			try {
-				webView = WebView(
-					(getContext() as? Context)
-						?: throw RuntimeException("No base context in WebViewResolver"),
-				).apply {
-					settings.javaScriptEnabled = true
-					settings.domStorageEnabled = true
-
-					webViewUserAgent = settings.userAgentString
-					if (userAgent != null) {
-						settings.userAgentString = userAgent
+				val appContext = (getContext() as? Context)
+					?: throw RuntimeException("No base context in WebViewResolver")
+				webView = WebView(appContext).apply {
+					if (webViewUserAgent == null) {
+						webViewUserAgent = settings.userAgentString
 					}
+					configureCloudflareWebViewBase(userAgent = userAgent)
+					layoutOffscreenForChallenge()
 				}
 
 				webView?.webViewClient = object : WebViewClient() {

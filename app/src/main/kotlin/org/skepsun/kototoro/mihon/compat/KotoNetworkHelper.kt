@@ -21,10 +21,12 @@ import org.skepsun.kototoro.core.exceptions.CloudFlareBlockedException
 import org.skepsun.kototoro.core.exceptions.CloudFlareProtectedException
 import org.skepsun.kototoro.core.network.CloudFlareInterceptor as KototoroCloudFlareInterceptor
 import org.skepsun.kototoro.core.network.browserTransportHeaders
+import org.skepsun.kototoro.core.network.closeThrowing
 import org.skepsun.kototoro.core.network.cookies.sensitiveValueFingerprint
+import org.skepsun.kototoro.core.network.cloudflare.ClearanceSolver
 import org.skepsun.kototoro.core.network.cloudflare.solveClearanceAndRetry
+import org.skepsun.kototoro.core.network.verifyClearedCloudflareResponse
 import org.skepsun.kototoro.core.network.webview.CloudflareSolveCoordinator
-import org.skepsun.kototoro.core.network.webview.WebViewClearanceSolver
 import org.skepsun.kototoro.core.network.webview.WebViewExecutor
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.CloudflareStrategy
@@ -53,7 +55,7 @@ class KotoNetworkHelper(
     private val defaultUserAgent: String = UserAgents.CHROME_MOBILE,
     private val webViewExecutor: dagger.Lazy<WebViewExecutor>? = null,
     private val settings: AppSettings? = null,
-    private val clearanceSolver: WebViewClearanceSolver? = null,
+    private val clearanceSolver: ClearanceSolver? = null,
     private val solveCoordinator: CloudflareSolveCoordinator? = null,
 ) : NetworkHelper() {
 
@@ -107,6 +109,9 @@ class KotoNetworkHelper(
             val response = chain.proceed(request)
             val challengeUrl = request.toChallengeUrl()
             val protection = CloudFlareHelper.checkResponseForProtection(response)
+            if (protection != CloudFlareHelper.PROTECTION_NOT_DETECTED) {
+                acceptedCloudflareUserAgents.remove(request.url.host.lowercase())
+            }
             rememberAcceptedCloudflareUserAgent(request, response, protection)
             if (protection != CloudFlareHelper.PROTECTION_NOT_DETECTED) {
                 android.util.Log.w(
@@ -215,15 +220,6 @@ class KotoNetworkHelper(
      */
     override fun defaultUserAgentProvider(): String = defaultUserAgent
 
-    private fun Response.closeThrowing(error: Throwable): Nothing {
-        try {
-            close()
-        } catch (e: Exception) {
-            error.addSuppressed(e)
-        }
-        throw error
-    }
-
     private fun resolveByStrategy(
         chain: Interceptor.Chain,
         request: Request,
@@ -233,39 +229,60 @@ class KotoNetworkHelper(
         val strategy = settings?.cloudflareStrategy ?: CloudflareStrategy.MIHON
         return when (strategy) {
             CloudflareStrategy.MIHON -> {
-                val solver = clearanceSolver
-                if (solver == null) {
-                    response.closeThrowing(error)
-                }
+                val solver = clearanceSolver ?: response.closeThrowing(error)
                 // Mihon's default solver, shared with Windows: one off-screen solve per host, one retry per request.
                 response.close()
-                val retried = chain.solveClearanceAndRetry(request, solver, solveCoordinator)
-                if (retried != null) {
-                    android.util.Log.i(
-                        "MihonNetwork",
-                        "WebView clearance solved (MIHON); retrying: " + request.url,
-                    )
-                    retried
-                } else {
-                    android.util.Log.w(
-                        "MihonNetwork",
-                        "MIHON solve failed; returning error: " + request.url,
-                    )
-                    response.closeThrowing(error)
-                }
+                resolveWithClearanceAndVerify(chain, request, error, solver, solveCoordinator)
             }
 
             CloudflareStrategy.TRANSPORT -> {
                 val browserResponse = response.use { executeWithBrowserTransport(request) }
-                if (browserResponse != null) {
-                    browserResponse
-                } else {
-                    response.closeThrowing(error)
-                }
+                browserResponse ?: throw error
             }
 
             CloudflareStrategy.MANUAL -> response.closeThrowing(error)
         }
+    }
+
+    internal fun resolveWithClearanceAndVerify(
+        chain: Interceptor.Chain,
+        request: Request,
+        error: CloudFlareProtectedException,
+        solver: ClearanceSolver,
+        coordinator: CloudflareSolveCoordinator?,
+    ): Response {
+        val retried = chain.solveClearanceAndRetry(request, solver, coordinator)
+        if (retried == null) {
+            android.util.Log.w(
+                "MihonNetwork",
+                "MIHON solve failed; returning error: " + request.url,
+            )
+            throw error
+        }
+        return retried.verifyClearedCloudflareResponse(
+            blockedExceptionProvider = {
+                CloudFlareBlockedException(
+                    url = request.toChallengeUrl(),
+                    source = request.tag(SourceRequestContext::class.java)?.source,
+                )
+            },
+            protectedError = error,
+            onProtectionChecked = { retriedProtection ->
+                rememberAcceptedCloudflareUserAgent(retried.request, retried, retriedProtection)
+                if (retriedProtection == CloudFlareHelper.PROTECTION_NOT_DETECTED) {
+                    android.util.Log.i(
+                        "MihonNetwork",
+                        "WebView clearance solved (MIHON); retrying: " + request.url,
+                    )
+                }
+            },
+            onStillProtected = {
+                android.util.Log.w(
+                    "MihonNetwork",
+                    "MIHON retry still protected; surfacing challenge error: " + request.url,
+                )
+            },
+        )
     }
 
     private fun executeWithBrowserTransport(request: Request): Response? {

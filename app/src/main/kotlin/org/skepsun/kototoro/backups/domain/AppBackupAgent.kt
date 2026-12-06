@@ -118,6 +118,7 @@ class AppBackupAgent : BackupAgent() {
                         settings = appSettings,
                         solveCoordinator = entryPoint.cloudflareSolveCoordinator(),
                         clearanceSolver = entryPoint.webViewClearanceSolver(),
+                        proxyProvider = entryPoint.proxyProvider(),
                     ),
                     tsundokuExtensionManager = org.skepsun.kototoro.tsundoku.TsundokuExtensionManager(
                         context = applicationContext,
@@ -243,6 +244,7 @@ class AppBackupAgent : BackupAgent() {
                             settings = appSettings,
                             solveCoordinator = entryPoint.cloudflareSolveCoordinator(),
                             clearanceSolver = entryPoint.webViewClearanceSolver(),
+                            proxyProvider = entryPoint.proxyProvider(),
                         ),
                         tsundokuExtensionManager = org.skepsun.kototoro.tsundoku.TsundokuExtensionManager(
                             context = applicationContext,
