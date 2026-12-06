@@ -51,6 +51,15 @@ class CloudstreamPlaybackSelectionTest {
     }
 
     @Test
+    fun `late higher priority mirror is eligible after the active mirror fails`() {
+        val late = Video(videoUrl = "late")
+        val current = Video(videoUrl = "active")
+        val mirrors = listOf(Video(videoUrl = "failed"), late, current)
+        assertEquals(late, mirrors.nextCloudstreamMirror(current.videoUrl, setOf("failed")))
+        assertNull(mirrors.nextCloudstreamMirror(late.videoUrl, setOf("failed", "active")))
+    }
+
+    @Test
     fun `stale selection is rejected after links are replaced`() {
         val stale = Video(videoUrl = "same", videoTitle = "old chapter")
         val current = listOf(Video(videoUrl = "same", videoTitle = "new chapter"))

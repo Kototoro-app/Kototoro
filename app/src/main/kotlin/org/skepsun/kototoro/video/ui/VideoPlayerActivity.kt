@@ -136,6 +136,7 @@ import org.skepsun.kototoro.video.domain.resolveCloudstreamVideo
 import org.skepsun.kototoro.video.domain.formatVideoSize
 import org.skepsun.kototoro.video.domain.parseVideoSizeHint
 import org.skepsun.kototoro.video.domain.isSuspiciousCloudstreamPlaybackDuration
+import org.skepsun.kototoro.video.domain.nextCloudstreamMirror
 import org.skepsun.kototoro.video.domain.isStalledCloudstreamPlayback
 import org.skepsun.kototoro.video.domain.shouldProbeCloudstreamAsHls
 import org.skepsun.kototoro.video.domain.sortedCloudstreamVideos
@@ -311,6 +312,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     private var qualityDialogVideos: List<Video>? = null
     private var cloudstreamLinkJob: Job? = null
     private var cloudstreamFallbackJob: Job? = null
+    private val failedCloudstreamMirrors = mutableSetOf<String>()
     private val cloudstreamPlaybackLinks = HashMap<String, CloudstreamPlaybackEvent.Link>()
     private var isPlaybackKeepingScreenOn = false
     private var screenOnCloudstreamPlaybackInstance: Long? = null
@@ -2220,6 +2222,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         startMs: Long? = null,
         isTorrent: Boolean = url.isTorrentLocator(),
         forceHls: Boolean = false,
+        attachExternalSubtitles: Boolean = true,
     ) {
         hideSeekFeedback()
         externalTrackLoadingJob?.cancel()
@@ -2234,6 +2237,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         hasRestoredProgress = false
         hasCurrentMediaLoaded = false
         currentMediaUrl = url
+        if (source is CloudstreamSource) failedCloudstreamMirrors.remove(url)
         currentVideoSource = source
         currentMediaHeaders = headers
         currentMediaForceHls = forceHls
@@ -2320,9 +2324,9 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         val requestId = "${++playbackRequestGeneration}:${playUrl.hashCode()}"
         val mediaKind = normalized.mediaKind.takeUnless { dynamicCloudstreamPlaylistUrl != null }
             ?: PlaybackMediaKind.HLS
-        activePlaybackSubtitles = pendingExternalSubtitles
+        activePlaybackSubtitles = if (attachExternalSubtitles) pendingExternalSubtitles else emptyList()
         if (::subtitleSessionController.isInitialized) {
-            subtitleSessionController.updateExternalTracks(activePlaybackSubtitles)
+            subtitleSessionController.updateExternalTracks(pendingExternalSubtitles)
             subtitleSessionController.updateEmbeddedTracks(emptyList())
         }
         if (::videoZoomController.isInitialized) {
@@ -2740,6 +2744,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         }
         currentVideoSource = source
         availableVideos = emptyList()
+        failedCloudstreamMirrors.clear()
         cloudstreamPlaybackLinks.clear()
         currentVideoIndex = 0
         pendingExternalSubtitles = emptyList()
@@ -2833,7 +2838,13 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                     refreshVideos()
                     // Match Cloudstream's generator behavior: publish and consume links as callbacks
                     // arrive instead of waiting for every extractor to finish.
-                    startPlayerFromAvailableLink()
+                    if (startedVideoUrl != null && currentMediaUrl in failedCloudstreamMirrors &&
+                        cloudstreamFallbackJob?.isActive != true
+                    ) {
+                        tryNextCloudstreamMirror("new_mirror_available", null)
+                    } else {
+                        startPlayerFromAvailableLink()
+                    }
                 }
                 is CloudstreamPlaybackEvent.Subtitle -> {
                     if (!event.track.url.startsWith("http://") && !event.track.url.startsWith("https://")) {
@@ -3686,6 +3697,18 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     private fun handlePlaybackFallback(trigger: String, detail: String?): Boolean {
         if (currentVideoSource !is CloudstreamSource) return false
         if (cloudstreamFallbackJob?.isActive == true) return true
+        // A failed external subtitle is also reported as a Media3 source error.
+        // Retry the same stream alone before discarding a working mirror.
+        if (trigger == "media3_playback_error" && activePlaybackSubtitles.isNotEmpty()) {
+            val url = currentMediaUrl ?: return false
+            pendingExternalSubtitles = subtitleSessionController.state.value.tracks.filter { it.uri != null }
+            startPlayback(
+                url, currentVideoSource, currentMediaHeaders, videoPlayer?.positionMs ?: currentMediaStartMs,
+                forceHls = currentMediaForceHls,
+                attachExternalSubtitles = false,
+            )
+            return true
+        }
         if (
             shouldProbeCloudstreamAsHls(
                 trigger = trigger,
@@ -3738,7 +3761,8 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     }
 
     private fun launchNextCloudstreamMirror(trigger: String, detail: String?): Boolean {
-        if (!hasNextCloudstreamMirror()) {
+        currentMediaUrl?.let(failedCloudstreamMirrors::add)
+        if (nextCloudstreamMirror() == null) {
             logMissingCloudstreamMirror(trigger, detail)
             showPlayerMessage(org.skepsun.kototoro.R.string.error_occurred, SnackbarDuration.Long)
             return false
@@ -3753,27 +3777,17 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         return true
     }
 
-    private fun hasNextCloudstreamMirror(): Boolean {
-        val activeVideoIndex = availableVideos
-            .indexOfFirst { it.videoUrl == currentMediaUrl }
-            .takeIf { it >= 0 }
-            ?: currentVideoIndex
-        return availableVideos.getOrNull(activeVideoIndex + 1) != null
-    }
+    private fun nextCloudstreamMirror(): Video? = availableVideos.nextCloudstreamMirror(currentMediaUrl, failedCloudstreamMirrors)
 
     private fun tryNextCloudstreamMirror(trigger: String, detail: String?) {
-        val activeVideoIndex = availableVideos
-            .indexOfFirst { it.videoUrl == currentMediaUrl }
-            .takeIf { it >= 0 }
-            ?: currentVideoIndex
-        currentVideoIndex = activeVideoIndex
-        val firstCandidate = availableVideos.getOrNull(activeVideoIndex + 1) ?: run {
-            logMissingCloudstreamMirror(trigger, detail, activeVideoIndex)
+        currentMediaUrl?.let(failedCloudstreamMirrors::add)
+        val activeVideoIndex = currentVideoIndex
+        val firstCandidate = nextCloudstreamMirror() ?: run {
+            logMissingCloudstreamMirror(trigger, detail)
             showPlayerMessage(org.skepsun.kototoro.R.string.error_occurred, SnackbarDuration.Long)
             return
         }
-        val candidateIndex = availableVideos.indexOfFirst { it.videoUrl == firstCandidate.videoUrl }
-        if (candidateIndex < 0) return
+        val candidateIndex = availableVideos.indexOf(firstCandidate)
         Log.d(
             "VideoPlayer",
             "Cloudstream playback failed, trying next mirror trigger=$trigger " +

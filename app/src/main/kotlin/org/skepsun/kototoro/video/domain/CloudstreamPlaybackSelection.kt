@@ -42,3 +42,6 @@ internal fun List<Video>.resolveCloudstreamVideo(selection: Video): IndexedValue
     val index = indexOf(selection)
     return getOrNull(index)?.let { IndexedValue(index, it) }
 }
+
+internal fun List<Video>.nextCloudstreamMirror(activeUrl: String?, failedUrls: Set<String>): Video? =
+    firstOrNull { it.videoUrl != activeUrl && it.videoUrl !in failedUrls }
