@@ -418,6 +418,10 @@ class PublicTrackingApiTest {
             assertEquals(listOf("Anime Show"), anime.items.map { it.title })
             assertTrue(paths.last().contains("with_genres=16"))
             assertTrue(paths.last().contains("with_origin_country=JP"))
+            assertTrue(paths.last().contains("air_date.gte=2026-12-06"))
+            assertTrue(paths.last().contains("air_date.lte=2026-12-06"))
+            assertTrue("first_air_date.gte" !in paths.last())
+            assertEquals("2026-12-06", anime.items.single().releaseDate)
         }
     }
 

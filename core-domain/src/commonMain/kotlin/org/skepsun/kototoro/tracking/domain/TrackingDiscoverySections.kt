@@ -338,7 +338,7 @@ object TrackingDiscoveryCatalog {
         section(TMDB, POPULAR, video, "热门影视", timeliness = Time.ALL_TIME, note = ALL_TIME_NOTE, tmdbMode = "live")
         section(TMDB, RATING, video, "高分影视", timeliness = Time.ALL_TIME, note = ALL_TIME_NOTE, tmdbMode = "live")
         section(TMDB, AIRING_ANIME, video, "在播动画", day, Time.RECENT,
-            note = "TMDB 近 7 日有新集播出的日本动画", tmdbMode = "anime")
+            note = "TMDB 今日有新集播出的日本动画", tmdbMode = "anime")
         section(TMDB, ANIME_TV, video, "热门动画 · 剧集", timeliness = Time.CURRENT,
             note = "TMDB 人气日本动画剧集", tmdbMode = "anime")
         section(TMDB, ANIME_MOVIES, video, "动画电影", timeliness = Time.CURRENT,

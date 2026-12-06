@@ -209,7 +209,7 @@ struct BrowseHomeView: View {
     private var eagerRailRequests: [TrackingSectionRequest] {
         guard tracking != nil else { return [] }
         var requests: [TrackingSectionRequest] = []
-        for section in previewSections.prefix(2) {
+        for section in previewSections.prefix(4) {
             let request = railRequest(section)
             if !requests.contains(request) { requests.append(request) }
         }
@@ -317,7 +317,7 @@ struct BrowseHomeView: View {
               trackingAccounts.supportsRecommendations(service: site.id, kind: siteKind),
               let raw = personalRecommendations[personalRecommendationIdentity],
               !raw.isEmpty else { return [] }
-        let filtered = IosBrowseHome.shared.trackingRail(items: raw, shown: Array(Set(heroes.map(\.key))),
+        let filtered = IosBrowseHome.shared.trackingRail(items: raw, shown: [],
                                                          limit: IosBrowseHome.shared.railLimit)
         return filtered.isEmpty ? Array(raw.prefix(Int(IosBrowseHome.shared.railLimit))) : filtered
     }
@@ -325,7 +325,8 @@ struct BrowseHomeView: View {
     /// The works of each home section in order. A calendar keeps the whole selected day; a chart drops what the lead
     /// or an earlier rail already shows and stops at the rail limit.
     private func railItems(leading heroes: [IosTrackingItem], personal: [IosTrackingItem]) -> [HomeRail] {
-        var shown = Set(heroes.map(\.key)).union(personal.map(\.key))
+        // Rails may repeat the immersive lead's works; they only avoid repeating each other.
+        var shown = Set(personal.map(\.key))
         var previousStyle: HomeRailStyle?
         return homeSections(leading: heroes).enumerated().map { index, section in
             let source = rails[railRequest(section)]?.items ?? []

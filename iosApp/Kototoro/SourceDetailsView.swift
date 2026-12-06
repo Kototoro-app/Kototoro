@@ -440,10 +440,10 @@ struct SourceWorkDetailsView: View {
     }
 
     /// The tracking work whose characters, staff and related works are shown: the one this page was opened with,
-    /// else the bound one used for display, else the first bound, else the auto-matched recommendation.
+    /// else the bound one used for display, else the first bound. An auto-matched recommendation is only a suggestion
+    /// until the reader accepts it, so its extras stay hidden until it is bound.
     private var supplementItem: IosTrackingItem? {
         entry.displayed ?? boundBindings.first { $0.key == boundSelectedKey } ?? boundBindings.first
-            ?? entry.recommendedTrackingItem
     }
 
     @ViewBuilder private var trackingSupplement: some View {
