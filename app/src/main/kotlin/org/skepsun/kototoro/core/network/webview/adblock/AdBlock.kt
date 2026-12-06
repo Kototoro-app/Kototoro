@@ -2,8 +2,8 @@ package org.skepsun.kototoro.core.network.webview.adblock
 
 import android.content.Context
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import androidx.annotation.WorkerThread
-import dagger.Reusable
 import dagger.hilt.android.qualifiers.ApplicationContext
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -24,17 +24,22 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import javax.inject.Inject
+import javax.inject.Singleton
 
-@Reusable
+@Singleton
 class AdBlock @Inject constructor(
     @ApplicationContext private val context: Context,
     private val settings: AppSettings,
 ) {
 
-    private var rules: RulesList? = null
+    val isEnabled: Boolean
+        get() = settings.isAdBlockEnabled
 
     @WorkerThread
     fun shouldLoadUrl(url: String, baseUrl: String?): Boolean {
+        if (!settings.isAdBlockEnabled) {
+            return true
+        }
         return shouldLoadUrl(
             url.lowercase().toHttpUrlOrNull() ?: return true,
             baseUrl?.lowercase()?.toHttpUrlOrNull(),
@@ -46,28 +51,51 @@ class AdBlock @Inject constructor(
         if (!settings.isAdBlockEnabled) {
             return true
         }
-        return synchronized(this) {
-            rules ?: parseRules().also { rules = it }
-        }?.let {
-            val rule = it[url, baseUrl]
-            if (rule != null) {
-                Log.i(TAG, "Blocked $url by $rule")
-            }
-            rule == null
-        } ?: true
+        if (isCloudflareChallengeInfrastructure(url)) {
+            return true
+        }
+        val loadedRules = loadOrParseRules()
+        val rule = loadedRules[url, baseUrl]
+        if (rule != null) {
+            Log.i(TAG, "Blocked $url by $rule")
+        }
+        return rule == null
+    }
+
+    private fun isCloudflareChallengeInfrastructure(url: HttpUrl): Boolean {
+        val host = url.host
+        return host == "challenges.cloudflare.com" ||
+            host.endsWith(".challenges.cloudflare.com") ||
+            url.encodedPath.startsWith("/cdn-cgi/")
     }
 
     @WorkerThread
-    private fun parseRules() = runCatchingCancellable {
-        listFile(context).useLines { lines ->
-            val rules = RulesList()
-            lines.forEach { line -> rules.add(line) }
-            rules.trimToSize()
-            rules
+    private fun loadOrParseRules(): RulesList {
+        val path = listFile(context).absolutePath
+        cachedRules?.takeIf { it.path == path }?.let { return it.rules }
+        return synchronized(rulesLock) {
+            cachedRules?.takeIf { it.path == path }?.rules
+                ?: parseRules().also { cachedRules = CachedRules(path, it) }.let { it }
         }
-    }.onFailure { e ->
-        e.printStackTraceDebug()
-    }.getOrNull()
+    }
+
+    @WorkerThread
+    private fun parseRules(): RulesList {
+        val file = listFile(context)
+        if (!file.isFile || file.length() == 0L) {
+            return EMPTY_RULES
+        }
+        return runCatchingCancellable {
+            file.useLines { lines ->
+                val rules = RulesList()
+                lines.forEach { line -> rules.add(line) }
+                rules.trimToSize()
+                rules
+            }
+        }.onFailure { e ->
+            e.printStackTraceDebug()
+        }.getOrDefault(EMPTY_RULES)
+    }
 
     class Updater @Inject constructor(
         @ApplicationContext private val context: Context,
@@ -101,14 +129,39 @@ class AdBlock @Inject constructor(
                     }
                     file.setLastModified(lastModified)
                 }
+                invalidateRules()
             }
         }
 
     }
 
-    private companion object {
+    companion object {
 
-        fun listFile(context: Context): File {
+        private data class CachedRules(
+            val path: String,
+            val rules: RulesList,
+        )
+
+        private val rulesLock = Any()
+        private val EMPTY_RULES = RulesList()
+
+        @Volatile
+        private var cachedRules: CachedRules? = null
+
+        internal fun invalidateRules() {
+            synchronized(rulesLock) {
+                cachedRules = null
+            }
+        }
+
+        @VisibleForTesting
+        internal fun setRulesForTest(context: Context, rulesList: RulesList?) {
+            synchronized(rulesLock) {
+                cachedRules = rulesList?.let { CachedRules(listFile(context).absolutePath, it) }
+            }
+        }
+
+        internal fun listFile(context: Context): File {
             val root = File(context.externalCacheDir ?: context.cacheDir, LIST_DIR)
             root.mkdir()
             return File(root, LIST_FILENAME)

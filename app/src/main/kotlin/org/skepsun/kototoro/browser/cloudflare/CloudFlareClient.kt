@@ -17,7 +17,7 @@ open class CloudFlareClient(
     private val callback: CloudFlareCallback,
     adBlock: AdBlock?,
     private val targetUrl: String,
-) : BrowserClient(callback, adBlock) {
+) : BrowserClient(callback, adBlock, bypassAdBlock = true) {
 
     private val oldClearance = getClearance()
     private var counter = 0
