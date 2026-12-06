@@ -441,9 +441,7 @@ struct BrowseHomeView: View {
                         onOpenSheet: { accountSheetSite = AccountSheetTarget(site: site) }
                     )
                 }
-                NavigationLink {
-                    SourceCatalogView(library: library, model: model)
-                } label: {
+                NavigationLink(value: SourceCatalogRoute()) {
                     Label("内容源", systemImage: "square.stack.3d.up")
                 }
                 .accessibilityIdentifier("browse.sources")

@@ -332,6 +332,11 @@ struct SourcesView: View {
     var body: some View {
         NavigationStack {
             BrowseHomeView(model: model, onPreview: previewTracking)
+                // Value-based like the source route, so both live in one stack path; a closure link pushed from the
+                // home's toolbar was dropped and re-pushed when a source was opened from the catalog.
+                .navigationDestination(for: SourceCatalogRoute.self) { _ in
+                    SourceCatalogView(library: library, model: model)
+                }
                 .navigationDestination(for: SourceRoute.self) { route in
                     if let runtime = model.runtime {
                         SourceBrowseView(runtime: runtime, source: route.source)
@@ -805,6 +810,9 @@ extension SourcesView {
         }
     }
 }
+
+/// The browse home's push to the installed-source list.
+struct SourceCatalogRoute: Hashable {}
 
 struct SourceRoute: Hashable {
     let source: IosSource

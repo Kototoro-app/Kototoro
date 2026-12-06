@@ -1,6 +1,22 @@
 import XCTest
 
 final class SourceRuntimeTests: XCTestCase {
+    /// Browse → 内容源 → a source → back must land on the source list, then the browse home (one push each).
+    @MainActor
+    func testSourceCatalogBackStackHasOneEntryPerPush() throws {
+        let app = XCUIApplication()
+        app.launch()
+        app.openSourceCatalog()
+        let source = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "source.")).firstMatch
+        XCTAssertTrue(source.waitForExistence(timeout: 60), app.debugDescription)
+        source.tap()
+        XCTAssertFalse(app.navigationBars["内容源"].waitForExistence(timeout: 3), "A source must not bounce to the list")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.navigationBars["内容源"].waitForExistence(timeout: 10), app.debugDescription)
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.buttons["browse.sources"].waitForExistence(timeout: 10), app.debugDescription)
+    }
+
     /// Online check with MangaK's repository JAR staged in the real JVM preview profile.
     @MainActor
     func testMangaKBrowsingThroughPackagedRuntime() throws {
