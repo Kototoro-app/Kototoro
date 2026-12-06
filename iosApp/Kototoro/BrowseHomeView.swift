@@ -577,7 +577,7 @@ struct BrowseHomeView: View {
         return VStack(spacing: 8) {
             if items.count == 1 {
                 heroView(current)
-                heroControls { EmptyView() }
+                heroControls(for: current) { EmptyView() }
             } else {
                 TabView(selection: Binding(get: { current.key }, set: { heroSelection = $0 })) {
                     ForEach(items, id: \.key) { item in
@@ -588,7 +588,7 @@ struct BrowseHomeView: View {
                 .frame(height: heroHeight)
                 .transaction { if reduceMotion { $0.disablesAnimations = true } }
                 .accessibilityIdentifier("browse.hero.pages")
-                heroControls {
+                heroControls(for: current) {
                     HStack(spacing: 4) {
                         heroPageButton(named: "上一部", icon: "chevron.left", identifier: "previous",
                                        items: items, index: index - 1)
@@ -605,12 +605,55 @@ struct BrowseHomeView: View {
         .background(alignment: .top) { heroArtwork(current) }
     }
 
-    /// The row under the lead: the page controls centred without an extra “全部” button.
-    private func heroControls<Pages: View>(@ViewBuilder pages: () -> Pages) -> some View {
-        HStack {
-            Spacer(minLength: 0)
+    /// Resolves the exact discovery section a hero card belongs to (supporting sampled items from below rails).
+    private func heroTargetSection(for item: IosTrackingItem) -> IosTrackingDiscoverySection? {
+        if let scheduleSection,
+           (rails[railRequest(scheduleSection)]?.items.contains(where: { $0.key == item.key }) == true) {
+            return scheduleSection
+        }
+        if let newReleases, newReleases.items.contains(where: { $0.key == item.key }),
+           let releaseSection = sections.first(where: { $0.id == "new_releases" }) {
+            return releaseSection
+        }
+        if let recentLeadSection,
+           (rails[railRequest(recentLeadSection)]?.items.contains(where: { $0.key == item.key }) == true) {
+            return recentLeadSection
+        }
+        if let matched = previewSections.first(where: { section in
+            rails[railRequest(section)]?.items.contains(where: { $0.key == item.key }) == true
+        }) {
+            return matched
+        }
+        return leadSection
+    }
+
+    /// The row under the lead: the page controls on the leading side and the explicit section “全部” entry
+    /// on the trailing side, clearly indicating which section it opens.
+    private func heroControls<Pages: View>(for current: IosTrackingItem, @ViewBuilder pages: () -> Pages) -> some View {
+        HStack(spacing: 8) {
             pages()
             Spacer(minLength: 0)
+            if let targetSection = heroTargetSection(for: current) {
+                NavigationLink {
+                    TrackingDiscoveryView(
+                        service: Int(selectedSite?.id ?? 0),
+                        mediaKind: siteKind,
+                        sectionId: targetSection.id,
+                        date: targetSection.parameter == "DATE" ? (targetSection.isSchedule ? selectedDay : today) : nil,
+                        season: railRequest(targetSection).season
+                    )
+                } label: {
+                    HStack(spacing: 3) {
+                        Text("\(targetSection.title) · 全部")
+                        Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .allEntry(targetSection.title, identifier: "browse.hero.all")
+            }
         }
         .padding(.horizontal, 16)
     }
@@ -626,6 +669,13 @@ struct BrowseHomeView: View {
         .buttonStyle(.plain)
         .disabled(!items.indices.contains(index))
         .accessibilityIdentifier("browse.hero.\(identifier)")
+    }
+
+    private func heroSourceTitle(for item: IosTrackingItem) -> String {
+        if let target = heroTargetSection(for: item), target.id != leadSection?.id {
+            return target.title
+        }
+        return heroSourceTitle
     }
 
     private var heroSourceTitle: String {
@@ -665,7 +715,7 @@ struct BrowseHomeView: View {
         return VStack(alignment: .leading, spacing: 6) {
             Spacer(minLength: 0)
             HStack(spacing: 8) {
-                Text("\(item.siteTitle) · \(heroSourceTitle)")
+                Text("\(item.siteTitle) · \(heroSourceTitle(for: item))")
                     .font(.caption.weight(.bold))
                     .foregroundStyle(.tint)
                 if let score = item.score, item.scoreMax > 0 {
