@@ -405,18 +405,17 @@ internal class ReaderTranslationCoordinator(
                 continue
             }
             val batchMap = requestOpenAiBatch(batch, sourceLang, targetLang, glossary, promptOptions)
-            if (batchMap.translations.isEmpty()) {
-                batch.forEach { text ->
+            discoveredPairs += batchMap.discoveredPairs
+            for (text in batch) {
+                val batchTranslation = batchMap.translations[text].orEmpty()
+                if (batchTranslation.isNotBlank()) {
+                    mapped[text] = batchTranslation
+                } else {
                     val result = requestOpenAiSingle(text, sourceLang, targetLang, glossary, promptOptions)
                     mapped[text] = result.text
                     discoveredPairs += result.discoveredPairs
                 }
-                continue
             }
-            for (text in batch) {
-                mapped[text] = batchMap.translations[text].orEmpty()
-            }
-            discoveredPairs += batchMap.discoveredPairs
         }
         return ApiBatchResult(mapped, discoveredPairs)
     }

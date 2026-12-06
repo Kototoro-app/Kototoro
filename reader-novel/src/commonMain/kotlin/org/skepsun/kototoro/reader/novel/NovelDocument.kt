@@ -51,15 +51,33 @@ fun buildNovelDocument(
     translation: NovelChapterTranslation? = null,
 ): List<NovelDocumentBlock> {
     val parsed = parseNovelImages(content)
-    val translationsByOriginal = translation
-        ?.paragraphs
-        ?.groupBy({ it.originalText }, { translation.translations[it.index] })
-        ?.mapValues { (_, translations) -> ArrayDeque(translations) }
-        .orEmpty()
+    val parsedParagraphs = NovelParagraphSplitter.split(parsed.text)
+    val consumedIndices = HashSet<Int>()
+    val translationsByOriginal = LinkedHashMap<String, ArrayDeque<Pair<Int, String?>>>()
+    val translationsByNormalized = LinkedHashMap<String, ArrayDeque<Pair<Int, String?>>>()
+    if (translation != null) {
+        for (para in translation.paragraphs) {
+            val value = translation.translations[para.index]
+            translationsByOriginal.getOrPut(para.originalText) { ArrayDeque() }.addLast(para.index to value)
+            val normalized = parseNovelImages(para.originalText).text.trim()
+            if (normalized.isNotEmpty() && normalized != para.originalText) {
+                translationsByNormalized.getOrPut(normalized) { ArrayDeque() }.addLast(para.index to value)
+            }
+        }
+    }
+    fun ArrayDeque<Pair<Int, String?>>?.takeUnconsumed(): String? {
+        if (this == null) return null
+        while (isNotEmpty()) {
+            val (idx, text) = removeFirst()
+            if (consumedIndices.add(idx)) return text
+        }
+        return null
+    }
+    val alignedCount = translation != null && parsedParagraphs.size == translation.paragraphs.size
     val displayMode = translation?.displayMode ?: NovelTranslationDisplayMode.TRANSLATION_ONLY
 
     var searchOffset = 0
-    return NovelParagraphSplitter.split(parsed.text).flatMap { paragraph ->
+    return parsedParagraphs.flatMap { paragraph ->
         val sourceStart = parsed.text.indexOf(paragraph.originalText, searchOffset)
         val sourceRange = sourceStart.takeIf { it >= 0 }?.let { start ->
             searchOffset = start + paragraph.originalText.length
@@ -74,11 +92,22 @@ fun buildNovelDocument(
                 listOf(NovelDocumentBlock.Image(key = "image-$imageIndex", path = path, sourceRange = sourceRange))
             }.orEmpty()
         } else {
+            val matchedTranslation = translationsByOriginal[paragraph.originalText].takeUnconsumed()
+                ?: translationsByNormalized[paragraph.originalText].takeUnconsumed()
+                ?: if (alignedCount &&
+                    translation != null &&
+                    translation.paragraphs[paragraph.index].type == paragraph.type &&
+                    consumedIndices.add(paragraph.index)
+                ) {
+                    translation.translations[paragraph.index]
+                } else {
+                    null
+                }
             listOf(
                 NovelDocumentBlock.Text(
                     key = "text-${paragraph.index}",
                     original = paragraph.originalText,
-                    translation = translationsByOriginal[paragraph.originalText]?.removeFirstOrNull(),
+                    translation = matchedTranslation,
                     displayMode = displayMode,
                     inlineImages = parsed.inlineImagePaths.mapIndexedNotNull { index, path ->
                         val token = "[INLINE_IMAGE_$index]"

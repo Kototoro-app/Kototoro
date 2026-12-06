@@ -110,4 +110,43 @@ class NovelDocumentTest {
 		assertEquals(listOf("First", "Second"), blocks.map { it.original })
 		assertEquals(listOf(0 until 5, 7 until 13), blocks.map { it.sourceRange })
 	}
+
+	@Test
+	fun matchesTranslationsWhenParseNovelImagesStripsAngleBracketText() {
+		val source = "Opening\n\n<System> Level up!\n\nEnding"
+		val paragraphs = NovelParagraphSplitter.split(source)
+		val translation = NovelChapterTranslation(
+			chapterIndex = 0,
+			paragraphs = paragraphs,
+			translations = mapOf(
+				0 to "开篇",
+				1 to "<系统> 升级了！",
+				2 to "结尾",
+			),
+			displayMode = NovelTranslationDisplayMode.TRANSLATION_ONLY,
+		)
+
+		val blocks = buildNovelDocument(source, translation).filterIsInstance<NovelDocumentBlock.Text>()
+
+		assertEquals(listOf("开篇", "<系统> 升级了！", "结尾"), blocks.map { it.translation })
+	}
+
+	@Test
+	fun matchesTranslationsWhenParagraphContainsInlineImageAfterEarlierImage() {
+		val source = "Before <img src=\"https://example.com/a.jpg\"> one\n\nAfter <img src=\"https://example.com/b.jpg\"> two"
+		val paragraphs = NovelParagraphSplitter.split(source)
+		val translation = NovelChapterTranslation(
+			chapterIndex = 0,
+			paragraphs = paragraphs,
+			translations = mapOf(
+				0 to "译文一",
+				1 to "译文二",
+			),
+			displayMode = NovelTranslationDisplayMode.TRANSLATION_ONLY,
+		)
+
+		val blocks = buildNovelDocument(source, translation).filterIsInstance<NovelDocumentBlock.Text>()
+
+		assertEquals(listOf("译文一", "译文二"), blocks.map { it.translation })
+	}
 }
