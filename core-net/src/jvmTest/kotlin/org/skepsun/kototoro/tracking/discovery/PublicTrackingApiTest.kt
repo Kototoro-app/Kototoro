@@ -362,8 +362,14 @@ class PublicTrackingApiTest {
             }
         }) { client ->
             val api = PublicTrackingApi(client, bangumiBaseUrl = "https://mirror.invalid/")
-            val items = api.bookReleases(PublicTrackingSite.BANGUMI, "NOVEL", "2026-12-07", "2027-01-05")
+            val partials = mutableListOf<List<Long>>()
+            val items = api.bookReleases(PublicTrackingSite.BANGUMI, "NOVEL", "2026-12-07", "2027-01-05",
+                onPartial = { partials += it.map { item -> item.remoteId } })
             assertEquals(listOf("2027-1@0", "2027-1@2", "2026-12@0"), listings)
+            // Volumes are handed out per page, before any series lookup, and only when a page added some.
+            assertTrue(partials.isNotEmpty() && partials.first().size < items.size, partials.toString())
+            assertEquals(items.map { it.remoteId }, partials.last())
+            assertTrue(partials.zipWithNext().all { (a, b) -> b.size > a.size })
             assertEquals(listOf(1L, 2L, 3L, 4L), items.map { it.remoteId })
             assertEquals(listOf("2027-01-05", "2027-01-02", "2026-12-31", "2026-12-07"), items.map { it.releaseDate })
             assertEquals(listOf(500L, null, 500L, null), items.map { it.seriesId })

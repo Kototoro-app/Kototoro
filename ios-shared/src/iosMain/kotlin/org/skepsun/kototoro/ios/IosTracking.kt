@@ -380,12 +380,20 @@ class IosTracking internal constructor(
 
     /**
      * Recently released single volumes up to [today] (yyyy-MM-dd, the device's local date), newest first, as far back
-     * as the release lead looks; `IosBrowseHome.newReleases` picks the ones to show.
+     * as the release lead looks; `IosBrowseHome.newReleases` picks the ones to show. [onPartial] receives the volumes
+     * found so far (without their series) while the slow listing is still being read.
      */
     @Throws(Exception::class)
-    suspend fun bookReleases(service: Int, mediaKind: String, today: String): List<IosTrackingItem> = request {
-        api.bookReleases(site(service), mediaKind, BrowseHomeRules.releaseWindowStart(today), today)
-            .map(::IosTrackingItem)
+    suspend fun bookReleases(
+        service: Int,
+        mediaKind: String,
+        today: String,
+        onPartial: (List<IosTrackingItem>) -> Unit,
+    ): List<IosTrackingItem> = request {
+        api.bookReleases(
+            site(service), mediaKind, BrowseHomeRules.releaseWindowStart(today), today,
+            onPartial = { partial -> onPartial(partial.map(::IosTrackingItem)) },
+        ).map(::IosTrackingItem)
     }
 
     fun supportsBookTrends(service: Int, mediaKind: String): Boolean = site(service).supportsBookTrends(mediaKind)

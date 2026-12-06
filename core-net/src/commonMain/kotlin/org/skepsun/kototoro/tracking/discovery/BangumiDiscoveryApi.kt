@@ -2,6 +2,7 @@ package org.skepsun.kototoro.tracking.discovery
 
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.expectSuccess
+import io.ktor.client.plugins.timeout
 import io.ktor.client.request.header
 import io.ktor.client.request.prepareGet
 import io.ktor.client.request.preparePost
@@ -56,6 +57,9 @@ class BangumiDiscoveryApi(private val client: HttpClient) {
         require(category > 0 && year > 0 && month in 1..12 && offset >= 0 && limit in 1..50)
         return client.prepareGet("${baseUrl.trimEnd('/')}/v0/subjects") {
             expectSuccess = true
+            // This month listing is much heavier than the other endpoints (9-48 s measured), so the client's default
+            // request timeout cut it off and the home never showed any release.
+            timeout { requestTimeoutMillis = BOOK_LISTING_TIMEOUT_MILLIS }
             url.parameters.append("type", "1")
             url.parameters.append("cat", category.toString())
             url.parameters.append("series", "false")
@@ -99,6 +103,7 @@ class BangumiDiscoveryApi(private val client: HttpClient) {
 
     companion object {
         const val BASE_URL = "https://api.bgm.tv"
+        const val BOOK_LISTING_TIMEOUT_MILLIS = 90_000L
         const val MANGA_CATEGORY = 1001
         const val NOVEL_CATEGORY = 1002
     }

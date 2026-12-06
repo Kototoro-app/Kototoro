@@ -590,18 +590,19 @@ final class SuggestionsTests: XCTestCase {
             "-tracking.bangumi.apiBase", "http://127.0.0.1:8765/tracking"]
         app.launch()
         app.mainTab("浏览").tap()
-        // Bangumi's video home: today's airing calendar leads at the top (`browse.hero.all`), so the two rails below
-        // move up to recent heat (`browse.site.all`) and the all-time rating chart (`browse.site.all.rating`).
+        // Bangumi's video home: today's airing calendar leads at the top (`browse.hero.all`) and stays below as the
+        // first rail with its day strip (`browse.site.all`), followed by recent heat (`browse.site.all.recent_heat`).
         XCTAssertTrue(app.buttons["browse.hero.all"].waitForExistence(timeout: 30), app.debugDescription)
-        let first = app.buttons["browse.site.all"]
-        XCTAssertTrue(first.waitForExistence(timeout: 30), app.debugDescription)
-        for _ in 0..<6 where !first.isHittable { app.swipeUp() }
+        let calendar = app.buttons["browse.site.all"]
+        XCTAssertTrue(calendar.waitForExistence(timeout: 30), app.debugDescription)
+        for _ in 0..<6 where !calendar.isHittable { app.swipeUp() }
+        XCTAssertTrue(app.buttons["browse.schedule.day.1"].exists, "The calendar rail must keep its day strip")
+        let first = app.buttons["browse.site.all.recent_heat"]
+        for _ in 0..<6 where !first.exists { app.swipeUp() }
+        XCTAssertTrue(first.exists, app.debugDescription)
         XCTAssertTrue(app.staticTexts["browse.site.note.recent_heat"].exists, app.debugDescription)
         XCTAssertTrue(app.buttons["browse.site.2901"].waitForExistence(timeout: 20), app.debugDescription)
-        let second = app.buttons["browse.site.all.rating"]
-        for _ in 0..<4 where !second.exists { app.swipeUp() }
-        XCTAssertTrue(second.exists, app.debugDescription)
-        for _ in 0..<4 where !first.isHittable { app.swipeDown() }
+        for _ in 0..<6 where !first.isHittable { app.swipeUp() }
         attach(app, "浏览首页的两个站点分区")
         first.tap()
         XCTAssertTrue(app.buttons["discovery.section.recent_heat"].waitForExistence(timeout: 10))

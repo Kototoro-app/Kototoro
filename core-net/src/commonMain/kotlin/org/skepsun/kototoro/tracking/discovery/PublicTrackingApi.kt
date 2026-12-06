@@ -219,11 +219,20 @@ class PublicTrackingApi(
         since: String,
         today: String,
         limit: Int = BOOK_RELEASE_LIMIT,
+        onPartial: (suspend (List<TrackingMetadata>) -> Unit)? = null,
     ): List<TrackingMetadata> {
         if (!site.supportsBookReleases(mediaKind) || limit <= 0) return emptyList()
         require(isCalendarDate(since) && isCalendarDate(today) && since <= today) { "无效的发售日期范围" }
         val category = if (mediaKind == "NOVEL") BangumiDiscoveryApi.NOVEL_CATEGORY else BangumiDiscoveryApi.MANGA_CATEGORY
         val releases = LinkedHashMap<Long, TrackingMetadata>()
+        var reported = 0
+        // The listing is slow, so each page that adds volumes is handed out at once, before series are looked up.
+        suspend fun reportProgress() {
+            if (releases.size > reported) {
+                reported = releases.size
+                onPartial?.invoke(releases.values.toList())
+            }
+        }
         var year = today.substring(0, 4).toInt()
         var month = today.substring(5, 7).toInt()
         val firstYear = since.substring(0, 4).toInt()
@@ -244,6 +253,7 @@ class PublicTrackingApi(
                     releases[item.remoteId] = item
                     if (releases.size >= limit) break@months
                 }
+                reportProgress()
                 offset += rows.size
                 // Offsets past the total are rejected by the site.
             } while (rows.isNotEmpty() && offset < (data.int("total") ?: 0))
@@ -252,6 +262,7 @@ class PublicTrackingApi(
                 year--
             }
         }
+        reportProgress()
         return releases.values.toList().chunked(SERIES_LOOKUPS).flatMap { batch ->
             coroutineScope {
                 batch.map { async { it.copy(seriesId = bangumiSeries(it.remoteId)) } }.awaitAll()

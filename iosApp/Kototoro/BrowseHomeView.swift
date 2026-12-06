@@ -73,6 +73,8 @@ struct BrowseHomeView: View {
     /// Book trends per home identity (`baseIdentity`), kept for every site visited this session.
     @State private var trends: [String: [IosTrackingItem]] = [:]
     @State private var releaseRequests: [String: UUID] = [:]
+    /// Why the release lead could not load, per home identity; cleared by any volume arriving or a retry.
+    @State private var releaseFailures: [String: String] = [:]
     /// Recently released volumes per home identity; a day change alters the identity, so a stale set only waits for
     /// its replacement.
     @State private var releases: [String: ReleaseSelection] = [:]
@@ -147,12 +149,15 @@ struct BrowseHomeView: View {
 
     /// The preview rails once the lead shows its section: that section leaves the rails and the next ones move up.
     private var railsBelowLead: [IosTrackingDiscoverySection] {
+        // A calendar that leads the page stays as a rail: its day strip is the only way to browse other days, and the
+        // lead shows too few works for the overlap to matter.
         IosBrowseHome.shared.homeSections(sections: sections, preferSeries: seriesSchedule,
-                                          excluding: leadSection?.id, preferAnime: tmdbAnime)
+                                          excluding: scheduleSection == nil ? leadSection?.id : nil,
+                                          preferAnime: tmdbAnime)
     }
 
-    /// The rails shown under the lead. The lead's section is left out only while the lead has works, so a failed or
-    /// empty lead never costs the page that section.
+    /// The rails shown under the lead. A non-calendar lead's section is left out only while the lead has works, so a
+    /// failed or empty lead never costs the page that section; a calendar always stays, for its day strip.
     private func homeSections(leading heroes: [IosTrackingItem]) -> [IosTrackingDiscoverySection] {
         heroes.isEmpty ? previewSections : railsBelowLead
     }
@@ -408,6 +413,7 @@ struct BrowseHomeView: View {
                     .accessibilityIdentifier("browse.tmdb.mode")
                 }
                 status
+                releaseFailureNotice
                 if !next.isEmpty { upNextSection(next) }
                 if let selectedSite, !personal.isEmpty {
                     personalRecommendationSection(site: selectedSite, items: personal)
@@ -708,6 +714,24 @@ struct BrowseHomeView: View {
             }
             .padding(.horizontal, 16)
             .accessibilityIdentifier("browse.addSource")
+        }
+    }
+
+    /// Shown instead of a silently missing release lead when the volume listing failed and nothing is cached.
+    @ViewBuilder private var releaseFailureNotice: some View {
+        if let message = releaseFailures[baseIdentity], newReleases == nil {
+            HStack(alignment: .firstTextBaseline) {
+                Label("新刊加载失败：\(message)", systemImage: "exclamationmark.triangle")
+                    .font(.footnote).foregroundStyle(.red)
+                Spacer()
+                Button("重试") {
+                    releaseFailures[baseIdentity] = nil
+                    Task { await loadReleases(force: true) }
+                }
+                .font(.footnote)
+            }
+            .padding(.horizontal, 16)
+            .accessibilityIdentifier("browse.releasesError")
         }
     }
 
@@ -1022,11 +1046,24 @@ struct BrowseHomeView: View {
         }
         let token = UUID()
         releaseRequests[identity] = token
-        // A failed reload keeps what this site and day already showed.
-        guard let items = try? await tracking.bookReleases(service: site.id, mediaKind: siteKind, today: date),
-              !Task.isCancelled, releaseRequests[identity] == token else { return }
-        TrackingDiscoveryCache.storeList(items, key: key)
-        releases[identity] = ReleaseSelection(selection: IosBrowseHome.shared.doNewReleases(items: items, today: date))
+        // The listing is slow: volumes show as each page arrives, and the cache only takes the finished result.
+        let show: ([IosTrackingItem]) -> Void = { items in
+            guard releaseRequests[identity] == token else { return }
+            releaseFailures[identity] = nil
+            releases[identity] = ReleaseSelection(selection: IosBrowseHome.shared.doNewReleases(items: items, today: date))
+        }
+        do {
+            let items = try await tracking.bookReleases(service: site.id, mediaKind: siteKind, today: date) { partial in
+                Task { @MainActor in show(partial) }
+            }
+            guard !Task.isCancelled, releaseRequests[identity] == token else { return }
+            TrackingDiscoveryCache.storeList(items, key: key)
+            show(items)
+        } catch {
+            guard !Task.isCancelled, releaseRequests[identity] == token else { return }
+            // A failed reload keeps what this site and day already showed; only an empty lead reports the failure.
+            if releases[identity]?.selection == nil { releaseFailures[identity] = error.localizedDescription }
+        }
     }
 
     private var providesBookTrends: Bool {
