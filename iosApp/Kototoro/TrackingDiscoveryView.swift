@@ -396,6 +396,7 @@ struct TrackingDiscoveryView: View {
 
     @EnvironmentObject private var library: LibraryModel
     @AppStorage("tracking.bangumi.apiBase") private var bangumiApiBase = "https://api.bgm.tv"
+    @AppStorage("browse.home.tmdbAnime") private var tmdbAnime = false
     // The display mode of the former website charts page, kept so the reader's choice carries over.
     @AppStorage("listMode.websiteRecommendations") private var mode = ContentListMode.grid
     @AppStorage("list.gridSize.websiteRecommendations") private var gridSize = ContentGridSize.legacyDefault
@@ -405,6 +406,7 @@ struct TrackingDiscoveryView: View {
     @State private var serviceOverride: Int?
     @State private var sectionOverride: String?
     @State private var simklCategoryOverride: String?
+    @State private var tmdbModeOverride: String?
     @State private var day: Date?
     @State private var seasons: [String: String] = [:]
     @State private var options: [String: String] = [:]
@@ -464,11 +466,27 @@ struct TrackingDiscoveryView: View {
         return "anime"
     }
 
+    private var activeTmdbMode: String {
+        if let tmdbModeOverride { return tmdbModeOverride }
+        if serviceOverride == nil, let initialSection,
+           let matched = allSections.first(where: { $0.id == initialSection })?.tmdbMode {
+            return matched
+        }
+        return tmdbAnime ? "anime" : "live"
+    }
+
     private var sections: [IosTrackingDiscoverySection] {
         let all = allSections
-        guard service == 7 else { return all }
-        let filtered = all.filter { $0.simklType == activeSimklCategory }
-        return filtered.isEmpty ? all : filtered
+        if service == 7 {
+            let filtered = all.filter { $0.simklType == activeSimklCategory }
+            return filtered.isEmpty ? all : filtered
+        }
+        if service == 9 {
+            let mode = activeTmdbMode
+            let filtered = all.filter { $0.tmdbMode == nil || $0.tmdbMode == mode }
+            return filtered.isEmpty ? all : filtered
+        }
+        return all
     }
 
     private var supportsCommunitySection: Bool {
@@ -541,6 +559,21 @@ struct TrackingDiscoveryView: View {
                     .pickerStyle(.segmented)
                     .padding(.horizontal)
                     .accessibilityIdentifier("discovery.simkl.category")
+                }
+                if service == 9 {
+                    Picker("TMDB 内容", selection: Binding(
+                        get: { activeTmdbMode },
+                        set: {
+                            tmdbModeOverride = $0
+                            tmdbAnime = ($0 == "anime")
+                        }
+                    )) {
+                        Text("影视剧集").tag("live")
+                        Text("动画").tag("anime")
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal)
+                    .accessibilityIdentifier("discovery.tmdb.mode")
                 }
                 sectionBar(all, selectedId: communityActive ? TrackingCommunitySectionId : section?.id)
                 if communityActive, let tracking {
