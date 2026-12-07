@@ -232,4 +232,79 @@ class DecodePlannerTest {
         assertTrue(plan is DecodePlan.Single)
         assertEquals(IntSize(1000, 1500), (plan as DecodePlan.Single).originalSize)
     }
+
+    @Test
+    fun `bounded full-decode headroom budgets actual encoded dimensions and resident working set`() {
+        val pageId = PageId(11L)
+        val metadata = ImageSourceMetadata(size = IntSize(2400, 3400))
+
+        // Default planner (maxFullDecodePixels = 0L): 2400 / 1080 = 2.22 -> sampleSize = 2.
+        val defaultPlan = DecodePlanner(
+            lodPolicy = ReaderLodPolicy(resolutionToleranceFraction = 0f),
+        ).plan(
+            pageId = pageId,
+            metadata = metadata,
+            viewportWidth = 1080,
+            viewportHeight = 2520,
+        )
+        assertTrue(defaultPlan is DecodePlan.SampledSingle, "expected SampledSingle by default, got $defaultPlan")
+        assertEquals(2, (defaultPlan as DecodePlan.SampledSingle).sampleSize)
+
+        // Custom downsampling headroom (9 MP cap): uncropped 2400x3400 = 8.16 MP (32.64 MB) fits in 64 MB budget.
+        val headroomPlanner = DecodePlanner(
+            lodPolicy = ReaderLodPolicy(resolutionToleranceFraction = 0f),
+            maxFullDecodePixels = 9_000_000L,
+        )
+        val headroomPlan = headroomPlanner.plan(
+            pageId = pageId,
+            metadata = metadata,
+            viewportWidth = 1080,
+            viewportHeight = 2520,
+        )
+        assertTrue(headroomPlan is DecodePlan.Single, "expected Single within 9 MP headroom, got $headroomPlan")
+        assertEquals(IntSize(2400, 3400), (headroomPlan as DecodePlan.Single).originalSize)
+
+        // Cropped 4800x6800 page with a 2400x3400 contentRect: decoder allocates full 4800x6800 (130.6 MB)
+        // before trimming, so it MUST NOT be promoted to Single.
+        val croppedBigMeta = ImageSourceMetadata(size = IntSize(4800, 6800))
+        val croppedBigGeom = ImageSourceGeometry(
+            encodedSize = IntSize(4800, 6800),
+            contentRect = IntRect.fromLtwh(1200, 1700, 2400, 3400),
+        )
+        val croppedPlan = headroomPlanner.plan(
+            pageId = PageId(13L),
+            metadata = croppedBigMeta,
+            geometry = croppedBigGeom,
+            viewportWidth = 1080,
+            viewportHeight = 2520,
+        )
+        assertTrue(croppedPlan is DecodePlan.SampledSingle, "cropped 4800x6800 must NOT promote to Single, got $croppedPlan")
+        assertEquals(2, (croppedPlan as DecodePlan.SampledSingle).sampleSize)
+
+        // Multi-page working-set check: two 2400x3400 pages (65.28 MB) fit inside the 64 MiB
+        // (67,108,864 B) working-set budget, but a third simultaneous page (~97.9 MB total)
+        // exceeds the budget and MUST stay SampledSingle.
+        val thirdPagePlan = headroomPlanner.plan(
+            pageId = PageId(14L),
+            metadata = metadata,
+            viewportWidth = 1080,
+            viewportHeight = 2520,
+            residentWorkingSetBytes = 2L * 2400L * 3400L * 4L,
+        )
+        assertTrue(
+            thirdPagePlan is DecodePlan.SampledSingle,
+            "third simultaneous 2400x3400 page must stay SampledSingle to protect 64 MiB working set, got $thirdPagePlan",
+        )
+        assertEquals(2, (thirdPagePlan as DecodePlan.SampledSingle).sampleSize)
+
+        // Huge scan (4000x6000 = 24 MP > 9 MP) must NOT be promoted to full Single.
+        val hugePlan = headroomPlanner.plan(
+            pageId = PageId(12L),
+            metadata = ImageSourceMetadata(size = IntSize(4000, 6000)),
+            viewportWidth = 1080,
+            viewportHeight = 2520,
+        )
+        assertTrue(hugePlan is DecodePlan.SampledSingle, "expected SampledSingle above 9 MP cap, got $hugePlan")
+        assertEquals(2, (hugePlan as DecodePlan.SampledSingle).sampleSize)
+    }
 }
