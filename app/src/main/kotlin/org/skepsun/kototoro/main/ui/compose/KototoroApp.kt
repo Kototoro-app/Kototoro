@@ -806,7 +806,7 @@ fun KototoroApp(
     }
     val chromeTopLevelKey = currentTopLevelKey ?: topLevelKeyForRouteOwnerKey(chromeTopBarOwnerKey)
     val contextualMenuActions = chromeTopBarOwnerKey
-        ?.let(routeContextualMenuActions::get)
+        ?.let { routeContextualMenuActions[spaceScopedRouteKey(it, navigationSpaceId)] }
         .orEmpty()
     val shouldReserveChromeInsets = shouldShowChrome || (isImmersiveRoute && isDetailsChromeTransitionPending)
     var isChromeVisible by rememberSaveable { mutableStateOf(shouldShowChrome && !isImmersiveRoute) }
@@ -899,7 +899,7 @@ fun KototoroApp(
     val displaySection = chromeTopLevelKey.displaySection()
     val gridSize = displaySection?.let { displayPrefs.sectionGridSizes.getValue(it) } ?: displayPrefs.gridSize
     val resolvedTopBarOverrideState = chromeTopBarOwnerKey
-        ?.let(routeTopBarOverrideStates::get)
+        ?.let { routeTopBarOverrideStates[spaceScopedRouteKey(it, navigationSpaceId)] }
         ?: globalTopBarOverrideState
     val layeredTopBarOverrideState = resolvedTopBarOverrideState as? LayeredTopBarOverrideState
     val topTabsOverrideState = layeredTopBarOverrideState?.tabsState ?: (resolvedTopBarOverrideState as? CompactTabsTopBarOverrideState)
@@ -1543,13 +1543,13 @@ fun KototoroApp(
                                         onExploreSourceSelectionTopBarChanged = { overrideState ->
                                             when (overrideState) {
                                                 is RouteScopedTopBarOverrideState -> {
-                                                    val ownerRoute = overrideState.ownerRoute
+                                                    val ownerKey = spaceScopedRouteKey(overrideState.ownerRoute, renderedSpaceId)
                                                     val state = overrideState.state
                                                     if (state == null) {
-                                                        if (ownerRoute in routeTopBarOverrideStates) {
-                                                            routeTopBarOverrideStates.remove(ownerRoute)
+                                                        if (ownerKey in routeTopBarOverrideStates) {
+                                                            routeTopBarOverrideStates.remove(ownerKey)
                                                         }
-                                                    } else if (!overrideStateEquivalent(routeTopBarOverrideStates[ownerRoute], state)) {
+                                                    } else if (!overrideStateEquivalent(routeTopBarOverrideStates[ownerKey], state)) {
                                                         // Semantic, not data-class ==: the routes re-report from an
                                                         // unkeyed SideEffect (history) or a re-remembered DisposableEffect
                                                         // (favourites) and hand us a freshly built state every
@@ -1560,7 +1560,7 @@ fun KototoroApp(
                                                         // again" into a permanent invalidate -> recompose -> report loop
                                                         // (~620 frames per idle 5s on an untouched history screen;
                                                         // see overrideStateEquivalent).
-                                                        routeTopBarOverrideStates[ownerRoute] = state
+                                                        routeTopBarOverrideStates[ownerKey] = state
                                                     }
                                                 }
                                                 else -> {
@@ -1571,17 +1571,18 @@ fun KototoroApp(
                                             }
                                         },
                                         onContextualMenuActionsChanged = { state ->
+                                            val ownerKey = spaceScopedRouteKey(state.ownerRoute, renderedSpaceId)
                                             // Same snapshot-collection rule as the top-bar override above: only touch
                                             // the map when it would actually change.
                                             if (state.actions.isEmpty()) {
-                                                if (state.ownerRoute in routeContextualMenuActions) {
-                                                    routeContextualMenuActions.remove(state.ownerRoute)
+                                                if (ownerKey in routeContextualMenuActions) {
+                                                    routeContextualMenuActions.remove(ownerKey)
                                                 }
-                                            } else if (!menuActionsEquivalent(routeContextualMenuActions[state.ownerRoute].orEmpty(), state.actions)) {
+                                            } else if (!menuActionsEquivalent(routeContextualMenuActions[ownerKey].orEmpty(), state.actions)) {
                                                 // See overrideStateEquivalent: the action lists carry freshly built
                                                 // onClick callbacks on every re-report, so == never dedupes and every
                                                 // put re-invalidates the shell that reads this map.
-                                                routeContextualMenuActions[state.ownerRoute] = state.actions
+                                                routeContextualMenuActions[ownerKey] = state.actions
                                             }
                                         },
                                         onOpenSearch = { request ->

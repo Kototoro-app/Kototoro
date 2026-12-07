@@ -4,6 +4,7 @@ import androidx.compose.ui.focus.FocusRequester
 import org.skepsun.kototoro.list.ui.compose.SelectionAction
 import org.skepsun.kototoro.list.domain.ListSortOrder
 import org.skepsun.kototoro.parsers.model.ContentSource
+import org.skepsun.kototoro.space.domain.SpaceId
 
 interface TopBarOverrideState
 
@@ -98,6 +99,13 @@ data class RouteScopedTopBarOverrideState(
     val ownerRoute: String,
     val state: TopBarOverrideState?,
 ) : TopBarOverrideState
+
+/**
+ * Key of the shell's per-route chrome maps. A Space switch can dispose the outgoing Space's page
+ * after the incoming one has already published, and a page clears its entry on dispose, so each
+ * Space needs entries of its own (#855).
+ */
+internal fun spaceScopedRouteKey(ownerRoute: String, spaceId: SpaceId): String = "$ownerRoute@${spaceId.value}"
 
 /**
  * Structural equivalence for the top-bar override protocol, deliberately ignoring
