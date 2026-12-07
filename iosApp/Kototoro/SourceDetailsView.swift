@@ -368,9 +368,6 @@ struct SourceDetailsView: View {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .sheet(isPresented: $entry.switchingSource) {
-            NavigationStack { TrackingSourceSwitchSheet(entry: entry) }
-        }
         .onDisappear {
             if entry.takeBoundChange() { Task { await library.refresh() } }
         }
@@ -392,10 +389,6 @@ struct SourceWorkDetailsView: View {
     @AppStorage("community_enabled") private var communityEnabled = false
     @State private var playing: PlaybackRequest?
     @State private var reading: PlaybackRequest?
-    @State private var isTitleExpanded = false
-    @State private var isSummaryExpanded = false
-    /// Folded summary height and the height it needs: the toggle is offered exactly when three lines cut it off.
-    @State private var summaryHeights = (folded: CGFloat(0), full: CGFloat(0))
     @State private var previewingCover = false
     @State private var toastMessage: String?
     @State private var destinationBrowse: IosSource?
@@ -420,15 +413,17 @@ struct SourceWorkDetailsView: View {
     @AppStorage("details.newestFirst") private var newestFirst = false
     /// "source" (default) or "number"; see SourceDetailsModel.orderByNumber.
     @AppStorage("details.chapterOrder") private var chapterOrder = "source"
-    @AppStorage(TagFilterStore.warningsKey) private var tagWarnings = true
     @AppStorage("tracking.preferredSite") private var metadataSite = 5
     @AppStorage("tracking.work.useMetadata") private var useMetadata = true
     @State private var headerReadVisible = true
     /// Set by the header's rating button to scroll the rating section into view.
     @State private var ratingScrollRequest: UUID?
+    /// Set by the rating section's comment count to scroll the community comments into view.
+    @State private var commentsScrollRequest: UUID?
     /// Reported by the rating section; preferred over the source's score in the header, as on Android.
     @State private var communityScore: Double?
     private static let ratingSectionID = "details.ratingSection"
+    private static let commentsSectionID = "details.commentsSection"
     /// Opened from "continue reading": go straight on with the chapter being read, once.
     private let autoResume: Bool
     @State private var resumed = false
@@ -495,6 +490,8 @@ struct SourceWorkDetailsView: View {
                                     }
                                 }
                                 .font(.caption.weight(.medium))
+                                // Shares its List row with the associate button below.
+                                .buttonStyle(.borderless)
                             }
                         }
                         HStack(spacing: 12) {
@@ -544,10 +541,11 @@ struct SourceWorkDetailsView: View {
         }
     }
 
-    /// Opened from a tracking work: which source it is read or played from, and the way to another one.
-    @ViewBuilder private var trackingSourceSwitch: some View {
-        if entry.trackingItem != nil {
-            Button { entry.switchingSource = true } label: {
+    /// Which source the work is read or played from, and the way to another one. On every source work however the
+    /// page was reached; imported files have no other source.
+    @ViewBuilder private var sourceSwitch: some View {
+        if !model.content.isLocal {
+            Button { changingSource = true } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "arrow.left.arrow.right")
                     Text(model.isVideo ? "切换播放源" : "切换阅读源").fontWeight(.medium)
@@ -562,9 +560,12 @@ struct SourceWorkDetailsView: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .accessibilityIdentifier("details.trackingSources")
+            .disabled(!canChangeSource)
+            .accessibilityIdentifier("details.switchSource")
         }
     }
+
+    private var canChangeSource: Bool { library.library != nil && (model.details != nil || !model.isLoading) }
 
     private func resumeIfAsked() {
         guard autoResume, !resumed, let details = model.details,
@@ -580,6 +581,10 @@ struct SourceWorkDetailsView: View {
                 .onChange(of: ratingScrollRequest) { _, request in
                     guard request != nil else { return }
                     withAnimation(.snappy) { proxy.scrollTo(Self.ratingSectionID, anchor: .top) }
+                }
+                .onChange(of: commentsScrollRequest) { _, request in
+                    guard request != nil else { return }
+                    withAnimation(.snappy) { proxy.scrollTo(Self.commentsSectionID, anchor: .top) }
                 }
         }
     }
@@ -625,9 +630,11 @@ struct SourceWorkDetailsView: View {
                 DetailsRatingSection(
                     community: community, content: details,
                     sourceTitle: sources.source(named: shownContent.sourceName)?.title,
-                    sourceScore: shownContent.rating > 0 ? Double(shownContent.rating) * 10 : nil,
+                    sourceScore: details.sourceRating > 0 ? Double(details.sourceRating) * 10 : nil,
+                    siteScores: boundBindings.compactMap(DetailsSiteScore.init),
                     tracking: library.library?.tracking, trackingModel: library.trackingAccounts,
-                    onCommunityScore: { communityScore = $0 }
+                    onCommunityScore: { communityScore = $0 },
+                    onShowComments: { commentsScrollRequest = UUID() }
                 )
                 .id(Self.ratingSectionID)
                 relatedSection
@@ -638,7 +645,7 @@ struct SourceWorkDetailsView: View {
                         trackingItem: supplementItem,
                         supplement: entry.supplement,
                         tracking: library.library?.tracking,
-                        community: community,
+                        community: nil,
                         accountsModel: library.trackingAccounts,
                         inset: 0,
                         onRefreshSupplement: {
@@ -652,6 +659,25 @@ struct SourceWorkDetailsView: View {
                     .listRowInsets(EdgeInsets())
                 }
                 .listRowSeparator(.hidden)
+                if let community {
+                    Section {
+                        WorkCommunitySection(
+                            content: details,
+                            trackingItem: nil,
+                            supplement: nil,
+                            tracking: nil,
+                            community: community,
+                            accountsModel: library.trackingAccounts,
+                            inset: 0,
+                            onRefreshSupplement: {}
+                        )
+                        .padding(.vertical, 6)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets())
+                    }
+                    .listRowSeparator(.hidden)
+                    .id(Self.commentsSectionID)
+                }
             }
         }
         .listStyle(.plain)
@@ -662,7 +688,7 @@ struct SourceWorkDetailsView: View {
         .toolbar(.visible, for: .navigationBar)
         .toolbar(headerReadVisible ? .hidden : .visible, for: .bottomBar)
         .detailsPresence()
-        .modifier(DetailsBackdropModifier(runtime: model.runtime, work: shownContent))
+        .modifier(DetailsBackdropModifier(artwork: .work(model.runtime, shownContent)))
         .refreshable { await refreshDetails() }
         .overlay(alignment: .top) {
             if let toast = toastMessage {
@@ -736,15 +762,13 @@ struct SourceWorkDetailsView: View {
                     Button("追踪与资料", systemImage: "link") { managingTracking = true }
                         .disabled(library.library == nil)
                         .accessibilityIdentifier("details.tracking")
-                    if entry.trackingItem != nil {
+                    if !model.content.isLocal {
                         Button(model.isVideo ? "切换播放源" : "切换阅读源", systemImage: "arrow.left.arrow.right") {
-                            entry.switchingSource = true
+                            changingSource = true
                         }
-                        .accessibilityIdentifier("details.more.trackingSources")
-                    }
-                    Button("换源", systemImage: "arrow.triangle.swap") { changingSource = true }
-                        .disabled(library.library == nil || (model.details == nil && model.isLoading))
+                        .disabled(!canChangeSource)
                         .accessibilityIdentifier("details.changeSource")
+                    }
                     if let url = URL(string: model.content.publicUrl), url.scheme?.hasPrefix("http") == true {
                         Button("在浏览器中打开", systemImage: "safari") { UIApplication.shared.open(url) }
                     }
@@ -891,7 +915,7 @@ struct SourceWorkDetailsView: View {
                 }
                 TrackingSyncBanner(content: model.details ?? model.content, tracking: library.library?.tracking,
                                    model: library.trackingAccounts)
-                trackingSourceSwitch
+                sourceSwitch
             }
             .padding(.vertical, 6)
             .listRowBackground(Color.clear)
@@ -982,6 +1006,7 @@ struct SourceWorkDetailsView: View {
                 HStack(spacing: 10) {
                     favouriteButton
                     copyTitleButton(shown)
+                    ratingButton(shown)
                 }
                 .frame(maxWidth: .infinity, alignment: .center)
             }
@@ -1055,29 +1080,7 @@ struct SourceWorkDetailsView: View {
     }
 
     private func titleText(_ shown: IosSourceContent, centered: Bool) -> some View {
-        // Tapping toggles between the folded three lines and at most six, like Android; a title that needs
-        // more stays ellipsized in both states, so it can never expand the header without bound. The text is
-        // not selectable: `textSelection` installs the text interaction that swallows this tap on a device,
-        // and the copy button already hands over the whole title. The stretched frame keeps the empty space
-        // to the right of a short last line tappable.
-        let title = DetailsTitlePolicy.rendered(shown.title)
-        return Text(title)
-            .font(centered ? .title2.weight(.bold) : .title3.weight(.bold))
-            .multilineTextAlignment(centered ? .center : .leading)
-            .lineSpacing(2)
-            .lineLimit(DetailsTitlePolicy.lineLimit(isExpanded: isTitleExpanded))
-            // Take the height the wrapped text needs at the proposed width. Without this the header lays the
-            // text out on one line and ellipsizes it, so a two- or three-line title could never be read.
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
-            .contentShape(.rect)
-            .onTapGesture {
-                withAnimation(.snappy) { isTitleExpanded.toggle() }
-            }
-            .accessibilityHint(isTitleExpanded ? Text("收起") : Text("展开"))
-            .accessibilityIdentifier("details.title")
-            // Applying tracking metadata replaces the title; the new one starts folded, as in Android.
-            .onChange(of: title) { _, _ in isTitleExpanded = false }
+        DetailsTitleText(title: shown.title, centered: centered, identifier: "details.title")
     }
 
     @ViewBuilder
@@ -1156,7 +1159,8 @@ struct SourceWorkDetailsView: View {
     /// else the source's own. The section below has the breakdown and the reader's own rating, so a tap scrolls there.
     @ViewBuilder
     private func ratingButton(_ shown: IosSourceContent) -> some View {
-        if let score = communityScore ?? (shown.rating > 0 ? Double(shown.rating) * 10 : nil) {
+        if let score = communityScore ?? (shown.rating > 0 ? Double(shown.rating) * 10 : nil)
+            ?? boundBindings.compactMap(DetailsSiteScore.init).first?.score {
             let value = score.formatted(.number.precision(.fractionLength(1)))
             Button { ratingScrollRequest = UUID() } label: {
                 StarScore(value: value)
@@ -1253,7 +1257,7 @@ struct SourceWorkDetailsView: View {
                 Locale.current.localizedString(forLanguageCode: source.locale)
                     .flatMap { $0.lowercased() == source.locale.lowercased() ? nil : $0 }
             }
-        return HStack(alignment: .top, spacing: 0) {
+        return DetailsMetaStripLayout {
             metaColumn("状态", value: shown.state.map(Self.stateTitle) ?? String(localized: "未知")) { EmptyView() }
             metaDivider
             // The chevron marks the caption as the way into the chapter list; the line under the count is how much is
@@ -1276,40 +1280,14 @@ struct SourceWorkDetailsView: View {
                 metaColumn("语言", value: language) { EmptyView() }
             }
         }
-        .padding(.vertical, 10)
-        .overlay(alignment: .top) { Divider() }
-        .overlay(alignment: .bottom) { Divider() }
     }
 
-    private var metaDivider: some View {
-        Divider().frame(height: 36)
-    }
+    private var metaDivider: some View { DetailsMetaDivider() }
 
-    /// [valueLines] lets a long value such as several authors wrap under its caption before it shrinks.
     private func metaColumn<Detail: View>(_ caption: LocalizedStringKey, value: String, opensList: Bool = false,
                                           valueLines: Int = 1,
-                                          @ViewBuilder detail: () -> Detail) -> some View {
-        VStack(spacing: 3) {
-            HStack(spacing: 2) {
-                Text(caption)
-                if opensList {
-                    Image(systemName: "chevron.right").imageScale(.small).fontWeight(.semibold)
-                }
-            }
-            .font(.caption2).foregroundStyle(.secondary)
-            Text(verbatim: value)
-                .font(.headline)
-                .lineLimit(valueLines)
-                .multilineTextAlignment(.center)
-                .minimumScaleFactor(0.7)
-            detail()
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, 4)
-        .contentShape(.rect)
+                                          @ViewBuilder detail: @escaping () -> Detail) -> some View {
+        DetailsMetaColumn(caption: caption, value: value, opensList: opensList, valueLines: valueLines, detail: detail)
     }
 
     @ViewBuilder
@@ -1386,77 +1364,8 @@ struct SourceWorkDetailsView: View {
         }
     }
 
-    @ViewBuilder
     private func summaryContent(_ shown: IosSourceContent, showHeader: Bool) -> some View {
-        let summary = shown.summary.map(Self.plainText) ?? ""
-        let hasSummary = !summary.isEmpty
-        if hasSummary || !shown.tags.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                if showHeader {
-                    Text("简介")
-                        .font(.title3.weight(.bold))
-                        .foregroundStyle(.primary)
-                }
-
-                if hasSummary {
-                    // Selectable, so it takes no tap: on a device the text interaction swallows taps (see the
-                    // title). The button below expands it whenever three lines do not hold it all.
-                    Text(summary)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .lineSpacing(3)
-                        .lineLimit(isSummaryExpanded ? nil : 3)
-                        .textSelection(.enabled)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
-                            if !isSummaryExpanded { summaryHeights.folded = $0 }
-                        }
-                        .background(alignment: .topLeading) {
-                            Text(summary)
-                                .font(.callout)
-                                .lineSpacing(3)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .hidden()
-                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { summaryHeights.full = $0 }
-                                .accessibilityHidden(true)
-                        }
-                        .accessibilityIdentifier("details.summary")
-
-                    if isSummaryExpanded || summaryHeights.full > summaryHeights.folded + 1 {
-                        Button(isSummaryExpanded ? "收起" : "展开") {
-                            withAnimation { isSummaryExpanded.toggle() }
-                        }
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Color.accentColor)
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("details.summary.toggle")
-                    }
-                }
-
-                if !shown.tags.isEmpty {
-                    FlowLayout(spacing: 6) {
-                        ForEach(shown.tags, id: \.self) { tag in
-                            // Android's sensitive-category highlight; a long press hides works with the tag.
-                            let warned = tagWarnings && IosTags.shared.isWarned(title: tag)
-                            Text(tag)
-                                .font(.caption)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
-                                .background(warned ? AnyShapeStyle(Color.orange.opacity(0.18))
-                                                   : AnyShapeStyle(Color(.tertiarySystemFill)), in: .capsule)
-                                .foregroundStyle(warned ? Color.orange : Color.primary)
-                                .accessibilityIdentifier(warned ? "details.tag.warning" : "details.tag")
-                                .contextMenu {
-                                    Button("加入标签黑名单", systemImage: "eye.slash") {
-                                        TagFilterStore.shared.add(title: tag)
-                                    }
-                                }
-                        }
-                    }
-                    .padding(.top, 2)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
+        DetailsSummaryView(summary: shown.summary.map(Self.plainText) ?? "", tags: shown.tags, showHeader: showHeader)
     }
 
     @ViewBuilder
@@ -1820,6 +1729,171 @@ struct SourceWorkDetailsView: View {
             .replacingOccurrences(of: "&gt;", with: ">")
             .replacingOccurrences(of: "&quot;", with: "\"")
             .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+/// The work title of a details page, shared by source and tracking works.
+struct DetailsTitleText: View {
+    let title: String
+    let centered: Bool
+    let identifier: String
+    @State private var expanded = false
+
+    var body: some View {
+        // Tapping toggles between the folded three lines and at most six, like Android; a title that needs
+        // more stays ellipsized in both states, so it can never expand the header without bound. The text is
+        // not selectable: `textSelection` installs the text interaction that swallows this tap on a device,
+        // and the copy button already hands over the whole title. The stretched frame keeps the empty space
+        // to the right of a short last line tappable.
+        let rendered = DetailsTitlePolicy.rendered(title)
+        Text(rendered)
+            .font(centered ? .title2.weight(.bold) : .title3.weight(.bold))
+            .multilineTextAlignment(centered ? .center : .leading)
+            .lineSpacing(2)
+            .lineLimit(DetailsTitlePolicy.lineLimit(isExpanded: expanded))
+            // Take the height the wrapped text needs at the proposed width. Without this the header lays the
+            // text out on one line and ellipsizes it, so a two- or three-line title could never be read.
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
+            .contentShape(.rect)
+            .onTapGesture {
+                withAnimation(.snappy) { expanded.toggle() }
+            }
+            .accessibilityHint(expanded ? Text("收起") : Text("展开"))
+            .accessibilityIdentifier(identifier)
+            // Applying tracking metadata replaces the title; the new one starts folded, as in Android.
+            .onChange(of: rendered) { _, _ in expanded = false }
+    }
+}
+
+/// The information strip under the primary action: columns split by hairlines between two rules.
+struct DetailsMetaStripLayout<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        // Top-aligned so a column without a detail line keeps its caption on the others' baseline.
+        HStack(alignment: .top, spacing: 0, content: content)
+            .padding(.vertical, 10)
+            .overlay(alignment: .top) { Divider() }
+            .overlay(alignment: .bottom) { Divider() }
+    }
+}
+
+struct DetailsMetaDivider: View {
+    var body: some View { Divider().frame(height: 36) }
+}
+
+/// [valueLines] lets a long value such as several authors wrap under its caption before it shrinks.
+struct DetailsMetaColumn<Detail: View>: View {
+    let caption: LocalizedStringKey
+    let value: String
+    var opensList = false
+    var valueLines = 1
+    @ViewBuilder let detail: () -> Detail
+
+    var body: some View {
+        VStack(spacing: 3) {
+            HStack(spacing: 2) {
+                Text(caption)
+                if opensList {
+                    Image(systemName: "chevron.right").imageScale(.small).fontWeight(.semibold)
+                }
+            }
+            .font(.caption2).foregroundStyle(.secondary)
+            Text(verbatim: value)
+                .font(.headline)
+                .lineLimit(valueLines)
+                .multilineTextAlignment(.center)
+                .minimumScaleFactor(0.7)
+            detail()
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 4)
+        .contentShape(.rect)
+    }
+}
+
+/// Synopsis and tags of a details page, shared by source and tracking works. [summary] is plain text.
+struct DetailsSummaryView: View {
+    let summary: String
+    let tags: [String]
+    let showHeader: Bool
+    @State private var expanded = false
+    /// Folded summary height and the height it needs: the toggle is offered exactly when three lines cut it off.
+    @State private var heights = (folded: CGFloat(0), full: CGFloat(0))
+    @AppStorage(TagFilterStore.warningsKey) private var tagWarnings = true
+
+    var body: some View {
+        if !summary.isEmpty || !tags.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                if showHeader {
+                    Text("简介")
+                        .font(.title3.weight(.bold))
+                        .foregroundStyle(.primary)
+                }
+
+                if !summary.isEmpty {
+                    // Selectable, so it takes no tap: on a device the text interaction swallows taps (see the
+                    // title). The button below expands it whenever three lines do not hold it all.
+                    Text(summary)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .lineSpacing(3)
+                        .lineLimit(expanded ? nil : 3)
+                        .textSelection(.enabled)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
+                            if !expanded { heights.folded = $0 }
+                        }
+                        .background(alignment: .topLeading) {
+                            Text(summary)
+                                .font(.callout)
+                                .lineSpacing(3)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .hidden()
+                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heights.full = $0 }
+                                .accessibilityHidden(true)
+                        }
+                        .accessibilityIdentifier("details.summary")
+
+                    if expanded || heights.full > heights.folded + 1 {
+                        Button(expanded ? "收起" : "展开") {
+                            withAnimation { expanded.toggle() }
+                        }
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Color.accentColor)
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("details.summary.toggle")
+                    }
+                }
+
+                if !tags.isEmpty {
+                    FlowLayout(spacing: 6) {
+                        ForEach(tags, id: \.self) { tag in
+                            // Android's sensitive-category highlight; a long press hides works with the tag.
+                            let warned = tagWarnings && IosTags.shared.isWarned(title: tag)
+                            Text(tag)
+                                .font(.caption)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(warned ? AnyShapeStyle(Color.orange.opacity(0.18))
+                                                   : AnyShapeStyle(Color(.tertiarySystemFill)), in: .capsule)
+                                .foregroundStyle(warned ? Color.orange : Color.primary)
+                                .accessibilityIdentifier(warned ? "details.tag.warning" : "details.tag")
+                                .contextMenu {
+                                    Button("加入标签黑名单", systemImage: "eye.slash") {
+                                        TagFilterStore.shared.add(title: tag)
+                                    }
+                                }
+                        }
+                    }
+                    .padding(.top, 2)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 }
 

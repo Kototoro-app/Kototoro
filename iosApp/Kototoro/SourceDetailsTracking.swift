@@ -211,7 +211,6 @@ final class SourceDetailsEntry: ObservableObject {
     @Published private(set) var saving = false
     /// Said once the chosen work opens: how the association went.
     @Published var bindNote: String?
-    @Published var switchingSource = false
     @Published var searchingWork = false
     @Published var choosingWork = false
     @Published var sourceQuery = ""
@@ -417,7 +416,6 @@ final class SourceDetailsEntry: ObservableObject {
     func attach(_ content: IosSourceContent) {
         matcher.cancel()
         chosenWork = nil
-        switchingSource = false
         checkedBinding = true
         work = content
     }
@@ -432,9 +430,10 @@ final class SourceDetailsEntry: ObservableObject {
     }
 }
 
-/// A tracking-site work before a source work is known, in the style of a source work's details: the cover over a
-/// faded backdrop, title, score, tags and summary; the site it comes from with the account's tracking entry; and the
-/// enabled sources that carry it, matched in the background. Picking one loads it on this same page.
+/// The details page of a tracking-site work before a source work is known. It is laid out as a source work's details
+/// page (same backdrop, header, information strip, synopsis and section order); the site card stands where the bound
+/// sites are and the enabled sources that carry the work, matched in the background, where the chapters are. Picking
+/// one loads it on this same page.
 struct TrackingWorkLanding: View {
     @ObservedObject var entry: SourceDetailsEntry
     @ObservedObject var matcher: TrackingSourceMatcher
@@ -445,9 +444,8 @@ struct TrackingWorkLanding: View {
     @AppStorage("sources.showAdult") private var showAdult = false
     @AppStorage("tracking.work.autoBind") private var autoBind = true
     @AppStorage("community_enabled") private var communityEnabled = false
-    @State private var expandedSummary = false
     @State private var relatedSelection: TrackingPreviewSelection?
-    @State private var scrollOffset: CGFloat = 0
+    @State private var copied = false
 
     init(entry: SourceDetailsEntry, item: IosTrackingItem, tracking: IosTracking) {
         self.entry = entry
@@ -459,6 +457,8 @@ struct TrackingWorkLanding: View {
     private var displayed: IosTrackingItem { entry.displayed ?? item }
     private var site: IosTrackingSite? { tracking.sites.first { $0.id == item.service } }
     private var isVideo: Bool { displayed.mediaKind == "VIDEO" }
+    /// The page's horizontal margin, as the source details list's.
+    private static let margin: CGFloat = 16
 
     /// The local work the account's tracking entry is attached to: the one chosen here, else the best match.
     private var trackingTarget: IosSourceContent? { entry.chosenWork ?? matcher.matches.first?.content }
@@ -476,12 +476,12 @@ struct TrackingWorkLanding: View {
                         Text(error).foregroundStyle(.red).font(.subheadline)
                         if entry.details == nil { Button("重试") { entry.loadDetails(force: true) } }
                     }
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, Self.margin)
                 }
                 siteCard
                 TrackingSourcesSection(entry: entry)
                 infoSection
-                TrackingSupplementContent(entry: entry, inset: 20) {
+                TrackingSupplementContent(entry: entry, inset: Self.margin) {
                     relatedSelection = TrackingPreviewSelection(item: $0, tracking: tracking)
                 } retry: {
                     entry.loadSupplement(item, tracking: tracking, force: true)
@@ -493,18 +493,14 @@ struct TrackingWorkLanding: View {
                     tracking: tracking,
                     community: communityEnabled ? library.library?.community : nil,
                     accountsModel: library.trackingAccounts,
-                    inset: 20,
+                    inset: Self.margin,
                     onRefreshSupplement: { entry.loadSupplement(item, tracking: tracking, force: true) }
                 )
             }
             .padding(.bottom, 32)
-            .background(alignment: .top) { backdrop }
         }
-        .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y + $0.contentInsets.top }) { _, offset in
-            scrollOffset = offset
-        }
-        .background(Color(.systemBackground))
-        .navigationTitle(scrollOffset > 180 ? displayed.title : "")
+        .modifier(DetailsBackdropModifier(artwork: .remote(url: displayed.coverUrl, title: displayed.title,
+                                                           isVideo: isVideo)))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
@@ -532,25 +528,25 @@ struct TrackingWorkLanding: View {
 
     // MARK: Header
 
-    private var backdrop: some View {
-        TrackingCoverImage(urlString: displayed.coverUrl) { Color.clear }
-            .frame(height: 380).frame(maxWidth: .infinity)
-            .clipped()
-            .blur(radius: 30)
-            .opacity(0.55)
-            .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black.opacity(0.7), location: 0.45),
-                                         .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
-            .padding(.top, -120)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if isVideo { videoHeader } else { coverHeader }
+            if !isVideo { metaStrip }
+            DetailsSummaryView(summary: SourceWorkDetailsView.plainText(displayed.summary ?? ""),
+                               tags: displayed.tags, showHeader: !isVideo)
+        }
+        .padding(.horizontal, Self.margin)
+        .padding(.top, 8)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("tracking.preview.hero")
     }
 
-    private var header: some View {
+    private var coverHeader: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 14) {
                 TrackingCoverImage(urlString: displayed.coverUrl) {
                     Rectangle().fill(.quaternary).overlay {
-                        Image(systemName: isVideo ? "play.rectangle" : "book.closed").foregroundStyle(.secondary)
+                        Image(systemName: "book.closed").foregroundStyle(.secondary)
                     }
                 }
                 .frame(width: 112, height: 168)
@@ -559,76 +555,106 @@ struct TrackingWorkLanding: View {
                     .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5))
                 .shadow(color: .black.opacity(0.22), radius: 8, y: 3)
                 .accessibilityIdentifier("tracking.work.cover")
+                .anchorPreference(key: DetailsCoverBoundsKey.self, value: .bounds) { $0 }
 
                 VStack(alignment: .leading, spacing: 8) {
-                    TrackingTitleLogo(
-                        urlString: displayed.logoUrl ?? entry.supplement?.logoUrl,
-                        maxWidth: 200,
-                        maxHeight: 56,
-                        alignment: .leading
-                    ) {
-                        Text(displayed.title)
-                            .font(.title3.weight(.bold)).lineSpacing(2).lineLimit(5)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .textSelection(.enabled)
-                            .accessibilityIdentifier("tracking.preview.title")
-                    }
-                    if let alternate = displayed.alternateTitles.first, !alternate.isEmpty {
-                        Text(alternate).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                    }
+                    title(centered: false)
                     siteChip
-                    HStack(spacing: 8) {
-                        Text(ContentSpace.title(displayed.mediaKind))
-                        if let year = displayed.year { Text(verbatim: String(year.intValue)) }
-                        if let total = displayed.totalChapters, total.intValue > 0 {
-                            Text(isVideo ? String(localized: "共 \(total.intValue) 集") :
-                                String(localized: "共 \(total.intValue) 章"))
-                        }
-                    }
-                    .font(.caption).foregroundStyle(.secondary)
-                    if let score = displayed.score, displayed.scoreMax > 0 {
-                        HStack(alignment: .firstTextBaseline, spacing: 5) {
-                            Image(systemName: "star.fill").font(.caption).foregroundStyle(.yellow)
-                            Text(String(format: "%.1f", score.floatValue / displayed.scoreMax * 10))
-                                .font(.title3.bold().monospacedDigit())
-                            Text(verbatim: "/ 10").font(.caption).foregroundStyle(.secondary)
-                        }
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(Text("评分 \(String(format: "%.1f", score.floatValue / displayed.scoreMax * 10))"))
-                    }
+                    quickActions
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             primaryAction
-            if !displayed.authors.isEmpty {
-                LabeledContent("作者 / 制作", value: displayed.authors.joined(separator: "、"))
-                    .font(.subheadline)
-            }
-            if !displayed.tags.isEmpty {
-                FlowLayout(spacing: 8) {
-                    ForEach(Array(displayed.tags.prefix(12).enumerated()), id: \.offset) { _, tag in
-                        Text(tag).font(.caption).padding(.horizontal, 10).padding(.vertical, 6)
-                            .background(Color(.secondarySystemFill), in: .capsule)
-                    }
-                }
-            }
-            if let summary = displayed.summary, !summary.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(summary).font(.body).lineSpacing(5)
-                        .lineLimit(expandedSummary ? nil : 5).textSelection(.enabled)
-                    if summary.count > 100 || summary.components(separatedBy: .newlines).count > 4 {
-                        Button(expandedSummary ? "收起简介" : "展开简介") {
-                            withAnimation(.snappy) { expandedSummary.toggle() }
+        }
+    }
+
+    /// Centred over the backdrop, as a video source work's header.
+    private var videoHeader: some View {
+        VStack(spacing: 12) {
+            VStack(spacing: 12) {
+                Color.clear.frame(height: 176)
+                VStack(spacing: 6) {
+                    title(centered: true)
+                    HStack(spacing: 12) {
+                        if let year = displayed.year { Text(verbatim: String(year.intValue)) }
+                        if let total = displayed.totalChapters, total.intValue > 0 {
+                            Text("共 \(total.intValue) 集")
                         }
-                        .font(.subheadline).accessibilityIdentifier("tracking.summary.expand")
+                        if !displayed.authors.isEmpty {
+                            Text(displayed.authors.joined(separator: String(localized: "、")))
+                        }
                     }
+                    .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                }
+                siteChip
+                primaryAction
+            }
+            .anchorPreference(key: DetailsCoverBoundsKey.self, value: .bounds) { $0 }
+            quickActions
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder private func title(centered: Bool) -> some View {
+        TrackingTitleLogo(urlString: displayed.logoUrl ?? entry.supplement?.logoUrl,
+                          maxWidth: centered ? 240 : 200, maxHeight: centered ? 64 : 52,
+                          alignment: centered ? .center : .leading) {
+            DetailsTitleText(title: displayed.title, centered: centered, identifier: "tracking.preview.title")
+        }
+        if let alternate = displayed.alternateTitles.first, !alternate.isEmpty {
+            Text(alternate).font(.caption).foregroundStyle(.secondary)
+                .multilineTextAlignment(centered ? .center : .leading)
+                .lineLimit(DetailsTitlePolicy.alternateTitleLines)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// Copy the title and the site's score, where a source work has its quick actions. Favourites need a source work.
+    private var quickActions: some View {
+        GlassEffectContainer(spacing: 8) {
+            HStack(spacing: 8) {
+                Button("复制标题", systemImage: copied ? "checkmark" : "doc.on.doc") {
+                    UIPasteboard.general.string = displayed.title
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    copied = true
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+                .tint(.primary)
+                .task(id: copied) {
+                    guard copied, (try? await Task.sleep(for: .seconds(2))) != nil else { return }
+                    copied = false
+                }
+                if let score = DetailsSiteScore(displayed) {
+                    let value = score.score.formatted(.number.precision(.fractionLength(1)))
+                    StarScore(value: value)
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .glassEffect()
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("评分 \(value)")
+                        .accessibilityIdentifier("tracking.work.score")
                 }
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 8)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("tracking.preview.hero")
+    }
+
+    private var metaStrip: some View {
+        let total = displayed.totalChapters.map(\.intValue) ?? 0
+        return DetailsMetaStripLayout {
+            DetailsMetaColumn(caption: "类型", value: ContentSpace.title(displayed.mediaKind)) { EmptyView() }
+            DetailsMetaDivider()
+            DetailsMetaColumn(caption: "章节", value: total > 0 ? String(total) : "-") { EmptyView() }
+            DetailsMetaDivider()
+            DetailsMetaColumn(caption: "作者", value: displayed.authors.isEmpty ? String(localized: "佚名")
+                                : displayed.authors.joined(separator: String(localized: "、")),
+                              valueLines: 2) { EmptyView() }
+            if let year = displayed.year {
+                DetailsMetaDivider()
+                DetailsMetaColumn(caption: "年份", value: String(year.intValue)) { EmptyView() }
+            }
+        }
     }
 
     /// The associated site, as the details page's tracking chip: it opens the work on the site.
@@ -681,7 +707,7 @@ struct TrackingWorkLanding: View {
 
     private var siteCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            trackingSectionTitle(String(localized: "追踪网站"), inset: 20)
+            trackingSectionTitle(String(localized: "追踪网站"), inset: Self.margin)
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 12) {
                     Text(String(displayed.siteTitle.prefix(1))).font(.title3.bold())
@@ -714,17 +740,17 @@ struct TrackingWorkLanding: View {
     @ViewBuilder private var infoSection: some View {
         if displayed.alternateTitles.count > 1 {
             VStack(alignment: .leading, spacing: 8) {
-                trackingSectionTitle(String(localized: "其他名称"), inset: 20)
+                trackingSectionTitle(String(localized: "其他名称"), inset: Self.margin)
                 Text(displayed.alternateTitles.joined(separator: "\n")).font(.subheadline)
                     .foregroundStyle(.secondary).textSelection(.enabled)
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, Self.margin)
             }
         }
     }
 }
 
 /// The enabled sources that carry the tracking work, with manual search and the library as fallbacks; picking one
-/// loads it on the details page. Shared by the tracking work page and the source-switching sheet.
+/// loads it on the details page. Changing the source afterwards is the details page's own `SourceChangeView`.
 struct TrackingSourcesSection: View {
     @ObservedObject var entry: SourceDetailsEntry
     @ObservedObject var matcher: TrackingSourceMatcher
@@ -742,12 +768,11 @@ struct TrackingSourcesSection: View {
 
     private var kind: String { entry.displayed?.mediaKind ?? "" }
     private var isVideo: Bool { kind == "VIDEO" }
-    private var currentKey: String? { entry.work.map { ContentMarks.key($0) } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                trackingSectionTitle(isVideo ? String(localized: "可用播放源") : String(localized: "可用阅读源"), inset: 20)
+                trackingSectionTitle(isVideo ? String(localized: "可用播放源") : String(localized: "可用阅读源"), inset: 16)
                 Spacer()
                 Menu {
                     Button("重新匹配", systemImage: "arrow.clockwise") {
@@ -797,11 +822,7 @@ struct TrackingSourcesSection: View {
                         .accessibilityIdentifier("tracking.searchWork")
                 }
             }
-            .padding(.horizontal, 20)
-        }
-        // The switching sheet opens over a loaded work: match again (a fresh result is cached) to list alternatives.
-        .task(id: "\(sources.catalogRevision)|\(sources.runtime != nil)|\(sources.isLoading)|\(entry.checkedBinding)") {
-            if entry.work != nil { entry.startMatching(sources, showAdult: showAdult, force: false) }
+            .padding(.horizontal, 16)
         }
         .navigationDestination(isPresented: $entry.searchingWork) {
             GlobalSearchView(query: $entry.sourceQuery, selectionMediaKind: kind) {
@@ -861,8 +882,7 @@ struct TrackingSourcesSection: View {
     }
 
     private func matchRow(_ match: TrackingSourceMatch) -> some View {
-        let current = match.id == currentKey
-        return Button { if !current { choose(match.content, bind: autoBind) } } label: {
+        Button { choose(match.content, bind: autoBind) } label: {
             HStack(spacing: 12) {
                 if let runtime = sources.runtime {
                     CoverImage(runtime: runtime, content: match.content).frame(width: 46, height: 66)
@@ -881,12 +901,8 @@ struct TrackingSourcesSection: View {
                     .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
-                if current {
-                    Text("当前来源").font(.caption.weight(.medium)).foregroundStyle(.tint)
-                } else {
-                    Image(systemName: isVideo ? "play.circle.fill" : "book.circle.fill")
-                        .font(.title2).foregroundStyle(.tint)
-                }
+                Image(systemName: isVideo ? "play.circle.fill" : "book.circle.fill")
+                    .font(.title2).foregroundStyle(.tint)
             }
             .padding(10)
             .background(Color(.secondarySystemGroupedBackground).opacity(0.9), in: .rect(cornerRadius: 14))
@@ -934,26 +950,6 @@ struct TrackingSourcesSection: View {
         }
         .padding(12)
         .background(Color.accentColor.opacity(0.08), in: .rect(cornerRadius: 14))
-    }
-}
-
-/// Opened from a details page that came from a tracking work: the same matches, to read or play another source.
-struct TrackingSourceSwitchSheet: View {
-    @ObservedObject var entry: SourceDetailsEntry
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        ScrollView {
-            TrackingSourcesSection(entry: entry).padding(.vertical, 12)
-        }
-        .navigationTitle(entry.displayed?.mediaKind == "VIDEO" ? String(localized: "切换播放源")
-                         : String(localized: "切换阅读源"))
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("完成") { dismiss() }.accessibilityIdentifier("tracking.switch.done")
-            }
-        }
     }
 }
 

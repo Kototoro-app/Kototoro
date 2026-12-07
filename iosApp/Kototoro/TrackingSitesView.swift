@@ -1237,7 +1237,7 @@ struct TrackingBindingsPanel: View {
     }
 
     private var sourceScore: String? {
-        content.rating > 0 ? String(format: "%.1f", Double(content.rating) * 10) : nil
+        content.sourceRating > 0 ? String(format: "%.1f", Double(content.sourceRating) * 10) : nil
     }
 
     private func supportsAccount(_ service: Int32) -> Bool {

@@ -16,6 +16,10 @@ struct SourceChangeView: View {
     /// Until the picker is answered every candidate is searched; an emptied answer never means "all".
     @State private var sourcesChosen = false
     @State private var showingSourceFilter = false
+    @EnvironmentObject private var library: LibraryModel
+    /// Whether the work is a favourite or was read: only then is there anything to ask about before switching.
+    /// Asks until the library has answered.
+    @State private var hasRecords = true
 
     init(runtime: IosSources, content: IosSourceContent, onChanged: @escaping (IosSourceContent) -> Void) {
         self.runtime = runtime
@@ -80,7 +84,8 @@ struct SourceChangeView: View {
                             Section(row.source.title) {
                                 ForEach(items.filter { $0.mediaKind == content.mediaKind && $0.sourceName != content.sourceName }, id: \.id) { item in
                                     NavigationLink {
-                                        SourceChangeConfirmView(runtime: runtime, original: content, target: item, onChanged: onChanged)
+                                        SourceChangeConfirmView(runtime: runtime, original: content, target: item,
+                                                                direct: !hasRecords, onChanged: onChanged)
                                     } label: {
                                         HStack(alignment: .top, spacing: 12) {
                                             CoverImage(runtime: runtime, content: item)
@@ -143,8 +148,18 @@ struct SourceChangeView: View {
             }
             .task {
                 triggerSearch(force: false)
+                await readRecords()
             }
         }
+    }
+
+    private func readRecords() async {
+        guard let database = library.library,
+              let favourite = try? await database.isFavourite(content: content).boolValue else { return }
+        do {
+            let position = try await database.position(content: content)
+            hasRecords = favourite || position != nil
+        } catch {}
     }
 
     private func triggerSearch(force: Bool = false) {
@@ -164,12 +179,15 @@ private struct SourceChangeConfirmView: View {
     @State private var isSaving = false
     @State private var error: String?
     let original: IosSourceContent
+    /// Nothing to keep or move: switch as soon as the target's chapters are read, without asking.
+    let direct: Bool
     let onChanged: (IosSourceContent) -> Void
 
-    init(runtime: IosSources, original: IosSourceContent, target: IosSourceContent,
+    init(runtime: IosSources, original: IosSourceContent, target: IosSourceContent, direct: Bool,
          onChanged: @escaping (IosSourceContent) -> Void) {
         _model = StateObject(wrappedValue: SourceDetailsModel(runtime: runtime, content: target))
         self.original = original
+        self.direct = direct
         self.onChanged = onChanged
     }
 
@@ -204,31 +222,39 @@ private struct SourceChangeConfirmView: View {
                     Text("目标作品没有可用章节，无法换源。").foregroundStyle(.orange)
                 }
             }
-            Section {
-                Toggle("保留原作品", isOn: $keepOriginal).accessibilityIdentifier("sourceChange.keepOriginal")
-                Text(keepOriginal ? "复制收藏分类和阅读进度，保留原作品的收藏与历史。"
-                     : "迁移收藏分类和阅读进度，移除原作品的收藏与历史。")
-                    .font(.footnote).foregroundStyle(.secondary)
-                Text("原有离线文件和书签保留在旧作品下。章节优先按卷号、章节号匹配，否则按章节位置匹配。")
-                    .font(.footnote).foregroundStyle(.secondary)
+            if !direct {
+                Section {
+                    Toggle("保留原作品", isOn: $keepOriginal).accessibilityIdentifier("sourceChange.keepOriginal")
+                    Text(keepOriginal ? "复制收藏分类和阅读进度，保留原作品的收藏与历史。"
+                         : "迁移收藏分类和阅读进度，移除原作品的收藏与历史。")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    Text("原有离线文件和书签保留在旧作品下。章节优先按卷号、章节号匹配，否则按章节位置匹配。")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
             }
             if let error { Text(error).foregroundStyle(.red).accessibilityIdentifier("sourceChange.error") }
-            Button {
-                Task { await save() }
-            } label: {
-                HStack {
-                    if isSaving { ProgressView() }
-                    Text(keepOriginal ? "确认复制到此来源" : "确认换源")
-                }.frame(maxWidth: .infinity)
+            // A direct switch only needs the button again when saving failed.
+            if !direct || error != nil {
+                Button {
+                    Task { await save() }
+                } label: {
+                    HStack {
+                        if isSaving { ProgressView() }
+                        Text(keepOriginal ? "确认复制到此来源" : "确认换源")
+                    }.frame(maxWidth: .infinity)
+                }
+                .disabled(isSaving || model.isLoading || model.error != nil || model.chapters.isEmpty || library.library == nil)
+                .accessibilityIdentifier("sourceChange.confirm")
             }
-            .disabled(isSaving || model.isLoading || model.error != nil || model.chapters.isEmpty || library.library == nil)
-            .accessibilityIdentifier("sourceChange.confirm")
         }
-        .navigationTitle("确认换源")
+        .navigationTitle(direct ? "换源" : "确认换源")
         .navigationBarBackButtonHidden(isSaving)
         .interactiveDismissDisabled(isSaving)
         .disabled(isSaving)
-        .task { await model.load() }
+        .task {
+            await model.load()
+            if direct, model.error == nil, !Task.isCancelled { await save() }
+        }
     }
 
     @MainActor

@@ -34,13 +34,19 @@ final class SuggestionsTests: XCTestCase {
         // The work opens as a full details page that already names its site and matches sources on its own; once a
         // source work is bound to it (by an earlier test), the same page opens on that work and searches in its sheet.
         let landing = app.descendants(matching: .any)["tracking.preview.title"]
-        let converged = app.buttons["details.trackingSources"]
+        let converged = app.buttons["details.switchSource"]
         let opened = NSPredicate { _, _ in landing.exists || converged.exists }
         wait(for: [XCTNSPredicateExpectation(predicate: opened, object: nil)], timeout: 15)
         if landing.exists {
             XCTAssertTrue(app.descendants(matching: .any)["tracking.work.linkedSite"].waitForExistence(timeout: 10),
                           app.debugDescription)
             XCTAssertTrue(app.buttons["tracking.work.primary"].exists, app.debugDescription)
+        }
+        // A work bound by an earlier test changes its source in the shared panel, which searches by its own title.
+        if !landing.exists {
+            converged.tap()
+            XCTAssertTrue(app.navigationBars["换源"].waitForExistence(timeout: 10), app.debugDescription)
+            return
         }
         let searchWork = app.trackingSourceSearch()
         for _ in 0..<4 where !(searchWork.exists && searchWork.isHittable) { app.swipeUp() }
@@ -327,7 +333,7 @@ final class SuggestionsTests: XCTestCase {
         XCTAssertEqual(title.label, "放送作品 \(fixtureAiringID())", "The chosen source work must use the bound website metadata")
         attach(app, "关联后打开来源作品")
         // The work loaded on the same page, which keeps the way to another source, and one step back leaves it.
-        XCTAssertTrue(app.buttons["details.trackingSources"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["details.switchSource"].waitForExistence(timeout: 10), app.debugDescription)
         app.navigationBars.buttons["BackButton"].tap()
         XCTAssertTrue(work.waitForExistence(timeout: 10), "Choosing a source must not push a second details page")
         // Opened again, the bound work is found locally and shown at once, without searching sources.

@@ -110,18 +110,10 @@ extension XCUIApplication {
         item.tap()
     }
 
-    /// The tracking work's source search, on its details page: there before a source work is known, or in the
-    /// source-switching sheet once the page has converged on one (an earlier test may have bound the work).
+    /// The source search on a tracking work's page, before a source work is known.
     func trackingSourceSearch(timeout: TimeInterval = 15) -> XCUIElement {
         let search = buttons["tracking.searchWork"]
-        let switchSource = buttons["details.trackingSources"]
-        let either = NSPredicate { _, _ in search.exists || switchSource.exists }
-        _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: either, object: nil)], timeout: timeout)
-        if !search.exists && switchSource.exists {
-            for _ in 0..<4 where !switchSource.isHittable { collectionViews.firstMatch.swipeDown() }
-            switchSource.tap()
-            _ = search.waitForExistence(timeout: timeout)
-        }
+        _ = search.waitForExistence(timeout: timeout)
         return search
     }
 

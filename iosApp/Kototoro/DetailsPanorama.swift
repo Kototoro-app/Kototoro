@@ -50,17 +50,64 @@ struct DetailsCoverBoundsKey: PreferenceKey {
     }
 }
 
+/// The artwork a details page is drawn over: a source work's cover, which goes through its source's client, or a
+/// tracking-site work's public image before a source work is known.
+enum DetailsArtwork {
+    case work(IosSources, IosSourceContent)
+    case remote(url: String?, title: String, isVideo: Bool)
+
+    var title: String {
+        switch self {
+        case let .work(_, content): content.title
+        case let .remote(_, title, _): title
+        }
+    }
+
+    var isVideo: Bool {
+        switch self {
+        case let .work(_, content): content.mediaKind == "VIDEO"
+        case let .remote(_, _, isVideo): isVideo
+        }
+    }
+
+    var identity: String {
+        switch self {
+        case let .work(_, content): CoverCache.identity(content)
+        case let .remote(url, _, _): url ?? ""
+        }
+    }
+
+    @ViewBuilder var cover: some View {
+        switch self {
+        case let .work(runtime, content): CoverImage(runtime: runtime, content: content, plain: true)
+        case let .remote(url, _, _): TrackingCoverImage(urlString: url) { Color.clear }
+        }
+    }
+
+    @MainActor
+    func image() async -> UIImage? {
+        switch self {
+        case let .work(runtime, content):
+            return try? await CoverImage.image(runtime: runtime, content: content)
+        case let .remote(string, _, _):
+            guard let url = string.flatMap(URL.init(string:)) else { return nil }
+            if let cached = CoverCache.shared.image(for: url) { return cached }
+            guard let data = try? await CoverCache.loadData(url) else { return nil }
+            return try? await CoverCache.decode(data, maxPixelSize: 600)
+        }
+    }
+}
+
 /// Per-frame scroll state belongs to the decoration, keeping chapter and metadata views out of its update path.
 struct DetailsBackdropModifier: ViewModifier {
-    let runtime: IosSources
-    let work: IosSourceContent
+    let artwork: DetailsArtwork
     @AppStorage(PanoramaKeys.enabled) private var panorama = true
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
     @State private var scrollOffset: CGFloat = 0
     @State private var dominantColor: UIColor?
 
-    private var isVideoHero: Bool { work.mediaKind == "VIDEO" }
+    private var isVideoHero: Bool { artwork.isVideo }
 
     func body(content: Content) -> some View {
         let titleThreshold: CGFloat = isVideoHero ? 240 : 170
@@ -82,13 +129,13 @@ struct DetailsBackdropModifier: ViewModifier {
                 }
                 .ignoresSafeArea()
             }
-            .navigationTitle(panorama && scrollOffset < titleThreshold ? "" : work.title)
-            .task(id: CoverCache.identity(work)) {
-                if let cached = CoverDominantColor.cached(for: work) {
+            .navigationTitle(panorama && scrollOffset < titleThreshold ? "" : artwork.title)
+            .task(id: artwork.identity) {
+                if let cached = CoverDominantColor.cached(for: artwork) {
                     dominantColor = cached
                     return
                 }
-                if let extracted = await CoverDominantColor.extract(runtime: runtime, content: work) {
+                if let extracted = await CoverDominantColor.extract(artwork) {
                     guard !Task.isCancelled else { return }
                     withAnimation(.easeInOut(duration: 0.35)) {
                         dominantColor = extracted
@@ -104,15 +151,14 @@ struct DetailsBackdropModifier: ViewModifier {
             baseBackground
             if panorama && isVideoHero {
                 VideoHeroBackdrop(
-                    runtime: runtime,
-                    content: work,
+                    artwork: artwork,
                     scrollOffset: scrollOffset,
                     coverBottom: coverBottom
                 )
             } else if panorama {
-                DetailsPanorama(runtime: runtime, content: work, scrollOffset: scrollOffset, coverBottom: coverBottom)
+                DetailsPanorama(artwork: artwork, scrollOffset: scrollOffset, coverBottom: coverBottom)
             } else {
-                CoverImage(runtime: runtime, content: work, plain: true)
+                artwork.cover
                     .frame(height: 420).frame(maxWidth: .infinity)
                     .blur(radius: 50).opacity(0.5)
                     .mask(LinearGradient(colors: [.black, .black.opacity(0.6), .clear], startPoint: .top, endPoint: .bottom))
@@ -125,8 +171,7 @@ struct DetailsBackdropModifier: ViewModifier {
 
 /// Crisp top poster that softly diffuses and dissolves into the page background using the panorama fade curve.
 private struct VideoHeroBackdrop: View {
-    let runtime: IosSources
-    let content: IosSourceContent
+    let artwork: DetailsArtwork
     let scrollOffset: CGFloat
     let coverBottom: CGFloat?
     @State private var lastHeroBottom: CGFloat?
@@ -143,7 +188,7 @@ private struct VideoHeroBackdrop: View {
 
             ZStack(alignment: .top) {
                 // Soft diffused layer extending down into the panorama fade behind the title and action controls.
-                CoverImage(runtime: runtime, content: content, plain: true)
+                artwork.cover
                     .frame(width: geometry.size.width + 2 * blurPadding, height: height + 2 * blurPadding)
                     .blur(radius: blurRadius, opaque: false)
                     .frame(width: geometry.size.width, height: height)
@@ -151,7 +196,7 @@ private struct VideoHeroBackdrop: View {
                     .mask(DetailsPanorama.fade(range: 0.85))
 
                 // Crisp top artwork fading out earlier so the transition from sharp image to diffused wash is seamless.
-                CoverImage(runtime: runtime, content: content, plain: true)
+                artwork.cover
                     .frame(width: geometry.size.width, height: height)
                     .clipped()
                     .mask(
@@ -194,15 +239,15 @@ private enum CoverDominantColor {
         return cache
     }()
 
-    static func cached(for content: IosSourceContent) -> UIColor? {
-        cache.object(forKey: CoverCache.identity(content) as NSString)
+    static func cached(for artwork: DetailsArtwork) -> UIColor? {
+        cache.object(forKey: artwork.identity as NSString)
     }
 
     @MainActor
-    static func extract(runtime: IosSources, content: IosSourceContent) async -> UIColor? {
-        let key = CoverCache.identity(content) as NSString
+    static func extract(_ artwork: DetailsArtwork) async -> UIColor? {
+        let key = artwork.identity as NSString
         if let hit = cache.object(forKey: key) { return hit }
-        guard let image = try? await CoverImage.image(runtime: runtime, content: content),
+        guard let image = await artwork.image(),
               !Task.isCancelled
         else { return nil }
         let extracted = await Task.detached(priority: .utility) {
@@ -332,8 +377,7 @@ private enum CoverDominantColor {
 /// The cover as a wide panorama behind the details header. [scrollOffset] is the list's offset from its resting
 /// position: positive scrolls the banner away with the content, negative (pull to refresh) stretches it.
 struct DetailsPanorama: View {
-    let runtime: IosSources
-    let content: IosSourceContent
+    let artwork: DetailsArtwork
     let scrollOffset: CGFloat
     let coverBottom: CGFloat?
     @AppStorage(PanoramaKeys.preset) private var preset = PanoramaPreset.balanced
@@ -361,7 +405,7 @@ struct DetailsPanorama: View {
             let blurPadding = ceil(blurRadius * 3) + 1
             let fadeDistance: CGFloat = 200.0
             let scrollAlpha = max(0.0, min(1.0, 1.0 - (max(scrollOffset, 0) / fadeDistance)))
-            CoverImage(runtime: runtime, content: content, plain: true)
+            artwork.cover
                 .frame(width: geometry.size.width + 2 * (Self.horizontalTravel + blurPadding),
                        height: base + stretch + 2 * blurPadding)
                 .scaleEffect(motion ? (drifting ? 1.06 : 1) : 1, anchor: .center)

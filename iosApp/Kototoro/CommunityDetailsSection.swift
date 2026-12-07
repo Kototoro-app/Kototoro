@@ -2,8 +2,22 @@ import KototoroShared
 import Security
 import SwiftUI
 
+/// A bound tracking site's public score of the work, on a 0–10 scale.
+struct DetailsSiteScore: Identifiable {
+    let id: String
+    let title: String
+    let score: Double
+
+    init?(_ item: IosTrackingItem) {
+        guard let value = item.score, item.scoreMax > 0, value.floatValue > 0 else { return nil }
+        id = item.key
+        title = item.siteTitle
+        score = Double(value.floatValue / item.scoreMax * 10)
+    }
+}
+
 /// The details page's one rating section, drawn without a panel: the community's score while the community is on, the
-/// source's own score, then the reader's single rating. That rating goes to the community and to every tracker the
+/// source's own score and each bound tracking site's, then the reader's single rating. That rating goes to the community and to every tracker the
 /// work is bound to unless the reader turns one off under 同步到; trackers take the same 0–10 scale as the stars.
 struct DetailsRatingSection: View {
     /// Nil while the community is off or the work is adult; the section then rates on trackers only.
@@ -12,14 +26,16 @@ struct DetailsRatingSection: View {
     let sourceTitle: String?
     /// The source's score on a 0–10 scale.
     let sourceScore: Double?
+    var siteScores: [DetailsSiteScore] = []
     let tracking: IosTracking?
     @ObservedObject var trackingModel: TrackingAccountsModel
     /// The community's mean (0–10) once read, nil while unread, without ratings or unavailable; the header shows it.
     var onCommunityScore: (Double?) -> Void = { _ in }
+    /// The comments are listed further down the page; the header's comment count scrolls there.
+    var onShowComments: () -> Void = {}
     @State private var overview: IosCommunityOverview?
     @State private var unavailable = false
     @State private var loading = true
-    @State private var showingComments = false
     @State private var sheet: RatingSheet?
     @State private var communityStars: Int32 = 0
     @State private var trackers: [IosTrackingRatingTarget] = []
@@ -75,13 +91,10 @@ struct DetailsRatingSection: View {
                     }
                 }
                 if let sourceTitle, let sourceScore {
-                    LabeledContent {
-                        Text(sourceScore.formatted(.number.precision(.fractionLength(1))))
-                            .font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(.primary)
-                    } label: {
-                        Text(verbatim: sourceTitle).font(.subheadline)
-                    }
-                    .accessibilityIdentifier("details.rating.source")
+                    scoreRow(sourceTitle, sourceScore).accessibilityIdentifier("details.rating.source")
+                }
+                ForEach(siteScores) { site in
+                    scoreRow(site.title, site.score).accessibilityIdentifier("details.rating.site.\(site.title)")
                 }
                 Divider()
                 myRatingRow
@@ -108,9 +121,6 @@ struct DetailsRatingSection: View {
         }
         .listRowSeparator(.hidden)
         .task(id: content.contentKey + "|" + content.title) { await load() }
-        .sheet(isPresented: $showingComments) {
-            if let community { CommunityCommentsView(community: community, content: content) }
-        }
         .sheet(item: $sheet, onDismiss: { Task { await reloadMine() } }) { sheet in
             switch sheet {
             case .community:
@@ -122,6 +132,15 @@ struct DetailsRatingSection: View {
             case .trackers:
                 TrackerRatingView(stars: myRating) { stars in await sendToTrackers(stars) }
             }
+        }
+    }
+
+    private func scoreRow(_ title: String, _ score: Double) -> some View {
+        LabeledContent {
+            Text(score.formatted(.number.precision(.fractionLength(1))))
+                .font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(.primary)
+        } label: {
+            Text(verbatim: title).font(.subheadline)
         }
     }
 
@@ -166,7 +185,7 @@ struct DetailsRatingSection: View {
 
     /// The panel's trailing action, styled like the chapter section's “全部 N 集”.
     private func commentsButton(count: Int) -> some View {
-        Button { showingComments = true } label: {
+        Button(action: onShowComments) {
             HStack(spacing: 4) {
                 Image(systemName: "bubble.left.and.bubble.right")
                     .font(.caption.weight(.semibold))
@@ -395,111 +414,6 @@ private func communityRatingLevel(_ stars: Int32) -> LocalizedStringKey {
     case 4: "推荐"
     default: "力荐"
     }
-}
-
-private struct CommunityCommentsView: View {
-    @Environment(\.dismiss) private var dismiss
-    let community: IosCommunityDetails
-    let content: IosSourceContent
-    @State private var comments: [IosCommunityComment] = []
-    @State private var loading = true
-    @State private var failed = false
-    @State private var request = 0
-    @State private var revealed: Set<String> = []
-    @State private var composing = false
-    @State private var replyingTo: IosCommunityComment?
-
-    var body: some View {
-        NavigationStack {
-            List {
-                if loading && comments.isEmpty {
-                    ProgressView("正在读取社区评论…")
-                } else if failed && comments.isEmpty {
-                    ContentUnavailableView {
-                        Label("暂时无法读取评论", systemImage: "exclamationmark.bubble")
-                    } actions: {
-                        Button("重试") { request += 1 }
-                    }
-                } else if comments.isEmpty {
-                    ContentUnavailableView("暂无社区评论", systemImage: "bubble.left")
-                } else {
-                    ForEach(comments, id: \.id) { comment in
-                        HStack(alignment: .top, spacing: 10) {
-                            CommunityAvatar(name: comment.author, size: comment.isReply ? 26 : 34)
-                            VStack(alignment: .leading, spacing: 4) {
-                                HStack(spacing: 6) {
-                                    Text(verbatim: comment.author).font(.subheadline.weight(.semibold)).lineLimit(1)
-                                    if comment.isPending {
-                                        Text("待发送").font(.caption).foregroundStyle(.tint)
-                                    } else {
-                                        Text(Date(timeIntervalSince1970: TimeInterval(comment.createdAt)), style: .relative)
-                                            .font(.caption).foregroundStyle(.secondary)
-                                    }
-                                }
-                                if comment.spoiler && !revealed.contains(comment.id) {
-                                    Button { revealed.insert(comment.id) } label: {
-                                        Label("显示剧透内容", systemImage: "eye.slash").font(.subheadline)
-                                    }
-                                    .buttonStyle(.bordered).controlSize(.small)
-                                } else {
-                                    Text(verbatim: comment.content)
-                                        .textSelection(.enabled)
-                                }
-                                if !comment.isPending {
-                                    Button { replyingTo = comment } label: {
-                                        Label("回复", systemImage: "arrowshape.turn.up.left")
-                                            .font(.caption.weight(.medium))
-                                    }
-                                    .buttonStyle(.plain)
-                                    .foregroundStyle(.secondary)
-                                    .padding(.top, 2)
-                                }
-                            }
-                        }
-                        .padding(.leading, comment.isReply ? 44 : 0)
-                        .padding(.vertical, 2)
-                        .accessibilityIdentifier("details.community.comment.\(comment.id)")
-                    }
-                }
-            }
-            .navigationTitle("社区评论")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } }
-                ToolbarItem(placement: .primaryAction) {
-                    Button("写评论", systemImage: "square.and.pencil") { composing = true }
-                        .accessibilityIdentifier("details.community.compose")
-                }
-            }
-            .sheet(isPresented: $composing, onDismiss: { request += 1 }) {
-                CommunityCommentComposer(community: community, content: content, trackingItem: nil, replyTo: nil)
-            }
-            .sheet(item: Binding(
-                get: { replyingTo.map { ReplyTarget(comment: $0) } },
-                set: { if $0 == nil { replyingTo = nil } }
-            ), onDismiss: { request += 1 }) { target in
-                CommunityCommentComposer(community: community, content: content, trackingItem: nil, replyTo: target.comment)
-            }
-            .task(id: request) {
-                loading = true
-                failed = false
-                do {
-                    let result = try await community.comments(content: content)
-                    guard !Task.isCancelled else { return }
-                    comments = result
-                } catch {
-                    guard !Task.isCancelled else { return }
-                    failed = true
-                }
-                loading = false
-            }
-        }
-    }
-}
-
-private struct ReplyTarget: Identifiable {
-    let comment: IosCommunityComment
-    var id: String { comment.id }
 }
 
 /// A round initial in a colour picked from the author's name, so one author looks the same in every thread.

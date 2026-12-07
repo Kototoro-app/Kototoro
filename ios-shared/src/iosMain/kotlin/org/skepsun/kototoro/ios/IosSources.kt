@@ -477,6 +477,8 @@ class IosSourceContent internal constructor(
     val altTitles: List<String> get() = display.altTitles.filter { it.isNotBlank() && it != display.title }
     /** 0…1 as on Android; negative when the source has no rating. */
     val rating: Float get() = display.rating
+    /** The source's own rating, whatever tracking work's data the page shows. */
+    val sourceRating: Float get() = value.rating
     /** ONGOING / FINISHED / ABANDONED / PAUSED / UPCOMING / RESTRICTED, when known. */
     val state: String? get() = value.state?.takeIf(String::isNotBlank)
     val contentRating: String? get() = value.contentRating?.takeIf(String::isNotBlank)

@@ -487,6 +487,7 @@ struct WorkCommunitySection: View {
     @State private var communityRequest = 0
     @State private var revealedSpoilers: Set<String> = []
     @State private var expandedReviews: Set<String> = []
+    @State private var showingAllComments = false
 
     @State private var composingCommunity = false
     @State private var replyingCommunity: IosCommunityComment?
@@ -529,6 +530,9 @@ struct WorkCommunitySection: View {
                     kototoroCommunitySection(community: community)
                 }
             }
+            // This whole block is one List row on the details page. A row with several automatic-style buttons
+            // fires all of them on one tap, which opened the community composer and then the tracker's.
+            .buttonStyle(.borderless)
             .sheet(isPresented: $composingCommunity, onDismiss: { communityRequest += 1 }) {
                 if let community {
                     CommunityCommentComposer(community: community, content: content,
@@ -769,7 +773,8 @@ struct WorkCommunitySection: View {
                     .padding(.horizontal, inset)
             } else {
                 VStack(alignment: .leading, spacing: 10) {
-                    ForEach(communityComments.prefix(20), id: \.id) { comment in
+                    ForEach(communityComments.prefix(showingAllComments ? communityComments.count : 20),
+                            id: \.id) { comment in
                         HStack(alignment: .top, spacing: 10) {
                             CommunityAvatar(name: comment.author, size: comment.isReply ? 24 : 30)
                             VStack(alignment: .leading, spacing: 4) {
@@ -807,6 +812,16 @@ struct WorkCommunitySection: View {
                         .padding(.leading, comment.isReply ? 24 : 0)
                         .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 14))
                         .padding(.horizontal, inset)
+                        .accessibilityIdentifier("details.community.comment.\(comment.id)")
+                    }
+                    if communityComments.count > 20 {
+                        Button(showingAllComments ? String(localized: "收起")
+                               : String(localized: "显示全部 \(communityComments.count) 条评论")) {
+                            showingAllComments.toggle()
+                        }
+                        .font(.subheadline.weight(.medium))
+                        .padding(.horizontal, inset)
+                        .accessibilityIdentifier("details.community.allComments")
                     }
                 }
             }
