@@ -833,10 +833,8 @@ struct TrackingConnectionView: View {
         var id: String { url }
     }
 
-    private static let builtInMirrors: [(url: String, label: String)] = [
+    private static let builtInEndpoints: [(url: String, label: String)] = [
         ("https://api.bgm.tv", "Bangumi 官方"),
-        ("https://api.bangumi.pro", "bangumi.pro"),
-        ("https://api.bangumi.wiki", "bangumi.wiki"),
     ]
 
     var body: some View {
@@ -862,7 +860,6 @@ struct TrackingConnectionView: View {
             Section {
                 Picker("公开资料接口", selection: $mode) {
                     Text("Bangumi 官方").tag("official")
-                    Text("备用 · bangumi.pro").tag("mirror")
                     Text("自定义").tag("custom")
                 }.accessibilityIdentifier("tracking.bangumi.endpoint")
                 if mode == "custom" {
@@ -920,18 +917,17 @@ struct TrackingConnectionView: View {
             } header: {
                 Text("镜像检测与测速")
             } footer: {
-                Text("会尝试从 bangumi.wiki 接口拉取镜像列表并结合内置节点实测连通性与延迟（若站点触发人机校验则仅检测内置节点）。")
+                Text("会尝试从 bangumi.wiki 拉取镜像列表，并与官方节点一起实测连通性与延迟（若未能获取列表则仅检测官方节点）。")
             }
         }
         .navigationTitle("Bangumi 连接").navigationBarTitleDisplayMode(.inline)
         .onAppear {
             custom = base
-            mode = base == "https://api.bgm.tv" ? "official" : base == "https://api.bangumi.pro" ? "mirror" : "custom"
+            mode = base == "https://api.bgm.tv" ? "official" : "custom"
         }
         .onChange(of: mode) { _, value in
             message = nil
             if value == "official" { base = "https://api.bgm.tv" }
-            if value == "mirror" { requestMirrorSwitch("https://api.bangumi.pro") }
         }
         .alert("使用第三方镜像风险提示", isPresented: Binding(
             get: { pendingMirrorUrl != nil },
@@ -939,7 +935,7 @@ struct TrackingConnectionView: View {
         )) {
             Button("取消", role: .cancel) {
                 pendingMirrorUrl = nil
-                mode = base == "https://api.bgm.tv" ? "official" : base == "https://api.bangumi.pro" ? "mirror" : "custom"
+                mode = base == "https://api.bgm.tv" ? "official" : "custom"
             }
             Button("继续使用镜像") {
                 if let url = pendingMirrorUrl {
@@ -965,15 +961,14 @@ struct TrackingConnectionView: View {
         let normalized = url.hasSuffix("/") ? String(url.dropLast()) : url
         base = normalized
         custom = normalized
-        mode = normalized == "https://api.bgm.tv" ? "official"
-            : normalized == "https://api.bangumi.pro" ? "mirror" : "custom"
+        mode = normalized == "https://api.bgm.tv" ? "official" : "custom"
         message = String(localized: "已切换到 \(normalized)")
     }
 
     private func probeMirrors(autoSelectBest: Bool) async {
         probing = true
         mirrorNote = nil
-        var candidates = Self.builtInMirrors
+        var candidates = Self.builtInEndpoints
         var fetchedFromWiki = false
         for remote in await fetchBangumiWikiMirrors() {
             fetchedFromWiki = true
@@ -997,9 +992,11 @@ struct TrackingConnectionView: View {
             requestMirrorSwitch(fastest.url)
             mirrorNote = fetchedFromWiki
                 ? String(localized: "已从 bangumi.wiki 获取镜像并检测到最快节点（\(fastest.latencyMs ?? 0) ms）。")
-                : String(localized: "已检测到最快可用节点（\(fastest.latencyMs ?? 0) ms）。")
+                : String(localized: "未能从 bangumi.wiki 获取镜像列表，已检测官方节点（\(fastest.latencyMs ?? 0) ms）。")
         } else if results.allSatisfy({ !$0.available }) {
-            mirrorNote = String(localized: "暂未检测到可用的 Bangumi 接口，请检查网络或手动输入自定义地址。")
+            mirrorNote = fetchedFromWiki
+                ? String(localized: "暂未检测到可用的 Bangumi 接口，请检查网络或手动输入自定义地址。")
+                : String(localized: "未能从 bangumi.wiki 获取镜像列表，且官方接口暂不可用，请检查网络或手动输入自定义地址。")
         }
         probing = false
     }
@@ -1027,7 +1024,8 @@ struct TrackingConnectionView: View {
         func appendIfValid(_ raw: String, label: String? = nil) {
             let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             guard let comp = URLComponents(string: trimmed), comp.scheme?.lowercased() == "https",
-                  let host = comp.host, !host.isEmpty else { return }
+                  let host = comp.host?.lowercased(), !host.isEmpty,
+                  host != "bangumi.wiki", host != "api.bangumi.wiki" else { return }
             let normalized = trimmed.hasSuffix("/") ? String(trimmed.dropLast()) : trimmed
             if !found.contains(where: { $0.url == normalized }) {
                 found.append((normalized, label ?? host))
