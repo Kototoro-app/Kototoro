@@ -244,6 +244,7 @@
     <string name="reader_scaling_mode_bicubic_ar">双三次（防振铃）</string>
     <string name="reader_scaling_mode_nearest">最近邻</string>
     <string name="reader_scaling_mode_area">区域平均</string>
+    <string name="reader_scaling_mode_ewa_robidoux">EWA Robidoux</string>
     <string name="reader_scaling_mode_lanczos3">Lanczos3</string>
     <string name="reader_more_tab_translation">翻译</string>
     <string name="reader_more_tab_tools">工具</string>

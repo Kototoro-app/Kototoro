@@ -577,6 +577,12 @@ private fun DrawScope.drawTileLayer(
                 image = tileBitmap,
                 srcOffset = params.srcOffset,
                 srcSize = params.srcSize,
+                sampleOffset = params.sampleOffset,
+                sampleSize = params.sampleSize,
+                srcOriginX = params.srcOriginX,
+                srcOriginY = params.srcOriginY,
+                srcSpanWidth = params.srcSpanWidth,
+                srcSpanHeight = params.srcSpanHeight,
                 dstOffset = params.dstOffset,
                 dstSize = params.dstSize,
                 orientationDegrees = orientation,
@@ -687,6 +693,12 @@ private fun DrawScope.drawBitmapTransformed(
     scaledCache: ReaderScaledBitmapCache? = null,
     isInteracting: Boolean = false,
     canvasScale: Float = 1f,
+    sampleOffset: IntOffset = srcOffset,
+    sampleSize: IntSize = srcSize,
+    srcOriginX: Float = srcOffset.x.toFloat(),
+    srcOriginY: Float = srcOffset.y.toFloat(),
+    srcSpanWidth: Float = srcSize.width.toFloat(),
+    srcSpanHeight: Float = srcSize.height.toFloat(),
 ) {
     if (orientationDegrees == 0) {
         drawScaledReaderImage(
@@ -700,6 +712,12 @@ private fun DrawScope.drawBitmapTransformed(
             scaledCache = scaledCache,
             isInteracting = isInteracting,
             canvasScale = canvasScale,
+            sampleOffset = sampleOffset,
+            sampleSize = sampleSize,
+            srcOriginX = srcOriginX,
+            srcOriginY = srcOriginY,
+            srcSpanWidth = srcSpanWidth,
+            srcSpanHeight = srcSpanHeight,
         )
     } else {
         val centerX = dstOffset.x + dstSize.width / 2f
@@ -718,6 +736,12 @@ private fun DrawScope.drawBitmapTransformed(
                 scaledCache = scaledCache,
                 isInteracting = isInteracting,
                 canvasScale = canvasScale,
+                sampleOffset = sampleOffset,
+                sampleSize = sampleSize,
+                srcOriginX = srcOriginX,
+                srcOriginY = srcOriginY,
+                srcSpanWidth = srcSpanWidth,
+                srcSpanHeight = srcSpanHeight,
             )
         }
     }
@@ -747,6 +771,12 @@ internal object TiledPageDrawMath {
         val srcSize: IntSize,
         val dstOffset: IntOffset,
         val dstSize: IntSize,
+        val sampleOffset: IntOffset = srcOffset,
+        val sampleSize: IntSize = srcSize,
+        val srcOriginX: Float = srcOffset.x.toFloat(),
+        val srcOriginY: Float = srcOffset.y.toFloat(),
+        val srcSpanWidth: Float = srcSize.width.toFloat(),
+        val srcSpanHeight: Float = srcSize.height.toFloat(),
     )
 
     fun computeTileDrawParams(
@@ -776,6 +806,23 @@ internal object TiledPageDrawMath {
 
         if (srcW <= 0 || srcH <= 0) return null
 
+        // Expose decoded seam-padding pixels across internal tile boundaries while clamping
+        // strictly to real page, trim-margin, and double-page split edges.
+        val validPageEncoded = grid.geometry.mapLogicalToEncodedRegion(
+            IntRect.fromLtwh(splitOriginX, 0, grid.pageSize.width, grid.pageSize.height),
+        )
+        val validEncodedLeft = maxOf(spec.decodeRegion.left, validPageEncoded.left)
+        val validEncodedTop = maxOf(spec.decodeRegion.top, validPageEncoded.top)
+        val validEncodedRight = minOf(spec.decodeRegion.right, validPageEncoded.right)
+        val validEncodedBottom = minOf(spec.decodeRegion.bottom, validPageEncoded.bottom)
+
+        val sampleLeft = ((validEncodedLeft - spec.decodeRegion.left) / sampleSize).coerceIn(0, srcX)
+        val sampleTop = ((validEncodedTop - spec.decodeRegion.top) / sampleSize).coerceIn(0, srcY)
+        val sampleRight = ((validEncodedRight - spec.decodeRegion.left) / sampleSize)
+            .coerceIn(srcX + srcW, tileBitmapWidth)
+        val sampleBottom = ((validEncodedBottom - spec.decodeRegion.top) / sampleSize)
+            .coerceIn(srcY + srcH, tileBitmapHeight)
+
         val tileScreenLeft = screenLeft + spec.logicalRect.left * toScreenX
         val tileScreenTop = screenTop + spec.logicalRect.top * toScreenY
         val tileScreenWidth = spec.logicalRect.width * toScreenX
@@ -787,12 +834,72 @@ internal object TiledPageDrawMath {
         val dstBottom = (tileScreenTop + tileScreenHeight).roundToInt()
         val dstW = (dstRight - dstLeft).coerceAtLeast(1)
         val dstH = (dstBottom - dstTop).coerceAtLeast(1)
+        val resolvedDstRight = dstLeft + dstW
+        val resolvedDstBottom = dstTop + dstH
+
+        // Carry the exact continuous page-to-screen transform onto the tile's integer destination
+        // box so adjacent tiles evaluate the same subpixel source coordinates across odd-width or
+        // fractionally panned boundaries instead of rescaling each tile independently.
+        val safeToScreenX = toScreenX.takeIf { it.isFinite() && it > 0f } ?: 1f
+        val safeToScreenY = toScreenY.takeIf { it.isFinite() && it > 0f } ?: 1f
+        val adjLogLeft = contentLogical.left + (dstLeft - tileScreenLeft) / safeToScreenX
+        val adjLogRight = contentLogical.right + (resolvedDstRight - (tileScreenLeft + tileScreenWidth)) / safeToScreenX
+        val adjLogTop = contentLogical.top + (dstTop - tileScreenTop) / safeToScreenY
+        val adjLogBottom = contentLogical.bottom + (resolvedDstBottom - (tileScreenTop + tileScreenHeight)) / safeToScreenY
+
+        val geom = grid.geometry
+        val logW = geom.logicalSize.width.toFloat()
+        val logH = geom.logicalSize.height.toFloat()
+        val encLeft: Float
+        val encTop: Float
+        val encRight: Float
+        val encBottom: Float
+        when (geom.orientationDegrees) {
+            90 -> {
+                encLeft = geom.contentRect.left + adjLogTop
+                encRight = geom.contentRect.left + adjLogBottom
+                encTop = geom.contentRect.top + (logW - adjLogRight)
+                encBottom = geom.contentRect.top + (logW - adjLogLeft)
+            }
+            180 -> {
+                encLeft = geom.contentRect.left + (logW - adjLogRight)
+                encRight = geom.contentRect.left + (logW - adjLogLeft)
+                encTop = geom.contentRect.top + (logH - adjLogBottom)
+                encBottom = geom.contentRect.top + (logH - adjLogTop)
+            }
+            270 -> {
+                encLeft = geom.contentRect.left + (logH - adjLogBottom)
+                encRight = geom.contentRect.left + (logH - adjLogTop)
+                encTop = geom.contentRect.top + adjLogLeft
+                encBottom = geom.contentRect.top + adjLogRight
+            }
+            else -> {
+                encLeft = geom.contentRect.left + adjLogLeft
+                encRight = geom.contentRect.left + adjLogRight
+                encTop = geom.contentRect.top + adjLogTop
+                encBottom = geom.contentRect.top + adjLogBottom
+            }
+        }
+        val invSample = 1f / sampleSize.toFloat()
+        val srcOriginX = (encLeft - spec.decodeRegion.left) * invSample
+        val srcOriginY = (encTop - spec.decodeRegion.top) * invSample
+        val srcSpanWidth = ((encRight - encLeft) * invSample).coerceAtLeast(1e-4f)
+        val srcSpanHeight = ((encBottom - encTop) * invSample).coerceAtLeast(1e-4f)
 
         return TileDrawParams(
             srcOffset = IntOffset(srcX, srcY),
             srcSize = IntSize(srcW, srcH),
             dstOffset = IntOffset(dstLeft, dstTop),
             dstSize = IntSize(dstW, dstH),
+            sampleOffset = IntOffset(sampleLeft, sampleTop),
+            sampleSize = IntSize(
+                (sampleRight - sampleLeft).coerceAtLeast(srcW),
+                (sampleBottom - sampleTop).coerceAtLeast(srcH),
+            ),
+            srcOriginX = srcOriginX,
+            srcOriginY = srcOriginY,
+            srcSpanWidth = srcSpanWidth,
+            srcSpanHeight = srcSpanHeight,
         )
     }
 }

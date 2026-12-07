@@ -25,6 +25,7 @@ enum class ReaderUpsamplingMode {
 enum class ReaderDownsamplingMode {
     DEFAULT,
     AREA,
+    EWA_ROBIDOUX,
     LANCZOS3,
 }
 
@@ -42,6 +43,7 @@ enum class ReaderResampleFilter {
     BICUBIC,
     BICUBIC_ANTI_RINGING,
     AREA,
+    EWA_ROBIDOUX,
     LANCZOS3,
 }
 
@@ -75,17 +77,40 @@ fun resolveReaderScalingDirection(
  * Returns the `ReaderLodPolicy.resolutionToleranceFraction` to use for the active
  * [downsamplingMode].
  *
- * When a dedicated high-quality downsampling filter (`AREA` or `LANCZOS3`) is selected, the LOD
- * policy switches to strict `0.0f` tolerance so scans slightly below 2× screen width (such as
- * `1920 px` on a `1080 px` display) decode at full `sampleSize = 1` instead of dropping to
- * `960 px` and getting upscaled back. [ReaderDownsamplingMode.DEFAULT] preserves the existing
- * `0.15f` default tolerance unchanged.
+ * When a dedicated high-quality downsampling filter (`AREA`, `EWA_ROBIDOUX`, or `LANCZOS3`) is
+ * selected, the LOD policy switches to strict `0.0f` tolerance so scans slightly below 2× screen
+ * width (such as `1920 px` on a `1080 px` display) decode at full `sampleSize = 1` instead of
+ * dropping to `960 px` and getting upscaled back. [ReaderDownsamplingMode.DEFAULT] preserves the
+ * existing `0.15f` default tolerance unchanged.
  */
 fun resolveLodResolutionTolerance(downsamplingMode: ReaderDownsamplingMode): Float = when (downsamplingMode) {
     ReaderDownsamplingMode.DEFAULT -> ReaderLodPolicy.DEFAULT_RESOLUTION_TOLERANCE_FRACTION
     ReaderDownsamplingMode.AREA,
+    ReaderDownsamplingMode.EWA_ROBIDOUX,
     ReaderDownsamplingMode.LANCZOS3,
     -> 0.0f
+}
+
+/**
+ * Maximum **encoded** source pixel count allowed to keep `sampleSize = 1` (bypassing power-of-two
+ * `inSampleSize = 2` pre-decimation) when a custom downsampling filter is active.
+ *
+ * `9 MP` (~36 MB ARGB_8888, covering scans up to ~2400×3400–2500×3500) prevents Android's
+ * `inSampleSize = 2` from pre-decimating scans before the downsampler runs, while remaining
+ * strictly bounded by the encoded texture limits and total resident working-set memory budget.
+ */
+const val CUSTOM_DOWNSAMPLING_MAX_FULL_DECODE_PIXELS: Long = 9_000_000L
+
+/**
+ * Returns the bounded full-resolution decode pixel ceiling for [downsamplingMode], or `0L` when
+ * [ReaderDownsamplingMode.DEFAULT] is active so existing LOD behavior remains unchanged.
+ */
+fun resolveMaxFullDecodePixels(downsamplingMode: ReaderDownsamplingMode): Long = when (downsamplingMode) {
+    ReaderDownsamplingMode.DEFAULT -> 0L
+    ReaderDownsamplingMode.AREA,
+    ReaderDownsamplingMode.EWA_ROBIDOUX,
+    ReaderDownsamplingMode.LANCZOS3,
+    -> CUSTOM_DOWNSAMPLING_MAX_FULL_DECODE_PIXELS
 }
 
 /**
@@ -117,6 +142,7 @@ fun resolveEffectiveResampleFilter(
         ReaderScalingDirection.DOWNSAMPLING -> when (downsamplingMode) {
             ReaderDownsamplingMode.DEFAULT -> null
             ReaderDownsamplingMode.AREA -> ReaderResampleFilter.AREA
+            ReaderDownsamplingMode.EWA_ROBIDOUX -> ReaderResampleFilter.EWA_ROBIDOUX
             ReaderDownsamplingMode.LANCZOS3 -> ReaderResampleFilter.LANCZOS3
         }
     }

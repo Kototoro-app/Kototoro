@@ -16,6 +16,14 @@ import org.skepsun.kototoro.reader.core.PageId
 class DecodePlanner(
     val tilePolicy: TilePolicy = TilePolicy(),
     val lodPolicy: ReaderLodPolicy = ReaderLodPolicy(),
+    /**
+     * Optional source pixel ceiling below which a single-bitmap decode keeps `sampleSize = 1`
+     * (bypassing power-of-two `inSampleSize = 2` pre-decimation) when the full-resolution bitmap
+     * fits strictly inside hardware texture limits and the working-set memory budget.
+     *
+     * Defaults to `0L` (disabled) so default LOD behavior remains unchanged.
+     */
+    val maxFullDecodePixels: Long = 0L,
 ) {
 
     /**
@@ -32,6 +40,7 @@ class DecodePlanner(
         capabilities: RendererCapabilities = RendererCapabilities.Unknown,
         currentLod: LodSpec? = null,
         format: RasterFormat = RasterFormat.ARGB_8888,
+        residentWorkingSetBytes: Long = 0L,
     ): DecodePlan {
         require(viewportWidth > 0) { "viewportWidth must be > 0: $viewportWidth" }
         require(viewportHeight > 0) { "viewportHeight must be > 0: $viewportHeight" }
@@ -74,7 +83,28 @@ class DecodePlanner(
             currentLod = currentLod,
         )
 
-        val sampleSize = lod.sampleSize
+        // Full-decode headroom must budget what the decoder actually allocates BEFORE post-decode
+        // margin trimming or spread splitting (`encodedSize`, not cropped `logicalSize`), and must
+        // keep total resident presentation memory (including adjacent/spread pages) inside the
+        // working-set budget.
+        val encodedW = maxOf(metadata.size.width, geometry.encodedSize.width)
+        val encodedH = maxOf(metadata.size.height, geometry.encodedSize.height)
+        val encodedPixels = encodedW.toLong() * encodedH.toLong()
+        val encodedBytes = encodedPixels * bytesPerPixel
+        val safeResidentBytes = residentWorkingSetBytes.coerceAtLeast(0L)
+        val forcedTile = pixelUsage == PixelUsage.REGION_TILE
+        val promoteToFullSingle = lod.sampleSize > 1 &&
+            maxFullDecodePixels > 0L &&
+            encodedPixels <= maxFullDecodePixels &&
+            encodedW <= maxDrawableW &&
+            encodedH <= maxDrawableH &&
+            logicalSize.width <= maxDrawableW &&
+            logicalSize.height <= maxDrawableH &&
+            encodedBytes <= tilePolicy.defaultWorkingSetCostBudgetBytes &&
+            safeResidentBytes <= tilePolicy.defaultWorkingSetCostBudgetBytes - encodedBytes &&
+            !forcedTile
+
+        val sampleSize = if (promoteToFullSingle) 1 else lod.sampleSize
         val targetW = maxOf(1, logicalSize.width / sampleSize)
         val targetH = maxOf(1, logicalSize.height / sampleSize)
         val targetSize = IntSize(targetW, targetH)
@@ -92,7 +122,6 @@ class DecodePlanner(
         // textures every frame: the fit-height page measured 452ms CPU P99 at 1.5x that way, against
         // 7ms when it stays one sampled bitmap. The budget already bounds the sampled case.
         val fitsInMemory = estimatedSingleBytes <= tilePolicy.defaultWorkingSetCostBudgetBytes
-        val forcedTile = pixelUsage == PixelUsage.REGION_TILE
 
         if (fitsInHardware && fitsInMemory && !forcedTile) {
             return if (sampleSize == 1) {

@@ -442,6 +442,7 @@ internal fun rememberReaderOptionsStrings() = ReaderOptionsStrings(
     downsamplingOptions = listOf(
         stringResource(R.string.reader_scaling_mode_default),
         stringResource(R.string.reader_scaling_mode_area),
+        stringResource(R.string.reader_scaling_mode_ewa_robidoux),
         stringResource(R.string.reader_scaling_mode_lanczos3),
     ),
 )
