@@ -720,4 +720,150 @@ class KototoroImagePipelineAdapterTiledTest {
             mixedAdapter.acquireAsset(PageId(multiPages[1].readerKey))
             assertEquals(coil3.size.Dimension.Undefined, mixedRequests[1].sizeResolver.size().width)
         }
+
+    @Test
+    fun `promotion admission charges crop and split transient copies and budgets RGB_565 conservatively`() =
+        runTest(testDispatcher) {
+            val uri = mockk<Uri>()
+            every { uri.toString() } returns "file:///storage/transient.png"
+            val headroomPlanner = DecodePlanner(
+                lodPolicy = ReaderLodPolicy(resolutionToleranceFraction = 0f),
+                maxFullDecodePixels = 9_000_000L,
+            )
+            val regionFactory = FakeRegionDecoderFactory(
+                FakeRegionDecodeSource(
+                    metadata = ImageSourceMetadata(size = IntSize(2400, 3400), mimeType = "image/png"),
+                    geometry = ImageSourceGeometry(encodedSize = IntSize(2400, 3400)),
+                ),
+            )
+
+            fun mockCapturingLoader(out: MutableList<coil3.request.ImageRequest>): ImageLoader {
+                val loader = mockk<ImageLoader>()
+                coEvery { loader.execute(any()) } coAnswers {
+                    val req = firstArg<coil3.request.ImageRequest>()
+                    out += req
+                    val resolvedSize = req.sizeResolver.size()
+                    val outW = (resolvedSize.width as? coil3.size.Dimension.Pixels)?.px ?: 2400
+                    val outH = (resolvedSize.height as? coil3.size.Dimension.Pixels)?.px ?: 3400
+                    val bmp = mockk<android.graphics.Bitmap>(relaxed = true) {
+                        every { width } returns outW
+                        every { height } returns outH
+                        every { allocationByteCount } returns (outW * outH * 4)
+                    }
+                    val img = mockk<coil3.BitmapImage>(relaxed = true) {
+                        every { width } returns outW
+                        every { height } returns outH
+                        every { bitmap } returns bmp
+                    }
+                    SuccessResult(image = img, request = req, dataSource = coil3.decode.DataSource.DISK)
+                }
+                return loader
+            }
+
+            // 1) Cropped 2400x3400 (20px border -> 2360x3360) with 20 MB resident tiles:
+            //    20 MB + 32.64 MB (input) + 31.72 MB (crop copy) = 84.36 MB > 64 MiB -> bounded 1180x1680.
+            val cropBudget = TileMemoryBudget(maxBytes = 128L * 1024L * 1024L)
+            val cropTileManager = ReaderTileManager(
+                scope = this,
+                decodeDispatcher = testDispatcher,
+                budget = cropBudget,
+                sourceFactory = { null },
+                costOf = { 0L },
+            )
+            cropBudget.charge(
+                TileKey(pageId = PageId(900L), col = 0, row = 0, sampleSize = 1),
+                costBytes = 20_000_000L,
+                retention = TileRetention.VISIBLE,
+            )
+            val cropRequests = mutableListOf<coil3.request.ImageRequest>()
+            val cropPipeline = FakeComposeReaderImagePipeline().apply {
+                stateToReturn = ComposeReaderImageState.OriginalReady(uri)
+                trimmedBoundsToReturn = androidx.compose.ui.unit.IntRect(20, 20, 2380, 3380)
+            }
+            val cropAdapter = KototoroImagePipelineAdapter(
+                context = context,
+                composePipeline = cropPipeline,
+                imageLoader = mockCapturingLoader(cropRequests),
+                scope = this,
+                isCropEnabled = true,
+                ioDispatcher = testDispatcher,
+                regionDecoderFactory = regionFactory,
+                decodePlanner = headroomPlanner,
+                tileManager = cropTileManager,
+                viewportSizeProvider = { IntSize(1080, 2520) },
+                pageLookup = { if (it.value == page1.readerKey) page1 else null },
+            )
+            cropAdapter.acquireAsset(PageId(page1.readerKey))
+            assertEquals(1, cropRequests.size)
+            assertEquals(
+                coil3.size.Dimension.Pixels(1180),
+                cropRequests[0].sizeResolver.size().width,
+                "Cropped 2400x3400 with 20 MB resident must stay bounded (1180px) instead of promoting past 64 MiB",
+            )
+            assertEquals(coil3.size.Dimension.Pixels(1680), cropRequests[0].sizeResolver.size().height)
+
+            // 2) Split 2400x3400 page with 20 MB resident tiles:
+            //    20 MB + 32.64 MB (input) + 16.32 MB (split half copy) = 68.96 MB > 64 MiB -> bounded 1200x1700.
+            val splitPage = page1.copy(split = org.skepsun.kototoro.reader.ui.pager.ReaderPageSplit.LEFT)
+            val splitRequests = mutableListOf<coil3.request.ImageRequest>()
+            val splitPipeline = FakeComposeReaderImagePipeline().apply {
+                stateToReturn = ComposeReaderImageState.OriginalReady(uri)
+            }
+            val splitAdapter = KototoroImagePipelineAdapter(
+                context = context,
+                composePipeline = splitPipeline,
+                imageLoader = mockCapturingLoader(splitRequests),
+                scope = this,
+                ioDispatcher = testDispatcher,
+                regionDecoderFactory = regionFactory,
+                decodePlanner = headroomPlanner,
+                tileManager = cropTileManager,
+                viewportSizeProvider = { IntSize(1080, 2520) },
+                pageLookup = { if (it.value == splitPage.readerKey) splitPage else null },
+            )
+            splitAdapter.acquireAsset(PageId(splitPage.readerKey))
+            assertEquals(1, splitRequests.size)
+            assertEquals(
+                coil3.size.Dimension.Pixels(1200),
+                splitRequests[0].sizeResolver.size().width,
+                "Split 2400x3400 with 20 MB resident must charge split output copy and stay bounded (1200px)",
+            )
+
+            // 3) Conservative RGB_565 admission: Coil disables hardware without guaranteeing 2 bpp,
+            //    so 40 MB resident + 32.64 MB (at conservative 4 bpp) = 72.64 MB > 64 MiB -> bounded 1200x1700.
+            val rgb565Budget = TileMemoryBudget(maxBytes = 128L * 1024L * 1024L)
+            val rgb565TileManager = ReaderTileManager(
+                scope = this,
+                decodeDispatcher = testDispatcher,
+                budget = rgb565Budget,
+                sourceFactory = { null },
+                costOf = { 0L },
+            )
+            rgb565Budget.charge(
+                TileKey(pageId = PageId(901L), col = 0, row = 0, sampleSize = 1),
+                costBytes = 40_000_000L,
+                retention = TileRetention.VISIBLE,
+            )
+            val rgb565Requests = mutableListOf<coil3.request.ImageRequest>()
+            val rgb565Adapter = KototoroImagePipelineAdapter(
+                context = context,
+                composePipeline = splitPipeline,
+                imageLoader = mockCapturingLoader(rgb565Requests),
+                scope = this,
+                bitmapConfig = android.graphics.Bitmap.Config.RGB_565,
+                ioDispatcher = testDispatcher,
+                regionDecoderFactory = regionFactory,
+                decodePlanner = headroomPlanner,
+                tileManager = rgb565TileManager,
+                viewportSizeProvider = { IntSize(1080, 2520) },
+                pageLookup = { if (it.value == page1.readerKey) page1 else null },
+            )
+            rgb565Adapter.acquireAsset(PageId(page1.readerKey))
+            assertEquals(1, rgb565Requests.size)
+            assertEquals(
+                coil3.size.Dimension.Pixels(1200),
+                rgb565Requests[0].sizeResolver.size().width,
+                "RGB_565 preference must still budget promotion conservatively at 4 bpp",
+            )
+        }
 }

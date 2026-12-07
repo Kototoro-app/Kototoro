@@ -185,7 +185,9 @@ class KototoroImagePipelineAdapter(
      * stays live in memory until [storeAsset] swaps it out.
      */
     private fun estimateResidentWorkingSetBytesLocked(): Long {
-        val fallbackBpp = if (bitmapConfig == Bitmap.Config.RGB_565) 2L else 4L
+        // Fallback when allocationByteCount is unavailable (e.g. unit-test mocks or Animated assets):
+        // stay conservative at 4 bytes/pixel because Coil does not guarantee 2 bpp on RGB_565 requests.
+        val fallbackBpp = 4L
         var total = 0L
         for ((_, asset) in cachedAssets) {
             total += when (asset) {
@@ -516,6 +518,31 @@ class KototoroImagePipelineAdapter(
                                 }
                                 val trackAdmissionBudget = decodePlanner.maxFullDecodePixels > 0L
                                 val plan: DecodePlan = if (trackAdmissionBudget) {
+                                    // Coil's RGB_565 path only disables hardware bitmaps and does not force
+                                    // 2-byte software output, so budget extra full-decode admission and
+                                    // in-flight reservations conservatively at 4 bytes/pixel (ARGB_8888).
+                                    val admissionFormat = RasterFormat.ARGB_8888
+                                    val admissionBpp = admissionFormat.estimatedBytesPerPixel.toLong()
+                                    val encodedBytes = maxOf(
+                                        initialSource.metadata.size.width,
+                                        geometry.encodedSize.width,
+                                    ).toLong() * maxOf(
+                                        initialSource.metadata.size.height,
+                                        geometry.encodedSize.height,
+                                    ).toLong() * admissionBpp
+                                    // ComposeReaderPageTransformation runs TrimTransformation then split while
+                                    // holding the input bitmap live, so charge every transient output bitmap
+                                    // both before promotion admission and in the in-flight reservation ledger.
+                                    val logicalBytes = geometry.logicalSize.width.toLong() *
+                                        geometry.logicalSize.height.toLong() * admissionBpp
+                                    val cropCopyBytes = if (isCropEnabled) logicalBytes else 0L
+                                    val splitCopyBytes = if (page.split != ReaderPageSplit.NONE && geometry.logicalSize.width >= 2) {
+                                        (geometry.logicalSize.width / 2).toLong() *
+                                            geometry.logicalSize.height.toLong() * admissionBpp
+                                    } else {
+                                        0L
+                                    }
+                                    val extraTransientBytes = cropCopyBytes + splitCopyBytes
                                     synchronized(decodeAdmissionLock) {
                                         val residentBytes = estimateResidentWorkingSetBytesLocked()
                                         val resolvedPlan = decodePlanner.plan(
@@ -526,28 +553,24 @@ class KototoroImagePipelineAdapter(
                                             viewportHeight = vpSize.height.coerceAtLeast(100),
                                             cameraScale = cameraScale,
                                             capabilities = rendererCapabilities,
-                                            format = rasterFormat,
+                                            format = admissionFormat,
                                             residentWorkingSetBytes = residentBytes,
+                                            extraDecodeTransientBytes = extraTransientBytes,
                                         )
                                         if (resolvedPlan !is DecodePlan.Tiled) {
-                                            val bpp = rasterFormat.estimatedBytesPerPixel.toLong()
-                                            val encodedBytes = maxOf(
-                                                initialSource.metadata.size.width,
-                                                geometry.encodedSize.width,
-                                            ).toLong() * maxOf(
-                                                initialSource.metadata.size.height,
-                                                geometry.encodedSize.height,
-                                            ).toLong() * bpp
                                             val reserveBytes = when (resolvedPlan) {
                                                 is DecodePlan.Single -> {
-                                                    val baseBytes = maxOf(resolvedPlan.estimatedResidentCostBytes, encodedBytes)
-                                                    if (isCropEnabled || page.split != ReaderPageSplit.NONE) {
-                                                        baseBytes + resolvedPlan.estimatedResidentCostBytes
-                                                    } else {
-                                                        baseBytes
-                                                    }
+                                                    maxOf(resolvedPlan.estimatedResidentCostBytes, encodedBytes) +
+                                                        extraTransientBytes
                                                 }
-                                                is DecodePlan.SampledSingle -> resolvedPlan.estimatedResidentCostBytes
+                                                is DecodePlan.SampledSingle -> {
+                                                    val sampledTransient = if (isCropEnabled || page.split != ReaderPageSplit.NONE) {
+                                                        resolvedPlan.estimatedResidentCostBytes
+                                                    } else {
+                                                        0L
+                                                    }
+                                                    resolvedPlan.estimatedResidentCostBytes + sampledTransient
+                                                }
                                                 is DecodePlan.AnimatedSingle,
                                                 is DecodePlan.Tiled,
                                                 -> 0L

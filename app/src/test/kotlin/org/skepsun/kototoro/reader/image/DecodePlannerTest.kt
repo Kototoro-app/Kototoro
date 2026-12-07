@@ -306,5 +306,27 @@ class DecodePlannerTest {
         )
         assertTrue(hugePlan is DecodePlan.SampledSingle, "expected SampledSingle above 9 MP cap, got $hugePlan")
         assertEquals(2, (hugePlan as DecodePlan.SampledSingle).sampleSize)
+
+        // Cropped 2400x3400 (2360x3360 content) with 20 MB resident tiles: input (32.64 MB) +
+        // transient crop output (31.72 MB) + resident (20 MB) = 84.36 MB > 64 MiB -> stay SampledSingle.
+        val cropped2400Geom = ImageSourceGeometry(
+            encodedSize = IntSize(2400, 3400),
+            contentRect = IntRect.fromLtwh(20, 20, 2360, 3360),
+        )
+        val croppedBudgetPlan = headroomPlanner.plan(
+            pageId = PageId(15L),
+            metadata = metadata,
+            geometry = cropped2400Geom,
+            viewportWidth = 1080,
+            viewportHeight = 2520,
+            residentWorkingSetBytes = 20_000_000L,
+            extraDecodeTransientBytes = 2360L * 3360L * 4L,
+        )
+        assertTrue(
+            croppedBudgetPlan is DecodePlan.SampledSingle,
+            "cropped 2400x3400 with 20 MB resident must stay SampledSingle when transient crop copy exceeds budget, got $croppedBudgetPlan",
+        )
+        assertEquals(2, (croppedBudgetPlan as DecodePlan.SampledSingle).sampleSize)
+        assertEquals(IntSize(1180, 1680), croppedBudgetPlan.targetSize)
     }
 }

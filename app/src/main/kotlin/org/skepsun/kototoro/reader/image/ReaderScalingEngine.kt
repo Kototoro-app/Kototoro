@@ -44,6 +44,7 @@ import org.skepsun.kototoro.reader.ui.scaling.ReaderScalingDirection
 import org.skepsun.kototoro.reader.ui.scaling.ReaderScalingResampler
 import org.skepsun.kototoro.reader.ui.scaling.ReaderUpsamplingMode
 import org.skepsun.kototoro.reader.ui.scaling.resolveReaderScalingDirection
+import java.util.EnumMap
 import java.util.LinkedHashMap
 import java.util.WeakHashMap
 import java.util.concurrent.atomic.AtomicLong
@@ -174,6 +175,13 @@ internal class ReaderScaledBitmapCache(
     internal val gpuBitmapShaderAllocationCount: Long
         get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             (gpuShaderHolder as? ReaderScalingShaderHolder)?.bitmapShaderAllocationCount ?: 0L
+        } else {
+            0L
+        }
+
+    internal val gpuRuntimeShaderAllocationCount: Long
+        get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            (gpuShaderHolder as? ReaderScalingShaderHolder)?.runtimeShaderAllocationCount ?: 0L
         } else {
             0L
         }
@@ -1074,8 +1082,13 @@ private fun DrawScope.drawWithDownsampleShader(
             (dstOffset.x + dstSize.width).toFloat(),
             (dstOffset.y + dstSize.height).toFloat(),
         )
-        drawIntoCanvas { canvas ->
-            canvas.nativeCanvas.drawRect(holder.dstRect, holder.paint)
+        try {
+            drawIntoCanvas { canvas ->
+                canvas.nativeCanvas.drawRect(holder.dstRect, holder.paint)
+            }
+        } finally {
+            holder.paint.shader = null
+            holder.paint.colorFilter = null
         }
         if (scaledCache == null) {
             holder.release()
@@ -1132,8 +1145,13 @@ private fun DrawScope.drawWithAntiRingingBicubicShader(
             (dstOffset.x + dstSize.width).toFloat(),
             (dstOffset.y + dstSize.height).toFloat(),
         )
-        drawIntoCanvas { canvas ->
-            canvas.nativeCanvas.drawRect(holder.dstRect, holder.paint)
+        try {
+            drawIntoCanvas { canvas ->
+                canvas.nativeCanvas.drawRect(holder.dstRect, holder.paint)
+            }
+        } finally {
+            holder.paint.shader = null
+            holder.paint.colorFilter = null
         }
         if (scaledCache == null) {
             holder.release()
@@ -1145,10 +1163,11 @@ private fun DrawScope.drawWithAntiRingingBicubicShader(
 /**
  * Owner-scoped holder for API 33+ AGSL [RuntimeShader] and [BitmapShader] instances.
  *
- * Retains at most one active [RuntimeShader] at a time and scopes [BitmapShader] reuse to the
- * active draw frame (via [onBeginDraw]) so multi-page spreads and multi-tile viewports avoid
- * per-frame JNI allocation churn without pinning evicted pages across page turns, filter switches,
- * or reader/preview disposal.
+ * Scopes both per-kind [RuntimeShader] and [BitmapShader] reuse to the active draw frame (via
+ * [onBeginDraw]) so mixed-resolution spreads (e.g. one page on GPU Lanczos3 and its neighbour on
+ * interim GPU Area) and multi-tile viewports avoid per-frame shader recompilation and JNI churn,
+ * while automatically sweeping unused shaders and releasing pinned bitmaps after shader-free
+ * frames, filter switches, or reader/preview disposal.
  */
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 internal class ReaderScalingShaderHolder(
@@ -1167,15 +1186,18 @@ internal class ReaderScalingShaderHolder(
     val dstRect = RectF()
 
     private var activeKind: GpuShaderKind? = null
-    private var activeShader: RuntimeShader? = null
     private var frameId: Long = initialFrameId
+    private var currentFrameRuntimeShaders = EnumMap<GpuShaderKind, RuntimeShader>(GpuShaderKind::class.java)
+    private var prevFrameRuntimeShaders = EnumMap<GpuShaderKind, RuntimeShader>(GpuShaderKind::class.java)
     private var currentFrameShaders = HashMap<Long, CachedBitmapShader>(8)
     private var prevFrameShaders = HashMap<Long, CachedBitmapShader>(8)
     private var lastBitmapToken: Long = -1L
+    private var _runtimeShaderAllocationCount: Long = 0L
     private var _bitmapShaderAllocationCount: Long = 0L
 
     val hasBoundBitmap: Boolean
-        get() = activeShader != null ||
+        get() = currentFrameRuntimeShaders.isNotEmpty() ||
+            prevFrameRuntimeShaders.isNotEmpty() ||
             currentFrameShaders.isNotEmpty() ||
             prevFrameShaders.isNotEmpty() ||
             paint.shader != null
@@ -1186,35 +1208,62 @@ internal class ReaderScalingShaderHolder(
     val currentShaderKind: GpuShaderKind?
         get() = activeKind
 
+    val runtimeShaderAllocationCount: Long
+        get() = _runtimeShaderAllocationCount
+
     val bitmapShaderAllocationCount: Long
         get() = _bitmapShaderAllocationCount
 
     fun onBeginDraw(newFrameId: Long) {
         if (newFrameId == frameId) return
-        // Sweep shaders that were not used in the just-finished frame so evicted pages/tiles are
-        // released on the very next frame while still keeping visible spread/tile shaders warm.
+        // Sweep RuntimeShaders and BitmapShaders not used in the just-finished frame so evicted
+        // pages/tiles and unused filter kinds are released on the next frame, while keeping
+        // visible single- or mixed-filter spreads warm.
+        prevFrameRuntimeShaders.clear()
+        val swapRt = prevFrameRuntimeShaders
+        prevFrameRuntimeShaders = currentFrameRuntimeShaders
+        currentFrameRuntimeShaders = swapRt
+
         prevFrameShaders.clear()
-        val swap = prevFrameShaders
+        val swapBmp = prevFrameShaders
         prevFrameShaders = currentFrameShaders
-        currentFrameShaders = swap
+        currentFrameShaders = swapBmp
+
+        if (prevFrameRuntimeShaders.isEmpty() && prevFrameShaders.isEmpty()) {
+            // The just-finished frame performed no AGSL draws; clear any remaining metadata/paint refs.
+            paint.shader = null
+            paint.colorFilter = null
+            activeKind = null
+            lastBitmapToken = -1L
+        }
         frameId = newFrameId
     }
 
     fun acquireShader(kind: GpuShaderKind): RuntimeShader {
-        val current = activeShader
-        if (current != null && activeKind == kind) {
-            return current
+        currentFrameRuntimeShaders[kind]?.let {
+            activeKind = kind
+            return it
         }
-        // Construct before mutating state so a shader compilation error cannot leave activeKind
-        // out of sync with activeShader. Switching filters drops the prior RuntimeShader and
-        // BitmapShader wrappers so prior pages cannot remain pinned across filter changes.
+        prevFrameRuntimeShaders.remove(kind)?.let {
+            currentFrameRuntimeShaders[kind] = it
+            activeKind = kind
+            return it
+        }
+        // Construct before mutating state so a shader compilation error cannot leave holder state
+        // out of sync. Without beginDraw() frame scoping (standalone one-off draws), switching
+        // filters drops prior RuntimeShaders and BitmapShaders immediately.
         val created = RuntimeShader(shaderSource(kind))
-        paint.shader = null
-        activeShader = created
+        if (frameId == 0L) {
+            paint.shader = null
+            currentFrameRuntimeShaders.clear()
+            prevFrameRuntimeShaders.clear()
+            currentFrameShaders.clear()
+            prevFrameShaders.clear()
+            lastBitmapToken = -1L
+        }
+        _runtimeShaderAllocationCount++
+        currentFrameRuntimeShaders[kind] = created
         activeKind = kind
-        currentFrameShaders.clear()
-        prevFrameShaders.clear()
-        lastBitmapToken = -1L
         return created
     }
 
@@ -1249,8 +1298,9 @@ internal class ReaderScalingShaderHolder(
     fun release() {
         paint.shader = null
         paint.colorFilter = null
-        activeShader = null
         activeKind = null
+        currentFrameRuntimeShaders.clear()
+        prevFrameRuntimeShaders.clear()
         currentFrameShaders.clear()
         prevFrameShaders.clear()
         lastBitmapToken = -1L

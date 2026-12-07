@@ -41,6 +41,7 @@ class DecodePlanner(
         currentLod: LodSpec? = null,
         format: RasterFormat = RasterFormat.ARGB_8888,
         residentWorkingSetBytes: Long = 0L,
+        extraDecodeTransientBytes: Long = 0L,
     ): DecodePlan {
         require(viewportWidth > 0) { "viewportWidth must be > 0: $viewportWidth" }
         require(viewportHeight > 0) { "viewportHeight must be > 0: $viewportHeight" }
@@ -83,14 +84,20 @@ class DecodePlanner(
             currentLod = currentLod,
         )
 
-        // Full-decode headroom must budget what the decoder actually allocates BEFORE post-decode
-        // margin trimming or spread splitting (`encodedSize`, not cropped `logicalSize`), and must
-        // keep total resident presentation memory (including adjacent/spread pages) inside the
-        // working-set budget.
+        // Extra full-decode promotion must budget what the decoder and post-decode transforms
+        // (margin trimming and/or spread splitting) actually allocate concurrently (`encodedSize`
+        // plus any transient output copies), keeping total resident + promoted peak memory inside
+        // the working-set budget.
         val encodedW = maxOf(metadata.size.width, geometry.encodedSize.width)
         val encodedH = maxOf(metadata.size.height, geometry.encodedSize.height)
         val encodedPixels = encodedW.toLong() * encodedH.toLong()
         val encodedBytes = encodedPixels * bytesPerPixel
+        val safeTransientBytes = extraDecodeTransientBytes.coerceAtLeast(0L)
+        val promotionPeakBytes = if (encodedBytes > Long.MAX_VALUE - safeTransientBytes) {
+            Long.MAX_VALUE
+        } else {
+            encodedBytes + safeTransientBytes
+        }
         val safeResidentBytes = residentWorkingSetBytes.coerceAtLeast(0L)
         val forcedTile = pixelUsage == PixelUsage.REGION_TILE
         val promoteToFullSingle = lod.sampleSize > 1 &&
@@ -100,8 +107,8 @@ class DecodePlanner(
             encodedH <= maxDrawableH &&
             logicalSize.width <= maxDrawableW &&
             logicalSize.height <= maxDrawableH &&
-            encodedBytes <= tilePolicy.defaultWorkingSetCostBudgetBytes &&
-            safeResidentBytes <= tilePolicy.defaultWorkingSetCostBudgetBytes - encodedBytes &&
+            promotionPeakBytes <= tilePolicy.defaultWorkingSetCostBudgetBytes &&
+            safeResidentBytes <= tilePolicy.defaultWorkingSetCostBudgetBytes - promotionPeakBytes &&
             !forcedTile
 
         val sampleSize = if (promoteToFullSingle) 1 else lod.sampleSize

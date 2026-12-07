@@ -1896,6 +1896,136 @@ class ReaderScalingDeviceTest {
         }
     }
 
+    @Test
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 33)
+    fun gpuMixedSpreadReusesPerKindShadersAndReleasesAfterShaderFreeFrames() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        // Long settle debounce keeps the >1.5x page on its live GPU AREA interim path across
+        // repeated frames so we verify both RuntimeShaders stay warm together without thrashing.
+        val cache = ReaderScaledBitmapCache(scope = scope, settleDebounceMs = 60_000L)
+        val cleanup = mutableListOf<Bitmap>()
+        try {
+            // 1) Mixed-resolution spread under Lanczos3: left page at 1.4x (GPU LANCZOS3) and right
+            //    page at 1.8x (GPU AREA interim while CPU Lanczos3 is not yet scheduled/cached).
+            //    Repeated redraws must reuse BOTH RuntimeShaders and BOTH BitmapShaders with 0 churn.
+            val pageLeft = Bitmap.createBitmap(140, 140, Bitmap.Config.ARGB_8888).apply {
+                eraseColor(Color.LTGRAY)
+            }.also { cleanup += it }
+            val pageRight = Bitmap.createBitmap(180, 180, Bitmap.Config.ARGB_8888).apply {
+                eraseColor(Color.DKGRAY)
+            }.also { cleanup += it }
+            val imgLeft = pageLeft.asImageBitmap()
+            val imgRight = pageRight.asImageBitmap()
+
+            fun drawMixedSpreadFrame() {
+                cache.beginDraw()
+                renderOnGpuToBitmap(200, 100) {
+                    drawScaledReaderImage(
+                        image = imgLeft,
+                        dstOffset = IntOffset(0, 0),
+                        dstSize = IntSize(100, 100), // 1.4x -> live GPU LANCZOS3
+                        colorFilter = null,
+                        scalingConfig = ReaderScalingConfig(downsampling = ReaderDownsamplingMode.LANCZOS3),
+                        scaledCache = cache,
+                    )
+                    drawScaledReaderImage(
+                        image = imgRight,
+                        dstOffset = IntOffset(100, 0),
+                        dstSize = IntSize(100, 100), // 1.8x > 1.5x -> live GPU AREA interim
+                        colorFilter = null,
+                        scalingConfig = ReaderScalingConfig(downsampling = ReaderDownsamplingMode.LANCZOS3),
+                        scaledCache = cache,
+                    )
+                }.recycle()
+            }
+
+            drawMixedSpreadFrame()
+            assertEquals(
+                "Mixed spread frame 1 should compile 2 RuntimeShaders (LANCZOS3 + AREA)",
+                2L,
+                cache.gpuRuntimeShaderAllocationCount,
+            )
+            assertEquals(
+                "Mixed spread frame 1 should allocate 2 BitmapShaders",
+                2L,
+                cache.gpuBitmapShaderAllocationCount,
+            )
+            drawMixedSpreadFrame()
+            drawMixedSpreadFrame()
+            assertEquals(
+                "Steady-state mixed spread frames must NOT recompile RuntimeShaders",
+                2L,
+                cache.gpuRuntimeShaderAllocationCount,
+            )
+            assertEquals(
+                "Steady-state mixed spread frames must NOT reallocate BitmapShaders",
+                2L,
+                cache.gpuBitmapShaderAllocationCount,
+            )
+
+            // 2) Shader-free frames with the same cache still alive must drop RuntimeShader +
+            //    BitmapShader references so the previously filtered page is GC-collectible.
+            cache.clear()
+            fun drawFilteredPageAndReturnRef(): java.lang.ref.WeakReference<Bitmap> {
+                val filteredPage = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888).apply {
+                    eraseColor(Color.GRAY)
+                }
+                val filteredImg = filteredPage.asImageBitmap()
+                cache.beginDraw()
+                renderOnGpuToBitmap(64, 64) {
+                    drawScaledReaderImage(
+                        image = filteredImg,
+                        dstOffset = IntOffset.Zero,
+                        dstSize = IntSize(64, 64),
+                        colorFilter = null,
+                        scalingConfig = ReaderScalingConfig(downsampling = ReaderDownsamplingMode.EWA_ROBIDOUX),
+                        scaledCache = cache,
+                    )
+                }.recycle()
+                assertTrue("Filtered frame should bind GPU shader", cache.hasActiveGpuShaderBinding)
+                return java.lang.ref.WeakReference(filteredPage)
+            }
+            val oldPageRef = drawFilteredPageAndReturnRef()
+
+            val smallPage = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply {
+                eraseColor(Color.WHITE)
+            }.also { cleanup += it }
+            val smallImg = smallPage.asImageBitmap()
+            // Draw two shader-free frames (1:1 identity draw) WITHOUT calling cache.clear().
+            repeat(2) {
+                cache.beginDraw()
+                renderOnGpuToBitmap(64, 64) {
+                    drawScaledReaderImage(
+                        image = smallImg,
+                        dstOffset = IntOffset.Zero,
+                        dstSize = IntSize(64, 64),
+                        colorFilter = null,
+                        scalingConfig = ReaderScalingConfig(downsampling = ReaderDownsamplingMode.EWA_ROBIDOUX),
+                        scaledCache = cache,
+                    )
+                }.recycle()
+            }
+            assertTrue(
+                "Shader-free frames must release stale GPU shader bindings without waiting for cache.clear()",
+                !cache.hasActiveGpuShaderBinding,
+            )
+            assertEquals(-1L, cache.activeGpuBitmapToken)
+            repeat(5) {
+                System.gc()
+                System.runFinalization()
+                SystemClock.sleep(50)
+            }
+            assertTrue(
+                "Previously filtered page must be GC-collectible after shader-free frames",
+                oldPageRef.get() == null,
+            )
+        } finally {
+            cache.clear()
+            scope.cancel()
+            cleanup.forEach { if (!it.isRecycled) it.recycle() }
+        }
+    }
+
     private fun sampleCenterLumaRow(screenshot: Bitmap, rect: Rect): DoubleArray {
         val y = ((rect.top + rect.bottom) / 2).coerceIn(0, screenshot.height - 1)
         val left = (rect.left + 8).coerceIn(0, screenshot.width - 1)
