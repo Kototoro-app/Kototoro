@@ -4469,6 +4469,7 @@
     <string name="source_preferences_browsing">Browsing</string>
     <string name="extension_settings">Extension settings</string>
     <string name="cloudstream_plugin_reloaded">%1$s was reloaded to apply its settings</string>
+    <string name="cloudstream_plugin_settings_unavailable">This plugin has no settings screen available</string>
     <string name="details_episodes">Episodes</string>
     <string name="details_all_episodes">All %1$d</string>
     <string name="details_start_playing">Start playing</string>

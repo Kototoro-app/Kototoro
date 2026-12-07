@@ -77,6 +77,9 @@ class SourceSettingsViewModel @Inject constructor(
     fun invalidateRepository() = mangaRepositoryFactory.invalidate(source)
 
     val onActionDone = MutableEventFlow<ReversibleAction>()
+
+    /** A string resource to tell the person about, for outcomes that are not errors. */
+    val onMessage = MutableEventFlow<Int>()
     val username = MutableStateFlow<String?>(null)
     val isAuthorized = MutableStateFlow<Boolean?>(null)
     val browserUrl = MutableStateFlow<String?>(null)
@@ -180,7 +183,12 @@ class SourceSettingsViewModel @Inject constructor(
         launchJob(Dispatchers.Default) {
             val open = withContext(Dispatchers.IO) {
                 cloudstreamRuntimeManager.preparePluginSettings(repository.source, activity)
-            } ?: return@launchJob
+            }
+            if (open == null) {
+                // The plugin stopped providing a settings screen, or is no longer loaded: say so instead of doing nothing.
+                onMessage.call(R.string.cloudstream_plugin_settings_unavailable)
+                return@launchJob
+            }
             withContext(Dispatchers.Main) {
                 if (activity.isFinishing || activity.isDestroyed) return@withContext
                 cloudstreamPluginSettingsOpened = true

@@ -4283,6 +4283,7 @@
     <string name="source_preferences_browsing">浏览与排序</string>
     <string name="extension_settings">拓展设置</string>
     <string name="cloudstream_plugin_reloaded">已重新加载 %1$s，设置已生效</string>
+    <string name="cloudstream_plugin_settings_unavailable">此插件没有可用的设置页面</string>
     <string name="details_episodes">剧集</string>
     <string name="details_all_episodes">全部 %1$d 集</string>
     <string name="details_start_playing">开始播放</string>

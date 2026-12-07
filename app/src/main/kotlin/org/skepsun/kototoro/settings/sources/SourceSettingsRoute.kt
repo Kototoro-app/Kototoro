@@ -5,6 +5,7 @@ import org.skepsun.kototoro.core.util.ext.findActivity
 import android.content.Context
 import android.content.SharedPreferences
 import android.widget.Toast
+import kotlinx.coroutines.flow.FlowCollector
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -173,6 +174,13 @@ fun SourceSettingsRoute(
         val resolver = (context as? BaseComposeActivity)?.exceptionResolver
         val observer = SnackbarErrorObserver(rootView, resolver) { viewModel.onResume() }
         viewModel.onError.collect { event -> event?.consume(observer) }
+    }
+    LaunchedEffect(viewModel.onMessage) {
+        viewModel.onMessage.collect { event ->
+            event?.consume(
+                FlowCollector { messageRes -> Toast.makeText(context, messageRes, Toast.LENGTH_SHORT).show() },
+            )
+        }
     }
     LaunchedEffect(viewModel.onActionDone) {
         val observer = ReversibleActionObserver(rootView)
