@@ -56,30 +56,92 @@
     </plurals>
     <plurals name="feed_timeline_updates">
         <item quantity="one">%1$d оновлення</item>
+        <item quantity="few">%1$d оновлення</item>
+        <item quantity="many">%1$d оновлення</item>
         <item quantity="other">%1$d оновлення</item>
     </plurals>
     <plurals name="history_grouped_sources">
         <item quantity="one">%1$d джерело</item>
+        <item quantity="few">%1$d джерела</item>
+        <item quantity="many">%1$d джерел</item>
         <item quantity="other">%1$d джерел</item>
     </plurals>
     <plurals name="home_enabled_sources">
         <item quantity="one">%1$d увімкнене джерело</item>
+        <item quantity="few">%1$d увімкнених джерела</item>
+        <item quantity="many">%1$d увімкнених джерел</item>
         <item quantity="other">%1$d увімкнених джерел</item>
     </plurals>
     <plurals name="home_updates_new_chapters">
         <item quantity="one">%1$d новий розділ</item>
+        <item quantity="few">%1$d нових розділи</item>
+        <item quantity="many">%1$d нових розділів</item>
         <item quantity="other">%1$d нових розділів</item>
     </plurals>
     <plurals name="old_chapters_in_total">
         <item quantity="one">Загалом %1$d старий розділ</item>
+        <item quantity="few">Загалом %1$d старих розділи</item>
+        <item quantity="many">Загалом %1$d старих розділів</item>
         <item quantity="other">Загалом %1$d старих розділів</item>
     </plurals>
     <plurals name="tracker_failed_in_a_row">
         <item quantity="one">Помилка %1$d раз поспіль</item>
+        <item quantity="few">Помилка %1$d рази поспіль</item>
+        <item quantity="many">Помилка %1$d разів поспіль</item>
         <item quantity="other">Помилка %1$d разів поспіль</item>
     </plurals>
     <plurals name="tracker_failing_titles_summary">
         <item quantity="one">%1$d назва не пройшла перевірку %2$d раз поспіль або більше</item>
+        <item quantity="few">%1$d назви не пройшли перевірку %2$d рази поспіль або більше</item>
+        <item quantity="many">%1$d назв не пройшли перевірку %2$d разів поспіль або більше</item>
         <item quantity="other">%1$d назв не пройшли перевірку %2$d раз поспіль або більше</item>
+    </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">Цей імпорт містить %1$d можливу групу дублікатів.</item>
+        <item quantity="few">Цей імпорт містить %1$d можливі групи дублікатів.</item>
+        <item quantity="many">Цей імпорт містить %1$d можливих груп дублікатів.</item>
+        <item quantity="other">Цей імпорт містить %1$d можливих груп дублікатів.</item>
+    </plurals>
+    <plurals name="search_result_count">
+        <item quantity="one">%d результат</item>
+        <item quantity="few">%d результати</item>
+        <item quantity="many">%d результатів</item>
+        <item quantity="other">%d результати</item>
+    </plurals>
+    <plurals name="search_result_count_so_far">
+        <item quantity="one">%d результат наразі</item>
+        <item quantity="few">%d результати наразі</item>
+        <item quantity="many">%d результатів наразі</item>
+        <item quantity="other">%d результати наразі</item>
+    </plurals>
+    <plurals name="search_source_progress">
+        <item quantity="one">%1$d/%2$d джерело</item>
+        <item quantity="few">%1$d/%2$d джерела</item>
+        <item quantity="many">%1$d/%2$d джерел</item>
+        <item quantity="other">%1$d/%2$d джерела</item>
+    </plurals>
+    <plurals name="search_failure_count">
+        <item quantity="one">%d помилка</item>
+        <item quantity="few">%d помилки</item>
+        <item quantity="many">%d помилок</item>
+        <item quantity="other">%d помилки</item>
+    </plurals>
+    <plurals name="search_sources_searched">
+        <item quantity="one">%d джерело перевірено</item>
+        <item quantity="few">%d джерела перевірено</item>
+        <item quantity="many">%d джерел перевірено</item>
+        <item quantity="other">%d джерела перевірено</item>
+    </plurals>
+    <plurals name="search_retrying_sources">
+        <item quantity="one">Повторна спроба: %d джерело…</item>
+        <item quantity="few">Повторна спроба: %d джерела…</item>
+        <item quantity="many">Повторна спроба: %d джерел…</item>
+        <item quantity="other">Повторна спроба: %d джерела…</item>
+    </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">%1$d твір</item>
+        <item quantity="few">%1$d твори</item>
+        <item quantity="many">%1$d творів</item>
+        <item quantity="other">%1$d твори</item>
     </plurals>
 </resources>

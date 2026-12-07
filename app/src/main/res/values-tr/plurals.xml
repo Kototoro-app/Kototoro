@@ -64,4 +64,36 @@
         <item quantity="one">Art arda %1$d kez başarısız oldu</item>
         <item quantity="other">Art arda %1$d kez başarısız oldu</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">Bu içe aktarımla %1$d olası yinelenen grup geldi.</item>
+        <item quantity="other">Bu içe aktarımla %1$d olası yinelenen grup geldi.</item>
+    </plurals>
+    <plurals name="search_result_count">
+        <item quantity="one">%d sonuç</item>
+        <item quantity="other">%d sonuç</item>
+    </plurals>
+    <plurals name="search_result_count_so_far">
+        <item quantity="one">Şu ana kadar %d sonuç</item>
+        <item quantity="other">Şu ana kadar %d sonuç</item>
+    </plurals>
+    <plurals name="search_source_progress">
+        <item quantity="one">%1$d/%2$d kaynak</item>
+        <item quantity="other">%1$d/%2$d kaynak</item>
+    </plurals>
+    <plurals name="search_failure_count">
+        <item quantity="one">%d başarısız</item>
+        <item quantity="other">%d başarısız</item>
+    </plurals>
+    <plurals name="search_sources_searched">
+        <item quantity="one">%d kaynak arandı</item>
+        <item quantity="other">%d kaynak arandı</item>
+    </plurals>
+    <plurals name="search_retrying_sources">
+        <item quantity="one">%d kaynak yeniden deneniyor…</item>
+        <item quantity="other">%d kaynak yeniden deneniyor…</item>
+    </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">%1$d eser</item>
+        <item quantity="other">%1$d eser</item>
+    </plurals>
 </resources>

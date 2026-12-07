@@ -840,7 +840,7 @@
     <string name="main_screen_fab">Показать плавающую кнопку «Продолжить»</string>
     <string name="main_screen_fab_summary">Позволяет продолжить чтение одним кликом. Эта кнопка не отображается в режиме инкогнито или при пустой истории</string>
     <string name="error_corrupted_zip">Повреждённый ZIP-архив (%s)</string>
-    <string name="discord_rpc">Discord Rich Presence</string>
+    <string name="discord_rpc">Расширенный статус Discord</string>
     <string name="discord_token">Токен Discord</string>
     <string name="discord_token_summary">Введите свой токен Discord, чтобы включить Rich Presence</string>
     <string name="discord_token_description">Введите свой токен Discord или нажмите %s, чтобы получить его через браузер</string>
@@ -1516,7 +1516,7 @@
     <string name="details_tracking_suggestion_summary">Найдено похожее на %1$s: %2$s</string>
     <string name="details_tracking_suggestion_view">Посмотреть</string>
     <string name="details_tracking_suggestion_ignore">Не то произведение</string>
-    <string name="anime_offline_database">Anime Offline Database</string>
+    <string name="anime_offline_database">Офлайн-база аниме</string>
     <string name="anime_offline_database_summary_installed">Установлено %1$s • обн. %2$s</string>
     <string name="anime_offline_database_summary_installed_unknown">Установлено локально</string>
     <string name="anime_offline_database_summary_not_installed">Еще не загружено</string>
@@ -1606,38 +1606,56 @@
     <string name="show_empty_sources">Показывать пустые источники</string>
     <plurals name="library_duplicates_entries">
         <item quantity="one">%d запись</item>
+        <item quantity="few">%d записи</item>
+        <item quantity="many">%d записей</item>
         <item quantity="other">%d записей</item>
     </plurals>
     <plurals name="library_duplicates_merge_all">
         <item quantity="one">Объединить %d группу</item>
+        <item quantity="few">Объединить %d группы</item>
+        <item quantity="many">Объединить все %d групп</item>
         <item quantity="other">Объединить все %d групп</item>
     </plurals>
     <plurals name="library_duplicates_merged">
         <item quantity="one">Объединена %d группа. Дубликатов нет</item>
+        <item quantity="few">Объединены %d группы. Дубликатов нет</item>
+        <item quantity="many">Объединено %d групп. Дубликатов нет</item>
         <item quantity="other">Объединено %d групп. Дубликатов нет</item>
     </plurals>
     <plurals name="migration_health_banner">
         <item quantity="one">%1$d источник может быть неисправен, затронуто %2$d избр.</item>
+        <item quantity="few">%1$d источника могут быть неисправны, затронуто %2$d избр.</item>
+        <item quantity="many">%1$d источников могут быть неисправны, затронуто %2$d избр.</item>
         <item quantity="other">%1$d источников могут быть неисправны, затронуто %2$d избр.</item>
     </plurals>
     <plurals name="migration_health_disabled_summary">
         <item quantity="one">%d в избранном · отключен в источниках, но проверяется</item>
+        <item quantity="few">%d в избранном · отключены в источниках, но проверяются</item>
+        <item quantity="many">%d в избранном · отключены в источниках, но проверяются</item>
         <item quantity="other">%d в избранном · отключены в источниках, но проверяются</item>
     </plurals>
     <plurals name="migration_health_hint">
         <item quantity="one">%d источник может быть неисправен</item>
+        <item quantity="few">%d источника могут быть неисправны</item>
+        <item quantity="many">%d источников могут быть неисправны</item>
         <item quantity="other">%d источников могут быть неисправны</item>
     </plurals>
     <plurals name="pages_value">
         <item quantity="one">Каждая страница</item>
+        <item quantity="few">Каждые %1$d страницы</item>
+        <item quantity="many">Каждые %1$d страниц</item>
         <item quantity="other">Каждые %1$d страниц</item>
     </plurals>
     <plurals name="source_count">
         <item quantity="one">%d источник</item>
+        <item quantity="few">%d источника</item>
+        <item quantity="many">%d источников</item>
         <item quantity="other">%d источников</item>
     </plurals>
     <plurals name="sources_imported_successfully">
         <item quantity="one">Успешно импортирован %d источник</item>
+        <item quantity="few">Успешно импортировано %d источника</item>
+        <item quantity="many">Успешно импортировано %d источников</item>
         <item quantity="other">Успешно импортировано %d источников</item>
     </plurals>
     <string name="theme_name_ios">iOS Синий</string>
@@ -3381,15 +3399,15 @@
     <string name="glass_material_haze_regular">Haze Regular</string>
     <string name="glass_material_haze_thick">Haze Thick</string>
     <string name="glass_material_haze_ultra_thick">Haze Ultra Thick</string>
-    <string name="glass_material_cupertino_ultra_thin">Cupertino Ultra Thin</string>
+    <string name="glass_material_cupertino_ultra_thin">Cupertino сверхтонкий</string>
     <string name="glass_material_cupertino_thin">Cupertino Thin</string>
     <string name="glass_material_cupertino_regular">Cupertino Regular</string>
     <string name="glass_material_cupertino_thick">Cupertino Thick</string>
-    <string name="glass_material_fluent_accent_acrylic_base">Fluent Accent Acrylic Base</string>
-    <string name="glass_material_fluent_accent_acrylic_default">Fluent Accent Acrylic Default</string>
+    <string name="glass_material_fluent_accent_acrylic_base">Fluent Accent Acrylic (база)</string>
+    <string name="glass_material_fluent_accent_acrylic_default">Fluent Accent Acrylic (по умолчанию)</string>
     <string name="glass_material_fluent_thin_acrylic">Fluent Thin Acrylic</string>
     <string name="glass_material_fluent_acrylic_base">Fluent Acrylic Base</string>
-    <string name="glass_material_fluent_acrylic_default">Fluent Acrylic Default</string>
+    <string name="glass_material_fluent_acrylic_default">Fluent Acrylic (по умолчанию)</string>
     <string name="glass_material_fluent_mica">Fluent Mica</string>
     <string name="glass_material_fluent_mica_alt">Fluent Mica Alt</string>
     <string name="mark_as_safe">Без NSFW</string>
@@ -4141,10 +4159,14 @@
     <string name="external_import_result_review_duplicates">Проверить дубликаты</string>
     <plurals name="chapter_words_count">
         <item quantity="one">%s слово</item>
+        <item quantity="few">%s слова</item>
+        <item quantity="many">%s слов</item>
         <item quantity="other">%s слов</item>
     </plurals>
     <plurals name="chapter_pages_count">
         <item quantity="one">%d страница</item>
+        <item quantity="few">%d страницы</item>
+        <item quantity="many">%d страниц</item>
         <item quantity="other">%d страниц</item>
     </plurals>
     <string name="tracker_webhook_group_title">Push о новых главах</string>
@@ -4465,4 +4487,146 @@
     <string name="discovery_feed_keyword_label">Ключевое слово</string>
     <string name="discovery_feed_keyword_hint">Введите поисковый запрос…</string>
     <string name="discovery_feed_display_name_label">Отображаемое имя</string>
+    <string name="app_name" translatable="false">Kototoro</string>
+    <string name="about_author" translatable="false">by skepsun</string>
+    <string name="video_info_video_profile">Профиль видео: %s</string>
+    <string name="video_info_dropped_frames">Пропущенные кадры: %s</string>
+    <string name="video_info_playback_state">Состояние воспроизведения: %s</string>
+    <string name="shikimori" translatable="false">Shikimori</string>
+    <string name="anilist" translatable="false">AniList</string>
+    <string name="bangumi" translatable="false">Bangumi</string>
+    <string name="memory_usage_pattern" translatable="false">%1$s - %2$s</string>
+    <string name="download_summary_pattern" translatable="false">%1$s · %2$s</string>
+    <string name="mal" translatable="false">MyAnimeList</string>
+    <string name="kitsu" translatable="false">Kitsu</string>
+    <string name="mangaupdates" translatable="false">MangaUpdates</string>
+    <string name="simkl" translatable="false">Simkl</string>
+    <string name="tmdb" translatable="false">TMDB</string>
+    <string name="about_donate" translatable="false">Donate</string>
+    <string name="url_donate" translatable="false">https://ko-fi.com/skepsun</string>
+    <string name="url_afdian" translatable="false">https://www.ifdian.net/a/kototoro</string>
+    <string name="about_discord" translatable="false">Discord Server</string>
+    <string name="site_favourites">Избранное сайта</string>
+    <string name="fraction_pattern" translatable="false">%1$d/%2$d</string>
+    <string name="list_ellipsize_pattern" translatable="false">(+%d)</string>
+    <string name="inline_preference_pattern" translatable="false">%1$s: %2$s</string>
+    <string name="breadcrumbs_separator" translatable="false"><![CDATA[" > "]]></string>
+    <string name="chapters_time_pattern" translatable="false">%1$s (%2$s)</string>
+    <string name="discord" translatable="false">Discord</string>
+    <string name="json_sources" translatable="false">JSON</string>
+    <string name="select_loaded_entries">Выбрать загруженные записи: %1$d</string>
+    <string name="details_progress_below_one_percent" translatable="false">&lt;1%</string>
+    <string name="migration_run_in_background">Продолжить в фоне</string>
+    <string name="mangabaka" translatable="false">MangaBaka</string>
+    <string name="pref_tablet_preview_card_style">Стиль карточки предпросмотра</string>
+    <string name="pref_tablet_preview_card_style_summary">Выберите макет карточки предпросмотра для планшета</string>
+    <string name="pref_tablet_preview_style_classic">Классический (минимализм)</string>
+    <string name="pref_tablet_preview_style_apple_books">Редакционный (Apple Books)</string>
+    <string name="pref_tablet_preview_style_apple_tv">Инспектор (Apple TV)</string>
+    <string name="pref_tablet_preview_style_apple_music">Витрина (Apple Music)</string>
+    <string name="missing_chapter_indicators">Индикаторы пропущенных глав</string>
+    <string name="missing_chapter_indicators_summary">Отмечать пропуски в нумерации глав в списках глав</string>
+    <string name="crop_and_save_page">Обрезать и сохранить</string>
+    <string name="crop_and_save_page_message">Обрезка перекодирует страницу в статичное изображение. JPEG и WebP сохраняют свой формат, всё остальное (GIF, AVIF, JXL, …) сохраняется как PNG, а анимация теряется. Нажмите «Сохранить», чтобы оставить исходный файл.</string>
+    <string name="crop_and_replace_page">Обрезать и заменить</string>
+    <string name="crop_and_replace_page_message">Страница, которую вы только что сохранили, будет заменена результатом обрезки. Обрезка перекодирует её в статичное изображение: JPEG и WebP сохраняют формат, всё остальное (GIF, AVIF, JXL, …) становится PNG, анимация теряется. Если отменить, сохранённый файл останется.</string>
+    <string name="suggestion_source_picker_count">Показано: %1$d · выбрано: %2$d</string>
+    <string name="suggestion_source_picker_reset_filters">Сбросить фильтры</string>
+    <string name="suggestion_source_picker_clear_selection">Снять выделение</string>
+    <string name="suggestion_source_picker_filter_value">%1$s · %2$s</string>
+    <plurals name="chapters_missing">
+        <item quantity="one">Нет %1$d главы</item>
+        <item quantity="few">Нет %1$d глав</item>
+        <item quantity="many">Нет %1$d глав</item>
+        <item quantity="other">Нет %1$d глав</item>
+    </plurals>
+    <string name="discovery_feed_configure_custom_filter">Выберите фильтр</string>
+    <string name="discovery_feed_custom_filter_badge">Свой фильтр</string>
+    <string name="discovery_feed_custom_filter_summary">Выбрано условий фильтра: %1$d</string>
+    <string name="discovery_feed_edit_custom_filter">Изменить фильтр</string>
+    <string name="discovery_feed_mode_custom_filter">Свой фильтр</string>
+    <string name="discovery_feed_no_custom_filter">Условия фильтра ещё не выбраны. Откройте фильтр источника и выберите их.</string>
+    <string name="favourites_folder">Папка</string>
+    <string name="favourites_folder_dissolve">Разгруппировать</string>
+    <string name="favourites_folder_dissolve_confirm">Разгруппировать «%1$s»? Работы останутся в этой категории.</string>
+    <string name="favourites_folder_move">Переместить в папку</string>
+    <string name="favourites_folder_name">Название папки</string>
+    <string name="favourites_folder_new">Новая папка</string>
+    <string name="favourites_folder_remove">Убрать из папки</string>
+    <string name="favourites_folder_rename">Переименовать папку</string>
+    <string name="local_source_alias">Локальный источник</string>
+    <string name="novel_reader_tts_engine_failed">Не удалось запустить синтез речи. Выберите или установите движок речи в настройках системы либо укажите другой движок в настройках TTS.</string>
+    <string name="novel_translation_custom_prompt">Свой промпт</string>
+    <string name="novel_translation_custom_prompt_empty">Не задано — используется стандартный стиль</string>
+    <string name="novel_translation_custom_prompt_hint">Опишите, как ИИ должен переводить: тон, стиль речи или передачу имён. Правила формата вывода добавляются автоматически.</string>
+    <string name="novel_translation_style">Стиль перевода</string>
+    <string name="novel_translation_style_ai_only">Только для перевода с помощью ИИ (чат-модели).</string>
+    <string name="novel_translation_style_custom">Свой</string>
+    <string name="novel_translation_style_custom_summary">Свои инструкции для модели ИИ.</string>
+    <string name="novel_translation_style_literary">Литературный</string>
+    <string name="novel_translation_style_literary_summary">Отточенная повествовательная проза, как в опубликованном переводе.</string>
+    <string name="novel_translation_style_natural">Естественный</string>
+    <string name="novel_translation_style_natural_summary">Живой повседневный язык; диалоги звучат как настоящая речь.</string>
+    <string name="novel_translation_style_standard">Стандартный</string>
+    <string name="novel_translation_style_standard_summary">Точная передача, близкая к оригиналу.</string>
+    <string name="reader_comparison_divider_a11y">Разделитель оригинала и результата</string>
+    <string name="reader_comparison_inspect">Рассмотреть</string>
+    <string name="reader_comparison_inspect_fit">Вписать</string>
+    <string name="reader_comparison_inspect_preview">Просмотр</string>
+    <string name="reader_comparison_mode_auto">Авто</string>
+    <string name="reader_comparison_mode_side_by_side">Рядом</string>
+    <string name="reader_comparison_mode_slider">Слайдер</string>
+    <string name="reader_comparison_original_unavailable">Оригинал недоступен</string>
+    <string name="reader_comparison_unavailable">Просмотр недоступен</string>
+    <string name="reader_menu_download_chapter">Скачать главу</string>
+    <string name="reader_menu_open_chapter_browser">Открыть главу в браузере</string>
+    <string name="reader_menu_section_chapter_actions">Глава и читалка</string>
+    <string name="reader_menu_section_page_actions">Эта страница</string>
+    <string name="reader_menu_tab_navigate">Навигация</string>
+    <string name="reader_menu_tab_navigate_a11y">Навигация по главам, страницам и закладкам</string>
+    <string name="reader_page_info_cropped_region">Обрезанная область</string>
+    <string name="reader_page_info_displayed">Отображается</string>
+    <string name="reader_page_info_left">Левая страница</string>
+    <string name="reader_page_info_original">Оригинал</string>
+    <string name="reader_page_info_pending">Ожидание…</string>
+    <string name="reader_page_info_right">Правая страница</string>
+    <string name="reader_page_info_split_region">Разделённая страница</string>
+    <string name="reader_page_info_title">Информация о странице</string>
+    <string name="reader_page_info_unavailable">Недоступно</string>
+    <string name="reader_progress_left">Влево</string>
+    <string name="reader_progress_mode_paged">Постранично</string>
+    <string name="reader_progress_mode_reversed">Обратно постранично</string>
+    <string name="reader_progress_mode_vertical">Вертикально постранично</string>
+    <string name="reader_progress_position">Положение боковой полосы прогресса</string>
+    <string name="reader_progress_right">Вправо</string>
+    <string name="reader_reverse_double_tap_drag">Обратный зум перетаскиванием при двойном касании</string>
+    <string name="reader_reverse_double_tap_drag_summary">Проведите вверх, чтобы увеличить, и вниз, чтобы уменьшить.</string>
+    <string name="reader_scaling_downsampling">Downsampling</string>
+    <string name="reader_scaling_mode_area">Area</string>
+    <string name="reader_scaling_mode_bicubic_ar">Bicubic (AR)</string>
+    <string name="reader_scaling_mode_bilinear">Bilinear</string>
+    <string name="reader_scaling_mode_default">По умолчанию</string>
+    <string name="reader_scaling_mode_lanczos3">Lanczos3</string>
+    <string name="reader_scaling_mode_nearest">Nearest</string>
+    <string name="reader_scaling_section">Масштабирование изображения</string>
+    <string name="reader_scaling_upsampling">Upsampling</string>
+    <string name="reader_scope_default">По умолчанию</string>
+    <string name="reader_scope_this_title">Этот тайтл</string>
+    <string name="reader_side_progress_height">Высота боковой полосы прогресса</string>
+    <string name="reader_side_progress_modes">Использовать боковую полосу прогресса в</string>
+    <string name="reader_side_progress_modes_summary">Для невыбранных режимов чтения используется нижняя полоса прогресса.</string>
+    <string name="search_adjust_filters">Настроить фильтры</string>
+    <string name="search_advanced_author_hint">Любой автор</string>
+    <string name="search_advanced_chip">%1$s: %2$s</string>
+    <string name="search_advanced_chip_remove">Убрать %1$s</string>
+    <string name="search_advanced_tags_hint">боевик, комедия, -ужасы</string>
+    <string name="search_advanced_tags_syntax">Разделяйте теги запятыми · префикс «-» исключает тег</string>
+    <string name="search_advanced_title_hint">Любое название</string>
+    <string name="search_chip_advanced">Расширенный</string>
+    <string name="search_chip_filters">Фильтры</string>
+    <string name="search_empty_hint">Попробуйте другие слова или ослабьте фильтры</string>
+    <string name="search_include_disabled">Учитывать отключённые источники</string>
+    <string name="search_preparing_sources">Подготовка источников</string>
+    <string name="search_see_all">Показать все</string>
+    <string name="search_starting">Поиск в библиотеке…</string>
 </resources>

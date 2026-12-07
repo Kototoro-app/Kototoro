@@ -62,7 +62,8 @@
     <string name="nsfw">18+</string>
     <string name="various_languages">多语言</string>
     <string name="search_chapters">查找章节</string>
-    <string name="suggestions_excluded_genres">屏蔽类别</string> <string name="suggestions_preferred_genres">偏好类别</string>
+    <string name="suggestions_excluded_genres">屏蔽类别</string>
+    <string name="suggestions_preferred_genres">偏好类别</string>
     <string name="suggestions_weigh_sources">按使用情况分配来源份额</string>
     <string name="suggestions_weigh_sources_summary">你读得多的来源在推荐里拿到更多名额，没打开过作品的来源更少</string>
     <string name="suggestions_source_usage">来源使用情况</string>
@@ -522,7 +523,8 @@
     <string name="presentation_mode_standard">标准</string>
     <string name="presentation_mode_tv">TV</string>
     <string name="presentation_mode_restore_standard">恢复标准界面</string>
-    <string name="suggestions_excluded_genres_summary">不希望在推荐中看到的类别</string> <string name="suggestions_preferred_genres_summary">希望在推荐中高优先级展示的类别</string>
+    <string name="suggestions_excluded_genres_summary">不希望在推荐中看到的类别</string>
+    <string name="suggestions_preferred_genres_summary">希望在推荐中高优先级展示的类别</string>
     <string name="text_delete_local_manga_batch">确定从设备中永久删除所选内容？</string>
     <string name="removal_completed">删除成功</string>
     <string name="download_slowdown">限速下载</string>
@@ -715,7 +717,7 @@
     <string name="interface_style">界面风格</string>
     <string name="interface_style_material3">md3 (legacy)</string>
     <string name="interface_style_material3_summary">保留 Android 原生的控件、间距和表面层级</string>
-    <string name="interface_style_material3_expressive">Material 3 Expressive</string>
+    <string name="interface_style_material3_expressive">Material 3 表现力</string>
     <string name="interface_style_material3_expressive_summary">更大的自适应控件、更强调的形状和更鲜明的字体层级</string>
     <string name="interface_style_ios">iOS (现代)</string>
     <string name="interface_style_ios_summary">更圆润的控件、更克制的表面、Backdrop 玻璃和柔和菜单</string>
@@ -2004,7 +2006,7 @@
     <string name="reader_translation_ocr_model_rec_title">MangaOCR（文字识别）</string>
     <string name="reader_translation_ocr_model_rec_description">针对日漫优化的离线文字识别模型</string>
     <string name="reader_translation_advanced_settings">高级模型设置</string>
-    <string name="reader_translation_ocr_model_selection_not_downloaded_suffix">" (⚠️ 未下载)"</string>
+    <string name="reader_translation_ocr_model_selection_not_downloaded_suffix">\" (⚠️ 未下载)\"</string>
     <string name="reader_translation_ocr_model_rec_selection">识别模型选择</string>
     <string name="reader_translation_ocr_model_rec_autodetect">自动选择</string>
     <string name="reader_translation_ocr_model_rec_ppocr_v5">PP-OCRv5 Rec（跟随 Det 模型）</string>
@@ -4635,6 +4637,21 @@
     <string name="suggestion_source_picker_reset_filters">重置筛选</string>
     <string name="suggestion_source_picker_clear_selection">清空选择</string>
     <string name="suggestion_source_picker_filter_value">%1$s · %2$s</string>
+    <string name="badge_reading_status">阅读状态</string>
+    <string name="tracker_webhook_group_title">新章节推送</string>
+    <string name="tracker_webhook_send_test">发送测试消息</string>
+    <string name="tracker_webhook_send_test_summary">向上方 URL 发送一次测试请求</string>
+    <string name="tracker_webhook_summary">将更新的作品推送到你自己的 webhook（Discord 或任意 JSON 接口）。这是向你的服务器推送，与 Discord Rich Presence 无关。</string>
+    <string name="tracker_webhook_test_http_error">webhook 拒绝了该消息（HTTP %1$d）</string>
+    <string name="tracker_webhook_test_network_error">无法连接 webhook</string>
+    <string name="tracker_webhook_test_sending">发送中…</string>
+    <string name="tracker_webhook_test_success">webhook 已接受测试消息</string>
+    <string name="tracker_webhook_title">Webhook 通知</string>
+    <string name="tracker_webhook_url">Webhook URL</string>
+    <string name="tracker_webhook_url_invalid">请输入有效的 https:// webhook URL</string>
+    <string name="tracker_webhook_url_summary">仅支持 https://。请妥善保管：任何持有此链接的人都可以向你的频道发送消息。</string>
+    <string name="keep_read_chapters_dimmed">已读章节保持变暗</string>
+    <string name="keep_watched_episodes_dimmed">已看剧集保持变暗</string>
     <string name="search_chip_advanced">高级</string>
     <string name="search_chip_filters">筛选</string>
     <string name="search_advanced_title_hint">不限标题</string>

@@ -64,4 +64,36 @@
         <item quantity="one">%1$d عنوان در %2$d بررسی متوالی یا بیشتر ناموفق بود</item>
         <item quantity="other">%1$d عنوان در %2$d بررسی متوالی یا بیشتر ناموفق بودند</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">این ورود شامل %1$d گروه تکراری احتمالی بود.</item>
+        <item quantity="other">این ورود شامل %1$d گروه تکراری احتمالی بود.</item>
+    </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">%1$d اثر</item>
+        <item quantity="other">%1$d اثر</item>
+    </plurals>
+    <plurals name="search_failure_count">
+        <item quantity="one">%d ناموفق</item>
+        <item quantity="other">%d ناموفق</item>
+    </plurals>
+    <plurals name="search_result_count">
+        <item quantity="one">%d نتیجه</item>
+        <item quantity="other">%d نتیجه</item>
+    </plurals>
+    <plurals name="search_result_count_so_far">
+        <item quantity="one">تاکنون %d نتیجه</item>
+        <item quantity="other">تاکنون %d نتیجه</item>
+    </plurals>
+    <plurals name="search_retrying_sources">
+        <item quantity="one">تلاش مجدد: %d منبع…</item>
+        <item quantity="other">تلاش مجدد: %d منبع…</item>
+    </plurals>
+    <plurals name="search_source_progress">
+        <item quantity="one">%1$d/%2$d منبع</item>
+        <item quantity="other">%1$d/%2$d منبع</item>
+    </plurals>
+    <plurals name="search_sources_searched">
+        <item quantity="one">%d منبع جستجو شد</item>
+        <item quantity="other">%d منبع جستجو شد</item>
+    </plurals>
 </resources>
