@@ -521,6 +521,21 @@
 -keep class androidx.lifecycle.** { *; }
 -keep interface androidx.lifecycle.** { *; }
 -keep class coil3.request.ImageRequest** { *; }
+# Compose too: plugin settings screens are written in it (Phisher's StreamPlay) and link to whatever the host
+# ships, since Cloudstream does not shrink. A missing class only fails once the dialog is created, where
+# CloudstreamPluginGuard drops the error, so tapping "Extension settings" did nothing (#854). Material icons are
+# left out for their size.
+-keep class androidx.compose.animation.** { *; }
+-keep class androidx.compose.foundation.** { *; }
+-keep class androidx.compose.material3.** { *; }
+-keep class androidx.compose.runtime.** { *; }
+-keep class androidx.compose.ui.** { *; }
+-keep class androidx.activity.compose.** { *; }
+# The same screens' window insets and bottom sheets.
+-keep class androidx.core.view.ViewCompat { *; }
+-keep class androidx.core.view.WindowInsetsCompat** { *; }
+-keep class com.google.android.material.bottomsheet.** { *; }
+-keep class com.google.android.material.R$id { *; }
 
 
 # ML Kit text recognition: native code calls back into these classes by name, and the recognizer's
