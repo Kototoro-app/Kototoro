@@ -422,8 +422,8 @@ class TrackingSectionsTest {
                 runBlocking { api.sectionPage(PublicTrackingSite.TMDB, "VIDEO", TrackingQuery(Ids.GENRE, genre = "16&x=1")) }
             }
         }
-        assertEquals("16", requests[1].parameters["with_genres"])
-        assertEquals("2", requests[1].parameters["page"])
+        assertEquals("16", requests.first { it.encodedPath.endsWith("/discover/movie") }.parameters["with_genres"])
+        assertEquals("2", requests.first { it.encodedPath.endsWith("/discover/movie") }.parameters["page"])
     }
 
     @Test

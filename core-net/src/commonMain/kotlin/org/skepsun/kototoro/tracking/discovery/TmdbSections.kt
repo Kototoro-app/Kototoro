@@ -23,6 +23,8 @@ internal class TmdbSections(
         val defaultIsTv: Boolean?,
         val extra: Map<String, String> = emptyMap(),
         val excludeAnimation: Boolean = false,
+        /** Date the section's works air on; shown instead of the (often years old) first air date. */
+        val airDate: String? = null,
     )
 
     suspend fun page(query: TrackingQuery): TrackingPage {
@@ -31,13 +33,17 @@ internal class TmdbSections(
             Ids.TRENDING -> QuerySpec("/trending/all/day", null, excludeAnimation = true)
             Ids.TRENDING_MOVIES -> QuerySpec("/trending/movie/week", false, excludeAnimation = true)
             Ids.TRENDING_TV -> QuerySpec("/trending/tv/week", true, excludeAnimation = true)
-            Ids.AIRING -> QuerySpec("/tv/airing_today", true, excludeAnimation = true)
+            Ids.AIRING -> QuerySpec(
+                "/tv/airing_today", true, excludeAnimation = true,
+                airDate = query.date?.takeIf(TrackingDates::isDate),
+            )
             Ids.NOW_PLAYING -> QuerySpec("/movie/now_playing", false, excludeAnimation = true)
             Ids.UPCOMING -> QuerySpec("/movie/upcoming", false, excludeAnimation = true)
             Ids.POPULAR -> QuerySpec("/movie/popular", false, excludeAnimation = true)
             Ids.RATING -> QuerySpec("/movie/top_rated", false, excludeAnimation = true)
             Ids.AIRING_ANIME -> {
-                val today = query.date ?: "2026-01-01"
+                val today = query.date?.takeIf(TrackingDates::isDate) ?: "2026-01-01"
+                // Everything with an episode airing today (long-running series included), most popular first.
                 QuerySpec(
                     "/discover/tv",
                     true,
@@ -46,10 +52,11 @@ internal class TmdbSections(
                         "with_origin_country" to "JP",
                         "with_genres" to ANIMATION_GENRE_ID,
                         "include_adult" to "false",
-                        "air_date.gte" to TrackingDates.minusDays(today, 7),
-                        "air_date.lte" to TrackingDates.plusDays(today, 7),
-                        "first_air_date.gte" to TrackingDates.minusDays(today, 180),
+                        "air_date.gte" to today,
+                        "air_date.lte" to today,
+                        "timezone" to "Asia/Tokyo",
                     ),
+                    airDate = today,
                 )
             }
             Ids.ANIME_TV -> QuerySpec(
@@ -99,8 +106,18 @@ internal class TmdbSections(
             }
             else -> error("Unsupported TMDB section: ${query.sectionId}")
         }
-        val data = get(spec.path, spec.extra + ("page" to "$page"))
-        return toPage(data, page, spec.defaultIsTv, spec.excludeAnimation)
+        if (!spec.excludeAnimation) {
+            val data = get(spec.path, spec.extra + ("page" to "$page"))
+            return toPage(data, page, spec.defaultIsTv, false, spec.airDate)
+        }
+        // Dropping animation leaves a live-action page well short of a screenful, so one page here is two TMDB pages.
+        val firstRaw = page * 2 - 1
+        val first = toPage(get(spec.path, spec.extra + ("page" to "$firstRaw")), firstRaw, spec.defaultIsTv, true, spec.airDate)
+        if (!first.hasMore) return first
+        val second = toPage(
+            get(spec.path, spec.extra + ("page" to "${firstRaw + 1}")), firstRaw + 1, spec.defaultIsTv, true, spec.airDate,
+        )
+        return TrackingPage((first.items + second.items).distinctBy { it.remoteId }, second.hasMore)
     }
 
     suspend fun browse(popular: Boolean, page: Int): TrackingPage {
@@ -200,12 +217,13 @@ internal class TmdbSections(
         page: Int,
         defaultIsTv: Boolean?,
         excludeAnimation: Boolean = false,
+        airDate: String? = null,
     ): TrackingPage {
         val rows = data.arr("results")
         val items = rows.mapNotNull { entry ->
             val row = entry as? JsonObject ?: return@mapNotNull null
             if (excludeAnimation && hasGenre(row, ANIMATION_GENRE_ID_INT)) return@mapNotNull null
-            toMetadata(row, defaultIsTv)
+            toMetadata(row, defaultIsTv)?.let { if (airDate != null) it.copy(releaseDate = airDate) else it }
         }
         val totalPages = data.integer("total_pages")
         val hasMore = if (totalPages != null) page < totalPages && rows.isNotEmpty() else rows.size >= PAGE_SIZE
