@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -41,7 +42,7 @@ import org.skepsun.kototoro.explore.ui.compose.sourceQuickAccessMetrics
  */
 @Composable
 internal fun DesktopSourceGrid(controller: DesktopController, state: DesktopAppState, enabled: Boolean) {
-    var query by remember { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
     val settings = state.sourceSettings
     val sources = remember(state.enabledSources, query, state.exploreFilter, settings, state.sourceNsfwOverrides) {
         settings.sorted(state.enabledSources.filter {
@@ -55,7 +56,8 @@ internal fun DesktopSourceGrid(controller: DesktopController, state: DesktopAppS
     // Android's floating browse bar: the title, search and filters float over the source grid, which scrolls beneath.
     val inset = LocalDesktopTopInset.current
     org.skepsun.kototoro.core.ui.topbar.FloatingTopBarScaffold(modifier = Modifier.fillMaxSize().testTag("source-pane"),
-        backdropColor = Canvas, scrimColor = Canvas, topBar = {
+        backdropColor = Canvas, scrimColor = Canvas,
+        topBarWidth = Modifier.desktopRailBleed().fillMaxWidth(), topBar = {
     Column(Modifier.fillMaxWidth().padding(top = inset, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             org.skepsun.kototoro.core.ui.topbar.TopBarTitleBlock(desktopText("nav.browse"))

@@ -17,12 +17,15 @@ import org.skepsun.kototoro.core.ui.buttons.Button
 import org.skepsun.kototoro.core.ui.buttons.OutlinedButton
 import org.skepsun.kototoro.core.ui.buttons.TextButton
 import org.skepsun.kototoro.core.ui.settings.SettingsActionRow
+import org.skepsun.kototoro.core.ui.settings.SettingsGroup
+import org.skepsun.kototoro.core.ui.settings.SettingsGroupRow
 import org.skepsun.kototoro.core.ui.settings.SettingsInfoRow
+import org.skepsun.kototoro.core.ui.settings.SettingsRowDivider
+import org.skepsun.kototoro.core.ui.settings.SettingsSectionHeader
 import org.skepsun.kototoro.core.ui.settings.SettingsSliderRow
 import org.skepsun.kototoro.core.ui.settings.SettingsSwitchRow
 import java.text.DateFormat
 import java.util.Date
-import javax.swing.JFileChooser
 
 /**
  * Android's WebDAV backup destination on the backups page: where the files live, a connection test, the library upload,
@@ -34,84 +37,97 @@ import javax.swing.JFileChooser
 @Composable
 internal fun DesktopWebDavSection(controller: DesktopController, ui: DesktopWebDavUi, enabled: Boolean) {
     val settings = ui.settings
-    Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(desktopText("webdav.title"), style = MaterialTheme.typography.titleLarge)
-            Text(desktopText("webdav.detail"), style = MaterialTheme.typography.bodyMedium)
-            OutlinedTextField(
-                value = settings.serverUrl,
-                onValueChange = { controller.webDavSettings(settings.copy(serverUrl = it.trim())) },
-                label = { Text(desktopText("webdav.server")) },
-                singleLine = true,
-                enabled = enabled,
-                modifier = Modifier.fillMaxWidth().testTag("webdav-server"),
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = settings.remotePath,
-                    onValueChange = { controller.webDavSettings(settings.copy(remotePath = it.trim())) },
-                    label = { Text(desktopText("webdav.path")) },
-                    singleLine = true,
-                    enabled = enabled,
-                    modifier = Modifier.weight(1f).testTag("webdav-path"),
-                )
-                OutlinedTextField(
-                    value = settings.username,
-                    onValueChange = { controller.webDavSettings(settings.copy(username = it)) },
-                    label = { Text(desktopText("webdav.user")) },
-                    singleLine = true,
-                    enabled = enabled,
-                    modifier = Modifier.weight(1f).testTag("webdav-user"),
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        SettingsSectionHeader(desktopText("webdav.title"))
+        SettingsGroup {
+            SettingsGroupRow {
+                Text(
+                    desktopText("webdav.detail"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = settings.password,
-                    onValueChange = { controller.webDavSettings(settings.copy(password = it)) },
-                    label = { Text(desktopText("webdav.password")) },
-                    singleLine = true,
-                    enabled = enabled,
-                    visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.weight(1f).testTag("webdav-password"),
-                )
-                // The retention count is what the shared catalog reads: files past it are retired after an upload.
-                var keep by remember(settings.maxCount) { mutableStateOf(settings.maxCount.toString()) }
-                OutlinedTextField(
-                    value = keep,
-                    onValueChange = {
-                        val digits = it.filter(Char::isDigit).take(2)
-                        keep = digits
-                        controller.webDavSettings(settings.copy(maxCount = digits.toIntOrNull() ?: 0))
-                    },
-                    label = { Text(desktopText("webdav.keep")) },
-                    singleLine = true,
-                    enabled = enabled,
-                    modifier = Modifier.width(180.dp).testTag("webdav-keep"),
-                )
-                // `0` is the off switch: the page then works exactly like the manual-only version.
-                var interval by remember(settings.intervalHours) { mutableStateOf(settings.intervalHours.toString()) }
-                OutlinedTextField(
-                    value = interval,
-                    onValueChange = {
-                        val digits = it.filter(Char::isDigit).take(3)
-                        interval = digits
-                        controller.webDavSettings(settings.copy(intervalHours = digits.toIntOrNull() ?: 0))
-                    },
-                    label = { Text(desktopText("webdav.interval")) },
-                    singleLine = true,
-                    enabled = enabled,
-                    modifier = Modifier.width(200.dp).testTag("webdav-interval"),
-                )
+            SettingsRowDivider()
+            SettingsGroupRow {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = settings.serverUrl,
+                        onValueChange = { controller.webDavSettings(settings.copy(serverUrl = it.trim())) },
+                        label = { Text(desktopText("webdav.server")) },
+                        singleLine = true,
+                        enabled = enabled,
+                        modifier = Modifier.fillMaxWidth().testTag("webdav-server"),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        OutlinedTextField(
+                            value = settings.remotePath,
+                            onValueChange = { controller.webDavSettings(settings.copy(remotePath = it.trim())) },
+                            label = { Text(desktopText("webdav.path")) },
+                            singleLine = true,
+                            enabled = enabled,
+                            modifier = Modifier.weight(1f).testTag("webdav-path"),
+                        )
+                        OutlinedTextField(
+                            value = settings.username,
+                            onValueChange = { controller.webDavSettings(settings.copy(username = it)) },
+                            label = { Text(desktopText("webdav.user")) },
+                            singleLine = true,
+                            enabled = enabled,
+                            modifier = Modifier.weight(1f).testTag("webdav-user"),
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = settings.password,
+                            onValueChange = { controller.webDavSettings(settings.copy(password = it)) },
+                            label = { Text(desktopText("webdav.password")) },
+                            singleLine = true,
+                            enabled = enabled,
+                            visualTransformation = PasswordVisualTransformation(),
+                            modifier = Modifier.weight(1f).testTag("webdav-password"),
+                        )
+                        // The retention count is what the shared catalog reads: files past it are retired after an upload.
+                        var keep by remember(settings.maxCount) { mutableStateOf(settings.maxCount.toString()) }
+                        OutlinedTextField(
+                            value = keep,
+                            onValueChange = {
+                                val digits = it.filter(Char::isDigit).take(2)
+                                keep = digits
+                                controller.webDavSettings(settings.copy(maxCount = digits.toIntOrNull() ?: 0))
+                            },
+                            label = { Text(desktopText("webdav.keep")) },
+                            singleLine = true,
+                            enabled = enabled,
+                            modifier = Modifier.width(180.dp).testTag("webdav-keep"),
+                        )
+                        // `0` is the off switch: the page then works exactly like the manual-only version.
+                        var interval by remember(settings.intervalHours) { mutableStateOf(settings.intervalHours.toString()) }
+                        OutlinedTextField(
+                            value = interval,
+                            onValueChange = {
+                                val digits = it.filter(Char::isDigit).take(3)
+                                interval = digits
+                                controller.webDavSettings(settings.copy(intervalHours = digits.toIntOrNull() ?: 0))
+                            },
+                            label = { Text(desktopText("webdav.interval")) },
+                            singleLine = true,
+                            enabled = enabled,
+                            modifier = Modifier.width(200.dp).testTag("webdav-interval"),
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        OutlinedButton({ controller.webDavProbe() }, enabled = enabled && settings.configured,
+                            modifier = Modifier.testTag("webdav-test")) { Text(desktopText("webdav.test")) }
+                        OutlinedButton({ controller.webDavRefresh() }, enabled = enabled && settings.configured,
+                            modifier = Modifier.testTag("webdav-refresh")) { Text(desktopText("webdav.refresh")) }
+                        Button({ controller.webDavUpload() }, enabled = enabled && settings.configured,
+                            modifier = Modifier.testTag("webdav-upload")) { Text(desktopText("webdav.upload")) }
+                    }
+                }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton({ controller.webDavProbe() }, enabled = enabled && settings.configured,
-                    modifier = Modifier.testTag("webdav-test")) { Text(desktopText("webdav.test")) }
-                OutlinedButton({ controller.webDavRefresh() }, enabled = enabled && settings.configured,
-                    modifier = Modifier.testTag("webdav-refresh")) { Text(desktopText("webdav.refresh")) }
-                Button({ controller.webDavUpload() }, enabled = enabled && settings.configured,
-                    modifier = Modifier.testTag("webdav-upload")) { Text(desktopText("webdav.upload")) }
-            }
-            HorizontalDivider(Modifier.padding(vertical = 4.dp))
+            SettingsRowDivider()
             // Android's boot service has no Windows twin, so "on startup" is this check, run when the app opens and
             // again whenever the page saves the destination; it stays off until a complete destination is saved.
             SettingsSwitchRow(
@@ -123,6 +139,7 @@ internal fun DesktopWebDavSection(controller: DesktopController, ui: DesktopWebD
                 testTag = "webdav-auto-restore",
             )
             // Android's periodical page keeps the local copy beside the upload, with its own retention count.
+            SettingsRowDivider()
             SettingsSwitchRow(
                 title = AndroidStrings["webdav_keep_local_copy"],
                 summary = AndroidStrings["webdav_keep_local_copy_summary"],
@@ -132,6 +149,7 @@ internal fun DesktopWebDavSection(controller: DesktopController, ui: DesktopWebD
                 testTag = "webdav-keep-local",
             )
             if (settings.keepLocalCopy) {
+                SettingsRowDivider()
                 SettingsSwitchRow(
                     title = AndroidStrings["delete_old_backups"],
                     summary = AndroidStrings["delete_old_backups_summary"],
@@ -141,6 +159,7 @@ internal fun DesktopWebDavSection(controller: DesktopController, ui: DesktopWebD
                     testTag = "webdav-trim-local",
                 )
                 if (settings.trimLocal) {
+                    SettingsRowDivider()
                     SettingsSliderRow(
                         title = AndroidStrings["max_backups_count"],
                         summary = null,
@@ -154,20 +173,17 @@ internal fun DesktopWebDavSection(controller: DesktopController, ui: DesktopWebD
                 }
                 // Android's "backups output directory": the row shows where the copies land and can change it, which a
                 // phone does through the SAF picker. An empty value is the data root's own `backups` folder.
+                SettingsRowDivider()
                 SettingsActionRow(
                     title = AndroidStrings["backups_output_directory"],
                     summary = ui.localDirectory?.toString().orEmpty(),
                     modifier = Modifier.testTag("webdav-local-open"),
                 ) {
                     TextButton(onClick = {
-                        val chooser = JFileChooser().apply {
-                            fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
-                            dialogTitle = AndroidStrings["backups_output_directory"]
-                            ui.localDirectory?.let { selectedFile = it.toFile() }
-                        }
-                        if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
-                            controller.webDavOutputDirectory(chooser.selectedFile.toPath())
-                        }
+                        DesktopFileDialogs.chooseDirectory(
+                            AndroidStrings["backups_output_directory"],
+                            ui.localDirectory?.toFile(),
+                        )?.let { controller.webDavOutputDirectory(it.toPath()) }
                     }, enabled = enabled, modifier = Modifier.testTag("webdav-local-choose")) {
                         Text(desktopText("webdav.choose"))
                     }
@@ -181,6 +197,7 @@ internal fun DesktopWebDavSection(controller: DesktopController, ui: DesktopWebD
                         Text(desktopText("webdav.open"))
                     }
                 }
+                SettingsRowDivider()
                 SettingsInfoRow(
                     title = if (ui.lastLocalMillis > 0L) {
                         AndroidStrings.format(
@@ -197,11 +214,15 @@ internal fun DesktopWebDavSection(controller: DesktopController, ui: DesktopWebD
                     modifier = Modifier.testTag("webdav-local-status"),
                 )
             }
-            if (ui.reachable == true) Text(desktopText("webdav.reachable"), style = MaterialTheme.typography.bodyMedium)
+            if (ui.reachable == true) {
+                SettingsRowDivider()
+                SettingsInfoRow(desktopText("webdav.reachable"), null)
+            }
             // Only shown for a timer that uploads: a local-only timer reports itself in the local row below.
             if (settings.autoBackupEnabled && settings.configured) {
-                Text(
-                    if (ui.lastUploadMillis > 0L) {
+                SettingsRowDivider()
+                SettingsInfoRow(
+                    title = if (ui.lastUploadMillis > 0L) {
                         desktopText(
                             "webdav.autoLast",
                             DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, DesktopStrings.locale)
@@ -210,19 +231,31 @@ internal fun DesktopWebDavSection(controller: DesktopController, ui: DesktopWebD
                     } else {
                         desktopText("webdav.autoNever")
                     },
-                    style = MaterialTheme.typography.bodyMedium,
+                    summary = null,
                     modifier = Modifier.testTag("webdav-auto-status"),
                 )
             }
-            ui.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+            ui.error?.let {
+                SettingsRowDivider()
+                SettingsGroupRow {
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp))
+                }
+            }
+            SettingsRowDivider()
             when {
-                !ui.listed -> Text(desktopText("webdav.unlisted"), style = MaterialTheme.typography.bodyMedium)
-                ui.files.isEmpty() -> Text(desktopText("webdav.empty"), style = MaterialTheme.typography.bodyMedium)
+                !ui.listed -> SettingsInfoRow(desktopText("webdav.unlisted"), null)
+                ui.files.isEmpty() -> SettingsInfoRow(desktopText("webdav.empty"), null)
                 else -> {
-                    ui.latest?.let {
-                        Text(desktopText("webdav.latest", it.name), style = MaterialTheme.typography.bodyMedium)
+                    SettingsGroupRow {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ui.latest?.let {
+                                Text(desktopText("webdav.latest", it.name), style = MaterialTheme.typography.bodyMedium)
+                            }
+                            ui.files.forEach { file -> DesktopWebDavRow(controller, file, enabled) }
+                        }
                     }
-                    ui.files.forEach { file -> DesktopWebDavRow(controller, file, enabled) }
                 }
             }
         }

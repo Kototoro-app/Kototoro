@@ -29,7 +29,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -85,7 +84,15 @@ internal fun DesktopNavigationRail(controller: DesktopController, state: Desktop
     }
     // Android's tablet bar (iPhone Duo's vertical bar): destinations grouped in one capsule along the window's right
     // edge. Windows keeps the labels on, since a desktop window has the height and "更多" reads better named.
-    Box(Modifier.fillMaxHeight().testTag("tablet-navigation")) {
+    // The bar floats over the page instead of holding a full-height column: it is as tall as its capsule and pinned to
+    // the bottom-right corner, so the page runs to the window edge beneath it. The height is clamped to the space the
+    // window gives, so a short window still compresses the capsule through resolveVerticalBarLayout.
+    BoxWithConstraints(Modifier
+        .width(DesktopRailReservedWidth)
+        .testTag("tablet-navigation")) {
+        val capsuleHeight = tabletVerticalBarCapsuleHeight(destinations.size, showLabels = true) +
+            DesktopVerticalBarEdgeGap * 2
+        Box(Modifier.height(minOf(maxHeight, capsuleHeight))) {
         TabletVerticalBar(destinations, selected, navigate, reselect,
             icon = { id, isSelected ->
                 val resource = when (id) {
@@ -107,7 +114,7 @@ internal fun DesktopNavigationRail(controller: DesktopController, state: Desktop
                         }
                     }
                 }) {
-                    androidx.compose.material3.Icon(painterResource("icons/$resource.svg"), null,
+                    androidx.compose.material3.Icon(rememberDesktopPainter("icons/$resource.svg"), null,
                         modifier = Modifier.size(24.dp))
                 }
             },
@@ -126,11 +133,18 @@ internal fun DesktopNavigationRail(controller: DesktopController, state: Desktop
             } else androidx.compose.material3.MaterialTheme.colorScheme.secondaryContainer,
             itemModifier = { id -> Modifier.testTag("nav:${destinations.first { it.id == id }.title}") },
         )
+        }
     }
 }
 
 /** Gap between the vertical bar and the window edges; the bar is this much plus [TabletVerticalBarControlWidth] wide. */
-internal val DesktopVerticalBarEdgeGap = 12.dp
+internal val DesktopVerticalBarEdgeGap = 8.dp
+
+/**
+ * The width the floating bar takes from the window's right edge: its control column plus the gap on both sides.
+ * Floating elements pinned to the bottom-right corner keep this much free so they never sit under the capsule.
+ */
+internal val DesktopRailReservedWidth = DesktopVerticalBarEdgeGap * 2 + TabletVerticalBarControlWidth
 
 /** The rail id of "更多"; the configured destinations use their own stable ids so navigation never re-maps. */
 internal const val DESKTOP_NAV_MORE_ID = 3
@@ -161,203 +175,6 @@ internal fun desktopNavItemLabel(item: DesktopNavItem): String = when (item) {
     // Android's `NavItem.SUGGESTIONS` label is `R.string.suggestions`.
     DesktopNavItem.SUGGESTIONS -> AndroidStrings["suggestions"]
 }
-
-/**
- * Android's "更多" tab is a settings page: titled sections, one card each, and every entry a row. The Windows host keeps
- * its own entry points (recommendations, extensions, downloads, backups, browser) but draws them the same way, with a
- * leading icon and the current value in front of the chevron; the language/appearance/style chips become choice dialogs.
- */
-@Composable
-internal fun DesktopMorePanel(controller: DesktopController, enabled: Boolean, onExitRequest: () -> Unit = {}) {
-    val state by controller.state.collectAsState()
-    var dialog by remember { mutableStateOf<DesktopMoreDialog?>(null) }
-    Column(Modifier.widthIn(max = 720.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = LocalDesktopTopInset.current),
-        verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        SettingsSectionHeader(desktopText("more.features"))
-        SettingsGroup {
-            SettingsValueRow(desktopText("screens.readerSettings"), desktopText("reader.settingsSummary"), null, enabled,
-                { controller.showReaderSettings() }, testTag = "reader-settings-open",
-                leadingIcon = painterResource("icons/ic_read.svg"))
-            SettingsRowDivider()
-            // Android's playback settings: the player's backdrop, decoder and overlay opacities.
-            SettingsValueRow(AndroidStrings["playback_settings"], desktopText("playback.moreSummary"), null, enabled,
-                { controller.showPlaybackSettings() }, testTag = "playback-settings-open",
-                leadingIcon = painterResource("icons/ic_content_video.svg"))
-            SettingsRowDivider()
-            SettingsValueRow(AndroidStrings["source_preferences"], AndroidStrings["source_preferences_summary"], null, enabled,
-                { controller.showSourceSettings() }, testTag = "source-settings-open",
-                leadingIcon = painterResource("icons/ic_source_builtin.svg"))
-            SettingsRowDivider()
-            // Android's storage and network hub: the storage figures and the proxy that routes every request.
-            SettingsValueRow(AndroidStrings["storage_and_network"], desktopText("storage.moreSummary"), null, enabled,
-                { controller.showStorage() }, testTag = "storage-settings-open",
-                leadingIcon = painterResource("icons/ic_storage.svg"))
-            SettingsRowDivider()
-            // Android groups recommendations, statistics and their switches under one 服务 page.
-            SettingsValueRow(AndroidStrings["services"], desktopText("more.servicesSummary"), null,
-                enabled, { controller.showServices() }, testTag = "services-open",
-                leadingIcon = painterResource("icons/ic_suggestion.svg"))
-            SettingsRowDivider()
-            SettingsValueRow(desktopText("more.extensions"), AndroidStrings["extension_management_summary"], null, enabled,
-                { controller.showExtensions() }, testTag = "nav:${desktopText("more.extensions")}",
-                leadingIcon = painterResource("icons/ic_extension.svg"))
-            SettingsRowDivider()
-            SettingsValueRow(desktopText("more.downloads"), desktopText("more.downloadsSummary"), null, enabled,
-                { controller.showDownloads() }, testTag = "nav:${desktopText("more.downloads")}",
-                leadingIcon = painterResource("icons/ic_download.svg"))
-            SettingsRowDivider()
-            // Android's download settings; the Windows queue reads the same numbers, so this is not a dead page.
-            SettingsValueRow(desktopText("downloadsSettings.title"), desktopText("downloadsSettings.moreSummary"), null,
-                enabled, { controller.showDownloadSettings() }, testTag = "download-settings-open",
-                leadingIcon = painterResource("icons/ic_download.svg"))
-            SettingsRowDivider()
-            SettingsValueRow(desktopText("more.backups"), desktopText("more.backupsSummary"), null, enabled,
-                { controller.showBackups() }, testTag = "nav:${desktopText("more.backups")}",
-                leadingIcon = painterResource("icons/ic_backup_restore.svg"))
-            SettingsRowDivider()
-            // Android's nav configuration lives under appearance; here it edits the rail the window shows.
-            SettingsValueRow(AndroidStrings["main_screen_sections"], desktopText("navSettings.moreSummary"), null,
-                enabled, { controller.showNavigationConfig() }, testTag = "nav-config-open",
-                leadingIcon = painterResource("icons/ic_settings.svg"))
-        }
-        SettingsSectionHeader(desktopText("more.appearance"))
-        SettingsGroup {
-            // One press for a coherent look, above the fine-grained rows it writes: the dialog lists the exact theme
-            // and interface style each preset sets, and the row below takes it back.
-            SettingsValueRow(
-                desktopText("more.visualPreset"),
-                desktopText("more.visualPresetDetail"),
-                VisualPresets.byId(state.visualPreset)?.let { desktopText(it.titleKey) }
-                    ?: desktopText("visualPreset.none"),
-                enabled,
-                { dialog = DesktopMoreDialog.VISUAL_PRESET },
-                testTag = "visual-preset",
-            )
-            val undo = state.visualPresetUndo
-            if (undo != null) {
-                SettingsRowDivider()
-                SettingsValueRow(
-                    desktopText("visualPreset.undo"),
-                    desktopText(
-                        "visualPreset.undoDetail",
-                        undo[VisualPreferenceKeys.INTERFACE_STYLE]?.let { name ->
-                            DesktopInterfaceStyle.entries.firstOrNull { it.name == name }?.title
-                        } ?: "",
-                    ),
-                    null,
-                    enabled,
-                    { controller.undoVisualPreset() },
-                    testTag = "visual-preset-undo",
-                )
-            }
-            SettingsRowDivider()
-            SettingsValueRow(desktopText("more.theme"), null, state.appearance.title, enabled,
-                { dialog = DesktopMoreDialog.THEME }, testTag = "appearance")
-            SettingsRowDivider()
-            SettingsValueRow(desktopText("more.interfaceStyle"), null, state.interfaceStyle.title, enabled,
-                { dialog = DesktopMoreDialog.INTERFACE_STYLE }, testTag = "interface-style")
-            SettingsRowDivider()
-            SettingsValueRow(desktopText("glass.title"), desktopText("glass.moreSummary"), null, enabled,
-                { controller.showGlassSettings() }, testTag = "glass-settings-open")
-            SettingsRowDivider()
-            SettingsValueRow(desktopText("more.language"), desktopText("more.languageDetail"),
-                state.language?.let { tag -> DesktopLanguages.bundled.firstOrNull { it.tag == tag }?.nativeName ?: tag }
-                    ?: desktopText("more.languageSystem"),
-                enabled, { dialog = DesktopMoreDialog.LANGUAGE }, testTag = "language")
-        }
-        DesktopTrackerSettings(controller, state, enabled)
-        DesktopAppUpdateSection(controller, state, enabled, onExitRequest)
-        // Android keeps "crash logs" on the about screen itself, between the update card and the support links.
-        SettingsGroup {
-            SettingsValueRow(AndroidStrings["crash_logs"], AndroidStrings["crash_logs_summary"], null, enabled,
-                { controller.showCrashLogs() }, testTag = "app-crash-logs")
-        }
-        // Android's about screen keeps its links in a "support" group; on Windows they sit under the update card.
-        SettingsSectionHeader(AndroidStrings["about_group_support"])
-        SettingsGroup {
-            val links = remember { desktopAboutLinks() }
-            links.forEachIndexed { index, link ->
-                if (index > 0) SettingsRowDivider()
-                SettingsValueRow(link.title, link.url, null, enabled && link.openable,
-                    { controller.openExternalUrl(link.title, link.url) },
-                    testTag = "about-link:${link.key}")
-            }
-        }
-        SettingsSectionHeader(desktopText("more.advancedTools"))
-        SettingsGroup {
-            SettingsValueRow(desktopText("more.browser"), desktopText("more.browserSummary"), null, enabled,
-                { controller.browser() }, testTag = "nav:${desktopText("more.browser")}",
-                leadingIcon = painterResource("icons/ic_web.svg"))
-        }
-    }
-    when (dialog) {
-        DesktopMoreDialog.VISUAL_PRESET -> DesktopChoiceSettingsDialog(
-            title = desktopText("more.visualPreset"),
-            summary = desktopText("more.visualPresetDetail"),
-            bodyTag = "visual-preset-dialog",
-            optionTagPrefix = "visual-preset",
-            // The label carries the preview: what the preset sets is visible before anything is written.
-            options = VisualPresets.all.map { preset -> visualPresetLabel(preset) to preset.id },
-            selected = state.visualPreset,
-            enabled = enabled,
-            onPick = { id -> controller.applyVisualPreset(id); dialog = null },
-            onDismiss = { dialog = null },
-        )
-        DesktopMoreDialog.THEME -> DesktopChoiceSettingsDialog(
-            title = desktopText("more.theme"),
-            summary = null,
-            bodyTag = "appearance-dialog",
-            optionTagPrefix = "appearance",
-            options = DesktopAppearance.entries.map { it.title to it.name },
-            selected = state.appearance.name,
-            enabled = enabled,
-            onPick = { name -> controller.appearance(DesktopAppearance.valueOf(name)); dialog = null },
-            onDismiss = { dialog = null },
-        )
-        DesktopMoreDialog.INTERFACE_STYLE -> DesktopChoiceSettingsDialog(
-            title = desktopText("more.interfaceStyle"),
-            summary = null,
-            bodyTag = "interface-style-dialog",
-            optionTagPrefix = "interface-style",
-            options = DesktopInterfaceStyle.entries.map { it.title to it.name },
-            selected = state.interfaceStyle.name,
-            enabled = enabled,
-            onPick = { name -> controller.interfaceStyle(DesktopInterfaceStyle.valueOf(name)); dialog = null },
-            onDismiss = { dialog = null },
-        )
-        DesktopMoreDialog.LANGUAGE -> DesktopChoiceSettingsDialog(
-            title = desktopText("more.language"),
-            summary = desktopText("more.languageDetail"),
-            bodyTag = "language-dialog",
-            optionTagPrefix = "language",
-            options = listOf(desktopText("more.languageSystem") to "system") +
-                DesktopLanguages.bundled.map { it.nativeName to it.tag },
-            selected = state.language ?: "system",
-            enabled = enabled,
-            onPick = { tag -> controller.language(tag.takeUnless { it == "system" }); dialog = null },
-            onDismiss = { dialog = null },
-        )
-        null -> Unit
-    }
-}
-
-private enum class DesktopMoreDialog {
-    VISUAL_PRESET,
-    THEME,
-    INTERFACE_STYLE,
-    LANGUAGE,
-}
-
-/** "iOS · 分组 — 跟随系统 · iOS 风格": the preset's name plus the two values it writes, so the dialog previews it. */
-private fun visualPresetLabel(preset: VisualPreset): String {
-    val theme = DesktopAppearance.entries.firstOrNull { it.name == preset.values[VisualPreferenceKeys.THEME] }?.title.orEmpty()
-    val style = DesktopInterfaceStyle.entries.firstOrNull {
-        it.name == preset.values[VisualPreferenceKeys.INTERFACE_STYLE]
-    }?.title.orEmpty()
-    return "${desktopText(preset.titleKey)} — $theme · $style"
-}
-
-
 
 /** Android tablet details keep artwork/metadata separate from the independently scrolling chapter list. */
 @Composable

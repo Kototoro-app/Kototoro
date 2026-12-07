@@ -42,8 +42,7 @@ internal object DesktopReaderSettingsProbe {
                         waitForIdle()
                     }
                     idle()
-                    onNodeWithTag("nav:更多").performClick(); idle()
-                    onNodeWithTag("reader-settings-open").performScrollTo().performClick(); idle()
+                    controller.showReaderSettings(); idle()
                     check(controller.state.value.screen == DesktopScreen.READER_SETTINGS)
                     val initialMode = controller.state.value.readerSettings.mode
                     onNodeWithTag("reader-setting-mode").performScrollTo().performClick()

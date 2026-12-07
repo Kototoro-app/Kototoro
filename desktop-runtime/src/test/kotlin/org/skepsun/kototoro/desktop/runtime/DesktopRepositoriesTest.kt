@@ -359,6 +359,47 @@ class DesktopRepositoriesTest {
         }
     }
 
+    @Test
+    fun `a repository deleted while a refresh is in flight stays deleted`() = runBlocking<Unit> {
+        val body = encoded(index)
+        val requests = java.util.concurrent.atomic.AtomicInteger()
+        val received = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        serve(emptyMap()).use { server ->
+            // The first request saves the repository; the second one is held open so the deletion lands mid-refresh.
+            server.server.createContext("/index.pb") { exchange ->
+                if (requests.incrementAndGet() > 1) {
+                    received.countDown()
+                    assertTrue(release.await(10, TimeUnit.SECONDS))
+                }
+                exchange.sendResponseHeaders(200, body.size.toLong())
+                exchange.responseBody.use { it.write(body) }
+                exchange.close()
+            }
+            val address = server.url + "/index.pb"
+            val root = directory.resolve("data")
+            FileSourcePreferenceStore(root.resolve("prefs")).use { store ->
+                DesktopRepositories(root, store.open("repos")).use { repos ->
+                    repos.fetch(address)
+                    assertEquals(listOf(address), repos.saved().map { it.indexUrl })
+                    val refresh = async(Dispatchers.IO) { repos.fetch(address) }
+                    assertTrue(received.await(10, TimeUnit.SECONDS))
+                    assertTrue(repos.remove(address))
+                    release.countDown()
+                    // The refresh finishes with its catalog, but the saved list stays as the user left it.
+                    assertEquals(address, refresh.await().repository.indexUrl)
+                    assertTrue(repos.saved().isEmpty())
+                }
+            }
+            // And the deletion survives a restart: the refresh did not write the repository back to disk.
+            FileSourcePreferenceStore(root.resolve("prefs")).use { store ->
+                DesktopRepositories(root, store.open("repos")).use { repos ->
+                    assertTrue(repos.saved().isEmpty())
+                }
+            }
+        }
+    }
+
     private fun cs3(): ByteArray = ByteArrayOutputStream().also { output ->
         java.util.zip.ZipOutputStream(output).use { zip ->
             zip.putNextEntry(java.util.zip.ZipEntry("manifest.json"))

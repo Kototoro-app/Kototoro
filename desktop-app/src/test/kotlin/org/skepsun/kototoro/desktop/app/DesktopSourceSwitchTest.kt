@@ -229,4 +229,39 @@ class DesktopSourceSwitchTest {
         val stale = DesktopSourceFacets(ecosystems = setOf(SourceEcosystem.ANIYOMI), locales = setOf("zh"))
         assertEquals(DesktopSourceFacets(locales = setOf("zh")), stale.retainedIn(options))
     }
+
+    private fun packageSources(vararg names: String): Map<String, DesktopSourcePackage> =
+        names.associateWith { DesktopSourcePackage("pkg", "Package") }
+
+    @Test
+    fun `an open package header is followed by every member row`() {
+        val delta = listing("delta")
+        val entries = listOf(alpha, beta, delta, gamma)
+        val rows = buildSourceListRows(entries, packageSources("alpha", "beta", "delta"), emptySet())
+
+        assertEquals(5, rows.size)
+        val header = rows.first() as DesktopSourceListRow.PackageHeader
+        assertEquals("pkg", header.packageInfo.id)
+        assertEquals(3, header.sourceCount)
+        assertEquals(listOf(alpha, beta, delta), header.members)
+        assertEquals(DesktopSourceListRow.SourceRow(alpha, "pkg"), rows[1])
+        assertEquals(DesktopSourceListRow.SourceRow(gamma), rows.last())
+    }
+
+    @Test
+    fun `a folded package header keeps its members out of the list`() {
+        val entries = listOf(alpha, beta, gamma)
+        val rows = buildSourceListRows(entries, packageSources("alpha", "beta"), setOf("pkg"))
+
+        assertEquals(2, rows.size)
+        assertEquals(2, (rows.first() as DesktopSourceListRow.PackageHeader).sourceCount)
+        assertEquals(DesktopSourceListRow.SourceRow(gamma), rows.last())
+    }
+
+    @Test
+    fun `packages with a single visible source stay flat rows`() {
+        val rows = buildSourceListRows(listOf(alpha, gamma), packageSources("alpha"), emptySet())
+
+        assertEquals(listOf(DesktopSourceListRow.SourceRow(alpha), DesktopSourceListRow.SourceRow(gamma)), rows)
+    }
 }

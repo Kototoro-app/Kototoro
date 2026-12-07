@@ -31,10 +31,7 @@ internal object DesktopReplaceRulesProbe {
                     waitForIdle()
                 }
                 fun openPage() {
-                    onNodeWithTag("nav:更多").performClick()
-                    waitUntil(timeoutMillis = 15_000) { controller.state.value.screen == DesktopScreen.MORE }
-                    idle()
-                    onNodeWithTag("reader-settings-open").performScrollTo().performClick()
+                    controller.showReaderSettings()
                     waitUntil(timeoutMillis = 15_000) { controller.state.value.screen == DesktopScreen.READER_SETTINGS }
                     idle()
                     onNodeWithTag("reader-setting-replace-rules").performScrollTo().performClick()

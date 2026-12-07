@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -119,50 +120,96 @@ data class DesktopSourceFilter(
 @Composable
 internal fun DesktopSourceFilterControls(filter: DesktopSourceFilter, sources: List<SourceListing>,
     onChange: (DesktopSourceFilter) -> Unit, enabled: Boolean, tagPrefix: String,
+    vertical: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {}) {
     val enabledTags = remember(sources) { DesktopSourceFilter.enabledTags(sources) }
     val enabledTabs = remember(sources) { DesktopSourceFilter.enabledTabs(sources) }
     val controlHeight = org.skepsun.kototoro.core.ui.theme.LocalInterfaceStyleTokens.current.topBarButtonSize
-    DesktopControlSurface(Modifier.height(controlHeight), RoundedCornerShape(percent = 50)) {
-        Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            var typeMenu by remember { mutableStateOf(false) }
-            Box {
-                TextButton({ typeMenu = true }, enabled = enabled, modifier = Modifier.testTag("$tagPrefix-content-type"),
-                    colors = ButtonDefaults.textButtonColors(contentColor =
-                        if (filter.tab != BrowseGroupTab.All) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant)) { Text(filter.tab.desktopTitle()) }
-                DropdownMenu(typeMenu && enabled, { typeMenu = false }) {
-                    DesktopContentTabs.forEach { tab ->
-                        DropdownMenuItem({ Text(tab.desktopTitle()) }, onClick = {
-                            typeMenu = false
-                            onChange(filter.copy(tab = tab))
-                        }, enabled = tab in enabledTabs, modifier = Modifier.testTag("$tagPrefix-content-type:${tab.tag()}"),
-                            trailingIcon = if (tab == filter.tab) {
-                                { Icon(painterResource("icons/ic_check.svg"), null, tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp)) }
-                            } else null)
+    if (vertical) {
+        DesktopControlSurface(Modifier.wrapContentWidth().height(controlHeight * 2 - 4.dp), RoundedCornerShape(percent = 50)) {
+            Column(Modifier.padding(vertical = 4.dp).wrapContentWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                var typeMenu by remember { mutableStateOf(false) }
+                Box {
+                    TextButton({ typeMenu = true }, enabled = enabled, modifier = Modifier.testTag("$tagPrefix-content-type"),
+                        colors = ButtonDefaults.textButtonColors(contentColor =
+                            if (filter.tab != BrowseGroupTab.All) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant)) { Text(filter.tab.desktopTitle()) }
+                    DropdownMenu(typeMenu && enabled, { typeMenu = false }) {
+                        DesktopContentTabs.forEach { tab ->
+                            DropdownMenuItem({ Text(tab.desktopTitle()) }, onClick = {
+                                typeMenu = false
+                                onChange(filter.copy(tab = tab))
+                            }, enabled = tab in enabledTabs, modifier = Modifier.testTag("$tagPrefix-content-type:${tab.tag()}"),
+                                trailingIcon = if (tab == filter.tab) {
+                                    { Icon(painterResource("icons/ic_check.svg"), null, tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)) }
+                                } else null)
+                        }
                     }
                 }
-            }
-            var tagMenu by remember { mutableStateOf(false) }
-            Box {
-                TopBarIconAction(painterResource(filter.tags.singleOrNull()?.desktopIcon() ?: "icons/ic_filter_menu.svg"),
-                    desktopText("source.type"), { tagMenu = true }, active = filter.tags.isNotEmpty(), enabled = enabled,
-                    modifier = Modifier.testTag("$tagPrefix-source-tags"))
-                DropdownMenu(tagMenu && enabled, { tagMenu = false }) {
-                    SourceTypeMenuItems(
-                        allLabel = desktopText("common.all"),
-                        entries = SourceTag.menuOrder(DesktopSourceTagEntries, filter.tags).map { tag ->
-                            SourceTypeMenuEntry(tag, tag.desktopTitle(), painterResource(tag.desktopIcon()),
-                                selected = tag in filter.tags, enabled = tag in enabledTags)
-                        },
-                        onSelect = { tag -> tagMenu = false; onChange(filter.toggle(tag)) },
-                        allModifier = Modifier.testTag("$tagPrefix-source-tag:all"),
-                        entryModifier = { Modifier.testTag("$tagPrefix-source-tag:${it.id}") },
-                    )
+                var tagMenu by remember { mutableStateOf(false) }
+                Box {
+                    TopBarIconAction(painterResource(filter.tags.singleOrNull()?.desktopIcon() ?: "icons/ic_filter_menu.svg"),
+                        desktopText("source.type"), { tagMenu = true }, active = filter.tags.isNotEmpty(), enabled = enabled,
+                        modifier = Modifier.testTag("$tagPrefix-source-tags"))
+                    DropdownMenu(tagMenu && enabled, { tagMenu = false }) {
+                        SourceTypeMenuItems(
+                            allLabel = desktopText("common.all"),
+                            entries = SourceTag.menuOrder(DesktopSourceTagEntries, filter.tags).map { tag ->
+                                SourceTypeMenuEntry(tag, tag.desktopTitle(), painterResource(tag.desktopIcon()),
+                                    selected = tag in filter.tags, enabled = tag in enabledTags)
+                            },
+                            onSelect = { tag -> tagMenu = false; onChange(filter.toggle(tag)) },
+                            allModifier = Modifier.testTag("$tagPrefix-source-tag:all"),
+                            entryModifier = { Modifier.testTag("$tagPrefix-source-tag:${it.id}") },
+                        )
+                    }
                 }
+                Row(content = actions)
             }
-            actions()
+        }
+    } else {
+        DesktopControlSurface(Modifier.height(controlHeight), RoundedCornerShape(percent = 50)) {
+            Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                var typeMenu by remember { mutableStateOf(false) }
+                Box {
+                    TextButton({ typeMenu = true }, enabled = enabled, modifier = Modifier.testTag("$tagPrefix-content-type"),
+                        colors = ButtonDefaults.textButtonColors(contentColor =
+                            if (filter.tab != BrowseGroupTab.All) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant)) { Text(filter.tab.desktopTitle()) }
+                    DropdownMenu(typeMenu && enabled, { typeMenu = false }) {
+                        DesktopContentTabs.forEach { tab ->
+                            DropdownMenuItem({ Text(tab.desktopTitle()) }, onClick = {
+                                typeMenu = false
+                                onChange(filter.copy(tab = tab))
+                            }, enabled = tab in enabledTabs, modifier = Modifier.testTag("$tagPrefix-content-type:${tab.tag()}"),
+                                trailingIcon = if (tab == filter.tab) {
+                                    { Icon(painterResource("icons/ic_check.svg"), null, tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)) }
+                                } else null)
+                        }
+                    }
+                }
+                var tagMenu by remember { mutableStateOf(false) }
+                Box {
+                    TopBarIconAction(painterResource(filter.tags.singleOrNull()?.desktopIcon() ?: "icons/ic_filter_menu.svg"),
+                        desktopText("source.type"), { tagMenu = true }, active = filter.tags.isNotEmpty(), enabled = enabled,
+                        modifier = Modifier.testTag("$tagPrefix-source-tags"))
+                    DropdownMenu(tagMenu && enabled, { tagMenu = false }) {
+                        SourceTypeMenuItems(
+                            allLabel = desktopText("common.all"),
+                            entries = SourceTag.menuOrder(DesktopSourceTagEntries, filter.tags).map { tag ->
+                                SourceTypeMenuEntry(tag, tag.desktopTitle(), painterResource(tag.desktopIcon()),
+                                    selected = tag in filter.tags, enabled = tag in enabledTags)
+                            },
+                            onSelect = { tag -> tagMenu = false; onChange(filter.toggle(tag)) },
+                            allModifier = Modifier.testTag("$tagPrefix-source-tag:all"),
+                            entryModifier = { Modifier.testTag("$tagPrefix-source-tag:${it.id}") },
+                        )
+                    }
+                }
+                actions()
+            }
         }
     }
 }

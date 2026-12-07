@@ -1,5 +1,9 @@
 package org.skepsun.kototoro.desktop.app
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
@@ -24,9 +28,14 @@ class DesktopSourceAddressDetectionTest {
         runDesktopComposeUiTest(width = 900, height = 900) {
             setContent {
                 DesktopTheme {
+                    var address by remember { mutableStateOf("") }
                     DesktopExtensionImportDialog(
                         enabled = true,
                         error = null,
+                        address = address,
+                        onAddressChange = { address = it },
+                        name = "",
+                        onNameChange = {},
                         onDismiss = {},
                         onRepository = {},
                         onSource = { _, _ -> },
@@ -46,9 +55,14 @@ class DesktopSourceAddressDetectionTest {
         runDesktopComposeUiTest(width = 900, height = 900) {
             setContent {
                 DesktopTheme {
+                    var address by remember { mutableStateOf("") }
                     DesktopExtensionImportDialog(
                         enabled = true,
                         error = null,
+                        address = address,
+                        onAddressChange = { address = it },
+                        name = "",
+                        onNameChange = {},
                         onDismiss = {},
                         onRepository = {},
                         onSource = { _, _ -> },

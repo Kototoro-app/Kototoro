@@ -62,11 +62,8 @@ internal object DesktopBrokenSourcesProbe {
                     }
                 }
                 idle()
-                onNodeWithTag("nav:更多").performClick()
-                waitUntil(timeoutMillis = 15_000) { controller.state.value.screen == DesktopScreen.MORE }
-                idle()
                 // The source settings no longer carry the extension rows.
-                onNodeWithTag("source-settings-open").performScrollTo().performClick()
+                controller.showSourceSettings()
                 waitUntil(timeoutMillis = 15_000) { controller.state.value.screen == DesktopScreen.SOURCE_SETTINGS }
                 idle()
                 onNodeWithTag("source-setting-show-broken").assertDoesNotExist()

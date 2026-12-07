@@ -39,9 +39,7 @@ internal object DesktopChangelogProbe {
                     waitForIdle()
                 }
                 idle()
-                onNodeWithTag("nav:更多").performClick()
-                waitUntil(timeoutMillis = 15_000) { controller.state.value.screen == DesktopScreen.MORE }
-                idle()
+                openMoreEntry(controller, "ABOUT", "more-app-updates")
 
                 // Android's about group carries the changelog; the Windows card offers the same door.
                 onNodeWithTag("app-update-changelog").performScrollTo().assertExists()
@@ -108,7 +106,7 @@ internal object DesktopChangelogProbe {
                 onNodeWithTag("changelog-back").performClick()
                 waitUntil(timeoutMillis = 15_000) { controller.state.value.screen == DesktopScreen.MORE }
                 idle()
-                onNodeWithTag("app-update-changelog").performScrollTo().assertExists()
+                openMoreEntry(controller, "ABOUT", "more-app-updates")
                 // Entering the page again reuses the load instead of asking the channel twice.
                 onNodeWithTag("app-update-changelog").performClick()
                 waitUntil(timeoutMillis = 15_000) { controller.state.value.screen == DesktopScreen.CHANGELOG }

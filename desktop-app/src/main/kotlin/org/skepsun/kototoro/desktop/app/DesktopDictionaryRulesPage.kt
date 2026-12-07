@@ -11,9 +11,6 @@ import org.skepsun.kototoro.core.ui.buttons.OutlinedButton
 import org.skepsun.kototoro.core.ui.settings.DictionaryRuleEditorDialog
 import org.skepsun.kototoro.core.ui.settings.DictionaryRuleUiModel
 import org.skepsun.kototoro.core.ui.settings.DictionaryRulesContent
-import java.io.File
-import javax.swing.JFileChooser
-import javax.swing.filechooser.FileNameExtensionFilter
 
 /** The host owns file selection, table observation and successful-save dismissal; cards and drafts are shared. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -64,22 +61,13 @@ internal fun DesktopDictionaryRulesPage(controller: DesktopController, state: De
 
 private fun DictionaryRule.toUiModel() = DictionaryRuleUiModel(name, urlRule, showRule, enabled, sortNumber.toString())
 
-/** Android's SAF create/open document, replaced by the host's file chooser; the codec and file name are shared. */
+/** Android's SAF create/open document, replaced by the host's native picker; the codec and file name are shared. */
 private fun importDictionaryRules(controller: DesktopController) {
-    val chooser = JFileChooser().apply {
-        fileFilter = FileNameExtensionFilter(desktopText("dictionaryRules.filter"), "json")
-    }
-    if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
-        controller.importDictionaryRules(chooser.selectedFile.toPath())
-    }
+    DesktopFileDialogs.openFile(desktopText("dictionaryRules.filter"), "json")
+        ?.let { controller.importDictionaryRules(it.toPath()) }
 }
 
 private fun exportDictionaryRules(controller: DesktopController) {
-    val chooser = JFileChooser().apply {
-        fileFilter = FileNameExtensionFilter(desktopText("dictionaryRules.filter"), "json")
-        selectedFile = File("kototoro-dictionary-rules.json")
-    }
-    if (chooser.showSaveDialog(null) == JFileChooser.APPROVE_OPTION) {
-        controller.exportDictionaryRules(chooser.selectedFile.toPath())
-    }
+    DesktopFileDialogs.saveFile(desktopText("dictionaryRules.filter"), "kototoro-dictionary-rules.json", "json")
+        ?.let { controller.exportDictionaryRules(it.toPath()) }
 }

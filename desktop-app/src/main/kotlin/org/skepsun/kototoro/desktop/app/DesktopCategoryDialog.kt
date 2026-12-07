@@ -20,17 +20,17 @@ import org.skepsun.kototoro.desktop.runtime.DesktopLibraryCategory
  * that in a dialog over the grid so the tab rail and the cards stay visible while the list changes.
  */
 @Composable
-internal fun DesktopCategoryDialog(controller: DesktopController, state: DesktopAppState, onDismiss: () -> Unit) {
+internal fun DesktopCategoryDialog(controller: DesktopController, state: DesktopAppState,
+    newTitle: String, onNewTitleChange: (String) -> Unit, onDismiss: () -> Unit) {
     val categories = state.library.categories
     val enabled = !state.busy
-    var newTitle by remember { mutableStateOf("") }
     var editingId by remember { mutableStateOf<Long?>(null) }
     var editingTitle by remember { mutableStateOf("") }
     val submitNew = {
         val title = newTitle.trim()
         if (title.isNotEmpty()) {
             controller.createCategory(title)
-            newTitle = ""
+            onNewTitleChange("")
         }
     }
     AlertDialog(
@@ -54,7 +54,7 @@ internal fun DesktopCategoryDialog(controller: DesktopController, state: Desktop
                 }
                 HorizontalDivider()
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(newTitle, { newTitle = it }, singleLine = true,
+                    OutlinedTextField(newTitle, onNewTitleChange, singleLine = true,
                         label = { Text(desktopText("library.categoryName")) },
                         enabled = enabled, modifier = Modifier.weight(1f).testTag("category-new-field"))
                     Button(onClick = submitNew, enabled = enabled && newTitle.isNotBlank(),

@@ -32,7 +32,6 @@ import org.skepsun.kototoro.reader.ui.compose.design.ReaderOptionSwitchRow
 import java.nio.file.Files
 import java.nio.file.StandardOpenOption.CREATE_NEW
 import java.nio.file.StandardOpenOption.WRITE
-import javax.swing.JFileChooser
 
 @Composable
 internal fun DesktopNovelTranslationOptions(
@@ -239,13 +238,12 @@ internal fun DesktopNovelTranslationOptions(
                         runEdit { service.edit(bookId, chapterId, settings.target, paragraph.key, null) }
                     }, enabled = paragraph.key in translation.edits) { Text(AndroidStrings["restore"]) }
                     TextButton(onClick = {
-                        val chooser = JFileChooser().apply { selectedFile = java.io.File("translation.txt") }
-                        if (chooser.showSaveDialog(null) == JFileChooser.APPROVE_OPTION) {
-                            val file = chooser.selectedFile
-                            runEdit {
-                                val body = paragraphs.joinToString("\n\n") { translation.forParagraph(it.key) ?: it.text }
-                                Files.writeString(file.toPath(), body, CREATE_NEW, WRITE)
-                            }
+                        // The native save dialog; the write below still refuses to clobber an existing file.
+                        val file = DesktopFileDialogs.saveFile(AndroidStrings["export"], "translation.txt")
+                            ?: return@TextButton
+                        runEdit {
+                            val body = paragraphs.joinToString("\n\n") { translation.forParagraph(it.key) ?: it.text }
+                            Files.writeString(file.toPath(), body, CREATE_NEW, WRITE)
                         }
                     }) { Text(AndroidStrings["export"]) }
                 }

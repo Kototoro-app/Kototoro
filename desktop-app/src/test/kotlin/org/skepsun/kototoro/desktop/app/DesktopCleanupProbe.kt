@@ -59,10 +59,7 @@ internal object DesktopCleanupProbe {
                     }
                 }
                 idle()
-                onNodeWithTag("nav:更多").performClick()
-                waitUntil(timeoutMillis = 15_000) { controller.state.value.screen == DesktopScreen.MORE }
-                idle()
-                onNodeWithTag("storage-settings-open").performScrollTo().performClick()
+                controller.showStorage()
                 waitUntil(timeoutMillis = 15_000) { controller.state.value.screen == DesktopScreen.STORAGE }
                 idle()
 

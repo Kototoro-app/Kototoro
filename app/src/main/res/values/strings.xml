@@ -2198,6 +2198,7 @@
     <string name="show_updated">Show updated</string>
     <string name="webtoon_gaps">Gaps in webtoon mode</string>
     <string name="webtoon_gaps_summary">Show vertical gaps between pages in webtoon mode</string>
+    <string name="reader_webtoon_width">Webtoon width</string>
     <string name="enable_pull_gesture_title">Enable pull gesture</string>
     <string name="enable_pull_gesture_summary">Use pull gesture to switch chapters in webtoon</string>
 

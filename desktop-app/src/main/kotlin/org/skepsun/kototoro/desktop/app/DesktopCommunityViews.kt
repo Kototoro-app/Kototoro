@@ -12,6 +12,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -56,7 +61,14 @@ internal fun DesktopCommunityRating(controller: DesktopController, content: Sour
     if (comments != null) {
         Dialog(onDismissRequest = community::closeComments, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Surface(
-                Modifier.widthIn(max = 640.dp).fillMaxWidth(0.9f).height(640.dp).testTag("community-comments-dialog"),
+                Modifier.widthIn(max = 640.dp).fillMaxWidth(0.9f).height(640.dp)
+                    .testTag("community-comments-dialog")
+                    .onPreviewKeyEvent { event ->
+                        if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
+                            community.closeComments()
+                            true
+                        } else false
+                    },
                 shape = RoundedCornerShape(28.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
             ) {

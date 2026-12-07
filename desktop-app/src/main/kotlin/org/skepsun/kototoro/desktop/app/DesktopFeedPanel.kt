@@ -97,6 +97,7 @@ internal fun DesktopFeedPanel(controller: DesktopController, state: DesktopAppSt
     FloatingTopBarScaffold(
         modifier = Modifier.fillMaxSize().testTag("feed-panel"),
         backdropColor = Canvas, scrimColor = Canvas,
+        topBarWidth = Modifier.desktopRailBleed().fillMaxWidth(),
         topBar = {
             Box(Modifier.fillMaxWidth().padding(top = inset, bottom = 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
