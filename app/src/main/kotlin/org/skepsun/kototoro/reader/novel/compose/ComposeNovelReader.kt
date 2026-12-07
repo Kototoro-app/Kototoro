@@ -333,6 +333,11 @@ fun ComposeNovelChapter(
         .asPaddingValues()
         .calculateTopPadding()
     val gestureModifier = Modifier.novelReaderGestures(onTap, onLongPress, textSelectionActive)
+    // Filtered once per chapter instead of once per paragraph per composition; the result is the
+    // same list for every block of the chapter.
+    val chapterMarkings = remember(novelMarkings, chapterId) {
+        novelMarkings.filter { it.chapterId == chapterId }
+    }
     NovelSelectionContainer(
         chapterId = chapterId,
         chapterIndex = chapterIndex,
@@ -368,17 +373,34 @@ fun ComposeNovelChapter(
                     )
 
                     is NovelDocumentBlock.Text -> {
-                        val original = formatNovelParagraphText(
-                            text = block.original,
-                            indentEnabled = settings.enableParagraphIndent,
-                            spacingLines = settings.paragraphSpacingLines,
-                        )
-                        val translated = block.translation?.let {
+                        // Formatting used to run on every composition of the paragraph (and the
+                        // AnnotatedString was rebuilt from it), so a newly visible paragraph paid
+                        // for it twice while scrolling. Keyed on the paragraph and its settings.
+                        val original = remember(
+                            block.key,
+                            block.original,
+                            settings.enableParagraphIndent,
+                            settings.paragraphSpacingLines,
+                        ) {
                             formatNovelParagraphText(
-                                text = it,
+                                text = block.original,
                                 indentEnabled = settings.enableParagraphIndent,
                                 spacingLines = settings.paragraphSpacingLines,
                             )
+                        }
+                        val translated = remember(
+                            block.key,
+                            block.translation,
+                            settings.enableParagraphIndent,
+                            settings.paragraphSpacingLines,
+                        ) {
+                            block.translation?.let {
+                                formatNovelParagraphText(
+                                    text = it,
+                                    indentEnabled = settings.enableParagraphIndent,
+                                    spacingLines = settings.paragraphSpacingLines,
+                                )
+                            }
                         }
                         val style = MaterialTheme.typography.bodyLarge.copy(
                             fontFamily = fontFamily,
@@ -389,6 +411,11 @@ fun ComposeNovelChapter(
                         )
                         if (block.translation == null) {
                             if (block.inlineImages.isEmpty()) {
+                                val highlightColor = MaterialTheme.colorScheme.secondaryContainer
+                                val annotatedText = remember(block.key, styledBlocks, original, style) {
+                                    styledBlocks[block.key]?.toAnnotatedString(style)
+                                        ?: AnnotatedString(original)
+                                }
                                 val indentDelta = if (original.startsWith(NOVEL_PARAGRAPH_INDENT) &&
                                     !block.original.startsWith(NOVEL_PARAGRAPH_INDENT)
                                 ) {
@@ -396,21 +423,35 @@ fun ComposeNovelChapter(
                                 } else {
                                     0
                                 }
-                                NovelMarkingText(
-                                    text = highlightedNovelText(
-                                        text = styledBlocks[block.key]?.toAnnotatedString(style) ?: AnnotatedString(original),
+                                val markedText = remember(
+                                    annotatedText,
+                                    block.sourceRange,
+                                    highlightColor,
+                                    chapterMarkings,
+                                    indentDelta,
+                                    chapterId,
+                                    ttsHighlightChapterId,
+                                    ttsHighlightRange,
+                                    markingHighlightRange,
+                                    markingHighlightText,
+                                ) {
+                                    highlightedNovelText(
+                                        text = annotatedText,
                                         sourceRange = block.sourceRange,
                                         highlightRange = if (chapterId == ttsHighlightChapterId) ttsHighlightRange else null,
-                                        highlightColor = MaterialTheme.colorScheme.secondaryContainer,
+                                        highlightColor = highlightColor,
                                         highlightIndentDelta = indentDelta,
-                                        markings = novelMarkings.filter { it.chapterId == chapterId },
+                                        markings = chapterMarkings,
                                         transientHighlightRange = markingHighlightRange,
                                         transientHighlightText = markingHighlightText,
-                                    ),
+                                    )
+                                }
+                                NovelMarkingText(
+                                    text = markedText,
                                     style = style,
                                     textAlign = alignment,
                                     sourceRange = block.sourceRange,
-                                    markings = novelMarkings.filter { it.chapterId == chapterId },
+                                    markings = chapterMarkings,
                                     onMarkingClick = onMarkingClick,
                                     textSelectionActive = textSelectionActive,
                                 )

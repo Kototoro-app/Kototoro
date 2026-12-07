@@ -10,6 +10,9 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.ComposeFoundationFlags
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.hilt.work.HiltWorkerFactory
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.room.InvalidationTracker
 import androidx.work.Configuration
 import dagger.hilt.EntryPoint
@@ -22,6 +25,8 @@ import com.kyant.backdrop.BackdropQuality
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttp
 import org.acra.ACRA
 import org.acra.ReportField
@@ -52,6 +57,7 @@ import org.skepsun.kototoro.parsers.util.suspendlazy.getOrNull
 import org.skepsun.kototoro.settings.work.WorkScheduleManager
 import java.security.Security
 import javax.inject.Provider
+import kotlin.coroutines.resume
 
 open class BaseApp : App(), Configuration.Provider, SingletonImageLoader.Factory {
 
@@ -155,6 +161,24 @@ open class BaseApp : App(), Configuration.Provider, SingletonImageLoader.Factory
                 entryPoint.cloudstreamRuntimeManager().initialize()
             } catch (e: Throwable) {
                 e.printStackTrace()
+            }
+        }
+        // The extension scan unpacks every installed bundle and is the single heaviest step of startup;
+        // keep it off the first frame and start it once the first screen is actually shown. A start
+        // without any screen (WorkManager SuggestionsWorker) never receives ON_RESUME, so the wait is
+        // capped at 5 seconds and the scan runs anyway.
+        processLifecycleScope.launch(Dispatchers.IO) {
+            withTimeoutOrNull(5_000) {
+                suspendCancellableCoroutine<Unit> { cont ->
+                    val observer = object : DefaultLifecycleObserver {
+                        override fun onResume(owner: LifecycleOwner) {
+                            owner.lifecycle.removeObserver(this)
+                            if (cont.isActive) cont.resume(Unit)
+                        }
+                    }
+                    ProcessLifecycleOwner.get().lifecycle.addObserver(observer)
+                    cont.invokeOnCancellation { ProcessLifecycleOwner.get().lifecycle.removeObserver(observer) }
+                }
             }
             try {
                 org.skepsun.kototoro.core.extensions.GlobalExtensionManager.initialize(this@BaseApp)

@@ -33,6 +33,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -597,7 +598,9 @@ fun KototoroApp(
 
     var topBarHeightPx by chromeScrollState.topBarHeightPx
     var bottomNavHeightPx by remember { mutableIntStateOf(0) }
-    var bottomNavOffset by chromeScrollState.bottomNavOffset
+    // Held as a State instead of a delegated local: the nested-scroll writer lives outside
+    // composition, and only the few read sites below may subscribe to it.
+    val bottomNavOffsetState = chromeScrollState.bottomNavOffset
     var isLandscapeRailInteracting by remember { mutableStateOf(false) }
     val chromeState = rememberKototoroAppChromeState()
     val isSearchOverlayVisible by chromeState.isSearchOverlayVisible
@@ -660,13 +663,13 @@ fun KototoroApp(
                 }
                 val dy = available.y
                 if (!isNavBarPinned && dy != 0f) {
-                    bottomNavOffset = if (isLandscapeNavigation) {
+                    bottomNavOffsetState.floatValue = if (isLandscapeNavigation) {
                         0f
                     } else {
-                        hideNavBarOffset(bottomNavOffset, dy, bottomNavHeightPx.toFloat())
+                        hideNavBarOffset(bottomNavOffsetState.floatValue, dy, bottomNavHeightPx.toFloat())
                     }
                 } else if (isNavBarPinned) {
-                    bottomNavOffset = 0f
+                    bottomNavOffsetState.floatValue = 0f
                 }
                 return androidx.compose.ui.geometry.Offset.Zero
             }
@@ -685,7 +688,7 @@ fun KototoroApp(
         object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
             override fun onPreScroll(available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
                 if (!isNavBarPinned && !isLandscapeNavigation && !isSearchOverlayMounted && !isLandscapeRailInteracting) {
-                    bottomNavOffset = revealNavBarOffset(bottomNavOffset, available.y, bottomNavHeightPx.toFloat())
+                    bottomNavOffsetState.floatValue = revealNavBarOffset(bottomNavOffsetState.floatValue, available.y, bottomNavHeightPx.toFloat())
                 }
                 return androidx.compose.ui.geometry.Offset.Zero
             }
@@ -944,7 +947,14 @@ fun KototoroApp(
     } else {
         0f
     }
-    val effectiveBottomNavOffset = if (isChromeOffsetFromCurrentDestination) bottomNavOffset else 0f
+    // Derived so composition subscribes to the destination-gated value, not to the raw offset:
+    // while another destination owns the offset (transition in/out) the raw float is not read at
+    // all, and consumers read this State lazily (deferred layout / effects) instead of at the root.
+    val effectiveBottomNavOffsetState = remember(bottomNavOffsetState, isChromeOffsetFromCurrentDestination) {
+        derivedStateOf {
+            if (isChromeOffsetFromCurrentDestination) bottomNavOffsetState.floatValue else 0f
+        }
+    }
     val scrollAlpha = if (!isChromeVisible) 0f else {
         val maxCollapse = topBarHeightPx.toFloat()
         if (maxCollapse <= 0f) 1f
@@ -1019,7 +1029,18 @@ fun KototoroApp(
     val extraPinnedBottomInsetPx = with(density) {
         if (isNavBarPinned && !isFloating) 12.dp.roundToPx() else 0
     }
-    val visibleBottomNavInsetPx = (bottomNavHeightPx - effectiveBottomNavOffset).coerceAtLeast(0f).toInt() + extraPinnedBottomInsetPx
+    // Gated on whole pixels: the bar offset moves by sub-pixel fractions every frame while the
+    // content inset below only ever uses the integer value, so the root must not read the float.
+    val visibleBottomNavInsetPx by remember(
+        effectiveBottomNavOffsetState,
+        bottomNavHeightPx,
+        extraPinnedBottomInsetPx,
+    ) {
+        derivedStateOf {
+            (bottomNavHeightPx - effectiveBottomNavOffsetState.value).coerceAtLeast(0f).toInt() +
+                extraPinnedBottomInsetPx
+        }
+    }
     val contentBottomInsetPx = if (!shouldReserveChromeInsets) {
         0
     } else if (isLandscapeNavigation) {
@@ -1065,7 +1086,7 @@ fun KototoroApp(
         contentTopInsetPx = contentTopInsetPx,
         contentBottomInsetPx = contentBottomInsetPx,
         effectiveTopBarOffset = effectiveTopBarOffset,
-        effectiveBottomNavOffset = effectiveBottomNavOffset,
+        effectiveBottomNavOffset = { effectiveBottomNavOffsetState.value },
         onNavDestinationChanged = onNavDestinationChanged,
         onContentInsetsChanged = onContentInsetsChanged,
     )
@@ -1082,10 +1103,17 @@ fun KototoroApp(
         // Content-overlap under the floating top chrome (0f at the top, 1f once the list has
         // scrolled at least one top-bar-height). Deliberately position-derived (never velocity),
         // smoothed with a short tween (Material: snappy, iOS: slightly longer).
-        val rawChromeScrollOverlap = if (topBarHeightPx > 0) {
-            (-chromeScrollState.totalContentScrollOffset.floatValue / topBarHeightPx.toFloat()).coerceIn(0f, 1f)
-        } else {
-            0f
+        // Derived from the raw offset: the offset itself changes on every scroll pixel while this
+        // value saturates at 0/1, so reading it directly re-ran the whole chrome scope each frame.
+        val rawChromeScrollOverlap by remember(chromeScrollState, topBarHeightPx) {
+            derivedStateOf {
+                if (topBarHeightPx > 0) {
+                    (-chromeScrollState.totalContentScrollOffset.floatValue / topBarHeightPx.toFloat())
+                        .coerceIn(0f, 1f)
+                } else {
+                    0f
+                }
+            }
         }
         val overlapTweenMillis = if (motionStyle == MotionStyle.IOS) 240 else 120
         val chromeScrollOverlap by animateFloatAsState(
@@ -1404,7 +1432,7 @@ fun KototoroApp(
                         chromeSharedTransitionScope = chromeSharedTransitionScope,
                         heroTransitionInProgress = heroTransitionInProgress,
                         isDetailsChromeTransitionPending = isDetailsChromeTransitionPending,
-                        effectiveBottomNavOffset = effectiveBottomNavOffset,
+                        effectiveBottomNavOffset = { effectiveBottomNavOffsetState.value },
                         onLandscapeRailInteractingChange = { isLandscapeRailInteracting = it },
                         onBottomNavHeightMeasured = { newHeight ->
                             if (bottomNavHeightPx != newHeight) {
@@ -1533,7 +1561,6 @@ fun KototoroApp(
                                         isLandscapeNavigation = isLandscapeNavigation,
                                         navigationInsetEdge = navigationInsetEdge,
                                         contentPadding = contentPadding,
-                                        bottomBarOffsetPx = effectiveBottomNavOffset,
                                         bottomBarHeightPx = bottomNavHeightPx,
                                         pageSaveHelper = pageSaveHelper,
                                         onDetailsTransitionRequested = {
@@ -1999,7 +2026,7 @@ private fun KototoroAppChromeEffects(
     contentTopInsetPx: Int,
     contentBottomInsetPx: Int,
     effectiveTopBarOffset: Float,
-    effectiveBottomNavOffset: Float,
+    effectiveBottomNavOffset: () -> Float,
     onNavDestinationChanged: (Int) -> Unit,
     onContentInsetsChanged: (Int, Int) -> Unit,
 ): androidx.compose.runtime.State<androidx.compose.ui.geometry.Rect?> {
@@ -2130,7 +2157,7 @@ private fun KototoroAppChromeEffects(
                 "route=$currentDestinationRoute owner=$currentTopBarOwnerKey restored=$isActiveSpaceRestored " +
                 "offsetRoute=$offsetDestinationRoute offsetOwner=$offsetDestinationOwnerKey " +
                 "topOffset=${topAppBarState.heightOffset} effectiveTop=$effectiveTopBarOffset " +
-                "bottomOffset=$bottomNavOffset effectiveBottom=$effectiveBottomNavOffset " +
+                "bottomOffset=$bottomNavOffset effectiveBottom=${effectiveBottomNavOffset()} " +
                 "topInset=$contentTopInsetPx bottomInset=$contentBottomInsetPx chrome=$shouldShowChrome"
         }
     }
