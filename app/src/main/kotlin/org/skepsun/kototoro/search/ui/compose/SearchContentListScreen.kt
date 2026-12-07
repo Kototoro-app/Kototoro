@@ -48,6 +48,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -378,6 +379,7 @@ fun AppSearchContentListRoute(
     ) {
         isTabletListFilterPanelDefaultOpen
     }
+    val hideInLibrary by viewModel.filterCoordinator.hideInLibrary.collectAsState()
     val globalTagBlacklist by settings.observeAsState(AppSettings.KEY_GLOBAL_TAG_BLACKLIST) {
         this.globalTagBlacklist
     }
@@ -894,6 +896,9 @@ fun AppSearchContentListRoute(
                                     authors = authorsProperty.availableItems,
                                     selectedAuthor = authorsProperty.selectedItems.firstOrNull(),
                                     blacklistedTagCount = globalTagBlacklist.size,
+                                    showHideInLibrary = !viewModel.source.isLocal,
+                                    hideInLibrary = hideInLibrary,
+                                    onHideInLibraryChange = viewModel.filterCoordinator::setHideInLibrary,
                                     onOpenGlobalTagBlacklist = appRouter::openGlobalTagBlacklist,
                                     onRefreshFilters = viewModel.filterCoordinator::refreshFilters,
                                     onSortOrderChange = viewModel.filterCoordinator::setSortOrder,
@@ -1001,6 +1006,9 @@ fun AppSearchContentListRoute(
                             authors = authorsProperty.availableItems,
                             selectedAuthor = authorsProperty.selectedItems.firstOrNull(),
                             blacklistedTagCount = globalTagBlacklist.size,
+                            showHideInLibrary = !viewModel.source.isLocal,
+                            hideInLibrary = hideInLibrary,
+                            onHideInLibraryChange = viewModel.filterCoordinator::setHideInLibrary,
                             onOpenGlobalTagBlacklist = appRouter::openGlobalTagBlacklist,
                             onRefreshFilters = viewModel.filterCoordinator::refreshFilters,
                             onSortOrderChange = viewModel.filterCoordinator::setSortOrder,

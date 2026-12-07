@@ -23,6 +23,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -101,6 +102,10 @@ internal fun SearchFilterPanel(
     onRenameSavedFilter: (Int, String) -> Unit = { _, _ -> },
     onDeleteSavedFilter: (Int) -> Unit = {},
     onSetSavedFilterAutoEnabled: (Int, Boolean) -> Unit = { _, _ -> },
+    /** Shows the "hide titles already in library" switch; off for local sources. */
+    showHideInLibrary: Boolean = false,
+    hideInLibrary: Boolean = false,
+    onHideInLibraryChange: (Boolean) -> Unit = {},
     /** Shows a close button in the header (the tablet drawer). */
     onClose: (() -> Unit)? = null,
 ) {
@@ -244,6 +249,22 @@ internal fun SearchFilterPanel(
                     onClick = onOpenGlobalTagBlacklist,
                     compact = true,
                 )
+            }
+        }
+
+        if (showHideInLibrary) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.hide_titles_in_library),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                Switch(checked = hideInLibrary, onCheckedChange = onHideInLibraryChange)
             }
         }
 
