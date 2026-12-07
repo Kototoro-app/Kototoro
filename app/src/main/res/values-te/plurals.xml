@@ -64,4 +64,36 @@
         <item quantity="one">%1$d టైటిల్ వరుసగా %2$d లేదా అంతకంటే ఎక్కువ తనిఖీలలో విఫలమైంది</item>
         <item quantity="other">%1$d టైటిళ్లు వరుసగా %2$d లేదా అంతకంటే ఎక్కువ తనిఖీలలో విఫలమయ్యాయి</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">%1$d సాధ్యమైన నకలు సమూహం ఈ దిగుమతిలో వచ్చింది.</item>
+        <item quantity="other">%1$d సాధ్యమైన నకలు సమూహాలు ఈ దిగుమతిలో వచ్చాయి.</item>
+    </plurals>
+    <plurals name="search_result_count">
+        <item quantity="one">%d ఫలితం</item>
+        <item quantity="other">%d ఫలితాలు</item>
+    </plurals>
+    <plurals name="search_result_count_so_far">
+        <item quantity="one">%d ఫలితం ఇప్పటివరకు</item>
+        <item quantity="other">%d ఫలితాలు ఇప్పటివరకు</item>
+    </plurals>
+    <plurals name="search_source_progress">
+        <item quantity="one">%1$d/%2$d సోర్స్</item>
+        <item quantity="other">%1$d/%2$d సోర్సులు</item>
+    </plurals>
+    <plurals name="search_failure_count">
+        <item quantity="one">%d విఫలమైంది</item>
+        <item quantity="other">%d విఫలమయ్యాయి</item>
+    </plurals>
+    <plurals name="search_sources_searched">
+        <item quantity="one">%d సోర్స్ శోధించబడింది</item>
+        <item quantity="other">%d సోర్సులు శోధించబడ్డాయి</item>
+    </plurals>
+    <plurals name="search_retrying_sources">
+        <item quantity="one">%d సోర్స్ను మళ్లీ ప్రయత్నిస్తోంది…</item>
+        <item quantity="other">%d సోర్సులను మళ్లీ ప్రయత్నిస్తోంది…</item>
+    </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">%1$d కృతి</item>
+        <item quantity="other">%1$d కృతులు</item>
+    </plurals>
 </resources>

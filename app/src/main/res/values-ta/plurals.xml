@@ -64,4 +64,36 @@
         <item quantity="one">%1$d தலைப்பு தொடர்ந்து %2$d முறை அல்லது அதற்கு மேல் சோதனைகளில் தோல்வியடைந்தது</item>
         <item quantity="other">%1$d தலைப்புகள் தொடர்ந்து %2$d முறை அல்லது அதற்கு மேல் சோதனைகளில் தோல்வியடைந்தன</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">%1$d சாத்தியமான நகல் குழு இந்த இறக்குமதியில் வந்தது.</item>
+        <item quantity="other">%1$d சாத்தியமான நகல் குழுக்கள் இந்த இறக்குமதியில் வந்தன.</item>
+    </plurals>
+    <plurals name="search_result_count">
+        <item quantity="one">%d முடிவு</item>
+        <item quantity="other">%d முடிவுகள்</item>
+    </plurals>
+    <plurals name="search_result_count_so_far">
+        <item quantity="one">%d முடிவு இதுவரை</item>
+        <item quantity="other">%d முடிவுகள் இதுவரை</item>
+    </plurals>
+    <plurals name="search_source_progress">
+        <item quantity="one">%1$d/%2$d மூலம்</item>
+        <item quantity="other">%1$d/%2$d மூலங்கள்</item>
+    </plurals>
+    <plurals name="search_failure_count">
+        <item quantity="one">%d தோல்வி</item>
+        <item quantity="other">%d தோல்விகள்</item>
+    </plurals>
+    <plurals name="search_sources_searched">
+        <item quantity="one">%d மூலம் தேடப்பட்டது</item>
+        <item quantity="other">%d மூலங்கள் தேடப்பட்டன</item>
+    </plurals>
+    <plurals name="search_retrying_sources">
+        <item quantity="one">%d மூலத்தை மீண்டும் முயற்சிக்கிறது…</item>
+        <item quantity="other">%d மூலங்களை மீண்டும் முயற்சிக்கிறது…</item>
+    </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">%1$d படைப்பு</item>
+        <item quantity="other">%1$d படைப்புகள்</item>
+    </plurals>
 </resources>

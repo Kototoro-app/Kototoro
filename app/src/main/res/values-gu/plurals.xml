@@ -64,4 +64,36 @@
         <item quantity="one">%1$d શીર્ષક સળંગ %2$d કે વધુ ચકાસણીમાં નિષ્ફળ ગયું</item>
         <item quantity="other">%1$d શીર્ષકો સળંગ %2$d કે વધુ ચકાસણીમાં નિષ્ફળ ગયા</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">આ આયાત સાથે %1$d સંભવિત ડુપ્લિકેટ જૂથ આવ્યું.</item>
+        <item quantity="other">આ આયાત સાથે %1$d સંભવિત ડુપ્લિકેટ જૂથો આવ્યાં.</item>
+    </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">%1$d કૃતિ</item>
+        <item quantity="other">%1$d કૃતિઓ</item>
+    </plurals>
+    <plurals name="search_failure_count">
+        <item quantity="one">%d નિષ્ફળ</item>
+        <item quantity="other">%d નિષ્ફળ</item>
+    </plurals>
+    <plurals name="search_result_count">
+        <item quantity="one">%d પરિણામ</item>
+        <item quantity="other">%d પરિણામ</item>
+    </plurals>
+    <plurals name="search_result_count_so_far">
+        <item quantity="one">અત્યાર સુધી %d પરિણામ</item>
+        <item quantity="other">અત્યાર સુધી %d પરિણામ</item>
+    </plurals>
+    <plurals name="search_retrying_sources">
+        <item quantity="one">%d સ્ત્રોત ફરી પ્રયાસ…</item>
+        <item quantity="other">%d સ્ત્રોતો ફરી પ્રયાસ…</item>
+    </plurals>
+    <plurals name="search_source_progress">
+        <item quantity="one">%1$d/%2$d સ્ત્રોત</item>
+        <item quantity="other">%1$d/%2$d સ્ત્રોત</item>
+    </plurals>
+    <plurals name="search_sources_searched">
+        <item quantity="one">%d સ્ત્રોત શોધાયા</item>
+        <item quantity="other">%d સ્ત્રોત શોધાયા</item>
+    </plurals>
 </resources>

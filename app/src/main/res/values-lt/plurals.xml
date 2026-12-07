@@ -3,74 +3,145 @@
     <plurals name="new_chapters">
         <item quantity="one">%1$d naujas skyrius</item>
         <item quantity="few">%1$d nauji skyriai</item>
+        <item quantity="many">%1$d naujo skyriaus</item>
         <item quantity="other">%1$d naujų skyrių</item>
     </plurals>
     <plurals name="items">
         <item quantity="one">%1$d pranešimas</item>
         <item quantity="few">%1$d pranešimai</item>
+        <item quantity="many">%1$d pranešimo</item>
         <item quantity="other">%1$d pranešimų</item>
     </plurals>
     <plurals name="minutes_ago">
         <item quantity="one">prieš %1$d min</item>
         <item quantity="few">prieš %1$d min</item>
+        <item quantity="many">prieš %1$d min</item>
         <item quantity="other">prieš %1$d min</item>
     </plurals>
     <plurals name="chapters">
         <item quantity="one">%1$d skyrius</item>
         <item quantity="few">%1$d skyriai</item>
+        <item quantity="many">%1$d skyriaus</item>
         <item quantity="other">%1$d skyrių</item>
     </plurals>
     <plurals name="hours">
         <item quantity="one">%1$d val</item>
         <item quantity="few">%1$d val</item>
+        <item quantity="many">%1$d val</item>
         <item quantity="other">%1$d val</item>
     </plurals>
     <plurals name="minutes">
         <item quantity="one">%1$d min</item>
         <item quantity="few">%1$d min</item>
+        <item quantity="many">%1$d min</item>
         <item quantity="other">%1$d min</item>
     </plurals>
     <plurals name="hours_ago">
         <item quantity="one">prieš %1$d val</item>
         <item quantity="few">prieš %1$d val</item>
+        <item quantity="many">prieš %1$d val</item>
         <item quantity="other">prieš %1$d val</item>
     </plurals>
     <plurals name="days_ago">
         <item quantity="one">prieš %1$d dieną</item>
         <item quantity="few">prieš %1$d dienas</item>
+        <item quantity="many">prieš %1$d dienos</item>
         <item quantity="other">prieš %1$d dienų</item>
     </plurals>
     <plurals name="months_ago">
         <item quantity="one">prieš %1$d mėn</item>
         <item quantity="few">prieš %1$d mėn</item>
+        <item quantity="many">prieš %1$d mėn</item>
         <item quantity="other">prieš %1$d mėn</item>
     </plurals>
     <plurals name="feed_timeline_updates">
         <item quantity="one">%1$d atnaujinimas</item>
+        <item quantity="few">%1$d atnaujinimai</item>
+        <item quantity="many">%1$d atnaujinimo</item>
         <item quantity="other">%1$d atnaujinimai</item>
     </plurals>
     <plurals name="history_grouped_sources">
         <item quantity="one">%1$d šaltinis</item>
+        <item quantity="few">%1$d šaltiniai</item>
+        <item quantity="many">%1$d šaltinio</item>
         <item quantity="other">%1$d šaltiniai</item>
     </plurals>
     <plurals name="home_enabled_sources">
         <item quantity="one">%1$d įjungtas šaltinis</item>
+        <item quantity="few">%1$d įjungti šaltiniai</item>
+        <item quantity="many">%1$d įjungto šaltinio</item>
         <item quantity="other">%1$d įjungti šaltiniai</item>
     </plurals>
     <plurals name="home_updates_new_chapters">
         <item quantity="one">%1$d naujas skyrius</item>
+        <item quantity="few">%1$d nauji skyriai</item>
+        <item quantity="many">%1$d naujo skyriaus</item>
         <item quantity="other">%1$d nauji skyriai</item>
     </plurals>
     <plurals name="old_chapters_in_total">
         <item quantity="one">Iš viso %1$d senas skyrius</item>
+        <item quantity="few">Iš viso %1$d seni skyriai</item>
+        <item quantity="many">Iš viso %1$d seno skyriaus</item>
         <item quantity="other">Iš viso %1$d senų skyrių</item>
     </plurals>
     <plurals name="tracker_failed_in_a_row">
         <item quantity="one">Nepavyko %1$d kartą iš eilės</item>
+        <item quantity="few">Nepavyko %1$d kartus iš eilės</item>
+        <item quantity="many">Nepavyko %1$d karto iš eilės</item>
         <item quantity="other">Nepavyko %1$d kartus iš eilės</item>
     </plurals>
     <plurals name="tracker_failing_titles_summary">
         <item quantity="one">%1$d pavadinimui nepavyko %2$d patikrinimai ar daugiau iš eilės</item>
+        <item quantity="few">%1$d pavadinimams nepavyko %2$d patikrinimai ar daugiau iš eilės</item>
+        <item quantity="many">%1$d pavadinimo nepavyko %2$d patikrinimai ar daugiau iš eilės</item>
         <item quantity="other">%1$d pavadinimams nepavyko %2$d patikrinimai ar daugiau iš eilės</item>
+    </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">Su šiuo importu atėjo %1$d galima dublikatų grupė.</item>
+        <item quantity="few">Su šiuo importu atėjo %1$d galimos dublikatų grupės.</item>
+        <item quantity="many">Su šiuo importu atėjo %1$d galimos dublikatų grupės.</item>
+        <item quantity="other">Su šiuo importu atėjo %1$d galimų dublikatų grupių.</item>
+    </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">%1$d kūrinys</item>
+        <item quantity="few">%1$d kūriniai</item>
+        <item quantity="many">%1$d kūrinio</item>
+        <item quantity="other">%1$d kūrinių</item>
+    </plurals>
+    <plurals name="search_failure_count">
+        <item quantity="one">%d nepavyko</item>
+        <item quantity="few">%d nepavyko</item>
+        <item quantity="many">%d nepavyko</item>
+        <item quantity="other">%d nepavyko</item>
+    </plurals>
+    <plurals name="search_result_count">
+        <item quantity="one">%d rezultatas</item>
+        <item quantity="few">%d rezultatai</item>
+        <item quantity="many">%d rezultato</item>
+        <item quantity="other">%d rezultatų</item>
+    </plurals>
+    <plurals name="search_result_count_so_far">
+        <item quantity="one">%d rezultatas iki šiol</item>
+        <item quantity="few">%d rezultatai iki šiol</item>
+        <item quantity="many">%d rezultato iki šiol</item>
+        <item quantity="other">%d rezultatų iki šiol</item>
+    </plurals>
+    <plurals name="search_retrying_sources">
+        <item quantity="one">%d šaltinis bandomas dar kartą…</item>
+        <item quantity="few">%d šaltiniai bandomi dar kartą…</item>
+        <item quantity="many">%d šaltinio bandoma dar kartą…</item>
+        <item quantity="other">%d šaltinių bandoma dar kartą…</item>
+    </plurals>
+    <plurals name="search_source_progress">
+        <item quantity="one">%1$d/%2$d šaltinis</item>
+        <item quantity="few">%1$d/%2$d šaltiniai</item>
+        <item quantity="many">%1$d/%2$d šaltinio</item>
+        <item quantity="other">%1$d/%2$d šaltinių</item>
+    </plurals>
+    <plurals name="search_sources_searched">
+        <item quantity="one">%d šaltinis ieškotas</item>
+        <item quantity="few">%d šaltiniai ieškoti</item>
+        <item quantity="many">%d šaltinio ieškota</item>
+        <item quantity="other">%d šaltinių ieškota</item>
     </plurals>
 </resources>
