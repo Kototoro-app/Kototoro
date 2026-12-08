@@ -1,0 +1,8 @@
+{
+  "_comment": "Bangumi 镜像根域名清单（按优先级排序，客户端自动推导 https://api.<domain> 并实测连通性与延迟）。仅在 bangumi.wiki 探测接口不可达时作为回退清单，可在不发版的情况下远程更新。",
+  "mirrors": [
+    "bgm.lat",
+    "bangumi.lat",
+    "bangumi.vip"
+  ]
+}
