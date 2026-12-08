@@ -9,6 +9,8 @@ import androidx.media3.common.ParserException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.extractor.Extractor
@@ -24,6 +26,8 @@ import io.mockk.verify
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.SocketTimeoutException
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -31,11 +35,14 @@ import okhttp3.Request
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.parsers.model.ContentExternalTrack
 
@@ -279,6 +286,108 @@ class PlaybackMediaSourceTest {
         assertEquals(42L, source.open(spec))
         assertEquals(3, attempts)
         assertEquals(0, failures.size)
+    }
+
+    @Test
+    fun `unresponsive subtitle server delays open by a single bounded attempt`() {
+        withSubtitleServer(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE)) { server, spec ->
+            val failures = mutableListOf<Throwable>()
+            val source = subtitleSource(OkHttpClient().forSubtitleLoading(), failures)
+
+            val startedAt = System.nanoTime()
+            assertEquals(0L, source.open(spec))
+            val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
+            source.close()
+
+            assertTrue(elapsedMs < 10_000, "open took ${elapsedMs}ms")
+            assertEquals(1, server.requestCount)
+            assertEquals(1, failures.size)
+        }
+    }
+
+    @Test
+    fun `slow but responsive subtitle server is still used`() {
+        withSubtitleServer(MockResponse().setBody("WEBVTT").setHeadersDelay(2, TimeUnit.SECONDS)) { _, spec ->
+            val failures = mutableListOf<Throwable>()
+            val source = subtitleSource(OkHttpClient().forSubtitleLoading(), failures)
+
+            assertEquals(6L, source.open(spec))
+            source.close()
+            assertEquals(0, failures.size)
+        }
+    }
+
+    @Test
+    fun `OkHttp call timeout is reported as a failure rather than a cancellation`() {
+        withSubtitleServer(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE)) { _, spec ->
+            val failures = mutableListOf<Throwable>()
+            val client = OkHttpClient().forSubtitleLoading(readTimeoutMs = 5_000, callTimeoutMs = 300)
+            val source = subtitleSource(client, failures, retryWindowMs = 0L)
+
+            assertEquals(0L, source.open(spec))
+            source.close()
+            assertEquals(1, failures.size)
+        }
+    }
+
+    @Test
+    fun `interrupting a wrapped open is a cancellation without retry or failure report`() {
+        withSubtitleServer(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE)) { server, spec ->
+            val failures = mutableListOf<Throwable>()
+            val source = subtitleSource(OkHttpClient().forSubtitleLoading(), failures)
+            var thrown: Throwable? = null
+            var interruptFlagAfterOpen = true
+            val loader = thread {
+                thrown = runCatching { source.open(spec) }.exceptionOrNull()
+                interruptFlagAfterOpen = Thread.currentThread().isInterrupted
+            }
+
+            server.takeRequest(5, TimeUnit.SECONDS)
+            loader.interrupt()
+            loader.join(5_000)
+
+            assertFalse(loader.isAlive)
+            val error = assertInstanceOf(HttpDataSource.HttpDataSourceException::class.java, thrown)
+            assertInstanceOf(InterruptedIOException::class.java, error.cause)
+            // The real wrapping leaves no interrupt flag behind: only the cause chain identifies it.
+            assertFalse(interruptFlagAfterOpen)
+            assertEquals(1, server.requestCount)
+            assertEquals(0, failures.size)
+        }
+    }
+
+    @Test
+    fun `subtitle timeouts do not change the video client`() {
+        val video = OkHttpClient.Builder().readTimeout(60, TimeUnit.SECONDS).build()
+        val subtitle = video.forSubtitleLoading()
+
+        assertEquals(60_000, video.readTimeoutMillis)
+        assertEquals(0, video.callTimeoutMillis)
+        assertEquals(6_000, subtitle.readTimeoutMillis)
+        assertFalse(video.dispatcher === subtitle.dispatcher)
+    }
+
+    private fun withSubtitleServer(response: MockResponse, block: (MockWebServer, DataSpec) -> Unit) {
+        MockWebServer().use { server ->
+            repeat(3) { server.enqueue(response) }
+            server.start()
+            val url = server.url("/track.vtt").toString()
+            val uri = mockk<Uri> { every { this@mockk.toString() } returns url }
+            block(server, DataSpec(uri))
+        }
+    }
+
+    private fun subtitleSource(
+        client: OkHttpClient,
+        failures: MutableList<Throwable>,
+        retryWindowMs: Long? = null,
+    ): FaultTolerantSubtitleDataSource {
+        val delegate = OkHttpDataSource.Factory(client).createDataSource()
+        return if (retryWindowMs == null) {
+            FaultTolerantSubtitleDataSource(delegate, { failures += it })
+        } else {
+            FaultTolerantSubtitleDataSource(delegate, { failures += it }, retryWindowMs = retryWindowMs)
+        }
     }
 
     @Test

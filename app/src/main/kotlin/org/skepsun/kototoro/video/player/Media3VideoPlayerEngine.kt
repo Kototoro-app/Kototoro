@@ -63,7 +63,9 @@ import java.io.InterruptedIOException
 import java.net.SocketTimeoutException
 import java.net.URI
 import java.util.concurrent.CopyOnWriteArraySet
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import okhttp3.Dispatcher
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 
@@ -88,6 +90,7 @@ class Media3VideoPlayerEngine(
         val requestedAtMs: Long,
     )
 
+    private val subtitleHttpClient by lazy { httpClient.forSubtitleLoading() }
     private val listeners = CopyOnWriteArraySet<VideoPlayerEngine.Listener>()
     private val handler = Handler(Looper.getMainLooper())
     private val trackSelector = DefaultTrackSelector(context)
@@ -271,7 +274,7 @@ class Media3VideoPlayerEngine(
         httpInterceptor: Interceptor? = null,
         onFailure: (Throwable) -> Unit,
     ): DataSource.Factory {
-        val upstream = OkHttpDataSource.Factory(httpClient.withPlaybackInterceptor(httpInterceptor))
+        val upstream = OkHttpDataSource.Factory(subtitleHttpClient.withPlaybackInterceptor(httpInterceptor))
             .setDefaultRequestProperties(headers.filterUnsafeRequestHeaders())
         val baseFactory = DefaultDataSource.Factory(appContext, upstream)
         return DataSource.Factory {
@@ -705,6 +708,32 @@ internal fun OkHttpClient.withPlaybackInterceptor(interceptor: Interceptor?): Ok
             .build()
     }
 
+/**
+ * Playback waits for every merged subtitle source to open, so subtitle requests get much shorter
+ * timeouts than the video. The separate [Dispatcher] keeps hanging subtitle calls from queueing
+ * behind each other (queue time is not covered by any timeout) or occupying the video's slots.
+ */
+internal fun OkHttpClient.forSubtitleLoading(
+    connectTimeoutMs: Long = SUBTITLE_CONNECT_TIMEOUT_MS,
+    readTimeoutMs: Long = SUBTITLE_READ_TIMEOUT_MS,
+    callTimeoutMs: Long = SUBTITLE_CALL_TIMEOUT_MS,
+): OkHttpClient = newBuilder()
+    .connectTimeout(connectTimeoutMs, TimeUnit.MILLISECONDS)
+    .readTimeout(readTimeoutMs, TimeUnit.MILLISECONDS)
+    .callTimeout(callTimeoutMs, TimeUnit.MILLISECONDS)
+    .dispatcher(
+        Dispatcher().apply {
+            maxRequests = SUBTITLE_MAX_CONCURRENT_REQUESTS
+            maxRequestsPerHost = SUBTITLE_MAX_CONCURRENT_REQUESTS
+        },
+    )
+    .build()
+
+private const val SUBTITLE_CONNECT_TIMEOUT_MS = 5_000L
+private const val SUBTITLE_READ_TIMEOUT_MS = 6_000L
+private const val SUBTITLE_CALL_TIMEOUT_MS = 20_000L
+private const val SUBTITLE_MAX_CONCURRENT_REQUESTS = 32
+
 internal fun mergePlaybackTrackHeaders(
     primaryHeaders: Map<String, String>,
     trackHeaders: Map<String, String>?,
@@ -782,6 +811,8 @@ private fun describeSubtitleLoadError(error: Throwable): String {
  * Wraps an external subtitle [DataSource] so network/HTTP errors on one subtitle track resolve
  * cleanly to an empty stream instead of failing the entire [MergingMediaSource], while preserving
  * load cancellation ([InterruptedIOException] / thread interruption) and bounded transient retries.
+ * A retry is only started within [retryWindowMs] of the first attempt: quick failures are retried,
+ * while an unresponsive server costs a single timeout.
  */
 @OptIn(UnstableApi::class)
 internal class FaultTolerantSubtitleDataSource(
@@ -789,6 +820,7 @@ internal class FaultTolerantSubtitleDataSource(
     private val onFailure: (Throwable) -> Unit,
     private val maxTransientRetries: Int = DEFAULT_SUBTITLE_TRANSIENT_RETRIES,
     private val retryDelayMs: Long = DEFAULT_SUBTITLE_RETRY_DELAY_MS,
+    private val retryWindowMs: Long = DEFAULT_SUBTITLE_RETRY_WINDOW_MS,
 ) : DataSource {
     private var failed = false
     private var lastUri: Uri? = null
@@ -800,13 +832,15 @@ internal class FaultTolerantSubtitleDataSource(
     override fun open(dataSpec: DataSpec): Long {
         failed = false
         lastUri = dataSpec.uri
+        val startedAtNs = System.nanoTime()
         for (attempt in 0..maxTransientRetries) {
             try {
                 return delegate.open(dataSpec)
             } catch (error: IOException) {
                 runCatching { delegate.close() }
                 if (error.isSubtitleLoadCancellation()) throw error
-                if (attempt < maxTransientRetries && error.isRetryableSubtitleError()) {
+                val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAtNs)
+                if (attempt < maxTransientRetries && elapsedMs < retryWindowMs && error.isRetryableSubtitleError()) {
                     if (retryDelayMs > 0L) {
                         try {
                             Thread.sleep(retryDelayMs)
@@ -848,12 +882,25 @@ internal class FaultTolerantSubtitleDataSource(
     private companion object {
         const val DEFAULT_SUBTITLE_TRANSIENT_RETRIES = 2
         const val DEFAULT_SUBTITLE_RETRY_DELAY_MS = 200L
+        const val DEFAULT_SUBTITLE_RETRY_WINDOW_MS = 3_000L
     }
 }
 
-private fun IOException.isSubtitleLoadCancellation(): Boolean =
-    (this is InterruptedIOException && this !is SocketTimeoutException) ||
-        Thread.currentThread().isInterrupted
+/**
+ * Media3's OkHttpDataSource wraps every failure, and an interrupt during open() clears the thread's
+ * interrupt flag, so the cause chain has to be searched. Socket and OkHttp/Okio deadline timeouts
+ * are also [InterruptedIOException]s but are ordinary failures.
+ */
+private fun IOException.isSubtitleLoadCancellation(): Boolean {
+    if (Thread.currentThread().isInterrupted) return true
+    val interrupted = generateSequence<Throwable>(this) { it.cause }
+        .take(8)
+        .firstOrNull { it is InterruptedIOException }
+        ?: return false
+    return interrupted !is SocketTimeoutException &&
+        interrupted.message != "timeout" &&
+        interrupted.message != "deadline reached"
+}
 
 @OptIn(UnstableApi::class)
 private fun IOException.isRetryableSubtitleError(): Boolean {
