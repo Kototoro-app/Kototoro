@@ -43,6 +43,9 @@ internal class ParserSourceConfig(private val preferences: SourcePreferences) : 
     fun remove(key: String): Boolean =
         preferences.edit(SourcePreferenceEdit(changes = mapOf(key to null)))
 
+    /** Whether the user stored a value for [key] (so its reset row can be shown). */
+    fun contains(key: String): Boolean = key in preferences.snapshot()
+
     companion object {
         internal fun isValidDomain(value: String): Boolean {
             if (value.isEmpty() || value.any { it.isWhitespace() || it in "/\\?#@" }) return false

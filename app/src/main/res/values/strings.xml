@@ -2811,6 +2811,11 @@
     <string name="basic_info">Basic info</string>
     <string name="source_name">Source name</string>
     <string name="source_url">Source URL</string>
+    <string name="settings_source_address_title">Source address</string>
+    <string name="settings_source_address_summary">The https base address the source\'s requests use. Leave it empty to use the source\'s default. Cookies and the session go to this address.</string>
+    <string name="settings_source_address_reset_summary">Restores the address shipped with the source.</string>
+    <string name="settings_source_address_invalid">Enter a valid https address, for example https://example.com</string>
+    <string name="settings_source_address_unsupported">This source computes its address and cannot be changed here.</string>
     <string name="source_group">Group</string>
     <string name="source_group_manga">Manga Sources</string>
     <string name="source_group_novel">Novel Sources</string>
