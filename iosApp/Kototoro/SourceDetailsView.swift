@@ -442,19 +442,65 @@ struct SourceWorkDetailsView: View {
     }
 
     @ViewBuilder private var trackingSupplement: some View {
-        if let tracking = library.library?.tracking, let item = supplementItem,
-           entry.supplement != nil || entry.supplementError != nil {
-            Section {
-                TrackingSupplementContent(entry: entry, inset: 0) {
-                    relatedSelection = TrackingPreviewSelection(item: $0, tracking: tracking)
-                } retry: {
-                    entry.loadSupplement(item, tracking: tracking, force: true)
+        if let tracking = library.library?.tracking, let item = supplementItem {
+            if let supplement = entry.supplement {
+                if !supplement.characters.isEmpty {
+                    Section {
+                        TrackingPeopleRow(values: supplement.characters, title: String(localized: "角色与声优"), inset: 0)
+                            .padding(.vertical, 6)
+                            .listRowBackground(Color.clear)
+                            .listRowInsets(EdgeInsets())
+                    }
+                    .listRowSeparator(.hidden)
                 }
-                .padding(.vertical, 6)
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets())
+                if !supplement.staff.isEmpty {
+                    Section {
+                        TrackingPeopleRow(values: supplement.staff, title: String(localized: "创作者与制作人员"), inset: 0)
+                            .padding(.vertical, 6)
+                            .listRowBackground(Color.clear)
+                            .listRowInsets(EdgeInsets())
+                    }
+                    .listRowSeparator(.hidden)
+                }
+                if !supplement.related.isEmpty {
+                    Section {
+                        TrackingRelatedRow(values: supplement.related, title: String(localized: "关联作品"),
+                                           identifier: "related", inset: 0) {
+                            relatedSelection = TrackingPreviewSelection(item: $0, tracking: tracking)
+                        }
+                        .padding(.vertical, 6)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets())
+                    }
+                    .listRowSeparator(.hidden)
+                }
+                if !supplement.recommendations.isEmpty {
+                    Section {
+                        TrackingRelatedRow(values: supplement.recommendations, title: String(localized: "你可能也喜欢"),
+                                           identifier: "recommendations", inset: 0) {
+                            relatedSelection = TrackingPreviewSelection(item: $0, tracking: tracking)
+                        }
+                        .padding(.vertical, 6)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets())
+                    }
+                    .listRowSeparator(.hidden)
+                }
+            } else if let error = entry.supplementError {
+                Section {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(error).font(.caption).foregroundStyle(.secondary)
+                        Button("重试补充资料") {
+                            entry.loadSupplement(item, tracking: tracking, force: true)
+                        }
+                        .font(.subheadline)
+                    }
+                    .padding(.vertical, 6)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
+                }
+                .listRowSeparator(.hidden)
             }
-            .listRowSeparator(.hidden)
         }
     }
 
@@ -645,7 +691,7 @@ struct SourceWorkDetailsView: View {
                         trackingItem: supplementItem,
                         supplement: entry.supplement,
                         tracking: library.library?.tracking,
-                        community: nil,
+                        community: community,
                         accountsModel: library.trackingAccounts,
                         inset: 0,
                         onRefreshSupplement: {
@@ -659,25 +705,7 @@ struct SourceWorkDetailsView: View {
                     .listRowInsets(EdgeInsets())
                 }
                 .listRowSeparator(.hidden)
-                if let community {
-                    Section {
-                        WorkCommunitySection(
-                            content: details,
-                            trackingItem: nil,
-                            supplement: nil,
-                            tracking: nil,
-                            community: community,
-                            accountsModel: library.trackingAccounts,
-                            inset: 0,
-                            onRefreshSupplement: {}
-                        )
-                        .padding(.vertical, 6)
-                        .listRowBackground(Color.clear)
-                        .listRowInsets(EdgeInsets())
-                    }
-                    .listRowSeparator(.hidden)
-                    .id(Self.commentsSectionID)
-                }
+                .id(Self.commentsSectionID)
             }
         }
         .listStyle(.plain)
@@ -778,7 +806,8 @@ struct SourceWorkDetailsView: View {
             }
         }
         .sheet(isPresented: $changingSource) {
-            SourceChangeView(runtime: model.runtime, content: model.details ?? model.content) { target in
+            SourceChangeView(runtime: model.runtime, content: model.details ?? model.content,
+                             preloadedMatches: entry.matcher.matches) { target in
                 model.changeContent(target)
                 metadataContent = nil
                 recordError = nil
@@ -824,7 +853,8 @@ struct SourceWorkDetailsView: View {
         }
         .onChange(of: reading == nil) { _, closed in if closed { Task { await refreshRecords() } } }
         .navigationDestination(isPresented: $showingAllChapters) {
-            DetailsChaptersView(model: model, resume: $resume, refresh: refreshDetails, refreshRecords: refreshRecords)
+            DetailsChaptersView(model: model, resume: $resume, refresh: refreshDetails, refreshRecords: refreshRecords,
+                                trackingEpisodes: entry.supplement?.episodes ?? [])
         }
         .navigationDestination(isPresented: $showingBookmarks) {
             DetailsBookmarksView(model: model, bookmarks: $bookmarks, refreshRecords: refreshRecords)
@@ -1506,6 +1536,14 @@ struct SourceWorkDetailsView: View {
             .buttonStyle(.borderless)
             .pickerStyle(.menu)
             .tint(model.isVideo ? .primary : .accentColor)
+            if model.isVideo, let episodes = entry.supplement?.episodes, !episodes.isEmpty {
+                let aired = TrackingEpisodeHelpers.airedCount(in: episodes)
+                if aired > all.count {
+                    Text("追踪站已播至第 \(aired) 集（当前来源更新至第 \(all.count) 集）")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
 
             if preview.isEmpty {
                 Text("暂无章节").foregroundStyle(.secondary).accessibilityIdentifier("details.empty")

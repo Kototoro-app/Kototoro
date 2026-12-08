@@ -833,10 +833,8 @@ struct TrackingConnectionView: View {
         var id: String { url }
     }
 
-    private static let builtInMirrors: [(url: String, label: String)] = [
+    private static let builtInEndpoints: [(url: String, label: String)] = [
         ("https://api.bgm.tv", "Bangumi 官方"),
-        ("https://api.bangumi.pro", "bangumi.pro"),
-        ("https://api.bangumi.wiki", "bangumi.wiki"),
     ]
 
     var body: some View {
@@ -862,7 +860,6 @@ struct TrackingConnectionView: View {
             Section {
                 Picker("公开资料接口", selection: $mode) {
                     Text("Bangumi 官方").tag("official")
-                    Text("备用 · bangumi.pro").tag("mirror")
                     Text("自定义").tag("custom")
                 }.accessibilityIdentifier("tracking.bangumi.endpoint")
                 if mode == "custom" {
@@ -920,18 +917,17 @@ struct TrackingConnectionView: View {
             } header: {
                 Text("镜像检测与测速")
             } footer: {
-                Text("会尝试从 bangumi.wiki 接口拉取镜像列表并结合内置节点实测连通性与延迟（若站点触发人机校验则仅检测内置节点）。")
+                Text("会优先从 bangumi.wiki/api/v1/mirrors 拉取镜像列表（该探测接口通常需要外网环境才能连通；若无法访问会自动回退到云端镜像清单），并与官方节点一起实测连通性与延迟。")
             }
         }
         .navigationTitle("Bangumi 连接").navigationBarTitleDisplayMode(.inline)
         .onAppear {
             custom = base
-            mode = base == "https://api.bgm.tv" ? "official" : base == "https://api.bangumi.pro" ? "mirror" : "custom"
+            mode = base == "https://api.bgm.tv" ? "official" : "custom"
         }
         .onChange(of: mode) { _, value in
             message = nil
             if value == "official" { base = "https://api.bgm.tv" }
-            if value == "mirror" { requestMirrorSwitch("https://api.bangumi.pro") }
         }
         .alert("使用第三方镜像风险提示", isPresented: Binding(
             get: { pendingMirrorUrl != nil },
@@ -939,7 +935,7 @@ struct TrackingConnectionView: View {
         )) {
             Button("取消", role: .cancel) {
                 pendingMirrorUrl = nil
-                mode = base == "https://api.bgm.tv" ? "official" : base == "https://api.bangumi.pro" ? "mirror" : "custom"
+                mode = base == "https://api.bgm.tv" ? "official" : "custom"
             }
             Button("继续使用镜像") {
                 if let url = pendingMirrorUrl {
@@ -965,18 +961,22 @@ struct TrackingConnectionView: View {
         let normalized = url.hasSuffix("/") ? String(url.dropLast()) : url
         base = normalized
         custom = normalized
-        mode = normalized == "https://api.bgm.tv" ? "official"
-            : normalized == "https://api.bangumi.pro" ? "mirror" : "custom"
+        mode = normalized == "https://api.bgm.tv" ? "official" : "custom"
         message = String(localized: "已切换到 \(normalized)")
+    }
+
+    private enum MirrorListSource {
+        case bangumiWiki
+        case remoteFallback
+        case none
     }
 
     private func probeMirrors(autoSelectBest: Bool) async {
         probing = true
         mirrorNote = nil
-        var candidates = Self.builtInMirrors
-        var fetchedFromWiki = false
-        for remote in await fetchBangumiWikiMirrors() {
-            fetchedFromWiki = true
+        var candidates = Self.builtInEndpoints
+        let (remoteMirrors, listSource) = await fetchBangumiMirrors()
+        for remote in remoteMirrors {
             if !candidates.contains(where: { $0.url == remote.url }) {
                 candidates.append(remote)
             }
@@ -995,56 +995,111 @@ struct TrackingConnectionView: View {
         mirrorStatuses = results
         if autoSelectBest, let fastest = results.first(where: \.available) {
             requestMirrorSwitch(fastest.url)
-            mirrorNote = fetchedFromWiki
-                ? String(localized: "已从 bangumi.wiki 获取镜像并检测到最快节点（\(fastest.latencyMs ?? 0) ms）。")
-                : String(localized: "已检测到最快可用节点（\(fastest.latencyMs ?? 0) ms）。")
+            let ms = fastest.latencyMs ?? 0
+            switch listSource {
+            case .bangumiWiki:
+                mirrorNote = String(localized: "已从 bangumi.wiki 获取镜像并检测到最快节点（\(ms) ms）。")
+            case .remoteFallback:
+                mirrorNote = String(localized: "bangumi.wiki 暂不可达（探测接口通常需外网访问），已从云端镜像清单获取并检测到最快节点（\(ms) ms）。")
+            case .none:
+                mirrorNote = String(localized: "未能获取镜像列表（bangumi.wiki 探测接口通常需外网访问），已检测官方节点（\(ms) ms）。")
+            }
         } else if results.allSatisfy({ !$0.available }) {
-            mirrorNote = String(localized: "暂未检测到可用的 Bangumi 接口，请检查网络或手动输入自定义地址。")
+            mirrorNote = listSource == .none
+                ? String(localized: "未能获取镜像列表（bangumi.wiki 探测接口通常需外网访问），且官方接口暂不可用，请检查网络或手动输入自定义地址。")
+                : String(localized: "暂未检测到可用的 Bangumi 接口，请检查网络或手动输入自定义地址。")
         }
         probing = false
     }
 
-    private func fetchBangumiWikiMirrors() async -> [(url: String, label: String)] {
-        let endpoints = [
-            "https://bangumi.wiki/api/mirrors",
-            "https://bangumi.wiki/mirrors.json",
+    private func fetchBangumiMirrors() async -> ([(url: String, label: String)], MirrorListSource) {
+        let wikiEndpoints = [
+            "https://www.bangumi.wiki/api/v1/mirrors",
+            "https://bangumi.wiki/api/v1/mirrors",
         ]
-        for endpoint in endpoints {
-            guard let url = URL(string: endpoint) else { continue }
-            var request = URLRequest(url: url, timeoutInterval: 5)
-            request.setValue("application/json", forHTTPHeaderField: "Accept")
-            guard let (data, response) = try? await URLSession.shared.data(for: request),
-                  let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-                  let json = try? JSONSerialization.jsonObject(with: data) else { continue }
-            let parsed = Self.extractMirrorUrls(from: json)
-            if !parsed.isEmpty { return parsed }
+        for endpoint in wikiEndpoints {
+            let parsed = await fetchMirrorList(from: endpoint)
+            if !parsed.isEmpty { return (parsed, .bangumiWiki) }
         }
-        return []
+        let fallbackEndpoints = [
+            "https://cdn.jsdelivr.net/gh/Kototoro-app/Kototoro@devel/bangumi-mirrors.json",
+            "https://fastly.jsdelivr.net/gh/Kototoro-app/Kototoro@devel/bangumi-mirrors.json",
+            "https://raw.githubusercontent.com/Kototoro-app/Kototoro/devel/bangumi-mirrors.json",
+        ]
+        for endpoint in fallbackEndpoints {
+            let parsed = await fetchMirrorList(from: endpoint)
+            if !parsed.isEmpty { return (parsed, .remoteFallback) }
+        }
+        return ([], .none)
+    }
+
+    private func fetchMirrorList(from endpoint: String) async -> [(url: String, label: String)] {
+        guard let url = URL(string: endpoint) else { return [] }
+        var request = URLRequest(url: url, timeoutInterval: 5)
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+              let json = try? JSONSerialization.jsonObject(with: data) else { return [] }
+        return Self.extractMirrorUrls(from: json)
     }
 
     private static func extractMirrorUrls(from json: Any) -> [(url: String, label: String)] {
         var found: [(url: String, label: String)] = []
         func appendIfValid(_ raw: String, label: String? = nil) {
             let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard let comp = URLComponents(string: trimmed), comp.scheme?.lowercased() == "https",
-                  let host = comp.host, !host.isEmpty else { return }
-            let normalized = trimmed.hasSuffix("/") ? String(trimmed.dropLast()) : trimmed
+            guard !trimmed.isEmpty else { return }
+            let candidate: String
+            if trimmed.lowercased().hasPrefix("https://") {
+                candidate = trimmed
+            } else if !trimmed.contains("://") && !trimmed.contains("/") && trimmed.contains(".") {
+                let host = trimmed.lowercased()
+                let apiHost = host.hasPrefix("api.") ? host : "api.\(host)"
+                candidate = "https://\(apiHost)"
+            } else {
+                return
+            }
+            guard let comp = URLComponents(string: candidate), comp.scheme?.lowercased() == "https",
+                  let host = comp.host?.lowercased(), !host.isEmpty,
+                  host != "bangumi.wiki", host != "www.bangumi.wiki", host != "api.bangumi.wiki" else { return }
+            let normalized = candidate.hasSuffix("/") ? String(candidate.dropLast()) : candidate
             if !found.contains(where: { $0.url == normalized }) {
-                found.append((normalized, label ?? host))
+                found.append((normalized, label?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false ? label! : host))
+            }
+        }
+        func extractFromMirrorObject(_ obj: [String: Any]) {
+            if let status = (obj["status"] as? String)?.lowercased(), !status.isEmpty, status != "active" {
+                return
+            }
+            let name = (obj["name"] as? String) ?? (obj["base"] as? String)
+            if let services = obj["services"] as? [[String: Any]],
+               let apiService = services.first(where: { ($0["id"] as? String) == "api" || ($0["upstream"] as? String) == "api.bgm.tv" }) {
+                if let urls = apiService["urls"] as? [String], let first = urls.first {
+                    appendIfValid(first, label: name)
+                    return
+                }
+                if let hosts = apiService["hosts"] as? [String], let first = hosts.first {
+                    appendIfValid("https://\(first)", label: name)
+                    return
+                }
+            }
+            if let api = obj["api"] as? String {
+                appendIfValid(api, label: name)
+            } else if let base = obj["base"] as? String {
+                appendIfValid(base, label: name)
+            } else if let url = obj["url"] as? String {
+                appendIfValid(url, label: name)
             }
         }
         if let dict = json as? [String: Any] {
             if let list = dict["mirrors"] { found.append(contentsOf: extractMirrorUrls(from: list)) }
             if let list = dict["data"] { found.append(contentsOf: extractMirrorUrls(from: list)) }
-            if let api = dict["api"] as? String { appendIfValid(api, label: dict["name"] as? String) }
-            if let url = dict["url"] as? String { appendIfValid(url, label: dict["name"] as? String) }
+            if dict["services"] != nil || dict["api"] != nil || dict["base"] != nil || dict["url"] != nil {
+                extractFromMirrorObject(dict)
+            }
         } else if let array = json as? [Any] {
             for item in array {
                 if let str = item as? String { appendIfValid(str) }
-                else if let obj = item as? [String: Any] {
-                    if let api = obj["api"] as? String { appendIfValid(api, label: obj["name"] as? String) }
-                    else if let url = obj["url"] as? String { appendIfValid(url, label: obj["name"] as? String) }
-                }
+                else if let obj = item as? [String: Any] { extractFromMirrorObject(obj) }
             }
         }
         return found

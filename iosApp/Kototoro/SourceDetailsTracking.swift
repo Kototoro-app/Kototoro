@@ -442,7 +442,6 @@ struct TrackingWorkLanding: View {
     @EnvironmentObject private var library: LibraryModel
     @EnvironmentObject private var sources: SourcesModel
     @AppStorage("sources.showAdult") private var showAdult = false
-    @AppStorage("tracking.work.autoBind") private var autoBind = true
     @AppStorage("community_enabled") private var communityEnabled = false
     @State private var relatedSelection: TrackingPreviewSelection?
     @State private var copied = false
@@ -459,50 +458,69 @@ struct TrackingWorkLanding: View {
     private var isVideo: Bool { displayed.mediaKind == "VIDEO" }
     /// The page's horizontal margin, as the source details list's.
     private static let margin: CGFloat = 16
+    private static let sourcesSectionID = "tracking.work.sourcesSection"
+    @State private var sourcesScrollRequest: UUID?
 
     /// The local work the account's tracking entry is attached to: the one chosen here, else the best match.
     private var trackingTarget: IosSourceContent? { entry.chosenWork ?? matcher.matches.first?.content }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                header
-                if entry.details == nil && entry.detailsError == nil {
-                    ProgressView("正在读取详情…").frame(maxWidth: .infinity)
-                        .accessibilityIdentifier("tracking.work.loading")
-                }
-                if let error = entry.detailsError {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(error).foregroundStyle(.red).font(.subheadline)
-                        if entry.details == nil { Button("重试") { entry.loadDetails(force: true) } }
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    header
+                    if entry.details == nil && entry.detailsError == nil {
+                        ProgressView("正在读取详情…").frame(maxWidth: .infinity)
+                            .accessibilityIdentifier("tracking.work.loading")
                     }
-                    .padding(.horizontal, Self.margin)
+                    if let error = entry.detailsError {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(error).foregroundStyle(.red).font(.subheadline)
+                            if entry.details == nil { Button("重试") { entry.loadDetails(force: true) } }
+                        }
+                        .padding(.horizontal, Self.margin)
+                    }
+                    siteCard
+                    TrackingSourcesSection(entry: entry)
+                        .id(Self.sourcesSectionID)
+                    if let episodes = entry.supplement?.episodes, !episodes.isEmpty {
+                        TrackingEpisodesPreviewSection(
+                            episodes: episodes,
+                            siteTitle: displayed.siteTitle,
+                            isVideo: isVideo,
+                            inset: Self.margin,
+                            onChooseSource: { sourcesScrollRequest = UUID() }
+                        )
+                    }
+                    infoSection
+                    TrackingSupplementContent(entry: entry, inset: Self.margin) {
+                        relatedSelection = TrackingPreviewSelection(item: $0, tracking: tracking)
+                    } retry: {
+                        entry.loadSupplement(item, tracking: tracking, force: true)
+                    }
+                    WorkCommunitySection(
+                        content: nil,
+                        trackingItem: displayed,
+                        supplement: entry.supplement,
+                        tracking: tracking,
+                        community: communityEnabled ? library.library?.community : nil,
+                        accountsModel: library.trackingAccounts,
+                        inset: Self.margin,
+                        onRefreshSupplement: { entry.loadSupplement(item, tracking: tracking, force: true) }
+                    )
                 }
-                siteCard
-                TrackingSourcesSection(entry: entry)
-                infoSection
-                TrackingSupplementContent(entry: entry, inset: Self.margin) {
-                    relatedSelection = TrackingPreviewSelection(item: $0, tracking: tracking)
-                } retry: {
-                    entry.loadSupplement(item, tracking: tracking, force: true)
-                }
-                WorkCommunitySection(
-                    content: nil,
-                    trackingItem: displayed,
-                    supplement: entry.supplement,
-                    tracking: tracking,
-                    community: communityEnabled ? library.library?.community : nil,
-                    accountsModel: library.trackingAccounts,
-                    inset: Self.margin,
-                    onRefreshSupplement: { entry.loadSupplement(item, tracking: tracking, force: true) }
-                )
+                .padding(.bottom, 32)
             }
-            .padding(.bottom, 32)
+            .onChange(of: sourcesScrollRequest) { _, request in
+                guard request != nil else { return }
+                withAnimation(.snappy) { proxy.scrollTo(Self.sourcesSectionID, anchor: .top) }
+            }
         }
         .modifier(DetailsBackdropModifier(artwork: .remote(url: displayed.coverUrl, title: displayed.title,
                                                            isVideo: isVideo)))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
+        .detailsPresence()
         .toolbar {
             if let url = URL(string: displayed.url), !displayed.url.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -564,7 +582,6 @@ struct TrackingWorkLanding: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            primaryAction
         }
     }
 
@@ -587,7 +604,6 @@ struct TrackingWorkLanding: View {
                     .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 }
                 siteChip
-                primaryAction
             }
             .anchorPreference(key: DetailsCoverBoundsKey.self, value: .bounds) { $0 }
             quickActions
@@ -674,50 +690,18 @@ struct TrackingWorkLanding: View {
         }
     }
 
-    /// Reads or plays the best match at once (on this page); while matching it says so, and without any match it
-    /// searches.
-    @ViewBuilder private var primaryAction: some View {
-        let best = matcher.matches.first
-        let waiting = !entry.checkedBinding || (best == nil && matcher.isMatching)
-        Button {
-            if let best {
-                Task { await entry.choose(best.content, bind: autoBind, useMetadata: useMetadata,
-                                          accounts: library.trackingAccounts) }
-            } else {
-                entry.beginManualSearch()
-            }
-        } label: {
-            HStack(spacing: 8) {
-                if entry.saving || waiting { ProgressView().tint(.white) }
-                else { Image(systemName: best == nil ? "magnifyingglass" : (isVideo ? "play.fill" : "book.fill")) }
-                Text(best.map { _ in isVideo ? String(localized: "立即播放") : String(localized: "立即阅读") }
-                     ?? (waiting ? String(localized: "正在匹配来源…") : String(localized: "搜索来源")))
-                    .fontWeight(.semibold)
-            }
-            .frame(maxWidth: .infinity).padding(.vertical, 6)
-        }
-        .buttonStyle(.glassProminent)
-        .disabled(entry.saving || waiting)
-        .accessibilityIdentifier("tracking.work.primary")
-    }
-
-    @AppStorage("tracking.work.useMetadata") private var useMetadata = true
-
     // MARK: Site and account
 
-    private var siteCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            trackingSectionTitle(String(localized: "追踪网站"), inset: Self.margin)
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 12) {
-                    Text(String(displayed.siteTitle.prefix(1))).font(.title3.bold())
-                        .frame(width: 40, height: 40).background(.tint.opacity(0.12), in: .rect(cornerRadius: 12))
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("已关联 \(displayed.siteTitle)").font(.headline)
-                        Text(verbatim: "#\(displayed.remoteId)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                    }
+    @ViewBuilder private var siteCard: some View {
+        if let site, site.supportsAccount {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    Text("\(displayed.siteTitle) 追踪")
+                        .font(.subheadline.weight(.semibold))
                     Spacer(minLength: 0)
-                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).accessibilityHidden(true)
+                    Text(verbatim: "#\(displayed.remoteId)")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("tracking.work.linkedSite")
@@ -730,8 +714,8 @@ struct TrackingWorkLanding: View {
                 )
             }
             .padding(14)
-            .background(Color(.secondarySystemGroupedBackground).opacity(0.9), in: .rect(cornerRadius: 18))
-            .padding(.horizontal, 16)
+            .background(Color(.secondarySystemGroupedBackground).opacity(0.88), in: .rect(cornerRadius: 16))
+            .padding(.horizontal, Self.margin)
         }
     }
 
@@ -956,7 +940,7 @@ struct TrackingSourcesSection: View {
 /// The tracking work's characters, staff, related works and recommendations; related works open as details pages.
 struct TrackingSupplementContent: View {
     @ObservedObject var entry: SourceDetailsEntry
-    /// Horizontal inset of titles and rows: 20 on the scrolling tracking page, 0 inside the details list.
+    /// Horizontal inset of titles and rows: 16 on the scrolling tracking page, 0 inside the details list.
     let inset: CGFloat
     let onOpen: (IosTrackingItem) -> Void
     let retry: () -> Void
@@ -964,11 +948,20 @@ struct TrackingSupplementContent: View {
     var body: some View {
         if let supplement = entry.supplement {
             VStack(alignment: .leading, spacing: 22) {
-                people(supplement.characters, title: String(localized: "角色与声优"))
-                people(supplement.staff, title: String(localized: "创作者与制作人员"))
-                related(supplement.related, title: String(localized: "关联作品"), identifier: "related")
-                related(supplement.recommendations, title: String(localized: "你可能也喜欢"),
-                        identifier: "recommendations")
+                if !supplement.characters.isEmpty {
+                    TrackingPeopleRow(values: supplement.characters, title: String(localized: "角色与声优"), inset: inset)
+                }
+                if !supplement.staff.isEmpty {
+                    TrackingPeopleRow(values: supplement.staff, title: String(localized: "创作者与制作人员"), inset: inset)
+                }
+                if !supplement.related.isEmpty {
+                    TrackingRelatedRow(values: supplement.related, title: String(localized: "关联作品"),
+                                       identifier: "related", inset: inset, onOpen: onOpen)
+                }
+                if !supplement.recommendations.isEmpty {
+                    TrackingRelatedRow(values: supplement.recommendations, title: String(localized: "你可能也喜欢"),
+                                       identifier: "recommendations", inset: inset, onOpen: onOpen)
+                }
             }
         } else if let error = entry.supplementError {
             VStack(alignment: .leading, spacing: 6) {
@@ -978,18 +971,23 @@ struct TrackingSupplementContent: View {
             .padding(.horizontal, inset)
         }
     }
+}
 
-    @ViewBuilder private func people(_ values: [IosTrackingPerson], title: String) -> some View {
-        if !values.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                trackingSectionTitle(title, inset: inset)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(alignment: .top, spacing: 14) {
-                        ForEach(Array(values.enumerated()), id: \.offset) { _, person in personCard(person) }
-                    }
-                    .padding(.horizontal, inset)
+struct TrackingPeopleRow: View {
+    let values: [IosTrackingPerson]
+    let title: String
+    let inset: CGFloat
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            trackingSectionTitle(title, inset: inset)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 14) {
+                    ForEach(Array(values.enumerated()), id: \.offset) { _, person in personCard(person) }
                 }
+                .padding(.horizontal, inset)
             }
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -1015,35 +1013,42 @@ struct TrackingSupplementContent: View {
             card
         }
     }
+}
 
-    @ViewBuilder private func related(_ values: [IosTrackingRelated], title: String, identifier: String) -> some View {
-        if !values.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                trackingSectionTitle(title, inset: inset)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(alignment: .top, spacing: 12) {
-                        ForEach(Array(values.enumerated()), id: \.offset) { _, link in
-                            Button { onOpen(link.item) } label: {
-                                VStack(alignment: .leading, spacing: 5) {
-                                    TrackingCoverImage(urlString: link.item.coverUrl) {
-                                        Rectangle().fill(.quaternary)
-                                    }
-                                    .frame(width: 100, height: 150).clipShape(.rect(cornerRadius: 10))
-                                    Text(link.item.title).font(.caption.weight(.medium)).lineLimit(2)
-                                        .foregroundStyle(.primary)
-                                    if !link.relation.isEmpty {
-                                        Text(link.relation).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                                    }
+struct TrackingRelatedRow: View {
+    let values: [IosTrackingRelated]
+    let title: String
+    let identifier: String
+    let inset: CGFloat
+    let onOpen: (IosTrackingItem) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            trackingSectionTitle(title, inset: inset)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 12) {
+                    ForEach(Array(values.enumerated()), id: \.offset) { _, link in
+                        Button { onOpen(link.item) } label: {
+                            VStack(alignment: .leading, spacing: 5) {
+                                TrackingCoverImage(urlString: link.item.coverUrl) {
+                                    Rectangle().fill(.quaternary)
                                 }
-                                .frame(width: 100, alignment: .leading)
+                                .frame(width: 100, height: 150).clipShape(.rect(cornerRadius: 10))
+                                Text(link.item.title).font(.caption.weight(.medium)).lineLimit(2)
+                                    .foregroundStyle(.primary)
+                                if !link.relation.isEmpty {
+                                    Text(link.relation).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                                }
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("tracking.\(identifier).\(link.item.remoteId)")
+                            .frame(width: 100, alignment: .leading)
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("tracking.\(identifier).\(link.item.remoteId)")
                     }
-                    .padding(.horizontal, inset)
                 }
+                .padding(.horizontal, inset)
             }
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -1051,6 +1056,248 @@ struct TrackingSupplementContent: View {
 private func trackingSectionTitle(_ title: String, inset: CGFloat) -> some View {
     Text(title).font(.title3.weight(.bold)).padding(.horizontal, inset)
         .accessibilityAddTraits(.isHeader)
+}
+
+enum TrackingEpisodeHelpers {
+    private static let isoDayFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }()
+
+    static func episodeNumberText(_ number: Float) -> String {
+        let rounded = number.rounded()
+        if abs(number - rounded) < 0.01 {
+            return String(Int(rounded))
+        }
+        return String(format: "%.1f", number)
+    }
+
+    static func isUnaired(_ episode: IosTrackingEpisode, today: Date = Date()) -> Bool {
+        guard let airDate = episode.airDate, let date = isoDayFormatter.date(from: airDate) else { return false }
+        return Calendar.current.startOfDay(for: date) > Calendar.current.startOfDay(for: today)
+    }
+
+    static func airedCount(in episodes: [IosTrackingEpisode], today: Date = Date()) -> Int {
+        episodes.filter { ep in
+            guard let airDate = ep.airDate, !airDate.isEmpty else { return false }
+            return !isUnaired(ep, today: today)
+        }.count
+    }
+
+    static func lookupTable(for episodes: [IosTrackingEpisode]) -> [Int: IosTrackingEpisode] {
+        var map: [Int: IosTrackingEpisode] = [:]
+        for ep in episodes {
+            let key = Int(ep.number.rounded())
+            if key > 0, map[key] == nil { map[key] = ep }
+        }
+        return map
+    }
+
+    static func subtitle(for episode: IosTrackingEpisode, sourceTitle: String) -> String? {
+        var parts: [String] = []
+        let cleanTitle = episode.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !cleanTitle.isEmpty, !sourceTitle.localizedCaseInsensitiveContains(cleanTitle) {
+            parts.append(cleanTitle)
+        }
+        if let airDate = episode.airDate, !airDate.isEmpty {
+            parts.append(airDate)
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+}
+
+/// Catalog episode directory preview on the unbound tracking work page; tapping opens full episode info or jumps to source selection.
+private struct TrackingEpisodesPreviewSection: View {
+    let episodes: [IosTrackingEpisode]
+    let siteTitle: String
+    let isVideo: Bool
+    let inset: CGFloat
+    let onChooseSource: () -> Void
+
+    @State private var showingAll = false
+    @State private var selectedEpisode: IosTrackingEpisode?
+
+    private var sectionTitle: String { isVideo ? String(localized: "剧集目录") : String(localized: "章节目录") }
+    private var countLabel: String { isVideo ? String(localized: "全部 \(episodes.count) 集") : String(localized: "全部 \(episodes.count) 章") }
+    private func numberLabel(_ number: Float) -> String {
+        let text = TrackingEpisodeHelpers.episodeNumberText(number)
+        return isVideo ? String(localized: "第 \(text) 集") : String(localized: "第 \(text) 章")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                trackingSectionTitle(sectionTitle, inset: inset)
+                Spacer()
+                Button {
+                    showingAll = true
+                } label: {
+                    HStack(spacing: 3) {
+                        Text(countLabel)
+                        Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                    }
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.secondary)
+                }
+                .padding(.trailing, inset)
+            }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 10) {
+                    ForEach(episodes.prefix(12), id: \.id) { episode in
+                        let unaired = TrackingEpisodeHelpers.isUnaired(episode)
+                        Button {
+                            selectedEpisode = episode
+                            showingAll = true
+                        } label: {
+                            VStack(alignment: .leading, spacing: 5) {
+                                HStack(spacing: 6) {
+                                    Text(numberLabel(episode.number))
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(unaired ? .secondary : .primary)
+                                    Spacer(minLength: 0)
+                                    if unaired {
+                                        Text(isVideo ? "未播" : "未发布")
+                                            .font(.caption2.weight(.medium))
+                                            .foregroundStyle(.orange)
+                                            .padding(.horizontal, 5).padding(.vertical, 1)
+                                            .background(Color.orange.opacity(0.14), in: .capsule)
+                                    }
+                                }
+                                Text(verbatim: episode.title.isEmpty ? String(localized: "暂无标题") : episode.title)
+                                    .font(.caption)
+                                    .foregroundStyle(episode.title.isEmpty ? .tertiary : .secondary)
+                                    .lineLimit(2)
+                                    .multilineTextAlignment(.leading)
+                                if let airDate = episode.airDate, !airDate.isEmpty {
+                                    Text(verbatim: airDate)
+                                        .font(.caption2.monospacedDigit())
+                                        .foregroundStyle(.tertiary)
+                                }
+                            }
+                            .frame(width: 150, alignment: .leading)
+                            .padding(10)
+                            .background(Color(.secondarySystemGroupedBackground).opacity(0.9), in: .rect(cornerRadius: 12))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, inset)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .sheet(isPresented: $showingAll, onDismiss: { selectedEpisode = nil }) {
+            TrackingEpisodesSheet(
+                episodes: episodes,
+                siteTitle: siteTitle,
+                isVideo: isVideo,
+                initialEpisodeId: selectedEpisode?.id,
+                onChooseSource: {
+                    showingAll = false
+                    onChooseSource()
+                }
+            )
+        }
+    }
+}
+
+private struct TrackingEpisodesSheet: View {
+    let episodes: [IosTrackingEpisode]
+    let siteTitle: String
+    let isVideo: Bool
+    let initialEpisodeId: Int64?
+    let onChooseSource: () -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var expandedIds: Set<Int64> = []
+
+    private func numberLabel(_ number: Float) -> String {
+        let text = TrackingEpisodeHelpers.episodeNumberText(number)
+        return isVideo ? String(localized: "第 \(text) 集") : String(localized: "第 \(text) 章")
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollViewReader { proxy in
+                List {
+                    Section {
+                        Text(isVideo
+                             ? String(localized: "剧集目录来自 \(siteTitle)，绑定播放源后即可播放对应集数。")
+                             : String(localized: "章节目录来自 \(siteTitle)，绑定阅读源后即可阅读对应章节。"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Section {
+                        ForEach(episodes, id: \.id) { episode in
+                            let unaired = TrackingEpisodeHelpers.isUnaired(episode)
+                            let expanded = expandedIds.contains(episode.id)
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                    Text(numberLabel(episode.number))
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(unaired ? .secondary : .primary)
+                                    if unaired {
+                                        Text(isVideo ? "未播" : "未发布")
+                                            .font(.caption2.weight(.medium))
+                                            .foregroundStyle(.orange)
+                                            .padding(.horizontal, 6).padding(.vertical, 2)
+                                            .background(Color.orange.opacity(0.14), in: .capsule)
+                                    }
+                                    Spacer(minLength: 0)
+                                    if let airDate = episode.airDate, !airDate.isEmpty {
+                                        Text(verbatim: airDate)
+                                            .font(.caption.monospacedDigit())
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                                if !episode.title.isEmpty {
+                                    Text(verbatim: episode.title).font(.subheadline)
+                                }
+                                if let original = episode.originalTitle, !original.isEmpty {
+                                    Text(verbatim: original).font(.caption).foregroundStyle(.secondary)
+                                }
+                                if let summary = episode.summary, !summary.isEmpty {
+                                    Text(verbatim: summary)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(expanded ? nil : 2)
+                                    if summary.count > 60 {
+                                        Button(expanded ? "收起简介" : "展开简介") {
+                                            if expanded { expandedIds.remove(episode.id) } else { expandedIds.insert(episode.id) }
+                                        }
+                                        .font(.caption.weight(.medium))
+                                    }
+                                }
+                            }
+                            .padding(.vertical, 4)
+                            .id(episode.id)
+                        }
+                    }
+                }
+                .onAppear {
+                    if let initialEpisodeId {
+                        expandedIds.insert(initialEpisodeId)
+                        DispatchQueue.main.async {
+                            proxy.scrollTo(initialEpisodeId, anchor: .center)
+                        }
+                    }
+                }
+            }
+            .navigationTitle(isVideo ? "剧集目录" : "章节目录")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭") { dismiss() }
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button("选择来源") { onChooseSource() }
+                }
+            }
+        }
+    }
 }
 
 /// The site's account rows on the tracking work page: sign in, or the account's tracking entry once a local work is

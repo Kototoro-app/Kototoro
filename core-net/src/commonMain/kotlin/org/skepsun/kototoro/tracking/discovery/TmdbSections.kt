@@ -203,12 +203,43 @@ internal class TmdbSections(
                 rating = r.obj("author_details").decimal("rating"),
             )
         }.take(10)
+        val episodes = if (isTv) {
+            val seasonNumbers = data.arr("seasons").mapNotNull { entry ->
+                (entry as? JsonObject)?.integer("season_number")?.takeIf { it > 0 }
+            }.sorted().take(3)
+            val result = mutableListOf<TrackingEpisode>()
+            var runningNumber = 0
+            for (seasonNumber in seasonNumbers) {
+                val seasonData = runCatching { get("/tv/$tmdbId/season/$seasonNumber") }.getOrNull() ?: continue
+                seasonData.arr("episodes").forEach { entry ->
+                    val ep = entry as? JsonObject ?: return@forEach
+                    val epId = ep.number("id") ?: return@forEach
+                    val epNum = ep.integer("episode_number") ?: return@forEach
+                    runningNumber += 1
+                    val rawTitle = ep.str("name")?.trim().orEmpty()
+                    val title = if (seasonNumbers.size > 1 && rawTitle.isNotBlank()) "S${seasonNumber}E${epNum} · $rawTitle" else rawTitle
+                    val duration = ep.integer("runtime")?.takeIf { it > 0 }?.let { "${it}m" }
+                    result += TrackingEpisode(
+                        id = epId,
+                        number = if (seasonNumbers.size > 1) runningNumber.toFloat() else epNum.toFloat(),
+                        title = title,
+                        airDate = ep.str("air_date")?.trim()?.takeIf { it.isNotBlank() },
+                        duration = duration,
+                        summary = cleanTrackingDescription(ep.str("overview"))?.trim()?.takeIf { it.isNotBlank() },
+                    )
+                }
+            }
+            result
+        } else {
+            emptyList()
+        }
         return TrackingSupplement(
             characters = cast,
             staff = staff,
             recommendations = recommendations,
             reviews = reviews,
             logoUrl = bestLogoUrl(data.obj("images")),
+            episodes = episodes,
         )
     }
 

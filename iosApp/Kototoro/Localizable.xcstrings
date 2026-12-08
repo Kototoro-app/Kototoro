@@ -9589,22 +9589,6 @@
         }
       }
     },
-    "备用 · bangumi.pro": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mirror · bangumi.pro"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "備用 · bangumi.pro"
-          }
-        }
-      }
-    },
     "复制 %lld 部作品？": {
       "localizations": {
         "en": {

@@ -45,9 +45,21 @@ class TrackingAccountApiTest {
                         respondJson("""{"data":{"id":"80","attributes":{"status":"current","progress":12}}}""")
                     }
                     5 -> {
-                        val body = json(request.body.toByteArray().decodeToString())
-                        assertEquals(3, body.integer("type")); assertEquals(12, body.integer("ep_status"))
-                        respondJson("{}")
+                        if (path.endsWith("/episodes")) {
+                            if (request.method == HttpMethod.Get) {
+                                respondJson("""{"data":[{"episode":{"id":101,"sort":1},"type":0}]}""")
+                            } else {
+                                val body = json(request.body.toByteArray().decodeToString())
+                                assertEquals(2, body.integer("type"))
+                                assertEquals(listOf(101), body.arr("episode_id").map { it.jsonPrimitive.int })
+                                respondJson("{}")
+                            }
+                        } else {
+                            val body = json(request.body.toByteArray().decodeToString())
+                            assertEquals(3, body.integer("type"))
+                            assertNull(body["ep_status"])
+                            respondJson("{}")
+                        }
                     }
                     6 -> if (path.endsWith("/rating")) respondJson("{}", HttpStatusCode.NotFound) else respondJson("{}")
                     else -> if (path.endsWith("/ratings/remove")) respondJson("""{"not_found":{"shows":[{"ids":{"simkl":42}}]}}""")
@@ -163,7 +175,7 @@ class TrackingAccountApiTest {
             try {
                 val before = TrackingEntry(42, 80, "COMPLETED", 10, 9f, "secret note")
                 val after = TrackingAccountApi(client, configs).advance(TrackingSession(service, "token", userId = "1"),
-                    if (service == 6) "MANGA" else "VIDEO", before, 12)
+                    if (service == 5 || service == 6) "MANGA" else "VIDEO", before, 12)
                 assertEquals(before.copy(progress = 12), after)
                 assertEquals(1, calls)
             } finally { client.close() }
@@ -197,6 +209,67 @@ class TrackingAccountApiTest {
             org.junit.jupiter.api.assertThrows<io.ktor.client.plugins.ClientRequestException> {
                 kotlinx.coroutines.runBlocking { api.entry(TrackingSession(5, "token", userId = "1"), 43, "MANGA") }
             }
+        } finally { client.close() }
+    }
+
+    @Test
+    fun `Bangumi video sync omits ep_status on collection and updates episodes via episode endpoint`() = runTest {
+        val calls = mutableListOf<String>()
+        val client = HttpClient(MockEngine { request ->
+            val path = request.url.encodedPath
+            val text = if (request.method == HttpMethod.Get) "" else request.body.toByteArray().decodeToString()
+            calls += "${request.method.value} $path $text".trim()
+            when {
+                path == "/v0/users/-/collections/42" -> {
+                    val body = json(text)
+                    assertEquals(3, body.integer("type"))
+                    assertNull(body["ep_status"])
+                    assertNull(body["rate"])
+                    assertNull(body["comment"])
+                    respondJson("{}")
+                }
+                path == "/v0/users/-/collections/42/episodes" && request.method == HttpMethod.Get ->
+                    respondJson("""{"data":[{"episode":{"id":10,"sort":1},"type":2},{"episode":{"id":11,"sort":2},"type":0},{"episode":{"id":12,"sort":3},"type":0}]}""")
+                path == "/v0/users/-/collections/42/episodes" && request.method == HttpMethod.Patch ->
+                    respondJson("{}")
+                else -> error("Unexpected request: ${request.method.value} $path")
+            }
+        })
+        try {
+            val api = TrackingAccountApi(client, configs)
+            val session = TrackingSession(5, "token", userId = "1", accountHandle = "sai")
+            api.update(session, "VIDEO", TrackingEntry(42, status = "READING", progress = 2), false)
+            assertEquals("POST /v0/users/-/collections/42 {\"type\":3}", calls[0])
+            assertTrue(calls[1].startsWith("GET /v0/users/-/collections/42/episodes"))
+            assertEquals("PATCH /v0/users/-/collections/42/episodes {\"episode_id\":[11],\"type\":2}", calls[2])
+
+            calls.clear()
+            api.advance(session, "VIDEO", TrackingEntry(42, status = "READING", progress = 1), 3)
+            assertTrue(calls[0].startsWith("GET /v0/users/-/collections/42/episodes"))
+            assertEquals("PATCH /v0/users/-/collections/42/episodes {\"episode_id\":[11,12],\"type\":2}", calls[1])
+        } finally { client.close() }
+    }
+
+    @Test
+    fun `Bangumi entry falls back to username from me when legacy session only has numeric UID`() = runTest {
+        val paths = mutableListOf<String>()
+        val client = HttpClient(MockEngine { request ->
+            val path = request.url.encodedPath
+            paths += path
+            when (path) {
+                "/v0/users/1/collections/42" -> respondJson("""{"title":"Not Found"}""", HttpStatusCode.NotFound)
+                "/v0/me" -> respondJson("""{"id":1,"username":"sai","nickname":"Sai"}""")
+                "/v0/users/sai/collections/42" -> respondJson("""{"subject_id":42,"type":3,"ep_status":5,"rate":8,"comment":"good"}""")
+                else -> error("Unexpected path: $path")
+            }
+        })
+        try {
+            val entry = TrackingAccountApi(client, configs).entry(TrackingSession(5, "token", userId = "1"), 42, "VIDEO")
+            assertNotNull(entry)
+            assertEquals("READING", entry!!.status)
+            assertEquals(5, entry.progress)
+            assertEquals(8f, entry.score)
+            assertEquals(listOf("/v0/users/1/collections/42", "/v0/me", "/v0/users/sai/collections/42"), paths)
         } finally { client.close() }
     }
 

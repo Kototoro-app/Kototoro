@@ -40,7 +40,7 @@ final class SuggestionsTests: XCTestCase {
         if landing.exists {
             XCTAssertTrue(app.descendants(matching: .any)["tracking.work.linkedSite"].waitForExistence(timeout: 10),
                           app.debugDescription)
-            XCTAssertTrue(app.buttons["tracking.work.primary"].exists, app.debugDescription)
+            XCTAssertTrue(app.buttons["tracking.match.menu"].exists, app.debugDescription)
         }
         // A work bound by an earlier test changes its source in the shared panel, which searches by its own title.
         if !landing.exists {

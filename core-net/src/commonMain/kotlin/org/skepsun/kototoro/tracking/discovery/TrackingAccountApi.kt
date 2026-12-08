@@ -25,6 +25,7 @@ data class TrackingSession(
     val userId: String = "",
     val username: String = "",
     val avatarUrl: String? = null,
+    val accountHandle: String? = null,
 )
 
 /** Scores use 0..10; statuses use stable names, independent of a site's wire representation. */
@@ -43,6 +44,7 @@ data class TrackingCollectionItem(val item: TrackingMetadata, val entry: Trackin
 /** Account protocol, isolated from Keychain, UI and local source identities. */
 class TrackingAccountApi(private val client: HttpClient, private val configs: Map<Int, TrackingClientConfig>) {
     private val catalog = PublicTrackingApi(client, configs.mapValues { it.value.clientId })
+    private val resolvedBangumiHandles = mutableMapOf<String, String>()
     fun wireStatus(service: Int, status: String, kind: String): String = status(service, status, kind)
     /**
      * The browser sign-in page. Suspends because TMDB first needs a request token from its API; the token comes back
@@ -116,7 +118,8 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
         }
         val data = tokenRequest(endpoint, params)
         return tokenSession(session.service, data).copy(userId = session.userId, username = session.username,
-            avatarUrl = session.avatarUrl, refreshToken = data.str("refresh_token") ?: token)
+            avatarUrl = session.avatarUrl, accountHandle = session.accountHandle,
+            refreshToken = data.str("refresh_token") ?: token)
     }
 
     private suspend fun identify(session: TrackingSession): TrackingSession {
@@ -146,10 +149,13 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
             7 -> data.str("avatar")
             else -> null
         }?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+        val handle = if (session.service == 5) data.str("username")?.takeIf { it.isNotBlank() } else null
+        if (handle != null) resolvedBangumiHandles[id] = handle
         return session.copy(
             userId = id,
             username = data.str("nickname") ?: data.str("name") ?: data.str("username") ?: id,
             avatarUrl = avatar,
+            accountHandle = handle,
         )
     }
 
@@ -168,8 +174,7 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
             4 -> request("https://kitsu.app/api/edge/library-entries", params = mapOf("filter[userId]" to session.userId,
                 "filter[${type}Id]" to "$id"), session = session).jsonObject.arr("data").firstOrNull()?.jsonObject
                 ?.let { parseEntry(4, id, it, kind) }
-            5 -> request("https://api.bgm.tv/v0/users/${session.userId}/collections/$id", session = session, missing = true)
-                .takeIf { it is JsonObject }?.jsonObject?.let { parseEntry(5, id, it, kind) }
+            5 -> bangumiEntry(session, id, kind)
             // MU and SIMKL expose the user's list rather than a single entry endpoint.
             6 -> mangaUpdatesEntry(session, id)
             7 -> simklEntry(session, id, kind)
@@ -212,9 +217,7 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
                     included[mediaId]?.let { mapped(it, rate) }
                 }
             }
-            5 -> request("https://api.bgm.tv/v0/users/${session.userId}/collections", params = mapOf("type" to wire,
-                "subject_type" to if (kind == "VIDEO") "2" else "1", "limit" to "20", "offset" to "$offset"), session = session)
-                .jsonObject.arr("data").map { it.jsonObject }.map { mapped(it.obj("subject"), it) }
+            5 -> bangumiCollection(session, wire, kind, offset).map { mapped(it.obj("subject"), it) }
             6 -> request("https://api.mangaupdates.com/v1/lists/$wire/search", "POST", session = session,
                 body = buildJsonObject { put("page", page); put("perpage", 20) }).jsonObject.arr("results")
                 .map { it.jsonObject.obj("record") }.map { record ->
@@ -287,10 +290,19 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
                     if (existing) "PATCH" else "POST", session = session, body = buildJsonObject { put("data", data) })
                 return parseEntry(4, id, result.jsonObject.obj("data"), kind)
             }
-            5 -> request("https://api.bgm.tv/v0/users/-/collections/$id", if (existing) "PATCH" else "POST",
-                session = session, body = buildJsonObject {
-                    put("type", status.toInt()); put("ep_status", value.progress); put("rate", value.score.roundToInt()); put("comment", value.note)
-                })
+            5 -> {
+                val isVideo = kind.startsWith("VIDEO")
+                request("https://api.bgm.tv/v0/users/-/collections/$id", "POST",
+                    session = session, body = buildJsonObject {
+                        put("type", status.toInt())
+                        if (!isVideo && (existing || value.progress > 0)) put("ep_status", value.progress)
+                        if (existing || value.score > 0f) put("rate", value.score.roundToInt())
+                        if (existing || value.note.isNotEmpty()) put("comment", value.note)
+                    })
+                if (isVideo && (existing || value.progress > 0)) {
+                    bangumiUpdateEpisodes(session, id, value.progress, clearAfter = existing)
+                }
+            }
             6 -> {
                 val item = buildJsonArray { add(buildJsonObject {
                     put("series", buildJsonObject { put("id", id) }); put("list_id", status.toInt())
@@ -341,8 +353,12 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
                     put("id", entry.entryId.toString()); put("type", "libraryEntries")
                     put("attributes", buildJsonObject { put("progress", progress) })
                 }) })
-            5 -> request("https://api.bgm.tv/v0/users/-/collections/$id", "PATCH", session = session,
-                body = buildJsonObject { put("ep_status", progress) })
+            5 -> if (kind.startsWith("VIDEO")) {
+                bangumiUpdateEpisodes(session, id, progress, clearAfter = false)
+            } else {
+                request("https://api.bgm.tv/v0/users/-/collections/$id", "PATCH", session = session,
+                    body = buildJsonObject { put("ep_status", progress) })
+            }
             6 -> request("https://api.mangaupdates.com/v1/lists/series/update", "POST", session = session,
                 body = buildJsonArray { add(buildJsonObject {
                     put("series", buildJsonObject { put("id", id) })
@@ -599,6 +615,89 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
         val auth = mapOf("api_key" to config(TMDB).clientId) + (session?.let { mapOf("session_id" to it.accessToken) } ?: emptyMap())
         val result = request("$TMDB_API$path", method, auth + params, body = body, missing = missing, redact = true)
         return result as? JsonObject ?: if (missing) JsonObject(emptyMap()) else error("网站返回了无效的数据")
+    }
+
+    private suspend fun bangumiUserHandle(session: TrackingSession): String =
+        session.accountHandle?.takeIf { it.isNotBlank() }
+            ?: resolvedBangumiHandles[session.userId]
+            ?: session.userId
+
+    private suspend fun resolveBangumiHandleFromMe(session: TrackingSession): String? {
+        if (session.accountHandle != null || resolvedBangumiHandles.containsKey(session.userId)) return null
+        val handle = runCatching {
+            request("https://api.bgm.tv/v0/me", session = session).jsonObject.str("username")?.takeIf { it.isNotBlank() }
+        }.getOrNull() ?: return null
+        resolvedBangumiHandles[session.userId] = handle
+        return handle.takeIf { it != session.userId }
+    }
+
+    private suspend fun bangumiEntry(session: TrackingSession, id: Long, kind: String): TrackingEntry? {
+        val handle = bangumiUserHandle(session)
+        var raw = request("https://api.bgm.tv/v0/users/$handle/collections/$id", session = session, missing = true)
+        if (raw !is JsonObject) {
+            val resolved = resolveBangumiHandleFromMe(session)
+            if (resolved != null) {
+                raw = request("https://api.bgm.tv/v0/users/$resolved/collections/$id", session = session, missing = true)
+            }
+        }
+        return (raw as? JsonObject)?.let { parseEntry(5, id, it, kind) }
+    }
+
+    private suspend fun bangumiCollection(session: TrackingSession, wire: String, kind: String, offset: Int): List<JsonObject> {
+        val params = mapOf("type" to wire, "subject_type" to if (kind == "VIDEO") "2" else "1", "limit" to "20", "offset" to "$offset")
+        val handle = bangumiUserHandle(session)
+        val raw = request("https://api.bgm.tv/v0/users/$handle/collections", params = params, session = session, missing = true)
+        val data = if (raw is JsonObject) raw else {
+            val resolved = resolveBangumiHandleFromMe(session) ?: return emptyList()
+            request("https://api.bgm.tv/v0/users/$resolved/collections", params = params, session = session, missing = true)
+                as? JsonObject ?: return emptyList()
+        }
+        return data.arr("data").map { it.jsonObject }
+    }
+
+    private suspend fun bangumiUpdateEpisodes(session: TrackingSession, subjectId: Long, progress: Int, clearAfter: Boolean) {
+        val raw = request(
+            "https://api.bgm.tv/v0/users/-/collections/$subjectId/episodes",
+            params = mapOf("episode_type" to "0", "limit" to "1000"),
+            session = session,
+            missing = true,
+        ) as? JsonObject ?: return
+        val episodes = raw.arr("data").mapNotNull { item ->
+            val obj = item as? JsonObject ?: return@mapNotNull null
+            val ep = obj.obj("episode")
+            val epId = ep.number("id") ?: return@mapNotNull null
+            val sort = ep.decimal("sort") ?: ep.decimal("ep") ?: Float.MAX_VALUE
+            val type = obj.integer("type") ?: 0
+            Triple(epId, sort, type)
+        }.sortedBy { it.second }
+        if (episodes.isEmpty()) return
+        val targetCount = progress.coerceIn(0, episodes.size)
+        val toWatch = episodes.take(targetCount).filter { it.third != 2 }.map { it.first }
+        if (toWatch.isNotEmpty()) {
+            request(
+                "https://api.bgm.tv/v0/users/-/collections/$subjectId/episodes",
+                "PATCH",
+                session = session,
+                body = buildJsonObject {
+                    put("episode_id", buildJsonArray { toWatch.forEach { add(it) } })
+                    put("type", 2)
+                },
+            )
+        }
+        if (clearAfter) {
+            val toClear = episodes.drop(targetCount).filter { it.third == 2 }.map { it.first }
+            if (toClear.isNotEmpty()) {
+                request(
+                    "https://api.bgm.tv/v0/users/-/collections/$subjectId/episodes",
+                    "PATCH",
+                    session = session,
+                    body = buildJsonObject {
+                        put("episode_id", buildJsonArray { toClear.forEach { add(it) } })
+                        put("type", 0)
+                    },
+                )
+            }
+        }
     }
 
     private suspend fun mangaUpdatesEntry(session: TrackingSession, id: Long): TrackingEntry? {
