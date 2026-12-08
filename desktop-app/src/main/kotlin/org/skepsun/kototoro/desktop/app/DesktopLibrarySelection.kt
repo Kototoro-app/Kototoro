@@ -166,3 +166,51 @@ data class DesktopLibrarySelection(
         }
     }
 }
+
+internal val DesktopFolderSortOrders: List<org.skepsun.kototoro.list.domain.ListSortOrder> = listOf(
+    org.skepsun.kototoro.list.domain.ListSortOrder.NEWEST,
+    org.skepsun.kototoro.list.domain.ListSortOrder.OLDEST,
+    org.skepsun.kototoro.list.domain.ListSortOrder.ALPHABETIC,
+    org.skepsun.kototoro.list.domain.ListSortOrder.ALPHABETIC_REVERSE,
+    org.skepsun.kototoro.list.domain.ListSortOrder.RATING,
+    org.skepsun.kototoro.list.domain.ListSortOrder.LAST_READ,
+    org.skepsun.kototoro.list.domain.ListSortOrder.LONG_AGO_READ,
+    org.skepsun.kototoro.list.domain.ListSortOrder.PROGRESS,
+    org.skepsun.kototoro.list.domain.ListSortOrder.UNREAD,
+    org.skepsun.kototoro.list.domain.ListSortOrder.MANUAL,
+)
+
+internal fun sortDesktopFolderEntries(
+    entries: List<DesktopLibraryEntry>,
+    order: org.skepsun.kototoro.list.domain.ListSortOrder?,
+    manualOrder: List<Long>,
+): List<DesktopLibraryEntry> {
+    if (order == null || entries.size < 2) return entries
+    if (order == org.skepsun.kototoro.list.domain.ListSortOrder.MANUAL) {
+        val byId = entries.associateBy { it.content.id }
+        val sortedIds = org.skepsun.kototoro.favourites.domain.library.sortFavouriteManualIds(
+            entries.map { it.content.id },
+            manualOrder,
+        )
+        return sortedIds.mapNotNull { byId[it] }
+    }
+    val comparator: Comparator<DesktopLibraryEntry> = when (order) {
+        org.skepsun.kototoro.list.domain.ListSortOrder.NEWEST -> compareByDescending { it.updatedAt }
+        org.skepsun.kototoro.list.domain.ListSortOrder.OLDEST -> compareBy { it.updatedAt }
+        org.skepsun.kototoro.list.domain.ListSortOrder.ALPHABETIC ->
+            compareBy(String.CASE_INSENSITIVE_ORDER) { it.content.title }
+        org.skepsun.kototoro.list.domain.ListSortOrder.ALPHABETIC_REVERSE ->
+            compareByDescending(String.CASE_INSENSITIVE_ORDER) { it.content.title }
+        org.skepsun.kototoro.list.domain.ListSortOrder.RATING -> compareByDescending { it.content.rating ?: -1f }
+        org.skepsun.kototoro.list.domain.ListSortOrder.LAST_READ -> compareByDescending { it.lastReadAt ?: 0L }
+        org.skepsun.kototoro.list.domain.ListSortOrder.LONG_AGO_READ -> compareBy { it.lastReadAt ?: 0L }
+        org.skepsun.kototoro.list.domain.ListSortOrder.PROGRESS -> compareByDescending { it.progressPercent ?: 0f }
+        org.skepsun.kototoro.list.domain.ListSortOrder.UNREAD -> compareBy { it.progressPercent ?: 0f }
+        else -> compareByDescending { it.updatedAt }
+    }
+    return entries.sortedWith(
+        compareByDescending<DesktopLibraryEntry> { it.isPinned }
+            .then(comparator)
+            .thenBy { it.content.id },
+    )
+}

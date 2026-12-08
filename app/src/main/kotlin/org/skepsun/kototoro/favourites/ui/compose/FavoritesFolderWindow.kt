@@ -17,6 +17,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,7 +40,11 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.ui.buttons.IconButton
+import org.skepsun.kototoro.core.ui.compose.ReorderDialog
+import org.skepsun.kototoro.core.ui.compose.ReorderItem
 import org.skepsun.kototoro.favourites.ui.list.FavouritesListHost
+import org.skepsun.kototoro.list.domain.ListSortOrder
+import org.skepsun.kototoro.list.domain.titleResId
 import org.skepsun.kototoro.list.ui.compose.KototoroContentCardGrid
 import org.skepsun.kototoro.list.ui.model.ContentGridModel
 import org.skepsun.kototoro.parsers.model.Content
@@ -58,9 +63,13 @@ internal fun FavoritesFolderWindow(
 ) {
     val cards by remember(listHost, folder) { listHost.observeFolderCards(folder) }
         .collectAsStateWithLifecycle(initialValue = null)
+    val currentSortOrder by remember(listHost, folder) { listHost.observeFolderSortOrder(folder) }
+        .collectAsStateWithLifecycle(initialValue = listHost.folderSortOrder(folder))
     var renaming by remember { mutableStateOf(false) }
     var confirmingUngroup by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
+    var sortMenuOpen by remember { mutableStateOf(false) }
+    var reorderItems by remember { mutableStateOf<List<ReorderItem>?>(null) }
     LaunchedEffect(cards) {
         if (cards?.isEmpty() == true) onDismiss()
     }
@@ -96,10 +105,47 @@ internal fun FavoritesFolderWindow(
                         )
                     }
                     Box {
+                        IconButton(onClick = { sortMenuOpen = true }) {
+                            Icon(painterResource(R.drawable.ic_sort), contentDescription = stringResource(R.string.sort_by))
+                        }
+                        DropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.default_s, stringResource(R.string.favourites))) },
+                                trailingIcon = { RadioButton(selected = currentSortOrder == null, onClick = null) },
+                                onClick = {
+                                    sortMenuOpen = false
+                                    listHost.setFolderSortOrder(folder, null)
+                                },
+                            )
+                            ListSortOrder.FAVORITES.sortedBy { it.ordinal }.forEach { order ->
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(order.titleResId)) },
+                                    trailingIcon = { RadioButton(selected = currentSortOrder == order, onClick = null) },
+                                    onClick = {
+                                        sortMenuOpen = false
+                                        listHost.setFolderSortOrder(folder, order)
+                                        if (order == ListSortOrder.MANUAL) {
+                                            reorderItems = listHost.folderOrderItems(folder)
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    Box {
                         IconButton(onClick = { menuOpen = true }) {
                             Icon(painterResource(R.drawable.ic_more_vert), contentDescription = stringResource(R.string.more))
                         }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            if (currentSortOrder == ListSortOrder.MANUAL) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.reorder)) },
+                                    onClick = {
+                                        menuOpen = false
+                                        reorderItems = listHost.folderOrderItems(folder)
+                                    },
+                                )
+                            }
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.favourites_folder_rename)) },
                                 onClick = { menuOpen = false; renaming = true },
@@ -158,6 +204,13 @@ internal fun FavoritesFolderWindow(
             dismissButton = {
                 TextButton(onClick = { confirmingUngroup = false }) { Text(stringResource(android.R.string.cancel)) }
             },
+        )
+    }
+    reorderItems?.let { items ->
+        ReorderDialog(
+            items = items,
+            onDismissRequest = { reorderItems = null },
+            onSave = { ids -> listHost.saveFolderOrder(folder, ids) },
         )
     }
 }

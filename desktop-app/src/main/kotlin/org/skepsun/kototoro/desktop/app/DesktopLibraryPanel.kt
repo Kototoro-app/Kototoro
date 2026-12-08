@@ -453,17 +453,35 @@ internal fun DesktopLibraryPanel(controller: DesktopController, state: DesktopAp
         )
         val folder = openFolder?.let { name -> folderCells.filterIsInstance<FavouriteFolderEntry.Folder>().firstOrNull { it.name == name } }
         if (openFolder != null && folder == null) LaunchedEffect(Unit) { openFolder = null }
-        if (folder != null && categoryId != null) DesktopFolderWindow(
-            name = folder.name,
-            works = remember(folder, byId) { folder.ids.mapNotNull { byId[it]?.content } },
-            covers = controller.session.covers,
-            enabled = enabled,
-            onOpen = { content -> openFolder = null; controller.details(content) },
-            onRemoveFromFolder = { content -> controller.setFavouriteFolder(categoryId, listOf(content.id), null) },
-            onRename = { newName -> openFolder = null; controller.renameFavouriteFolder(categoryId, folder.name, newName) },
-            onUngroup = { openFolder = null; controller.renameFavouriteFolder(categoryId, folder.name, null) },
-            onDismiss = { openFolder = null },
-        )
+        if (folder != null && categoryId != null) {
+            val folderSortOrder = state.folderSortPrefs.orderOf(categoryId, folder.name)
+            val folderManualOrder = state.folderSortPrefs.manualOrderOf(categoryId, folder.name)
+            val sortedWorks = remember(folder, byId, folderSortOrder, folderManualOrder) {
+                val rawEntries = folder.ids.mapNotNull { byId[it] }
+                sortDesktopFolderEntries(rawEntries, folderSortOrder, folderManualOrder).map { it.content }
+            }
+            DesktopFolderWindow(
+                name = folder.name,
+                works = sortedWorks,
+                sortOrder = folderSortOrder,
+                covers = controller.session.covers,
+                enabled = enabled,
+                onOpen = { content -> openFolder = null; controller.details(content) },
+                onSortOrder = { order ->
+                    controller.setFavouriteFolderSortOrder(
+                        categoryId,
+                        folder.name,
+                        order,
+                        sortedWorks.map { it.id },
+                    )
+                },
+                onSaveManualOrder = { ids -> controller.saveFavouriteFolderManualOrder(categoryId, folder.name, ids) },
+                onRemoveFromFolder = { content -> controller.setFavouriteFolder(categoryId, listOf(content.id), null) },
+                onRename = { newName -> openFolder = null; controller.renameFavouriteFolder(categoryId, folder.name, newName) },
+                onUngroup = { openFolder = null; controller.renameFavouriteFolder(categoryId, folder.name, null) },
+                onDismiss = { openFolder = null },
+            )
+        }
     }
 }
 

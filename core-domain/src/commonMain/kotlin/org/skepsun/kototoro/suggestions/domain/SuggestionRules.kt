@@ -271,6 +271,18 @@ fun <T> rankSuggestions(
     val picks = community.iterator()
     val seen = HashSet<Long>()
     val selected = ArrayList<SuggestionCandidate<T>>()
+    val deferred = ArrayList<SuggestionCandidate<T>>()
+    val tasteReasons = regular.mapNotNullTo(HashSet()) {
+        if (it.candidate.direction == SuggestionDirection.TASTE) it.candidate.reason else null
+    }
+    val tasteCount = regular.count { it.candidate.direction == SuggestionDirection.TASTE }
+    val perGenreQuota = if (tasteReasons.size > 1) {
+        val estimatedTasteSlots = (limits.maxResults.toLong() * tasteCount / regular.size.coerceAtLeast(1)).toInt()
+        maxOf(1, estimatedTasteSlots / tasteReasons.size)
+    } else {
+        Int.MAX_VALUE
+    }
+    val tasteReasonCounts = HashMap<String, Int>()
     while (selected.size < limits.maxResults) {
         val communityTurn = (selected.size + 1) % SUGGESTIONS_COMMUNITY_EVERY == 0
         val next = when {
@@ -279,7 +291,22 @@ fun <T> rankSuggestions(
             picks.hasNext() -> picks.next()
             else -> break
         }.candidate
-        if (seen.add(id(next.item))) selected += next
+        if (!seen.add(id(next.item))) continue
+        val reason = next.reason
+        if (next.direction == SuggestionDirection.TASTE && reason != null &&
+            (tasteReasonCounts[reason] ?: 0) >= perGenreQuota
+        ) {
+            deferred += next
+        } else {
+            if (next.direction == SuggestionDirection.TASTE && reason != null) {
+                tasteReasonCounts[reason] = (tasteReasonCounts[reason] ?: 0) + 1
+            }
+            selected += next
+        }
+    }
+    for (next in deferred) {
+        if (selected.size >= limits.maxResults) break
+        selected += next
     }
     return selected.sortedByDescending { languagePriority(it.item) }.mapIndexed { index, candidate ->
         RankedSuggestion(candidate.item, (limits.maxResults - index).toFloat() / limits.maxResults,

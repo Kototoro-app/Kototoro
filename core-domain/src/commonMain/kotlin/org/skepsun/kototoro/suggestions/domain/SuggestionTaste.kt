@@ -169,7 +169,25 @@ class SuggestionProfile internal constructor(
      */
     private fun queryKeys(limit: Int, pick: Double): List<String> {
         val strongest = taste.entries.sortedByDescending { it.value }.map { it.key }
-        val keys = (pinned.flatMap { suggestionTagKeys(it) } + strongest).distinct().take(limit.coerceAtLeast(0))
+        val pinnedKeys = pinned.flatMap { suggestionTagKeys(it) }.distinct()
+        val effectiveLimit = maxOf(limit.coerceAtLeast(0), pinnedKeys.size)
+        val orderedPinned = if (pinnedKeys.size > 1 && pick > 0.0) {
+            val shuffled = pinnedKeys.toMutableList()
+            val random = kotlin.random.Random((pick.coerceIn(0.0, 1.0) * (1L shl 53)).toLong())
+            for (i in shuffled.lastIndex downTo 1) {
+                val j = random.nextInt(i + 1)
+                val tmp = shuffled[i]
+                shuffled[i] = shuffled[j]
+                shuffled[j] = tmp
+            }
+            shuffled
+        } else {
+            pinnedKeys
+        }
+        val keys = (orderedPinned + strongest).distinct().take(effectiveLimit)
+        if (orderedPinned.size > 1) {
+            return keys
+        }
         val leads = keys.take(QUERY_DIRECTIONS)
         val total = leads.sumOf { taste[it] ?: 0.0 }
         if (leads.size < 2 || total <= 0.0) return keys

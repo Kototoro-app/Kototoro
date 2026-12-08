@@ -280,6 +280,8 @@ data class DesktopAppState(
     val library: DesktopLibrarySnapshot = DesktopLibrarySnapshot(),
     val librarySelection: DesktopLibrarySelection = DesktopLibrarySelection(),
     val historySelection: DesktopLibrarySelection = DesktopLibrarySelection(),
+    val folderSortPrefs: org.skepsun.kototoro.favourites.domain.library.FavouriteFolderSortPrefs =
+        org.skepsun.kototoro.favourites.domain.library.FavouriteFolderSortPrefs(),
     /** Open change-source dialog (Android's MIGRATE) and the search state it carries. */
     val migration: DesktopMigrationState? = null,
     val duplicates: DesktopDuplicatesState = DesktopDuplicatesState(),
@@ -569,16 +571,25 @@ class DesktopController(
         mutableState.update { it.copy(autoUpdateExtensions =
             (updatePreferences.snapshot()["auto_update"] as? SourcePreferenceValue.Toggle)?.value ?: false) }
         backgroundPreferences.snapshot().let { saved ->
+            val libSaved = libraryPreferences.snapshot()
             mutableState.update { it.copy(
                 suggestionSettings = org.skepsun.kototoro.desktop.runtime.DesktopSuggestionSettings.from(saved),
                 trackerSettings = org.skepsun.kototoro.desktop.runtime.DesktopTrackerSettings.from(saved),
             sourceSettings = org.skepsun.kototoro.desktop.runtime.DesktopSourceSettings.from(saved),
             libraryDisplay = DesktopLibraryDisplay.from(
-                libraryPreferences.snapshot(),
+                libSaved,
             ),
-            historyDisplay = DesktopLibraryDisplay.history(libraryPreferences.snapshot()),
+            historyDisplay = DesktopLibraryDisplay.history(libSaved),
             feedDisplay = org.skepsun.kototoro.desktop.runtime.DesktopFeedDisplay.from(
-                libraryPreferences.snapshot(),
+                libSaved,
+            ),
+            folderSortPrefs = org.skepsun.kototoro.favourites.domain.library.FavouriteFolderSortPrefs(
+                orders = org.skepsun.kototoro.favourites.domain.library.FavouriteFolderSortPrefs.decodeOrders(
+                    (libSaved["fav_folder_orders"] as? SourcePreferenceValue.Text)?.value,
+                ),
+                manualOrders = org.skepsun.kototoro.favourites.domain.library.FavouriteFolderSortPrefs.decodeManualOrders(
+                    (libSaved["fav_folder_manual_orders"] as? SourcePreferenceValue.Text)?.value,
+                ),
             ),
             ) }
         }
@@ -1540,7 +1551,49 @@ class DesktopController(
     /** Renames folder [oldName] of [categoryId]; null ungroups it, its works staying in the category. */
     fun renameFavouriteFolder(categoryId: Long, oldName: String, newName: String?) = action {
         session.library.renameFolder(categoryId, oldName, newName, System.currentTimeMillis())
+        persistFolderSortPrefs(state.value.folderSortPrefs.renameFolder(categoryId, oldName, newName))
         reloadLibrarySnapshot()
+    }
+
+    fun setFavouriteFolderSortOrder(
+        categoryId: Long,
+        folder: String,
+        order: org.skepsun.kototoro.list.domain.ListSortOrder?,
+        initialManualIds: List<Long> = emptyList(),
+    ) {
+        val current = state.value.folderSortPrefs
+        val next = if (order == org.skepsun.kototoro.list.domain.ListSortOrder.MANUAL &&
+            current.manualOrderOf(categoryId, folder).isEmpty() &&
+            initialManualIds.isNotEmpty()
+        ) {
+            current.withManualOrder(categoryId, folder, initialManualIds)
+        } else {
+            current.withOrder(categoryId, folder, order)
+        }
+        persistFolderSortPrefs(next)
+    }
+
+    fun saveFavouriteFolderManualOrder(categoryId: Long, folder: String, ids: List<Long>) {
+        val next = state.value.folderSortPrefs.withManualOrder(categoryId, folder, ids)
+        persistFolderSortPrefs(next)
+    }
+
+    private fun persistFolderSortPrefs(
+        prefs: org.skepsun.kototoro.favourites.domain.library.FavouriteFolderSortPrefs,
+    ) {
+        mutableState.update { it.copy(folderSortPrefs = prefs) }
+        libraryPreferences.edit(
+            SourcePreferenceEdit(
+                changes = mapOf(
+                    "fav_folder_orders" to SourcePreferenceValue.Text(
+                        org.skepsun.kototoro.favourites.domain.library.FavouriteFolderSortPrefs.encodeOrders(prefs.orders),
+                    ),
+                    "fav_folder_manual_orders" to SourcePreferenceValue.Text(
+                        org.skepsun.kototoro.favourites.domain.library.FavouriteFolderSortPrefs.encodeManualOrders(prefs.manualOrders),
+                    ),
+                ),
+            ),
+        )
     }
 
     fun moveCategory(id: Long, up: Boolean) = action {
