@@ -483,6 +483,15 @@ struct TrackingWorkLanding: View {
                     siteCard
                     TrackingSourcesSection(entry: entry)
                         .id(Self.sourcesSectionID)
+                    if let episodes = entry.supplement?.episodes, !episodes.isEmpty {
+                        TrackingEpisodesPreviewSection(
+                            episodes: episodes,
+                            siteTitle: displayed.siteTitle,
+                            isVideo: isVideo,
+                            inset: Self.margin,
+                            onChooseSource: { sourcesScrollRequest = UUID() }
+                        )
+                    }
                     infoSection
                     TrackingSupplementContent(entry: entry, inset: Self.margin) {
                         relatedSelection = TrackingPreviewSelection(item: $0, tracking: tracking)
@@ -1077,6 +1086,248 @@ struct TrackingRelatedRow: View {
 private func trackingSectionTitle(_ title: String, inset: CGFloat) -> some View {
     Text(title).font(.title3.weight(.bold)).padding(.horizontal, inset)
         .accessibilityAddTraits(.isHeader)
+}
+
+enum TrackingEpisodeHelpers {
+    private static let isoDayFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }()
+
+    static func episodeNumberText(_ number: Float) -> String {
+        let rounded = number.rounded()
+        if abs(number - rounded) < 0.01 {
+            return String(Int(rounded))
+        }
+        return String(format: "%.1f", number)
+    }
+
+    static func isUnaired(_ episode: IosTrackingEpisode, today: Date = Date()) -> Bool {
+        guard let airDate = episode.airDate, let date = isoDayFormatter.date(from: airDate) else { return false }
+        return Calendar.current.startOfDay(for: date) > Calendar.current.startOfDay(for: today)
+    }
+
+    static func airedCount(in episodes: [IosTrackingEpisode], today: Date = Date()) -> Int {
+        episodes.filter { ep in
+            guard let airDate = ep.airDate, !airDate.isEmpty else { return false }
+            return !isUnaired(ep, today: today)
+        }.count
+    }
+
+    static func lookupTable(for episodes: [IosTrackingEpisode]) -> [Int: IosTrackingEpisode] {
+        var map: [Int: IosTrackingEpisode] = [:]
+        for ep in episodes {
+            let key = Int(ep.number.rounded())
+            if key > 0, map[key] == nil { map[key] = ep }
+        }
+        return map
+    }
+
+    static func subtitle(for episode: IosTrackingEpisode, sourceTitle: String) -> String? {
+        var parts: [String] = []
+        let cleanTitle = episode.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !cleanTitle.isEmpty, !sourceTitle.localizedCaseInsensitiveContains(cleanTitle) {
+            parts.append(cleanTitle)
+        }
+        if let airDate = episode.airDate, !airDate.isEmpty {
+            parts.append(airDate)
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+}
+
+/// Catalog episode directory preview on the unbound tracking work page; tapping opens full episode info or jumps to source selection.
+private struct TrackingEpisodesPreviewSection: View {
+    let episodes: [IosTrackingEpisode]
+    let siteTitle: String
+    let isVideo: Bool
+    let inset: CGFloat
+    let onChooseSource: () -> Void
+
+    @State private var showingAll = false
+    @State private var selectedEpisode: IosTrackingEpisode?
+
+    private var sectionTitle: String { isVideo ? String(localized: "剧集目录") : String(localized: "章节目录") }
+    private var countLabel: String { isVideo ? String(localized: "全部 \(episodes.count) 集") : String(localized: "全部 \(episodes.count) 章") }
+    private func numberLabel(_ number: Float) -> String {
+        let text = TrackingEpisodeHelpers.episodeNumberText(number)
+        return isVideo ? String(localized: "第 \(text) 集") : String(localized: "第 \(text) 章")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                trackingSectionTitle(sectionTitle, inset: inset)
+                Spacer()
+                Button {
+                    showingAll = true
+                } label: {
+                    HStack(spacing: 3) {
+                        Text(countLabel)
+                        Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                    }
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.secondary)
+                }
+                .padding(.trailing, inset)
+            }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 10) {
+                    ForEach(episodes.prefix(12), id: \.id) { episode in
+                        let unaired = TrackingEpisodeHelpers.isUnaired(episode)
+                        Button {
+                            selectedEpisode = episode
+                            showingAll = true
+                        } label: {
+                            VStack(alignment: .leading, spacing: 5) {
+                                HStack(spacing: 6) {
+                                    Text(numberLabel(episode.number))
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(unaired ? .secondary : .primary)
+                                    Spacer(minLength: 0)
+                                    if unaired {
+                                        Text(isVideo ? "未播" : "未发布")
+                                            .font(.caption2.weight(.medium))
+                                            .foregroundStyle(.orange)
+                                            .padding(.horizontal, 5).padding(.vertical, 1)
+                                            .background(Color.orange.opacity(0.14), in: .capsule)
+                                    }
+                                }
+                                Text(verbatim: episode.title.isEmpty ? String(localized: "暂无标题") : episode.title)
+                                    .font(.caption)
+                                    .foregroundStyle(episode.title.isEmpty ? .tertiary : .secondary)
+                                    .lineLimit(2)
+                                    .multilineTextAlignment(.leading)
+                                if let airDate = episode.airDate, !airDate.isEmpty {
+                                    Text(verbatim: airDate)
+                                        .font(.caption2.monospacedDigit())
+                                        .foregroundStyle(.tertiary)
+                                }
+                            }
+                            .frame(width: 150, alignment: .leading)
+                            .padding(10)
+                            .background(Color(.secondarySystemGroupedBackground).opacity(0.9), in: .rect(cornerRadius: 12))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, inset)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .sheet(isPresented: $showingAll, onDismiss: { selectedEpisode = nil }) {
+            TrackingEpisodesSheet(
+                episodes: episodes,
+                siteTitle: siteTitle,
+                isVideo: isVideo,
+                initialEpisodeId: selectedEpisode?.id,
+                onChooseSource: {
+                    showingAll = false
+                    onChooseSource()
+                }
+            )
+        }
+    }
+}
+
+private struct TrackingEpisodesSheet: View {
+    let episodes: [IosTrackingEpisode]
+    let siteTitle: String
+    let isVideo: Bool
+    let initialEpisodeId: Int64?
+    let onChooseSource: () -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var expandedIds: Set<Int64> = []
+
+    private func numberLabel(_ number: Float) -> String {
+        let text = TrackingEpisodeHelpers.episodeNumberText(number)
+        return isVideo ? String(localized: "第 \(text) 集") : String(localized: "第 \(text) 章")
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollViewReader { proxy in
+                List {
+                    Section {
+                        Text(isVideo
+                             ? String(localized: "剧集目录来自 \(siteTitle)，绑定播放源后即可播放对应集数。")
+                             : String(localized: "章节目录来自 \(siteTitle)，绑定阅读源后即可阅读对应章节。"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Section {
+                        ForEach(episodes, id: \.id) { episode in
+                            let unaired = TrackingEpisodeHelpers.isUnaired(episode)
+                            let expanded = expandedIds.contains(episode.id)
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                    Text(numberLabel(episode.number))
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(unaired ? .secondary : .primary)
+                                    if unaired {
+                                        Text(isVideo ? "未播" : "未发布")
+                                            .font(.caption2.weight(.medium))
+                                            .foregroundStyle(.orange)
+                                            .padding(.horizontal, 6).padding(.vertical, 2)
+                                            .background(Color.orange.opacity(0.14), in: .capsule)
+                                    }
+                                    Spacer(minLength: 0)
+                                    if let airDate = episode.airDate, !airDate.isEmpty {
+                                        Text(verbatim: airDate)
+                                            .font(.caption.monospacedDigit())
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                                if !episode.title.isEmpty {
+                                    Text(verbatim: episode.title).font(.subheadline)
+                                }
+                                if let original = episode.originalTitle, !original.isEmpty {
+                                    Text(verbatim: original).font(.caption).foregroundStyle(.secondary)
+                                }
+                                if let summary = episode.summary, !summary.isEmpty {
+                                    Text(verbatim: summary)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(expanded ? nil : 2)
+                                    if summary.count > 60 {
+                                        Button(expanded ? "收起简介" : "展开简介") {
+                                            if expanded { expandedIds.remove(episode.id) } else { expandedIds.insert(episode.id) }
+                                        }
+                                        .font(.caption.weight(.medium))
+                                    }
+                                }
+                            }
+                            .padding(.vertical, 4)
+                            .id(episode.id)
+                        }
+                    }
+                }
+                .onAppear {
+                    if let initialEpisodeId {
+                        expandedIds.insert(initialEpisodeId)
+                        DispatchQueue.main.async {
+                            proxy.scrollTo(initialEpisodeId, anchor: .center)
+                        }
+                    }
+                }
+            }
+            .navigationTitle(isVideo ? "剧集目录" : "章节目录")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭") { dismiss() }
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button("选择来源") { onChooseSource() }
+                }
+            }
+        }
+    }
 }
 
 /// The site's account rows on the tracking work page: sign in, or the account's tracking entry once a local work is

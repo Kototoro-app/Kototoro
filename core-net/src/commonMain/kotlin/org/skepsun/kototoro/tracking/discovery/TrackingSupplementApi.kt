@@ -43,6 +43,15 @@ data class TrackingReview(
     val repliesCount: Int? = null,
     val rating: Float? = null,
 )
+data class TrackingEpisode(
+    val id: Long,
+    val number: Float,
+    val title: String,
+    val originalTitle: String? = null,
+    val airDate: String? = null,
+    val duration: String? = null,
+    val summary: String? = null,
+)
 data class TrackingSupplement(
     val characters: List<TrackingPerson> = emptyList(),
     val staff: List<TrackingPerson> = emptyList(),
@@ -51,6 +60,7 @@ data class TrackingSupplement(
     val comments: List<TrackingCommentThread> = emptyList(),
     val reviews: List<TrackingReview> = emptyList(),
     val logoUrl: String? = null,
+    val episodes: List<TrackingEpisode> = emptyList(),
 )
 
 /** Optional detail sections load independently of the work's core metadata and local binding. */
@@ -79,6 +89,8 @@ internal class TrackingSupplementApi(
             recommendations(perPage: 12, sort: RATING_DESC) { nodes { mediaRecommendation { $RELATED_FIELDS } } }
             reviews(perPage: 10, sort: RATING_DESC) { nodes { id summary body(asHtml: false) rating score siteUrl createdAt
                 user { id name avatar { large } siteUrl } } }
+            airingSchedule(perPage: 100) { nodes { id episode airingAt } }
+            streamingEpisodes { title }
         } }"""
         val mediaDeferred = async {
             val result = client.post("https://graphql.anilist.co") {
@@ -88,22 +100,19 @@ internal class TrackingSupplementApi(
             check(result.arr("errors").isEmpty())
             result.obj("data").obj("Media")
         }
-        val activitiesDeferred = async {
+        val threadsDeferred = async {
             runCatching {
-                val activityQuery = """query { Page(perPage: 10) {
-                    activities(mediaId: $id, type: MEDIA_LIST, sort: ID_DESC) {
-                        ... on ListActivity {
-                            id status progress createdAt siteUrl
-                            user { id name avatar { large } siteUrl }
-                            replies { id text(asHtml: false) createdAt user { id name avatar { large } siteUrl } }
-                        }
+                val threadQuery = """query { Page(perPage: 12) {
+                    threads(mediaCategoryId: $id, sort: REPLIED_AT_DESC) {
+                        id title body(asHtml: false) createdAt replyCount siteUrl
+                        user { id name avatar { large } siteUrl }
                     }
                 } }"""
                 val res = client.post("https://graphql.anilist.co") {
                     expectSuccess = true
-                    jsonBody(buildJsonObject { put("query", activityQuery) })
+                    jsonBody(buildJsonObject { put("query", threadQuery) })
                 }.bodyAsText().let { Json.parseToJsonElement(it).jsonObject }
-                res.obj("data").obj("Page").arr("activities")
+                res.obj("data").obj("Page").arr("threads")
             }.getOrDefault(JsonArray(emptyList()))
         }
         val data = mediaDeferred.await()
@@ -130,40 +139,27 @@ internal class TrackingSupplementApi(
                 rating = j.decimal("score")?.let { it / 10f },
             )
         }
-        val comments = activitiesDeferred.await().mapNotNull { el ->
+        val comments = threadsDeferred.await().mapNotNull { el ->
             val j = el as? JsonObject ?: return@mapNotNull null
             val user = j.obj("user")
             val author = user.str("name").orEmpty()
-            val statusText = listOfNotNull(j.str("status"), j.str("progress")).joinToString(" ").trim()
-            val replies = j.arr("replies").mapNotNull { rEl ->
-                val r = rEl as? JsonObject ?: return@mapNotNull null
-                val rUser = r.obj("user")
-                val rText = cleanTrackingDescription(r.str("text")).orEmpty().trim()
-                val rAuthor = rUser.str("name").orEmpty()
-                if (rText.isBlank() || rAuthor.isBlank()) return@mapNotNull null
-                TrackingCommentReply(
-                    id = r.str("id").orEmpty(),
-                    author = rAuthor,
-                    avatarUrl = rUser.obj("avatar").str("large"),
-                    userUrl = rUser.str("siteUrl"),
-                    postedAt = r.number("createdAt")?.let(::formatEpochSeconds),
-                    content = rText,
-                )
-            }
-            if (author.isBlank() || (statusText.isBlank() && replies.isEmpty())) return@mapNotNull null
-            val activityId = j.str("id").orEmpty()
+            val title = j.str("title").orEmpty().trim()
+            val body = cleanTrackingDescription(j.str("body")).orEmpty().trim()
+            val text = listOfNotNull(title.takeIf { it.isNotBlank() }, body.takeIf { it.isNotBlank() })
+                .joinToString("\n").take(600)
+            if (author.isBlank() || text.isBlank()) return@mapNotNull null
+            val threadId = j.str("id").orEmpty()
             TrackingCommentThread(
-                id = activityId,
+                id = threadId,
                 author = author,
                 avatarUrl = user.obj("avatar").str("large"),
                 userUrl = user.str("siteUrl"),
-                status = j.str("status"),
                 postedAt = j.number("createdAt")?.let(::formatEpochSeconds),
-                content = statusText.ifBlank { "动态" },
-                replies = replies,
-                replyTargetId = activityId.takeIf { it.isNotBlank() },
+                content = text,
+                replyTargetId = threadId.takeIf { it.isNotBlank() },
             )
         }
+        val episodes = if (kind == "VIDEO") parseAniListEpisodes(data) else emptyList()
         TrackingSupplement(
             characters = data.obj("characters").arr("edges").map { it.jsonObject }.map { edge ->
                 person(edge.obj("node"), edge.str("role")).copy(voiceActors = edge.arr("voiceActors").map { person(it.jsonObject, "声优") })
@@ -174,6 +170,7 @@ internal class TrackingSupplementApi(
                 .filter { it.number("id") != null }.map { TrackingRelated(work(it), "推荐") },
             comments = comments,
             reviews = reviews,
+            episodes = episodes,
         )
     }
 
@@ -182,6 +179,30 @@ internal class TrackingSupplementApi(
         val characters = async { get("$base/v0/subjects/$id/characters").jsonArray }
         val staff = async { get("$base/v0/subjects/$id/persons").jsonArray }
         val related = async { get("$base/v0/subjects/$id/subjects").jsonArray }
+        val episodes = async {
+            if (kind != "VIDEO") emptyList() else runCatching {
+                get("$base/v0/episodes?subject_id=$id&type=0&limit=100").jsonObject.arr("data")
+                    .mapNotNull { el ->
+                        val j = el as? JsonObject ?: return@mapNotNull null
+                        val epId = j.number("id") ?: return@mapNotNull null
+                        val sort = j.decimal("ep") ?: j.decimal("sort") ?: return@mapNotNull null
+                        val cn = j.str("name_cn")?.trim().orEmpty()
+                        val raw = j.str("name")?.trim().orEmpty()
+                        val title = cn.ifBlank { raw }
+                        val original = raw.takeIf { it.isNotBlank() && it != title }
+                        TrackingEpisode(
+                            id = epId,
+                            number = sort,
+                            title = title,
+                            originalTitle = original,
+                            airDate = j.str("airdate")?.trim()?.takeIf { it.isNotBlank() },
+                            duration = j.str("duration")?.trim()?.takeIf { it.isNotBlank() },
+                            summary = cleanTrackingDescription(j.str("desc"))?.trim()?.takeIf { it.isNotBlank() },
+                        )
+                    }
+                    .sortedBy { it.number }
+            }.getOrDefault(emptyList())
+        }
         val webHtml = async {
             runCatching {
                 client.get("https://bgm.tv/subject/$id") { expectSuccess = true }.bodyAsText()
@@ -200,6 +221,7 @@ internal class TrackingSupplementApi(
             },
             comments = html?.let(::parseBangumiComments).orEmpty(),
             reviews = html?.let(::parseBangumiReviews).orEmpty(),
+            episodes = episodes.await(),
         )
     }
 
@@ -286,6 +308,25 @@ internal class TrackingSupplementApi(
                 get("https://api.jikan.moe/v4/$type/$id/reviews").jsonObject.arr("data")
             }.getOrDefault(JsonArray(emptyList()))
         }
+        val episodesDeferred = async {
+            if (kind != "VIDEO") emptyList() else runCatching {
+                get("https://api.jikan.moe/v4/anime/$id/episodes").jsonObject.arr("data")
+                    .mapNotNull { el ->
+                        val j = el as? JsonObject ?: return@mapNotNull null
+                        val epNum = j.number("mal_id") ?: return@mapNotNull null
+                        val title = j.str("title")?.trim().orEmpty()
+                        val jpTitle = j.str("title_japanese")?.trim()?.takeIf { it.isNotBlank() && it != title }
+                        TrackingEpisode(
+                            id = epNum,
+                            number = epNum.toFloat(),
+                            title = title,
+                            originalTitle = jpTitle,
+                            airDate = j.str("aired")?.take(10)?.takeIf { it.isNotBlank() },
+                        )
+                    }
+                    .sortedBy { it.number }
+            }.getOrDefault(emptyList())
+        }
         val data = dataDeferred.await()
         fun related(key: String, mediaKind: String) = data.arr(key).map { it.jsonObject }.map {
             TrackingRelated(catalog(PublicTrackingSite.MAL, it.obj("node"), mediaKind), it.str("relation_type_formatted").orEmpty())
@@ -312,6 +353,7 @@ internal class TrackingSupplementApi(
             related = related("related_anime", "VIDEO") + related("related_manga", "MANGA"),
             recommendations = related("recommendations", kind),
             reviews = reviews,
+            episodes = episodesDeferred.await(),
         )
     }
 
@@ -330,6 +372,31 @@ internal class TrackingSupplementApi(
                 get("https://kitsu.io/api/edge/media-reactions?filter[${type}Id]=$id&include=user&sort=-upVotesCount&page[limit]=10").jsonObject
             }.getOrNull()
         }
+        val episodesDeferred = async {
+            runCatching {
+                val resource = if (kind == "VIDEO") "episodes" else "chapters"
+                get("https://kitsu.io/api/edge/$type/$id/$resource?page[limit]=20&sort=number").jsonObject
+                    .arr("data").mapNotNull { el ->
+                        val item = el as? JsonObject ?: return@mapNotNull null
+                        val attr = item.obj("attributes")
+                        val epId = item.str("id")?.toLongOrNull() ?: return@mapNotNull null
+                        val num = attr.decimal("number") ?: return@mapNotNull null
+                        val title = attr.str("canonicalTitle")?.trim().orEmpty()
+                        val jpTitle = attr.obj("titles").str("ja_jp")?.trim()?.takeIf { it.isNotBlank() && it != title }
+                        val duration = attr.integer("length")?.takeIf { it > 0 }?.let { "${it}m" }
+                        TrackingEpisode(
+                            id = epId,
+                            number = num,
+                            title = title,
+                            originalTitle = jpTitle,
+                            airDate = (attr.str("airdate") ?: attr.str("published"))?.take(10)?.takeIf { it.isNotBlank() },
+                            duration = duration,
+                            summary = cleanTrackingDescription(attr.str("synopsis"))?.trim()?.takeIf { it.isNotBlank() },
+                        )
+                    }
+                    .sortedBy { it.number }
+            }.getOrDefault(emptyList())
+        }
         val data = dataDeferred.await()
         val items = data.arr("included").map { it.jsonObject }.filter { it.str("type") in listOf("anime", "manga") }
         val relationships = data.arr("included").map { it.jsonObject }.filter { it.str("type") == "mediaRelationships" }
@@ -345,6 +412,7 @@ internal class TrackingSupplementApi(
             },
             comments = comments,
             reviews = reviews,
+            episodes = episodesDeferred.await(),
         )
     }
 
@@ -374,6 +442,44 @@ internal class TrackingSupplementApi(
 
     companion object {
         private const val RELATED_FIELDS = "id type format title { userPreferred native } coverImage { large } siteUrl"
+    }
+}
+
+internal fun parseAniListEpisodes(media: JsonObject): List<TrackingEpisode> {
+    val titlesByNumber = mutableMapOf<Int, String>()
+    media.arr("streamingEpisodes").forEachIndexed { idx, el ->
+        val raw = (el as? JsonObject)?.str("title")?.trim().orEmpty()
+        if (raw.isBlank()) return@forEachIndexed
+        val match = Regex("""^(?:Episode|Ep\.?)\s*(\d+)\s*[-–—:]?\s*(.*)$""", RegexOption.IGNORE_CASE).find(raw)
+        if (match != null) {
+            val num = match.groupValues[1].toIntOrNull()
+            val clean = match.groupValues[2].trim().ifBlank { raw }
+            if (num != null && num > 0) titlesByNumber.putIfAbsent(num, clean)
+        } else {
+            titlesByNumber.putIfAbsent(idx + 1, raw)
+        }
+    }
+    val scheduled = media.obj("airingSchedule").arr("nodes").mapNotNull { el ->
+        val j = el as? JsonObject ?: return@mapNotNull null
+        val ep = j.integer("episode") ?: return@mapNotNull null
+        val epId = j.number("id") ?: ep.toLong()
+        val airDate = j.number("airingAt")?.let(::formatEpochSeconds)
+        TrackingEpisode(
+            id = epId,
+            number = ep.toFloat(),
+            title = titlesByNumber[ep].orEmpty(),
+            airDate = airDate,
+        )
+    }
+    if (scheduled.isNotEmpty()) {
+        val seen = scheduled.mapTo(mutableSetOf()) { it.number.toInt() }
+        val extra = titlesByNumber.filterKeys { it !in seen }.map { (num, title) ->
+            TrackingEpisode(id = num.toLong(), number = num.toFloat(), title = title)
+        }
+        return (scheduled + extra).sortedBy { it.number }
+    }
+    return titlesByNumber.entries.sortedBy { it.key }.map { (num, title) ->
+        TrackingEpisode(id = num.toLong(), number = num.toFloat(), title = title)
     }
 }
 

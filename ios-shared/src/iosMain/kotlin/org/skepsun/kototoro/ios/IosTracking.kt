@@ -375,6 +375,16 @@ class IosTrackingCommunityPage internal constructor(value: TrackingCommunityPage
     val hasMore = value.hasMore
 }
 
+class IosTrackingEpisode internal constructor(value: TrackingEpisode) {
+    val id = value.id
+    val number = value.number
+    val title = value.title
+    val originalTitle = value.originalTitle
+    val airDate = value.airDate
+    val duration = value.duration
+    val summary = value.summary
+}
+
 class IosTrackingSupplement internal constructor(value: TrackingSupplement) {
     val characters = value.characters.map(::IosTrackingPerson)
     val staff = value.staff.map(::IosTrackingPerson)
@@ -383,6 +393,7 @@ class IosTrackingSupplement internal constructor(value: TrackingSupplement) {
     val comments = value.comments.map(::IosTrackingCommentThread)
     val reviews = value.reviews.map(::IosTrackingReview)
     val logoUrl = value.logoUrl
+    val episodes = value.episodes.map(::IosTrackingEpisode)
 }
 
 internal fun trackingSiteTitle(service: Int): String =

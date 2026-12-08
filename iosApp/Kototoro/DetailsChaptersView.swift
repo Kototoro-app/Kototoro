@@ -7,6 +7,7 @@ struct DetailsChaptersView: View {
     @Binding var resume: IosReadingPosition?
     let refresh: () async -> Void
     let refreshRecords: () async -> Void
+    var trackingEpisodes: [IosTrackingEpisode] = []
     @EnvironmentObject private var downloads: ReaderDownloadQueue
     @AppStorage("details.newestFirst") private var newestFirst = false
     @AppStorage("details.chapterOrder") private var chapterOrder = "source"
@@ -257,11 +258,25 @@ struct DetailsChaptersView: View {
         }
     }
 
+    private var trackingEpisodeLookup: [Int: IosTrackingEpisode] {
+        TrackingEpisodeHelpers.lookupTable(for: trackingEpisodes)
+    }
+
+    private func matchedTrackingEpisode(for chapter: IosSourceChapter) -> IosTrackingEpisode? {
+        guard !trackingEpisodes.isEmpty else { return nil }
+        let number = Int(chapter.number.rounded())
+        if number > 0, let found = trackingEpisodeLookup[number] {
+            return found
+        }
+        return nil
+    }
+
     private func chapterLabel(_ chapter: IosSourceChapter, status: String?) -> some View {
         // A book's chapters are marked once, on the book they are grouped under.
         DetailsChapterLabel(chapter: chapter, resume: resume, isRead: model.isBeforeResume(chapter, resume: resume),
                             isVideo: model.isVideo, downloadStatus: status,
-                            offline: offlineMark(chapter))
+                            offline: offlineMark(chapter),
+                            trackingEpisode: matchedTrackingEpisode(for: chapter))
     }
 
     private func finishSelection() {
@@ -308,14 +323,24 @@ struct DetailsChapterLabel: View {
     var book: String? = nil
     /// Readable offline: downloaded, or part of an imported work.
     var offline: ChapterOfflineMark? = nil
+    /// Official episode metadata from a bound tracking site, when matched by episode number.
+    var trackingEpisode: IosTrackingEpisode? = nil
 
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(isVideo ? SourceDetailsView.episodeTitle(chapter) : chapter.title)
+                let primaryTitle = isVideo ? SourceDetailsView.episodeTitle(chapter) : chapter.title
+                Text(primaryTitle)
                     .font(chapter.id == resume?.chapterId ? .body.weight(.semibold) : .body)
                     .foregroundStyle(isRead ? .secondary : .primary)
                     .lineLimit(2)
+                if let episode = trackingEpisode,
+                   let episodeSubtitle = TrackingEpisodeHelpers.subtitle(for: episode, sourceTitle: primaryTitle) {
+                    Text(verbatim: episodeSubtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
                 if let subtitle = book ?? SourceDetailsView.chapterSubtitle(chapter) {
                     Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }

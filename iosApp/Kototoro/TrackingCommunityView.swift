@@ -650,7 +650,7 @@ struct WorkCommunitySection: View {
                         targetId: box.thread.replyTargetId ?? "",
                         author: box.thread.author,
                         excerpt: box.thread.content,
-                        isForumThread: item.service == 1,
+                        isForumThread: item.service == 1 || item.service == 2,
                         accountsModel: accountsModel
                     )
                 }
@@ -1145,7 +1145,7 @@ private struct WorkAllCommentsSheet: View {
                         targetId: box.thread.replyTargetId ?? "",
                         author: box.thread.author,
                         excerpt: box.thread.content,
-                        isForumThread: item.service == 1,
+                        isForumThread: item.service == 1 || item.service == 2,
                         accountsModel: accountsModel
                     )
                 }

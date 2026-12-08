@@ -853,7 +853,8 @@ struct SourceWorkDetailsView: View {
         }
         .onChange(of: reading == nil) { _, closed in if closed { Task { await refreshRecords() } } }
         .navigationDestination(isPresented: $showingAllChapters) {
-            DetailsChaptersView(model: model, resume: $resume, refresh: refreshDetails, refreshRecords: refreshRecords)
+            DetailsChaptersView(model: model, resume: $resume, refresh: refreshDetails, refreshRecords: refreshRecords,
+                                trackingEpisodes: entry.supplement?.episodes ?? [])
         }
         .navigationDestination(isPresented: $showingBookmarks) {
             DetailsBookmarksView(model: model, bookmarks: $bookmarks, refreshRecords: refreshRecords)
@@ -1533,6 +1534,14 @@ struct SourceWorkDetailsView: View {
                 }
             }
             .buttonStyle(.borderless)
+            if model.isVideo, let episodes = entry.supplement?.episodes, !episodes.isEmpty {
+                let aired = TrackingEpisodeHelpers.airedCount(in: episodes)
+                if aired > all.count {
+                    Text("追踪站已播至第 \(aired) 集（当前来源更新至第 \(all.count) 集）")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
             .pickerStyle(.menu)
             .tint(model.isVideo ? .primary : .accentColor)
 
