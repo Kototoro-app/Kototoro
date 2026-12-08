@@ -80,6 +80,12 @@ abstract class BaseBrowserActivity : BaseComposeActivity(), BrowserCallback {
             }
             throw e
         }
+        // AndroidView would otherwise attach it as WRAP_CONTENT, which makes Chromium resolve CSS vh units to 0
+        // and collapses site modals behind their dimming overlay (issue #869).
+        browserWebView.layoutParams = ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT,
+        )
         setComposeContent {
             Column(
                 modifier = Modifier
