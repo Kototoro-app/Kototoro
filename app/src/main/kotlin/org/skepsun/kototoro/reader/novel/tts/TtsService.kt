@@ -31,6 +31,8 @@ class TtsService : LifecycleService() {
     private val serviceScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
 
     private val _serviceState = kotlinx.coroutines.flow.MutableStateFlow(org.skepsun.kototoro.reader.novel.tts.TtsState.IDLE)
+    private val playingTokenIndex = kotlinx.coroutines.flow.MutableStateFlow<Int?>(null)
+    private var tokenCollectionJob: kotlinx.coroutines.Job? = null
     private var stateCollectionJob: kotlinx.coroutines.Job? = null
     private var isForegroundStarted = false
 
@@ -60,6 +62,10 @@ class TtsService : LifecycleService() {
 
     private fun observeManagerState() {
         stateCollectionJob?.cancel()
+        tokenCollectionJob?.cancel()
+        tokenCollectionJob = serviceScope.launch {
+            ttsManager.currentPlayingTokenIndex.collect { playingTokenIndex.value = it }
+        }
         stateCollectionJob = serviceScope.launch {
             ttsManager.state.collect { _serviceState.value = it }
         }
@@ -118,7 +124,7 @@ class TtsService : LifecycleService() {
 
     fun getState(): StateFlow<TtsState> = _serviceState
 
-    fun getPlayingTokenIndex() = ttsManager.currentPlayingTokenIndex
+    fun getPlayingTokenIndex(): StateFlow<Int?> = playingTokenIndex
 
     fun getToken(index: Int) = ttsManager.getToken(index)
 

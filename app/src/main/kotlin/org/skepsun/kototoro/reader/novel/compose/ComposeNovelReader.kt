@@ -956,6 +956,7 @@ fun ComposeNovelReaderRoute(
     onAutoScroll: () -> Unit = {},
     onTts: () -> Unit = {},
     onClearTranslationCache: () -> Unit = {},
+    onOpenReaderSettings: () -> Unit = {},
     onChapterSelected: (Int) -> Unit = {},
     onSearchResultSelected: (NovelMarkingTarget) -> Unit = { target -> onChapterSelected(target.chapterIndex) },
     onModalDismissed: () -> Unit = {},
@@ -1316,6 +1317,7 @@ fun ComposeNovelReaderRoute(
             autoScrollActive = state.autoScroll.active,
             onTts = onTts,
             onClearTranslationCache = onClearTranslationCache,
+            onOpenSettings = onOpenReaderSettings,
         )
     }
     if (!state.chromeEnabled && state.chaptersSheetVisible) {

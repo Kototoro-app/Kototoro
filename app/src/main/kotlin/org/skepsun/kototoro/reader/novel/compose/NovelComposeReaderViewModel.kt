@@ -701,7 +701,7 @@ class NovelComposeReaderViewModel : ViewModel {
     fun showTtsControls() {
         _uiState.value = _uiState.value.copy(
             ttsControlsVisible = true,
-            toolsSheetVisible = true,
+            toolsSheetVisible = false,
             autoScroll = _uiState.value.autoScroll.copy(visible = false),
         )
     }

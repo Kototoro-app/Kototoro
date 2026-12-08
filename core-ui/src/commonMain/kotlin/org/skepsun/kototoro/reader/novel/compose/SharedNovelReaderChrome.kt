@@ -179,11 +179,14 @@ fun NovelReaderBottomChromeContent(
     isIosStyle: Boolean = false,
     animationsEnabled: Boolean = true,
     floatingControls: (@Composable () -> Unit)? = null,
+    floatingControlsHeight: Dp = 0.dp,
+    dockContent: (@Composable (progress: @Composable () -> Unit) -> Unit)? = null,
     onShowControls: (() -> Unit)? = null,
     navigationBarBottomInset: Dp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
 ) {
     val navigationInset = navigationBarBottomInset
     val bottomHeight = NovelReaderChromeLayout.BottomHeight + BottomGradientExtension + navigationInset
+    val chromeHeight = maxOf(bottomHeight, floatingControlsHeight + 62.dp + navigationInset)
     val progressAvailable = state.progressMax > 0f
     val visibility = resolveReaderChromeVisibility(
         controlsVisible = state.controlsVisible,
@@ -191,20 +194,20 @@ fun NovelReaderBottomChromeContent(
         chapterTitleAtBottom = state.chapterTitleAtBottom,
         floatingControlsAvailable = floatingControls != null,
     )
-    Box(contentAlignment = Alignment.BottomCenter, modifier = modifier.fillMaxWidth().height(bottomHeight)) {
+    Box(contentAlignment = Alignment.BottomCenter, modifier = modifier.fillMaxWidth().height(chromeHeight)) {
         AnimatedVisibility(
             visible = visibility.visible,
             enter = slideInVertically { it }.withReaderChromeAnimations(animationsEnabled),
             exit = slideOutVertically { it }.withReaderChromeAnimations(animationsEnabled),
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
-            Box(Modifier.fillMaxWidth().height(bottomHeight).testTag("novel-bottom-chrome")) {
+            Box(Modifier.fillMaxWidth().height(chromeHeight).testTag("novel-bottom-chrome")) {
                 if (progressAvailable || state.chapterTitleAtBottom) {
                     ImmersiveEdgeGradient(
                         height = bottomHeight,
                         color = colors.background.copy(alpha = .78f),
                         edge = ImmersiveEdge.BOTTOM,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
                     )
                 }
                 if (progressAvailable) {
@@ -214,6 +217,7 @@ fun NovelReaderBottomChromeContent(
                             .padding(start = 12.dp, top = 4.dp, end = 12.dp, bottom = navigationInset + 4.dp),
                         contentColor = colors.content,
                     ) {
+                        val progress: @Composable () -> Unit = {
                         var selectedValue by remember(state.progressValue) { mutableFloatStateOf(state.progressValue) }
                         ReaderProgressBar(
                             value = selectedValue,
@@ -228,6 +232,8 @@ fun NovelReaderBottomChromeContent(
                             nextEnabled = state.nextEnabled,
                             isIosStyle = isIosStyle,
                         )
+                        }
+                        if (dockContent != null) dockContent(progress) else progress()
                     }
                 }
                 if (state.chapterTitleAtBottom) {

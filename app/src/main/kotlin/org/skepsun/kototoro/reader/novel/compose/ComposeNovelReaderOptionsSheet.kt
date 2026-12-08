@@ -80,6 +80,7 @@ internal fun ComposeNovelReaderOptionsSheet(
     autoScrollActive: Boolean = false,
     onTts: () -> Unit,
     onClearTranslationCache: () -> Unit,
+    onOpenSettings: () -> Unit = {},
     onEditTranslation: (() -> Unit)? = null,
     onEditGlossary: (() -> Unit)? = null,
     eInkMode: Boolean = false,
@@ -124,6 +125,7 @@ internal fun ComposeNovelReaderOptionsSheet(
                 onToggleReplaceRules = onToggleReplaceRules,
                 onShowReplaceRules = { onShowReplaceRules(); onDismiss() },
                 onReset = { onSettingsChanged(NovelReaderSettings()) },
+                onOpenSettings = { onDismiss(); onOpenSettings() },
             )
         },
     )
@@ -219,6 +221,7 @@ private fun NovelDetailTabs(
     onToggleReplaceRules: () -> Unit,
     onShowReplaceRules: () -> Unit,
     onReset: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     ReaderOptionsDetailTabs(
         tabs = listOf(
@@ -243,8 +246,8 @@ private fun NovelDetailTabs(
                 )
             },
         ),
-        settingsDescription = "",
-        onOpenSettings = null,
+        settingsDescription = stringResource(R.string.settings),
+        onOpenSettings = onOpenSettings,
         dragModifier = dragModifier,
     )
 }

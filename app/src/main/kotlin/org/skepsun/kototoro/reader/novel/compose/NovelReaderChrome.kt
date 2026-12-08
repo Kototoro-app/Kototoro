@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -86,6 +85,7 @@ internal data class NovelReaderChromeCallbacks(
     val onTtsSpeedChange: (Float) -> Unit = {},
     val onTtsVoice: () -> Unit = {},
     val onTtsClose: () -> Unit = {},
+    val onHideTtsControls: () -> Unit = {},
 )
 
 @Composable
@@ -178,7 +178,7 @@ internal fun NovelReaderBottomChrome(
     showFloatingControlLabels: Boolean,
     animationsEnabled: Boolean = true,
 ) {
-    val toolsPanelVisible = state.toolsSheetVisible || state.ttsControlsVisible
+    val toolsPanelVisible = state.toolsSheetVisible
     val panelVisible = state.chromePanelVisible()
     val floatingControls = ReaderControl.NOVEL_FLOATING
         .filter(controls::contains)
@@ -190,6 +190,7 @@ internal fun NovelReaderBottomChrome(
             state.replaceRulesSheetVisible -> callbacks.onDismissReplaceRules()
             state.markingsSheetVisible -> callbacks.onDismissMarkings()
             toolsPanelVisible -> callbacks.onDismissTools()
+            state.ttsControlsVisible -> callbacks.onHideTtsControls()
         }
     }
     val floatingContent: (@Composable () -> Unit)? = if (floatingControls.isEmpty()) null else {
@@ -203,6 +204,15 @@ internal fun NovelReaderBottomChrome(
         isIosStyle = LocalInterfaceStyle.current == InterfaceStyle.IOS,
         animationsEnabled = animationsEnabled,
         floatingControls = floatingContent,
+        floatingControlsHeight = if (floatingControls.isEmpty()) 0.dp else
+            (floatingControls.size * 44 + (floatingControls.size - 1) * 8).dp,
+        dockContent = { progress ->
+            if (state.ttsControlsVisible) {
+                NovelTtsControls(state, callbacks)
+            } else {
+                progress()
+            }
+        },
         navigationBarBottomInset = WindowInsets.navigationBarsIgnoringVisibility
             .asPaddingValues().calculateBottomPadding(),
     )
@@ -244,9 +254,9 @@ internal fun NovelReaderBottomChrome(
     }
 }
 
-private fun NovelComposeReaderUiState.chromePanelVisible(): Boolean =
+private fun NovelComposeReaderUiState.chromePanelVisible(includeTtsControls: Boolean = true): Boolean =
     settingsSheetVisible || replaceRulesSheetVisible || markingsSheetVisible || chaptersSheetVisible ||
-        toolsSheetVisible || ttsControlsVisible || autoScroll.visible
+        toolsSheetVisible || (includeTtsControls && ttsControlsVisible) || autoScroll.visible
 
 private fun NovelComposeReaderUiState.chromeState() = NovelReaderChromeState(
     workTitle = workTitle,
@@ -258,7 +268,7 @@ private fun NovelComposeReaderUiState.chromeState() = NovelReaderChromeState(
     previousEnabled = currentChapterIndex > 0,
     nextEnabled = currentChapterIndex < chapters.lastIndex,
     chapterTitleAtBottom = settings?.chapterTitleAtBottom == true,
-    panelVisible = chromePanelVisible(),
+    panelVisible = chromePanelVisible(includeTtsControls = false),
     showReadingStatus = settings?.showReadingStatus == true && settings.readingMode != ReadingMode.PAGED,
     transparentReadingStatus = settings?.isReadingStatusTransparent == true,
     statusHorizontalPadding = (settings?.marginHorizontal ?: 0).dp,
@@ -302,63 +312,65 @@ private fun NovelToolsPanel(
             NovelToolButton(R.drawable.ic_voice_input, R.string.tts_settings_title, callbacks.onTts)
             NovelToolButton(R.drawable.ic_delete, R.string.clear_translation_cache, callbacks.onClearTranslationCache)
         }
-        if (state.ttsControlsVisible) {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f))
-            // 朗读开始时这个弹层是刚打开的，里面没有任何节点持有焦点：遥控器一按就"没反应"。
-            // 电视上把焦点直接交给播放/暂停键，逐帧重试到节点真正挂上。
-            val isTv = LocalUiPresentationConfig.current.isTv
-            val playPauseFocus = remember { FocusRequester() }
-            LaunchedEffect(isTv) {
-                if (!isTv) return@LaunchedEffect
-                repeat(TtsRowFocusAttempts) {
-                    withFrameNanos { }
-                    if (runCatching { playPauseFocus.requestFocus() }.isSuccess) return@LaunchedEffect
-                }
-            }
-            Row(
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                IconButton(
-                    onClick = callbacks.onTtsPrevious,
-                    modifier = Modifier.tvFocusable(shape = CircleShape, addFocusTarget = false),
-                ) {
-                    Icon(painterResource(R.drawable.ic_prev), stringResource(R.string.prev_page))
-                }
-                IconButton(
-                    onClick = callbacks.onTtsPlayPause,
-                    modifier = Modifier
-                        .then(if (isTv) Modifier.focusRequester(playPauseFocus) else Modifier)
-                        .tvFocusable(shape = CircleShape, addFocusTarget = false),
-                ) {
-                    Icon(
-                        painterResource(
-                            if (state.ttsState == TtsState.PLAYING) R.drawable.ic_pause else R.drawable.ic_play,
-                        ),
-                        stringResource(if (state.ttsState == TtsState.PLAYING) R.string.pause else R.string.play),
-                    )
-                }
-                IconButton(
-                    onClick = callbacks.onTtsNext,
-                    modifier = Modifier.tvFocusable(shape = CircleShape, addFocusTarget = false),
-                ) {
-                    Icon(painterResource(R.drawable.ic_next), stringResource(R.string.next))
-                }
-                TtsSpeedButton(state.ttsSpeed, callbacks.onTtsSpeedChange)
-                IconButton(
-                    onClick = callbacks.onTtsVoice,
-                    modifier = Modifier.tvFocusable(shape = CircleShape, addFocusTarget = false),
-                ) {
-                    Icon(painterResource(R.drawable.ic_voice_input), stringResource(R.string.tts_settings_title))
-                }
-                IconButton(
-                    onClick = callbacks.onTtsClose,
-                    modifier = Modifier.tvFocusable(shape = CircleShape, addFocusTarget = false),
-                ) {
-                    Icon(painterResource(R.drawable.ic_tts_close), stringResource(R.string.close))
-                }
-            }
+
+    }
+}
+
+@Composable
+private fun NovelTtsControls(state: NovelComposeReaderUiState, callbacks: NovelReaderChromeCallbacks) {
+    // 朗读控制栏刚打开时，里面没有任何节点持有焦点：遥控器一按就"没反应"。
+    // 电视上把焦点直接交给播放/暂停键，逐帧重试到节点真正挂上。
+    val isTv = LocalUiPresentationConfig.current.isTv
+    val playPauseFocus = remember { FocusRequester() }
+    LaunchedEffect(isTv) {
+        if (!isTv) return@LaunchedEffect
+        repeat(TtsRowFocusAttempts) {
+            withFrameNanos { }
+            if (runCatching { playPauseFocus.requestFocus() }.isSuccess) return@LaunchedEffect
+        }
+    }
+    Row(
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        IconButton(
+            onClick = callbacks.onTtsPrevious,
+            modifier = Modifier.tvFocusable(shape = CircleShape, addFocusTarget = false),
+        ) {
+            Icon(painterResource(R.drawable.ic_prev), stringResource(R.string.prev_page))
+        }
+        IconButton(
+            onClick = callbacks.onTtsPlayPause,
+            modifier = Modifier
+                .then(if (isTv) Modifier.focusRequester(playPauseFocus) else Modifier)
+                .tvFocusable(shape = CircleShape, addFocusTarget = false),
+        ) {
+            Icon(
+                painterResource(
+                    if (state.ttsState == TtsState.PLAYING) R.drawable.ic_pause else R.drawable.ic_play,
+                ),
+                stringResource(if (state.ttsState == TtsState.PLAYING) R.string.pause else R.string.play),
+            )
+        }
+        IconButton(
+            onClick = callbacks.onTtsNext,
+            modifier = Modifier.tvFocusable(shape = CircleShape, addFocusTarget = false),
+        ) {
+            Icon(painterResource(R.drawable.ic_next), stringResource(R.string.next))
+        }
+        TtsSpeedButton(state.ttsSpeed, callbacks.onTtsSpeedChange)
+        IconButton(
+            onClick = callbacks.onTtsVoice,
+            modifier = Modifier.tvFocusable(shape = CircleShape, addFocusTarget = false),
+        ) {
+            Icon(painterResource(R.drawable.ic_voice_input), stringResource(R.string.tts_settings_title))
+        }
+        IconButton(
+            onClick = callbacks.onTtsClose,
+            modifier = Modifier.tvFocusable(shape = CircleShape, addFocusTarget = false),
+        ) {
+            Icon(painterResource(R.drawable.ic_tts_close), stringResource(R.string.close))
         }
     }
 }
