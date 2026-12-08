@@ -147,6 +147,7 @@ import org.skepsun.kototoro.video.domain.SubtitleOrigin
 import org.skepsun.kototoro.video.domain.SubtitleSelectionExecutor
 import org.skepsun.kototoro.video.domain.SubtitleSelectionResult
 import org.skepsun.kototoro.video.domain.SubtitleSessionController
+import org.skepsun.kototoro.video.domain.buildSubtitleDisplayNames
 import org.skepsun.kototoro.video.domain.toCloudstreamPlaybackSubtitle
 import org.skepsun.kototoro.video.domain.toPlaybackSubtitle
 import org.skepsun.kototoro.video.domain.toPlaybackSubtitles
@@ -3545,8 +3546,10 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                     Log.d("VideoPlayerActivity", "Restored manual selection: subtitles off")
                 }
                 is ManualSubtitleSelection.Track -> {
-                    // Try to find a matching track by language or title
-                    val match = subTracks.find { track ->
+                    // Prefer exact stable track ID match after reload, then fall back to language or title.
+                    val match = manualSelection.id?.let { savedId ->
+                        subTracks.find { it.id == savedId }
+                    } ?: subTracks.find { track ->
                         (!manualSelection.language.isNullOrBlank() && track.language?.equals(manualSelection.language, ignoreCase = true) == true) ||
                         (!manualSelection.title.isNullOrBlank() && track.title?.equals(manualSelection.title, ignoreCase = true) == true)
                     }
@@ -3597,7 +3600,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
 
     private sealed class ManualSubtitleSelection {
         data object Off : ManualSubtitleSelection()
-        data class Track(val language: String?, val title: String?) : ManualSubtitleSelection()
+        data class Track(val language: String?, val title: String?, val id: String? = null) : ManualSubtitleSelection()
     }
 
     fun applySuperResolutionFromSettings() {
@@ -3928,7 +3931,11 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         val state = subtitleSessionController.state.value
         val tracks = state.tracks
         val trackOptions = arrayOf(getString(org.skepsun.kototoro.R.string.video_subtitle_off)) +
-            tracks.map(::subtitleDisplayName).toTypedArray()
+            buildSubtitleDisplayNames(
+                tracks = tracks,
+                embeddedOriginLabel = getString(R.string.video_subtitle_embedded),
+                externalOriginLabel = getString(R.string.video_subtitle_external),
+            ).toTypedArray()
         return VideoSubtitleSettingsDialogState(
             fontSizeSp = appSettings.videoSubtitleFontSize,
             bold = appSettings.videoSubtitleBold,
@@ -3972,6 +3979,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             userManualSubtitleSelection = ManualSubtitleSelection.Track(
                 language = track.languageTag,
                 title = track.label,
+                id = track.id,
             )
             lifecycleScope.launch {
                 subtitleSessionController.select(track.id)

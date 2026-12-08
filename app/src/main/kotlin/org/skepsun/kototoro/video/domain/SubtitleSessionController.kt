@@ -113,6 +113,11 @@ class DefaultSubtitleSessionController(
 
     private fun LinkedHashMap<String, PlaybackSubtitle>.replaceWith(tracks: List<PlaybackSubtitle>) {
         clear()
-        tracks.forEach { track -> putIfAbsent(track.id, track) }
+        val seenKeys = HashSet<String>()
+        tracks.forEach { track ->
+            if (seenKeys.add(track.dedupeKey())) {
+                putIfAbsent(track.id, track)
+            }
+        }
     }
 }

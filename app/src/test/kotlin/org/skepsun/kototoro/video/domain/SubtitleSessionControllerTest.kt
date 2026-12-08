@@ -1,5 +1,8 @@
 package org.skepsun.kototoro.video.domain
 
+import android.net.Uri
+import io.mockk.every
+import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runCurrent
@@ -94,11 +97,66 @@ class SubtitleSessionControllerTest {
         assertEquals("reload failed", controller.state.value.error)
     }
 
-    private fun subtitle(id: String, origin: SubtitleOrigin) = PlaybackSubtitle(
+    @Test
+    fun `external tracks are deduplicated by URL and language while distinct URLs are preserved`() {
+        val controller = DefaultSubtitleSessionController { SubtitleSelectionResult.Selected }
+        val urlA = mockUri("https://cdn-a.example/sub/track.ass")
+        val urlB = mockUri("https://cdn-b.example/sub/track.ass")
+        val first = subtitle("sub:1", SubtitleOrigin.CLOUDSTREAM_EXTERNAL, uri = urlA, label = "English", lang = "English")
+        val duplicate = subtitle("sub:2", SubtitleOrigin.ANIYOMI_EXTERNAL, uri = urlA, label = "English", lang = "english")
+        val mirror = subtitle("sub:3", SubtitleOrigin.CLOUDSTREAM_EXTERNAL, uri = urlB, label = "English", lang = "English")
+
+        controller.updateExternalTracks(listOf(first, duplicate, mirror))
+
+        assertEquals(listOf(first, mirror), controller.state.value.tracks)
+    }
+
+    @Test
+    fun `buildSubtitleDisplayNames disambiguates distinct URLs sharing the same label`() {
+        val mirrorA = subtitle(
+            "sub:1",
+            SubtitleOrigin.CLOUDSTREAM_EXTERNAL,
+            uri = mockUri("https://cdn-a.example/sub/eng_3.ass"),
+            label = "English (Full)",
+        )
+        val mirrorB = subtitle(
+            "sub:2",
+            SubtitleOrigin.CLOUDSTREAM_EXTERNAL,
+            uri = mockUri("https://cdn-b.example/sub/eng_3.ass"),
+            label = "English (Full)",
+        )
+        val unique = subtitle(
+            "sub:3",
+            SubtitleOrigin.CLOUDSTREAM_EXTERNAL,
+            uri = mockUri("https://cdn-a.example/sub/dub.srt"),
+            label = "English (Dubtitle)",
+        )
+
+        assertEquals(
+            listOf(
+                "English (Full) · cdn-a.example · External",
+                "English (Full) · cdn-b.example · External",
+                "English (Dubtitle) · External",
+            ),
+            buildSubtitleDisplayNames(listOf(mirrorA, mirrorB, unique), "Embedded", "External"),
+        )
+    }
+
+    private fun mockUri(value: String): Uri = mockk {
+        every { this@mockk.toString() } returns value
+    }
+
+    private fun subtitle(
+        id: String,
+        origin: SubtitleOrigin,
+        uri: Uri? = null,
+        label: String = id,
+        lang: String = "en",
+    ) = PlaybackSubtitle(
         id = id,
-        uri = null,
-        label = id,
-        languageTag = "en",
+        uri = uri,
+        label = label,
+        languageTag = lang,
         origin = origin,
         mimeType = null,
         headers = emptyMap(),
