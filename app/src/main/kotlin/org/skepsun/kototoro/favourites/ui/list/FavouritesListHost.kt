@@ -36,6 +36,7 @@ import org.skepsun.kototoro.list.ui.ContentListHost
 import org.skepsun.kototoro.core.ui.model.ContentOverride
 import org.skepsun.kototoro.favourites.domain.library.FavouriteFolderEntry
 import org.skepsun.kototoro.favourites.domain.library.groupFavouriteFolders
+import org.skepsun.kototoro.list.domain.ListSortOrder
 import org.skepsun.kototoro.list.ui.model.ContentCompactListModel
 import org.skepsun.kototoro.list.ui.model.ContentDetailedListModel
 import org.skepsun.kototoro.list.ui.model.ContentGridModel
@@ -182,15 +183,40 @@ class FavouritesListHost internal constructor(
 
     fun dissolveFolder(name: String) = container.renameFolder(categoryId, name, null)
 
-    /** The grid cards of the works in folder [name], in the category's order, for the folder window. */
-    fun observeFolderCards(name: String): Flow<List<ContentGridModel>> = libraryState.map { library ->
-        val members = folderEntries(library).filterIsInstance<FavouriteFolderEntry.Folder>()
+    fun folderSortOrder(name: String): ListSortOrder? = container.folderSortOrder(categoryId, name)
+
+    fun observeFolderSortOrder(name: String): Flow<ListSortOrder?> =
+        container.folderSortPrefs.map { it.orderOf(categoryId, name) }
+
+    fun setFolderSortOrder(name: String, order: ListSortOrder?) =
+        container.setFolderSortOrder(categoryId, name, order)
+
+    fun folderOrderItems(name: String) = container.folderOrderItems(categoryId, name)
+
+    suspend fun saveFolderOrder(name: String, ids: List<String>) =
+        container.saveFolderOrder(categoryId, name, ids)
+
+    /** The grid cards of the works in folder [name], sorted by the folder's own order (or category order). */
+    fun observeFolderCards(name: String): Flow<List<ContentGridModel>> = combine(
+        libraryState,
+        container.folderSortPrefs,
+    ) { library, folderPrefs ->
+        val rawMembers = folderEntries(library).filterIsInstance<FavouriteFolderEntry.Folder>()
             .firstOrNull { it.name == name }?.ids.orEmpty()
+        val pinnedIds = library.pinnedIdsByCategory[categoryId].orEmpty()
+        val members = org.skepsun.kototoro.favourites.domain.library.sortFavouriteFolderIds(
+            ids = rawMembers,
+            order = folderPrefs.orderOf(categoryId, name),
+            manualOrder = folderPrefs.manualOrderOf(categoryId, name),
+            rowsByEntityId = library.rowsByEntityId,
+            memberships = library.membershipsByCategory[categoryId].orEmpty(),
+            pinnedIds = pinnedIds,
+        )
         cardMapper.map(
             rows = members.mapNotNull { library.rowsByEntityId[it] },
             slice = FavouritesCardMapper.Slice(
                 mode = ListMode.GRID,
-                pinnedEntityIds = library.pinnedIdsByCategory[categoryId].orEmpty(),
+                pinnedEntityIds = pinnedIds,
             ),
         ).filterIsInstance<ContentGridModel>()
     }.flowOn(Dispatchers.Default)

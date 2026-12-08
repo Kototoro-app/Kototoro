@@ -14,6 +14,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,25 +34,45 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import org.skepsun.kototoro.core.source.SourceContent
 import org.skepsun.kototoro.core.ui.buttons.TextButton
+import org.skepsun.kototoro.core.ui.compose.ReorderEditorDialog
+import org.skepsun.kototoro.core.ui.compose.ReorderItem
 import org.skepsun.kototoro.core.ui.text.uiString
 import org.skepsun.kototoro.core.ui.topbar.TopBarIconAction
 import org.skepsun.kototoro.favourites.ui.compose.FavouriteFolderRenameDialog
+import org.skepsun.kototoro.list.domain.ListSortOrder
 import org.skepsun.kototoro.main.ui.compose.CompactDropdownMenuItem
 import org.skepsun.kototoro.main.ui.compose.CompactDropdownMenuText
 
 internal fun folderWorksText(count: Int): String = desktopText("library.folderWorks", count)
 
+private fun desktopFolderSortLabel(order: ListSortOrder): String = when (order) {
+    ListSortOrder.NEWEST -> uiString("order_added")
+    ListSortOrder.OLDEST -> uiString("order_oldest")
+    ListSortOrder.ALPHABETIC -> uiString("by_name")
+    ListSortOrder.ALPHABETIC_REVERSE -> uiString("by_name_reverse")
+    ListSortOrder.RATING -> uiString("by_rating")
+    ListSortOrder.LAST_READ -> uiString("last_read")
+    ListSortOrder.LONG_AGO_READ -> uiString("long_ago_read")
+    ListSortOrder.PROGRESS -> uiString("progress")
+    ListSortOrder.UNREAD -> uiString("unread")
+    ListSortOrder.MANUAL -> uiString("order_manual")
+    else -> order.name
+}
+
 /**
  * Android's favourites folder window: the folder's works as the shelf's own cards, each opening its details. The
- * header renames or ungroups the folder; a long press on a card offers to take that work out of the folder.
+ * header sorts, renames or ungroups the folder; a long press on a card offers to take that work out of the folder.
  */
 @Composable
 internal fun DesktopFolderWindow(
     name: String,
     works: List<SourceContent>,
+    sortOrder: ListSortOrder?,
     covers: DesktopCovers,
     enabled: Boolean,
     onOpen: (SourceContent) -> Unit,
+    onSortOrder: (ListSortOrder?) -> Unit,
+    onSaveManualOrder: (List<Long>) -> Unit,
     onRemoveFromFolder: (SourceContent) -> Unit,
     onRename: (String) -> Unit,
     onUngroup: () -> Unit,
@@ -61,6 +82,8 @@ internal fun DesktopFolderWindow(
     var ungrouping by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<SourceContent?>(null) }
     var more by remember { mutableStateOf(false) }
+    var sortOpen by remember { mutableStateOf(false) }
+    var reordering by remember { mutableStateOf(false) }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             shape = RoundedCornerShape(24.dp),
@@ -77,10 +100,40 @@ internal fun DesktopFolderWindow(
                         Text(folderWorksText(works.size), color = Muted, fontSize = 12.sp)
                     }
                     Box {
+                        TextButton({ sortOpen = true }, enabled = enabled, modifier = Modifier.testTag("library-folder-sort")) {
+                            Text(uiString("sort_by"))
+                        }
+                        DropdownMenu(sortOpen, { sortOpen = false }) {
+                            CompactDropdownMenuItem(
+                                { CompactDropdownMenuText(uiString("default_s", uiString("favourites"))) },
+                                { sortOpen = false; onSortOrder(null) },
+                                enabled = enabled,
+                                trailingIcon = { RadioButton(selected = sortOrder == null, onClick = null) },
+                            )
+                            DesktopFolderSortOrders.forEach { order ->
+                                CompactDropdownMenuItem(
+                                    { CompactDropdownMenuText(desktopFolderSortLabel(order)) },
+                                    {
+                                        sortOpen = false
+                                        onSortOrder(order)
+                                        if (order == ListSortOrder.MANUAL) reordering = true
+                                    },
+                                    enabled = enabled,
+                                    trailingIcon = { RadioButton(selected = sortOrder == order, onClick = null) },
+                                )
+                            }
+                        }
+                    }
+                    Box {
                         TopBarIconAction(painterResource("icons/ic_more_vert.svg"), desktopText("common.more"),
                             { more = true }, inactiveTint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.testTag("library-folder-more"))
                         DropdownMenu(more, { more = false }) {
+                            if (sortOrder == ListSortOrder.MANUAL) {
+                                CompactDropdownMenuItem({ CompactDropdownMenuText(uiString("reorder")) },
+                                    { more = false; reordering = true }, enabled = enabled,
+                                    modifier = Modifier.testTag("library-folder-reorder"))
+                            }
                             CompactDropdownMenuItem({ CompactDropdownMenuText(uiString("favourites_folder_rename")) },
                                 { more = false; renaming = true }, enabled = enabled,
                                 modifier = Modifier.testTag("library-folder-rename"))
@@ -125,6 +178,14 @@ internal fun DesktopFolderWindow(
                 }
             },
             dismissButton = { TextButton({ removing = null }) { Text(uiString("cancel")) } },
+        )
+    }
+    if (reordering) {
+        ReorderEditorDialog(
+            items = remember(works) { works.map { ReorderItem(it.id.toString(), it.title) } },
+            onDismissRequest = { reordering = false },
+            onSave = { ids -> onSaveManualOrder(ids.map(String::toLong)) },
+            showMoveButtons = true,
         )
     }
 }

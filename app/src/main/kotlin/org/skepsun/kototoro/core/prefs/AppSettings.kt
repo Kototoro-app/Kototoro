@@ -2747,6 +2747,26 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getEnumValue(KEY_FAVORITES_ORDER, ListSortOrder.NEWEST)
         set(value) = prefs.edit { putEnumValue(KEY_FAVORITES_ORDER, value) }
 
+    var favouritesFolderSortPrefs: org.skepsun.kototoro.favourites.domain.library.FavouriteFolderSortPrefs
+        get() = org.skepsun.kototoro.favourites.domain.library.FavouriteFolderSortPrefs(
+            orders = org.skepsun.kototoro.favourites.domain.library.FavouriteFolderSortPrefs.decodeOrders(
+                prefs.getString(KEY_FAVOURITES_FOLDER_SORT_ORDERS, null),
+            ),
+            manualOrders = org.skepsun.kototoro.favourites.domain.library.FavouriteFolderSortPrefs.decodeManualOrders(
+                prefs.getString(KEY_FAVOURITES_FOLDER_MANUAL_ORDERS, null),
+            ),
+        )
+        set(value) = prefs.edit {
+            putString(
+                KEY_FAVOURITES_FOLDER_SORT_ORDERS,
+                org.skepsun.kototoro.favourites.domain.library.FavouriteFolderSortPrefs.encodeOrders(value.orders),
+            )
+            putString(
+                KEY_FAVOURITES_FOLDER_MANUAL_ORDERS,
+                org.skepsun.kototoro.favourites.domain.library.FavouriteFolderSortPrefs.encodeManualOrders(value.manualOrders),
+            )
+        }
+
     /**
      * Category that the details page's favourite button saves into without asking; 0 keeps the category dialog.
      * An id that no longer matches a category is ignored by the caller, so a deleted category falls back to the dialog.
@@ -3707,6 +3727,8 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_LOCAL_LIST_ORDER = "local_order"
         const val KEY_HISTORY_ORDER = "history_order"
         const val KEY_FAVORITES_ORDER = "fav_order"
+        const val KEY_FAVOURITES_FOLDER_SORT_ORDERS = "fav_folder_orders"
+        const val KEY_FAVOURITES_FOLDER_MANUAL_ORDERS = "fav_folder_manual_orders"
         const val KEY_FAVOURITES_SHELF = "favourites_shelf"
         const val KEY_WEBTOON_GAPS = "webtoon_gaps"
         const val KEY_WEBTOON_ZOOM = "webtoon_zoom"

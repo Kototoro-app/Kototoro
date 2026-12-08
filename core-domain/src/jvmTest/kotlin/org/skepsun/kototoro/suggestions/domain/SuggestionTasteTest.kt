@@ -292,6 +292,44 @@ class SuggestionTasteTest {
 		assertEquals(1.0, SuggestionHoldout.evaluate(library, now, scorer = SuggestionHoldout.ProfileWithRarity).auc)
 	}
 
+	@Test
+	fun `all pinned genres beyond the first four are rotated across sources`() {
+		val exact: SuggestionTagMatcher = { a, b -> a.equals(b, ignoreCase = true) }
+		val pinned = listOf("Romance", "Action", "Comedy", "Horror", "Fantasy", "Sci-Fi", "Mystery")
+		val profile = SuggestionProfile.of(emptyList(), now, pinnedTags = pinned)
+		val picked = (0 until 60).mapNotNull { i ->
+			profile.planQueries("source$i", seed = 42L, listOf("POPULARITY"), pinned, { it }, { false }, exact)
+				.firstOrNull { it.direction == SuggestionDirection.TASTE }?.tag
+		}.toSet()
+		assertEquals(pinned.toSet(), picked, "every pinned genre should be queried across sources, not just the first four")
+	}
+
+	@Test
+	fun `ranking balances multiple taste genres instead of letting one tag flood the list`() {
+		data class Item(val id: Long, val source: String, val title: String, val tags: List<String>)
+		val profile = SuggestionProfile.of(emptyList(), now, pinnedTags = listOf("Romance", "Action", "Mystery"))
+		val candidates = (1..20).map { i ->
+			SuggestionCandidate(Item(i.toLong(), "s${i % 4}", "Rom $i", listOf("Romance")), SuggestionDirection.TASTE, "genre.romance", i)
+		} + (21..25).map { i ->
+			SuggestionCandidate(Item(i.toLong(), "s${i % 4}", "Act $i", listOf("Action")), SuggestionDirection.TASTE, "genre.action", i - 20)
+		} + (26..30).map { i ->
+			SuggestionCandidate(Item(i.toLong(), "s${i % 4}", "Mys $i", listOf("Mystery")), SuggestionDirection.TASTE, "genre.mystery", i - 25)
+		}
+		val ranked = rankSuggestions(
+			candidates,
+			profile,
+			{ it.id },
+			{ it.source },
+			{ listOf(it.title) },
+			{ it.tags },
+			limits = SuggestionLimits(maxResults = 9),
+		)
+		val byReason = ranked.groupingBy { it.reason }.eachCount()
+		assertEquals(3, byReason["genre.romance"])
+		assertEquals(3, byReason["genre.action"])
+		assertEquals(3, byReason["genre.mystery"])
+	}
+
 	/** `./gradlew :core-domain:jvmTest --tests '*SuggestionTasteTest*' -PsuggestionEvalBackup=/path/to/kototoro.bk.zip` */
 	@Test
 	@EnabledIfSystemProperty(named = "suggestionEvalBackup", matches = ".+")

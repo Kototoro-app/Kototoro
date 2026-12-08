@@ -93,6 +93,27 @@ internal class FavouriteOrderingContext private constructor(
             }
             return FavouriteOrderingContext(snapshot.rowsByEntityId, pinned, created, updated, sortKeys)
         }
+
+        fun forFolderSlice(
+            rows: Map<Long, FavouriteCardRow>,
+            memberships: List<FavouriteMembership>,
+            pinnedIds: Set<Long>,
+        ): FavouriteOrderingContext {
+            val pinned = HashMap<Long, Boolean>(memberships.size)
+            val created = HashMap<Long, Long>(memberships.size)
+            val updated = HashMap<Long, Long>(memberships.size)
+            val sortKeys = HashMap<Long, Int>(memberships.size)
+            for (membership in memberships) {
+                pinned[membership.entityId] = membership.isPinned || membership.entityId in pinnedIds
+                created[membership.entityId] = membership.createdAt
+                updated[membership.entityId] = membership.updatedAt
+                sortKeys[membership.entityId] = membership.sortKey
+            }
+            for (id in pinnedIds) {
+                pinned.putIfAbsent(id, true)
+            }
+            return FavouriteOrderingContext(rows, pinned, created, updated, sortKeys)
+        }
     }
 
     fun pinned(entityId: Long): Boolean = pinnedByEntity[entityId] == true
@@ -276,6 +297,24 @@ fun deriveFavouriteLibraryState(
     val visible = applyVisibility(snapshot, input)
     val filtered = applyQuickFilters(snapshot, visible, input)
     return groupAndSort(snapshot, filtered, input)
+}
+
+/**
+ * Sorts the member [ids] of one folder according to [order] (or keeps [ids] unchanged when [order] is null,
+ * inheriting the parent category's order). When [order] is [ListSortOrder.MANUAL], [manualOrder] governs placement.
+ */
+fun sortFavouriteFolderIds(
+    ids: List<Long>,
+    order: ListSortOrder?,
+    manualOrder: List<Long>,
+    rowsByEntityId: Map<Long, FavouriteCardRow>,
+    memberships: List<FavouriteMembership>,
+    pinnedIds: Set<Long>,
+): List<Long> {
+    if (order == null || ids.size < 2) return ids
+    if (order == ListSortOrder.MANUAL) return sortFavouriteManualIds(ids, manualOrder)
+    val context = FavouriteOrderingContext.forFolderSlice(rowsByEntityId, memberships, pinnedIds)
+    return ids.sortedWith(order.comparator(context))
 }
 
 // ---------------------------------------------------------------------- helpers
