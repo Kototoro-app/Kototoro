@@ -520,6 +520,7 @@ struct TrackingWorkLanding: View {
                                                            isVideo: isVideo)))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
+        .detailsPresence()
         .toolbar {
             if let url = URL(string: displayed.url), !displayed.url.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -581,7 +582,6 @@ struct TrackingWorkLanding: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            primaryAction
         }
     }
 
@@ -604,7 +604,6 @@ struct TrackingWorkLanding: View {
                     .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 }
                 siteChip
-                primaryAction
             }
             .anchorPreference(key: DetailsCoverBoundsKey.self, value: .bounds) { $0 }
             quickActions
@@ -691,47 +690,18 @@ struct TrackingWorkLanding: View {
         }
     }
 
-    /// Scrolls to the matched sources so the reader explicitly picks one, instead of silently binding the first match.
-    @ViewBuilder private var primaryAction: some View {
-        let count = matcher.matches.count
-        let waiting = !entry.checkedBinding || (count == 0 && matcher.isMatching)
-        Button {
-            if count > 0 {
-                sourcesScrollRequest = UUID()
-            } else {
-                entry.beginManualSearch()
-            }
-        } label: {
-            HStack(spacing: 8) {
-                if entry.saving || waiting { ProgressView().tint(.white) }
-                else { Image(systemName: count == 0 ? "magnifyingglass" : (isVideo ? "play.square.stack" : "books.vertical")) }
-                Text(count > 0
-                     ? String(localized: "选择可用来源（\(count)）")
-                     : (waiting ? String(localized: "正在匹配来源…") : String(localized: "搜索来源")))
-                    .fontWeight(.semibold)
-            }
-            .frame(maxWidth: .infinity).padding(.vertical, 6)
-        }
-        .buttonStyle(.glassProminent)
-        .disabled(entry.saving || waiting)
-        .accessibilityIdentifier("tracking.work.primary")
-    }
-
     // MARK: Site and account
 
-    private var siteCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            trackingSectionTitle(String(localized: "追踪网站"), inset: Self.margin)
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 12) {
-                    Text(String(displayed.siteTitle.prefix(1))).font(.title3.bold())
-                        .frame(width: 40, height: 40).background(.tint.opacity(0.12), in: .rect(cornerRadius: 12))
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("已关联 \(displayed.siteTitle)").font(.headline)
-                        Text(verbatim: "#\(displayed.remoteId)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                    }
+    @ViewBuilder private var siteCard: some View {
+        if let site, site.supportsAccount {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    Text("\(displayed.siteTitle) 追踪")
+                        .font(.subheadline.weight(.semibold))
                     Spacer(minLength: 0)
-                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).accessibilityHidden(true)
+                    Text(verbatim: "#\(displayed.remoteId)")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("tracking.work.linkedSite")
@@ -744,8 +714,8 @@ struct TrackingWorkLanding: View {
                 )
             }
             .padding(14)
-            .background(Color(.secondarySystemGroupedBackground).opacity(0.9), in: .rect(cornerRadius: 18))
-            .padding(.horizontal, 16)
+            .background(Color(.secondarySystemGroupedBackground).opacity(0.88), in: .rect(cornerRadius: 16))
+            .padding(.horizontal, Self.margin)
         }
     }
 

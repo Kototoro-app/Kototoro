@@ -152,6 +152,7 @@ struct DetailsBackdropModifier: ViewModifier {
             if panorama && isVideoHero {
                 VideoHeroBackdrop(
                     artwork: artwork,
+                    baseBackground: baseBackground,
                     scrollOffset: scrollOffset,
                     coverBottom: coverBottom
                 )
@@ -169,9 +170,10 @@ struct DetailsBackdropModifier: ViewModifier {
     }
 }
 
-/// Crisp top poster that softly diffuses and dissolves into the page background using the panorama fade curve.
+/// Apple TV–style top poster that progressively blurs and dissolves seamlessly into `baseBackground` with no hard bottom edge.
 private struct VideoHeroBackdrop: View {
     let artwork: DetailsArtwork
+    let baseBackground: Color
     let scrollOffset: CGFloat
     let coverBottom: CGFloat?
     @State private var lastHeroBottom: CGFloat?
@@ -179,47 +181,69 @@ private struct VideoHeroBackdrop: View {
     var body: some View {
         GeometryReader { geometry in
             let bottom = coverBottom ?? lastHeroBottom ?? 440
-            let base = max(bottom + 24, 420) / 0.96
+            // Extend well past the hero controls so the bottom ease-out finishes naturally in baseBackground.
+            let base = max(bottom + 76, 480)
             let stretch = max(-scrollOffset, 0)
             let height = base + stretch
-            let scrollAlpha = max(0.0, min(1.0, 1.0 - (max(scrollOffset, 0) / 220.0)))
-            let blurRadius: CGFloat = 14
-            let blurPadding = ceil(blurRadius * 3) + 1
+            let scrollAlpha = max(0.0, min(1.0, 1.0 - (max(scrollOffset, 0) / 260.0)))
+            let width = geometry.size.width
 
             ZStack(alignment: .top) {
-                // Soft diffused layer extending down into the panorama fade behind the title and action controls.
+                // Base poster rendered once at exact target dimensions so crisp and blurred layers align 1:1.
                 artwork.cover
-                    .frame(width: geometry.size.width + 2 * blurPadding, height: height + 2 * blurPadding)
-                    .blur(radius: blurRadius, opaque: false)
-                    .frame(width: geometry.size.width, height: height)
+                    .frame(width: width, height: height)
                     .clipped()
-                    .mask(DetailsPanorama.fade(range: 0.85))
 
-                // Crisp top artwork fading out earlier so the transition from sharp image to diffused wash is seamless.
+                // Progressive atmospheric blur over the lower two-thirds so details soften before fading out.
                 artwork.cover
-                    .frame(width: geometry.size.width, height: height)
+                    .frame(width: width, height: height)
                     .clipped()
+                    .blur(radius: 26, opaque: true)
                     .mask(
                         LinearGradient(
                             stops: [
-                                .init(color: .black, location: 0),
-                                .init(color: .black, location: 0.24),
-                                .init(color: .black.opacity(0.65), location: 0.40),
-                                .init(color: .clear, location: 0.58),
+                                .init(color: .clear, location: 0.00),
+                                .init(color: .clear, location: 0.24),
+                                .init(color: .black.opacity(0.45), location: 0.42),
+                                .init(color: .black.opacity(0.88), location: 0.58),
+                                .init(color: .black, location: 0.72),
+                                .init(color: .black, location: 1.00),
                             ],
                             startPoint: .top,
                             endPoint: .bottom
                         )
                     )
-            }
-            .overlay(alignment: .top) {
+
+                // Subtle top vignette for status bar / navigation bar legibility.
                 LinearGradient(
-                    colors: [.black.opacity(0.20), .clear],
+                    stops: [
+                        .init(color: .black.opacity(0.28), location: 0.0),
+                        .init(color: .black.opacity(0.10), location: 0.5),
+                        .init(color: .clear, location: 1.0),
+                    ],
                     startPoint: .top,
                     endPoint: .bottom
                 )
-                .frame(height: 100)
+                .frame(height: 112)
+
+                // Smooth ease-in-out dissolve into the page background so the bottom edge is completely invisible.
+                LinearGradient(
+                    stops: [
+                        .init(color: baseBackground.opacity(0.00), location: 0.00),
+                        .init(color: baseBackground.opacity(0.00), location: 0.30),
+                        .init(color: baseBackground.opacity(0.08), location: 0.44),
+                        .init(color: baseBackground.opacity(0.26), location: 0.56),
+                        .init(color: baseBackground.opacity(0.54), location: 0.68),
+                        .init(color: baseBackground.opacity(0.80), location: 0.80),
+                        .init(color: baseBackground.opacity(0.95), location: 0.90),
+                        .init(color: baseBackground, location: 0.98),
+                        .init(color: baseBackground, location: 1.00),
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
             }
+            .frame(width: width, height: height)
             .opacity(scrollAlpha)
             .offset(y: -max(scrollOffset, 0))
         }
