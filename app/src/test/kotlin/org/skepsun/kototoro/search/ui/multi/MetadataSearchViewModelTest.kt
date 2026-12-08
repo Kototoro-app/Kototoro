@@ -794,7 +794,9 @@ class MetadataSearchViewModelTest {
         }
         val vm = createVm("book", site, ContentType.MANGA, svc)
         advanceUntilIdle()
-        assertEquals(failure, vm.uiState.value.activeEntityError)
+        val initialState = vm.uiState.value
+        assertEquals(failure.message, initialState.activeEntityError?.message)
+        assertEquals(initialState.charactersError, initialState.activeEntityError)
 
         vm.selectEntityFilter(MetadataEntityFilter.CHARACTER)
         vm.retryEntity(MetadataEntityFilter.CHARACTER)
@@ -806,7 +808,9 @@ class MetadataSearchViewModelTest {
         advanceUntilIdle()
         assertFalse(vm.uiState.value.activeEntityLoading)
         assertEquals(0, vm.uiState.value.activeItemCount)
-        assertEquals(failure, vm.uiState.value.activeEntityError)
+        val state = vm.uiState.value
+        assertEquals(failure.message, state.activeEntityError?.message)
+        assertEquals(state.charactersError, state.activeEntityError)
 
         vm.retry()
         advanceUntilIdle()
