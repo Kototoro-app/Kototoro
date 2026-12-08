@@ -663,10 +663,29 @@ fun KototoroApp(
                     bottomNavOffset = if (isLandscapeNavigation) {
                         0f
                     } else {
-                        (bottomNavOffset - dy).coerceIn(0f, bottomNavHeightPx.toFloat())
+                        hideNavBarOffset(bottomNavOffset, dy, bottomNavHeightPx.toFloat())
                     }
                 } else if (isNavBarPinned) {
                     bottomNavOffset = 0f
+                }
+                return androidx.compose.ui.geometry.Offset.Zero
+            }
+        }
+    }
+
+    // Sits outside the top bar's connection so that it sees the delta first, see revealNavBarOffset.
+    val navBarRevealConnection = remember(
+        isNavBarPinned,
+        isLandscapeNavigation,
+        isLandscapeRailInteracting,
+        bottomNavHeightPx,
+        isSearchOverlayMounted,
+        navigationSpaceId,
+    ) {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            override fun onPreScroll(available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+                if (!isNavBarPinned && !isLandscapeNavigation && !isSearchOverlayMounted && !isLandscapeRailInteracting) {
+                    bottomNavOffset = revealNavBarOffset(bottomNavOffset, available.y, bottomNavHeightPx.toFloat())
                 }
                 return androidx.compose.ui.geometry.Offset.Zero
             }
@@ -1452,6 +1471,7 @@ fun KototoroApp(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.background)
+                    .nestedScroll(navBarRevealConnection)
                     .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection)
                     .nestedScroll(nestedScrollConnection)
                     .onGloballyPositioned { coordinates ->
