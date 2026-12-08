@@ -98,3 +98,22 @@ private fun FeedCardRow.toStubContent(brokenTitle: String): Content {
         sourceData = null,
     )
 }
+
+/** Projects a feed snapshot row for live in-feed search previews, preserving manual title/cover overrides. */
+internal fun FeedCardRow.toSearchSuggestionContent(): Content {
+    val stub = toStubContent(brokenTitle = "")
+    val resolvedTitle = overrideTitle?.takeIf { it.isNotBlank() } ?: stub.title
+    val resolvedCover = overrideCoverUrl?.takeIf { it.isNotBlank() } ?: stub.coverUrl
+    val mergedAltTitles = buildSet {
+        addAll(stub.altTitles)
+        if (stub.title.isNotBlank() && stub.title != resolvedTitle) {
+            add(stub.title)
+        }
+    }
+    return stub.copy(
+        title = resolvedTitle,
+        altTitles = mergedAltTitles,
+        url = displayUrl,
+        coverUrl = resolvedCover,
+    )
+}

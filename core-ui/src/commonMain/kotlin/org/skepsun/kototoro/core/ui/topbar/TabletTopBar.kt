@@ -20,7 +20,9 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -157,7 +159,10 @@ fun TopBarTitleBlock(
     }
 }
 
-/** Content of the expanded search pill: a search icon and the current query or the placeholder. */
+/**
+ * Content of the expanded search pill: a search icon, the current query or placeholder, and an
+ * optional 1-tap clear control shown when a query is active.
+ */
 @Composable
 fun TopBarSearchPillContent(
     query: String,
@@ -167,7 +172,12 @@ fun TopBarSearchPillContent(
     modifier: Modifier = Modifier,
     iconSize: Dp = LocalInterfaceStyleTokens.current.topBarIconSize,
     searchLabel: String? = null,
+    onClearClick: (() -> Unit)? = null,
+    clearIcon: Painter? = null,
+    clearLabel: String? = null,
 ) {
+    val hasActiveQuery = query.isNotBlank()
+    val showClear = hasActiveQuery && onClearClick != null && clearIcon != null
     Row(
         modifier = modifier
             .fillMaxSize()
@@ -178,19 +188,53 @@ fun TopBarSearchPillContent(
                 onClickLabel = searchLabel,
                 onClick = onClick,
             )
-            .padding(horizontal = 12.dp),
+            .padding(start = 12.dp, end = if (showClear) 4.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(searchIcon, contentDescription = searchLabel, modifier = Modifier.size(iconSize),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(
+            searchIcon,
+            contentDescription = searchLabel,
+            modifier = Modifier.size(iconSize),
+            tint = if (hasActiveQuery) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+        )
         Text(
             text = query.ifBlank { placeholder },
+            modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+            color = if (hasActiveQuery) {
+                MaterialTheme.colorScheme.onSurface
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+            },
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        if (showClear) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .tvFocusable(shape = CircleShape, addFocusTarget = false)
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = clearLabel,
+                        onClick = onClearClick,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = clearIcon,
+                    contentDescription = clearLabel,
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 

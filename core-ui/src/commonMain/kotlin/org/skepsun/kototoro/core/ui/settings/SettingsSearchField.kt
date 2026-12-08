@@ -9,7 +9,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -35,31 +34,12 @@ fun SettingsSearchField(
     },
 ) {
     val focusRequester = remember { FocusRequester() }
-    var value by remember { mutableStateOf(TextFieldValue(query)) }
-    val pendingEdits = remember { mutableListOf<String>() }
-    LaunchedEffect(query) {
-        val echoedIndex = pendingEdits.lastIndexOf(query)
-        when {
-            query == value.text -> pendingEdits.clear()
-            echoedIndex >= 0 -> repeat(echoedIndex + 1) { pendingEdits.removeAt(0) }
-            else -> {
-                value = TextFieldValue(query)
-                pendingEdits.clear()
-            }
-        }
-    }
+    val fieldState = rememberSyncedSearchFieldValue(query)
     LaunchedEffect(autofocus, enabled) { if (autofocus && enabled) focusRequester.requestFocus() }
     surface(modifier.height(height)) {
         BasicTextField(
-            value = value,
-            onValueChange = {
-                val changed = it.text != value.text
-                value = it
-                if (changed) {
-                    pendingEdits.add(it.text)
-                    onQueryChange(it.text)
-                }
-            },
+            value = fieldState.value,
+            onValueChange = { fieldState.onValueChange(it, onQueryChange) },
             enabled = enabled,
             singleLine = true,
             textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
@@ -69,7 +49,7 @@ fun SettingsSearchField(
                     Icon(ReaderPanelIcons.Search, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Box(Modifier.weight(1f)) {
-                        if (value.text.isEmpty()) Text(placeholder, style = MaterialTheme.typography.bodyMedium,
+                        if (fieldState.value.text.isEmpty()) Text(placeholder, style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
                             overflow = TextOverflow.Ellipsis)
                         inner()
