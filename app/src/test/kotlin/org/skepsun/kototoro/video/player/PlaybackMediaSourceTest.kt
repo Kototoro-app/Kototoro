@@ -242,6 +242,18 @@ class PlaybackMediaSourceTest {
     }
 
     @Test
+    fun `resolvePlaybackSubtitleTrackId strips MergingMediaSource child prefix for external subtitles`() {
+        val externalId = "subtitle:a63d36b0-cf09-3f54-ad91-cf676a712fff"
+        val externalIds = setOf(externalId)
+
+        assertEquals(externalId, resolvePlaybackSubtitleTrackId("2:$externalId", externalIds))
+        assertEquals(externalId, resolvePlaybackSubtitleTrackId(externalId, externalIds))
+        assertEquals("embedded:1", resolvePlaybackSubtitleTrackId("embedded:1", externalIds))
+        assertNull(resolvePlaybackSubtitleTrackId("   ", externalIds))
+        assertNull(resolvePlaybackSubtitleTrackId(null, externalIds))
+    }
+
+    @Test
     fun `sanitizeUrlForLog strips query parameters and fragments`() {
         assertEquals(
             "https://sub.example/path/track.ass",

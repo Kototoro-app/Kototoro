@@ -406,7 +406,11 @@ class Media3VideoPlayerEngine(
             for (index in 0 until group.length) {
                 val format = group.getTrackFormat(index)
                 // Separate audio files can use the same container track ID.
-                val configuredId = format.id?.takeIf { trackType != C.TRACK_TYPE_AUDIO && it.isNotBlank() }
+                val configuredId = if (trackType == C.TRACK_TYPE_AUDIO) {
+                    null
+                } else {
+                    resolvePlaybackSubtitleTrackId(format.id, externalSubtitleIds)
+                }
                 val id = configuredId ?: "track:$trackType:${group.mediaTrackGroup.id}:$groupIndex:$index"
                 if (trackType == C.TRACK_TYPE_TEXT && id in failedExternalSubtitleIds) continue
                 trackTargets[id] = TrackTarget(trackType, group, index)
@@ -732,6 +736,18 @@ private fun isSameHost(firstUrl: String?, secondUrl: String?): Boolean {
 private fun extractHost(rawUrl: String?): String? {
     if (rawUrl.isNullOrBlank()) return null
     return runCatching { URI(rawUrl).host?.takeIf(String::isNotBlank) }.getOrNull()
+}
+
+internal fun resolvePlaybackSubtitleTrackId(
+    rawFormatId: String?,
+    externalSubtitleIds: Set<String>,
+): String? {
+    val configured = rawFormatId?.takeIf(String::isNotBlank) ?: return null
+    if (configured in externalSubtitleIds) return configured
+    // MergingMediaSource prefixes child track IDs with "<childIndex>:" (e.g. "2:subtitle:<uuid>").
+    val stripped = configured.substringAfter(':', missingDelimiterValue = "")
+    if (stripped.isNotEmpty() && stripped in externalSubtitleIds) return stripped
+    return configured
 }
 
 internal fun sanitizeUrlForLog(rawUrl: String?): String {
