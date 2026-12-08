@@ -2607,6 +2607,26 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
     val isReaderSuperResolutionSkipSharpPages: Boolean
         get() = prefs.getBoolean(KEY_READER_SUPER_RESOLUTION_SKIP_SHARP, true)
 
+    var readerSuperResolutionOutputQuality: Int
+        get() = prefs.getInt(
+            KEY_READER_SUPER_RESOLUTION_OUTPUT_QUALITY,
+            org.skepsun.kototoro.reader.domain.ReaderSuperResolutionManager.DEFAULT_OUTPUT_QUALITY,
+        ).coerceIn(
+            org.skepsun.kototoro.reader.domain.ReaderSuperResolutionManager.MIN_OUTPUT_QUALITY,
+            org.skepsun.kototoro.reader.domain.ReaderSuperResolutionManager.MAX_OUTPUT_QUALITY,
+        )
+        set(value) {
+            prefs.edit {
+                putInt(
+                    KEY_READER_SUPER_RESOLUTION_OUTPUT_QUALITY,
+                    value.coerceIn(
+                        org.skepsun.kototoro.reader.domain.ReaderSuperResolutionManager.MIN_OUTPUT_QUALITY,
+                        org.skepsun.kototoro.reader.domain.ReaderSuperResolutionManager.MAX_OUTPUT_QUALITY,
+                    ),
+                )
+            }
+        }
+
     val isReaderKeepScreenOn: Boolean
         get() = prefs.getBoolean(KEY_READER_SCREEN_ON, true)
 
@@ -3602,6 +3622,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_READER_SUPER_RESOLUTION_NOISE_LEVEL = "reader_super_resolution_noise_level"
         const val KEY_READER_SUPER_RESOLUTION_CACHE_LIMIT = "reader_super_resolution_cache_limit"
         const val KEY_READER_SUPER_RESOLUTION_SKIP_SHARP = "reader_super_resolution_skip_sharp"
+        const val KEY_READER_SUPER_RESOLUTION_OUTPUT_QUALITY = "reader_super_resolution_output_quality"
         const val KEY_READER_BACKGROUND = "reader_background"
         const val KEY_VIDEO_DECODER_MODE = "video_decoder_mode"
         const val KEY_VIDEO_RENDERER_MODE = "video_renderer_mode"

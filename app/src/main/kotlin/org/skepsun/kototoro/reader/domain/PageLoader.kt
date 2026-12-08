@@ -593,6 +593,7 @@ class PageLoader @Inject constructor(
                     } else {
                         0
                     },
+                    outputQuality = settings.readerSuperResolutionOutputQuality,
                 )
             }
             if (srUri != null) {

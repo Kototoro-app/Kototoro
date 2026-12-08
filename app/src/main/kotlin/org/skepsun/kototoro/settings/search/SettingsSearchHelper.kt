@@ -268,6 +268,7 @@ class SettingsSearchHelper @Inject constructor(
             "reader_super_resolution_enabled" to R.string.reader_super_resolution,
             "reader_super_resolution_engine" to R.string.reader_super_resolution_engine,
             "reader_super_resolution_model" to R.string.reader_super_resolution_model,
+            "reader_super_resolution_output_quality" to R.string.reader_super_resolution_output_quality,
         )
         aiImageKeys.forEach { (key, titleRes) ->
             result.add(

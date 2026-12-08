@@ -21,6 +21,7 @@ import androidx.core.content.edit
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.observeAsState
+import org.skepsun.kototoro.reader.domain.ReaderSuperResolutionManager
 
 @Composable
 fun AIImageEnhancementSettingsScreen(
@@ -133,6 +134,24 @@ fun AIImageEnhancementSettingsScreen(
                             }.value,
                             onCheckedChange = {
                                 settings.prefs.edit { putBoolean(AppSettings.KEY_READER_SUPER_RESOLUTION_SKIP_SHARP, it) }
+                            },
+                        )
+                    }
+
+                    item {
+                        SettingsSliderPreference(
+                            title = stringResource(R.string.reader_super_resolution_output_quality),
+                            iconRes = R.drawable.ic_images,
+                            summary = stringResource(R.string.reader_super_resolution_output_quality_summary),
+                            value = settings.observeAsState(AppSettings.KEY_READER_SUPER_RESOLUTION_OUTPUT_QUALITY) {
+                                settings.readerSuperResolutionOutputQuality
+                            }.value,
+                            valueRange = ReaderSuperResolutionManager.MIN_OUTPUT_QUALITY..
+                                ReaderSuperResolutionManager.MAX_OUTPUT_QUALITY,
+                            step = 1,
+                            valueText = { "$it%" },
+                            onValueChange = {
+                                settings.readerSuperResolutionOutputQuality = it
                             },
                         )
                     }

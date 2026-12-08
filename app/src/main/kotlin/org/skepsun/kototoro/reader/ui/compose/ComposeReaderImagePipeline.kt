@@ -450,6 +450,7 @@ class ComposeSuperResolutionEnhancer @Inject constructor(
             modelId = request.model,
             noiseLevel = request.noiseLevel,
             cacheLimitMb = settings.readerSuperResolutionCacheLimitMb,
+            outputQuality = settings.readerSuperResolutionOutputQuality,
         )
     }
 }

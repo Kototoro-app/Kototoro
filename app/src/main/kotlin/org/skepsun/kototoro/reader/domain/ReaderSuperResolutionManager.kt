@@ -64,7 +64,6 @@ class ReaderSuperResolutionManager @Inject constructor(
     private val MAX_INPUT_PIXELS_CUGAN  = 3000L * 4200L  // ~12.6M px -> 50M px output
 
     private val OUTPUT_EXTENSIONS = listOf("jpg", "webp")
-    private val OUTPUT_QUALITY = 92
 
     // The native library stays loaded once an NCNN engine has been created, so pausing is safe from then on.
     @Volatile
@@ -80,12 +79,13 @@ class ReaderSuperResolutionManager @Inject constructor(
         noiseLevel: Int,
         cacheLimitMb: Int,
         skipFromWidth: Int = 0,
+        outputQuality: Int = DEFAULT_OUTPUT_QUALITY,
     ): Uri? = withContext(Dispatchers.IO) {
         val source = resolveSource(originalUri) ?: return@withContext null
+        val effectiveQuality = normalizeOutputQuality(outputQuality)
 
         // Filenames repeat across chapters; a replaced source file must also invalidate its result.
-        val hash = (source.identity + listOf(modelId, noiseLevel.toString()))
-            .joinToString("\u0000").encodeUtf8().sha256().hex()
+        val hash = computeCacheHash(source.identity, modelId, noiseLevel, effectiveQuality)
         val cachedFile = OUTPUT_EXTENSIONS.firstNotNullOfOrNull { extension ->
             File(cacheDir, "sr_$hash.$extension").takeIf { it.exists() && it.length() > 0 }
         }
@@ -196,7 +196,7 @@ class ReaderSuperResolutionManager @Inject constructor(
             val partFile = File(cacheDir, "sr_$hash.$extension.part")
             try {
                 FileOutputStream(partFile).use { out ->
-                    resultBitmap.compress(format, OUTPUT_QUALITY, out)
+                    resultBitmap.compress(format, effectiveQuality, out)
                 }
                 check(partFile.renameTo(outputFile)) { "Cannot publish ${outputFile.name}" }
                 manageCache(cacheLimitMb)
@@ -408,6 +408,34 @@ class ReaderSuperResolutionManager @Inject constructor(
                 modelId.contains("realesrgan", ignoreCase = true) -> REALESRGAN_X4PLUS_ANIME
                 else -> REALCUGAN_2X_CONSERVATIVE
             }
+        }
+    }
+
+    companion object {
+        const val DEFAULT_OUTPUT_QUALITY = 92
+        const val MIN_OUTPUT_QUALITY = 70
+        const val MAX_OUTPUT_QUALITY = 100
+
+        internal fun normalizeOutputQuality(quality: Int): Int =
+            quality.coerceIn(MIN_OUTPUT_QUALITY, MAX_OUTPUT_QUALITY)
+
+        internal fun computeCacheHash(
+            sourceIdentity: List<String>,
+            modelId: String,
+            noiseLevel: Int,
+            outputQuality: Int = DEFAULT_OUTPUT_QUALITY,
+        ): String {
+            val normalizedQuality = normalizeOutputQuality(outputQuality)
+            val parts = buildList(sourceIdentity.size + 3) {
+                addAll(sourceIdentity)
+                add(modelId)
+                add(noiseLevel.toString())
+                // Keep existing default-quality cache files valid while isolating custom qualities.
+                if (normalizedQuality != DEFAULT_OUTPUT_QUALITY) {
+                    add("q$normalizedQuality")
+                }
+            }
+            return parts.joinToString("\u0000").encodeUtf8().sha256().hex()
         }
     }
 }

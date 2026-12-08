@@ -901,6 +901,7 @@ class DownloadWorker @AssistedInject constructor(
                             modelId = getSuperResolutionModelId(),
                             noiseLevel = settings.readerSuperResolutionNoiseLevel,
                             cacheLimitMb = settings.readerSuperResolutionCacheLimitMb,
+                            outputQuality = settings.readerSuperResolutionOutputQuality,
                         )
                     }
 
@@ -1147,6 +1148,7 @@ class DownloadWorker @AssistedInject constructor(
             modelId = getSuperResolutionModelId(),
             noiseLevel = settings.readerSuperResolutionNoiseLevel,
             cacheLimitMb = settings.readerSuperResolutionCacheLimitMb,
+            outputQuality = settings.readerSuperResolutionOutputQuality,
         ) ?: sourceUri
     }
 

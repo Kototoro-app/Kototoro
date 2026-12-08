@@ -120,6 +120,35 @@ class Anime4kImageEngineTest {
         }
     }
 
+    @Test
+    fun lowerOutputQualityProducesSmallerCachedJpegAndDistinctCacheEntry() = runBlocking {
+        val context = isolatedContext()
+        val manager = ReaderSuperResolutionManager(
+            context, OnnxModelManager(context, OkHttpClient(), AppSettings(context)),
+        )
+        val page = File(context.filesDir, "chapter/textured.jpg")
+        writeTexturedOpaqueImage(page)
+        try {
+            val highQualityUri = requireNotNull(
+                manager.processImage(page.toUri(), "ANIME4K_C", 0, -1, outputQuality = 92),
+            )
+            val lowerQualityUri = requireNotNull(
+                manager.processImage(page.toUri(), "ANIME4K_C", 0, -1, outputQuality = 85),
+            )
+            assertTrue("Expected opaque source to be cached as JPEG", highQualityUri.path.orEmpty().endsWith(".jpg"))
+            assertTrue("Expected opaque source to be cached as JPEG", lowerQualityUri.path.orEmpty().endsWith(".jpg"))
+            assertNotEquals("Different output qualities must use distinct cache entries", highQualityUri, lowerQualityUri)
+            val highQualitySize = File(requireNotNull(highQualityUri.path)).length()
+            val lowerQualitySize = File(requireNotNull(lowerQualityUri.path)).length()
+            assertTrue(
+                "Expected q85 ($lowerQualitySize B) to be smaller than q92 ($highQualitySize B)",
+                lowerQualitySize in 1 until highQualitySize,
+            )
+        } finally {
+            manager.release()
+        }
+    }
+
     private fun isolatedContext(): Context {
         val base = ApplicationProvider.getApplicationContext<Context>()
         val namespace = "anime4k-test-${System.nanoTime()}"
@@ -148,6 +177,26 @@ class Anime4kImageEngineTest {
         val bitmap = image(reversed)
         try {
             file.outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    private fun writeTexturedOpaqueImage(file: File) {
+        file.parentFile!!.mkdirs()
+        val bitmap = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888).apply {
+            setHasAlpha(false)
+            for (y in 0 until height) {
+                for (x in 0 until width) {
+                    val r = (x * 7 + y * 3 + (x xor y) * 5) and 0xFF
+                    val g = (x * 11 + y * 13 + (x * y)) and 0xFF
+                    val b = (x * 17 + y * 5 + ((x + y) * 3)) and 0xFF
+                    setPixel(x, y, Color.rgb(r, g, b))
+                }
+            }
+        }
+        try {
+            file.outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.JPEG, 100, it)) }
         } finally {
             bitmap.recycle()
         }
