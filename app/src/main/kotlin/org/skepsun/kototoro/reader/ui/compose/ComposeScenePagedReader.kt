@@ -237,7 +237,8 @@ fun ComposeScenePagedReader(
     }
 
     val lodTolerance = org.skepsun.kototoro.reader.ui.scaling.resolveLodResolutionTolerance(scalingConfig.downsampling)
-    val adapter = remember(imagePipeline, imageLoader, isCropEnabled, bitmapConfig, isReaderOptimizationEnabled, lodTolerance) {
+    val maxFullDecodePixels = org.skepsun.kototoro.reader.ui.scaling.resolveMaxFullDecodePixels(scalingConfig.downsampling)
+    val adapter = remember(imagePipeline, imageLoader, isCropEnabled, bitmapConfig, isReaderOptimizationEnabled, lodTolerance, maxFullDecodePixels) {
         KototoroImagePipelineAdapter(
             context = context,
             composePipeline = imagePipeline,
@@ -251,6 +252,7 @@ fun ComposeScenePagedReader(
                 lodPolicy = org.skepsun.kototoro.reader.image.ReaderLodPolicy(
                     resolutionToleranceFraction = lodTolerance,
                 ),
+                maxFullDecodePixels = maxFullDecodePixels,
             ),
             viewportSizeProvider = {
                 IntSize(

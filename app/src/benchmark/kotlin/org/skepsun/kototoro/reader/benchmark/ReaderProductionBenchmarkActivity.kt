@@ -39,6 +39,8 @@ import org.skepsun.kototoro.core.prefs.ReaderMode
 import org.skepsun.kototoro.parsers.model.ContentSource
 import org.skepsun.kototoro.parsers.model.ContentType
 import org.skepsun.kototoro.reader.core.SceneReadingDirection
+import org.skepsun.kototoro.reader.image.ReaderScalingConfig
+import org.skepsun.kototoro.reader.ui.scaling.ReaderDownsamplingMode
 import org.skepsun.kototoro.reader.ui.compose.ComposePagedReader
 import org.skepsun.kototoro.reader.ui.compose.ComposeReaderImagePipeline
 import org.skepsun.kototoro.reader.ui.compose.ComposeReaderImageState
@@ -75,10 +77,12 @@ class ReaderProductionBenchmarkActivity : ComponentActivity() {
         val isDoublePage = intent.getBooleanExtra(EXTRA_DOUBLE_PAGE, false)
         val zoomMode = resolveBenchmarkZoomMode(intent.getStringExtra(EXTRA_ZOOM_MODE))
         val defaultScale = intent.getFloatExtra(EXTRA_DEFAULT_SCALE, 1f)
+        val downsamplingMode = resolveBenchmarkDownsamplingMode(intent.getStringExtra(EXTRA_DOWNSAMPLING))
+        val scalingConfig = ReaderScalingConfig(downsampling = downsamplingMode)
         android.util.Log.e(
             "BenchmarkActivity",
             "onCreate starting for backend=$backend, fixtureMode=$fixtureMode, animation=$animation, " +
-                "doublePage=$isDoublePage, zoomMode=$zoomMode, defaultScale=$defaultScale",
+                "doublePage=$isDoublePage, zoomMode=$zoomMode, defaultScale=$defaultScale, downsampling=$downsamplingMode",
         )
 
         // 1. Prepare deterministic fixture
@@ -123,6 +127,7 @@ class ReaderProductionBenchmarkActivity : ComponentActivity() {
                         isDoublePage = isDoublePage,
                         zoomMode = zoomMode,
                         defaultScale = defaultScale,
+                        scalingConfig = scalingConfig,
                     )
                 }
             }
@@ -188,6 +193,7 @@ class ReaderProductionBenchmarkActivity : ComponentActivity() {
         isDoublePage: Boolean,
         zoomMode: ZoomMode,
         defaultScale: Float,
+        scalingConfig: ReaderScalingConfig,
     ) {
         val onVisiblePagesChanged: (Long, Long, Long) -> Unit = androidx.compose.runtime.remember(pages) {
             { lowerKey, upperKey, _ ->
@@ -248,6 +254,7 @@ class ReaderProductionBenchmarkActivity : ComponentActivity() {
                 pageAnimation = animation,
                 zoomMode = zoomMode,
                 defaultScale = defaultScale,
+                scalingConfig = scalingConfig,
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag(BENCHMARK_SURFACE_TAG),
@@ -263,6 +270,7 @@ class ReaderProductionBenchmarkActivity : ComponentActivity() {
                 onInternalScrollChanged = { _, _ -> },
                 isAnimationEnabled = false,
                 bitmapConfig = Bitmap.Config.ARGB_8888,
+                scalingConfig = scalingConfig,
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag(BENCHMARK_SURFACE_TAG),
@@ -313,6 +321,7 @@ class ReaderProductionBenchmarkActivity : ComponentActivity() {
         const val EXTRA_DOUBLE_PAGE = "double_page"
         const val EXTRA_ZOOM_MODE = "zoom_mode"
         const val EXTRA_DEFAULT_SCALE = "default_scale"
+        const val EXTRA_DOWNSAMPLING = "downsampling"
         const val BACKEND_LEGACY_WEBTOON = "legacy_webtoon"
         const val BACKEND_SCENE_WEBTOON = "scene_webtoon"
         const val BACKEND_LEGACY_PAGED = "legacy_paged"
@@ -324,6 +333,9 @@ class ReaderProductionBenchmarkActivity : ComponentActivity() {
 
         /** Portrait manga pages, sized for the discrete paged matrix. */
         const val FIXTURE_MODE_PAGED = "paged"
+
+        /** High-resolution portrait scans (2160x3060 / 2400x3400) for GPU downsampling benchmarks. */
+        const val FIXTURE_MODE_DOWNSAMPLE_HI_RES = "downsample_hi_res"
 
         /** Oversized single pages (6000x9000) for the large-image paged scenario. */
         const val FIXTURE_MODE_PAGED_LARGE = "paged_large"
@@ -362,6 +374,14 @@ class ReaderProductionBenchmarkActivity : ComponentActivity() {
             else -> ZoomMode.valueOf(value.uppercase())
         }
 
+        private fun resolveBenchmarkDownsamplingMode(value: String?): ReaderDownsamplingMode = when (value?.lowercase()) {
+            null, "", "default" -> ReaderDownsamplingMode.DEFAULT
+            "area" -> ReaderDownsamplingMode.AREA
+            "ewa", "ewa_robidoux" -> ReaderDownsamplingMode.EWA_ROBIDOUX
+            "lanczos", "lanczos3" -> ReaderDownsamplingMode.LANCZOS3
+            else -> ReaderDownsamplingMode.valueOf(value.uppercase())
+        }
+
         private const val FIXTURE_VERSION_STANDARD = "v1"
         private const val FIXTURE_VERSION_ULTRA_LONG = "v1_ultra_long"
         private const val PAGE_COUNT_STANDARD = 72
@@ -388,10 +408,15 @@ class ReaderProductionBenchmarkActivity : ComponentActivity() {
         private val DIMENSION_HEIGHTS_PAGED_LARGE = intArrayOf(9000)
         private val DIMENSION_WIDTHS_PAGED_LARGE = intArrayOf(6000)
 
+        private val DIMENSION_HEIGHTS_DOWNSAMPLE_HI_RES = intArrayOf(3060, 3400)
+        private val DIMENSION_WIDTHS_DOWNSAMPLE_HI_RES = intArrayOf(2160, 2400)
+
         private const val FIXTURE_VERSION_PAGED = "v1_paged"
         private const val FIXTURE_VERSION_PAGED_LARGE = "v1_paged_large"
+        private const val FIXTURE_VERSION_DOWNSAMPLE_HI_RES = "v1_downsample_hi_res"
         private const val PAGE_COUNT_PAGED = 24
         private const val PAGE_COUNT_PAGED_LARGE = 8
+        private const val PAGE_COUNT_DOWNSAMPLE_HI_RES = 12
 
         fun getOrCreateFixture(
             context: Context,
@@ -401,24 +426,28 @@ class ReaderProductionBenchmarkActivity : ComponentActivity() {
                 FIXTURE_MODE_ULTRA_LONG -> FIXTURE_VERSION_ULTRA_LONG
                 FIXTURE_MODE_PAGED -> FIXTURE_VERSION_PAGED
                 FIXTURE_MODE_PAGED_LARGE -> FIXTURE_VERSION_PAGED_LARGE
+                FIXTURE_MODE_DOWNSAMPLE_HI_RES -> FIXTURE_VERSION_DOWNSAMPLE_HI_RES
                 else -> FIXTURE_VERSION_STANDARD
             }
             val pageCount = when (mode) {
                 FIXTURE_MODE_ULTRA_LONG -> PAGE_COUNT_ULTRA_LONG
                 FIXTURE_MODE_PAGED -> PAGE_COUNT_PAGED
                 FIXTURE_MODE_PAGED_LARGE -> PAGE_COUNT_PAGED_LARGE
+                FIXTURE_MODE_DOWNSAMPLE_HI_RES -> PAGE_COUNT_DOWNSAMPLE_HI_RES
                 else -> PAGE_COUNT_STANDARD
             }
             val heights = when (mode) {
                 FIXTURE_MODE_ULTRA_LONG -> DIMENSION_HEIGHTS_ULTRA_LONG
                 FIXTURE_MODE_PAGED -> DIMENSION_HEIGHTS_PAGED
                 FIXTURE_MODE_PAGED_LARGE -> DIMENSION_HEIGHTS_PAGED_LARGE
+                FIXTURE_MODE_DOWNSAMPLE_HI_RES -> DIMENSION_HEIGHTS_DOWNSAMPLE_HI_RES
                 else -> DIMENSION_HEIGHTS_STANDARD
             }
             val widths = when (mode) {
                 FIXTURE_MODE_ULTRA_LONG -> intArrayOf(DIMENSION_WIDTH_ULTRA_LONG)
                 FIXTURE_MODE_PAGED -> DIMENSION_WIDTHS_PAGED
                 FIXTURE_MODE_PAGED_LARGE -> DIMENSION_WIDTHS_PAGED_LARGE
+                FIXTURE_MODE_DOWNSAMPLE_HI_RES -> DIMENSION_WIDTHS_DOWNSAMPLE_HI_RES
                 else -> DIMENSION_WIDTHS_STANDARD
             }
             val longChapterCount = resolveLongChapterPageCount(mode)

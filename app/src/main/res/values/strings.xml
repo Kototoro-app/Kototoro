@@ -196,6 +196,7 @@
     <string name="reader_scaling_mode_bicubic_ar">Bicubic (AR)</string>
     <string name="reader_scaling_mode_nearest">Nearest</string>
     <string name="reader_scaling_mode_area">Area</string>
+    <string name="reader_scaling_mode_ewa_robidoux">EWA Robidoux</string>
     <string name="reader_scaling_mode_lanczos3">Lanczos3</string>
     <string name="reader_more_tab_translation">Translation</string>
     <string name="reader_more_tab_tools">Tools</string>

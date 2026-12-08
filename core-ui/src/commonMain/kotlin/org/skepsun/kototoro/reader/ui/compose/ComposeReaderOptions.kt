@@ -879,16 +879,31 @@ private fun ReaderImageScalingGroup(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            ReaderChoiceChips(
-                options = strings.downsamplingOptions,
-                selectedIndex = state.downsamplingMode.ordinal.coerceIn(0, strings.downsamplingOptions.lastIndex),
-                onSelected = { idx ->
-                    ReaderDownsamplingMode.entries.getOrNull(idx)?.let(callbacks.onDownsamplingModeChanged)
-                },
-                height = 40.dp,
-                unselectedColor = unselectedColor,
+            // Two rows of two chips so "EWA Robidoux" / localized labels never ellipsize on narrow
+            // cover screens or larger font scales while keeping one-tap selection.
+            val selectedDown = state.downsamplingMode.ordinal.coerceIn(0, strings.downsamplingOptions.lastIndex)
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.testTag("reader-options-downsampling-chips"),
-            )
+            ) {
+                strings.downsamplingOptions.chunked(2).forEachIndexed { rowIdx, rowOptions ->
+                    val baseIdx = rowIdx * 2
+                    ReaderChoiceChips(
+                        options = rowOptions,
+                        selectedIndex = if (selectedDown in baseIdx until (baseIdx + rowOptions.size)) {
+                            selectedDown - baseIdx
+                        } else {
+                            -1
+                        },
+                        onSelected = { localIdx ->
+                            ReaderDownsamplingMode.entries.getOrNull(baseIdx + localIdx)
+                                ?.let(callbacks.onDownsamplingModeChanged)
+                        },
+                        height = 40.dp,
+                        unselectedColor = unselectedColor,
+                    )
+                }
+            }
         }
     }
 }
