@@ -79,6 +79,9 @@ data class TrackingSiteItem(
     val scoreMax: Float? = null,
     val url: String? = null,
     val totalEpisodes: Int? = null,
+    val mediaType: String? = null,
+    val status: String? = null,
+    val startYear: Int? = null,
 )
 
 enum class EntityType {

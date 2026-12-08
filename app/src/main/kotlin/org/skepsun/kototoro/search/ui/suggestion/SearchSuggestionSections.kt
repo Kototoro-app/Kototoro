@@ -31,15 +31,27 @@ fun List<SearchSuggestionItem>.toSuggestionSections(): List<SearchSuggestionSect
                 ),
             )
         }
+    section("queries", R.string.recent_queries) { it is SearchSuggestionItem.RecentQuery }
+    this@toSuggestionSections.filterIsInstance<SearchSuggestionItem.LibraryPreview>()
+        .firstOrNull { it.items.isNotEmpty() }
+        ?.let { preview ->
+            add(
+                SearchSuggestionSection(
+                    key = "library_preview",
+                    titleResId = R.string.search_quick_access,
+                    items = listOf(preview),
+                    titleArgResId = preview.scope.titleResId,
+                ),
+            )
+        }
     section("local", R.string.search_local_suggestions) {
         it is SearchSuggestionItem.LocalEntityList || it is SearchSuggestionItem.ContentList
     }
-    section("queries", R.string.recent_queries) { it is SearchSuggestionItem.RecentQuery }
     section("hints", R.string.suggested_queries) { it is SearchSuggestionItem.Hint }
     section("authors", R.string.authors) { it is SearchSuggestionItem.Author }
     section("tags", R.string.tags) { it is SearchSuggestionItem.Tags }
     section("sources", R.string.remote_sources) { it is SearchSuggestionItem.Source }
-    section("recent_sources", R.string.recent_sources) { it is SearchSuggestionItem.SourceTip }
+    section("recent_sources", R.string.search_quick_sources) { it is SearchSuggestionItem.SourceTip }
     this@toSuggestionSections.filterIsInstance<SearchSuggestionItem.TrackingEntityList>().forEach { tracking ->
         EntityType.entries.forEach { type ->
             val entities = tracking.items.filter { it.entityType == type }.distinctBy { it.remoteId }

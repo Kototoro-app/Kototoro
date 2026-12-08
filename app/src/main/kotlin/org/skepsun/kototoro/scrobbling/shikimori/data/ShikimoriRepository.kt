@@ -110,19 +110,38 @@ class ShikimoriRepository @Inject constructor(
         storage.clear()
     }
 
-    override suspend fun findContent(query: String, offset: Int, isAnime: Boolean): List<ScrobblerContent> {
+    override suspend fun findContent(query: String, offset: Int, isAnime: Boolean): List<ScrobblerContent> =
+        searchCatalog(query = query, offset = offset, isAnime = isAnime, kind = null)
+
+    suspend fun searchManga(
+        query: String,
+        offset: Int,
+        kind: String? = null,
+        censored: Boolean = false,
+    ): List<ScrobblerContent> =
+        searchCatalog(query = query, offset = offset, isAnime = false, kind = kind, censored = censored)
+
+    private suspend fun searchCatalog(
+        query: String,
+        offset: Int,
+        isAnime: Boolean,
+        kind: String?,
+        censored: Boolean = false,
+    ): List<ScrobblerContent> {
         val page = offset / MANGA_PAGE_SIZE
         val pageOffset = offset % MANGA_PAGE_SIZE
         val endpoint = if (isAnime) "animes" else "mangas"
-        val url = BASE_URL.toHttpUrl().newBuilder()
+        val urlBuilder = BASE_URL.toHttpUrl().newBuilder()
             .addPathSegment("api")
             .addPathSegment(endpoint)
             .addEncodedQueryParameter("page", (page + 1).toString())
             .addEncodedQueryParameter("limit", MANGA_PAGE_SIZE.toString())
-            .addEncodedQueryParameter("censored", false.toString())
+            .addEncodedQueryParameter("censored", censored.toString())
             .addQueryParameter("search", query)
-            .build()
-        val request = Request.Builder().url(url).get().build()
+        if (!kind.isNullOrBlank()) {
+            urlBuilder.addQueryParameter("kind", kind)
+        }
+        val request = Request.Builder().url(urlBuilder.build()).get().build()
         val response = okHttp.newCall(request).await().parseJsonArray()
         val list = response.mapJSON { ScrobblerContent(it, query) }
         return if (pageOffset != 0) list.drop(pageOffset) else list
@@ -372,6 +391,7 @@ class ShikimoriRepository @Inject constructor(
         kind: String? = null,
         page: Int = 1,
         limit: Int = 20,
+        censored: Boolean = false,
     ): List<ScrobblerContent> {
         val url = BASE_URL.toHttpUrl().newBuilder()
             .addPathSegment("api")
@@ -379,7 +399,7 @@ class ShikimoriRepository @Inject constructor(
             .addEncodedQueryParameter("page", page.toString())
             .addEncodedQueryParameter("limit", limit.toString())
             .addEncodedQueryParameter("order", order)
-            .addEncodedQueryParameter("censored", "false")
+            .addEncodedQueryParameter("censored", censored.toString())
             .apply {
                 if (status != null) addEncodedQueryParameter("status", status)
                 if (season != null) addEncodedQueryParameter("season", season)
@@ -400,6 +420,7 @@ class ShikimoriRepository @Inject constructor(
         kind: String? = null,
         page: Int = 1,
         limit: Int = 20,
+        censored: Boolean = false,
     ): List<ScrobblerContent> {
         val url = BASE_URL.toHttpUrl().newBuilder()
             .addPathSegment("api")
@@ -407,7 +428,7 @@ class ShikimoriRepository @Inject constructor(
             .addEncodedQueryParameter("page", page.toString())
             .addEncodedQueryParameter("limit", limit.toString())
             .addEncodedQueryParameter("order", order)
-            .addEncodedQueryParameter("censored", "false")
+            .addEncodedQueryParameter("censored", censored.toString())
             .apply {
                 if (status != null) addEncodedQueryParameter("status", status)
                 if (kind != null) addEncodedQueryParameter("kind", kind)
@@ -421,7 +442,7 @@ class ShikimoriRepository @Inject constructor(
     /**
      * Search anime by text query.
      */
-    suspend fun findAnime(query: String, offset: Int): List<ScrobblerContent> {
+    suspend fun findAnime(query: String, offset: Int, censored: Boolean = false): List<ScrobblerContent> {
         val page = offset / MANGA_PAGE_SIZE
         val pageOffset = offset % MANGA_PAGE_SIZE
         val url = BASE_URL.toHttpUrl().newBuilder()
@@ -429,7 +450,7 @@ class ShikimoriRepository @Inject constructor(
             .addPathSegment("animes")
             .addEncodedQueryParameter("page", (page + 1).toString())
             .addEncodedQueryParameter("limit", MANGA_PAGE_SIZE.toString())
-            .addEncodedQueryParameter("censored", "false")
+            .addEncodedQueryParameter("censored", censored.toString())
             .addQueryParameter("search", query)
             .build()
         val request = Request.Builder().url(url).get().build()

@@ -41,8 +41,33 @@ class TrackingSiteCacheRepository @Inject constructor(
 
     private val categoryCache = java.util.concurrent.ConcurrentHashMap<String, CachedCategory>()
 
-    fun readCategoryCache(service: ScrobblerService, category: String): List<TrackingSiteItem>? {
-        val key = "${service.id}_$category"
+    private fun categoryCacheKey(
+        service: ScrobblerService,
+        category: String,
+        nsfwRestricted: Boolean,
+    ): String = if (nsfwRestricted) "${service.id}_${category}_sfw" else "${service.id}_$category"
+
+    fun readCategoryCacheInMemory(
+        service: ScrobblerService,
+        category: String,
+        nsfwRestricted: Boolean = false,
+    ): List<TrackingSiteItem>? {
+        val key = categoryCacheKey(service, category, nsfwRestricted)
+        val cached = categoryCache[key] ?: return null
+        if (System.currentTimeMillis() - cached.timestamp > CATEGORY_CACHE_TTL) {
+            categoryCache.remove(key)
+            clearPersistedCategoryCache(key)
+            return null
+        }
+        return cached.items
+    }
+
+    fun readCategoryCache(
+        service: ScrobblerService,
+        category: String,
+        nsfwRestricted: Boolean = false,
+    ): List<TrackingSiteItem>? {
+        val key = categoryCacheKey(service, category, nsfwRestricted)
         val cached = categoryCache[key]
             ?: readPersistedCategoryCache(service, key)
                 ?.let { restored ->
@@ -62,16 +87,25 @@ class TrackingSiteCacheRepository @Inject constructor(
         return cached.items
     }
 
-    fun saveCategoryCache(service: ScrobblerService, category: String, items: List<TrackingSiteItem>) {
+    fun saveCategoryCache(
+        service: ScrobblerService,
+        category: String,
+        items: List<TrackingSiteItem>,
+        nsfwRestricted: Boolean = false,
+    ) {
         if (items.isEmpty()) return
-        val key = "${service.id}_$category"
+        val key = categoryCacheKey(service, category, nsfwRestricted)
         val now = System.currentTimeMillis()
         categoryCache[key] = CachedCategory(items, now)
         persistCategoryCache(service, key, items, now)
     }
 
-    fun clearCategoryCache(service: ScrobblerService, category: String) {
-        val key = "${service.id}_$category"
+    fun clearCategoryCache(
+        service: ScrobblerService,
+        category: String,
+        nsfwRestricted: Boolean = false,
+    ) {
+        val key = categoryCacheKey(service, category, nsfwRestricted)
         categoryCache.remove(key)
         clearPersistedCategoryCache(key)
     }
@@ -661,6 +695,14 @@ class TrackingSiteCacheRepository @Inject constructor(
                             put("scoreMax", item.scoreMax.toDouble())
                         }
                         put("url", item.url)
+                        put("mediaType", item.mediaType)
+                        put("status", item.status)
+                        if (item.startYear != null) {
+                            put("startYear", item.startYear)
+                        }
+                        if (item.totalEpisodes != null) {
+                            put("totalEpisodes", item.totalEpisodes)
+                        }
                     },
                 )
             }
@@ -702,6 +744,9 @@ class TrackingSiteCacheRepository @Inject constructor(
                                 scoreMax = item.takeIf { it.has("scoreMax") }?.optDouble("scoreMax")?.toFloat(),
                                 url = item.optString("url").nullIfBlank(),
                                 totalEpisodes = item.takeIf { it.has("totalEpisodes") }?.optInt("totalEpisodes"),
+                                mediaType = item.optString("mediaType").nullIfBlank(),
+                                status = item.optString("status").nullIfBlank(),
+                                startYear = item.takeIf { it.has("startYear") }?.optInt("startYear")?.takeIf { it > 0 },
                             ),
                         )
                     }

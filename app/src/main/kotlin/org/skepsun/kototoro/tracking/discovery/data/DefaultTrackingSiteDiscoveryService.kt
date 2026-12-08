@@ -14,7 +14,10 @@ import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerContent
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerContentInfo
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
 import org.skepsun.kototoro.tracking.discovery.domain.EntityType
+import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.parsers.model.ContentType
+import org.skepsun.kototoro.parsers.util.runCatchingCancellable
+import org.skepsun.kototoro.tracking.discovery.domain.TrackingDiscoveryScopeResolver
 import org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteCapabilities
 import org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteCatalog
 import org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteCategory
@@ -41,6 +44,7 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
     private val simklRepository: SimklRepository,
     private val tmdbRepository: org.skepsun.kototoro.scrobbling.tmdb.data.TmdbRepository,
     private val cacheRepository: TrackingSiteCacheRepository,
+    private val appSettings: AppSettings,
 ) : TrackingSiteDiscoveryService {
 
     private fun siblingCategorySortOption(
@@ -291,7 +295,9 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
                 TrackingSiteCategory("supernatural", org.skepsun.kototoro.R.string.kitsu_category_supernatural, sortOptions = kitsuCategoryOptions(), defaultSortOptionId = "kitsu_popularity"),
                 TrackingSiteCategory("horror", org.skepsun.kototoro.R.string.kitsu_category_horror, sortOptions = kitsuCategoryOptions(), defaultSortOptionId = "kitsu_popularity"),
                 TrackingSiteCategory("isekai", org.skepsun.kototoro.R.string.kitsu_category_isekai, sortOptions = kitsuCategoryOptions(), defaultSortOptionId = "kitsu_popularity"),
-            ),
+            ).let { categories ->
+                if (appSettings.isNsfwContentDisabled) categories.filterNot { it.id == "ecchi" } else categories
+            },
         )
 
         ScrobblerService.MAL -> TrackingSiteCapabilities(
@@ -619,24 +625,70 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
             return getTrending(catalog)
         }
 
-        val searchAnime = catalog.contentType == null || catalog.contentType in VIDEO_CONTENT_TYPES
-        val searchManga = catalog.contentType == null || catalog.contentType !in VIDEO_CONTENT_TYPES
+        val contentType = catalog.contentType
+        val isAll = contentType == null
+        val isVideo = contentType in VIDEO_CONTENT_TYPES
+        val isNovel = contentType in NOVEL_CONTENT_TYPES
+        val isManga = !isAll && !isVideo && !isNovel
+        val searchAnime = isAll || isVideo
+        val searchReading = isAll || !isVideo
 
+        if (catalog.service == ScrobblerService.ANILIST) {
+            val offset = catalog.page * 10
+            return when {
+                isAll -> {
+                    val animeResult = runCatchingCancellable {
+                        aniListRepository.searchMedia(query, offset, mediaType = "ANIME")
+                    }
+                    val mangaResult = runCatchingCancellable {
+                        aniListRepository.searchMedia(query, offset, mediaType = "MANGA")
+                    }
+                    if (animeResult.isFailure && mangaResult.isFailure) {
+                        throw (animeResult.exceptionOrNull() ?: mangaResult.exceptionOrNull()!!)
+                    }
+                    TrackingDiscoveryScopeResolver.interleaveDistinct(
+                        animeResult.getOrDefault(emptyList()),
+                        mangaResult.getOrDefault(emptyList()),
+                    ) { it.id }
+                        .map { it.toTrackingListItem(ScrobblerService.ANILIST) }
+                }
+                isVideo -> {
+                    aniListRepository.searchMedia(query, offset, mediaType = "ANIME")
+                        .map { it.toTrackingListItem(ScrobblerService.ANILIST) }
+                }
+                isNovel -> {
+                    aniListRepository.searchMedia(query, offset, mediaType = "MANGA", formats = ANILIST_NOVEL_FORMATS)
+                        .map { it.toTrackingListItem(ScrobblerService.ANILIST) }
+                }
+                else -> {
+                    aniListRepository.searchMedia(query, offset, mediaType = "MANGA", formats = ANILIST_MANGA_FORMATS)
+                        .map { it.toTrackingListItem(ScrobblerService.ANILIST) }
+                }
+            }
+        }
         if (catalog.service == ScrobblerService.KITSU) {
             val offset = catalog.page * 20
-            val anime = if (searchAnime) runCatching { kitsuRepository.findAnime(query, offset) }.getOrElse { emptyList() } else emptyList()
-            val manga = if (searchManga) runCatching { kitsuRepository.findContent(query, offset) }.getOrElse { emptyList() } else emptyList()
-            return (anime + manga)
-                .distinctBy { it.id }
-                .map { it.toTrackingListItem(ScrobblerService.KITSU) }
+            val subtypes = when {
+                isNovel -> KITSU_NOVEL_SUBTYPES
+                isManga -> KITSU_MANGA_SUBTYPES
+                else -> null
+            }
+            return searchMergedDual(
+                searchAnime = searchAnime,
+                searchReading = searchReading,
+                fetchAnime = { kitsuRepository.findAnime(query, offset) },
+                fetchReading = { kitsuRepository.searchManga(query, offset, subtypes = subtypes) },
+            ).map { it.toTrackingListItem(ScrobblerService.KITSU) }
         }
         if (catalog.service == ScrobblerService.MAL) {
             val offset = catalog.page * 20
-            val anime = if (searchAnime) runCatching { malRepository.searchAnime(query, offset) }.getOrElse { emptyList() } else emptyList()
-            val manga = if (searchManga) runCatching { malRepository.findContent(query, offset) }.getOrElse { emptyList() } else emptyList()
-            return (anime + manga)
-                .distinctBy { it.id }
-                .map { it.toTrackingListItem(ScrobblerService.MAL) }
+            val allowNsfw = !appSettings.isNsfwContentDisabled
+            return searchMergedDual(
+                searchAnime = searchAnime,
+                searchReading = searchReading,
+                fetchAnime = { malRepository.searchAnime(query, offset, limit = 20, nsfw = allowNsfw) },
+                fetchReading = { malRepository.searchManga(query, offset, limit = 20, nsfw = allowNsfw) },
+            ).map { it.toTrackingListItem(ScrobblerService.MAL) }
         }
         if (catalog.service == ScrobblerService.TMDB) {
             // Movies and shows only; TMDB pages hold 20 titles.
@@ -645,39 +697,47 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
                 .map { it.toTrackingListItem(ScrobblerService.TMDB) }
         }
         if (catalog.service == ScrobblerService.MANGABAKA) {
-            if (!searchManga) return emptyList()
+            if (!searchReading) return emptyList()
             return repositoryMap[catalog.service].findContent(query, catalog.page * 20)
                 .map { it.toTrackingListItem(catalog.service) }
         }
         if (catalog.service == ScrobblerService.MANGAUPDATES) {
-            // MangaUpdates only supports manga-type content; skip entirely for VIDEO
-            if (!searchManga) return emptyList()
-            val offset = catalog.page * 25
+            // MangaUpdates only supports reading content; skip entirely for VIDEO.
+            // MangaUpdatesRepository.findContent uses page = (offset / 100) + 1 with perpage = 100.
+            if (!searchReading) return emptyList()
+            val offset = catalog.page * 100
             return mangaUpdatesRepository.findContent(query, offset)
                 .map { it.toTrackingListItem(ScrobblerService.MANGAUPDATES) }
         }
         if (catalog.service == ScrobblerService.SHIKIMORI) {
             val offset = catalog.page * 10
-            val anime = if (searchAnime) runCatching { shikimoriRepository.findAnime(query, offset) }.getOrElse { emptyList() } else emptyList()
-            val manga = if (searchManga) runCatching { shikimoriRepository.findContent(query, offset) }.getOrElse { emptyList() } else emptyList()
-            return (anime + manga)
-                .distinctBy { it.id }
-                .map { it.toTrackingListItem(ScrobblerService.SHIKIMORI) }
+            val censored = appSettings.isNsfwContentDisabled
+            val kind = when {
+                isNovel -> SHIKIMORI_NOVEL_KINDS
+                isManga -> SHIKIMORI_MANGA_KINDS
+                else -> null
+            }
+            return searchMergedDual(
+                searchAnime = searchAnime,
+                searchReading = searchReading,
+                fetchAnime = { shikimoriRepository.findAnime(query, offset, censored = censored) },
+                fetchReading = { shikimoriRepository.searchManga(query, offset, kind = kind, censored = censored) },
+            ).map { it.toTrackingListItem(ScrobblerService.SHIKIMORI) }
         }
-        // AniList and Bangumi: findContent() accepts isAnime to filter by media type.
-        // When contentType is null, search both and merge; otherwise search only the matching type.
+        // Bangumi and any other ScrobblerRepository: findContent() accepts isAnime to filter by media type.
+        // When contentType is null, search both and interleave; otherwise search only the matching type.
         val repo = repositoryMap[catalog.service]
         val offset = catalog.page * 10
         return when {
-            catalog.contentType == null -> {
-                // No filter: search both anime and manga, merge results
-                val anime = runCatching { repo.findContent(query, offset, isAnime = true) }.getOrElse { emptyList() }
-                val manga = runCatching { repo.findContent(query, offset, isAnime = false) }.getOrElse { emptyList() }
-                (anime + manga)
-                    .distinctBy { it.id }
-                    .map { item -> item.toTrackingListItem(catalog.service) }
+            isAll -> {
+                searchMergedDual(
+                    searchAnime = true,
+                    searchReading = true,
+                    fetchAnime = { repo.findContent(query, offset, isAnime = true) },
+                    fetchReading = { repo.findContent(query, offset, isAnime = false) },
+                ).map { item -> item.toTrackingListItem(catalog.service) }
             }
-            searchAnime -> {
+            isVideo -> {
                 repo.findContent(query, offset, isAnime = true)
                     .map { item -> item.toTrackingListItem(catalog.service) }
             }
@@ -686,6 +746,24 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
                     .map { item -> item.toTrackingListItem(catalog.service) }
             }
         }
+    }
+
+    private suspend fun searchMergedDual(
+        searchAnime: Boolean,
+        searchReading: Boolean,
+        fetchAnime: suspend () -> List<ScrobblerContent>,
+        fetchReading: suspend () -> List<ScrobblerContent>,
+    ): List<ScrobblerContent> {
+        val animeResult = if (searchAnime) runCatchingCancellable { fetchAnime() } else null
+        val readingResult = if (searchReading) runCatchingCancellable { fetchReading() } else null
+        val launched = listOfNotNull(animeResult, readingResult)
+        if (launched.isNotEmpty() && launched.all { it.isFailure }) {
+            throw launched.firstNotNullOf { it.exceptionOrNull() }
+        }
+        return TrackingDiscoveryScopeResolver.interleaveDistinct(
+            animeResult?.getOrDefault(emptyList()).orEmpty(),
+            readingResult?.getOrDefault(emptyList()).orEmpty(),
+        ) { it.id }
     }
 
     override suspend fun searchEntities(
@@ -702,7 +780,7 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
             ScrobblerService.ANILIST -> aniListRepository.searchEntities(entityType, trimmedQuery, page + 1)
             ScrobblerService.BANGUMI -> bangumiRepository.searchEntities(entityType, trimmedQuery, page)
             ScrobblerService.KITSU -> kitsuRepository.searchEntities(entityType, trimmedQuery, page)
-            ScrobblerService.MAL -> malRepository.searchEntities(entityType, trimmedQuery)
+            ScrobblerService.MAL -> if (page > 0) emptyList() else malRepository.searchEntities(entityType, trimmedQuery)
             ScrobblerService.MANGAUPDATES -> mangaUpdatesRepository.searchEntities(entityType, trimmedQuery, page)
             ScrobblerService.SHIKIMORI -> shikimoriRepository.searchEntities(entityType, trimmedQuery, page)
             else -> emptyList()
@@ -722,6 +800,13 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
 
     private companion object {
         private val VIDEO_CONTENT_TYPES = setOf(ContentType.VIDEO, ContentType.HENTAI_VIDEO)
+        private val NOVEL_CONTENT_TYPES = setOf(ContentType.NOVEL, ContentType.HENTAI_NOVEL)
+        private val ANILIST_MANGA_FORMATS = listOf("MANGA", "ONE_SHOT")
+        private val ANILIST_NOVEL_FORMATS = listOf("NOVEL")
+        private const val SHIKIMORI_MANGA_KINDS = "manga,manhwa,manhua,one_shot,doujin"
+        private const val SHIKIMORI_NOVEL_KINDS = "novel,light_novel"
+        private const val KITSU_MANGA_SUBTYPES = "manga,manhwa,manhua,oneshot,oel,doujin"
+        private const val KITSU_NOVEL_SUBTYPES = "novel"
     }
 
     // ── Kitsu helpers ─────────────────────────
@@ -771,6 +856,7 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
         val category = catalog.category ?: "anime_all"
         val limit = 20
         val offset = catalog.page * limit
+        val allowNsfw = !appSettings.isNsfwContentDisabled
 
         // Handle seasonal anime separately
         if (category == "seasonal") {
@@ -782,6 +868,7 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
                 sort = catalog.trackingSortKey ?: "anime_num_list_users",
                 limit = limit,
                 offset = offset,
+                nsfw = allowNsfw,
             )
                 .map { it.toTrackingListItem(ScrobblerService.MAL) }
         }
@@ -791,8 +878,8 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
         val rankingType = category.substringAfter("_")
 
         val items = when (mediaType) {
-            "manga" -> malRepository.getMangaRanking(rankingType, limit, offset)
-            else -> malRepository.getAnimeRanking(rankingType, limit, offset)
+            "manga" -> malRepository.getMangaRanking(rankingType, limit, offset, nsfw = allowNsfw)
+            else -> malRepository.getAnimeRanking(rankingType, limit, offset, nsfw = allowNsfw)
         }
         return items.map { it.toTrackingListItem(ScrobblerService.MAL) }
     }
@@ -825,10 +912,14 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
     private suspend fun getAniListTrending(catalog: TrackingSiteCatalog): List<TrackingSiteItem> {
         val category = catalog.category ?: "al_anime_trending"
         val page = catalog.page + 1
+        val allowAdult = !appSettings.isNsfwContentDisabled
         if (category == "al_anime_airing") {
             val dateMillis = catalog.calendarDateMillis ?: System.currentTimeMillis()
-            return aniListRepository.getAiringSchedule(dateMillis = dateMillis, page = page)
-                .map { it.toTrackingListItem(ScrobblerService.ANILIST) }
+            return aniListRepository.getAiringSchedule(
+                dateMillis = dateMillis,
+                page = page,
+                allowAdult = allowAdult,
+            ).map { it.toTrackingListItem(ScrobblerService.ANILIST) }
         }
 
         val mediaType = if (category.contains("manga")) "MANGA" else "ANIME"
@@ -862,6 +953,7 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
             page = page,
             format = format,
             countryOfOrigin = countryOfOrigin,
+            allowAdult = allowAdult,
         )
             .map { it.toTrackingListItem(ScrobblerService.ANILIST) }
     }
@@ -969,6 +1061,7 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
         val page = catalog.page + 1
         val limit = 20
         val order = catalog.trackingSortKey
+        val censored = appSettings.isNsfwContentDisabled
 
         if (category == "shiki_seasonal") {
             val date = trackingCalendarDate(catalog.calendarDateMillis) ?: LocalDate.now()
@@ -978,16 +1071,17 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
                 season = season.shikimoriSeason,
                 page = page,
                 limit = limit,
+                censored = censored,
             ).map { it.toTrackingListItem(ScrobblerService.SHIKIMORI) }
         }
 
         return when (category) {
-            "shiki_anime_ranked" -> shikimoriRepository.getAnimeList(order = order ?: "ranked", page = page, limit = limit)
-            "shiki_anime_popular" -> shikimoriRepository.getAnimeList(order = order ?: "popularity", page = page, limit = limit)
-            "shiki_anime_ongoing" -> shikimoriRepository.getAnimeList(order = order ?: "ranked", status = "ongoing", page = page, limit = limit)
-            "shiki_anime_anons" -> shikimoriRepository.getAnimeList(order = order ?: "popularity", status = "anons", page = page, limit = limit)
-            "shiki_manga_ranked" -> shikimoriRepository.getMangaList(order = order ?: "ranked", page = page, limit = limit)
-            "shiki_manga_popular" -> shikimoriRepository.getMangaList(order = order ?: "popularity", page = page, limit = limit)
+            "shiki_anime_ranked" -> shikimoriRepository.getAnimeList(order = order ?: "ranked", page = page, limit = limit, censored = censored)
+            "shiki_anime_popular" -> shikimoriRepository.getAnimeList(order = order ?: "popularity", page = page, limit = limit, censored = censored)
+            "shiki_anime_ongoing" -> shikimoriRepository.getAnimeList(order = order ?: "ranked", status = "ongoing", page = page, limit = limit, censored = censored)
+            "shiki_anime_anons" -> shikimoriRepository.getAnimeList(order = order ?: "popularity", status = "anons", page = page, limit = limit, censored = censored)
+            "shiki_manga_ranked" -> shikimoriRepository.getMangaList(order = order ?: "ranked", page = page, limit = limit, censored = censored)
+            "shiki_manga_popular" -> shikimoriRepository.getMangaList(order = order ?: "popularity", page = page, limit = limit, censored = censored)
             else -> emptyList()
         }.map { it.toTrackingListItem(ScrobblerService.SHIKIMORI) }
     }
@@ -1053,7 +1147,10 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
             score = score,
             scoreMax = scoreMax,
             url = url,
-                totalEpisodes = totalEpisodes,
+            totalEpisodes = totalEpisodes,
+            mediaType = mediaType,
+            status = status,
+            startYear = startYear,
         )
     }
 

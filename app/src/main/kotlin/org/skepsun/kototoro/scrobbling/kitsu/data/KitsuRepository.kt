@@ -152,11 +152,23 @@ class KitsuRepository(
         return db.deleteScrobblingByManga(ScrobblerService.KITSU.id, mangaId)
     }
 
-    override suspend fun findContent(query: String, offset: Int, isAnime: Boolean): List<ScrobblerContent> {
+    override suspend fun findContent(query: String, offset: Int, isAnime: Boolean): List<ScrobblerContent> =
+        searchCatalog(query = query, offset = offset, isAnime = isAnime, subtypes = null)
+
+    suspend fun searchManga(query: String, offset: Int, subtypes: String? = null): List<ScrobblerContent> =
+        searchCatalog(query = query, offset = offset, isAnime = false, subtypes = subtypes)
+
+    private suspend fun searchCatalog(
+        query: String,
+        offset: Int,
+        isAnime: Boolean,
+        subtypes: String?,
+    ): List<ScrobblerContent> {
         val type = if (isAnime) "anime" else "manga"
+        val subtypeQuery = subtypes?.takeIf { it.isNotBlank() }?.let { "&filter[subtype]=${it.urlEncoded()}" }.orEmpty()
         val request = Request.Builder()
             .get()
-            .url("$BASE_WEB_URL/api/edge/$type?page[limit]=20&page[offset]=$offset&filter[text]=${query.urlEncoded()}")
+            .url("$BASE_WEB_URL/api/edge/$type?page[limit]=20&page[offset]=$offset&filter[text]=${query.urlEncoded()}$subtypeQuery")
         val response = okHttp.newCall(request.build()).await().parseJson().ensureSuccess()
         return response.getJSONArray("data").mapJSON { jo ->
             val attrs = jo.getJSONObject("attributes")
