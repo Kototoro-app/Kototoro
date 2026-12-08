@@ -1233,6 +1233,7 @@ class SettingsActivity :
             SettingsDestination.ReaderSettings -> RenderComposeSection(title = getString(R.string.reader_settings)) {
                 ReaderSettingsRoute(
                     settings = kototoroAppSettings,
+                    initialNovelPage = intent.getBooleanExtra("open_novel_reader_settings", false),
                     onReaderTapActionsClick = {
                         startActivity(Intent(this, org.skepsun.kototoro.settings.reader.ReaderTapGridConfigActivity::class.java))
                     },

@@ -97,6 +97,7 @@ fun ReaderSettingsScreen(
     onReplaceRulesClick: () -> Unit,
     onDictionaryRulesClick: () -> Unit,
     modifier: Modifier = Modifier,
+    initialNovelPage: Boolean = false,
 ) {
     val prefs = settings.prefs
     val context = LocalContext.current
@@ -165,7 +166,7 @@ fun ReaderSettingsScreen(
         SettingsChoiceOption(ReaderControl.TTS, stringResource(R.string.novel_read_aloud)),
     )
     val pagerState = rememberPagerState(
-        initialPage = READER_SETTINGS_COMMON_PAGE,
+        initialPage = if (initialNovelPage) READER_SETTINGS_NOVEL_PAGE else READER_SETTINGS_COMMON_PAGE,
         pageCount = { READER_SETTINGS_PAGE_COUNT },
     )
     val coroutineScope = rememberCoroutineScope()

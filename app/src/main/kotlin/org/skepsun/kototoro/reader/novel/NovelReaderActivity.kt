@@ -567,6 +567,12 @@ class NovelReaderActivity :
     override fun onResume() {
         super.onResume()
         checkActiveNovelTranslationConsentIfNeeded()
+        if (returningFromNovelSettings) {
+            returningFromNovelSettings = false
+            val updated = NovelReaderSettings.load(this).copy(isTranslationEnabled = readerSettings.isTranslationEnabled)
+            applyNovelReaderSettings(updated)
+            composeReaderViewModel.publishSettings(updated)
+        }
     }
 
     override fun onDestroy() {
@@ -912,6 +918,7 @@ class NovelReaderActivity :
             onTtsNext = { ttsService?.seekNext() },
             onTtsSpeedChange = ::onTtsSpeedChange,
             onTtsVoice = ::showVoiceSelectionDialog,
+            onHideTtsControls = composeReaderViewModel::hideTtsControls,
             onTtsClose = {
                 onTtsStopClicked()
                 composeReaderViewModel.hideTtsControls()
@@ -979,6 +986,7 @@ class NovelReaderActivity :
                             onAutoScroll = { onScrollTimerClick(false) },
                             onTts = ::onTtsClick,
                             onClearTranslationCache = ::onClearTranslationCacheClick,
+                            onOpenReaderSettings = ::openNovelReaderSettings,
                             onChapterSelected = ::onChapterSelected,
                             onSearchResultSelected = ::jumpToNovelSearchResult,
                             onTtsPrevious = { ttsService?.seekPrev() },
@@ -1107,6 +1115,7 @@ class NovelReaderActivity :
                                     autoScrollActive = state.autoScroll.active,
                                     onTts = callbacks.onTts,
                                     onClearTranslationCache = callbacks.onClearTranslationCache,
+                                    onOpenSettings = ::openNovelReaderSettings,
                                     onEditTranslation = ::openTranslationEditor,
                                     onEditGlossary = ::openGlossaryEditor,
                                     eInkMode = isEInkModeEnabled,
@@ -2807,6 +2816,14 @@ class NovelReaderActivity :
         ) {
             onTtsPlayPauseClicked()
         }
+    }
+
+    private var returningFromNovelSettings = false
+
+    private fun openNovelReaderSettings() {
+        returningFromNovelSettings = true
+        startActivity(org.skepsun.kototoro.core.nav.AppRouter.readerSettingsIntent(this)
+            .putExtra("open_novel_reader_settings", true))
     }
 
     private fun onClearTranslationCacheClick() {
