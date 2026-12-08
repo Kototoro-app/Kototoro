@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.list.ui.compose
 
+import org.skepsun.kototoro.list.ui.model.CollapsibleListHeader
 import org.skepsun.kototoro.list.ui.model.ContentCompactListModel
 import org.skepsun.kototoro.list.ui.model.ContentDetailedListModel
 import org.skepsun.kototoro.list.ui.model.ContentGridModel
@@ -39,6 +40,8 @@ internal fun contentListItemKey(
     is ContentCompactListModel -> item.id
     is ContentDetailedListModel -> item.id
     is ListHeader -> "header:${item.hashCode()}:$index"
+    // Independent of the position and the folded state, so the list keeps its place when a group folds.
+    is CollapsibleListHeader -> "collapsible_header:${item.groupId}"
     is QuickFilter -> "quick_filter:$index"
     is InfoModel -> "info:${item.hashCode()}:$index"
     is EmptyState -> "empty:${item.hashCode()}:$index"
@@ -55,7 +58,8 @@ internal fun contentListItemContentType(
     is ContentGridModel -> ContentListItemType.GRID_CARD
     is ContentCompactListModel -> ContentListItemType.COMPACT_CARD
     is ContentDetailedListModel -> ContentListItemType.DETAILED_CARD
-    is ListHeader -> ContentListItemType.HEADER
+    is ListHeader,
+    is CollapsibleListHeader -> ContentListItemType.HEADER
     is QuickFilter -> ContentListItemType.QUICK_FILTER
     is InfoModel -> ContentListItemType.INFO
     is EmptyState -> ContentListItemType.EMPTY

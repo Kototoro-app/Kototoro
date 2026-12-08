@@ -96,6 +96,17 @@ class HistoryCardMapperTest {
     )
 
     @Test
+    fun `list modes carry the reading info`() {
+        val info = "Dec 8, 2026 14:32\nChapter 12"
+
+        val compact = buildHistoryCardModel(request(row()).copy(readingInfo = info))
+        val detailed = buildHistoryCardModel(request(row(), mode = ListMode.DETAILED_LIST).copy(readingInfo = info))
+
+        assertEquals(info, (compact as ContentCompactListModel).supportingText)
+        assertEquals(info, (detailed as ContentDetailedListModel).supportingText)
+    }
+
+    @Test
     fun `grid mode carries progress and group identity`() {
         val model = buildHistoryCardModel(request(row(), mode = ListMode.GRID))
 

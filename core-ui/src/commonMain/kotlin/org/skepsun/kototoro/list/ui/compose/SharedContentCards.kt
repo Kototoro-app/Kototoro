@@ -126,15 +126,29 @@ fun ContentCompactCard(
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 3.dp))
-                if (!model.supportingText.isNullOrBlank()) Text(model.supportingText,
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 16.sp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                if (!model.supportingText.isNullOrBlank()) SupportingText(model.supportingText, maxWrappedLines = 1,
                     modifier = Modifier.padding(top = 3.dp))
                 status()
             }
         }
         HorizontalDivider(Modifier.padding(start = 78.dp), thickness = .5.dp,
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .25f))
+    }
+}
+
+/**
+ * A list row's supporting text. Text with explicit line breaks gets one line each, truncated on its own, so a long
+ * first line cannot wrap over the next; a single paragraph wraps up to [maxWrappedLines].
+ */
+@Composable
+fun SupportingText(text: String, maxWrappedLines: Int, modifier: Modifier = Modifier) {
+    val lines = text.split('\n')
+    Column(modifier) {
+        lines.forEach { line ->
+            Text(line, style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 16.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = if (lines.size > 1) 1 else maxWrappedLines, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 

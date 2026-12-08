@@ -48,6 +48,10 @@ data class HistoryCardRow(
     @ColumnInfo(name = "display_rating") val displayRating: Float?,
     @ColumnInfo(name = "display_content_type") val displayContentType: String?,
     @ColumnInfo(name = "unread_chapter_count") val unreadChapterCount: Int? = null,
+    // The opened chapter, else its parent (EPUB inner chapters are not cached); NULL when neither is stored.
+    @ColumnInfo(name = "read_chapter_name") val readChapterName: String? = null,
+    @ColumnInfo(name = "read_chapter_number") val readChapterNumber: Float? = null,
+    @ColumnInfo(name = "read_chapter_volume") val readChapterVolume: Int? = null,
 )
 
 /** Tag facet of a history manga — the Tag quick filter's key (title + key). */

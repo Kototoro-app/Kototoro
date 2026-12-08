@@ -95,7 +95,9 @@ import org.skepsun.kototoro.core.ui.glass.GlassDefaults
 import org.skepsun.kototoro.core.ui.glass.GlassSurface
 import org.skepsun.kototoro.core.ui.theme.LocalBackgroundStyle
 import org.skepsun.kototoro.core.ui.theme.LocalInterfaceStyle
+import org.skepsun.kototoro.list.ui.model.CollapsibleListHeader
 import org.skepsun.kototoro.list.ui.model.ContentCompactListModel
+import org.skepsun.kototoro.core.ui.chapters.ChapterSectionHeader
 import org.skepsun.kototoro.list.ui.model.ContentDetailedListModel
 import org.skepsun.kototoro.list.ui.model.ContentGridModel
 import org.skepsun.kototoro.list.ui.model.ContentListModel
@@ -172,6 +174,7 @@ fun KototoroContentListScreen(
     onSelectionAction: (SelectionAction) -> Unit,
     onQuickFilterOptionClick: (ListFilterOption) -> Unit = {},
     onEmptyActionClick: () -> Unit = {},
+    onHeaderToggle: (groupId: String) -> Unit = {},
     onRetry: () -> Unit = {},
     onSecondaryAction: ((Throwable) -> Unit)? = null,
     showInlineSelectionTopBar: Boolean = true,
@@ -435,6 +438,7 @@ fun KototoroContentListScreen(
                                         showQuickFilterInline = showQuickFilterInline,
                                         leadingContent = quickFilterLeadingContent,
                                         onEmptyActionClick = onEmptyActionClick,
+                                        onHeaderToggle = onHeaderToggle,
                                         onRetry = onRetry,
                                         onSecondaryAction = secondaryAction,
                                     )
@@ -505,6 +509,7 @@ fun KototoroContentListScreen(
                                             showQuickFilterInline = showQuickFilterInline,
                                             leadingContent = quickFilterLeadingContent,
                                             onEmptyActionClick = onEmptyActionClick,
+                                            onHeaderToggle = onHeaderToggle,
                                             onRetry = onRetry,
                                             onSecondaryAction = secondaryAction,
                                         )
@@ -575,6 +580,7 @@ fun KototoroContentListScreen(
                                             showQuickFilterInline = showQuickFilterInline,
                                             leadingContent = quickFilterLeadingContent,
                                             onEmptyActionClick = onEmptyActionClick,
+                                            onHeaderToggle = onHeaderToggle,
                                             onRetry = onRetry,
                                             onSecondaryAction = secondaryAction,
                                         )
@@ -694,10 +700,26 @@ private fun SupplementaryListItem(
     showQuickFilterInline: Boolean,
     leadingContent: (@Composable () -> Unit)? = null,
     onEmptyActionClick: () -> Unit,
+    onHeaderToggle: (String) -> Unit,
     onRetry: () -> Unit,
     onSecondaryAction: (Throwable) -> Unit,
 ) {
     when (item) {
+        is CollapsibleListHeader -> ChapterSectionHeader(
+            text = item.text.toString(),
+            // Same readability plate as the fixed group headers over artwork.
+            modifier = Modifier.horizontalBleed(horizontalBleed).then(
+                if (LocalBackgroundStyle.current.usesArtworkBackdrop) {
+                    Modifier.background(MaterialTheme.colorScheme.surface.copy(alpha = 0.62f))
+                } else {
+                    Modifier
+                },
+            ),
+            isCollapsible = item.isCollapsible,
+            isExpanded = item.isExpanded,
+            expandIcon = painterResource(R.drawable.ic_expand_more),
+            onClick = { onHeaderToggle(item.groupId) },
+        )
         is ListHeader -> ListHeaderItem(item, modifier = Modifier.horizontalBleed(horizontalBleed))
         is QuickFilter -> if (showQuickFilterInline) {
             QuickFilterSection(

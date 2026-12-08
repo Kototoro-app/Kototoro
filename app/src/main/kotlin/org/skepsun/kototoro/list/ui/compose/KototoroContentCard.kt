@@ -947,16 +947,10 @@ fun KototoroContentCardDetailedList(
                     )
                 }
                 if (!renderModel.supportingText.isNullOrBlank()) {
-                    Text(
+                    SupportingText(
                         text = renderModel.supportingText.orEmpty(),
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontSize = 12.sp,
-                            lineHeight = 16.sp,
-                        ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 3.dp)
+                        maxWrappedLines = 2,
+                        modifier = Modifier.padding(top = 3.dp),
                     )
                 }
                 if (renderModel.authorText.isNotBlank()) {

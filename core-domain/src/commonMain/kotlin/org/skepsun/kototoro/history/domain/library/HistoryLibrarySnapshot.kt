@@ -44,6 +44,13 @@ data class HistoryBinding(
     val contentType: ContentType?,
 )
 
+/** Cached name and numbering of a history row's last opened chapter. */
+data class HistoryCardChapter(
+    val title: String,
+    val number: Float,
+    val volume: Int,
+)
+
 /**
  * One history card row: identity + progress + the manga display fields.
  *
@@ -97,6 +104,8 @@ data class HistoryCardEntry(
     val sourceGroupFlags: Int,
     val sourceOriginFlags: Int,
     val cachedUnreadChapterCount: Int? = null,
+    /** The last opened chapter as cached locally; null when the chapter list is not stored. */
+    val lastReadChapter: HistoryCardChapter? = null,
 ) {
     val unreadChapterCount: Int? =
         cachedUnreadChapterCount ?: ReadingProgress.estimateUnreadChapters(percent, chaptersCount)

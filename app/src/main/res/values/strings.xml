@@ -4705,4 +4705,6 @@
     <string name="search_empty_hint">Try different keywords or loosen the filters</string>
     <string name="search_adjust_filters">Adjust filters</string>
     <string name="search_include_disabled">Include disabled sources</string>
+    <string name="history_group_last_7_days">Last 7 days</string>
+    <string name="history_episode_number">Episode %1$s</string>
 </resources>

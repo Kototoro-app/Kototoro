@@ -230,6 +230,41 @@ class MangaDatabaseDaoSmokeTest {
     }
 
     @Test
+    fun `history rows name the opened chapter, else its parent`() = runBlocking {
+        val db = newDb()
+        try {
+            db.getMangaDao().upsert(MangaEntity(
+                id = 1, title = "Work", altTitles = null, url = "1", publicUrl = "https://example.org/1",
+                rating = 0f, isNsfw = false, contentRating = null, coverUrl = "", largeCoverUrl = null,
+                state = null, authors = null, source = "TEST",
+            ))
+            val history = db.getHistoryLibraryReadDao().observeHistoryCardBaseRows()
+            fun chapter(id: Long, name: String, number: Float) =
+                ChapterEntity(id, 1, name, number, 0, "$id", null, 0, null, "TEST", id.toInt())
+            suspend fun open(chapterId: Long, parentChapterId: Long?) = db.getHistoryDao().upsert(
+                HistoryEntity(1, 1, 1, chapterId, 0, 0f, 0.5f, 0, 2, parentChapterId = parentChapterId),
+            )
+
+            open(chapterId = 2, parentChapterId = 1)
+            assertNull(history.first().single().readChapterName)
+
+            db.getChaptersDao().replaceAll(1, listOf(chapter(1, "Book", 1f), chapter(2, "Inner", 2f)))
+            assertEquals("Inner", history.first().single().readChapterName)
+            assertEquals(2f, history.first().single().readChapterNumber)
+
+            // An EPUB inner chapter that is not cached falls back to the book it belongs to.
+            open(chapterId = 99, parentChapterId = 1)
+            assertEquals("Book", history.first().single().readChapterName)
+            assertEquals(1f, history.first().single().readChapterNumber)
+
+            open(chapterId = 99, parentChapterId = null)
+            assertNull(history.first().single().readChapterName)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
     fun `batch resume skips committed copies and rolls back the interrupted item`(@TempDir directory: Path) = runBlocking {
         val path = directory.resolve("batch.db").toString()
         fun open() = Room.databaseBuilder<MangaDatabase>(name = path)

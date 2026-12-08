@@ -50,11 +50,16 @@ abstract class HistoryLibraryReadDao {
             m.nsfw AS display_nsfw,
             m.rating AS display_rating,
             m.content_type AS display_content_type,
-            $UNREAD_CHAPTER_COUNT AS unread_chapter_count
+            $UNREAD_CHAPTER_COUNT AS unread_chapter_count,
+            COALESCE(read_chapter.name, current_chapter.name) AS read_chapter_name,
+            COALESCE(read_chapter.number, current_chapter.number) AS read_chapter_number,
+            COALESCE(read_chapter.volume, current_chapter.volume) AS read_chapter_volume
         FROM history wh
         LEFT JOIN preferences p ON p.manga_id = wh.manga_id
         LEFT JOIN manga m ON m.manga_id = wh.manga_id
         $UNREAD_CHAPTER_POSITION_JOINS
+        LEFT JOIN chapters read_chapter ON read_chapter.manga_id = wh.manga_id
+            AND read_chapter.chapter_id = wh.chapter_id
         LEFT JOIN (
             SELECT
                 manga_id,
