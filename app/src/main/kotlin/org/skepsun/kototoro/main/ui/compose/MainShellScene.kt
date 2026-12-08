@@ -41,6 +41,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import dagger.hilt.android.EntryPointAccessors
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.compose.runtime.State
@@ -1984,12 +1985,17 @@ internal fun HistoryTopLevelRouteContent(
     val gridScale by viewModel.gridScale.collectAsStateWithLifecycle()
     val selectedGroupTab by viewModel.currentGroupTab.collectAsStateWithLifecycle()
     val selectedSourceTags by viewModel.currentSourceTags.collectAsStateWithLifecycle()
+    // Includes cards of folded groups: a selection outlives folding.
+    val historyCards by viewModel.allCards.collectAsStateWithLifecycle()
+    LifecycleResumeEffect(viewModel) {
+        viewModel.refreshDateEnvironment()
+        onPauseOrDispose { }
+    }
     var selectedItemsIds by remember { mutableStateOf(emptySet<Long>()) }
     var showClearDialog by remember { mutableStateOf(false) }
     var pendingMarkAsReadItems by remember { mutableStateOf<List<Content>?>(null) }
-    val selectedModels = remember(historySnapshotItems, selectedItemsIds) {
-        historySnapshotItems
-            .filterIsInstance<org.skepsun.kototoro.list.ui.model.ContentListModel>()
+    val selectedModels = remember(historyCards, selectedItemsIds) {
+        historyCards
             .filter { it.id in selectedItemsIds }
     }
 
@@ -2043,8 +2049,7 @@ internal fun HistoryTopLevelRouteContent(
                             onActionClick = { action ->
                                 when (action) {
                                     org.skepsun.kototoro.list.ui.compose.SelectionAction.SELECT_ALL -> {
-                                        selectedItemsIds = historySnapshotItems
-                                            .filterIsInstance<org.skepsun.kototoro.list.ui.model.ContentListModel>()
+                                        selectedItemsIds = historyCards
                                             .mapTo(linkedSetOf()) { it.id }
                                     }
                                     org.skepsun.kototoro.list.ui.compose.SelectionAction.REMOVE -> {
@@ -2127,6 +2132,7 @@ internal fun HistoryTopLevelRouteContent(
         org.skepsun.kototoro.history.ui.compose.HistoryScreen(
             contentPadding = contentPadding,
             onEmptyActionClick = { viewModel.resetFilters() },
+            onHeaderToggle = viewModel::toggleGroup,
             items = historySnapshotItems,
             pagingItems = null,
             headerQuickFilter = headerQuickFilter,

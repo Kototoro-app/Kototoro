@@ -130,6 +130,13 @@ class HistoryLibrarySnapshotStore @Inject constructor(
                 chaptersCount = base.chaptersCount,
                 cachedUnreadChapterCount = base.unreadChapterCount,
                 chapterId = base.chapterId,
+                lastReadChapter = base.readChapterName?.let { name ->
+                    HistoryCardChapter(
+                        title = name,
+                        number = base.readChapterNumber ?: 0f,
+                        volume = base.readChapterVolume ?: 0,
+                    )
+                },
                 newChapters = base.newChapters ?: 0,
                 lastChapterDate = base.lastChapterDate,
                 isFavourite = categoryIds.isNotEmpty(),

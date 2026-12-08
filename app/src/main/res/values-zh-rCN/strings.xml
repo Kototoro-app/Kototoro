@@ -4649,4 +4649,6 @@
     <string name="search_empty_hint">换个关键词，或放宽筛选条件</string>
     <string name="search_adjust_filters">调整筛选</string>
     <string name="search_include_disabled">包含已停用的来源</string>
+    <string name="history_group_last_7_days">最近 7 天</string>
+    <string name="history_episode_number">第 %1$s 集</string>
 </resources>

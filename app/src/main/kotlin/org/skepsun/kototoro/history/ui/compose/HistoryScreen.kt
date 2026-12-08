@@ -78,6 +78,7 @@ fun HistoryScreen(
     libraryQuery: String = "",
     onClearLibraryQuery: () -> Unit = {},
     onEmptyActionClick: () -> Unit = {},
+    onHeaderToggle: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val hapticFeedback = LocalHapticFeedback.current
@@ -164,6 +165,7 @@ fun HistoryScreen(
         onClearSelection = onClearSelection,
         onSelectionAction = onSelectionAction,
         onEmptyActionClick = onEmptyActionClick,
+        onHeaderToggle = onHeaderToggle,
         showInlineSelectionTopBar = showInlineSelectionTopBar,
         gridState = gridState,
         listState = listState,

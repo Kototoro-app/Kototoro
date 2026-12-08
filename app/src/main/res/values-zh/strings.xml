@@ -4224,4 +4224,6 @@
     <string name="suggestion_source_picker_reset_filters">重置筛选</string>
     <string name="suggestion_source_picker_clear_selection">清空选择</string>
     <string name="suggestion_source_picker_filter_value">%1$s · %2$s</string>
+    <string name="history_group_last_7_days">最近 7 天</string>
+    <string name="history_episode_number">第 %1$s 集</string>
 </resources>

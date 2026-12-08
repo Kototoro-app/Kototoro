@@ -1,6 +1,7 @@
 package org.skepsun.kototoro.history.domain.library
 
 import android.content.Context
+import android.text.format.DateFormat
 import androidx.compose.runtime.Immutable
 import dagger.hilt.android.qualifiers.ApplicationContext
 import org.skepsun.kototoro.R
@@ -10,6 +11,7 @@ import org.skepsun.kototoro.core.prefs.ListMode
 import org.skepsun.kototoro.core.prefs.ProgressIndicatorMode
 import org.skepsun.kototoro.core.ui.model.ContentOverride
 import org.skepsun.kototoro.core.ui.widgets.ChipModel
+import org.skepsun.kototoro.history.domain.historyChapterLabel
 import org.skepsun.kototoro.list.domain.ContentListMapper
 import org.skepsun.kototoro.list.domain.ReadingProgress
 import org.skepsun.kototoro.list.domain.deriveReadingStatus
@@ -20,7 +22,9 @@ import org.skepsun.kototoro.list.ui.model.ContentListModel
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.model.ContentRating
 import org.skepsun.kototoro.parsers.model.ContentTag
+import org.skepsun.kototoro.parsers.model.ContentType
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
+import java.util.Date
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -63,9 +67,32 @@ class HistoryCardMapper @Inject constructor(
                     sourceLabel = sourceLabels?.let { sourceLabelOf(row, it) },
                     brokenTitle = brokenTitle,
                     tagTint = tagTint,
+                    readingInfo = if (needsSourceLabel) readingInfoOf(row) else null,
                 ),
             )
         }
+    }
+
+    /**
+     * Two lines for the list modes: when the work was last read (system date and 12/24 h format), then the last
+     * opened chapter or episode. Time goes first so that a long chapter name can only truncate itself.
+     */
+    private fun readingInfoOf(row: HistoryCardEntry): String? {
+        val time = row.updatedAt.takeIf { it > 0L }?.let { millis ->
+            val date = Date(millis)
+            DateFormat.getMediumDateFormat(context).format(date) + " " + DateFormat.getTimeFormat(context).format(date)
+        }
+        val isVideo = row.contentType == ContentType.VIDEO || row.contentType == ContentType.HENTAI_VIDEO
+        val chapter = row.lastReadChapter?.let { chapter ->
+            historyChapterLabel(chapter.title, chapter.number, chapter.volume) { volume, number ->
+                when {
+                    isVideo -> context.getString(R.string.history_episode_number, number)
+                    volume != null -> context.getString(R.string.chapter_volume_number, volume.toString(), number)
+                    else -> context.getString(R.string.chapter_number, number)
+                }
+            }
+        }
+        return listOfNotNull(time, chapter).joinToString("\n").ifEmpty { null }
     }
 
     /** Localized source title of the work, cached per mapping batch. */
@@ -84,6 +111,7 @@ data class HistoryCardModelRequest(
     val sourceLabel: String?,
     val brokenTitle: String,
     val tagTint: (String) -> Int = { 0 },
+    val readingInfo: String? = null,
 )
 
 /** Pure row -> card model mapping (unit-tested without Android). */
@@ -125,6 +153,7 @@ internal fun buildHistoryCardModel(request: HistoryCardModelRequest): ContentLis
                 row.tags.joinToString(", ") { it.title }.ifBlank { null },
                 request.sourceLabel,
             ),
+            supportingText = request.readingInfo,
             counter = 0,
             id = row.uiId,
             progress = progress,
@@ -137,6 +166,7 @@ internal fun buildHistoryCardModel(request: HistoryCardModelRequest): ContentLis
             manga = manga,
             override = override,
             subtitle = joinSubtitles(row.altTitle?.takeIf { it.isNotBlank() }, request.sourceLabel),
+            supportingText = request.readingInfo,
             counter = 0,
             id = row.uiId,
             progress = progress,
