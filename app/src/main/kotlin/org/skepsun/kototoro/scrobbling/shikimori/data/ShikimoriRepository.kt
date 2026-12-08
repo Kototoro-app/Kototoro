@@ -385,10 +385,11 @@ class ShikimoriRepository @Inject constructor(
      * @param kind "tv", "movie", "ova", "ona", etc. or null for all
      */
     suspend fun getAnimeList(
-        order: String = "ranked",
+        order: String? = "ranked",
         status: String? = null,
         season: String? = null,
         kind: String? = null,
+        search: String? = null,
         page: Int = 1,
         limit: Int = 20,
         censored: Boolean = false,
@@ -398,12 +399,13 @@ class ShikimoriRepository @Inject constructor(
             .addPathSegment("animes")
             .addEncodedQueryParameter("page", page.toString())
             .addEncodedQueryParameter("limit", limit.toString())
-            .addEncodedQueryParameter("order", order)
             .addEncodedQueryParameter("censored", censored.toString())
             .apply {
+                if (!order.isNullOrBlank()) addEncodedQueryParameter("order", order)
                 if (status != null) addEncodedQueryParameter("status", status)
                 if (season != null) addEncodedQueryParameter("season", season)
                 if (kind != null) addEncodedQueryParameter("kind", kind)
+                if (!search.isNullOrBlank()) addQueryParameter("search", search)
             }
             .build()
         val request = Request.Builder().url(url).get().build()
@@ -415,9 +417,11 @@ class ShikimoriRepository @Inject constructor(
      * Get manga list from Shikimori with optional filters.
      */
     suspend fun getMangaList(
-        order: String = "ranked",
+        order: String? = "ranked",
         status: String? = null,
+        season: String? = null,
         kind: String? = null,
+        search: String? = null,
         page: Int = 1,
         limit: Int = 20,
         censored: Boolean = false,
@@ -427,11 +431,13 @@ class ShikimoriRepository @Inject constructor(
             .addPathSegment("mangas")
             .addEncodedQueryParameter("page", page.toString())
             .addEncodedQueryParameter("limit", limit.toString())
-            .addEncodedQueryParameter("order", order)
             .addEncodedQueryParameter("censored", censored.toString())
             .apply {
+                if (!order.isNullOrBlank()) addEncodedQueryParameter("order", order)
                 if (status != null) addEncodedQueryParameter("status", status)
+                if (season != null) addEncodedQueryParameter("season", season)
                 if (kind != null) addEncodedQueryParameter("kind", kind)
+                if (!search.isNullOrBlank()) addQueryParameter("search", search)
             }
             .build()
         val request = Request.Builder().url(url).get().build()

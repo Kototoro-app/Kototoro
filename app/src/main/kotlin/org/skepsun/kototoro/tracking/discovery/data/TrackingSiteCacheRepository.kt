@@ -14,6 +14,8 @@ import org.json.JSONObject
 import org.skepsun.kototoro.core.db.MangaDatabase
 import org.skepsun.kototoro.core.db.entity.TrackingSiteItemEntity
 import org.skepsun.kototoro.tracking.discovery.domain.EntityType
+import org.skepsun.kototoro.tracking.discovery.domain.MetadataFilterCatalog
+import org.skepsun.kototoro.tracking.discovery.domain.MetadataTagOption
 import org.skepsun.kototoro.parsers.model.ContentType
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
 import org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteItem
@@ -40,6 +42,82 @@ class TrackingSiteCacheRepository @Inject constructor(
     )
 
     private val categoryCache = java.util.concurrent.ConcurrentHashMap<String, CachedCategory>()
+
+    private data class CachedFilterCatalog(
+        val catalog: MetadataFilterCatalog,
+        val timestamp: Long,
+    )
+
+    private val filterCatalogCache = java.util.concurrent.ConcurrentHashMap<Int, CachedFilterCatalog>()
+
+    fun readFilterCatalogCache(service: ScrobblerService): MetadataFilterCatalog? {
+        val now = System.currentTimeMillis()
+        val inMemory = filterCatalogCache[service.id]
+        if (inMemory != null && now - inMemory.timestamp <= FILTER_CATALOG_CACHE_TTL) {
+            return inMemory.catalog
+        }
+        val key = filterCatalogKey(service)
+        val ts = prefs.getLong(filterCatalogTimestampKey(service), 0L)
+        if (ts == 0L || now - ts > FILTER_CATALOG_CACHE_TTL) {
+            filterCatalogCache.remove(service.id)
+            return null
+        }
+        val raw = prefs.getString(key, null)?.takeIf { it.isNotBlank() } ?: return null
+        val restored = runCatching {
+            val obj = JSONObject(raw)
+            val genresArray = obj.optJSONArray("genres") ?: JSONArray()
+            val genres = buildList(genresArray.length()) {
+                for (i in 0 until genresArray.length()) {
+                    genresArray.optString(i).trim().takeIf { it.isNotEmpty() }?.let(::add)
+                }
+            }
+            val tagsArray = obj.optJSONArray("tags") ?: JSONArray()
+            val tags = buildList(tagsArray.length()) {
+                for (i in 0 until tagsArray.length()) {
+                    val tagObj = tagsArray.optJSONObject(i) ?: continue
+                    val name = tagObj.optString("name").trim()
+                    if (name.isEmpty()) continue
+                    add(
+                        MetadataTagOption(
+                            name = name,
+                            category = tagObj.optString("category").trim(),
+                            isAdult = tagObj.optBoolean("isAdult", false),
+                        ),
+                    )
+                }
+            }
+            MetadataFilterCatalog(genres = genres, tags = tags)
+        }.getOrNull()?.takeIf { !it.isEmpty } ?: return null
+        filterCatalogCache[service.id] = CachedFilterCatalog(restored, ts)
+        return restored
+    }
+
+    fun saveFilterCatalogCache(service: ScrobblerService, catalog: MetadataFilterCatalog) {
+        if (catalog.isEmpty) return
+        val now = System.currentTimeMillis()
+        filterCatalogCache[service.id] = CachedFilterCatalog(catalog, now)
+        val payload = JSONObject().apply {
+            put("genres", JSONArray(catalog.genres))
+            put(
+                "tags",
+                JSONArray().apply {
+                    catalog.tags.forEach { tag ->
+                        put(
+                            JSONObject().apply {
+                                put("name", tag.name)
+                                put("category", tag.category)
+                                if (tag.isAdult) put("isAdult", true)
+                            },
+                        )
+                    }
+                },
+            )
+        }.toString()
+        prefs.edit()
+            .putString(filterCatalogKey(service), payload)
+            .putLong(filterCatalogTimestampKey(service), now)
+            .apply()
+    }
 
     private fun categoryCacheKey(
         service: ScrobblerService,
@@ -918,8 +996,13 @@ class TrackingSiteCacheRepository @Inject constructor(
 
     private fun String.nullIfBlank(): String? = takeIf { it.isNotBlank() }
 
+    private fun filterCatalogKey(service: ScrobblerService): String = "filter_catalog_${service.id}"
+
+    private fun filterCatalogTimestampKey(service: ScrobblerService): String = "filter_catalog_ts_${service.id}"
+
     companion object {
         private const val PREFS_NAME = "tracking_site_discovery_cache"
         private const val CATEGORY_CACHE_TTL = 12 * 60 * 60 * 1000L // 12 hours
+        private const val FILTER_CATALOG_CACHE_TTL = 7 * 24 * 60 * 60 * 1000L // 7 days
     }
 }

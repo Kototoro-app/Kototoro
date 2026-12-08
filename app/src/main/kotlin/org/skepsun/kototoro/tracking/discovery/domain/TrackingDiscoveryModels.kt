@@ -23,6 +23,7 @@ data class TrackingSiteCatalog(
     val listFilter: org.skepsun.kototoro.parsers.model.ContentListFilter? = null,
     val trackingSortKey: String? = null,
     val calendarDateMillis: Long? = null,
+    val metadataFilter: MetadataSearchFilter? = null,
 )
 
 private val trackingDateDrivenCategoryIds = setOf(

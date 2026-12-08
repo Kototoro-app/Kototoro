@@ -390,13 +390,19 @@ class MangaUpdatesRepository(
         page: Int,
         type: String? = null,
         genre: String? = null,
+        search: String? = null,
+        types: List<String>? = null,
     ): List<ScrobblerContent> {
         val payload = JSONObject().apply {
             put("page", page)
             put("perpage", DISCOVERY_PAGE_SIZE)
             put("orderby", orderby)
-            if (type != null) {
-                put("type", JSONArray().apply { put(type) })
+            if (!search.isNullOrBlank()) {
+                put("search", search)
+            }
+            val resolvedTypes = types?.takeIf { it.isNotEmpty() } ?: type?.let(::listOf)
+            if (resolvedTypes != null) {
+                put("type", JSONArray().apply { resolvedTypes.forEach(::put) })
             }
             if (genre != null) {
                 put("genre", JSONArray().apply { put(genre) })
