@@ -1467,16 +1467,18 @@ class MetadataSearchViewModel @AssistedInject constructor(
             initialCharsVersion = ++charactersSectionVersion
             initialPersonsVersion = ++personsSectionVersion
             activeRequestKey = requestKey
-            if (!preserveExistingOnRefresh) {
-                settledRequestKey = null
-                worksPage = 0
-                charactersPage = 0
-                personsPage = 0
-            }
+            if (!preserveExistingOnRefresh || query.isEmpty()) settledRequestKey = null
+            if (!preserveExistingOnRefresh) worksPage = 0
+            if (!preserveExistingOnRefresh || !fetchCharacters) charactersPage = 0
+            if (!preserveExistingOnRefresh || !fetchPersons) personsPage = 0
             isWaitingDebounce = debounceMs > 0L
             _uiState.update { current ->
                 if (preserveExistingOnRefresh) {
                     current.copy(
+                        characters = if (fetchCharacters) current.characters else emptyList(),
+                        persons = if (fetchPersons) current.persons else emptyList(),
+                        charactersHasMore = fetchCharacters && current.charactersHasMore,
+                        personsHasMore = fetchPersons && current.personsHasMore,
                         isLoading = true,
                         worksLoading = true,
                         charactersLoading = fetchCharacters,

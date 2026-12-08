@@ -954,6 +954,46 @@ class MetadataSearchViewModelTest {
     }
 
     @Test
+    fun `blank filtered browse clears keyword entities before the next keyword is typed`() = runTest(mainDispatcher) {
+        val site = ScrobblerService.ANILIST
+        val character = TrackingEntitySearchResult(site, EntityType.CHARACTER, 9L, "Old character")
+        val person = TrackingEntitySearchResult(site, EntityType.PERSON, 10L, "Old person")
+        val svc = object : TrackingSiteDiscoveryService by fakeDiscoveryService() {
+            override suspend fun searchEntities(
+                service: ScrobblerService,
+                entityType: EntityType,
+                query: String,
+                page: Int,
+            ): List<TrackingEntitySearchResult> = when {
+                query != "old" -> emptyList()
+                entityType == EntityType.CHARACTER -> listOf(character)
+                else -> listOf(person)
+            }
+        }
+        val vm = createVm("old", site, ContentType.MANGA, svc)
+        vm.applyFilter(MetadataSearchFilter(sort = MetadataSortOption.SCORE))
+        advanceUntilIdle()
+        assertEquals(listOf(character), vm.uiState.value.characters)
+        assertEquals(listOf(person), vm.uiState.value.persons)
+        assertTrue(vm.uiState.value.charactersHasMore)
+        assertTrue(vm.uiState.value.personsHasMore)
+
+        vm.onLiveQueryChanged("", debounceMs = 0)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.isFilteredBrowse)
+        assertTrue(vm.uiState.value.characters.isEmpty())
+        assertTrue(vm.uiState.value.persons.isEmpty())
+        assertFalse(vm.uiState.value.charactersHasMore)
+        assertFalse(vm.uiState.value.personsHasMore)
+
+        vm.onLiveQueryChanged("unrelated", debounceMs = 500)
+        runCurrent()
+        assertEquals(MetadataEntityFilter.ALL, vm.uiState.value.entityFilter)
+        assertEquals(0, vm.uiState.value.activeItemCount)
+        advanceUntilIdle()
+    }
+
+    @Test
     fun `applyFilter triggers blank-query filtered browse and clearSession flushes filters`() = runTest(mainDispatcher) {
         val page0 = TrackingSiteItem(ScrobblerService.ANILIST, 1L, "Top Fantasy")
         val page1 = TrackingSiteItem(ScrobblerService.ANILIST, 2L, "Second Fantasy")
