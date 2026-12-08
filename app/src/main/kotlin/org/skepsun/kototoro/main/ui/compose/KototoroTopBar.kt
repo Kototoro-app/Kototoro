@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.kyant.shapes.Capsule
@@ -184,6 +185,9 @@ fun KototoroTopBar(
     titleText: String? = null,
     subtitleText: String? = null,
     onSearchClick: () -> Unit = {},
+    onClearQuery: (() -> Unit)? = null,
+    hideSearchTrigger: Boolean = false,
+    onSearchAnchorBoundsChanged: (Rect) -> Unit = {},
     onOpenListOptions: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
     onHelpClick: () -> Unit = {},
@@ -781,6 +785,14 @@ fun KototoroTopBar(
         }
     }
 
+    val searchTriggerAnchorModifier = Modifier
+        .onGloballyPositioned { coords ->
+            if (!hideSearchTrigger) {
+                onSearchAnchorBoundsChanged(coords.boundsInRoot())
+            }
+        }
+        .graphicsLayer { alpha = if (hideSearchTrigger) 0f else 1f }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -798,7 +810,9 @@ fun KototoroTopBar(
                     .graphicsLayer { alpha = collapsedAlpha },
                 startContent = {
                     TopBarControlSurface(
-                        modifier = Modifier.size(topBarControlHeight),
+                        modifier = Modifier
+                            .size(topBarControlHeight)
+                            .then(searchTriggerAnchorModifier),
                     ) {
                         IconButton(
                             onClick = onSearchClick,
@@ -808,7 +822,11 @@ fun KototoroTopBar(
                                 .tvDownFocusLink(contentDownFocus),
                             colors = IconButtonDefaults.iconButtonColors(
                                 containerColor = Color.Transparent,
-                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                contentColor = if (query.isNotBlank()) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
                             ),
                         ) {
                             Icon(
@@ -852,7 +870,9 @@ fun KototoroTopBar(
                     exit = shrinkHorizontally() + fadeOut(),
                 ) {
                     TopBarControlSurface(
-                        modifier = Modifier.size(topBarControlHeight),
+                        modifier = Modifier
+                            .size(topBarControlHeight)
+                            .then(searchTriggerAnchorModifier),
                     ) {
                         IconButton(
                             onClick = onSearchClick,
@@ -862,7 +882,11 @@ fun KototoroTopBar(
                                 .tvDownFocusLink(contentDownFocus),
                             colors = IconButtonDefaults.iconButtonColors(
                                 containerColor = Color.Transparent,
-                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                contentColor = if (query.isNotBlank()) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
                             ),
                         ) {
                             Icon(
@@ -895,7 +919,9 @@ fun KototoroTopBar(
                 )
             } else if (topBarStyle == TopBarStyle.COMPACT) {
                 TopBarControlSurface(
-                    modifier = Modifier.size(topBarControlHeight),
+                    modifier = Modifier
+                        .size(topBarControlHeight)
+                        .then(searchTriggerAnchorModifier),
                 ) {
                     IconButton(
                         onClick = onSearchClick,
@@ -947,7 +973,8 @@ fun KototoroTopBar(
                 TopBarControlSurface(
                     modifier = Modifier
                         .weight(1f)
-                        .height(topBarControlHeight),
+                        .height(topBarControlHeight)
+                        .then(searchTriggerAnchorModifier),
                 ) {
                     TopBarSearchPillContent(
                         query = query,
@@ -959,6 +986,9 @@ fun KototoroTopBar(
                             .tvDownFocusLink(contentDownFocus),
                         iconSize = topBarIconSize,
                         searchLabel = stringResource(R.string.search),
+                        onClearClick = onClearQuery,
+                        clearIcon = rememberVectorPainter(Icons.Filled.Clear),
+                        clearLabel = stringResource(R.string.clear),
                     )
                 }
             }
