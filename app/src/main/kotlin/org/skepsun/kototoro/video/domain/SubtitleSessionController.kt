@@ -25,6 +25,7 @@ interface SubtitleSessionController {
 
     fun updateExternalTracks(tracks: List<PlaybackSubtitle>)
     fun updateEmbeddedTracks(tracks: List<PlaybackSubtitle>)
+    fun setActivePlaybackLine(lineKey: String?)
     fun updateSelection(trackId: String?)
     suspend fun select(trackId: String?)
 }
@@ -36,6 +37,7 @@ class DefaultSubtitleSessionController(
     private val embeddedTracks = LinkedHashMap<String, PlaybackSubtitle>()
     private val mutableState = MutableStateFlow(SubtitleSessionState())
     private var selectionGeneration = 0L
+    private var activePlaybackLineKey: String? = null
 
     override val state: StateFlow<SubtitleSessionState> = mutableState.asStateFlow()
 
@@ -46,6 +48,13 @@ class DefaultSubtitleSessionController(
 
     override fun updateEmbeddedTracks(tracks: List<PlaybackSubtitle>) {
         embeddedTracks.replaceWith(tracks.filter { it.origin == SubtitleOrigin.EMBEDDED })
+        publishTracks()
+    }
+
+    override fun setActivePlaybackLine(lineKey: String?) {
+        val normalized = lineKey?.trim()?.takeIf(String::isNotEmpty)
+        if (activePlaybackLineKey == normalized) return
+        activePlaybackLineKey = normalized
         publishTracks()
     }
 
@@ -101,7 +110,10 @@ class DefaultSubtitleSessionController(
     }
 
     private fun publishTracks() {
-        val tracks = embeddedTracks.values + externalTracks.values
+        val tracks = orderSubtitlesForActiveLine(
+            embeddedTracks.values + externalTracks.values,
+            activePlaybackLineKey,
+        )
         val selectedId = mutableState.value.selectedTrackId?.takeIf { selected ->
             tracks.any { it.id == selected }
         }

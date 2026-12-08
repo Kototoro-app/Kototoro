@@ -148,6 +148,7 @@ import org.skepsun.kototoro.video.domain.SubtitleSelectionExecutor
 import org.skepsun.kototoro.video.domain.SubtitleSelectionResult
 import org.skepsun.kototoro.video.domain.SubtitleSessionController
 import org.skepsun.kototoro.video.domain.buildSubtitleDisplayNames
+import org.skepsun.kototoro.video.domain.resolveSubtitleLineByUniqueHost
 import org.skepsun.kototoro.video.domain.toCloudstreamPlaybackSubtitle
 import org.skepsun.kototoro.video.domain.toPlaybackSubtitle
 import org.skepsun.kototoro.video.domain.toPlaybackSubtitles
@@ -2356,7 +2357,13 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             ?: PlaybackMediaKind.HLS
         activePlaybackSubtitles = if (attachExternalSubtitles) pendingExternalSubtitles else emptyList()
         if (::subtitleSessionController.isInitialized) {
-            subtitleSessionController.updateExternalTracks(pendingExternalSubtitles)
+            subtitleSessionController.setActivePlaybackLine(url)
+            subtitleSessionController.updateExternalTracks(
+                resolveSubtitleLineByUniqueHost(
+                    pendingExternalSubtitles,
+                    availableVideos.map { it.videoUrl to it.videoTitle },
+                ),
+            )
             subtitleSessionController.updateEmbeddedTracks(emptyList())
         }
         if (::videoZoomController.isInitialized) {
@@ -3410,8 +3417,13 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     }
 
     private fun updateExternalSubtitleCatalog(tracks: List<PlaybackSubtitle>) {
-        pendingExternalSubtitles = tracks.distinctBy(PlaybackSubtitle::id)
+        val associated = resolveSubtitleLineByUniqueHost(
+            tracks.distinctBy(PlaybackSubtitle::id),
+            availableVideos.map { it.videoUrl to it.videoTitle },
+        )
+        pendingExternalSubtitles = associated
         if (::subtitleSessionController.isInitialized) {
+            subtitleSessionController.setActivePlaybackLine(currentMediaUrl)
             subtitleSessionController.updateExternalTracks(pendingExternalSubtitles)
         }
         subtitleCatalogVersion++
