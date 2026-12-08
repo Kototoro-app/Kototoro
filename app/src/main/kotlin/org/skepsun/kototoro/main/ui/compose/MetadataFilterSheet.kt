@@ -207,8 +207,8 @@ fun MetadataFilterSheet(
         MetadataSeason.entries.firstOrNull { it.name.equals(malSeason, ignoreCase = true) }
             ?: MetadataSeason.WINTER
     }
-    val requiresYearForSeason = capabilities.supportsSeason && !capabilities.supportsYearRange
-    val requiresSeasonForYear = requiresYearForSeason && capabilities.supportedSorts.isEmpty()
+    val requiresYearForSeason = capabilities.requiresYearForSeason
+    val requiresSeasonForYear = capabilities.requiresSeasonForYear
     val showAdultItems = capabilities.supportsAdultVisibility &&
         draft.adultVisibility != MetadataAdultVisibility.HIDE
     val visibleGenres = remember(catalog.genres, showAdultItems) {
@@ -236,8 +236,8 @@ fun MetadataFilterSheet(
         ) {
             KototoroSheetSurface(
                 modifier = sheetModifier
-                    .fillMaxWidth()
                     .widthIn(max = 600.dp)
+                    .fillMaxWidth()
                     .pointerInput(Unit) { detectTapGestures {} },
             ) {
                 Column(

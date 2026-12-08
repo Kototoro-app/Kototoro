@@ -103,6 +103,10 @@ data class MetadataFilterCapabilities(
     val supportsYear: Boolean = false,
     val supportsYearRange: Boolean = false,
     val supportsSeason: Boolean = false,
+    /** Whether selecting a season requires an exact year to also be set (e.g. Shikimori anime, MAL seasonal). */
+    val requiresYearForSeason: Boolean = false,
+    /** Whether selecting an exact year requires a season to also be set (e.g. MAL seasonal browse). */
+    val requiresSeasonForYear: Boolean = false,
     val supportedSourceMaterials: List<MetadataSourceMaterial> = emptyList(),
     val supportsChaptersRange: Boolean = false,
     val supportsVolumesRange: Boolean = false,
@@ -234,7 +238,14 @@ data class MetadataSearchFilter(
             emptySet()
         }
         val hasSelectedTags = resolvedIncludedTags.isNotEmpty() || resolvedExcludedTags.isNotEmpty()
-        val resolvedYear = year?.takeIf { capabilities.supportsYear }
+        var resolvedYear = year?.takeIf { capabilities.supportsYear }
+        var resolvedSeason = season?.takeIf { capabilities.supportsSeason }
+        if (capabilities.requiresYearForSeason && resolvedSeason != null && resolvedYear == null) {
+            resolvedSeason = null
+        }
+        if (capabilities.requiresSeasonForYear && resolvedYear != null && resolvedSeason == null) {
+            resolvedYear = null
+        }
         val (resolvedYearMin, resolvedYearMax) = if (resolvedYear != null || !capabilities.supportsYearRange) {
             null to null
         } else {
@@ -274,7 +285,7 @@ data class MetadataSearchFilter(
             year = resolvedYear,
             yearMin = resolvedYearMin,
             yearMax = resolvedYearMax,
-            season = season?.takeIf { capabilities.supportsSeason },
+            season = resolvedSeason,
             sourceMaterials = sourceMaterials.intersect(capabilities.supportedSourceMaterials.toSet()),
             chaptersMin = resolvedChaptersMin,
             chaptersMax = resolvedChaptersMax,

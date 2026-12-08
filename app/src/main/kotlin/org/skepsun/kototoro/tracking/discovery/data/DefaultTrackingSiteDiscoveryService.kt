@@ -758,22 +758,27 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
                     supportsMultipleStatuses = true,
                     supportsYear = true,
                     supportsSeason = isVideo,
+                    requiresYearForSeason = isVideo,
                     supportsBlankQueryFilter = true,
                 )
             }
 
             // Kitsu's Algolia filter[text] endpoint ignores sort; rankings support sort per media type.
+            // Kitsu's /api/edge/manga returns HTTP 500 for sort=canonicalTitle combined with filter[subtype],
+            // so Title sort is exposed only for Video (anime) where subtype filtering is not used.
             ScrobblerService.KITSU -> if (hasQuery || isAll) {
                 MetadataFilterCapabilities.None
             } else {
                 MetadataFilterCapabilities(
-                    supportedSorts = listOf(
-                        MetadataSortOption.DEFAULT,
-                        MetadataSortOption.POPULARITY,
-                        MetadataSortOption.SCORE,
-                        MetadataSortOption.UPDATED,
-                        MetadataSortOption.TITLE,
-                    ),
+                    supportedSorts = buildList {
+                        add(MetadataSortOption.DEFAULT)
+                        add(MetadataSortOption.POPULARITY)
+                        add(MetadataSortOption.SCORE)
+                        add(MetadataSortOption.UPDATED)
+                        if (isVideo) {
+                            add(MetadataSortOption.TITLE)
+                        }
+                    },
                     supportsBlankQueryFilter = true,
                 )
             }
@@ -794,7 +799,8 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
                 )
             }
 
-            // MangaUpdates POST /v1/series/search supports orderby for both keyword and blank browse.
+            // MangaUpdates POST /v1/series/search supports score, year, and title orderby for both
+            // keyword and blank browse (orderby=updated is rejected with HTTP 400).
             ScrobblerService.MANGAUPDATES -> if (isVideo) {
                 MetadataFilterCapabilities.None
             } else {
@@ -803,18 +809,20 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
                         MetadataSortOption.DEFAULT,
                         MetadataSortOption.SCORE,
                         MetadataSortOption.NEWEST,
-                        MetadataSortOption.UPDATED,
                         MetadataSortOption.TITLE,
                     ),
                     supportsBlankQueryFilter = true,
                 )
             }
 
-            // MAL v2 only exposes /v2/anime/season/{year}/{season} for blank anime browse.
+            // MAL v2 only exposes /v2/anime/season/{year}/{season} for blank anime browse, which
+            // requires both an explicit year and an explicit season.
             ScrobblerService.MAL -> if (isVideo && !hasQuery) {
                 MetadataFilterCapabilities(
                     supportsYear = true,
                     supportsSeason = true,
+                    requiresYearForSeason = true,
+                    requiresSeasonForYear = true,
                     supportsBlankQueryFilter = true,
                 )
             } else {
@@ -1492,7 +1500,6 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
         val isManga = catalog.contentType != null && !isNovel && catalog.contentType !in VIDEO_CONTENT_TYPES
         val orderby = when (filter.sort) {
             MetadataSortOption.NEWEST -> "year"
-            MetadataSortOption.UPDATED -> "updated"
             MetadataSortOption.TITLE -> "title"
             else -> "score"
         }
@@ -1521,7 +1528,7 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
                 val sortKey = when (filter.sort) {
                     MetadataSortOption.SCORE -> "-averageRating"
                     MetadataSortOption.UPDATED -> "-updatedAt"
-                    MetadataSortOption.TITLE -> "canonicalTitle"
+                    MetadataSortOption.TITLE -> if (isVideo) "canonicalTitle" else "-userCount"
                     else -> "-userCount"
                 }
                 val media = if (isVideo) "anime" else "manga"
@@ -1546,13 +1553,12 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
             }
 
             ScrobblerService.MAL -> {
-                if (isVideo && (filter.year != null || filter.season != null)) {
-                    val now = LocalDate.now()
-                    val year = filter.year ?: now.year
-                    val season = filter.season?.name?.lowercase() ?: resolveTrackingSeason(now).malSeason
+                val year = filter.year
+                val season = filter.season
+                if (isVideo && year != null && season != null) {
                     malRepository.getSeasonalAnime(
                         year = year,
-                        season = season,
+                        season = season.name.lowercase(),
                         sort = "anime_num_list_users",
                         limit = 20,
                         offset = catalog.page * 20,

@@ -970,7 +970,7 @@ class MetadataSearchViewModelTest {
                 Triple(ScrobblerService.MAL, ContentType.VIDEO, 0) to listOf(TrackingSiteItem(ScrobblerService.MAL, 30L, "MAL Seasonal")),
             ),
             entityPages = mapOf(Triple(ScrobblerService.ANILIST, EntityType.CHARACTER, 0) to listOf(char1)),
-            trendingByCategory = mapOf(null to listOf(malBrowse)),
+            trendingByCategory = mapOf("manga_all" to listOf(malBrowse)),
         )
         val service = object : TrackingSiteDiscoveryService by delegate {
             override fun getFilterCapabilities(
@@ -1112,5 +1112,104 @@ class MetadataSearchViewModelTest {
         assertEquals(setOf("Action"), vm.uiState.value.filter.includedGenres)
         assertEquals(setOf("Isekai"), vm.uiState.value.filter.includedTags)
         assertEquals(MetadataAdultVisibility.HIDE, capturedFilters.last()?.adultVisibility)
+    }
+
+    @Test
+    fun `switching from Shikimori year-only Video filter to MAL clears incomplete filter and returns to browse while complete pair survives`() = runTest(mainDispatcher) {
+        val shikiResult = TrackingSiteItem(ScrobblerService.SHIKIMORI, 1L, "Shiki 2020")
+        val malBrowse = TrackingSiteItem(ScrobblerService.MAL, 2L, "MAL Top Anime")
+        val malSeasonal = TrackingSiteItem(ScrobblerService.MAL, 3L, "MAL Fall 2020")
+        val capturedSearches = CopyOnWriteArrayList<TrackingSiteCatalog>()
+        val capturedTrending = CopyOnWriteArrayList<TrackingSiteCatalog>()
+
+        val delegate = fakeDiscoveryService(
+            trendingByCategory = mapOf("anime_all" to listOf(malBrowse)),
+        )
+        val svc = object : TrackingSiteDiscoveryService by delegate {
+            override fun getCapabilities(service: ScrobblerService): TrackingSiteCapabilities {
+                if (service == ScrobblerService.SHIKIMORI) {
+                    return TrackingSiteCapabilities(
+                        supportsDiscovery = true,
+                        supportsTrending = true,
+                        supportsSearch = true,
+                        supportsDetails = true,
+                        supportsStatusSync = false,
+                        supportsManualBinding = false,
+                        discoveryCategories = listOf(TrackingSiteCategory("shiki_anime_ranked", 0)),
+                    )
+                }
+                return delegate.getCapabilities(service)
+            }
+
+            override fun getFilterCapabilities(
+                service: ScrobblerService,
+                contentType: ContentType?,
+                hasQuery: Boolean,
+            ): MetadataFilterCapabilities = when (service) {
+                ScrobblerService.SHIKIMORI -> MetadataFilterCapabilities(
+                    supportsYear = true,
+                    supportsSeason = contentType == ContentType.VIDEO,
+                    requiresYearForSeason = contentType == ContentType.VIDEO,
+                    supportsBlankQueryFilter = true,
+                )
+                ScrobblerService.MAL -> if (contentType == ContentType.VIDEO && !hasQuery) {
+                    MetadataFilterCapabilities(
+                        supportsYear = true,
+                        supportsSeason = true,
+                        requiresYearForSeason = true,
+                        requiresSeasonForYear = true,
+                        supportsBlankQueryFilter = true,
+                    )
+                } else {
+                    MetadataFilterCapabilities.None
+                }
+                else -> MetadataFilterCapabilities.None
+            }
+
+            override suspend fun search(catalog: TrackingSiteCatalog): List<TrackingSiteItem> {
+                capturedSearches += catalog
+                return when (catalog.service) {
+                    ScrobblerService.SHIKIMORI -> listOf(shikiResult)
+                    ScrobblerService.MAL -> listOf(malSeasonal)
+                    else -> emptyList()
+                }
+            }
+
+            override suspend fun getTrending(catalog: TrackingSiteCatalog): List<TrackingSiteItem> {
+                capturedTrending += catalog
+                return delegate.getTrending(catalog)
+            }
+        }
+
+        // Start on Shikimori Video with exact year=2020, season=null.
+        val vm = createVm("", ScrobblerService.SHIKIMORI, ContentType.VIDEO, svc)
+        vm.applyFilter(MetadataSearchFilter(year = 2020, season = null))
+        advanceUntilIdle()
+        assertEquals(2020, vm.uiState.value.filter.year)
+        assertNull(vm.uiState.value.filter.season)
+        assertEquals(listOf(shikiResult), vm.uiState.value.works)
+
+        // Switch to MAL: incomplete year-only filter is cleared and ordinary browse loads (no MAL filtered search).
+        capturedSearches.clear()
+        vm.selectService(ScrobblerService.MAL)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.filter.isEmpty)
+        assertTrue(capturedSearches.isEmpty())
+        assertEquals(listOf(malBrowse), vm.uiState.value.browseItems)
+
+        // Switch back to Shikimori with a complete (year=2020, season=FALL) pair, then switch to MAL: pair survives!
+        vm.selectService(ScrobblerService.SHIKIMORI)
+        vm.applyFilter(MetadataSearchFilter(year = 2020, season = MetadataSeason.FALL))
+        advanceUntilIdle()
+        capturedSearches.clear()
+
+        vm.selectService(ScrobblerService.MAL)
+        advanceUntilIdle()
+        assertEquals(2020, vm.uiState.value.filter.year)
+        assertEquals(MetadataSeason.FALL, vm.uiState.value.filter.season)
+        assertEquals(1, capturedSearches.size)
+        assertEquals(2020, capturedSearches.single().metadataFilter?.year)
+        assertEquals(MetadataSeason.FALL, capturedSearches.single().metadataFilter?.season)
+        assertEquals(listOf(malSeasonal), vm.uiState.value.works)
     }
 }

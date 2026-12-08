@@ -275,4 +275,49 @@ class MetadataSearchFilterTest {
         assertTrue("Hentai" in adultAllowed.includedGenres)
         assertTrue("AdultTag" in adultAllowed.includedTags)
     }
+
+    @Test
+    fun `coerceFor enforces paired year and season requirements for MAL and Shikimori`() {
+        val malCaps = MetadataFilterCapabilities(
+            supportsYear = true,
+            supportsSeason = true,
+            requiresYearForSeason = true,
+            requiresSeasonForYear = true,
+            supportsBlankQueryFilter = true,
+        )
+        val shikiVideoCaps = MetadataFilterCapabilities(
+            supportsYear = true,
+            supportsSeason = true,
+            requiresYearForSeason = true,
+            requiresSeasonForYear = false,
+            supportsBlankQueryFilter = true,
+        )
+
+        // MAL clears year-only and season-only selections instead of silently fabricating a season/year.
+        val yearOnlyToMal = MetadataSearchFilter(year = 2020).coerceFor(malCaps, ContentType.VIDEO)
+        assertNull(yearOnlyToMal.year)
+        assertNull(yearOnlyToMal.season)
+        assertTrue(yearOnlyToMal.isEmpty)
+
+        val seasonOnlyToMal = MetadataSearchFilter(season = MetadataSeason.FALL).coerceFor(malCaps, ContentType.VIDEO)
+        assertNull(seasonOnlyToMal.year)
+        assertNull(seasonOnlyToMal.season)
+        assertTrue(seasonOnlyToMal.isEmpty)
+
+        // MAL preserves a complete (year, season) pair.
+        val completeToMal = MetadataSearchFilter(year = 2020, season = MetadataSeason.FALL)
+            .coerceFor(malCaps, ContentType.VIDEO)
+        assertEquals(2020, completeToMal.year)
+        assertEquals(MetadataSeason.FALL, completeToMal.season)
+
+        // Shikimori preserves year-only selections, but clears season-only selections.
+        val yearOnlyToShiki = MetadataSearchFilter(year = 2020).coerceFor(shikiVideoCaps, ContentType.VIDEO)
+        assertEquals(2020, yearOnlyToShiki.year)
+        assertNull(yearOnlyToShiki.season)
+
+        val seasonOnlyToShiki = MetadataSearchFilter(season = MetadataSeason.SPRING)
+            .coerceFor(shikiVideoCaps, ContentType.VIDEO)
+        assertNull(seasonOnlyToShiki.year)
+        assertNull(seasonOnlyToShiki.season)
+    }
 }

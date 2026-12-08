@@ -434,4 +434,56 @@ class DefaultTrackingSiteDiscoveryServiceSearchTest {
         )
         assertEquals(listOf(90L), malSeasonal.map { it.remoteId })
     }
+
+    @Test
+    fun `mangaupdates omits unsupported Updated sort, kitsu gates Title to Video only, and MAL never fabricates a season`() = runBlocking {
+        // Finding #5: MangaUpdates must not advertise UPDATED in keyword or blank mode, and coerceFor strips it.
+        for (hasQuery in listOf(false, true)) {
+            for (ct in listOf(null, ContentType.MANGA, ContentType.NOVEL)) {
+                val caps = service.getFilterCapabilities(ScrobblerService.MANGAUPDATES, ct, hasQuery = hasQuery)
+                assertFalse(MetadataSortOption.UPDATED in caps.supportedSorts)
+                assertTrue(MetadataSortOption.SCORE in caps.supportedSorts)
+                assertTrue(MetadataSortOption.NEWEST in caps.supportedSorts)
+                assertTrue(MetadataSortOption.TITLE in caps.supportedSorts)
+                val coerced = MetadataSearchFilter(sort = MetadataSortOption.UPDATED).coerceFor(caps, ct)
+                assertEquals(MetadataSortOption.DEFAULT, coerced.sort)
+            }
+        }
+
+        // Finding #6: Kitsu exposes TITLE only on blank Video, never on Manga/Novel/All or keyword search.
+        val kitsuBlankVideo = service.getFilterCapabilities(ScrobblerService.KITSU, ContentType.VIDEO, hasQuery = false)
+        val kitsuBlankManga = service.getFilterCapabilities(ScrobblerService.KITSU, ContentType.MANGA, hasQuery = false)
+        val kitsuBlankNovel = service.getFilterCapabilities(ScrobblerService.KITSU, ContentType.NOVEL, hasQuery = false)
+        val kitsuBlankAll = service.getFilterCapabilities(ScrobblerService.KITSU, null, hasQuery = false)
+        val kitsuKeywordVideo = service.getFilterCapabilities(ScrobblerService.KITSU, ContentType.VIDEO, hasQuery = true)
+        assertTrue(MetadataSortOption.TITLE in kitsuBlankVideo.supportedSorts)
+        assertFalse(MetadataSortOption.TITLE in kitsuBlankManga.supportedSorts)
+        assertFalse(MetadataSortOption.TITLE in kitsuBlankNovel.supportedSorts)
+        assertTrue(MetadataSortOption.SCORE in kitsuBlankManga.supportedSorts)
+        assertTrue(MetadataSortOption.SCORE in kitsuBlankNovel.supportedSorts)
+        assertFalse(kitsuBlankAll.hasAnyFilters)
+        assertFalse(kitsuKeywordVideo.hasAnyFilters)
+        // Switching Video (TITLE) -> Novel strips TITLE to DEFAULT.
+        assertEquals(
+            MetadataSortOption.DEFAULT,
+            MetadataSearchFilter(sort = MetadataSortOption.TITLE).coerceFor(kitsuBlankNovel, ContentType.NOVEL).sort,
+        )
+
+        // Finding #8: MAL capabilities require both year and season; incomplete year-only never calls getSeasonalAnime.
+        val malBlankVideo = service.getFilterCapabilities(ScrobblerService.MAL, ContentType.VIDEO, hasQuery = false)
+        assertTrue(malBlankVideo.requiresYearForSeason)
+        assertTrue(malBlankVideo.requiresSeasonForYear)
+        coEvery { malRepository.getAnimeRanking("all", 20, 0, nsfw = true) } returns listOf(item(91L, "Ordinary Browse"))
+        val malFallback = service.search(
+            TrackingSiteCatalog(
+                service = ScrobblerService.MAL,
+                query = null,
+                contentType = ContentType.VIDEO,
+                category = "anime_all",
+                metadataFilter = MetadataSearchFilter(year = 2020, season = null),
+            ),
+        )
+        assertEquals(listOf(91L), malFallback.map { it.remoteId })
+        coVerify(exactly = 0) { malRepository.getSeasonalAnime(any(), any(), any(), any(), any(), any()) }
+    }
 }
