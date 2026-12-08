@@ -983,17 +983,17 @@ class LNReaderEngine(
                         if (wt.contains("\n")) wt else selection.text()
                     }
 
+                    // cheerio's attr() reads any attribute of the first match.
+                    val firstAttrs = JsonObject(
+                        selection.firstOrNull()?.attributes()?.associate { it.key to JsonPrimitive(it.value) }.orEmpty()
+                    )
+
                     val resultJson = """
 						{
 							"text": ${json.encodeToString(JsonPrimitive.serializer(), JsonPrimitive(selText))},
 							"html": ${json.encodeToString(JsonPrimitive.serializer(), JsonPrimitive(selection.html()))},
-							"attrs": {
-								"href": ${json.encodeToString(JsonPrimitive.serializer(), JsonPrimitive(selection.attr("href")))},
-								"src": ${json.encodeToString(JsonPrimitive.serializer(), JsonPrimitive(selection.attr("src")))},
-								"class": ${json.encodeToString(JsonPrimitive.serializer(), JsonPrimitive(selection.attr("class")))},
-								"id": ${json.encodeToString(JsonPrimitive.serializer(), JsonPrimitive(selection.attr("id")))}
-							},
-							"items": [${resultItems.joinToString(",")}]
+							"attrs": ${json.encodeToString(JsonObject.serializer(), firstAttrs)},
+							"items":[${resultItems.joinToString(",")}]
 						}
                     """.trimIndent()
 
