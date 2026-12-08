@@ -22,6 +22,8 @@ import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
 import io.mockk.verify
 import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.SocketTimeoutException
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -33,6 +35,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.parsers.model.ContentExternalTrack
 
@@ -214,7 +217,12 @@ class PlaybackMediaSourceTest {
         every { delegate.open(spec) } throws IOException("HTTP 404")
 
         val failures = mutableListOf<Throwable>()
-        val source = FaultTolerantSubtitleDataSource(delegate) { failures += it }
+        val source = FaultTolerantSubtitleDataSource(
+            delegate = delegate,
+            onFailure = { failures += it },
+            maxTransientRetries = 0,
+            retryDelayMs = 0L,
+        )
 
         assertEquals(0L, source.open(spec))
         assertEquals(C.RESULT_END_OF_INPUT, source.read(ByteArray(16), 0, 16))
@@ -223,7 +231,58 @@ class PlaybackMediaSourceTest {
     }
 
     @Test
-    fun `FaultTolerantSubtitleExtractor converts parser failure into empty track and reports once`() {
+    fun `FaultTolerantSubtitleDataSource rethrows cancellation without reporting failure`() {
+        val delegate = mockk<DataSource>(relaxed = true)
+        val uri = mockk<Uri>()
+        val spec = DataSpec(uri)
+        every { delegate.open(spec) } throws InterruptedIOException("cancelled")
+
+        val failures = mutableListOf<Throwable>()
+        val source = FaultTolerantSubtitleDataSource(
+            delegate = delegate,
+            onFailure = { failures += it },
+            retryDelayMs = 0L,
+        )
+
+        assertThrows(InterruptedIOException::class.java) { source.open(spec) }
+        assertEquals(0, failures.size)
+
+        // Also verify cancellation during read() is rethrown without reporting failure.
+        val readDelegate = mockk<DataSource>(relaxed = true)
+        every { readDelegate.open(spec) } returns 16L
+        every { readDelegate.read(any(), any(), any()) } throws InterruptedIOException("cancelled mid-read")
+        val readSource = FaultTolerantSubtitleDataSource(readDelegate, { failures += it }, retryDelayMs = 0L)
+        assertEquals(16L, readSource.open(spec))
+        assertThrows(InterruptedIOException::class.java) { readSource.read(ByteArray(16), 0, 16) }
+        assertEquals(0, failures.size)
+    }
+
+    @Test
+    fun `FaultTolerantSubtitleDataSource retries transient IO errors before succeeding`() {
+        val delegate = mockk<DataSource>(relaxed = true)
+        val uri = mockk<Uri>()
+        val spec = DataSpec(uri)
+        var attempts = 0
+        every { delegate.open(spec) } answers {
+            if (attempts++ < 2) throw SocketTimeoutException("transient timeout")
+            42L
+        }
+
+        val failures = mutableListOf<Throwable>()
+        val source = FaultTolerantSubtitleDataSource(
+            delegate = delegate,
+            onFailure = { failures += it },
+            maxTransientRetries = 2,
+            retryDelayMs = 0L,
+        )
+
+        assertEquals(42L, source.open(spec))
+        assertEquals(3, attempts)
+        assertEquals(0, failures.size)
+    }
+
+    @Test
+    fun `FaultTolerantSubtitleExtractor does not re-emit seekMap or endTracks after init succeeds`() {
         val delegate = mockk<Extractor>(relaxed = true)
         val output = mockk<ExtractorOutput>(relaxed = true)
         val input = mockk<ExtractorInput>(relaxed = true)
@@ -235,6 +294,24 @@ class PlaybackMediaSourceTest {
         extractor.init(output)
 
         assertEquals(Extractor.RESULT_END_OF_INPUT, extractor.read(input, position))
+        assertEquals(Extractor.RESULT_END_OF_INPUT, extractor.read(input, position))
+        assertEquals(1, failures.size)
+        verify(exactly = 0) { output.seekMap(any<SeekMap.Unseekable>()) }
+        verify(exactly = 0) { output.endTracks() }
+    }
+
+    @Test
+    fun `FaultTolerantSubtitleExtractor emits Unseekable and endTracks only when init itself fails`() {
+        val delegate = mockk<Extractor>(relaxed = true)
+        val output = mockk<ExtractorOutput>(relaxed = true)
+        val input = mockk<ExtractorInput>(relaxed = true)
+        val position = PositionHolder()
+        every { delegate.init(output) } throws IllegalStateException("init boom")
+
+        val failures = mutableListOf<Throwable>()
+        val extractor = FaultTolerantSubtitleExtractor(delegate) { failures += it }
+        extractor.init(output)
+
         assertEquals(Extractor.RESULT_END_OF_INPUT, extractor.read(input, position))
         assertEquals(1, failures.size)
         verify(exactly = 1) { output.seekMap(any<SeekMap.Unseekable>()) }

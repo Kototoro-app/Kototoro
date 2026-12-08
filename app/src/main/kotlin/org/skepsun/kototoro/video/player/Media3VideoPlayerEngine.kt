@@ -59,6 +59,8 @@ import org.skepsun.kototoro.core.prefs.VideoDecoderMode
 import org.skepsun.kototoro.video.domain.PlaybackSubtitle
 import org.skepsun.kototoro.video.domain.SubtitleOrigin
 import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.SocketTimeoutException
 import java.net.URI
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.atomic.AtomicBoolean
@@ -778,12 +780,15 @@ private fun describeSubtitleLoadError(error: Throwable): String {
 
 /**
  * Wraps an external subtitle [DataSource] so network/HTTP errors on one subtitle track resolve
- * cleanly to an empty stream instead of failing the entire [MergingMediaSource].
+ * cleanly to an empty stream instead of failing the entire [MergingMediaSource], while preserving
+ * load cancellation ([InterruptedIOException] / thread interruption) and bounded transient retries.
  */
 @OptIn(UnstableApi::class)
 internal class FaultTolerantSubtitleDataSource(
     private val delegate: DataSource,
     private val onFailure: (Throwable) -> Unit,
+    private val maxTransientRetries: Int = DEFAULT_SUBTITLE_TRANSIENT_RETRIES,
+    private val retryDelayMs: Long = DEFAULT_SUBTITLE_RETRY_DELAY_MS,
 ) : DataSource {
     private var failed = false
     private var lastUri: Uri? = null
@@ -795,14 +800,31 @@ internal class FaultTolerantSubtitleDataSource(
     override fun open(dataSpec: DataSpec): Long {
         failed = false
         lastUri = dataSpec.uri
-        return try {
-            delegate.open(dataSpec)
-        } catch (error: IOException) {
-            failed = true
-            runCatching { delegate.close() }
-            onFailure(error)
-            0L
+        for (attempt in 0..maxTransientRetries) {
+            try {
+                return delegate.open(dataSpec)
+            } catch (error: IOException) {
+                runCatching { delegate.close() }
+                if (error.isSubtitleLoadCancellation()) throw error
+                if (attempt < maxTransientRetries && error.isRetryableSubtitleError()) {
+                    if (retryDelayMs > 0L) {
+                        try {
+                            Thread.sleep(retryDelayMs)
+                        } catch (interrupted: InterruptedException) {
+                            Thread.currentThread().interrupt()
+                            throw InterruptedIOException("Subtitle retry interrupted").apply {
+                                initCause(interrupted)
+                            }
+                        }
+                    }
+                    continue
+                }
+                failed = true
+                onFailure(error)
+                return 0L
+            }
         }
+        return 0L
     }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
@@ -810,6 +832,7 @@ internal class FaultTolerantSubtitleDataSource(
         return try {
             delegate.read(buffer, offset, length)
         } catch (error: IOException) {
+            if (error.isSubtitleLoadCancellation()) throw error
             failed = true
             onFailure(error)
             C.RESULT_END_OF_INPUT
@@ -821,6 +844,21 @@ internal class FaultTolerantSubtitleDataSource(
     override fun close() {
         runCatching { delegate.close() }
     }
+
+    private companion object {
+        const val DEFAULT_SUBTITLE_TRANSIENT_RETRIES = 2
+        const val DEFAULT_SUBTITLE_RETRY_DELAY_MS = 200L
+    }
+}
+
+private fun IOException.isSubtitleLoadCancellation(): Boolean =
+    (this is InterruptedIOException && this !is SocketTimeoutException) ||
+        Thread.currentThread().isInterrupted
+
+@OptIn(UnstableApi::class)
+private fun IOException.isRetryableSubtitleError(): Boolean {
+    val httpError = findHttpResponseError() ?: return true
+    return httpError.responseCode !in 400..499
 }
 
 /**
@@ -832,14 +870,22 @@ internal class FaultTolerantSubtitleExtractor(
     private val delegate: Extractor,
     private val onFailure: (Throwable) -> Unit,
 ) : Extractor {
-    private var output: ExtractorOutput? = null
+    private var initSucceeded = false
     private var failed = false
 
     override fun sniff(input: ExtractorInput): Boolean = delegate.sniff(input)
 
     override fun init(output: ExtractorOutput) {
-        this.output = output
-        delegate.init(output)
+        try {
+            delegate.init(output)
+            initSucceeded = true
+        } catch (error: Throwable) {
+            if (error is InterruptedException) throw error
+            failed = true
+            onFailure(error)
+            output.seekMap(SeekMap.Unseekable(C.TIME_UNSET))
+            output.endTracks()
+        }
     }
 
     override fun read(input: ExtractorInput, seekPosition: PositionHolder): Int {
@@ -848,18 +894,15 @@ internal class FaultTolerantSubtitleExtractor(
             delegate.read(input, seekPosition)
         } catch (error: Throwable) {
             if (error is InterruptedException) throw error
+            if (error is IOException && error.isSubtitleLoadCancellation()) throw error
             failed = true
             onFailure(error)
-            output?.let { out ->
-                out.seekMap(SeekMap.Unseekable(C.TIME_UNSET))
-                out.endTracks()
-            }
             Extractor.RESULT_END_OF_INPUT
         }
     }
 
     override fun seek(position: Long, timeUs: Long) {
-        if (!failed) delegate.seek(position, timeUs)
+        if (!failed && initSucceeded) delegate.seek(position, timeUs)
     }
 
     override fun release() {
