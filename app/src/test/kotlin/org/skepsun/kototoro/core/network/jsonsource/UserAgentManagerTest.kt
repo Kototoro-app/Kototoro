@@ -1,71 +1,50 @@
 package org.skepsun.kototoro.core.network.jsonsource
 
-import org.junit.Assert.*
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.parsers.network.UserAgents
 
 class UserAgentManagerTest {
 
     @Test
-    fun `getUserAgent should rotate through user agents`() {
-        // Given
+    fun `getUserAgent returns fixed desktop chrome user agent consistently`() {
         val manager = UserAgentManager()
 
-        // When
         val ua1 = manager.getUserAgent()
         val ua2 = manager.getUserAgent()
-        val ua3 = manager.getUserAgent()
 
-        // Then - should get different user agents
-        assertNotEquals(ua1, ua2)
-        assertNotEquals(ua2, ua3)
+        assertEquals(UserAgents.CHROME_DESKTOP, ua1)
+        assertEquals(ua1, ua2)
+        assertTrue(ua1.contains("Mozilla"))
     }
 
     @Test
-    fun `getUserAgent should cycle back after all agents used`() {
-        // Given
+    fun `getUserAgent by name returns expected agent`() {
         val manager = UserAgentManager()
 
-        // When - get 5 user agents (more than the 4 in the list)
-        val agents = (1..5).map { manager.getUserAgent() }
-
-        // Then - first and fifth should be the same (cycled)
-        assertEquals(agents[0], agents[4])
-    }
-
-    @Test
-    fun `getUserAgent by name should return correct agent`() {
-        // Given
-        val manager = UserAgentManager()
-
-        // When & Then
-        assertEquals(UserAgents.CHROME_MOBILE, manager.getUserAgent("chrome"))
-        assertEquals(UserAgents.FIREFOX_MOBILE, manager.getUserAgent("firefox"))
+        assertEquals(UserAgents.CHROME_DESKTOP, manager.getUserAgent("chrome"))
         assertEquals(UserAgents.CHROME_DESKTOP, manager.getUserAgent("chrome_desktop"))
+        assertEquals(UserAgents.CHROME_MOBILE, manager.getUserAgent("chrome_mobile"))
+        assertEquals(UserAgents.CHROME_MOBILE, manager.getUserAgent("mobile"))
+        assertEquals(UserAgents.FIREFOX_DESKTOP, manager.getUserAgent("firefox"))
         assertEquals(UserAgents.FIREFOX_DESKTOP, manager.getUserAgent("firefox_desktop"))
+        assertEquals(UserAgents.FIREFOX_MOBILE, manager.getUserAgent("firefox_mobile"))
     }
 
     @Test
-    fun `getUserAgent with unknown name should use rotation`() {
-        // Given
+    fun `getUserAgent with unknown name falls back to default agent`() {
         val manager = UserAgentManager()
 
-        // When
-        val ua = manager.getUserAgent("unknown")
-
-        // Then - should return a valid user agent
-        assertNotNull(ua)
-        assertTrue(ua.isNotEmpty())
+        assertEquals(UserAgents.CHROME_DESKTOP, manager.getUserAgent("unknown"))
     }
 
     @Test
-    fun `getUserAgent should be case insensitive`() {
-        // Given
+    fun `getUserAgent by name is case insensitive`() {
         val manager = UserAgentManager()
 
-        // When & Then
-        assertEquals(UserAgents.CHROME_MOBILE, manager.getUserAgent("CHROME"))
-        assertEquals(UserAgents.CHROME_MOBILE, manager.getUserAgent("Chrome"))
-        assertEquals(UserAgents.CHROME_MOBILE, manager.getUserAgent("chrome"))
+        assertEquals(UserAgents.CHROME_DESKTOP, manager.getUserAgent("CHROME"))
+        assertEquals(UserAgents.CHROME_DESKTOP, manager.getUserAgent("Chrome"))
+        assertEquals(UserAgents.CHROME_MOBILE, manager.getUserAgent("MoBiLe"))
     }
 }

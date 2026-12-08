@@ -2,8 +2,8 @@ package org.skepsun.kototoro.core.parser.rule
 
 import org.jsoup.Jsoup
 import org.junit.Assert.assertEquals
-import org.junit.Before
-import org.junit.Test
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
 
 /**
  * Test for || (OR) and && (AND) operators in rule engine
@@ -13,7 +13,7 @@ class OrAndOperatorTest {
 	private lateinit var ruleEngine: DefaultRuleEngine
 	private lateinit var ruleCache: RuleCache
 	
-	@Before
+	@BeforeEach
 	fun setup() {
 		ruleCache = RuleCache()
 		ruleEngine = DefaultRuleEngine(ruleCache)

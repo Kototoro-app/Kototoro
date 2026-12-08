@@ -3,8 +3,9 @@ package org.skepsun.kototoro.core.parser.rule
 import org.jsoup.Jsoup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Before
-import org.junit.Test
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 
 /**
  * Unit tests for RuleEngine implementation
@@ -16,7 +17,7 @@ class RuleEngineTest {
 	private lateinit var ruleEngine: RuleEngine
 	private lateinit var ruleCache: RuleCache
 	
-	@Before
+	@BeforeEach
 	fun setup() {
 		ruleCache = RuleCache()
 		ruleEngine = DefaultRuleEngine(ruleCache)
@@ -275,27 +276,35 @@ class RuleEngineTest {
 		assertTrue(rule.regex != null)
 	}
 	
-	@Test(expected = IllegalArgumentException::class)
+	@Test
 	fun testCompileInvalidRegex() {
-		ruleEngine.compileRule("@regex:[invalid(")
+		assertThrows<IllegalArgumentException> {
+			ruleEngine.compileRule("@regex:[invalid(")
+		}
 	}
 	
-	@Test(expected = IllegalArgumentException::class)
+	@Test
 	fun testCompileDangerousRegex() {
 		// This should throw due to ReDoS protection
-		ruleEngine.compileRule("@regex:(.*)*")
+		assertThrows<IllegalArgumentException> {
+			ruleEngine.compileRule("@regex:(.*)*")
+		}
 	}
 	
-	@Test(expected = IllegalArgumentException::class)
+	@Test
 	fun testCompileTooLongRegex() {
 		// Create a regex longer than 500 characters
 		val longPattern = "a".repeat(501)
-		ruleEngine.compileRule("@regex:$longPattern")
+		assertThrows<IllegalArgumentException> {
+			ruleEngine.compileRule("@regex:$longPattern")
+		}
 	}
 	
-	@Test(expected = IllegalArgumentException::class)
+	@Test
 	fun testCompileBlankRule() {
-		ruleEngine.compileRule("")
+		assertThrows<IllegalArgumentException> {
+			ruleEngine.compileRule("")
+		}
 	}
 	
 	// XPath Tests

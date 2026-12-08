@@ -2,8 +2,8 @@ package org.skepsun.kototoro.core.parser.rule
 
 import io.kotest.matchers.shouldBe
 import org.jsoup.Jsoup
-import org.junit.Before
-import org.junit.Test
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.core.javascript.JavaScriptContext
 import org.skepsun.kototoro.core.javascript.JavaScriptEngine
 import org.skepsun.kototoro.core.javascript.JavaScriptRuleParser
@@ -22,7 +22,7 @@ class RegexEnhancementTest {
     
     private lateinit var enhancedRuleEngine: EnhancedRuleEngine
     
-    @Before
+    @BeforeEach
     fun setup() {
         val cache = RuleCache()
         val baseRuleEngine = DefaultRuleEngine(cache)

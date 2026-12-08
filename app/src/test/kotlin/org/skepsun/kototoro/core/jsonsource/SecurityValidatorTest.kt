@@ -1,7 +1,7 @@
 package org.skepsun.kototoro.core.jsonsource
 
 import org.junit.Assert.*
-import org.junit.Test
+import org.junit.jupiter.api.Test
 
 /**
  * Unit tests for SecurityValidator.
@@ -114,9 +114,13 @@ class SecurityValidatorTest {
 	
 	@Test
 	fun `validateUrl rejects URL without host`() {
-		val result = SecurityValidator.validateUrl("http://")
-		assertFalse(result.isValid)
-		assertTrue(result.errors.any { it.contains("hostname") })
+		val emptyAuthority = SecurityValidator.validateUrl("http://")
+		assertFalse(emptyAuthority.isValid)
+		assertTrue(emptyAuthority.errors.any { it.contains("Invalid URL format") })
+
+		val missingHost = SecurityValidator.validateUrl("http:///path")
+		assertFalse(missingHost.isValid)
+		assertTrue(missingHost.errors.any { it.contains("hostname") })
 	}
 	
 	@Test
@@ -267,27 +271,27 @@ class SecurityValidatorTest {
 	}
 	
 	@Test
-	fun `validateJsonFileSize accepts exactly 5MB file`() {
-		val fiveMB = 5L * 1024L * 1024L
-		val result = SecurityValidator.validateJsonFileSize(fiveMB)
+	fun `validateJsonFileSize accepts exactly 100MB file`() {
+		val hundredMB = 100L * 1024L * 1024L
+		val result = SecurityValidator.validateJsonFileSize(hundredMB)
 		assertTrue(result.isValid)
 		assertTrue(result.errors.isEmpty())
 	}
 	
 	@Test
-	fun `validateJsonFileSize rejects 6MB file`() {
-		val sixMB = 6L * 1024L * 1024L
-		val result = SecurityValidator.validateJsonFileSize(sixMB)
+	fun `validateJsonFileSize rejects 101MB file`() {
+		val overLimit = 101L * 1024L * 1024L
+		val result = SecurityValidator.validateJsonFileSize(overLimit)
 		assertFalse(result.isValid)
 		assertTrue(result.errors.any { it.contains("too large") })
 	}
 	
 	@Test
-	fun `validateJsonFileSize rejects 10MB file`() {
-		val tenMB = 10L * 1024L * 1024L
-		val result = SecurityValidator.validateJsonFileSize(tenMB)
+	fun `validateJsonFileSize rejects 150MB file`() {
+		val oneFiftyMB = 150L * 1024L * 1024L
+		val result = SecurityValidator.validateJsonFileSize(oneFiftyMB)
 		assertFalse(result.isValid)
-		assertTrue(result.errors.any { it.contains("5MB") })
+		assertTrue(result.errors.any { it.contains("100MB") })
 	}
 	
 	@Test

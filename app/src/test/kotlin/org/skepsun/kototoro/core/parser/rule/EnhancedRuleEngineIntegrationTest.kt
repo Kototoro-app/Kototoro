@@ -3,8 +3,8 @@ package org.skepsun.kototoro.core.parser.rule
 import org.jsoup.Jsoup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Before
-import org.junit.Test
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
 
 /**
  * Integration tests for enhanced rule engine features
@@ -17,7 +17,7 @@ class EnhancedRuleEngineIntegrationTest {
 	private lateinit var ruleEngine: RuleEngine
 	private lateinit var ruleCache: RuleCache
 	
-	@Before
+	@BeforeEach
 	fun setup() {
 		ruleCache = RuleCache()
 		ruleEngine = DefaultRuleEngine(ruleCache)

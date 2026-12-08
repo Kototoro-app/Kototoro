@@ -2,7 +2,7 @@ package org.skepsun.kototoro.core.github
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Test
+import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.BuildConfig
 
 class VersionIdTest {

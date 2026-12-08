@@ -9,8 +9,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Ignore
-import org.junit.Test
+import org.junit.jupiter.api.Disabled
+import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.core.util.MultiMutex
 
 class MultiMutexTest {
@@ -27,7 +27,7 @@ class MultiMutexTest {
 	}
 
 	@Test
-	@Ignore("Cannot delay in test")
+	@Disabled("Cannot delay in test")
 	fun doubleLock() = runTest {
 		val mutex = MultiMutex<Int>()
 		repeat(2) {

@@ -601,8 +601,19 @@ class DefaultRuleEngine @Inject constructor(
      */
     private fun executeXPathRule(element: Element, rule: CompiledRule): String {
         return try {
-            val result = Xsoup.compile(rule.selector).evaluate(element)
-            result?.get() ?: ""
+            val result = Xsoup.compile(rule.selector).evaluate(element) ?: return ""
+            val raw = result.get() ?: return ""
+            val firstElement = result.elements?.firstOrNull()
+            if (
+                firstElement != null &&
+                raw == firstElement.outerHtml() &&
+                !rule.selector.endsWith("outerHtml()") &&
+                !rule.selector.endsWith("html()")
+            ) {
+                firstElement.text()
+            } else {
+                raw
+            }
         } catch (e: Exception) {
             org.skepsun.kototoro.core.jsonsource.JsonSourceLogger.logRuleSyntaxError(
                 "XPath: ${rule.selector}",
@@ -663,7 +674,7 @@ class DefaultRuleEngine @Inject constructor(
      * 2. Rule chaining: "selector1##selector2" - apply selector2 to result of selector1
      */
     private fun compileRuleChain(rule: String): CompiledRule {
-        val parts = rule.split("##", limit = 2).map { it.trim() }
+        val parts = rule.split("##").map { it.trim() }.filter { it.isNotEmpty() }
 
         if (parts.isEmpty()) {
             throw IllegalArgumentException("Rule chain cannot be empty")
@@ -765,29 +776,38 @@ class DefaultRuleEngine @Inject constructor(
                         }
                     }
                     RuleType.CSS -> {
-                        // For CSS, select from current element
-                        if (chainedRule.selector.isNotEmpty()) {
-                            val jsoupSelector = convertLegadoSelectorToJsoup(chainedRule.selector)
-
-                            currentElement = if (chainedRule.elementIndex != null) {
-                                val elements = currentElement.select(jsoupSelector)
-                                elements.getOrNull(chainedRule.elementIndex) ?: return ""
-                            } else {
-                                currentElement.selectFirst(jsoupSelector) ?: return ""
-                            }
-                        }
-
-                        // Extract attribute if specified
-                        if (chainedRule.attribute != null) {
-                            when (chainedRule.attribute) {
-                                "text" -> currentElement.text()
-                                "html" -> currentElement.html()
-                                "href" -> currentElement.attr("href")
-                                "src" -> currentElement.attr("src")
-                                else -> currentElement.attr(chainedRule.attribute)
-                            }
+                        if (chainedRule.selector.isEmpty() && chainedRule.attribute == null && chainedRule.modifiers.isNotEmpty()) {
+                            applyModifiers(currentResult, chainedRule.modifiers, currentElement)
                         } else {
-                            currentElement.text()
+                            // For CSS, select from current element
+                            if (chainedRule.selector.isNotEmpty()) {
+                                val jsoupSelector = convertLegadoSelectorToJsoup(chainedRule.selector)
+
+                                currentElement = if (chainedRule.elementIndex != null) {
+                                    val elements = currentElement.select(jsoupSelector)
+                                    elements.getOrNull(chainedRule.elementIndex) ?: return ""
+                                } else {
+                                    currentElement.selectFirst(jsoupSelector) ?: return ""
+                                }
+                            }
+
+                            // Extract attribute if specified
+                            val extracted = if (chainedRule.attribute != null) {
+                                when (chainedRule.attribute) {
+                                    "text" -> currentElement.text()
+                                    "html" -> currentElement.html()
+                                    "href" -> currentElement.attr("href")
+                                    "src" -> currentElement.attr("src")
+                                    else -> currentElement.attr(chainedRule.attribute)
+                                }
+                            } else {
+                                currentElement.text()
+                            }
+                            if (chainedRule.modifiers.isNotEmpty()) {
+                                applyModifiers(extracted, chainedRule.modifiers, currentElement)
+                            } else {
+                                extracted
+                            }
                         }
                     }
                     else -> {
@@ -841,11 +861,12 @@ class DefaultRuleEngine @Inject constructor(
 
             if (modifier != null) {
                 modifiers.add(0, modifier) // Add to beginning to maintain order
+                selector = selector.substring(0, match.range.first)
+                match = modifierPattern.find(selector)
+            } else {
+                // Stop at attribute selectors such as @href, @src, @text, @html instead of stripping them.
+                break
             }
-
-            // Remove the modifier from the selector
-            selector = selector.substring(0, match.range.first)
-            match = modifierPattern.find(selector)
         }
 
         return Pair(selector.trim(), modifiers)

@@ -2,8 +2,8 @@ package org.skepsun.kototoro.core.parser.rule
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Before
-import org.junit.Test
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
 
 /**
  * Unit tests for RuleCache
@@ -14,7 +14,7 @@ class RuleCacheTest {
 	
 	private lateinit var cache: RuleCache
 	
-	@Before
+	@BeforeEach
 	fun setup() {
 		cache = RuleCache()
 	}

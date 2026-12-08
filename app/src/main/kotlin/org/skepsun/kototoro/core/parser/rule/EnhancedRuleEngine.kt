@@ -231,6 +231,10 @@ class EnhancedRuleEngine @Inject constructor(
             if (subRule.isBlank()) continue
 
             currentResult = if (index == 0) {
+                // Guard against malformed leading `##` rules that splitRuleChain keeps intact and would recurse forever.
+                if (subRule == rule || subRule.startsWith("##")) {
+                    return ""
+                }
                 // 第一个规则：在原始元素上执行
                 parseField(currentElement, subRule, context)
             } else {
@@ -318,6 +322,11 @@ class EnhancedRuleEngine @Inject constructor(
                         i = endPos
                         currentRule.clear()
                         continue
+                    } else if (rules.isNotEmpty() && i + 2 < rule.length) {
+                        // 规则链后的 ##pattern 正则提取（例如 selector####ch-(\d+)）
+                        rules.add(rule.substring(i).trim())
+                        currentRule.clear()
+                        break
                     }
                 }
 
@@ -559,15 +568,16 @@ class EnhancedRuleEngine @Inject constructor(
      */
     private fun applyRegexReplacement(input: String, operator: String): String {
         return try {
-            // 解析 ##pattern##replacement 格式
-            val parts = operator.split("##").filter { it.isNotEmpty() }
-            if (parts.size < 2) {
+            // 解析 ##pattern##replacement 格式（replacement 允许为空字符串，用于删除匹配内容）
+            val body = operator.removePrefix("##")
+            val separatorIndex = body.indexOf("##")
+            if (separatorIndex <= 0) {
                 Log.w(TAG, "Invalid regex replacement format: $operator")
                 return input
             }
 
-            val pattern = parts[0]
-            val replacement = parts[1]
+            val pattern = body.substring(0, separatorIndex)
+            val replacement = body.substring(separatorIndex + 2)
 
             val regex = Regex(pattern)
 

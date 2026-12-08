@@ -2,7 +2,7 @@ package org.skepsun.kototoro.reader.domain
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Test
+import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.core.model.TestContentSource
 import org.skepsun.kototoro.reader.ui.pager.ReaderPage
 import kotlin.random.Random

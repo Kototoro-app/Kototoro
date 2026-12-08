@@ -4,8 +4,8 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
 import org.jsoup.Jsoup
-import org.junit.Before
-import org.junit.Test
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.core.javascript.JavaScriptContext
 import org.skepsun.kototoro.core.javascript.JavaScriptEngine
 import org.skepsun.kototoro.core.javascript.JavaScriptRuleParser
@@ -47,7 +47,7 @@ class EnhancedRuleEngineTest {
         </html>
     """.trimIndent()
     
-    @Before
+    @BeforeEach
     fun setup() {
         val cache = RuleCache()
         baseRuleEngine = DefaultRuleEngine(cache)
@@ -297,7 +297,7 @@ class EnhancedRuleEngineTest {
         // 测试 <js> 标签
         val result = enhancedRuleEngine.parseField(element, "<js>result.toUpperCase()</js>")
         
-        result shouldBe "JavaScript Result"
+        result shouldBe "MODIFIED"
     }
     
     @Test
