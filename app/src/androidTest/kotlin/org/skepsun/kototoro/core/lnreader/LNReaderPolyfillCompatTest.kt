@@ -49,6 +49,29 @@ class LNReaderPolyfillCompatTest {
         """,
     )
 
+    /** Query results used to carry only href/src/class/id, so every other attribute read as empty (#873). */
+    @Test
+    fun attrReadsAnyAttributeOfTheFirstMatch() = assertScript(
+        expected = "Name|//img/c.jpg|Alt|desc|Name|Name||",
+        script = """
+            const ${'$'} = require('cheerio').load(
+                '<head><meta property="og:description" content="desc"></head><body><div>' +
+                '<a class="g_thumb" title="Name"><img data-original="//img/c.jpg" alt="Alt"></a>' +
+                '<a class="g_thumb" data-late="second"></a><p>x</p></div></body>');
+            return [
+                ${'$'}('.g_thumb').attr('title'),
+                ${'$'}('.g_thumb > img').attr('data-original'),
+                ${'$'}('.g_thumb img').attr('alt'),
+                ${'$'}('meta[property="og:description"]').attr('content'),
+                ${'$'}('img').parent().attr('title'),
+                ${'$'}('p').siblings().attr('title'),
+                // Like cheerio, only the first match is read.
+                ${'$'}('.g_thumb').attr('data-late'),
+                ${'$'}('.missing').attr('title'),
+            ].join('|');
+        """,
+    )
+
     private fun assertScript(expected: String, script: String) = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val engine = LNReaderEngine(context, LNReaderFetchBridge(OkHttpClient(), "compat"))
