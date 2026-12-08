@@ -2,6 +2,10 @@ package org.skepsun.kototoro.favourites.domain
 
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.ui.widgets.ChipModel
+import org.skepsun.kototoro.explore.ui.model.BrowseGroupTab
+import org.skepsun.kototoro.favourites.domain.library.FavouriteCardRow
+import org.skepsun.kototoro.favourites.domain.library.FavouriteLibraryAllCategoryId
+import org.skepsun.kototoro.favourites.domain.library.FavouriteMembership
 import org.skepsun.kototoro.list.domain.ListFilterOption
 import org.skepsun.kototoro.list.ui.model.QuickFilter
 import org.skepsun.kototoro.list.ui.model.QuickFilterGroup
@@ -28,6 +32,40 @@ internal fun buildFavoritesQuickFilter(chips: List<ChipModel>): QuickFilter {
                     iconResId = group.iconResId,
                     items = items,
                 )
+            }
+        },
+    )
+}
+
+/**
+ * Whether every work of this category is a video, so the page reads "watching" even outside the
+ * anime space and the video group tab (#868). Counts the unfiltered memberships, like the chips do.
+ */
+internal fun isVideoOnlyCategory(
+    categoryId: Long,
+    membershipsByCategory: Map<Long, List<FavouriteMembership>>,
+    allEntityIds: List<Long>,
+    rows: Map<Long, FavouriteCardRow>,
+): Boolean {
+    val entityIds = if (categoryId == FavouriteLibraryAllCategoryId) {
+        allEntityIds
+    } else {
+        membershipsByCategory[categoryId]?.map(FavouriteMembership::entityId).orEmpty()
+    }
+    return entityIds.isNotEmpty() && entityIds.all { id ->
+        rows[id]?.contentType?.let(BrowseGroupTab.Video::matchesContentType) == true
+    }
+}
+
+/** Swaps the reading wording of the group titles for the watching one on video pages. */
+internal fun QuickFilter.forVideoContent(isVideo: Boolean): QuickFilter {
+    if (!isVideo) return this
+    return copy(
+        groups = groups.map { group ->
+            if (group.key == FavoritesMetaFilterGroup.READING_STATUS.name) {
+                group.copy(titleResId = R.string.filter_group_watching_status)
+            } else {
+                group
             }
         },
     )

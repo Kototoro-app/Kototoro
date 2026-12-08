@@ -2799,6 +2799,7 @@
     <string name="space_source_types_hint">留空以包含全部內容來源類型</string>
     <string name="space_content_types_required_hint">請至少選擇一種內容類型</string>
     <string name="filter_group_reading_status">狀態</string>
+    <string name="filter_group_watching_status">狀態</string>
     <string name="filter_group_publication_status">連載</string>
     <string name="filter_group_content_rating">分級</string>
     <string name="reading_status_planned">想追</string>

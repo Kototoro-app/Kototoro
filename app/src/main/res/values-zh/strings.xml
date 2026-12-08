@@ -3080,6 +3080,7 @@
     <string name="space_source_types_hint">留空以包含全部内容源类型</string>
     <string name="space_content_types_required_hint">请至少选择一种内容类型</string>
     <string name="filter_group_reading_status">状态</string>
+    <string name="filter_group_watching_status">状态</string>
     <string name="filter_group_publication_status">连载</string>
     <string name="filter_group_content_rating">分级</string>
     <string name="reading_status_planned">想追</string>

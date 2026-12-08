@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
@@ -20,6 +21,8 @@ import org.skepsun.kototoro.explore.ui.model.BrowseGroupTab
 import org.skepsun.kototoro.explore.ui.model.SourceTag
 import org.skepsun.kototoro.core.prefs.ListMode
 import org.skepsun.kototoro.favourites.domain.FavoritesListQuickFilter
+import org.skepsun.kototoro.favourites.domain.forVideoContent
+import org.skepsun.kototoro.favourites.domain.isVideoOnlyCategory
 import org.skepsun.kototoro.favourites.domain.library.FavouriteCardRow
 import org.skepsun.kototoro.favourites.domain.library.FavouritesCardMapper
 import org.skepsun.kototoro.favourites.domain.library.FavouritesShelfState
@@ -79,10 +82,21 @@ class FavouritesListHost internal constructor(
         get() = container.onContentActionHostRequest
     override val isLoading: StateFlow<Boolean> get() = container.isLoading
 
+    private val isVideoContent: Flow<Boolean> = combine(container.isVideoScope, libraryState) { isVideoScope, library ->
+        isVideoScope || isVideoOnlyCategory(
+            categoryId = categoryId,
+            membershipsByCategory = library.membershipsByCategory,
+            allEntityIds = library.allEntityIds,
+            rows = library.rowsByEntityId,
+        )
+    }.distinctUntilChanged()
+        .flowOn(Dispatchers.Default)
+
     /** Quick-filter chips of this category (inline tab bar). */
     val topQuickFilter: StateFlow<QuickFilter?> = quickFilter.appliedOptions
         .withSettings()
         .mapLatest { filters -> quickFilter.filterItem(filters) }
+        .combine(isVideoContent) { filter, isVideo -> filter?.forVideoContent(isVideo) }
         .stateIn(container.listScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /**
@@ -93,6 +107,7 @@ class FavouritesListHost internal constructor(
     val popupQuickFilter: StateFlow<QuickFilter?> = quickFilter.appliedOptions
         .withSettings()
         .mapLatest { filters -> quickFilter.filterItem(filters, ignoreVisibilitySetting = true) }
+        .combine(isVideoContent) { filter, isVideo -> filter?.forVideoContent(isVideo) }
         .stateIn(container.listScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /**

@@ -3536,6 +3536,7 @@
     <string name="media_universe_history_and_favorites">历史记录与收藏</string>
     <string name="media_universe_item_summary">%1$s · %2$s</string>
     <string name="filter_group_reading_status">状态</string>
+    <string name="filter_group_watching_status">状态</string>
     <string name="filter_group_publication_status">连载</string>
     <string name="filter_group_content_rating">分级</string>
     <string name="reading_status_planned">想追</string>

@@ -1274,6 +1274,7 @@
     <string name="suggestions_excluded_sources_summary">Seçilen kaynaklardan öneri getirme</string>
     <string name="badge_score">Puan (takipçiden)</string>
     <string name="filter_group_reading_status">Durum</string>
+    <string name="filter_group_watching_status">Durum</string>
     <string name="filter_group_publication_status">Yayın</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>
     <string name="reading_status_planned">Planlanıyor</string>
