@@ -5,8 +5,12 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import java.io.IOException
+import java.net.SocketTimeoutException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Protocol
 import okhttp3.Request
@@ -184,6 +188,39 @@ class DefaultTrackingSiteDiscoveryServiceSearchTest {
         assertTrue(al.map { it.remoteId } == listOf(1L))
         assertTrue(mal.map { it.remoteId } == listOf(2L))
         assertTrue(shiki.map { it.remoteId } == listOf(3L))
+    }
+
+    @Test
+    fun `All media searches run concurrently within the provider request budget`() = runTest {
+        coEvery { kitsuRepository.findAnime("both", 0) } coAnswers {
+            delay(7_000)
+            listOf(item(1L, "Anime"))
+        }
+        coEvery { kitsuRepository.searchManga("both", 0, null) } coAnswers {
+            delay(7_000)
+            listOf(item(2L, "Manga"))
+        }
+
+        val items = service.search(TrackingSiteCatalog(ScrobblerService.KITSU, "both", null))
+
+        assertEquals(listOf(1L, 2L), items.map { it.remoteId })
+        assertEquals(7_000L, testScheduler.currentTime)
+    }
+
+    @Test
+    fun `a timed out media request preserves a sibling match and fails when that sibling is empty`() = runTest {
+        coEvery { kitsuRepository.findAnime("partial", 0) } returns listOf(item(1L, "Anime"))
+        coEvery { kitsuRepository.searchManga("partial", 0, null) } coAnswers { awaitCancellation() }
+        coEvery { kitsuRepository.findAnime("empty", 0) } returns emptyList()
+        coEvery { kitsuRepository.searchManga("empty", 0, null) } coAnswers { awaitCancellation() }
+
+        val items = service.search(TrackingSiteCatalog(ScrobblerService.KITSU, "partial", null))
+        assertEquals(listOf(1L), items.map { it.remoteId })
+        assertEquals(12_000L, testScheduler.currentTime)
+
+        val failure = runCatching { service.search(TrackingSiteCatalog(ScrobblerService.KITSU, "empty", null)) }
+        assertTrue(failure.exceptionOrNull() is SocketTimeoutException)
+        assertEquals(24_000L, testScheduler.currentTime)
     }
 
     @Test

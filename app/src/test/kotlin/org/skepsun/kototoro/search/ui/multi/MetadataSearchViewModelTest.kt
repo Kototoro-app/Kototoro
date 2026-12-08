@@ -739,6 +739,52 @@ class MetadataSearchViewModelTest {
     }
 
     @Test
+    fun `All shows loading and the section error when an empty Characters retry fails`() = runTest(mainDispatcher) {
+        val site = ScrobblerService.ANILIST
+        val finishRetry = CompletableDeferred<Unit>()
+        val failure = IllegalStateException("Characters unavailable")
+        var attempts = 0
+        val svc = object : TrackingSiteDiscoveryService by fakeDiscoveryService() {
+            override suspend fun searchEntities(
+                service: ScrobblerService,
+                entityType: EntityType,
+                query: String,
+                page: Int,
+            ): List<TrackingEntitySearchResult> {
+                if (entityType != EntityType.CHARACTER) return emptyList()
+                return when (++attempts) {
+                    1 -> throw failure
+                    2 -> {
+                        finishRetry.await()
+                        throw failure
+                    }
+
+                    else -> emptyList()
+                }
+            }
+        }
+        val vm = createVm("book", site, ContentType.MANGA, svc)
+        advanceUntilIdle()
+        assertEquals(failure, vm.uiState.value.activeEntityError)
+
+        vm.selectEntityFilter(MetadataEntityFilter.CHARACTER)
+        vm.retryEntity(MetadataEntityFilter.CHARACTER)
+        runCurrent()
+        vm.selectEntityFilter(MetadataEntityFilter.ALL)
+        assertTrue(vm.uiState.value.activeEntityLoading)
+
+        finishRetry.complete(Unit)
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.activeEntityLoading)
+        assertEquals(0, vm.uiState.value.activeItemCount)
+        assertEquals(failure, vm.uiState.value.activeEntityError)
+
+        vm.retry()
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.activeEntityError)
+    }
+
+    @Test
     fun retrySurvivesSlowerSibling() = runTest(mainDispatcher) {
         val site = ScrobblerService.ANILIST
         val work = TrackingSiteItem(site, 1L, "Book")

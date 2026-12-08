@@ -1,6 +1,11 @@
 
 package org.skepsun.kototoro.tracking.discovery.data
 
+import java.net.SocketTimeoutException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
 import org.skepsun.kototoro.scrobbling.anilist.data.AniListRepository
 import org.skepsun.kototoro.scrobbling.bangumi.data.BangumiRepository
 import org.skepsun.kototoro.scrobbling.kitsu.data.KitsuRepository
@@ -622,7 +627,7 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
     override suspend fun search(catalog: TrackingSiteCatalog): List<TrackingSiteItem> {
         val query = catalog.query?.trim().orEmpty()
         if (query.isEmpty()) {
-            return getTrending(catalog)
+            return timedWorkSearch { getTrending(catalog) }
         }
 
         val contentType = catalog.contentType
@@ -645,15 +650,15 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
                     ).map { it.toTrackingListItem(ScrobblerService.ANILIST) }
                 }
                 isVideo -> {
-                    aniListRepository.searchMedia(query, offset, mediaType = "ANIME")
+                    timedWorkSearch { aniListRepository.searchMedia(query, offset, mediaType = "ANIME") }
                         .map { it.toTrackingListItem(ScrobblerService.ANILIST) }
                 }
                 isNovel -> {
-                    aniListRepository.searchMedia(query, offset, mediaType = "MANGA", formats = ANILIST_NOVEL_FORMATS)
+                    timedWorkSearch { aniListRepository.searchMedia(query, offset, mediaType = "MANGA", formats = ANILIST_NOVEL_FORMATS) }
                         .map { it.toTrackingListItem(ScrobblerService.ANILIST) }
                 }
                 else -> {
-                    aniListRepository.searchMedia(query, offset, mediaType = "MANGA", formats = ANILIST_MANGA_FORMATS)
+                    timedWorkSearch { aniListRepository.searchMedia(query, offset, mediaType = "MANGA", formats = ANILIST_MANGA_FORMATS) }
                         .map { it.toTrackingListItem(ScrobblerService.ANILIST) }
                 }
             }
@@ -685,12 +690,12 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
         if (catalog.service == ScrobblerService.TMDB) {
             // Movies and shows only; TMDB pages hold 20 titles.
             if (!searchAnime) return emptyList()
-            return tmdbRepository.findContent(query, catalog.page * 20)
+            return timedWorkSearch { tmdbRepository.findContent(query, catalog.page * 20) }
                 .map { it.toTrackingListItem(ScrobblerService.TMDB) }
         }
         if (catalog.service == ScrobblerService.MANGABAKA) {
             if (!searchReading) return emptyList()
-            return repositoryMap[catalog.service].findContent(query, catalog.page * 20)
+            return timedWorkSearch { repositoryMap[catalog.service].findContent(query, catalog.page * 20) }
                 .map { it.toTrackingListItem(catalog.service) }
         }
         if (catalog.service == ScrobblerService.MANGAUPDATES) {
@@ -703,7 +708,7 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
                 isManga -> MANGAUPDATES_MANGA_TYPES
                 else -> null
             }
-            return mangaUpdatesRepository.searchSeries(query, offset, types = types)
+            return timedWorkSearch { mangaUpdatesRepository.searchSeries(query, offset, types = types) }
                 .map { it.toTrackingListItem(ScrobblerService.MANGAUPDATES) }
         }
         if (catalog.service == ScrobblerService.SHIKIMORI) {
@@ -735,11 +740,11 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
                 ).map { item -> item.toTrackingListItem(catalog.service) }
             }
             isVideo -> {
-                repo.findContent(query, offset, isAnime = true)
+                timedWorkSearch { repo.findContent(query, offset, isAnime = true) }
                     .map { item -> item.toTrackingListItem(catalog.service) }
             }
             else -> {
-                repo.findContent(query, offset, isAnime = false)
+                timedWorkSearch { repo.findContent(query, offset, isAnime = false) }
                     .map { item -> item.toTrackingListItem(catalog.service) }
             }
         }
@@ -750,22 +755,31 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
         searchReading: Boolean,
         fetchAnime: suspend () -> List<ScrobblerContent>,
         fetchReading: suspend () -> List<ScrobblerContent>,
-    ): List<ScrobblerContent> {
-        val animeResult = if (searchAnime) runCatchingCancellable { fetchAnime() } else null
-        val readingResult = if (searchReading) runCatchingCancellable { fetchReading() } else null
-        val launched = listOfNotNull(animeResult, readingResult)
+    ): List<ScrobblerContent> = coroutineScope {
+        val (animeResult, readingResult) = awaitAll(
+            async { searchMediaBranch(searchAnime, fetchAnime) },
+            async { searchMediaBranch(searchReading, fetchReading) },
+        )
         val merged = TrackingDiscoveryScopeResolver.interleaveDistinct(
-            animeResult?.getOrDefault(emptyList()).orEmpty(),
-            readingResult?.getOrDefault(emptyList()).orEmpty(),
+            animeResult.getOrDefault(emptyList()),
+            readingResult.getOrDefault(emptyList()),
         ) { it.id }
         if (merged.isEmpty()) {
-            val firstFailure = launched.firstNotNullOfOrNull { it.exceptionOrNull() }
-            if (firstFailure != null) {
-                throw firstFailure
-            }
+            (animeResult.exceptionOrNull() ?: readingResult.exceptionOrNull())?.let { throw it }
         }
-        return merged
+        merged
     }
+
+    private suspend fun searchMediaBranch(
+        enabled: Boolean,
+        fetch: suspend () -> List<ScrobblerContent>,
+    ): Result<List<ScrobblerContent>> {
+        if (!enabled) return Result.success(emptyList())
+        return runCatchingCancellable { timedWorkSearch(fetch) }
+    }
+
+    private suspend fun <T> timedWorkSearch(fetch: suspend () -> List<T>): List<T> =
+        withTimeoutOrNull(WORK_SEARCH_TIMEOUT_MS) { fetch() } ?: throw SocketTimeoutException()
 
     override suspend fun searchEntities(
         service: ScrobblerService,
@@ -800,6 +814,7 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
     }
 
     private companion object {
+        private const val WORK_SEARCH_TIMEOUT_MS = 12_000L
         private val VIDEO_CONTENT_TYPES = setOf(ContentType.VIDEO, ContentType.HENTAI_VIDEO)
         private val NOVEL_CONTENT_TYPES = setOf(ContentType.NOVEL, ContentType.HENTAI_NOVEL)
         private val ANILIST_MANGA_FORMATS = listOf("MANGA", "ONE_SHOT")

@@ -72,7 +72,7 @@ data class MetadataSearchUiState(
     val worksHasMore: Boolean = false,
     val charactersHasMore: Boolean = false,
     val personsHasMore: Boolean = false,
-    val error: Throwable? = null,
+    private val searchError: Throwable? = null,
     val worksError: Throwable? = null,
     val charactersError: Throwable? = null,
     val personsError: Throwable? = null,
@@ -111,17 +111,27 @@ data class MetadataSearchUiState(
             MetadataEntityFilter.PERSON -> persons.size
         }
 
+    private val anyEntityLoading: Boolean
+        get() = isLoading || worksLoading || charactersLoading || personsLoading
+
+    val error: Throwable?
+        get() = searchError ?: if (!hasAnyResults && !anyEntityLoading) {
+            worksError ?: charactersError ?: personsError
+        } else {
+            null
+        }
+
     val activeEntityError: Throwable?
         get() = when (entityFilter) {
             MetadataEntityFilter.ALL -> error
-            MetadataEntityFilter.WORK -> worksError ?: error
-            MetadataEntityFilter.CHARACTER -> charactersError ?: error
-            MetadataEntityFilter.PERSON -> personsError ?: error
+            MetadataEntityFilter.WORK -> worksError ?: searchError
+            MetadataEntityFilter.CHARACTER -> charactersError ?: searchError
+            MetadataEntityFilter.PERSON -> personsError ?: searchError
         }
 
     val activeEntityLoading: Boolean
         get() = when (entityFilter) {
-            MetadataEntityFilter.ALL -> isLoading
+            MetadataEntityFilter.ALL -> anyEntityLoading
             MetadataEntityFilter.WORK -> worksLoading || isLoading
             MetadataEntityFilter.CHARACTER -> charactersLoading || isLoading
             MetadataEntityFilter.PERSON -> personsLoading || isLoading
@@ -136,7 +146,7 @@ data class MetadataSearchUiState(
         }
 
     val hasAnyEntityError: Boolean
-        get() = error != null || worksError != null || charactersError != null || personsError != null
+        get() = searchError != null || worksError != null || charactersError != null || personsError != null
 }
 
 private data class MetadataRequestKey(
@@ -265,7 +275,7 @@ class MetadataSearchViewModel @AssistedInject constructor(
                 worksHasMore = false,
                 charactersHasMore = false,
                 personsHasMore = false,
-                error = null,
+                searchError = null,
                 worksError = null,
                 charactersError = null,
                 personsError = null,
@@ -308,7 +318,7 @@ class MetadataSearchViewModel @AssistedInject constructor(
             }
             return
         }
-        _uiState.update { it.copy(query = trimmed, error = null) }
+        _uiState.update { it.copy(query = trimmed, searchError = null) }
         loadInitialAll(debounceMs = debounceMs, preserveExistingOnRefresh = true)
     }
 
@@ -331,7 +341,7 @@ class MetadataSearchViewModel @AssistedInject constructor(
             }
             return
         }
-        _uiState.update { it.copy(query = trimmed, error = null) }
+        _uiState.update { it.copy(query = trimmed, searchError = null) }
         loadInitialAll(debounceMs = 0L, preserveExistingOnRefresh = current.query == trimmed)
     }
 
@@ -369,7 +379,7 @@ class MetadataSearchViewModel @AssistedInject constructor(
                 charactersLoading = false,
                 personsLoading = false,
                 isLoadingMore = false,
-                error = null,
+                searchError = null,
             )
         }
         true
@@ -403,7 +413,7 @@ class MetadataSearchViewModel @AssistedInject constructor(
                 worksHasMore = false,
                 charactersHasMore = false,
                 personsHasMore = false,
-                error = null,
+                searchError = null,
                 worksError = null,
                 charactersError = null,
                 personsError = null,
@@ -438,7 +448,7 @@ class MetadataSearchViewModel @AssistedInject constructor(
                 worksHasMore = false,
                 worksError = null,
                 worksAppendError = null,
-                error = null,
+                searchError = null,
                 browseCategories = categories,
                 selectedBrowseCategoryId = categories.firstOrNull()?.id,
                 browseItems = emptyList(),
@@ -669,16 +679,14 @@ class MetadataSearchViewModel @AssistedInject constructor(
             try {
                 when (targetFilter) {
                     MetadataEntityFilter.WORK -> {
-                        val fetched = timedRequest {
-                            trackingSiteDiscoveryService.search(
-                                TrackingSiteCatalog(
-                                    service = service,
-                                    query = query,
-                                    contentType = contentType,
-                                    page = targetPage,
-                                ),
-                            )
-                        }
+                        val fetched = trackingSiteDiscoveryService.search(
+                            TrackingSiteCatalog(
+                                service = service,
+                                query = query,
+                                contentType = contentType,
+                                page = targetPage,
+                            ),
+                        )
                         synchronized(stateLock) {
                             if (requestGeneration.get() != expectedGeneration || activeRequestKey != expectedKey) {
                                 return@launch
@@ -795,9 +803,9 @@ class MetadataSearchViewModel @AssistedInject constructor(
         }
         _uiState.update { current ->
             when (target) {
-                MetadataEntityFilter.WORK -> current.copy(worksLoading = true, worksError = null, error = null)
-                MetadataEntityFilter.CHARACTER -> current.copy(charactersLoading = true, charactersError = null, error = null)
-                MetadataEntityFilter.PERSON -> current.copy(personsLoading = true, personsError = null, error = null)
+                MetadataEntityFilter.WORK -> current.copy(worksLoading = true, worksError = null, searchError = null)
+                MetadataEntityFilter.CHARACTER -> current.copy(charactersLoading = true, charactersError = null, searchError = null)
+                MetadataEntityFilter.PERSON -> current.copy(personsLoading = true, personsError = null, searchError = null)
                 MetadataEntityFilter.ALL -> current
             }
         }
@@ -805,16 +813,14 @@ class MetadataSearchViewModel @AssistedInject constructor(
             try {
                 when (target) {
                     MetadataEntityFilter.WORK -> {
-                        val works = timedRequest {
-                            trackingSiteDiscoveryService.search(
-                                TrackingSiteCatalog(
-                                    service = service,
-                                    query = query,
-                                    contentType = contentType,
-                                    page = 0,
-                                ),
-                            )
-                        }.distinctBy { it.remoteId }
+                        val works = trackingSiteDiscoveryService.search(
+                            TrackingSiteCatalog(
+                                service = service,
+                                query = query,
+                                contentType = contentType,
+                                page = 0,
+                            ),
+                        ).distinctBy { it.remoteId }
                         synchronized(stateLock) {
                             if (requestGeneration.get() != expectedGeneration ||
                                 activeRequestKey != expectedKey ||
@@ -829,7 +835,7 @@ class MetadataSearchViewModel @AssistedInject constructor(
                                     worksLoading = false,
                                     worksHasMore = works.isNotEmpty(),
                                     worksError = null,
-                                    error = null,
+                                    searchError = null,
                                 )
                             }
                             updateSettledKeyIfCompleteLocked(expectedKey)
@@ -859,7 +865,7 @@ class MetadataSearchViewModel @AssistedInject constructor(
                                     charactersLoading = false,
                                     charactersHasMore = characters.isNotEmpty() && service != ScrobblerService.MAL,
                                     charactersError = null,
-                                    error = null,
+                                    searchError = null,
                                 )
                             }
                             updateSettledKeyIfCompleteLocked(expectedKey)
@@ -889,7 +895,7 @@ class MetadataSearchViewModel @AssistedInject constructor(
                                     personsLoading = false,
                                     personsHasMore = persons.isNotEmpty() && service != ScrobblerService.MAL,
                                     personsError = null,
-                                    error = null,
+                                    searchError = null,
                                 )
                             }
                             updateSettledKeyIfCompleteLocked(expectedKey)
@@ -962,7 +968,7 @@ class MetadataSearchViewModel @AssistedInject constructor(
                 worksHasMore = false,
                 charactersHasMore = false,
                 personsHasMore = false,
-                error = null,
+                searchError = null,
                 worksError = null,
                 charactersError = null,
                 personsError = null,
@@ -992,7 +998,7 @@ class MetadataSearchViewModel @AssistedInject constructor(
                 worksHasMore = false,
                 charactersHasMore = false,
                 personsHasMore = false,
-                error = null,
+                searchError = null,
                 worksError = null,
                 charactersError = null,
                 personsError = null,
@@ -1100,7 +1106,7 @@ class MetadataSearchViewModel @AssistedInject constructor(
                         charactersLoading = fetchCharacters,
                         personsLoading = fetchPersons,
                         isLoadingMore = false,
-                        error = null,
+                        searchError = null,
                         worksError = null,
                         charactersError = null,
                         personsError = null,
@@ -1121,7 +1127,7 @@ class MetadataSearchViewModel @AssistedInject constructor(
                         worksHasMore = false,
                         charactersHasMore = false,
                         personsHasMore = false,
-                        error = null,
+                        searchError = null,
                         worksError = null,
                         charactersError = null,
                         personsError = null,
@@ -1146,16 +1152,14 @@ class MetadataSearchViewModel @AssistedInject constructor(
                 coroutineScope {
                     val worksDeferred = async {
                         val result = runCatchingCancellable {
-                            timedRequest {
-                                trackingSiteDiscoveryService.search(
-                                    TrackingSiteCatalog(
-                                        service = service,
-                                        query = query,
-                                        contentType = contentType,
-                                        page = 0,
-                                    ),
-                                )
-                            }
+                            trackingSiteDiscoveryService.search(
+                                TrackingSiteCatalog(
+                                    service = service,
+                                    query = query,
+                                    contentType = contentType,
+                                    page = 0,
+                                ),
+                            )
                         }
                         synchronized(stateLock) {
                             if (requestGeneration.get() != generation || worksSectionVersion != initialWorksVersion) {
@@ -1254,20 +1258,12 @@ class MetadataSearchViewModel @AssistedInject constructor(
                             val effectiveWorksLoading = if (worksSectionVersion == initialWorksVersion) false else state.worksLoading
                             val effectiveCharsLoading = if (charactersSectionVersion == initialCharsVersion) false else state.charactersLoading
                             val effectivePersonsLoading = if (personsSectionVersion == initialPersonsVersion) false else state.personsLoading
-                            val anyBucketLoading = effectiveWorksLoading || effectiveCharsLoading || effectivePersonsLoading
-                            val hasAny = state.works.isNotEmpty() || state.characters.isNotEmpty() || state.persons.isNotEmpty()
-                            val topLevelError = if (hasAny || anyBucketLoading) {
-                                null
-                            } else {
-                                listOfNotNull(state.worksError, state.charactersError, state.personsError).firstOrNull()
-                            }
                             state.copy(
                                 isLoading = false,
                                 worksLoading = effectiveWorksLoading,
                                 charactersLoading = effectiveCharsLoading,
                                 personsLoading = effectivePersonsLoading,
                                 isLoadingMore = false,
-                                error = topLevelError,
                             )
                         }
                         updateSettledKeyIfCompleteLocked(requestKey)
@@ -1295,7 +1291,7 @@ class MetadataSearchViewModel @AssistedInject constructor(
                             worksHasMore = false,
                             charactersHasMore = false,
                             personsHasMore = false,
-                            error = e,
+                            searchError = e,
                         )
                     }
                 }
