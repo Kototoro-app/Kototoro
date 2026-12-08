@@ -238,7 +238,7 @@ class LNReaderContentRepository(
                                     number = (index + 1).toFloat(),
                                     volume = 0,
                                     url = "${details.path.ifBlank { novelPath }}${CHAPTER_SEPARATOR}${ch.path}",
-                                    scanlator = ch.releaseTime,
+                                    scanlator = null,
                                     uploadDate = 0,
                                     branch = null,
                                     source = source,
