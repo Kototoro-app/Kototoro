@@ -110,7 +110,7 @@ internal class FavouriteOrderingContext private constructor(
                 sortKeys[membership.entityId] = membership.sortKey
             }
             for (id in pinnedIds) {
-                pinned.putIfAbsent(id, true)
+                if (id !in pinned) pinned[id] = true
             }
             return FavouriteOrderingContext(rows, pinned, created, updated, sortKeys)
         }

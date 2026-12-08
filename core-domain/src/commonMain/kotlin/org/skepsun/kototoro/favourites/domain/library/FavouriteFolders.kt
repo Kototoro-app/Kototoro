@@ -47,9 +47,9 @@ fun favouriteFolderNames(memberships: Collection<FavouriteMembership>): List<Str
 fun sortFavouriteManualIds(ids: List<Long>, manualOrder: List<Long>): List<Long> {
     if (manualOrder.isEmpty() || ids.size < 2) return ids
     val rank = HashMap<Long, Int>(manualOrder.size)
-    manualOrder.forEachIndexed { index, id -> rank.putIfAbsent(id, index) }
+    manualOrder.forEachIndexed { index, id -> if (id !in rank) rank[id] = index }
     val originalIndex = HashMap<Long, Int>(ids.size)
-    ids.forEachIndexed { index, id -> originalIndex.putIfAbsent(id, index) }
+    ids.forEachIndexed { index, id -> if (id !in originalIndex) originalIndex[id] = index }
     return ids.sortedWith(
         compareBy<Long> { rank[it] ?: Int.MAX_VALUE }
             .thenBy { originalIndex[it] ?: Int.MAX_VALUE },
