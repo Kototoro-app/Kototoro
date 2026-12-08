@@ -99,6 +99,7 @@ interface VideoPlayerEngine {
         fun onSeek(positionMs: Long) = Unit
         fun onSubtitleChanged(text: String?) = Unit
         fun onSubtitleTracksChanged(tracks: List<TrackInfo>) = Unit
+        fun onExternalSubtitleLoadFailed(trackId: String, message: String?) = Unit
         fun onRenderedFirstFrame() = Unit
 
         /** Displayed width/height ratio of the video (pixel aspect applied), or 0 while unknown. */

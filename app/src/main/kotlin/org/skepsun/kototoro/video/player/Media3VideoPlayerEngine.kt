@@ -2,6 +2,7 @@ package org.skepsun.kototoro.video.player
 
 import android.content.Context
 import android.media.audiofx.LoudnessEnhancer
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -20,7 +21,10 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
@@ -34,7 +38,12 @@ import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.Extractor
+import androidx.media3.extractor.ExtractorInput
+import androidx.media3.extractor.ExtractorOutput
 import androidx.media3.extractor.ExtractorsFactory
+import androidx.media3.extractor.PositionHolder
+import androidx.media3.extractor.SeekMap
 import androidx.media3.extractor.mp4.FragmentedMp4Extractor
 import androidx.media3.extractor.text.DefaultSubtitleParserFactory
 import androidx.media3.extractor.text.SubtitleExtractor
@@ -49,7 +58,9 @@ import io.github.peerless2012.ass.media.type.AssRenderType
 import org.skepsun.kototoro.core.prefs.VideoDecoderMode
 import org.skepsun.kototoro.video.domain.PlaybackSubtitle
 import org.skepsun.kototoro.video.domain.SubtitleOrigin
+import java.io.IOException
 import java.util.concurrent.CopyOnWriteArraySet
+import java.util.concurrent.atomic.AtomicBoolean
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 
@@ -89,6 +100,7 @@ class Media3VideoPlayerEngine(
         .build()
         .also(assHandler::init)
     private val trackTargets = LinkedHashMap<String, TrackTarget>()
+    private val failedExternalSubtitleIds = CopyOnWriteArraySet<String>()
     private var currentRequest: PlaybackRequest? = null
     private var lastDuration = C.TIME_UNSET
     private var lastIsPlaying = false
@@ -188,6 +200,7 @@ class Media3VideoPlayerEngine(
         currentError = null
         currentStatus = VideoPlaybackStatus.PREPARING
         fileLoadedForRequest = null
+        failedExternalSubtitleIds.clear()
         lastDuration = C.TIME_UNSET
         videoDecoderName = null
         droppedVideoFrameCount = 0
@@ -204,7 +217,14 @@ class Media3VideoPlayerEngine(
         val interceptor = request.httpInterceptor
         return buildPlaybackMediaSource(
             request = request,
-            createSubtitleSource = { track -> createSubtitleMediaSource(track, interceptor) },
+            createSubtitleSource = { track ->
+                createSubtitleMediaSource(
+                    track = track,
+                    headers = mergePlaybackTrackHeaders(request.headers, track.headers),
+                    httpInterceptor = interceptor,
+                    requestId = request.requestId,
+                )
+            },
             createStreamSource = { item, headers -> createStreamMediaSource(item, headers, interceptor) },
         )
     }
@@ -241,15 +261,21 @@ class Media3VideoPlayerEngine(
     private fun createSubtitleDataSourceFactory(
         headers: Map<String, String>,
         httpInterceptor: Interceptor? = null,
+        onFailure: (Throwable) -> Unit,
     ): DataSource.Factory {
         val upstream = OkHttpDataSource.Factory(httpClient.withPlaybackInterceptor(httpInterceptor))
             .setDefaultRequestProperties(headers.filterUnsafeRequestHeaders())
-        return DefaultDataSource.Factory(appContext, upstream)
+        val baseFactory = DefaultDataSource.Factory(appContext, upstream)
+        return DataSource.Factory {
+            FaultTolerantSubtitleDataSource(baseFactory.createDataSource(), onFailure)
+        }
     }
 
     private fun createSubtitleMediaSource(
         track: PlaybackSubtitle,
+        headers: Map<String, String>,
         httpInterceptor: Interceptor? = null,
+        requestId: String,
     ): MediaSource {
         val configuration = subtitleConfiguration(track)
         val inputFormat = Format.Builder()
@@ -263,13 +289,40 @@ class Media3VideoPlayerEngine(
         check(subtitleParserFactory.supportsFormat(inputFormat)) {
             "Unsupported external subtitle MIME type: ${configuration.mimeType}"
         }
+        val reported = AtomicBoolean(false)
+        val reportFailure: (Throwable) -> Unit = { error ->
+            if (reported.compareAndSet(false, true)) {
+                handleExternalSubtitleFailure(requestId, track, error)
+            }
+        }
         val extractorsFactory = ExtractorsFactory {
-            arrayOf(SubtitleExtractor(subtitleParserFactory.create(inputFormat), inputFormat))
+            arrayOf(
+                FaultTolerantSubtitleExtractor(
+                    delegate = SubtitleExtractor(subtitleParserFactory.create(inputFormat), inputFormat),
+                    onFailure = reportFailure,
+                ),
+            )
         }
         return ProgressiveMediaSource.Factory(
-            createSubtitleDataSourceFactory(track.headers, httpInterceptor),
+            createSubtitleDataSourceFactory(headers, httpInterceptor, reportFailure),
             extractorsFactory,
         ).createMediaSource(MediaItem.fromUri(configuration.uri))
+    }
+
+    private fun handleExternalSubtitleFailure(requestId: String, track: PlaybackSubtitle, error: Throwable) {
+        val detail = describeSubtitleLoadError(error)
+        Log.w(
+            TAG,
+            "External subtitle load failed request=$requestId id=${track.id} " +
+                "url=${sanitizeUrlForLog(track.uri?.toString())}: $detail",
+            error,
+        )
+        handler.post {
+            if (currentRequest?.requestId != requestId) return@post
+            failedExternalSubtitleIds += track.id
+            listeners.forEach { it.onExternalSubtitleLoadFailed(track.id, detail) }
+            listeners.forEach { it.onSubtitleTracksChanged(getSubtitleTracks()) }
+        }
     }
 
     private fun subtitleConfiguration(track: PlaybackSubtitle): MediaItem.SubtitleConfiguration {
@@ -349,6 +402,7 @@ class Media3VideoPlayerEngine(
                 // Separate audio files can use the same container track ID.
                 val configuredId = format.id?.takeIf { trackType != C.TRACK_TYPE_AUDIO && it.isNotBlank() }
                 val id = configuredId ?: "track:$trackType:${group.mediaTrackGroup.id}:$groupIndex:$index"
+                if (trackType == C.TRACK_TYPE_TEXT && id in failedExternalSubtitleIds) continue
                 trackTargets[id] = TrackTarget(trackType, group, index)
                 result += VideoPlayerEngine.TrackInfo(
                     id = id,
@@ -465,7 +519,11 @@ class Media3VideoPlayerEngine(
         val classified = Media3PlaybackErrorClassifier.classify(error)
         currentError = "${classified.category}: ${error.errorCodeName}: ${error.message.orEmpty()}".trim()
         currentStatus = VideoPlaybackStatus.FAILED
-        Log.w(TAG, "Playback failed request=${currentRequest?.requestId}: $currentError", error)
+        val httpError = error.findHttpResponseError()
+        val httpContext = httpError?.let {
+            " httpCode=${it.responseCode} url=${sanitizeUrlForLog(it.dataSpec.uri.toString())}"
+        }.orEmpty()
+        Log.w(TAG, "Playback failed request=${currentRequest?.requestId}: $currentError$httpContext", error)
         listeners.forEach { it.onPlaybackFailed(currentError) }
     }
 
@@ -634,6 +692,137 @@ internal fun OkHttpClient.withPlaybackInterceptor(interceptor: Interceptor?): Ok
             .addInterceptor(interceptor)
             .build()
     }
+
+internal fun mergePlaybackTrackHeaders(
+    primaryHeaders: Map<String, String>,
+    trackHeaders: Map<String, String>?,
+): Map<String, String> {
+    val safePrimary = primaryHeaders.filterUnsafeRequestHeaders()
+    if (trackHeaders.isNullOrEmpty()) return safePrimary
+    val merged = LinkedHashMap<String, String>(safePrimary)
+    trackHeaders.filterUnsafeRequestHeaders().forEach { (key, value) ->
+        merged.keys.removeAll { it.equals(key, ignoreCase = true) }
+        merged[key] = value
+    }
+    return merged
+}
+
+internal fun sanitizeUrlForLog(rawUrl: String?): String {
+    if (rawUrl.isNullOrBlank()) return "<empty>"
+    return rawUrl.substringBefore('?').substringBefore('#')
+}
+
+@OptIn(UnstableApi::class)
+private fun Throwable.findHttpResponseError(): HttpDataSource.InvalidResponseCodeException? {
+    var cursor: Throwable? = this
+    var depth = 0
+    while (cursor != null && depth++ < 8) {
+        if (cursor is HttpDataSource.InvalidResponseCodeException) return cursor
+        cursor = cursor.cause
+    }
+    return null
+}
+
+@OptIn(UnstableApi::class)
+private fun describeSubtitleLoadError(error: Throwable): String {
+    val httpError = error.findHttpResponseError()
+    return if (httpError != null) {
+        "HTTP ${httpError.responseCode}"
+    } else {
+        error.message?.takeIf(String::isNotBlank) ?: error::class.simpleName.orEmpty()
+    }
+}
+
+/**
+ * Wraps an external subtitle [DataSource] so network/HTTP errors on one subtitle track resolve
+ * cleanly to an empty stream instead of failing the entire [MergingMediaSource].
+ */
+@OptIn(UnstableApi::class)
+internal class FaultTolerantSubtitleDataSource(
+    private val delegate: DataSource,
+    private val onFailure: (Throwable) -> Unit,
+) : DataSource {
+    private var failed = false
+    private var lastUri: Uri? = null
+
+    override fun addTransferListener(transferListener: TransferListener) {
+        delegate.addTransferListener(transferListener)
+    }
+
+    override fun open(dataSpec: DataSpec): Long {
+        failed = false
+        lastUri = dataSpec.uri
+        return try {
+            delegate.open(dataSpec)
+        } catch (error: IOException) {
+            failed = true
+            runCatching { delegate.close() }
+            onFailure(error)
+            0L
+        }
+    }
+
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+        if (failed) return C.RESULT_END_OF_INPUT
+        return try {
+            delegate.read(buffer, offset, length)
+        } catch (error: IOException) {
+            failed = true
+            onFailure(error)
+            C.RESULT_END_OF_INPUT
+        }
+    }
+
+    override fun getUri(): Uri? = delegate.uri ?: lastUri
+
+    override fun close() {
+        runCatching { delegate.close() }
+    }
+}
+
+/**
+ * Wraps [SubtitleExtractor] so malformed or empty-after-error external subtitle payloads finish
+ * cleanly as an empty track instead of failing the parent [MergingMediaSource].
+ */
+@OptIn(UnstableApi::class)
+internal class FaultTolerantSubtitleExtractor(
+    private val delegate: Extractor,
+    private val onFailure: (Throwable) -> Unit,
+) : Extractor {
+    private var output: ExtractorOutput? = null
+    private var failed = false
+
+    override fun sniff(input: ExtractorInput): Boolean = delegate.sniff(input)
+
+    override fun init(output: ExtractorOutput) {
+        this.output = output
+        delegate.init(output)
+    }
+
+    override fun read(input: ExtractorInput, seekPosition: PositionHolder): Int {
+        if (failed) return Extractor.RESULT_END_OF_INPUT
+        return try {
+            delegate.read(input, seekPosition)
+        } catch (error: Throwable) {
+            if (error is InterruptedException) throw error
+            failed = true
+            onFailure(error)
+            output?.let { out ->
+                out.seekMap(SeekMap.Unseekable(C.TIME_UNSET))
+                out.endTracks()
+            }
+            Extractor.RESULT_END_OF_INPUT
+        }
+    }
+
+    override fun seek(position: Long, timeUs: Long) {
+        if (!failed) delegate.seek(position, timeUs)
+    }
+
+    override fun release() {
+        delegate.release()
+    }
+}
 
 private fun Map<String, String>.filterUnsafeRequestHeaders(): Map<String, String> = filterKeys { key ->
     !key.equals("Host", true) &&

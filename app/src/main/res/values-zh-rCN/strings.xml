@@ -3340,6 +3340,7 @@
     <string name="video_mpv_conf_saved">mpv.conf 已保存。重新打开播放器以应用更改。</string>
     <string name="video_no_audio_tracks">无可用音轨</string>
     <string name="video_no_subtitle_tracks">无可用字幕轨道</string>
+    <string name="video_subtitle_load_failed">字幕加载失败</string>
     <string name="video_playback_cache">视频播放缓存</string>
     <string name="torrent_cache">Torrent 缓存</string>
     <string name="video_playback_cache_limit">视频播放缓存限制</string>

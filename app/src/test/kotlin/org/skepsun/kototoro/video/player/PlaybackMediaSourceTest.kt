@@ -2,15 +2,26 @@ package org.skepsun.kototoro.video.player
 
 import android.net.Uri
 import androidx.annotation.OptIn
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.ParserException
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
+import androidx.media3.extractor.Extractor
+import androidx.media3.extractor.ExtractorInput
+import androidx.media3.extractor.ExtractorOutput
+import androidx.media3.extractor.PositionHolder
+import androidx.media3.extractor.SeekMap
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
+import io.mockk.verify
+import java.io.IOException
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -109,5 +120,81 @@ class PlaybackMediaSourceTest {
             assertEquals("https://provider.example/", recorded.getHeader("Referer"))
             assertEquals("URI=\"https://cdn.example/key.bin\"", responseBody)
         }
+    }
+
+    @Test
+    fun `mergePlaybackTrackHeaders inherits primary video headers and lets track headers override`() {
+        val primary = mapOf(
+            "Referer" to "https://embed.example/",
+            "User-Agent" to "PrimaryAgent",
+            "Host" to "ignored.invalid",
+        )
+        assertEquals(
+            mapOf("Referer" to "https://embed.example/", "User-Agent" to "PrimaryAgent"),
+            mergePlaybackTrackHeaders(primary, emptyMap()),
+        )
+        assertEquals(
+            mapOf("Referer" to "https://embed.example/", "User-Agent" to "PrimaryAgent"),
+            mergePlaybackTrackHeaders(primary, null),
+        )
+        assertEquals(
+            mapOf(
+                "User-Agent" to "PrimaryAgent",
+                "referer" to "https://sub.example/",
+                "Origin" to "https://sub.example",
+            ),
+            mergePlaybackTrackHeaders(
+                primary,
+                mapOf(
+                    "referer" to "https://sub.example/",
+                    "Origin" to "https://sub.example",
+                    "Content-Length" to "123",
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun `FaultTolerantSubtitleDataSource converts IO failure into empty EOF and reports once`() {
+        val delegate = mockk<DataSource>(relaxed = true)
+        val uri = mockk<Uri>()
+        val spec = DataSpec(uri)
+        every { delegate.open(spec) } throws IOException("HTTP 404")
+
+        val failures = mutableListOf<Throwable>()
+        val source = FaultTolerantSubtitleDataSource(delegate) { failures += it }
+
+        assertEquals(0L, source.open(spec))
+        assertEquals(C.RESULT_END_OF_INPUT, source.read(ByteArray(16), 0, 16))
+        assertEquals(1, failures.size)
+        source.close()
+    }
+
+    @Test
+    fun `FaultTolerantSubtitleExtractor converts parser failure into empty track and reports once`() {
+        val delegate = mockk<Extractor>(relaxed = true)
+        val output = mockk<ExtractorOutput>(relaxed = true)
+        val input = mockk<ExtractorInput>(relaxed = true)
+        val position = PositionHolder()
+        every { delegate.read(input, position) } throws ParserException.createForMalformedContainer("bad vtt", null)
+
+        val failures = mutableListOf<Throwable>()
+        val extractor = FaultTolerantSubtitleExtractor(delegate) { failures += it }
+        extractor.init(output)
+
+        assertEquals(Extractor.RESULT_END_OF_INPUT, extractor.read(input, position))
+        assertEquals(Extractor.RESULT_END_OF_INPUT, extractor.read(input, position))
+        assertEquals(1, failures.size)
+        verify(exactly = 1) { output.seekMap(any<SeekMap.Unseekable>()) }
+        verify(exactly = 1) { output.endTracks() }
+    }
+
+    @Test
+    fun `sanitizeUrlForLog strips query parameters and fragments`() {
+        assertEquals(
+            "https://sub.example/path/track.ass",
+            sanitizeUrlForLog("https://sub.example/path/track.ass?token=secret#frag"),
+        )
+        assertEquals("<empty>", sanitizeUrlForLog(null))
     }
 }

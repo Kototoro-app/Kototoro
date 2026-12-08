@@ -330,6 +330,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     private var skipHistorySeekForCurrentMedia: Boolean = false
     private var pendingExternalSubtitles: List<PlaybackSubtitle> = emptyList()
     private var activePlaybackSubtitles: List<PlaybackSubtitle> = emptyList()
+    private val failedExternalSubtitleIds = HashSet<String>()
     private var pendingExternalAudio: List<eu.kanade.tachiyomi.animesource.model.Track> = emptyList()
     private lateinit var subtitleSessionController: SubtitleSessionController
     private var pendingSubtitleReload: PendingSubtitleReload? = null
@@ -570,6 +571,25 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
 
         override fun onSubtitleTracksChanged(tracks: List<VideoPlayerEngine.TrackInfo>) {
             runOnUiThread { updateSubtitleSessionFromPlayer(tracks) }
+        }
+
+        override fun onExternalSubtitleLoadFailed(trackId: String, message: String?) {
+            runOnUiThread {
+                failedExternalSubtitleIds += trackId
+                val pending = pendingSubtitleReload
+                if (pending?.trackId == trackId) {
+                    pending.completion.complete(
+                        SubtitleSelectionResult.Failed(message ?: getString(R.string.video_subtitle_load_failed)),
+                    )
+                    pendingSubtitleReload = null
+                }
+                val state = subtitleSessionController.state.value
+                if (state.selectedTrackId == trackId || state.pendingTrackId == trackId) {
+                    videoPlayer?.setSubtitleTrack(null)
+                    subtitleSessionController.updateSelection(null)
+                    showPlayerMessage(R.string.video_subtitle_load_failed)
+                }
+            }
         }
 
         override fun onPositionChanged(positionMs: Long) {
@@ -2234,6 +2254,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         }
         if (currentMediaUrl != url) {
             torrentStreamService.release(currentMediaUrl)
+            failedExternalSubtitleIds.clear()
         }
         hasRestoredProgress = false
         hasCurrentMediaLoaded = false
@@ -3427,6 +3448,9 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         if (track.origin == SubtitleOrigin.EMBEDDED || track.uri == null) {
             return SubtitleSelectionResult.Failed("Subtitle track is not available in the current media")
         }
+        if (track.id in failedExternalSubtitleIds) {
+            return SubtitleSelectionResult.Failed(getString(R.string.video_subtitle_load_failed))
+        }
         val existingReload = pendingSubtitleReload
         if (existingReload?.trackId == track.id) return existingReload.completion.await()
         val mediaUrl = currentMediaUrl
@@ -3442,7 +3466,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             completion = completion,
         )
         pendingExternalSubtitles = subtitleSessionController.state.value.tracks
-            .filter { it.origin != SubtitleOrigin.EMBEDDED }
+            .filter { it.origin != SubtitleOrigin.EMBEDDED && it.id !in failedExternalSubtitleIds }
         startPlayback(
             url = mediaUrl,
             source = currentVideoSource,
@@ -3949,7 +3973,12 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                 language = track.languageTag,
                 title = track.label,
             )
-            lifecycleScope.launch { subtitleSessionController.select(track.id) }
+            lifecycleScope.launch {
+                subtitleSessionController.select(track.id)
+                if (subtitleSessionController.state.value.error != null) {
+                    showPlayerMessage(R.string.video_subtitle_load_failed)
+                }
+            }
         }
     }
 
