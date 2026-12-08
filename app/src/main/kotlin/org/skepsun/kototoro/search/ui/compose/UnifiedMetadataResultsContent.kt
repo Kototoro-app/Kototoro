@@ -547,7 +547,7 @@ fun UnifiedMetadataResultsContent(
             }
         }
 
-        state.entityFilter == MetadataEntityFilter.ALL -> {
+        state.entityFilter == MetadataEntityFilter.ALL && !state.isFilteredBrowse -> {
             UnifiedMetadataAllSections(
                 state = state,
                 isTypingPhase = isTypingPhase,
@@ -1180,7 +1180,7 @@ private fun UnifiedMetadataDrillDownGrid(
             }
     }
 
-    val isWorks = state.entityFilter == MetadataEntityFilter.WORK
+    val isWorks = state.isFilteredBrowse || state.entityFilter == MetadataEntityFilter.WORK
     val minCellSize = when {
         isTv -> 160.dp
         isWorks -> 108.dp
