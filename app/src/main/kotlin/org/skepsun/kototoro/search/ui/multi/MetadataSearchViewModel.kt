@@ -28,6 +28,9 @@ import org.skepsun.kototoro.parsers.model.ContentType
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
 import org.skepsun.kototoro.tracking.discovery.data.TrackingSiteCacheRepository
 import org.skepsun.kototoro.tracking.discovery.domain.EntityType
+import org.skepsun.kototoro.tracking.discovery.domain.MetadataFilterCapabilities
+import org.skepsun.kototoro.tracking.discovery.domain.MetadataFilterCatalog
+import org.skepsun.kototoro.tracking.discovery.domain.MetadataSearchFilter
 import org.skepsun.kototoro.tracking.discovery.domain.TrackingDiscoveryScopeResolver
 import org.skepsun.kototoro.tracking.discovery.domain.TrackingEntitySearchResult
 import org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteCatalog
@@ -84,16 +87,29 @@ data class MetadataSearchUiState(
     val browseItems: List<TrackingSiteItem> = emptyList(),
     val isBrowseLoading: Boolean = false,
     val browseError: Throwable? = null,
+    val filter: MetadataSearchFilter = MetadataSearchFilter(),
+    val filterCapabilities: MetadataFilterCapabilities = MetadataFilterCapabilities.None,
+    val filterCatalog: MetadataFilterCatalog = MetadataFilterCatalog(),
+    val isFilterCatalogLoading: Boolean = false,
+    val filterCatalogError: Boolean = false,
 ) {
+    val isFilteredBrowse: Boolean
+        get() = query.isEmpty() && !filter.isEmpty
+
+    val isSearchOrFilterActive: Boolean
+        get() = query.isNotEmpty() || !filter.isEmpty
+
     val hasAnyResults: Boolean
         get() = works.isNotEmpty() || characters.isNotEmpty() || persons.isNotEmpty()
 
     val hasMore: Boolean
-        get() = when (entityFilter) {
-            MetadataEntityFilter.ALL -> false
-            MetadataEntityFilter.WORK -> worksHasMore
-            MetadataEntityFilter.CHARACTER -> charactersHasMore
-            MetadataEntityFilter.PERSON -> personsHasMore
+        get() = when {
+            isFilteredBrowse -> worksHasMore
+            entityFilter == MetadataEntityFilter.ALL -> false
+            entityFilter == MetadataEntityFilter.WORK -> worksHasMore
+            entityFilter == MetadataEntityFilter.CHARACTER -> charactersHasMore
+            entityFilter == MetadataEntityFilter.PERSON -> personsHasMore
+            else -> false
         }
 
     val activeEntities: List<TrackingEntitySearchResult>
@@ -104,35 +120,43 @@ data class MetadataSearchUiState(
         }
 
     val activeItemCount: Int
-        get() = when (entityFilter) {
-            MetadataEntityFilter.ALL -> works.size + characters.size + persons.size
-            MetadataEntityFilter.WORK -> works.size
-            MetadataEntityFilter.CHARACTER -> characters.size
-            MetadataEntityFilter.PERSON -> persons.size
+        get() = when {
+            isFilteredBrowse -> works.size
+            entityFilter == MetadataEntityFilter.ALL -> works.size + characters.size + persons.size
+            entityFilter == MetadataEntityFilter.WORK -> works.size
+            entityFilter == MetadataEntityFilter.CHARACTER -> characters.size
+            entityFilter == MetadataEntityFilter.PERSON -> persons.size
+            else -> 0
         }
 
     val activeEntityError: Throwable?
-        get() = when (entityFilter) {
-            MetadataEntityFilter.ALL -> error
-            MetadataEntityFilter.WORK -> worksError ?: error
-            MetadataEntityFilter.CHARACTER -> charactersError ?: error
-            MetadataEntityFilter.PERSON -> personsError ?: error
+        get() = when {
+            isFilteredBrowse -> worksError ?: error
+            entityFilter == MetadataEntityFilter.ALL -> error
+            entityFilter == MetadataEntityFilter.WORK -> worksError ?: error
+            entityFilter == MetadataEntityFilter.CHARACTER -> charactersError ?: error
+            entityFilter == MetadataEntityFilter.PERSON -> personsError ?: error
+            else -> error
         }
 
     val activeEntityLoading: Boolean
-        get() = when (entityFilter) {
-            MetadataEntityFilter.ALL -> isLoading
-            MetadataEntityFilter.WORK -> worksLoading || isLoading
-            MetadataEntityFilter.CHARACTER -> charactersLoading || isLoading
-            MetadataEntityFilter.PERSON -> personsLoading || isLoading
+        get() = when {
+            isFilteredBrowse -> worksLoading || isLoading
+            entityFilter == MetadataEntityFilter.ALL -> isLoading
+            entityFilter == MetadataEntityFilter.WORK -> worksLoading || isLoading
+            entityFilter == MetadataEntityFilter.CHARACTER -> charactersLoading || isLoading
+            entityFilter == MetadataEntityFilter.PERSON -> personsLoading || isLoading
+            else -> isLoading
         }
 
     val appendError: Throwable?
-        get() = when (entityFilter) {
-            MetadataEntityFilter.ALL -> null
-            MetadataEntityFilter.WORK -> worksAppendError
-            MetadataEntityFilter.CHARACTER -> charactersAppendError
-            MetadataEntityFilter.PERSON -> personsAppendError
+        get() = when {
+            isFilteredBrowse -> worksAppendError
+            entityFilter == MetadataEntityFilter.ALL -> null
+            entityFilter == MetadataEntityFilter.WORK -> worksAppendError
+            entityFilter == MetadataEntityFilter.CHARACTER -> charactersAppendError
+            entityFilter == MetadataEntityFilter.PERSON -> personsAppendError
+            else -> null
         }
 
     val hasAnyEntityError: Boolean
@@ -143,6 +167,7 @@ private data class MetadataRequestKey(
     val query: String,
     val service: ScrobblerService,
     val contentType: ContentType?,
+    val filter: MetadataSearchFilter,
 )
 
 private data class MetadataBrowseKey(
@@ -177,10 +202,16 @@ class MetadataSearchViewModel @AssistedInject constructor(
     private val resolvedInitialContentType = coerceContentType(initialContentType, initialSupportedContentTypes)
     private val initialSupportedEntityFilters = supportedEntityFiltersFor(resolvedInitialService)
     private val initialBrowseCategories = browseCategoriesFor(resolvedInitialService, resolvedInitialContentType)
+    private val trimmedInitialQuery = initialQuery.trim()
+    private val initialFilterCapabilities = trackingSiteDiscoveryService.getFilterCapabilities(
+        service = resolvedInitialService,
+        contentType = resolvedInitialContentType,
+        hasQuery = trimmedInitialQuery.isNotEmpty(),
+    )
 
     private val _uiState = MutableStateFlow(
         MetadataSearchUiState(
-            query = initialQuery.trim(),
+            query = trimmedInitialQuery,
             service = resolvedInitialService,
             availableServices = allSearchableServices,
             contentType = resolvedInitialContentType,
@@ -189,6 +220,7 @@ class MetadataSearchViewModel @AssistedInject constructor(
             supportedEntityFilters = initialSupportedEntityFilters,
             browseCategories = initialBrowseCategories,
             selectedBrowseCategoryId = initialBrowseCategories.firstOrNull()?.id,
+            filterCapabilities = initialFilterCapabilities,
         ),
     )
     val uiState: StateFlow<MetadataSearchUiState> = _uiState.asStateFlow()
@@ -207,6 +239,8 @@ class MetadataSearchViewModel @AssistedInject constructor(
     private var loadMoreJob: Job? = null
     private var browseJob: Job? = null
     private val entityRetryJobs = EnumMap<MetadataEntityFilter, Job>(MetadataEntityFilter::class.java)
+    private var filterCatalogJob: Job? = null
+    private val loadedFilterCatalogs = java.util.concurrent.ConcurrentHashMap<ScrobblerService, MetadataFilterCatalog>()
 
     @Volatile
     private var activeRequestKey: MetadataRequestKey? = null
@@ -223,9 +257,89 @@ class MetadataSearchViewModel @AssistedInject constructor(
     @Volatile
     private var isWaitingDebounce: Boolean = false
 
+    @Volatile
+    private var lastNsfwDisabled: Boolean = appSettings.isNsfwContentDisabled
+
     init {
         if (_uiState.value.query.isNotEmpty()) {
             loadInitialAll(debounceMs = 0L, preserveExistingOnRefresh = false)
+        }
+        viewModelScope.launch {
+            appSettings.observe(AppSettings.KEY_DISABLE_NSFW).collect {
+                val nowDisabled = appSettings.isNsfwContentDisabled
+                if (nowDisabled != lastNsfwDisabled) {
+                    lastNsfwDisabled = nowDisabled
+                    onNsfwPreferenceChanged()
+                }
+            }
+        }
+    }
+
+    private fun adultTagNamesFor(service: ScrobblerService): Set<String> {
+        val catalog = loadedFilterCatalogs[service]
+            ?: _uiState.value.takeIf { it.service == service }?.filterCatalog
+            ?: return emptySet()
+        return catalog.tags.mapNotNullTo(HashSet()) { tag -> tag.name.takeIf { tag.isAdult } }
+    }
+
+    private fun onNsfwPreferenceChanged() {
+        val current = _uiState.value
+        val newFilterCaps = trackingSiteDiscoveryService.getFilterCapabilities(
+            service = current.service,
+            contentType = current.contentType,
+            hasQuery = current.query.isNotEmpty(),
+        )
+        val coercedFilter = current.filter.coerceFor(
+            capabilities = newFilterCaps,
+            contentType = current.contentType,
+            adultTagNames = adultTagNamesFor(current.service),
+        )
+        val categories = browseCategoriesFor(current.service, current.contentType)
+        val resolvedCategoryId = current.selectedBrowseCategoryId
+            ?.takeIf { id -> categories.any { it.id == id } }
+            ?: categories.firstOrNull()?.id
+        val hadBrowse = current.browseItems.isNotEmpty() || current.isBrowseLoading || current.browseError != null
+        val willBeSearchOrFilterActive = current.query.isNotEmpty() || !coercedFilter.isEmpty
+        cancelSearchJobsAndBumpGeneration()
+        cancelBrowseJobAndBumpGeneration()
+        _uiState.update {
+            it.copy(
+                entityFilter = when {
+                    !willBeSearchOrFilterActive -> it.supportedEntityFilters.first()
+                    it.query.isEmpty() -> MetadataEntityFilter.WORK
+                    else -> it.entityFilter
+                },
+                works = emptyList(),
+                characters = emptyList(),
+                persons = emptyList(),
+                isLoading = false,
+                worksLoading = false,
+                charactersLoading = false,
+                personsLoading = false,
+                isLoadingMore = false,
+                worksHasMore = false,
+                charactersHasMore = false,
+                personsHasMore = false,
+                error = null,
+                worksError = null,
+                charactersError = null,
+                personsError = null,
+                worksAppendError = null,
+                charactersAppendError = null,
+                personsAppendError = null,
+                browseCategories = categories,
+                selectedBrowseCategoryId = resolvedCategoryId,
+                browseItems = emptyList(),
+                isBrowseLoading = false,
+                browseError = null,
+                filter = coercedFilter,
+                filterCapabilities = newFilterCaps,
+            )
+        }
+        if (willBeSearchOrFilterActive) {
+            loadInitialAll(debounceMs = 0L, preserveExistingOnRefresh = false)
+        } else if (hadBrowse) {
+            loadBrowseIfNeeded()
         }
     }
 
@@ -245,6 +359,16 @@ class MetadataSearchViewModel @AssistedInject constructor(
         val current = _uiState.value
         val keyChanged = current.service != resolvedService || current.contentType != resolvedContentType
         if (!keyChanged) return
+        val newFilterCaps = trackingSiteDiscoveryService.getFilterCapabilities(
+            service = resolvedService,
+            contentType = resolvedContentType,
+            hasQuery = current.query.isNotEmpty(),
+        )
+        val coercedFilter = current.filter.coerceFor(
+            capabilities = newFilterCaps,
+            contentType = resolvedContentType,
+            adultTagNames = adultTagNamesFor(resolvedService),
+        )
         cancelSearchJobsAndBumpGeneration()
         cancelBrowseJobAndBumpGeneration()
         _uiState.update {
@@ -252,7 +376,11 @@ class MetadataSearchViewModel @AssistedInject constructor(
                 service = resolvedService,
                 contentType = resolvedContentType,
                 supportedContentTypes = contentTypes,
-                entityFilter = entityFilters.first(),
+                entityFilter = if (it.query.isEmpty() && !coercedFilter.isEmpty) {
+                    MetadataEntityFilter.WORK
+                } else {
+                    entityFilters.first()
+                },
                 supportedEntityFilters = entityFilters,
                 works = emptyList(),
                 characters = emptyList(),
@@ -277,9 +405,14 @@ class MetadataSearchViewModel @AssistedInject constructor(
                 browseItems = emptyList(),
                 isBrowseLoading = false,
                 browseError = null,
+                filter = coercedFilter,
+                filterCapabilities = newFilterCaps,
+                filterCatalog = loadedFilterCatalogs[resolvedService] ?: MetadataFilterCatalog(),
+                isFilterCatalogLoading = false,
+                filterCatalogError = false,
             )
         }
-        if (_uiState.value.query.isNotEmpty()) {
+        if (_uiState.value.isSearchOrFilterActive) {
             loadInitialAll(debounceMs = 0L, preserveExistingOnRefresh = false)
         }
     }
@@ -293,46 +426,217 @@ class MetadataSearchViewModel @AssistedInject constructor(
         debounceMs: Long = METADATA_LIVE_DEBOUNCE_MS,
     ) {
         val trimmed = rawQuery.trim()
-        if (trimmed.isEmpty()) {
+        val current = _uiState.value
+        val newCaps = trackingSiteDiscoveryService.getFilterCapabilities(
+            service = current.service,
+            contentType = current.contentType,
+            hasQuery = trimmed.isNotEmpty(),
+        )
+        val effectiveFilter = current.filter.coerceFor(
+            capabilities = newCaps,
+            contentType = current.contentType,
+            adultTagNames = adultTagNamesFor(current.service),
+        )
+        if (trimmed.isEmpty() && effectiveFilter.isEmpty) {
+            if (current.filterCapabilities != newCaps || current.filter != effectiveFilter) {
+                _uiState.update { it.copy(filterCapabilities = newCaps, filter = effectiveFilter) }
+            }
             clearQueryResults()
             return
         }
-        val current = _uiState.value
-        val targetKey = MetadataRequestKey(trimmed, current.service, current.contentType)
-        if (tryReuseSettledQuery(targetKey, trimmed, current)) {
+        val nextEntityFilter = when {
+            trimmed.isEmpty() && !effectiveFilter.isEmpty -> MetadataEntityFilter.WORK
+            current.isFilteredBrowse && trimmed.isNotEmpty() -> current.supportedEntityFilters.first()
+            else -> current.entityFilter
+        }
+        val targetKey = MetadataRequestKey(trimmed, current.service, current.contentType, effectiveFilter)
+        if (current.filterCapabilities == newCaps && current.filter == effectiveFilter &&
+            tryReuseSettledQuery(targetKey, trimmed, current, nextEntityFilter)
+        ) {
             return
         }
         if (activeRequestKey == targetKey && searchJob?.isActive == true) {
-            if (current.query != trimmed) {
-                _uiState.update { it.copy(query = trimmed) }
+            if (current.query != trimmed || current.filterCapabilities != newCaps ||
+                current.filter != effectiveFilter || current.entityFilter != nextEntityFilter
+            ) {
+                _uiState.update {
+                    it.copy(
+                        query = trimmed,
+                        entityFilter = nextEntityFilter,
+                        filterCapabilities = newCaps,
+                        filter = effectiveFilter,
+                    )
+                }
             }
             return
         }
-        _uiState.update { it.copy(query = trimmed, error = null) }
-        loadInitialAll(debounceMs = debounceMs, preserveExistingOnRefresh = true)
+        _uiState.update {
+            it.copy(
+                query = trimmed,
+                entityFilter = nextEntityFilter,
+                filterCapabilities = newCaps,
+                filter = effectiveFilter,
+                error = null,
+            )
+        }
+        loadInitialAll(debounceMs = if (trimmed.isEmpty()) 0L else debounceMs, preserveExistingOnRefresh = true)
     }
 
     /**
      * Submits a query explicitly (keyboard Search / Recent Query tap). Reuses an already-settled
-     * or already-in-flight network request for the same `(query, service, contentType)` so no
-     * duplicate API call fires; if a debounced live query is still sleeping, fires immediately.
+     * or already-in-flight network request for the same `(query, service, contentType, filter)` so
+     * no duplicate API call fires; if a debounced live query is still sleeping, fires immediately.
      */
     fun submitQuery(newQuery: String) {
         val trimmed = newQuery.trim()
-        if (trimmed.isEmpty()) return
         val current = _uiState.value
-        val targetKey = MetadataRequestKey(trimmed, current.service, current.contentType)
-        if (tryReuseSettledQuery(targetKey, trimmed, current)) {
+        val newCaps = trackingSiteDiscoveryService.getFilterCapabilities(
+            service = current.service,
+            contentType = current.contentType,
+            hasQuery = trimmed.isNotEmpty(),
+        )
+        val effectiveFilter = current.filter.coerceFor(
+            capabilities = newCaps,
+            contentType = current.contentType,
+            adultTagNames = adultTagNamesFor(current.service),
+        )
+        if (trimmed.isEmpty() && effectiveFilter.isEmpty) return
+        val nextEntityFilter = when {
+            trimmed.isEmpty() && !effectiveFilter.isEmpty -> MetadataEntityFilter.WORK
+            current.isFilteredBrowse && trimmed.isNotEmpty() -> current.supportedEntityFilters.first()
+            else -> current.entityFilter
+        }
+        val targetKey = MetadataRequestKey(trimmed, current.service, current.contentType, effectiveFilter)
+        if (current.filterCapabilities == newCaps && current.filter == effectiveFilter &&
+            tryReuseSettledQuery(targetKey, trimmed, current, nextEntityFilter)
+        ) {
             return
         }
         if (activeRequestKey == targetKey && searchJob?.isActive == true && !isWaitingDebounce) {
-            if (current.query != trimmed) {
-                _uiState.update { it.copy(query = trimmed) }
+            if (current.query != trimmed || current.filterCapabilities != newCaps ||
+                current.filter != effectiveFilter || current.entityFilter != nextEntityFilter
+            ) {
+                _uiState.update {
+                    it.copy(
+                        query = trimmed,
+                        entityFilter = nextEntityFilter,
+                        filterCapabilities = newCaps,
+                        filter = effectiveFilter,
+                    )
+                }
             }
             return
         }
-        _uiState.update { it.copy(query = trimmed, error = null) }
-        loadInitialAll(debounceMs = 0L, preserveExistingOnRefresh = current.query == trimmed)
+        _uiState.update {
+            it.copy(
+                query = trimmed,
+                entityFilter = nextEntityFilter,
+                filterCapabilities = newCaps,
+                filter = effectiveFilter,
+                error = null,
+            )
+        }
+        loadInitialAll(debounceMs = 0L, preserveExistingOnRefresh = current.query == trimmed && current.filter == effectiveFilter)
+    }
+
+    fun applyFilter(newFilter: MetadataSearchFilter) {
+        val current = _uiState.value
+        val caps = trackingSiteDiscoveryService.getFilterCapabilities(
+            service = current.service,
+            contentType = current.contentType,
+            hasQuery = current.query.isNotEmpty(),
+        )
+        val coerced = newFilter.coerceFor(
+            capabilities = caps,
+            contentType = current.contentType,
+            adultTagNames = adultTagNamesFor(current.service),
+        )
+        val nextEntityFilter = when {
+            current.query.isEmpty() && !coerced.isEmpty -> MetadataEntityFilter.WORK
+            current.query.isEmpty() && coerced.isEmpty -> current.supportedEntityFilters.first()
+            !coerced.isEmpty &&
+                (current.entityFilter == MetadataEntityFilter.CHARACTER || current.entityFilter == MetadataEntityFilter.PERSON) ->
+                if (MetadataEntityFilter.WORK in current.supportedEntityFilters) {
+                    MetadataEntityFilter.WORK
+                } else {
+                    current.supportedEntityFilters.first()
+                }
+            else -> current.entityFilter
+        }
+        if (coerced == current.filter && current.filterCapabilities == caps &&
+            nextEntityFilter == current.entityFilter &&
+            (current.isSearchOrFilterActive || coerced.isEmpty)
+        ) {
+            return
+        }
+        cancelSearchJobsAndBumpGeneration()
+        _uiState.update {
+            it.copy(
+                filter = coerced,
+                filterCapabilities = caps,
+                entityFilter = nextEntityFilter,
+                error = null,
+                worksError = null,
+                charactersError = null,
+                personsError = null,
+                worksAppendError = null,
+                charactersAppendError = null,
+                personsAppendError = null,
+            )
+        }
+        if (_uiState.value.isSearchOrFilterActive) {
+            loadInitialAll(debounceMs = 0L, preserveExistingOnRefresh = false)
+        } else {
+            clearQueryResults()
+            loadBrowseIfNeeded()
+        }
+    }
+
+    fun resetFilter() {
+        applyFilter(MetadataSearchFilter())
+    }
+
+    /** Loads the provider's genre/tag catalog on demand (7-day cached in [TrackingSiteCacheRepository]). */
+    fun ensureFilterCatalogLoaded() {
+        val state = _uiState.value
+        val service = state.service
+        val caps = state.filterCapabilities
+        if (!caps.supportsGenres && !caps.supportsTags) return
+        loadedFilterCatalogs[service]?.takeIf { !it.isEmpty }?.let { cached ->
+            if (state.filterCatalog != cached || state.isFilterCatalogLoading || state.filterCatalogError) {
+                _uiState.update {
+                    it.copy(
+                        filterCatalog = cached,
+                        isFilterCatalogLoading = false,
+                        filterCatalogError = false,
+                    )
+                }
+            }
+            return
+        }
+        if (filterCatalogJob?.isActive == true && state.isFilterCatalogLoading) return
+        filterCatalogJob?.cancel()
+        _uiState.update { it.copy(isFilterCatalogLoading = true, filterCatalogError = false) }
+        filterCatalogJob = viewModelScope.launch(ioDispatcher) {
+            val result = runCatchingCancellable {
+                trackingSiteDiscoveryService.getFilterCatalog(service)
+            }
+            val catalog = result.getOrNull()
+            if (catalog != null && !catalog.isEmpty) {
+                loadedFilterCatalogs[service] = catalog
+            }
+            _uiState.update { current ->
+                if (current.service != service) {
+                    current
+                } else {
+                    current.copy(
+                        filterCatalog = catalog?.takeUnless { it.isEmpty } ?: current.filterCatalog,
+                        isFilterCatalogLoading = false,
+                        filterCatalogError = result.isFailure || (catalog == null || catalog.isEmpty),
+                    )
+                }
+            }
+        }
     }
 
     /**
@@ -344,6 +648,7 @@ class MetadataSearchViewModel @AssistedInject constructor(
         targetKey: MetadataRequestKey,
         trimmed: String,
         current: MetadataSearchUiState,
+        nextEntityFilter: MetadataEntityFilter = current.entityFilter,
     ): Boolean = synchronized(stateLock) {
         if (settledRequestKey != targetKey || current.hasAnyEntityError) {
             return@synchronized false
@@ -364,6 +669,7 @@ class MetadataSearchViewModel @AssistedInject constructor(
         _uiState.update { state ->
             state.copy(
                 query = trimmed,
+                entityFilter = nextEntityFilter,
                 isLoading = false,
                 worksLoading = false,
                 charactersLoading = false,
@@ -381,16 +687,33 @@ class MetadataSearchViewModel @AssistedInject constructor(
         val contentTypes = supportedContentTypesFor(newService)
         val entityFilters = supportedEntityFiltersFor(newService)
         val coercedContentType = coerceContentType(current.contentType, contentTypes)
-        val coercedFilter = if (current.entityFilter in entityFilters) current.entityFilter else entityFilters.first()
         val categories = browseCategoriesFor(newService, coercedContentType)
+        val newFilterCaps = trackingSiteDiscoveryService.getFilterCapabilities(
+            service = newService,
+            contentType = coercedContentType,
+            hasQuery = current.query.isNotEmpty(),
+        )
+        val coercedMetadataFilter = current.filter.coerceFor(
+            capabilities = newFilterCaps,
+            contentType = coercedContentType,
+            adultTagNames = adultTagNamesFor(newService),
+        )
+        val coercedEntityFilter = when {
+            current.query.isEmpty() && !coercedMetadataFilter.isEmpty -> MetadataEntityFilter.WORK
+            current.query.isEmpty() && coercedMetadataFilter.isEmpty -> entityFilters.first()
+            current.entityFilter in entityFilters -> current.entityFilter
+            else -> entityFilters.first()
+        }
         cancelSearchJobsAndBumpGeneration()
         cancelBrowseJobAndBumpGeneration()
+        filterCatalogJob?.cancel()
+        filterCatalogJob = null
         _uiState.update {
             it.copy(
                 service = newService,
                 contentType = coercedContentType,
                 supportedContentTypes = contentTypes,
-                entityFilter = coercedFilter,
+                entityFilter = coercedEntityFilter,
                 supportedEntityFilters = entityFilters,
                 works = emptyList(),
                 characters = emptyList(),
@@ -415,9 +738,14 @@ class MetadataSearchViewModel @AssistedInject constructor(
                 browseItems = emptyList(),
                 isBrowseLoading = false,
                 browseError = null,
+                filter = coercedMetadataFilter,
+                filterCapabilities = newFilterCaps,
+                filterCatalog = loadedFilterCatalogs[newService] ?: MetadataFilterCatalog(),
+                isFilterCatalogLoading = false,
+                filterCatalogError = false,
             )
         }
-        if (_uiState.value.query.isNotEmpty()) {
+        if (_uiState.value.isSearchOrFilterActive) {
             loadInitialAll(debounceMs = 0L, preserveExistingOnRefresh = false)
         } else {
             loadBrowseIfNeeded()
@@ -429,24 +757,55 @@ class MetadataSearchViewModel @AssistedInject constructor(
         val coerced = coerceContentType(newContentType, current.supportedContentTypes)
         if (coerced == current.contentType) return
         val categories = browseCategoriesFor(current.service, coerced)
+        val newFilterCaps = trackingSiteDiscoveryService.getFilterCapabilities(
+            service = current.service,
+            contentType = coerced,
+            hasQuery = current.query.isNotEmpty(),
+        )
+        val coercedMetadataFilter = current.filter.coerceFor(
+            capabilities = newFilterCaps,
+            contentType = coerced,
+            adultTagNames = adultTagNamesFor(current.service),
+        )
+        val willBeSearchOrFilterActive = current.query.isNotEmpty() || !coercedMetadataFilter.isEmpty
         cancelSearchJobsAndBumpGeneration()
         cancelBrowseJobAndBumpGeneration()
         _uiState.update {
             it.copy(
                 contentType = coerced,
+                entityFilter = when {
+                    !willBeSearchOrFilterActive -> it.supportedEntityFilters.first()
+                    it.query.isEmpty() -> MetadataEntityFilter.WORK
+                    else -> it.entityFilter
+                },
                 works = emptyList(),
+                characters = if (willBeSearchOrFilterActive) it.characters else emptyList(),
+                persons = if (willBeSearchOrFilterActive) it.persons else emptyList(),
+                isLoading = false,
+                worksLoading = false,
+                charactersLoading = false,
+                personsLoading = false,
+                isLoadingMore = false,
                 worksHasMore = false,
+                charactersHasMore = if (willBeSearchOrFilterActive) it.charactersHasMore else false,
+                personsHasMore = if (willBeSearchOrFilterActive) it.personsHasMore else false,
                 worksError = null,
+                charactersError = if (willBeSearchOrFilterActive) it.charactersError else null,
+                personsError = if (willBeSearchOrFilterActive) it.personsError else null,
                 worksAppendError = null,
+                charactersAppendError = if (willBeSearchOrFilterActive) it.charactersAppendError else null,
+                personsAppendError = if (willBeSearchOrFilterActive) it.personsAppendError else null,
                 error = null,
                 browseCategories = categories,
                 selectedBrowseCategoryId = categories.firstOrNull()?.id,
                 browseItems = emptyList(),
                 isBrowseLoading = false,
                 browseError = null,
+                filter = coercedMetadataFilter,
+                filterCapabilities = newFilterCaps,
             )
         }
-        if (_uiState.value.query.isNotEmpty()) {
+        if (willBeSearchOrFilterActive) {
             loadInitialAll(debounceMs = 0L, preserveExistingOnRefresh = false)
         } else {
             loadBrowseIfNeeded()
@@ -641,9 +1000,9 @@ class MetadataSearchViewModel @AssistedInject constructor(
 
     private fun loadNextPageInternal(allowRetryAfterError: Boolean) {
         val state = _uiState.value
-        if (state.isLoading || state.isLoadingMore || !state.hasMore || state.query.isEmpty()) return
+        if (state.isLoading || state.isLoadingMore || !state.hasMore || !state.isSearchOrFilterActive) return
         if (!allowRetryAfterError && state.appendError != null) return
-        val targetFilter = state.entityFilter
+        val targetFilter = if (state.isFilteredBrowse) MetadataEntityFilter.WORK else state.entityFilter
         if (targetFilter == MetadataEntityFilter.ALL) return
         val targetPage = when (targetFilter) {
             MetadataEntityFilter.WORK -> worksPage + 1
@@ -654,7 +1013,8 @@ class MetadataSearchViewModel @AssistedInject constructor(
         val query = state.query
         val service = state.service
         val contentType = state.contentType
-        val expectedKey = MetadataRequestKey(query, service, contentType)
+        val activeFilter = state.filter
+        val expectedKey = MetadataRequestKey(query, service, contentType, activeFilter)
         val expectedGeneration = requestGeneration.get()
         loadMoreJob?.cancel()
         _uiState.update { current ->
@@ -673,9 +1033,10 @@ class MetadataSearchViewModel @AssistedInject constructor(
                             trackingSiteDiscoveryService.search(
                                 TrackingSiteCatalog(
                                     service = service,
-                                    query = query,
+                                    query = query.ifEmpty { null },
                                     contentType = contentType,
                                     page = targetPage,
+                                    metadataFilter = activeFilter.takeUnless { it.isEmpty },
                                 ),
                             )
                         }
@@ -779,14 +1140,15 @@ class MetadataSearchViewModel @AssistedInject constructor(
      */
     fun retryEntity(target: MetadataEntityFilter) {
         val state = _uiState.value
-        if (state.query.isEmpty() || target == MetadataEntityFilter.ALL) {
+        if (!state.isSearchOrFilterActive || target == MetadataEntityFilter.ALL) {
             retry()
             return
         }
         val query = state.query
         val service = state.service
         val contentType = state.contentType
-        val expectedKey = MetadataRequestKey(query, service, contentType)
+        val activeFilter = state.filter
+        val expectedKey = MetadataRequestKey(query, service, contentType, activeFilter)
         val expectedGeneration = requestGeneration.get()
         val expectedSectionVersion = synchronized(stateLock) {
             entityRetryJobs.remove(target)?.cancel()
@@ -809,9 +1171,10 @@ class MetadataSearchViewModel @AssistedInject constructor(
                             trackingSiteDiscoveryService.search(
                                 TrackingSiteCatalog(
                                     service = service,
-                                    query = query,
+                                    query = query.ifEmpty { null },
                                     contentType = contentType,
                                     page = 0,
+                                    metadataFilter = activeFilter.takeUnless { it.isEmpty },
                                 ),
                             )
                         }.distinctBy { it.remoteId }
@@ -931,12 +1294,13 @@ class MetadataSearchViewModel @AssistedInject constructor(
 
     fun retry() {
         val state = _uiState.value
-        if (state.query.isEmpty()) return
-        if (state.entityFilter != MetadataEntityFilter.ALL && state.appendError != null) {
+        if (!state.isSearchOrFilterActive) return
+        val isGridMode = state.isFilteredBrowse || state.entityFilter != MetadataEntityFilter.ALL
+        if (isGridMode && state.appendError != null) {
             retryNextPage()
-        } else if (state.entityFilter != MetadataEntityFilter.ALL && state.activeEntityError != null && state.hasAnyResults) {
-            retryEntity(state.entityFilter)
-        } else if (state.entityFilter != MetadataEntityFilter.ALL && state.activeItemCount > 0) {
+        } else if (isGridMode && state.activeEntityError != null && state.hasAnyResults) {
+            retryEntity(if (state.isFilteredBrowse) MetadataEntityFilter.WORK else state.entityFilter)
+        } else if (isGridMode && state.activeItemCount > 0) {
             loadNextPageInternal(allowRetryAfterError = true)
         } else {
             cancelSearchJobsAndBumpGeneration()
@@ -947,10 +1311,21 @@ class MetadataSearchViewModel @AssistedInject constructor(
     fun clearSession() {
         cancelSearchJobsAndBumpGeneration()
         cancelBrowseJobAndBumpGeneration()
+        filterCatalogJob?.cancel()
+        filterCatalogJob = null
         _uiState.update {
+            val blankCaps = trackingSiteDiscoveryService.getFilterCapabilities(
+                service = it.service,
+                contentType = it.contentType,
+                hasQuery = false,
+            )
             it.copy(
                 query = "",
                 entityFilter = it.supportedEntityFilters.first(),
+                filter = MetadataSearchFilter(),
+                filterCapabilities = blankCaps,
+                isFilterCatalogLoading = false,
+                filterCatalogError = false,
                 works = emptyList(),
                 characters = emptyList(),
                 persons = emptyList(),
@@ -1065,11 +1440,12 @@ class MetadataSearchViewModel @AssistedInject constructor(
     ) {
         val snapshot = _uiState.value
         val query = snapshot.query
-        if (query.isEmpty()) return
+        val activeFilter = snapshot.filter
+        if (query.isEmpty() && activeFilter.isEmpty) return
         val service = snapshot.service
         val contentType = snapshot.contentType
-        val requestKey = MetadataRequestKey(query, service, contentType)
-        val supportedTypes = supportedEntityTypesFor(service)
+        val requestKey = MetadataRequestKey(query, service, contentType, activeFilter)
+        val supportedTypes = if (query.isEmpty()) listOf(EntityType.WORK) else supportedEntityTypesFor(service)
         val fetchCharacters = EntityType.CHARACTER in supportedTypes
         val fetchPersons = EntityType.PERSON in supportedTypes
 
@@ -1150,9 +1526,10 @@ class MetadataSearchViewModel @AssistedInject constructor(
                                 trackingSiteDiscoveryService.search(
                                     TrackingSiteCatalog(
                                         service = service,
-                                        query = query,
+                                        query = query.ifEmpty { null },
                                         contentType = contentType,
                                         page = 0,
+                                        metadataFilter = activeFilter.takeUnless { it.isEmpty },
                                     ),
                                 )
                             }
