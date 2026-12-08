@@ -4002,16 +4002,6 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         }
     }
 
-    private fun subtitleDisplayName(track: PlaybackSubtitle): String {
-        val origin = if (track.origin == SubtitleOrigin.EMBEDDED) {
-            getString(R.string.video_subtitle_embedded)
-        } else {
-            getString(R.string.video_subtitle_external)
-        }
-        // The label already carries the language/title; the raw language tag would only repeat it.
-        return listOfNotNull(track.label.takeIf(String::isNotBlank), origin).joinToString(" · ")
-    }
-
     private fun showAudioTrackDialog() {
         val player = videoPlayer ?: return
         val tracks = player.getAudioTracks()

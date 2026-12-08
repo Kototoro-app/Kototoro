@@ -283,9 +283,10 @@ class CloudstreamCatalog(
             APIHolder.getApiFromNameNull(source)?.getVideoInterceptor(this)
                 ?: this@CloudstreamCatalog.source.api.getVideoInterceptor(this)
         }.onFailure { error ->
+            val sanitizedUrl = url.substringBefore('?').substringBefore('#')
             platform.warn(
                 "getVideoInterceptor failed source=${this@CloudstreamCatalog.source.displayName} " +
-                    "linkSource=$source url=$url",
+                    "linkSource=$source url=$sanitizedUrl",
                 error,
             )
         }.getOrNull()
