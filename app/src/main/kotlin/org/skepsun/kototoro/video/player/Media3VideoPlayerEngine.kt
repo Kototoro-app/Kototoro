@@ -59,6 +59,7 @@ import org.skepsun.kototoro.core.prefs.VideoDecoderMode
 import org.skepsun.kototoro.video.domain.PlaybackSubtitle
 import org.skepsun.kototoro.video.domain.SubtitleOrigin
 import java.io.IOException
+import java.net.URI
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.atomic.AtomicBoolean
 import okhttp3.Interceptor
@@ -220,7 +221,12 @@ class Media3VideoPlayerEngine(
             createSubtitleSource = { track ->
                 createSubtitleMediaSource(
                     track = track,
-                    headers = mergePlaybackTrackHeaders(request.headers, track.headers),
+                    headers = mergePlaybackTrackHeaders(
+                        primaryHeaders = request.headers,
+                        trackHeaders = track.headers,
+                        primaryUrl = request.uri.toString(),
+                        trackUrl = track.uri?.toString(),
+                    ),
                     httpInterceptor = interceptor,
                     requestId = request.requestId,
                 )
@@ -696,8 +702,13 @@ internal fun OkHttpClient.withPlaybackInterceptor(interceptor: Interceptor?): Ok
 internal fun mergePlaybackTrackHeaders(
     primaryHeaders: Map<String, String>,
     trackHeaders: Map<String, String>?,
+    primaryUrl: String? = null,
+    trackUrl: String? = null,
 ): Map<String, String> {
-    val safePrimary = primaryHeaders.filterUnsafeRequestHeaders()
+    val inheritCredentials = isSameHost(primaryUrl, trackUrl)
+    val safePrimary = primaryHeaders.filterUnsafeRequestHeaders().filterKeys { key ->
+        inheritCredentials || !isCredentialRequestHeader(key)
+    }
     if (trackHeaders.isNullOrEmpty()) return safePrimary
     val merged = LinkedHashMap<String, String>(safePrimary)
     trackHeaders.filterUnsafeRequestHeaders().forEach { (key, value) ->
@@ -705,6 +716,22 @@ internal fun mergePlaybackTrackHeaders(
         merged[key] = value
     }
     return merged
+}
+
+private fun isCredentialRequestHeader(key: String): Boolean =
+    key.equals("Cookie", ignoreCase = true) ||
+        key.equals("Authorization", ignoreCase = true) ||
+        key.equals("Proxy-Authorization", ignoreCase = true)
+
+private fun isSameHost(firstUrl: String?, secondUrl: String?): Boolean {
+    val firstHost = extractHost(firstUrl) ?: return false
+    val secondHost = extractHost(secondUrl) ?: return false
+    return firstHost.equals(secondHost, ignoreCase = true)
+}
+
+private fun extractHost(rawUrl: String?): String? {
+    if (rawUrl.isNullOrBlank()) return null
+    return runCatching { URI(rawUrl).host?.takeIf(String::isNotBlank) }.getOrNull()
 }
 
 internal fun sanitizeUrlForLog(rawUrl: String?): String {

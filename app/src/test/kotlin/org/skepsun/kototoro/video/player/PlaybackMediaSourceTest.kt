@@ -155,6 +155,58 @@ class PlaybackMediaSourceTest {
     }
 
     @Test
+    fun `mergePlaybackTrackHeaders inherits credentials only for same host and keeps explicit track headers`() {
+        val primary = mapOf(
+            "Referer" to "https://embed.example/",
+            "Origin" to "https://embed.example",
+            "User-Agent" to "PrimaryAgent",
+            "Cookie" to "session=secret",
+            "Authorization" to "Bearer video-token",
+            "Proxy-Authorization" to "Basic proxy-secret",
+        )
+        // Cross-host subtitle must not receive primary credentials, but keeps Referer/Origin/User-Agent.
+        assertEquals(
+            mapOf(
+                "Referer" to "https://embed.example/",
+                "Origin" to "https://embed.example",
+                "User-Agent" to "PrimaryAgent",
+            ),
+            mergePlaybackTrackHeaders(
+                primaryHeaders = primary,
+                trackHeaders = emptyMap(),
+                primaryUrl = "https://video.example/stream/master.m3u8",
+                trackUrl = "https://subs.other.example/track.ass",
+            ),
+        )
+        // Same-host subtitle inherits credentials too.
+        assertEquals(
+            primary,
+            mergePlaybackTrackHeaders(
+                primaryHeaders = primary,
+                trackHeaders = null,
+                primaryUrl = "https://VIDEO.EXAMPLE/stream/master.m3u8",
+                trackUrl = "https://video.example/subs/track.ass",
+            ),
+        )
+        // Explicit credentials on a cross-host subtitle track are preserved.
+        assertEquals(
+            mapOf(
+                "Referer" to "https://embed.example/",
+                "Origin" to "https://embed.example",
+                "User-Agent" to "PrimaryAgent",
+                "Cookie" to "sub=ok",
+                "Authorization" to "Bearer sub-token",
+            ),
+            mergePlaybackTrackHeaders(
+                primaryHeaders = primary,
+                trackHeaders = mapOf("Cookie" to "sub=ok", "Authorization" to "Bearer sub-token"),
+                primaryUrl = "https://video.example/stream/master.m3u8",
+                trackUrl = "https://subs.other.example/track.ass",
+            ),
+        )
+    }
+
+    @Test
     fun `FaultTolerantSubtitleDataSource converts IO failure into empty EOF and reports once`() {
         val delegate = mockk<DataSource>(relaxed = true)
         val uri = mockk<Uri>()
