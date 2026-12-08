@@ -1534,6 +1534,8 @@ struct SourceWorkDetailsView: View {
                 }
             }
             .buttonStyle(.borderless)
+            .pickerStyle(.menu)
+            .tint(model.isVideo ? .primary : .accentColor)
             if model.isVideo, let episodes = entry.supplement?.episodes, !episodes.isEmpty {
                 let aired = TrackingEpisodeHelpers.airedCount(in: episodes)
                 if aired > all.count {
@@ -1542,8 +1544,6 @@ struct SourceWorkDetailsView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .pickerStyle(.menu)
-            .tint(model.isVideo ? .primary : .accentColor)
 
             if preview.isEmpty {
                 Text("暂无章节").foregroundStyle(.secondary).accessibilityIdentifier("details.empty")
