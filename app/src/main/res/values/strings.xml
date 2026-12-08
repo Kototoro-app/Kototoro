@@ -4722,4 +4722,5 @@
     <string name="search_switch_to_metadata">Search on %1$s</string>
     <string name="search_in_library_action">Search in %1$s</string>
     <string name="search_section_load_failed">Couldn\'t load %1$s</string>
+    <string name="search_metadata_type_to_search">Type a title to search %1$s.</string>
 </resources>

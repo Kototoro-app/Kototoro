@@ -200,6 +200,9 @@ class MetadataSearchViewModel @AssistedInject constructor(
     private var worksPage: Int = 0
     private var charactersPage: Int = 0
     private var personsPage: Int = 0
+    private var worksSectionVersion: Long = 0L
+    private var charactersSectionVersion: Long = 0L
+    private var personsSectionVersion: Long = 0L
     private var searchJob: Job? = null
     private var loadMoreJob: Job? = null
     private var browseJob: Job? = null
@@ -352,6 +355,9 @@ class MetadataSearchViewModel @AssistedInject constructor(
             loadMoreJob = null
             cancelEntityRetryJobsLocked()
             requestGeneration.incrementAndGet()
+            worksSectionVersion++
+            charactersSectionVersion++
+            personsSectionVersion++
             activeRequestKey = targetKey
             isWaitingDebounce = false
         }
@@ -478,9 +484,16 @@ class MetadataSearchViewModel @AssistedInject constructor(
     fun loadBrowseIfNeeded(forceRefresh: Boolean = false) {
         val state = _uiState.value
         val caps = trackingSiteDiscoveryService.getCapabilities(state.service)
-        if (!caps.supportsTrending) {
+        if (!caps.supportsTrending || state.browseCategories.isEmpty()) {
             cancelBrowseJobAndBumpGeneration()
-            _uiState.update { it.copy(browseItems = emptyList(), isBrowseLoading = false, browseError = null) }
+            _uiState.update {
+                it.copy(
+                    selectedBrowseCategoryId = null,
+                    browseItems = emptyList(),
+                    isBrowseLoading = false,
+                    browseError = null,
+                )
+            }
             return
         }
         val categoryId = state.selectedBrowseCategoryId
@@ -775,8 +788,10 @@ class MetadataSearchViewModel @AssistedInject constructor(
         val contentType = state.contentType
         val expectedKey = MetadataRequestKey(query, service, contentType)
         val expectedGeneration = requestGeneration.get()
-        synchronized(stateLock) {
+        val expectedSectionVersion = synchronized(stateLock) {
             entityRetryJobs.remove(target)?.cancel()
+            settledRequestKey = null
+            bumpSectionVersionLocked(target)
         }
         _uiState.update { current ->
             when (target) {
@@ -801,7 +816,10 @@ class MetadataSearchViewModel @AssistedInject constructor(
                             )
                         }.distinctBy { it.remoteId }
                         synchronized(stateLock) {
-                            if (requestGeneration.get() != expectedGeneration || activeRequestKey != expectedKey) {
+                            if (requestGeneration.get() != expectedGeneration ||
+                                activeRequestKey != expectedKey ||
+                                sectionVersionLocked(target) != expectedSectionVersion
+                            ) {
                                 return@launch
                             }
                             worksPage = 0
@@ -828,7 +846,10 @@ class MetadataSearchViewModel @AssistedInject constructor(
                             )
                         }.distinctBy { it.remoteId }
                         synchronized(stateLock) {
-                            if (requestGeneration.get() != expectedGeneration || activeRequestKey != expectedKey) {
+                            if (requestGeneration.get() != expectedGeneration ||
+                                activeRequestKey != expectedKey ||
+                                sectionVersionLocked(target) != expectedSectionVersion
+                            ) {
                                 return@launch
                             }
                             charactersPage = 0
@@ -855,7 +876,10 @@ class MetadataSearchViewModel @AssistedInject constructor(
                             )
                         }.distinctBy { it.remoteId }
                         synchronized(stateLock) {
-                            if (requestGeneration.get() != expectedGeneration || activeRequestKey != expectedKey) {
+                            if (requestGeneration.get() != expectedGeneration ||
+                                activeRequestKey != expectedKey ||
+                                sectionVersionLocked(target) != expectedSectionVersion
+                            ) {
                                 return@launch
                             }
                             personsPage = 0
@@ -878,7 +902,10 @@ class MetadataSearchViewModel @AssistedInject constructor(
                 throw e
             } catch (e: Throwable) {
                 synchronized(stateLock) {
-                    if (requestGeneration.get() != expectedGeneration || activeRequestKey != expectedKey) {
+                    if (requestGeneration.get() != expectedGeneration ||
+                        activeRequestKey != expectedKey ||
+                        sectionVersionLocked(target) != expectedSectionVersion
+                    ) {
                         return@launch
                     }
                     _uiState.update { current ->
@@ -893,7 +920,12 @@ class MetadataSearchViewModel @AssistedInject constructor(
             }
         }
         synchronized(stateLock) {
-            entityRetryJobs[target] = job
+            if (requestGeneration.get() == expectedGeneration &&
+                activeRequestKey == expectedKey &&
+                sectionVersionLocked(target) == expectedSectionVersion
+            ) {
+                entityRetryJobs[target] = job
+            }
         }
     }
 
@@ -976,8 +1008,25 @@ class MetadataSearchViewModel @AssistedInject constructor(
         entityRetryJobs.clear()
     }
 
+    private fun bumpSectionVersionLocked(target: MetadataEntityFilter): Long = when (target) {
+        MetadataEntityFilter.WORK -> ++worksSectionVersion
+        MetadataEntityFilter.CHARACTER -> ++charactersSectionVersion
+        MetadataEntityFilter.PERSON -> ++personsSectionVersion
+        MetadataEntityFilter.ALL -> 0L
+    }
+
+    private fun sectionVersionLocked(target: MetadataEntityFilter): Long = when (target) {
+        MetadataEntityFilter.WORK -> worksSectionVersion
+        MetadataEntityFilter.CHARACTER -> charactersSectionVersion
+        MetadataEntityFilter.PERSON -> personsSectionVersion
+        MetadataEntityFilter.ALL -> 0L
+    }
+
     private fun cancelSearchJobsAndBumpGeneration() = synchronized(stateLock) {
         requestGeneration.incrementAndGet()
+        worksSectionVersion++
+        charactersSectionVersion++
+        personsSectionVersion++
         searchJob?.cancel()
         searchJob = null
         loadMoreJob?.cancel()
@@ -1024,54 +1073,65 @@ class MetadataSearchViewModel @AssistedInject constructor(
         val fetchCharacters = EntityType.CHARACTER in supportedTypes
         val fetchPersons = EntityType.PERSON in supportedTypes
 
+        var initialWorksVersion = 0L
+        var initialCharsVersion = 0L
+        var initialPersonsVersion = 0L
         val generation = synchronized(stateLock) {
             searchJob?.cancel()
             loadMoreJob?.cancel()
             cancelEntityRetryJobsLocked()
             val gen = requestGeneration.incrementAndGet()
+            initialWorksVersion = ++worksSectionVersion
+            initialCharsVersion = ++charactersSectionVersion
+            initialPersonsVersion = ++personsSectionVersion
             activeRequestKey = requestKey
-            isWaitingDebounce = debounceMs > 0L
-            gen
-        }
-
-        _uiState.update { current ->
-            if (preserveExistingOnRefresh) {
-                current.copy(
-                    isLoading = true,
-                    worksLoading = true,
-                    charactersLoading = fetchCharacters,
-                    personsLoading = fetchPersons,
-                    isLoadingMore = false,
-                    error = null,
-                    worksError = null,
-                    charactersError = null,
-                    personsError = null,
-                    worksAppendError = null,
-                    charactersAppendError = null,
-                    personsAppendError = null,
-                )
-            } else {
-                current.copy(
-                    works = emptyList(),
-                    characters = emptyList(),
-                    persons = emptyList(),
-                    isLoading = true,
-                    worksLoading = true,
-                    charactersLoading = fetchCharacters,
-                    personsLoading = fetchPersons,
-                    isLoadingMore = false,
-                    worksHasMore = false,
-                    charactersHasMore = false,
-                    personsHasMore = false,
-                    error = null,
-                    worksError = null,
-                    charactersError = null,
-                    personsError = null,
-                    worksAppendError = null,
-                    charactersAppendError = null,
-                    personsAppendError = null,
-                )
+            if (!preserveExistingOnRefresh) {
+                settledRequestKey = null
+                worksPage = 0
+                charactersPage = 0
+                personsPage = 0
             }
+            isWaitingDebounce = debounceMs > 0L
+            _uiState.update { current ->
+                if (preserveExistingOnRefresh) {
+                    current.copy(
+                        isLoading = true,
+                        worksLoading = true,
+                        charactersLoading = fetchCharacters,
+                        personsLoading = fetchPersons,
+                        isLoadingMore = false,
+                        error = null,
+                        worksError = null,
+                        charactersError = null,
+                        personsError = null,
+                        worksAppendError = null,
+                        charactersAppendError = null,
+                        personsAppendError = null,
+                    )
+                } else {
+                    current.copy(
+                        works = emptyList(),
+                        characters = emptyList(),
+                        persons = emptyList(),
+                        isLoading = true,
+                        worksLoading = true,
+                        charactersLoading = fetchCharacters,
+                        personsLoading = fetchPersons,
+                        isLoadingMore = false,
+                        worksHasMore = false,
+                        charactersHasMore = false,
+                        personsHasMore = false,
+                        error = null,
+                        worksError = null,
+                        charactersError = null,
+                        personsError = null,
+                        worksAppendError = null,
+                        charactersAppendError = null,
+                        personsAppendError = null,
+                    )
+                }
+            }
+            gen
         }
 
         searchJob = viewModelScope.launch(ioDispatcher) {
@@ -1098,7 +1158,9 @@ class MetadataSearchViewModel @AssistedInject constructor(
                             }
                         }
                         synchronized(stateLock) {
-                            if (requestGeneration.get() != generation) return@async result
+                            if (requestGeneration.get() != generation || worksSectionVersion != initialWorksVersion) {
+                                return@async result
+                            }
                             settledRequestKey = null
                             worksPage = 0
                             val works = result.getOrDefault(emptyList()).distinctBy { it.remoteId }
@@ -1126,7 +1188,9 @@ class MetadataSearchViewModel @AssistedInject constructor(
                                 }
                             }
                             synchronized(stateLock) {
-                                if (requestGeneration.get() != generation) return@async result
+                                if (requestGeneration.get() != generation || charactersSectionVersion != initialCharsVersion) {
+                                    return@async result
+                                }
                                 settledRequestKey = null
                                 charactersPage = 0
                                 val characters = result.getOrDefault(emptyList()).distinctBy { it.remoteId }
@@ -1157,7 +1221,9 @@ class MetadataSearchViewModel @AssistedInject constructor(
                                 }
                             }
                             synchronized(stateLock) {
-                                if (requestGeneration.get() != generation) return@async result
+                                if (requestGeneration.get() != generation || personsSectionVersion != initialPersonsVersion) {
+                                    return@async result
+                                }
                                 settledRequestKey = null
                                 personsPage = 0
                                 val persons = result.getOrDefault(emptyList()).distinctBy { it.remoteId }
@@ -1176,49 +1242,35 @@ class MetadataSearchViewModel @AssistedInject constructor(
                         null
                     }
 
-                    val worksResult = worksDeferred.await()
-                    val charactersResult = charactersDeferred?.await()
-                    val personsResult = personsDeferred?.await()
+                    worksDeferred.await()
+                    charactersDeferred?.await()
+                    personsDeferred?.await()
 
                     synchronized(stateLock) {
                         if (requestGeneration.get() != generation) return@coroutineScope
-                        val works = worksResult.getOrDefault(emptyList()).distinctBy { it.remoteId }
-                        val characters = charactersResult?.getOrDefault(emptyList()).orEmpty().distinctBy { it.remoteId }
-                        val persons = personsResult?.getOrDefault(emptyList()).orEmpty().distinctBy { it.remoteId }
-                        val worksErr = worksResult.exceptionOrNull()
-                        val charsErr = charactersResult?.exceptionOrNull()
-                        val personsErr = personsResult?.exceptionOrNull()
-                        val anyError = worksErr != null || charsErr != null || personsErr != null
-                        val hasAny = works.isNotEmpty() || characters.isNotEmpty() || persons.isNotEmpty()
-                        val topLevelError = if (hasAny) {
-                            null
-                        } else {
-                            listOfNotNull(worksErr, charsErr, personsErr).firstOrNull()
-                        }
-
-                        // Only mark settled when every launched entity bucket succeeded so a
-                        // partial timeout is never cached as a complete "no matches" result.
-                        settledRequestKey = if (!anyError) requestKey else null
-
+                        // Each entity bucket already published under its section version; never
+                        // overwrite a bucket whose retry succeeded or is still in flight.
                         _uiState.update { state ->
+                            val effectiveWorksLoading = if (worksSectionVersion == initialWorksVersion) false else state.worksLoading
+                            val effectiveCharsLoading = if (charactersSectionVersion == initialCharsVersion) false else state.charactersLoading
+                            val effectivePersonsLoading = if (personsSectionVersion == initialPersonsVersion) false else state.personsLoading
+                            val anyBucketLoading = effectiveWorksLoading || effectiveCharsLoading || effectivePersonsLoading
+                            val hasAny = state.works.isNotEmpty() || state.characters.isNotEmpty() || state.persons.isNotEmpty()
+                            val topLevelError = if (hasAny || anyBucketLoading) {
+                                null
+                            } else {
+                                listOfNotNull(state.worksError, state.charactersError, state.personsError).firstOrNull()
+                            }
                             state.copy(
-                                works = works,
-                                characters = characters,
-                                persons = persons,
                                 isLoading = false,
-                                worksLoading = false,
-                                charactersLoading = false,
-                                personsLoading = false,
+                                worksLoading = effectiveWorksLoading,
+                                charactersLoading = effectiveCharsLoading,
+                                personsLoading = effectivePersonsLoading,
                                 isLoadingMore = false,
-                                worksHasMore = works.isNotEmpty(),
-                                charactersHasMore = characters.isNotEmpty() && service != ScrobblerService.MAL,
-                                personsHasMore = persons.isNotEmpty() && service != ScrobblerService.MAL,
                                 error = topLevelError,
-                                worksError = worksErr,
-                                charactersError = charsErr,
-                                personsError = personsErr,
                             )
                         }
+                        updateSettledKeyIfCompleteLocked(requestKey)
                     }
                 }
             } catch (e: CancellationException) {
@@ -1294,10 +1346,9 @@ class MetadataSearchViewModel @AssistedInject constructor(
             null -> BrowseGroupTab.All
             else -> BrowseGroupTab.All
         }
-        val matching = caps.discoveryCategories.filter {
+        return caps.discoveryCategories.filter {
             TrackingDiscoveryScopeResolver.isCategoryVisibleInTab(it.id, service, tab)
         }
-        return matching.ifEmpty { caps.discoveryCategories }
     }
 
     @AssistedFactory

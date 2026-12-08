@@ -5,7 +5,13 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows
@@ -22,6 +28,7 @@ import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
 import org.skepsun.kototoro.scrobbling.kitsu.data.KitsuRepository
 import org.skepsun.kototoro.scrobbling.mal.data.MALRepository
 import org.skepsun.kototoro.scrobbling.mangaupdates.data.MangaUpdatesRepository
+import org.skepsun.kototoro.scrobbling.mangaupdates.data.parseMangaUpdatesJson
 import org.skepsun.kototoro.scrobbling.shikimori.data.ShikimoriRepository
 import org.skepsun.kototoro.scrobbling.simkl.data.SimklRepository
 import org.skepsun.kototoro.scrobbling.tmdb.data.TmdbRepository
@@ -108,18 +115,25 @@ class DefaultTrackingSiteDiscoveryServiceSearchTest {
     }
 
     @Test
-    fun `mangaupdates keyword pagination advances by 100 per page and MAL entity page 1 terminates`() = runBlocking {
-        coEvery { mangaUpdatesRepository.findContent("berserk", 0) } returns listOf(item(1L, "Page 1"))
-        coEvery { mangaUpdatesRepository.findContent("berserk", 100) } returns listOf(item(2L, "Page 2"))
+    fun `mangaupdates keyword search respects reading types across manga, novel, and all plus pagination`() = runBlocking {
+        val mangaTypes = listOf("Manga", "Manhwa", "Manhua", "Doujinshi", "OEL")
+        coEvery { mangaUpdatesRepository.searchSeries("berserk", 0, mangaTypes) } returns listOf(item(1L, "Page 1"))
+        coEvery { mangaUpdatesRepository.searchSeries("berserk", 100, mangaTypes) } returns listOf(item(2L, "Page 2"))
+        coEvery { mangaUpdatesRepository.searchSeries("spice", 0, listOf("Novel")) } returns listOf(item(3L, "Novel Page 1"))
+        coEvery { mangaUpdatesRepository.searchSeries("spice", 0, null) } returns listOf(item(4L, "All Page 1"))
         coEvery { malRepository.searchEntities(EntityType.CHARACTER, "guts") } returns listOf(item(10L, "Guts"))
 
         val muPage0 = service.search(TrackingSiteCatalog(ScrobblerService.MANGAUPDATES, "berserk", ContentType.MANGA, page = 0))
         val muPage1 = service.search(TrackingSiteCatalog(ScrobblerService.MANGAUPDATES, "berserk", ContentType.MANGA, page = 1))
+        val muNovel = service.search(TrackingSiteCatalog(ScrobblerService.MANGAUPDATES, "spice", ContentType.NOVEL, page = 0))
+        val muAll = service.search(TrackingSiteCatalog(ScrobblerService.MANGAUPDATES, "spice", null, page = 0))
         val malCharsPage0 = service.searchEntities(ScrobblerService.MAL, EntityType.CHARACTER, "guts", page = 0)
         val malCharsPage1 = service.searchEntities(ScrobblerService.MAL, EntityType.CHARACTER, "guts", page = 1)
 
         assertEquals(listOf(1L), muPage0.map { it.remoteId })
         assertEquals(listOf(2L), muPage1.map { it.remoteId })
+        assertEquals(listOf(3L), muNovel.map { it.remoteId })
+        assertEquals(listOf(4L), muAll.map { it.remoteId })
         assertEquals(listOf(10L), malCharsPage0.map { it.remoteId })
         assertEquals(emptyList<Long>(), malCharsPage1.map { it.remoteId })
         coVerify(exactly = 1) { malRepository.searchEntities(EntityType.CHARACTER, "guts") }
@@ -170,5 +184,72 @@ class DefaultTrackingSiteDiscoveryServiceSearchTest {
         assertTrue(al.map { it.remoteId } == listOf(1L))
         assertTrue(mal.map { it.remoteId } == listOf(2L))
         assertTrue(shiki.map { it.remoteId } == listOf(3L))
+    }
+
+    @Test
+    fun `merged All-media search throws on empty plus failure, keeps partial matches, and propagates cancellation`() = runBlocking {
+        // Kitsu (searchMergedDual): failure + empty -> throws (both directions)
+        coEvery { kitsuRepository.findAnime("mixed1", 0) } throws IOException("anime failed")
+        coEvery { kitsuRepository.searchManga("mixed1", 0, null) } returns emptyList()
+        assertThrows(IOException::class.java) {
+            runBlocking { service.search(TrackingSiteCatalog(ScrobblerService.KITSU, "mixed1", null)) }
+        }
+
+        coEvery { kitsuRepository.findAnime("mixed2", 0) } returns emptyList()
+        coEvery { kitsuRepository.searchManga("mixed2", 0, null) } throws IOException("manga failed")
+        assertThrows(IOException::class.java) {
+            runBlocking { service.search(TrackingSiteCatalog(ScrobblerService.KITSU, "mixed2", null)) }
+        }
+
+        // Empty + empty -> successful empty search
+        coEvery { kitsuRepository.findAnime("none", 0) } returns emptyList()
+        coEvery { kitsuRepository.searchManga("none", 0, null) } returns emptyList()
+        assertEquals(emptyList<Long>(), service.search(TrackingSiteCatalog(ScrobblerService.KITSU, "none", null)).map { it.remoteId })
+
+        // Cancellation propagates instead of becoming an empty or IO failure
+        coEvery { kitsuRepository.findAnime("cancel", 0) } throws CancellationException("cancelled")
+        coEvery { kitsuRepository.searchManga("cancel", 0, null) } returns listOf(item(99L, "Ignored"))
+        assertThrows(CancellationException::class.java) {
+            runBlocking { service.search(TrackingSiteCatalog(ScrobblerService.KITSU, "cancel", null)) }
+        }
+
+        // AniList All shares the same rule: failure + empty -> throws, failure + match -> returns match
+        coEvery { aniListRepository.searchMedia("al_mixed", 0, "ANIME", null, any()) } throws IOException("al anime fail")
+        coEvery { aniListRepository.searchMedia("al_mixed", 0, "MANGA", null, any()) } returns emptyList()
+        assertThrows(IOException::class.java) {
+            runBlocking { service.search(TrackingSiteCatalog(ScrobblerService.ANILIST, "al_mixed", null)) }
+        }
+
+        coEvery { aniListRepository.searchMedia("al_partial", 0, "ANIME", null, any()) } throws IOException("al anime fail")
+        coEvery { aniListRepository.searchMedia("al_partial", 0, "MANGA", null, any()) } returns listOf(item(7L, "Manga Match"))
+        assertEquals(
+            listOf(7L),
+            service.search(TrackingSiteCatalog(ScrobblerService.ANILIST, "al_partial", null)).map { it.remoteId },
+        )
+    }
+
+    @Test
+    fun `parseMangaUpdatesJson rejects HTTP 400 validation envelopes and accepts 200 empty results`() {
+        val req = Request.Builder().url("https://api.mangaupdates.com/v1/series/search").build()
+        val errorResponse = Response.Builder()
+            .request(req)
+            .protocol(Protocol.HTTP_1_1)
+            .code(400)
+            .message("Bad Request")
+            .body("""{"status":"exception","reason":"Field Validation Error"}""".toResponseBody("application/json".toMediaType()))
+            .build()
+        assertThrows(IOException::class.java) {
+            parseMangaUpdatesJson(errorResponse)
+        }
+
+        val okEmptyResponse = Response.Builder()
+            .request(req)
+            .protocol(Protocol.HTTP_1_1)
+            .code(200)
+            .message("OK")
+            .body("""{"total_hits":0,"results":[]}""".toResponseBody("application/json".toMediaType()))
+            .build()
+        val parsed = parseMangaUpdatesJson(okEmptyResponse)
+        assertEquals(0, parsed.optJSONArray("results")?.length())
     }
 }

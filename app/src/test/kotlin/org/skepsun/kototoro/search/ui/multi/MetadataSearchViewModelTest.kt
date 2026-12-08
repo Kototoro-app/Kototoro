@@ -102,8 +102,14 @@ class MetadataSearchViewModelTest {
                     TrackingSiteCategory("mu_calendar", 0),
                 )
                 ScrobblerService.KITSU -> listOf(
-                    TrackingSiteCategory("trending_manga", 0),
+                    TrackingSiteCategory("calendar", 0),
                     TrackingSiteCategory("trending_anime", 0),
+                    TrackingSiteCategory("trending_manga", 0),
+                )
+                ScrobblerService.MAL -> listOf(
+                    TrackingSiteCategory("anime_all", 0),
+                    TrackingSiteCategory("manga_all", 0),
+                    TrackingSiteCategory("manga_novels", 0),
                 )
                 else -> emptyList()
             }
@@ -706,5 +712,169 @@ class MetadataSearchViewModelTest {
         vm.loadBrowseIfNeeded()
         assertEquals(listOf(100L), vm.uiState.value.browseItems.map { it.remoteId })
         verify(exactly = 1) { cacheRepository.readCategoryCacheInMemory(ScrobblerService.ANILIST, "al_manga_trending", true) }
+    }
+
+    @Test
+    fun explicitSecondSearchCannotReuseClearedFirstRows() = runTest(mainDispatcher) {
+        val site = ScrobblerService.TMDB
+        val waitB = CompletableDeferred<Unit>()
+        val discovery = object : TrackingSiteDiscoveryService by fakeDiscoveryService() {
+            override suspend fun search(catalog: TrackingSiteCatalog): List<TrackingSiteItem> {
+                val q = catalog.query.orEmpty()
+                if (q == "oner") waitB.await()
+                return listOf(TrackingSiteItem(site, q.hashCode().toLong(), q))
+            }
+        }
+        val vm = createVm("", site, ContentType.VIDEO, discovery)
+        vm.onLiveQueryChanged("one", debounceMs = 0L)
+        advanceUntilIdle()
+        assertEquals(listOf("one"), vm.uiState.value.works.map { it.title })
+        vm.submitQuery("oner")
+        runCurrent()
+        vm.onLiveQueryChanged("one", debounceMs = 0L)
+        waitB.complete(Unit)
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.isLoading)
+        assertEquals(listOf("one"), vm.uiState.value.works.map { it.title }, "Previously settled query after explicit submission")
+    }
+
+    @Test
+    fun retrySurvivesSlowerSibling() = runTest(mainDispatcher) {
+        val site = ScrobblerService.ANILIST
+        val work = TrackingSiteItem(site, 1L, "Book")
+        val char = TrackingEntitySearchResult(site, EntityType.CHARACTER, 2L, "Character")
+        val gate = CompletableDeferred<Unit>()
+        var attempts = 0
+        val svc = object : TrackingSiteDiscoveryService by fakeDiscoveryService() {
+            override suspend fun search(catalog: TrackingSiteCatalog) = listOf(work)
+            override suspend fun searchEntities(
+                service: ScrobblerService,
+                entityType: EntityType,
+                query: String,
+                page: Int,
+            ): List<TrackingEntitySearchResult> {
+                if (entityType == EntityType.CHARACTER) {
+                    attempts += 1
+                    if (attempts == 1) error("first call failed")
+                    return listOf(char)
+                }
+                gate.await()
+                return emptyList()
+            }
+        }
+        val vm = createVm("book", site, ContentType.MANGA, svc)
+        runCurrent()
+        assertEquals(listOf(work), vm.uiState.value.works)
+        assertNotNull(vm.uiState.value.charactersError)
+        vm.retryEntity(MetadataEntityFilter.CHARACTER)
+        runCurrent()
+        assertEquals(listOf(char), vm.uiState.value.characters)
+        assertNull(vm.uiState.value.charactersError)
+        gate.complete(Unit)
+        runCurrent()
+        assertFalse(vm.uiState.value.isLoading)
+        assertEquals(listOf(work), vm.uiState.value.works)
+        assertEquals(listOf(char), vm.uiState.value.characters, "Retry succeeded before People completed")
+        assertNull(vm.uiState.value.charactersError)
+    }
+
+    @Test
+    fun `pending entity retry stays loading when slower sibling completes and cancels on query switch`() = runTest(mainDispatcher) {
+        val site = ScrobblerService.ANILIST
+        val work = TrackingSiteItem(site, 1L, "Book")
+        val recoveredChar = TrackingEntitySearchResult(site, EntityType.CHARACTER, 2L, "Recovered")
+        val retryGate = CompletableDeferred<List<TrackingEntitySearchResult>>()
+        val personGate = CompletableDeferred<Unit>()
+        var charAttempts = 0
+        val svc = object : TrackingSiteDiscoveryService by fakeDiscoveryService() {
+            override suspend fun search(catalog: TrackingSiteCatalog) = listOf(work)
+            override suspend fun searchEntities(
+                service: ScrobblerService,
+                entityType: EntityType,
+                query: String,
+                page: Int,
+            ): List<TrackingEntitySearchResult> {
+                if (entityType == EntityType.CHARACTER) {
+                    charAttempts += 1
+                    if (charAttempts == 1) error("initial fail")
+                    return retryGate.await()
+                }
+                personGate.await()
+                return emptyList()
+            }
+        }
+        val vm = createVm("book", site, ContentType.MANGA, svc)
+        runCurrent()
+        assertNotNull(vm.uiState.value.charactersError)
+
+        vm.retryEntity(MetadataEntityFilter.CHARACTER)
+        runCurrent()
+        assertTrue(vm.uiState.value.charactersLoading)
+
+        // People finishes while Characters retry is still pending: Characters must stay loading.
+        personGate.complete(Unit)
+        runCurrent()
+        assertFalse(vm.uiState.value.isLoading)
+        assertFalse(vm.uiState.value.personsLoading)
+        assertTrue(vm.uiState.value.charactersLoading)
+
+        retryGate.complete(listOf(recoveredChar))
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.charactersLoading)
+        assertEquals(listOf(recoveredChar), vm.uiState.value.characters)
+        assertNull(vm.uiState.value.charactersError)
+    }
+
+    @Test
+    fun `kitsu novel blank browse does not fall back to anime calendar and skips cache and trending`() = runTest(mainDispatcher) {
+        val animeCalendarItem = TrackingSiteItem(ScrobblerService.KITSU, 10L, "Seasonal Anime")
+        val novelSearchResult = TrackingSiteItem(ScrobblerService.KITSU, 20L, "Spice and Wolf LN")
+        val trendingCalls = AtomicInteger(0)
+        val capturedTrending = CopyOnWriteArrayList<TrackingSiteCatalog>()
+        val capturedSearch = CopyOnWriteArrayList<TrackingSiteCatalog>()
+
+        every { cacheRepository.readCategoryCacheInMemory(ScrobblerService.KITSU, "calendar", false) } returns
+            listOf(animeCalendarItem)
+
+        val delegate = fakeDiscoveryService(
+            trendingByCategory = mapOf("calendar" to listOf(animeCalendarItem)),
+            trendingCallCount = trendingCalls,
+        )
+        val svc = object : TrackingSiteDiscoveryService by delegate {
+            override suspend fun getTrending(catalog: TrackingSiteCatalog): List<TrackingSiteItem> {
+                capturedTrending += catalog
+                return delegate.getTrending(catalog)
+            }
+
+            override suspend fun search(catalog: TrackingSiteCatalog): List<TrackingSiteItem> {
+                capturedSearch += catalog
+                return listOf(novelSearchResult)
+            }
+        }
+
+        val vm = createVm("", ScrobblerService.KITSU, ContentType.NOVEL, svc)
+        vm.loadBrowseIfNeeded()
+        advanceUntilIdle()
+
+        assertEquals(ContentType.NOVEL, vm.uiState.value.contentType)
+        assertTrue(vm.uiState.value.browseCategories.isEmpty())
+        assertNull(vm.uiState.value.selectedBrowseCategoryId)
+        assertTrue(vm.uiState.value.browseItems.isEmpty())
+        assertFalse(vm.uiState.value.isBrowseLoading)
+        assertEquals(0, trendingCalls.get())
+        assertTrue(capturedTrending.isEmpty())
+
+        // Typing a novel title searches Kitsu with ContentType.NOVEL.
+        vm.onLiveQueryChanged("Spice and Wolf", debounceMs = 0L)
+        advanceUntilIdle()
+        assertEquals(listOf(novelSearchResult), vm.uiState.value.works)
+        assertEquals(ContentType.NOVEL, capturedSearch.last().contentType)
+
+        // Switching back to Video restores calendar browse cleanly.
+        vm.onLiveQueryChanged("", debounceMs = 0L)
+        vm.selectContentType(ContentType.VIDEO)
+        advanceUntilIdle()
+        assertEquals("calendar", vm.uiState.value.selectedBrowseCategoryId)
+        assertEquals(listOf(animeCalendarItem), vm.uiState.value.browseItems)
     }
 }

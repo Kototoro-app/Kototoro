@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
@@ -240,27 +241,29 @@ fun UnifiedMetadataBrowseContent(
                 }
             }
 
-            item(key = "browse_header", contentType = "browse_header") {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    EditorialSectionHeader(
-                        title = stringResource(R.string.search_discover_on_service, serviceTitle),
-                        count = state.browseItems.size.takeIf { it > 0 },
-                        showSeeAll = false,
-                        onSeeAll = {},
-                        surfaceStyle = surfaceStyle,
-                    )
-                    if (state.browseCategories.size > 1) {
-                        BrowseCategoryPillStrip(
-                            categories = state.browseCategories,
-                            selectedCategoryId = state.selectedBrowseCategoryId,
+            if (state.browseCategories.isNotEmpty() || state.browseItems.isNotEmpty() || state.isBrowseLoading) {
+                item(key = "browse_header", contentType = "browse_header") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        EditorialSectionHeader(
+                            title = stringResource(R.string.search_discover_on_service, serviceTitle),
+                            count = state.browseItems.size.takeIf { it > 0 },
+                            showSeeAll = false,
+                            onSeeAll = {},
                             surfaceStyle = surfaceStyle,
-                            onSelectCategory = onSelectCategory,
                         )
+                        if (state.browseCategories.size > 1) {
+                            BrowseCategoryPillStrip(
+                                categories = state.browseCategories,
+                                selectedCategoryId = state.selectedBrowseCategoryId,
+                                surfaceStyle = surfaceStyle,
+                                onSelectCategory = onSelectCategory,
+                            )
+                        }
                     }
                 }
             }
@@ -331,6 +334,28 @@ fun UnifiedMetadataBrowseContent(
                                 Spacer(modifier = Modifier.weight(1f))
                             }
                         }
+                    }
+                }
+
+                else -> {
+                    item(key = "browse_prompt", contentType = "browse_prompt") {
+                        FrostedMessageCard(
+                            surfaceStyle = surfaceStyle,
+                            icon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Search,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(30.dp),
+                                )
+                            },
+                            title = stringResource(R.string.search_metadata_placeholder, serviceTitle),
+                            subtitle = stringResource(R.string.search_metadata_type_to_search, serviceTitle),
+                            primaryLabel = null,
+                            onPrimary = null,
+                            secondaryLabel = null,
+                            onSecondary = null,
+                        )
                     }
                 }
             }

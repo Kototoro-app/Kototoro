@@ -4666,4 +4666,5 @@
     <string name="search_switch_to_metadata">在 %1$s 搜索</string>
     <string name="search_in_library_action">在 %1$s 中搜索</string>
     <string name="search_section_load_failed">无法加载%1$s</string>
+    <string name="search_metadata_type_to_search">输入标题以在 %1$s 中搜索。</string>
 </resources>

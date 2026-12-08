@@ -637,20 +637,12 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
             val offset = catalog.page * 10
             return when {
                 isAll -> {
-                    val animeResult = runCatchingCancellable {
-                        aniListRepository.searchMedia(query, offset, mediaType = "ANIME")
-                    }
-                    val mangaResult = runCatchingCancellable {
-                        aniListRepository.searchMedia(query, offset, mediaType = "MANGA")
-                    }
-                    if (animeResult.isFailure && mangaResult.isFailure) {
-                        throw (animeResult.exceptionOrNull() ?: mangaResult.exceptionOrNull()!!)
-                    }
-                    TrackingDiscoveryScopeResolver.interleaveDistinct(
-                        animeResult.getOrDefault(emptyList()),
-                        mangaResult.getOrDefault(emptyList()),
-                    ) { it.id }
-                        .map { it.toTrackingListItem(ScrobblerService.ANILIST) }
+                    searchMergedDual(
+                        searchAnime = true,
+                        searchReading = true,
+                        fetchAnime = { aniListRepository.searchMedia(query, offset, mediaType = "ANIME") },
+                        fetchReading = { aniListRepository.searchMedia(query, offset, mediaType = "MANGA") },
+                    ).map { it.toTrackingListItem(ScrobblerService.ANILIST) }
                 }
                 isVideo -> {
                     aniListRepository.searchMedia(query, offset, mediaType = "ANIME")
@@ -703,10 +695,15 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
         }
         if (catalog.service == ScrobblerService.MANGAUPDATES) {
             // MangaUpdates only supports reading content; skip entirely for VIDEO.
-            // MangaUpdatesRepository.findContent uses page = (offset / 100) + 1 with perpage = 100.
+            // MangaUpdatesRepository.searchSeries uses page = (offset / 100) + 1 with perpage = 100.
             if (!searchReading) return emptyList()
             val offset = catalog.page * 100
-            return mangaUpdatesRepository.findContent(query, offset)
+            val types = when {
+                isNovel -> MANGAUPDATES_NOVEL_TYPES
+                isManga -> MANGAUPDATES_MANGA_TYPES
+                else -> null
+            }
+            return mangaUpdatesRepository.searchSeries(query, offset, types = types)
                 .map { it.toTrackingListItem(ScrobblerService.MANGAUPDATES) }
         }
         if (catalog.service == ScrobblerService.SHIKIMORI) {
@@ -757,13 +754,17 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
         val animeResult = if (searchAnime) runCatchingCancellable { fetchAnime() } else null
         val readingResult = if (searchReading) runCatchingCancellable { fetchReading() } else null
         val launched = listOfNotNull(animeResult, readingResult)
-        if (launched.isNotEmpty() && launched.all { it.isFailure }) {
-            throw launched.firstNotNullOf { it.exceptionOrNull() }
-        }
-        return TrackingDiscoveryScopeResolver.interleaveDistinct(
+        val merged = TrackingDiscoveryScopeResolver.interleaveDistinct(
             animeResult?.getOrDefault(emptyList()).orEmpty(),
             readingResult?.getOrDefault(emptyList()).orEmpty(),
         ) { it.id }
+        if (merged.isEmpty()) {
+            val firstFailure = launched.firstNotNullOfOrNull { it.exceptionOrNull() }
+            if (firstFailure != null) {
+                throw firstFailure
+            }
+        }
+        return merged
     }
 
     override suspend fun searchEntities(
@@ -807,6 +808,8 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
         private const val SHIKIMORI_NOVEL_KINDS = "novel,light_novel"
         private const val KITSU_MANGA_SUBTYPES = "manga,manhwa,manhua,oneshot,oel,doujin"
         private const val KITSU_NOVEL_SUBTYPES = "novel"
+        private val MANGAUPDATES_MANGA_TYPES = listOf("Manga", "Manhwa", "Manhua", "Doujinshi", "OEL")
+        private val MANGAUPDATES_NOVEL_TYPES = listOf("Novel")
     }
 
     // ── Kitsu helpers ─────────────────────────
