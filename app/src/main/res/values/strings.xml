@@ -4707,4 +4707,19 @@
     <string name="search_include_disabled">Include disabled sources</string>
     <string name="history_group_last_7_days">Last 7 days</string>
     <string name="history_episode_number">Episode %1$s</string>
+    <string name="search_scope_extensions">Extensions</string>
+    <string name="search_metadata_placeholder">Search %1$s</string>
+    <string name="search_clear_recent">Clear</string>
+    <string name="search_metadata_no_matches">No matches on %1$s. Try another term or switch to Extensions.</string>
+    <string name="search_clear_library_filter">Clear filter in %1$s</string>
+    <string name="search_switch_to_extensions">Search Extensions</string>
+    <string name="search_extensions_prompt">Search \"%1$s\" in extensions</string>
+    <string name="search_top_hit">Top hit</string>
+    <string name="search_more_works">More works</string>
+    <string name="search_quick_access">In %1$s</string>
+    <string name="search_quick_sources">Quick sources</string>
+    <string name="search_discover_on_service">Discover on %1$s</string>
+    <string name="search_switch_to_metadata">Search on %1$s</string>
+    <string name="search_in_library_action">Search in %1$s</string>
+    <string name="search_section_load_failed">Couldn\'t load %1$s</string>
 </resources>
