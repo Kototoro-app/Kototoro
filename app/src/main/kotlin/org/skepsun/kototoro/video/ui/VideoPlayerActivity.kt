@@ -116,6 +116,7 @@ import org.skepsun.kototoro.video.player.PlaybackRequest
 import org.skepsun.kototoro.video.player.PlaybackRequestNormalizer
 import org.skepsun.kototoro.video.player.HlsManifestProbe
 import org.skepsun.kototoro.video.player.VideoStreamSizeProbe
+import org.skepsun.kototoro.video.player.withPlaybackInterceptor
 import org.skepsun.kototoro.video.player.isAniyomiLocalHlsProxyUrl
 import org.skepsun.kototoro.video.player.VideoPlayerEngine
 import org.skepsun.kototoro.video.data.VideoLocalCacheProxy
@@ -2243,9 +2244,11 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         currentMediaForceHls = forceHls
         maybeLoadDanmaku()
         val cloudstreamLink = cloudstreamPlaybackLinks[url]?.takeIf { it.page.source == source }
+        val videoInterceptor = cloudstreamLink?.videoInterceptor
         val declaredKind = when {
             isTorrent -> PlaybackMediaKind.TORRENT
             forceHls -> PlaybackMediaKind.HLS
+            cloudstreamLink?.type == com.lagradost.cloudstream3.utils.ExtractorLinkType.M3U8 -> PlaybackMediaKind.HLS
             cloudstreamLink?.type == com.lagradost.cloudstream3.utils.ExtractorLinkType.DASH -> PlaybackMediaKind.DASH
             else -> PlaybackMediaKind.AUTO
         }
@@ -2291,12 +2294,17 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         } else {
             null
         }
-        val dynamicCloudstreamPlaylistUrl = createCloudstreamPlaylistProxyUrl(
-            url = url,
-            headers = mergedHeaders,
-            source = source,
-            forceHls = forceHls,
-        )
+        val dynamicCloudstreamPlaylistUrl = if (videoInterceptor != null) {
+            // Let the plugin's getVideoInterceptor see original playlist/key/segment URLs directly.
+            null
+        } else {
+            createCloudstreamPlaylistProxyUrl(
+                url = url,
+                headers = mergedHeaders,
+                source = source,
+                forceHls = forceHls,
+            )
+        }
         val (playUrl, playHeaders) = if (aniyomiPlaylistProxyUrl != null) {
             Log.d("VideoPlayerActivity", "Using Aniyomi HLS compatibility proxy for URL: $url")
             aniyomiPlaylistProxyUrl to emptyMap<String, String>()
@@ -2342,6 +2350,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                 externalAudio = cloudstreamLink?.audioTracks
                     ?: pendingExternalAudio.map { ContentExternalTrack(it.url, it.lang) },
                 startPositionMs = initialStartMs ?: 0L,
+                httpInterceptor = videoInterceptor,
             ),
         )
         pendingExternalSubtitles = emptyList()
@@ -3725,10 +3734,13 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                 originalHeaders = headers.orEmpty(),
                 isCloudstream = true,
             ).headers
+            val probeClient = contentHttpClient.withPlaybackInterceptor(
+                cloudstreamPlaybackLinks[url]?.takeIf { it.page.source == source }?.videoInterceptor,
+            )
             cloudstreamFallbackJob = lifecycleScope.launch {
                 val isHls = runCatching {
                     withTimeoutOrNull(CLOUDSTREAM_HLS_PROBE_TIMEOUT_MS) {
-                        HlsManifestProbe(contentHttpClient).isHls(url, safeHeaders)
+                        HlsManifestProbe(probeClient).isHls(url, safeHeaders)
                     } == true
                 }.getOrElse { error ->
                     Log.d("VideoPlayer", "Cloudstream HLS probe failed url=$url", error)

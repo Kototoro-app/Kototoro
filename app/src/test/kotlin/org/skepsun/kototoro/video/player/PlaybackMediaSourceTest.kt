@@ -11,6 +11,13 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
+import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.ResponseBody.Companion.toResponseBody
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNull
@@ -71,5 +78,36 @@ class PlaybackMediaSourceTest {
         val result = buildPlaybackMediaSource(request, { error("No subtitles requested") }) { _, _ -> primary }
 
         assertSame(primary, result)
+    }
+
+    @Test
+    fun `withPlaybackInterceptor attaches plugin interceptor to requests and responses`() {
+        val baseClient = OkHttpClient()
+        assertSame(baseClient, baseClient.withPlaybackInterceptor(null))
+
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("URI=\"key.bin\""))
+            server.start()
+
+            val interceptor = Interceptor { chain ->
+                val req = chain.request().newBuilder()
+                    .header("Referer", "https://provider.example/")
+                    .build()
+                val res = chain.proceed(req)
+                val rewritten = res.body.string().replace("URI=\"key.bin\"", "URI=\"https://cdn.example/key.bin\"")
+                res.newBuilder()
+                    .body(rewritten.toResponseBody("application/vnd.apple.mpegurl".toMediaType()))
+                    .build()
+            }
+
+            val client = baseClient.withPlaybackInterceptor(interceptor)
+            val responseBody = client.newCall(Request.Builder().url(server.url("/playlist")).build())
+                .execute()
+                .use { it.body.string() }
+
+            val recorded = server.takeRequest()
+            assertEquals("https://provider.example/", recorded.getHeader("Referer"))
+            assertEquals("URI=\"https://cdn.example/key.bin\"", responseBody)
+        }
     }
 }

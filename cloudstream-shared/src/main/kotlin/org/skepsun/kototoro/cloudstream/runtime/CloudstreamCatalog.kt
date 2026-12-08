@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.cloudstream.runtime
 
+import com.lagradost.cloudstream3.APIHolder
 import com.lagradost.cloudstream3.AnimeLoadResponse
 import com.lagradost.cloudstream3.AnimeSearchResponse
 import com.lagradost.cloudstream3.DubStatus
@@ -25,6 +26,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
+import okhttp3.Interceptor
 import org.skepsun.kototoro.cloudstream.model.CloudstreamSource
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.model.ContentChapter
@@ -277,6 +279,16 @@ class CloudstreamCatalog(
             snapshot.links.filterNot { it.url.isMissingCloudstreamUrl() }.forEach { put(it.url, it) }
         }
         fun SubtitleFile.toTrack() = ContentExternalTrack(url = url, lang = lang, headers = headers)
+        fun ExtractorLink.resolveVideoInterceptor(): Interceptor? = runCatching {
+            APIHolder.getApiFromNameNull(source)?.getVideoInterceptor(this)
+                ?: this@CloudstreamCatalog.source.api.getVideoInterceptor(this)
+        }.onFailure { error ->
+            platform.warn(
+                "getVideoInterceptor failed source=${this@CloudstreamCatalog.source.displayName} " +
+                    "linkSource=$source url=$url",
+                error,
+            )
+        }.getOrNull()
         fun ExtractorLink.toPlaybackLink() = CloudstreamPlaybackEvent.Link(
             page = ContentPage(
                 id = cloudstreamStableId("${chapter.id}|$name|$url"),
@@ -293,6 +305,7 @@ class CloudstreamCatalog(
             audioTracks = audioTracks.filterNot { it.url.isMissingCloudstreamUrl() }.map {
                 ContentExternalTrack(url = it.url, lang = "", headers = it.headers.orEmpty().withDefaultUserAgent())
             },
+            videoInterceptor = resolveVideoInterceptor(),
         )
         snapshot.links.filter { it.type in PLAYABLE_LINK_TYPES }
             .forEach { onEvent?.invoke(it.toPlaybackLink()) }
@@ -571,6 +584,7 @@ sealed interface CloudstreamPlaybackEvent {
         val page: ContentPage,
         val type: ExtractorLinkType,
         val audioTracks: List<ContentExternalTrack> = emptyList(),
+        val videoInterceptor: Interceptor? = null,
     ) : CloudstreamPlaybackEvent
     data class Subtitle(val track: ContentExternalTrack) : CloudstreamPlaybackEvent
 }

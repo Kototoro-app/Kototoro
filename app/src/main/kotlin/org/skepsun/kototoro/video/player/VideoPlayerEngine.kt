@@ -6,6 +6,7 @@ import androidx.media3.common.Player
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
 import java.util.Locale
+import okhttp3.Interceptor
 import org.skepsun.kototoro.parsers.model.ContentExternalTrack
 import org.skepsun.kototoro.video.domain.PlaybackSubtitle
 import org.skepsun.kototoro.video.domain.SubtitleOrigin
@@ -66,6 +67,7 @@ data class PlaybackRequest(
     val subtitles: List<PlaybackSubtitle> = emptyList(),
     val externalAudio: List<ContentExternalTrack> = emptyList(),
     val startPositionMs: Long = 0L,
+    val httpInterceptor: Interceptor? = null,
 )
 
 enum class VideoPlaybackStatus {

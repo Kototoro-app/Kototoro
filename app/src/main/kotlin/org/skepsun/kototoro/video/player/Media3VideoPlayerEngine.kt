@@ -50,6 +50,7 @@ import org.skepsun.kototoro.core.prefs.VideoDecoderMode
 import org.skepsun.kototoro.video.domain.PlaybackSubtitle
 import org.skepsun.kototoro.video.domain.SubtitleOrigin
 import java.util.concurrent.CopyOnWriteArraySet
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 
 @OptIn(UnstableApi::class)
@@ -199,11 +200,21 @@ class Media3VideoPlayerEngine(
         Log.d(TAG, "prepare request=${request.requestId} kind=${request.mediaKind} headers=${request.headers.keys}")
     }
 
-    private fun createMediaSource(request: PlaybackRequest): MediaSource =
-        buildPlaybackMediaSource(request, ::createSubtitleMediaSource, ::createStreamMediaSource)
+    private fun createMediaSource(request: PlaybackRequest): MediaSource {
+        val interceptor = request.httpInterceptor
+        return buildPlaybackMediaSource(
+            request = request,
+            createSubtitleSource = { track -> createSubtitleMediaSource(track, interceptor) },
+            createStreamSource = { item, headers -> createStreamMediaSource(item, headers, interceptor) },
+        )
+    }
 
-    private fun createStreamMediaSource(item: MediaItem, headers: Map<String, String>): MediaSource {
-        val httpUpstream = OkHttpDataSource.Factory(httpClient)
+    private fun createStreamMediaSource(
+        item: MediaItem,
+        headers: Map<String, String>,
+        httpInterceptor: Interceptor? = null,
+    ): MediaSource {
+        val httpUpstream = OkHttpDataSource.Factory(httpClient.withPlaybackInterceptor(httpInterceptor))
             .setDefaultRequestProperties(headers)
         val defaultUpstream = DefaultDataSource.Factory(appContext, httpUpstream)
         val cachedFactory = CacheDataSource.Factory()
@@ -212,7 +223,9 @@ class Media3VideoPlayerEngine(
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
         val scheme = item.localConfiguration?.uri?.scheme
         val isNetworkUri = scheme.equals("http", true) || scheme.equals("https", true)
-        val dataSourceFactory: DataSource.Factory = if (isNetworkUri) {
+        // Plugin video interceptors may rewrite playlists, fetch dynamic keys, or deobfuscate
+        // segments per request, so bypass the disk cache to ensure the interceptor always runs.
+        val dataSourceFactory: DataSource.Factory = if (isNetworkUri && httpInterceptor == null) {
             cachedFactory
         } else {
             defaultUpstream
@@ -225,13 +238,19 @@ class Media3VideoPlayerEngine(
             .createMediaSource(item)
     }
 
-    private fun createSubtitleDataSourceFactory(headers: Map<String, String>): DataSource.Factory {
-        val upstream = OkHttpDataSource.Factory(httpClient)
+    private fun createSubtitleDataSourceFactory(
+        headers: Map<String, String>,
+        httpInterceptor: Interceptor? = null,
+    ): DataSource.Factory {
+        val upstream = OkHttpDataSource.Factory(httpClient.withPlaybackInterceptor(httpInterceptor))
             .setDefaultRequestProperties(headers.filterUnsafeRequestHeaders())
         return DefaultDataSource.Factory(appContext, upstream)
     }
 
-    private fun createSubtitleMediaSource(track: PlaybackSubtitle): MediaSource {
+    private fun createSubtitleMediaSource(
+        track: PlaybackSubtitle,
+        httpInterceptor: Interceptor? = null,
+    ): MediaSource {
         val configuration = subtitleConfiguration(track)
         val inputFormat = Format.Builder()
             .setId(configuration.id)
@@ -248,7 +267,7 @@ class Media3VideoPlayerEngine(
             arrayOf(SubtitleExtractor(subtitleParserFactory.create(inputFormat), inputFormat))
         }
         return ProgressiveMediaSource.Factory(
-            createSubtitleDataSourceFactory(track.headers),
+            createSubtitleDataSourceFactory(track.headers, httpInterceptor),
             extractorsFactory,
         ).createMediaSource(MediaItem.fromUri(configuration.uri))
     }
@@ -606,6 +625,15 @@ private fun PlaybackMediaKind.mimeType(): String? = when (this) {
     PlaybackMediaKind.TORRENT,
     -> null
 }
+
+internal fun OkHttpClient.withPlaybackInterceptor(interceptor: Interceptor?): OkHttpClient =
+    if (interceptor == null) {
+        this
+    } else {
+        newBuilder()
+            .addInterceptor(interceptor)
+            .build()
+    }
 
 private fun Map<String, String>.filterUnsafeRequestHeaders(): Map<String, String> = filterKeys { key ->
     !key.equals("Host", true) &&

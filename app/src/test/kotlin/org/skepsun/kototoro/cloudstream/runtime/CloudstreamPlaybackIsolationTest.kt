@@ -17,7 +17,10 @@ import com.lagradost.cloudstream3.utils.newExtractorLink
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
+import okhttp3.Interceptor
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.cloudstream.model.CloudstreamSource
 import org.skepsun.kototoro.parsers.model.ContentChapter
@@ -139,6 +142,35 @@ class CloudstreamPlaybackIsolationTest {
         assertEquals(listOf(chapter.url), api.requests)
     }
 
+    @Test
+    fun `provider getVideoInterceptor is resolved for live and cached playback links`() = runTest {
+        val interceptor = Interceptor { chain -> chain.proceed(chain.request()) }
+        val api = PlaybackApi("Interceptor provider", videoInterceptorProvider = { interceptor })
+        val source = CloudstreamSource(api, "test.cs3", "test.interceptor")
+        val catalog = CloudstreamCatalog(source, object : CloudstreamPlatform {})
+        val chapter = animeChapters(api, source, "first").first()
+
+        val live = catalog.playbackEvents(chapter).filterIsInstance<CloudstreamPlaybackEvent.Link>().toList().single()
+        val cached = catalog.playbackEvents(chapter).filterIsInstance<CloudstreamPlaybackEvent.Link>().toList().single()
+
+        assertSame(interceptor, live.videoInterceptor)
+        assertSame(interceptor, cached.videoInterceptor)
+        assertEquals(listOf(chapter.url), api.requests)
+    }
+
+    @Test
+    fun `throwing getVideoInterceptor degrades to null without breaking link resolution`() = runTest {
+        val api = PlaybackApi("Broken interceptor", videoInterceptorProvider = { error("boom") })
+        val source = CloudstreamSource(api, "test.cs3", "test.broken-interceptor")
+        val catalog = CloudstreamCatalog(source, object : CloudstreamPlatform {})
+        val chapter = animeChapters(api, source, "first").first()
+
+        val link = catalog.playbackEvents(chapter).filterIsInstance<CloudstreamPlaybackEvent.Link>().toList().single()
+
+        assertEquals("${chapter.url}/video.m3u8", link.page.url)
+        assertNull(link.videoInterceptor)
+    }
+
     private suspend fun assertPlayback(catalog: CloudstreamCatalog, chapter: ContentChapter) {
         val events = catalog.playbackEvents(chapter).toList()
         val page = events.filterIsInstance<CloudstreamPlaybackEvent.Link>().single().page
@@ -161,9 +193,16 @@ class CloudstreamPlaybackIsolationTest {
         source,
     )
 
-    private class PlaybackApi(override var name: String, private val separateAudio: Boolean = false) : MainAPI() {
+    private class PlaybackApi(
+        override var name: String,
+        private val separateAudio: Boolean = false,
+        private val videoInterceptorProvider: ((ExtractorLink) -> Interceptor?)? = null,
+    ) : MainAPI() {
         override var mainUrl = "https://example.test"
         val requests = mutableListOf<String>()
+
+        override fun getVideoInterceptor(extractorLink: ExtractorLink): Interceptor? =
+            videoInterceptorProvider?.invoke(extractorLink)
 
         override suspend fun loadLinks(
             data: String,
