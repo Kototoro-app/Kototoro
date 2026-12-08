@@ -454,9 +454,9 @@ internal fun parseAniListEpisodes(media: JsonObject): List<TrackingEpisode> {
         if (match != null) {
             val num = match.groupValues[1].toIntOrNull()
             val clean = match.groupValues[2].trim().ifBlank { raw }
-            if (num != null && num > 0) titlesByNumber.putIfAbsent(num, clean)
+            if (num != null && num > 0) titlesByNumber.getOrPut(num) { clean }
         } else {
-            titlesByNumber.putIfAbsent(idx + 1, raw)
+            titlesByNumber.getOrPut(idx + 1) { raw }
         }
     }
     val scheduled = media.obj("airingSchedule").arr("nodes").mapNotNull { el ->
