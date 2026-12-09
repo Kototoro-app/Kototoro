@@ -964,6 +964,8 @@ private fun DetailsScreenContent(
                 trackingPanelServiceId = action.match.service.id
                 detailsScreenState.setShowMetadataSourceDialog(true)
             }
+            DetailsAction.ShowTrackerComments -> detailsScreenState.setShowCommentsDialog(true)
+            DetailsAction.ShowTrackerReviews -> detailsScreenState.setShowReviewsDialog(true)
             DetailsAction.ToggleList -> {
                 openPaneTab(DETAILS_TAB_CHAPTERS)
             }
@@ -1583,6 +1585,8 @@ private fun DetailsScreenContent(
                                         supplementalMetadataProperties = supplementalMetadataProperties,
                                         supplementalSections = supplementalSections,
                                         supplementalActions = supplementalActions,
+                                        trackerCommentCount = supplementalCommentThreads.size,
+                                        trackerReviewCount = supplementalReviews.size,
                                         resolvedContentType = contentType,
                                         resolvedMetadataLanguage = resolvedMetadataLanguage,
                                         resolvedReadingLanguage = resolvedReadingLanguage,
@@ -1804,6 +1808,8 @@ private fun DetailsScreenContent(
                                 supplementalMetadataProperties = supplementalMetadataProperties,
                                 supplementalSections = supplementalSections,
                                 supplementalActions = supplementalActions,
+                                trackerCommentCount = supplementalCommentThreads.size,
+                                trackerReviewCount = supplementalReviews.size,
                                 resolvedContentType = contentType,
                                 resolvedMetadataLanguage = resolvedMetadataLanguage,
                                 resolvedReadingLanguage = resolvedReadingLanguage,

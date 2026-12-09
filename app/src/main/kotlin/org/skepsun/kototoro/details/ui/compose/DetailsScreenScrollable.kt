@@ -181,6 +181,8 @@ internal fun DetailsScrollableContent(
     supplementalMetadataProperties: List<Pair<String, String>>,
     supplementalSections: List<EntityRelationSection>,
     supplementalActions: List<DetailsSupplementAction>,
+    trackerCommentCount: Int = 0,
+    trackerReviewCount: Int = 0,
     resolvedContentType: ContentType?,
     resolvedMetadataLanguage: String?,
     resolvedReadingLanguage: String?,
@@ -472,6 +474,10 @@ internal fun DetailsScrollableContent(
                 horizontalPadding = outerHorizontalPadding,
                 onSearchTitle = { title -> onActionClick(DetailsAction.SearchTitleEverywhere(title)) },
                 onOpenContent = { content -> onActionClick(DetailsAction.OpenContent(content)) },
+                trackerCommentCount = trackerCommentCount,
+                trackerReviewCount = trackerReviewCount,
+                onOpenTrackerComments = { onActionClick(DetailsAction.ShowTrackerComments) },
+                onOpenTrackerReviews = { onActionClick(DetailsAction.ShowTrackerReviews) },
                 modifier = Modifier.bringIntoViewRequester(ratingBringIntoView),
             )
         }

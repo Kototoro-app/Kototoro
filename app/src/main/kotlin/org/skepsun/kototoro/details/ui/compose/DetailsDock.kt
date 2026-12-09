@@ -1319,6 +1319,8 @@ sealed interface DetailsAction {
     data object OpenReadingRecord : DetailsAction
     data object ToggleSafe : DetailsAction
     data object ToggleList : DetailsAction
+    data object ShowTrackerComments : DetailsAction
+    data object ShowTrackerReviews : DetailsAction
     data object ToggleGrid : DetailsAction
     data object ToggleBookmarkView : DetailsAction
     data object Resume : DetailsAction

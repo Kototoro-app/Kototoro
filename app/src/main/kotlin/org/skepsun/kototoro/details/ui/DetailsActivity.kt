@@ -204,6 +204,8 @@ class DetailsActivity :
             DetailsAction.Download -> Unit
             DetailsAction.OpenReadingRecord -> Unit
 
+            DetailsAction.ShowTrackerComments,
+            DetailsAction.ShowTrackerReviews,
             DetailsAction.ToggleList,
             DetailsAction.ToggleGrid,
             DetailsAction.ToggleBookmarkView -> Unit

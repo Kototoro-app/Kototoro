@@ -1,5 +1,9 @@
 package org.skepsun.kototoro.details.ui.compose
 
+import androidx.compose.material3.Text
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -59,6 +63,11 @@ internal fun DetailsRatingHost(
     onSearchTitle: (String) -> Unit,
     onOpenContent: (Content) -> Unit,
     modifier: Modifier = Modifier,
+    /** Comments and reviews the linked tracking site returned for this work. */
+    trackerCommentCount: Int = 0,
+    trackerReviewCount: Int = 0,
+    onOpenTrackerComments: () -> Unit = {},
+    onOpenTrackerReviews: () -> Unit = {},
 ) {
     var deselected by rememberSaveable(content.id) { mutableStateOf(emptyList<String>()) }
     var showComments by rememberSaveable { mutableStateOf(false) }
@@ -91,7 +100,8 @@ internal fun DetailsRatingHost(
             add(RatingSyncTarget(key, trackerTitles.getValue(linked.service), selected = key !in deselected))
         }
     }
-    if (community == null && scores.isEmpty() && targets.isEmpty()) return
+    val hasTrackerDiscussion = trackerCommentCount > 0 || trackerReviewCount > 0
+    if (community == null && scores.isEmpty() && targets.isEmpty() && !hasTrackerDiscussion) return
 
     fun selectedTrackers(): Set<ScrobblerService> = boundTrackers
         .map { it.service }
@@ -125,6 +135,23 @@ internal fun DetailsRatingHost(
         onShowSources = showSources,
         communityTargetKey = COMMUNITY_TARGET,
     )
+    if (hasTrackerDiscussion) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(horizontal = horizontalPadding),
+        ) {
+            if (trackerCommentCount > 0) {
+                OutlinedButton(onClick = onOpenTrackerComments) {
+                    Text("${stringResource(R.string.details_comments)} · $trackerCommentCount")
+                }
+            }
+            if (trackerReviewCount > 0) {
+                OutlinedButton(onClick = onOpenTrackerReviews) {
+                    Text("${stringResource(R.string.details_reviews)} · $trackerReviewCount")
+                }
+            }
+        }
+    }
     }
 
     if (showComments) {
