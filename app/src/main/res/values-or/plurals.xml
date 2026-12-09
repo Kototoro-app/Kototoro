@@ -64,4 +64,36 @@
         <item quantity="one">%1$dଟି ଟାଇଟଲ୍ ଲଗାତାର %2$dଥର କିମ୍ବା ଅଧିକ ଚେକ୍‌ରେ ବିଫଳ ହୋଇଛି</item>
         <item quantity="other">%1$dଟି ଟାଇଟଲ୍ ଲଗାତାର %2$dଥର କିମ୍ବା ଅଧିକ ଚେକ୍‌ରେ ବିଫଳ ହୋଇଛନ୍ତି</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">%1$d ସମ୍ଭାବ୍ୟ ନକଲ ସମୂହ ଏହି ଆମଦାନୀ ସହିତ ଆସିଛି।</item>
+        <item quantity="other">%1$d ସମ୍ଭାବ୍ୟ ନକଲ ସମୂହ ଏହି ଆମଦାନୀ ସହିତ ଆସିଛନ୍ତି।</item>
+    </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">%1$d କୃତି</item>
+        <item quantity="other">%1$d କୃତିଗୁଡ଼ିକ</item>
+    </plurals>
+    <plurals name="search_failure_count">
+        <item quantity="one">%d ବିଫଳ</item>
+        <item quantity="other">%d ବିଫଳ</item>
+    </plurals>
+    <plurals name="search_result_count">
+        <item quantity="one">%d ଫଳାଫଳ</item>
+        <item quantity="other">%d ଫଳାଫଳ</item>
+    </plurals>
+    <plurals name="search_result_count_so_far">
+        <item quantity="one">%d ଫଳାଫଳ ଏପର୍ଯ୍ୟନ୍ତ</item>
+        <item quantity="other">%d ଫଳାଫଳ ଏପର୍ଯ୍ୟନ୍ତ</item>
+    </plurals>
+    <plurals name="search_retrying_sources">
+        <item quantity="one">%d ସୋର୍ସ ପୁଣି ଚେଷ୍ଟା କରାଯାଉଛି…</item>
+        <item quantity="other">%d ସୋର୍ସ ପୁଣି ଚେଷ୍ଟା କରାଯାଉଛି…</item>
+    </plurals>
+    <plurals name="search_source_progress">
+        <item quantity="one">%1$d/%2$d ସୋର୍ସ</item>
+        <item quantity="other">%1$d/%2$d ସୋର୍ସ</item>
+    </plurals>
+    <plurals name="search_sources_searched">
+        <item quantity="one">%d ସୋର୍ସ ସନ୍ଧାନ କରାଯାଇଛି</item>
+        <item quantity="other">%d ସୋର୍ସ ସନ୍ଧାନ କରାଯାଇଛି</item>
+    </plurals>
 </resources>

@@ -64,4 +64,36 @@
         <item quantity="one">ශීර්ෂකය %1$d ක් පරීක්ෂාවන් %2$d ක් හෝ වැඩි ගණනක් අසමත් විය</item>
         <item quantity="other">ශීර්ෂක %1$d ක් පරීක්ෂාවන් %2$d ක් හෝ වැඩි ගණනක් අසමත් විය</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">මෙම ආයාතය සමඟ හැකි අනුපිටපත් කණ්ඩායම් %1$dක් පැමිණියේය.</item>
+        <item quantity="other">මෙම ආයාතය සමඟ හැකි අනුපිටපත් කණ්ඩායම් %1$dක් පැමිණියේය.</item>
+    </plurals>
+    <plurals name="search_result_count">
+        <item quantity="one">%d ප්‍රතිඵලය</item>
+        <item quantity="other">%d ප්‍රතිඵල</item>
+    </plurals>
+    <plurals name="search_result_count_so_far">
+        <item quantity="one">%d ප්‍රතිඵලය මෙතෙක්</item>
+        <item quantity="other">%d ප්‍රතිඵල මෙතෙක්</item>
+    </plurals>
+    <plurals name="search_source_progress">
+        <item quantity="one">%1$d/%2$d මූලාශ්‍රය</item>
+        <item quantity="other">%1$d/%2$d මූලාශ්‍ර</item>
+    </plurals>
+    <plurals name="search_failure_count">
+        <item quantity="one">%d අසමත්</item>
+        <item quantity="other">%d අසමත්</item>
+    </plurals>
+    <plurals name="search_sources_searched">
+        <item quantity="one">%d මූලාශ්‍රය සෙවිනි</item>
+        <item quantity="other">%d මූලාශ්‍ර සෙවිනි</item>
+    </plurals>
+    <plurals name="search_retrying_sources">
+        <item quantity="one">%d මූලාශ්‍රය නැවත උත්සාහ කරමින්…</item>
+        <item quantity="other">%d මූලාශ්‍ර නැවත උත්සාහ කරමින්…</item>
+    </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">%1$d කෘතිය</item>
+        <item quantity="other">%1$d කෘති</item>
+    </plurals>
 </resources>

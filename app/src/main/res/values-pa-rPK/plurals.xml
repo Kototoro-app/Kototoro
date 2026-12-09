@@ -64,4 +64,36 @@
         <item quantity="one">%1$d ਟਾਈਟਲ ਲਗਾਤਾਰ %2$d ਜਾਂ ਵੱਧ ਵਾਰ ਫੇਲ੍ਹ ਹੋਇਆ</item>
         <item quantity="other">%1$d ਟਾਈਟਲ ਲਗਾਤਾਰ %2$d ਜਾਂ ਵੱਧ ਵਾਰ ਫੇਲ੍ਹ ਹੋਏ</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">%1$d ممکنہ ڈپلیکیٹ گروپ اس درآمد دے نال آیا۔</item>
+        <item quantity="other">%1$d ممکنہ ڈپلیکیٹ گروپس اس درآمد دے نال آئے۔</item>
+    </plurals>
+    <plurals name="search_result_count">
+        <item quantity="one">%d ਨਤੀਜਾ</item>
+        <item quantity="other">%d ਨਤੀਜੇ</item>
+    </plurals>
+    <plurals name="search_result_count_so_far">
+        <item quantity="one">%d ਨਤੀਜਾ ਹੁਣ ਤੱਕ</item>
+        <item quantity="other">%d ਨਤੀਜੇ ਹੁਣ ਤੱਕ</item>
+    </plurals>
+    <plurals name="search_source_progress">
+        <item quantity="one">%1$d/%2$d ਸੋਰਸ</item>
+        <item quantity="other">%1$d/%2$d ਸੋਰਸ</item>
+    </plurals>
+    <plurals name="search_failure_count">
+        <item quantity="one">%d ਫੇਲ੍ਹ</item>
+        <item quantity="other">%d ਫੇਲ੍ਹ</item>
+    </plurals>
+    <plurals name="search_sources_searched">
+        <item quantity="one">%d ਸੋਰਸ ਖੋਜਿਆ ਗਿਆ</item>
+        <item quantity="other">%d ਸੋਰਸ ਖੋਜੇ ਗਏ</item>
+    </plurals>
+    <plurals name="search_retrying_sources">
+        <item quantity="one">%d ਸੋਰਸ ਦੀ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼…</item>
+        <item quantity="other">%d ਸੋਰਸਾਂ ਦੀ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼…</item>
+    </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">%1$d ਰਚਨਾ</item>
+        <item quantity="other">%1$d ਰਚਨਾਵਾਂ</item>
+    </plurals>
 </resources>
