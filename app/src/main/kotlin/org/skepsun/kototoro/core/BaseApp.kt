@@ -168,16 +168,19 @@ open class BaseApp : App(), Configuration.Provider, SingletonImageLoader.Factory
         // without any screen (WorkManager SuggestionsWorker) never receives ON_RESUME, so the wait is
         // capped at 5 seconds and the scan runs anyway.
         processLifecycleScope.launch(Dispatchers.IO) {
-            withTimeoutOrNull(5_000) {
-                suspendCancellableCoroutine<Unit> { cont ->
-                    val observer = object : DefaultLifecycleObserver {
-                        override fun onResume(owner: LifecycleOwner) {
-                            owner.lifecycle.removeObserver(this)
-                            if (cont.isActive) cont.resume(Unit)
+            // Lifecycle observers may only be added and removed on the main thread.
+            withContext(Dispatchers.Main.immediate) {
+                withTimeoutOrNull(5_000) {
+                    suspendCancellableCoroutine<Unit> { cont ->
+                        val observer = object : DefaultLifecycleObserver {
+                            override fun onResume(owner: LifecycleOwner) {
+                                owner.lifecycle.removeObserver(this)
+                                if (cont.isActive) cont.resume(Unit)
+                            }
                         }
+                        ProcessLifecycleOwner.get().lifecycle.addObserver(observer)
+                        cont.invokeOnCancellation { ProcessLifecycleOwner.get().lifecycle.removeObserver(observer) }
                     }
-                    ProcessLifecycleOwner.get().lifecycle.addObserver(observer)
-                    cont.invokeOnCancellation { ProcessLifecycleOwner.get().lifecycle.removeObserver(observer) }
                 }
             }
             try {

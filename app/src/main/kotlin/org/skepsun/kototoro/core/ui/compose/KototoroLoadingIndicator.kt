@@ -1,6 +1,7 @@
 package org.skepsun.kototoro.core.ui.compose
 
 import android.view.ContextThemeWrapper
+import androidx.compose.foundation.layout.size
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -222,16 +223,16 @@ fun KototoroPullToRefreshBox(
         isExpressiveWindowElapsed = true
     }
 
-    // A refresh that runs behind a paused screen must not keep drawing frames.
+    // A refresh that runs behind a stopped screen must not keep drawing frames; paused screens stay visible.
     val lifecycleOwner = LocalLifecycleOwner.current
-    var isWindowResumed by remember(lifecycleOwner) {
-        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    var isWindowStarted by remember(lifecycleOwner) {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
     }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_RESUME -> isWindowResumed = true
-                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> isWindowResumed = false
+                Lifecycle.Event.ON_START -> isWindowStarted = true
+                Lifecycle.Event.ON_STOP -> isWindowStarted = false
                 else -> Unit
             }
         }
@@ -306,7 +307,7 @@ fun KototoroPullToRefreshBox(
     ) {
         content()
 
-        if ((isRefreshing || displayedDistancePx > 0.5f) && (!isRefreshing || isWindowResumed)) {
+        if ((isRefreshing || displayedDistancePx > 0.5f) && (!isRefreshing || isWindowStarted)) {
             val indicatorModifier = Modifier
                 .align(Alignment.TopCenter)
                 .offset(
@@ -317,7 +318,14 @@ fun KototoroPullToRefreshBox(
                 if (isRefreshing && isExpressiveWindowElapsed) {
                     // Long refresh: the morph indicator's per-frame path allocation is bounded by
                     // handing the same slot to the app's own indicator.
-                    KototoroLoadingIndicator(modifier = indicatorModifier)
+                    // Same box as the morph indicator, so the position and container don't jump.
+                    PullToRefreshDefaults.IndicatorBox(
+                        state = indicatorState,
+                        isRefreshing = true,
+                        modifier = indicatorModifier,
+                    ) {
+                        KototoroLoadingIndicator(modifier = Modifier.size(24.dp))
+                    }
                 } else {
                     // Expressive: the morphing loading indicator instead of the spinning arrow.
                     PullToRefreshDefaults.LoadingIndicator(
