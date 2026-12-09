@@ -26,6 +26,7 @@ class ContentListMapperTrackingBatchTest {
     private val settings = mockk<AppSettings> {
         every { getContentListBadges() } returns 0
         every { isTrackerEnabled } returns false
+        every { isReadingStatusBadgeEnabled } returns false
     }
 
     private val mapper = ContentListMapper(

@@ -8,6 +8,7 @@ import io.mockk.every
 import io.mockk.mockk
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.settings.SettingsDestination
 
 class SettingsSearchHelperTest {
@@ -60,7 +61,7 @@ class SettingsSearchHelperTest {
             .forEach { key ->
                 settings.getValue(key).destination shouldBe SettingsDestination.AppearanceInterfaceSettings
             }
-		settings.getValue("badges_top_left").destination shouldBe SettingsDestination.AppearanceBadgesSettings
+		settings.getValue(AppSettings.KEY_CARD_BADGES).destination shouldBe SettingsDestination.AppearanceBadgesSettings
 		settings.getValue("show_language_preset_filter").destination shouldBe
 			SettingsDestination.AppearanceSearchFiltersSettings
 	}
