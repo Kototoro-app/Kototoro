@@ -936,9 +936,8 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
      * extension repository refresh, where a dead mirror surfaces as a 403 on every row.
      */
     var appUpdateMirrorId: String
-        get() = prefs.getString(KEY_APP_UPDATE_MIRROR, GitHubMirror.NATIVE.value)
-            .orEmpty()
-            .ifBlank { GitHubMirror.NATIVE.value }
+        // Until chosen separately, updates keep using the shared mirror picked before this setting existed.
+        get() = prefs.getString(KEY_APP_UPDATE_MIRROR, null)?.takeIf(String::isNotBlank) ?: gitHubMirrorId
         set(value) = prefs.edit { putString(KEY_APP_UPDATE_MIRROR, value) }
 
     /** Optional remote mirror-manifest URL; falls back to the built-in default when null/blank. */

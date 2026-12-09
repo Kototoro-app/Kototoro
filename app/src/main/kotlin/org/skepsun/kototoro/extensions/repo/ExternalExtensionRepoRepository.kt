@@ -130,13 +130,15 @@ class ExternalExtensionRepoRepository @Inject constructor(
     suspend fun refresh(repo: ExternalExtensionRepo) {
         val refreshed = runCatching { service.fetchRepoDetails(repo.baseUrl, repo.type) }
         val now = System.currentTimeMillis()
+        // Read the row again: it may have been renamed or deleted while the request was running.
+        val current = dao.get(repo.type, repo.baseUrl)?.toDomain() ?: return
         val entity = if (refreshed.isSuccess) {
             refreshed.getOrThrow().copy(
                 // Keep the locally stored name: it may be a user rename. The index only names
                 // the repository on first add, a refresh must not revert it.
-                name = repo.name,
-                shortName = repo.shortName,
-                createdAt = repo.createdAt,
+                name = current.name,
+                shortName = current.shortName,
+                createdAt = current.createdAt,
                 updatedAt = now,
                 lastSuccessAt = now,
                 lastError = null,
@@ -144,13 +146,12 @@ class ExternalExtensionRepoRepository @Inject constructor(
         } else {
             val error = refreshed.exceptionOrNull()
             Log.e(TAG, "refresh:failed type=${repo.type} baseUrl=${repo.baseUrl} message=${error?.message}", error)
-            repo.copy(
+            current.copy(
                 updatedAt = now,
                 lastError = error?.getDisplayMessage(appContext.resources)
                     ?: appContext.getString(R.string.extension_repository_refresh_failed_message),
             ).toEntity()
         }
-        if (dao.get(repo.type, repo.baseUrl) == null) return
         if (entity.baseUrl != repo.baseUrl) {
             dao.delete(repo.type, repo.baseUrl)
         }
@@ -232,9 +233,9 @@ class ExternalExtensionRepoRepository @Inject constructor(
 
     private suspend fun clearCatalogRefreshError(repo: ExternalExtensionRepo) {
         if (repo.lastError == null) return
-        if (dao.get(repo.type, repo.baseUrl) == null) return
+        val current = dao.get(repo.type, repo.baseUrl)?.toDomain() ?: return
         dao.upsert(
-            repo.copy(
+            current.copy(
                 updatedAt = System.currentTimeMillis(),
                 lastError = null,
             ).toEntity(),
@@ -242,9 +243,9 @@ class ExternalExtensionRepoRepository @Inject constructor(
     }
 
     private suspend fun markCatalogRefreshFailed(repo: ExternalExtensionRepo, error: Throwable) {
-        if (dao.get(repo.type, repo.baseUrl) == null) return
+        val current = dao.get(repo.type, repo.baseUrl)?.toDomain() ?: return
         dao.upsert(
-            repo.copy(
+            current.copy(
                 updatedAt = System.currentTimeMillis(),
                 lastError = error.getDisplayMessage(appContext.resources),
             ).toEntity(),

@@ -82,6 +82,20 @@ class ExternalExtensionRepoRepositoryTest : FunSpec({
 		dao.rows[type to baseUrl]!!.name shouldBe "My repo"
 	}
 
+	test("a rename made while a refresh is running is kept") {
+		val dao = FakeRepoDao().also { it.rows[type to baseUrl] = entity("Index name") }
+		val service = mockk<ExtensionRepoService>()
+		val repository = ExternalExtensionRepoRepository(mockk<Context>(relaxed = true), dao, service)
+		val stale = repository.getByType(type).single()
+		coEvery { service.fetchRepoDetails(baseUrl, type) } coAnswers {
+			repository.rename(type, baseUrl, "My repo")
+			remoteDetails("Index name")
+		}
+
+		repository.refresh(stale)
+		dao.rows[type to baseUrl]!!.name shouldBe "My repo"
+	}
+
 	test("a blank rename is ignored") {
 		val dao = FakeRepoDao().also { it.rows[type to baseUrl] = entity("Keep") }
 		val repository = ExternalExtensionRepoRepository(mockk<Context>(relaxed = true), dao, mockk())
