@@ -122,6 +122,9 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
             refreshToken = data.str("refresh_token") ?: token)
     }
 
+    /** Re-reads the account's name and avatar with its current credentials. */
+    suspend fun profile(session: TrackingSession): TrackingSession = identify(session)
+
     private suspend fun identify(session: TrackingSession): TrackingSession {
         val data = when (session.service) {
             1 -> request("https://shikimori.io/api/users/whoami", session = session).jsonObject

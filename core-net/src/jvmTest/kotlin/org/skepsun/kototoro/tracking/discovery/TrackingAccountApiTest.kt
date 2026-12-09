@@ -333,6 +333,21 @@ class TrackingAccountApiTest {
     }
 
     @Test
+    fun `AniList profile lookup fills the avatar of a session saved without one`() = runTest {
+        val client = HttpClient(MockEngine {
+            respondJson("""{"data":{"Viewer":{"id":9,"name":"me","avatar":{"large":"https://s4.anilist.co/a.png"}}}}""")
+        })
+        try {
+            val api = TrackingAccountApi(client, configs)
+            val saved = TrackingSession(2, "token", "refresh", "9", "me")
+            assertEquals(
+                saved.copy(avatarUrl = "https://s4.anilist.co/a.png"),
+                api.profile(saved),
+            )
+        } finally { client.close() }
+    }
+
+    @Test
     fun `TMDB avatar falls back to gravatar and failures never expose the key or session`() = runTest {
         val client = HttpClient(MockEngine { request ->
             if (request.url.encodedPath == "/3/account") respondJson("""{"id":5,"username":"me","avatar":{"gravatar":{"hash":"abc"},"tmdb":{"avatar_path":null}}}""")

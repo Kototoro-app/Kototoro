@@ -40,6 +40,14 @@ final class TrackingAccountsModel: NSObject, ObservableObject, ASWebAuthenticati
         preparing = task
         await task.value
         preparing = nil
+        Task { await backfillProfiles() }
+    }
+
+    /// Accounts connected before avatars were stored have none; read their profiles once and keep the result.
+    private func backfillProfiles() async {
+        guard let api, let changed = try? await api.backfillProfiles(), !changed.isEmpty else { return }
+        for service in changed { try? await persist(service.int32Value) }
+        await refresh()
     }
 
     private func refresh() async {

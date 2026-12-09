@@ -69,6 +69,34 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
         sessions.values.map { IosTrackingAccount(it.service, it.username, it.userId, it.avatarUrl) }
     }
 
+    /**
+     * Sessions saved before avatars were stored, or whose first lookup failed, never show one. Reads each such
+     * profile once and returns the services whose session changed so the caller can persist them.
+     */
+    @Throws(Exception::class)
+    suspend fun backfillProfiles(): List<Int> {
+        val missing = mutex.withLock { sessions.values.filter { it.avatarUrl.isNullOrBlank() } }
+        val updated = mutableListOf<Int>()
+        for (stale in missing) {
+            val fresh = try {
+                api.profile(stale)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                continue
+            }
+            if (fresh.avatarUrl.isNullOrBlank()) continue
+            mutex.withLock {
+                // Skip when the account was replaced or refreshed while the lookup ran.
+                if (sessions[stale.service]?.accessToken == stale.accessToken) {
+                    sessions[stale.service] = fresh
+                    updated += stale.service
+                }
+            }
+        }
+        return updated
+    }
+
     /** Suspends: TMDB fetches a request token before its sign-in page exists. Its redirect returns `request_token`. */
     @Throws(Exception::class)
     suspend fun authorizationUrl(service: Int, state: String, verifier: String): String {
