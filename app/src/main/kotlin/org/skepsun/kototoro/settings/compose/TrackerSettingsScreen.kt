@@ -30,6 +30,8 @@ data class TrackerSettingsUiState(
     val trackerFrequencyFactor: Float,
     val trackSources: Set<String>,
     val isTrackerSkipCompleted: Boolean,
+    val isTrackerSkipNotStarted: Boolean = false,
+    val isTrackerSkipUnread: Boolean = false,
     val isTrackerMarkDuplicatesRead: Boolean,
     /** Tracked works that keep failing their checks; their row opens the check log. */
     val failingCount: Int = 0,
@@ -59,6 +61,8 @@ fun TrackerSettingsScreen(
     onTrackerFrequencyChange: (Float) -> Unit,
     onTrackSourcesChange: (Set<String>) -> Unit,
     onTrackerSkipCompletedChange: (Boolean) -> Unit,
+    onTrackerSkipNotStartedChange: (Boolean) -> Unit,
+    onTrackerSkipUnreadChange: (Boolean) -> Unit,
     onTrackerMarkDuplicatesReadChange: (Boolean) -> Unit,
     onTrackCategoriesClick: () -> Unit,
     onNotificationsSettingsClick: () -> Unit,
@@ -140,6 +144,26 @@ fun TrackerSettingsScreen(
                             summary = stringResource(R.string.tracker_skip_completed_summary),
                             enabled = state.isTrackerEnabled,
                             onCheckedChange = onTrackerSkipCompletedChange,
+                        )
+                    }
+                    item {
+                        SettingsSwitchPreference(
+                            title = stringResource(R.string.tracker_skip_not_started),
+                            iconRes = R.drawable.ic_check,
+                            checked = state.isTrackerSkipNotStarted,
+                            summary = stringResource(R.string.tracker_skip_not_started_summary),
+                            enabled = state.isTrackerEnabled,
+                            onCheckedChange = onTrackerSkipNotStartedChange,
+                        )
+                    }
+                    item {
+                        SettingsSwitchPreference(
+                            title = stringResource(R.string.tracker_skip_unread),
+                            iconRes = R.drawable.ic_check,
+                            checked = state.isTrackerSkipUnread,
+                            summary = stringResource(R.string.tracker_skip_unread_summary),
+                            enabled = state.isTrackerEnabled,
+                            onCheckedChange = onTrackerSkipUnreadChange,
                         )
                     }
                     item {

@@ -27,7 +27,9 @@ class WorkScheduleManager @Inject constructor(
             AppSettings.KEY_TRACKER_FREQUENCY,
             AppSettings.KEY_TRACKER_WIFI_ONLY,
             // Skipping finished titles changes how many a full cycle covers, and so the interval.
-            AppSettings.KEY_TRACKER_SKIP_COMPLETED -> updateWorker(
+            AppSettings.KEY_TRACKER_SKIP_COMPLETED,
+            AppSettings.KEY_TRACKER_SKIP_NOT_STARTED,
+            AppSettings.KEY_TRACKER_SKIP_UNREAD -> updateWorker(
                 scheduler = trackerScheduler,
                 isEnabled = settings.isTrackerEnabled,
                 force = key != AppSettings.KEY_TRACKER_ENABLED,

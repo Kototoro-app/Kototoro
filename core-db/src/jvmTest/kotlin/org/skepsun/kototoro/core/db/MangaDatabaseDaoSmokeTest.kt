@@ -118,6 +118,38 @@ class MangaDatabaseDaoSmokeTest {
     }
 
     @Test
+    fun `skip options leave out unopened and not caught up titles`() = runBlocking {
+        val db = newDb()
+        try {
+            // 1: never opened, 2: caught up, 3: stopped midway, 4: caught up but has new chapters.
+            for (id in 1L..4L) {
+                db.getMangaDao().upsert(MangaEntity(
+                    id = id, title = "Work $id", altTitles = null, url = "$id", publicUrl = "https://example.org/$id",
+                    rating = 0f, isNsfw = false, contentRating = null, coverUrl = "", largeCoverUrl = null,
+                    state = null, authors = null, source = "TEST",
+                ))
+                db.getTracksDao().upsert(TrackEntity(
+                    mangaId = id, lastChapterId = 0, newChapters = if (id == 4L) 2 else 0, lastCheckTime = id,
+                    lastChapterDate = 0, lastResult = TrackEntity.RESULT_NONE, lastError = null,
+                ))
+                if (id != 1L) {
+                    db.getHistoryDao().upsert(HistoryEntity(
+                        mangaId = id, createdAt = 1, updatedAt = 1, chapterId = 1, page = 0, scroll = 0f,
+                        percent = if (id == 3L) 0.5f else 1f, deletedAt = 0, chaptersCount = 1,
+                    ))
+                }
+            }
+            suspend fun queue(notStarted: Boolean, unread: Boolean) =
+                db.getTracksDao().findQueueFiltered(null, notStarted, unread).map { it.mangaId }
+
+            assertEquals(listOf(1L, 2L, 3L, 4L), queue(notStarted = false, unread = false))
+            assertEquals(listOf(2L, 3L, 4L), queue(notStarted = true, unread = false))
+            assertEquals(listOf(1L, 2L), queue(notStarted = false, unread = true))
+            assertEquals(listOf(2L), queue(notStarted = true, unread = true))
+        } finally { db.close() }
+    }
+
+    @Test
     fun `viewing a reminder clears unseen count while retaining pending chapters and discovery time`() = runBlocking {
         val db = newDb()
         try {

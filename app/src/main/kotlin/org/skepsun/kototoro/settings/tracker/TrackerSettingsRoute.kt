@@ -59,6 +59,10 @@ fun TrackerSettingsRoute(
     val trackSources = settings.observeAsState(AppSettings.KEY_TRACK_SOURCES) { trackSources }.value
     val isTrackerSkipCompleted =
         settings.observeAsState(AppSettings.KEY_TRACKER_SKIP_COMPLETED) { isTrackerSkipCompleted }.value
+    val isTrackerSkipNotStarted =
+        settings.observeAsState(AppSettings.KEY_TRACKER_SKIP_NOT_STARTED) { isTrackerSkipNotStarted }.value
+    val isTrackerSkipUnread =
+        settings.observeAsState(AppSettings.KEY_TRACKER_SKIP_UNREAD) { isTrackerSkipUnread }.value
     val isTrackerMarkDuplicatesRead =
         settings.observeAsState(AppSettings.KEY_TRACKER_MARK_DUPLICATES_READ) { isTrackerMarkDuplicatesRead }.value
     val isTrackerWebhookEnabled =
@@ -106,6 +110,8 @@ fun TrackerSettingsRoute(
         trackerFrequencyFactor = trackerFrequencyFactor,
         trackSources = trackSources,
         isTrackerSkipCompleted = isTrackerSkipCompleted,
+        isTrackerSkipNotStarted = isTrackerSkipNotStarted,
+        isTrackerSkipUnread = isTrackerSkipUnread,
         isTrackerMarkDuplicatesRead = isTrackerMarkDuplicatesRead,
         failingCount = failingCount,
         categoriesSummary = categoriesSummary,
@@ -134,6 +140,8 @@ fun TrackerSettingsRoute(
         onTrackerFrequencyChange = { settings.trackerFrequencyFactor = it },
         onTrackSourcesChange = { settings.trackSources = it },
         onTrackerSkipCompletedChange = { settings.isTrackerSkipCompleted = it },
+        onTrackerSkipNotStartedChange = { settings.isTrackerSkipNotStarted = it },
+        onTrackerSkipUnreadChange = { settings.isTrackerSkipUnread = it },
         onTrackerMarkDuplicatesReadChange = { settings.isTrackerMarkDuplicatesRead = it },
         onTrackCategoriesClick = onTrackCategoriesClick,
         onNotificationsSettingsClick = {

@@ -1236,6 +1236,14 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getBoolean(KEY_TRACKER_SKIP_COMPLETED, false)
         set(value) = prefs.edit { putBoolean(KEY_TRACKER_SKIP_COMPLETED, value) }
 
+    var isTrackerSkipNotStarted: Boolean
+        get() = prefs.getBoolean(KEY_TRACKER_SKIP_NOT_STARTED, false)
+        set(value) = prefs.edit { putBoolean(KEY_TRACKER_SKIP_NOT_STARTED, value) }
+
+    var isTrackerSkipUnread: Boolean
+        get() = prefs.getBoolean(KEY_TRACKER_SKIP_UNREAD, false)
+        set(value) = prefs.edit { putBoolean(KEY_TRACKER_SKIP_UNREAD, value) }
+
     var isTrackerMarkDuplicatesRead: Boolean
         get() = prefs.getBoolean(KEY_TRACKER_MARK_DUPLICATES_READ, false)
         set(value) = prefs.edit { putBoolean(KEY_TRACKER_MARK_DUPLICATES_READ, value) }
@@ -3464,6 +3472,8 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_PREFERRED_TRACKING_SITE = "preferred_tracking_site"
         const val KEY_TRACKER_NO_NSFW = "tracker_no_nsfw"
         const val KEY_TRACKER_SKIP_COMPLETED = "tracker_skip_completed"
+        const val KEY_TRACKER_SKIP_NOT_STARTED = "tracker_skip_not_started"
+        const val KEY_TRACKER_SKIP_UNREAD = "tracker_skip_unread"
         const val KEY_TRACKER_MARK_DUPLICATES_READ = "tracker_mark_duplicates_read"
         const val KEY_TRACKER_DOWNLOAD = "tracker_download"
         const val KEY_NOTIFICATIONS_SETTINGS = "notifications_settings"

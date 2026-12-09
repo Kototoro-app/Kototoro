@@ -116,11 +116,7 @@ class TrackingRepository @Inject constructor(
         now: Long = System.currentTimeMillis(),
     ): List<ContentTracking> {
         val dao = db.getTracksDao()
-        val queue = if (settings.isTrackerSkipCompleted) {
-            dao.findQueueExceptState(ContentState.FINISHED.name)
-        } else {
-            dao.findQueue()
-        }
+        val queue = trackQueue()
         return selectTrackBatch(
             queue = queue,
             sourceOf = TrackQueueEntry::source,
@@ -135,13 +131,14 @@ class TrackingRepository @Inject constructor(
 
     /** How many tracks [getTracks] can return, which the check interval is spread over. */
     suspend fun getCheckedTracksCount(): Int {
-        val dao = db.getTracksDao()
-        return if (settings.isTrackerSkipCompleted) {
-            dao.getTracksCountExceptState(ContentState.FINISHED.name)
-        } else {
-            dao.getTracksCount()
-        }
+        return trackQueue().size
     }
+
+    private suspend fun trackQueue() = db.getTracksDao().findQueueFiltered(
+        skippedState = ContentState.FINISHED.name.takeIf { settings.isTrackerSkipCompleted },
+        skipNotStarted = settings.isTrackerSkipNotStarted,
+        skipUnread = settings.isTrackerSkipUnread,
+    )
 
     suspend fun getFavouriteUpdatesSummary(): FavouriteUpdatesSummary {
         val trackedCategoryIds = db.getFavouriteCategoriesDao().findAll()

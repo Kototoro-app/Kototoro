@@ -1454,6 +1454,10 @@
     <string name="tracker_wifi_only_summary">Do not check for new chapters using metered network connections</string>
     <string name="tracker_skip_completed">Skip completed titles</string>
     <string name="tracker_skip_completed_summary">Don\'t check titles their source marks as completed</string>
+    <string name="tracker_skip_not_started">Skip titles not started</string>
+    <string name="tracker_skip_not_started_summary">Don\'t check titles you haven\'t opened yet</string>
+    <string name="tracker_skip_unread">Skip titles with unread chapters</string>
+    <string name="tracker_skip_unread_summary">Don\'t check titles you haven\'t caught up with</string>
     <string name="tracker_mark_duplicates_read">Mark repeated chapters as read</string>
     <string name="tracker_mark_duplicates_read_summary">New chapters with the number of a chapter you have read count as read</string>
     <string name="tracker_progress_summary">New chapters: %1$d · Failed: %2$d · Skipped: %3$d</string>

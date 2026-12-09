@@ -44,6 +44,28 @@ abstract class TracksDao : MangaQueryBuilder.ConditionCallback {
     )
     abstract suspend fun findQueueExceptState(skippedState: String): List<TrackQueueEntry>
 
+    /**
+     * [findQueue] narrowed by the reader's skip options: titles in [skippedState] (null keeps all), titles never
+     * opened, and titles that still have something unread (new chapters, or history short of the end).
+     */
+    @Query(
+        "SELECT tracks.manga_id AS manga_id, manga.source AS source, " +
+            "IFNULL(track_schedule.next_check_time, 0) AS next_check_time FROM tracks " +
+            "LEFT JOIN manga ON manga.manga_id = tracks.manga_id " +
+            "LEFT JOIN track_schedule ON track_schedule.manga_id = tracks.manga_id " +
+            "LEFT JOIN history ON history.manga_id = tracks.manga_id AND history.deleted_at = 0 " +
+            "WHERE (:skippedState IS NULL OR manga.state IS NULL OR manga.state != :skippedState) " +
+            "AND (NOT :skipNotStarted OR history.manga_id IS NOT NULL) " +
+            "AND (NOT :skipUnread OR (tracks.chapters_new = 0 AND " +
+            "(history.manga_id IS NULL OR history.percent < 0 OR history.percent >= 0.999))) " +
+            "ORDER BY tracks.last_check_time ASC",
+    )
+    abstract suspend fun findQueueFiltered(
+        skippedState: String?,
+        skipNotStarted: Boolean,
+        skipUnread: Boolean,
+    ): List<TrackQueueEntry>
+
     @Query(
         "SELECT COUNT(*) FROM tracks LEFT JOIN manga ON manga.manga_id = tracks.manga_id " +
             "WHERE manga.state IS NULL OR manga.state != :skippedState",
