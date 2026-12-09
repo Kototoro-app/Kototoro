@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.core.prefs.ReaderMode
+import org.skepsun.kototoro.core.prefs.ReaderProgressPosition
 import org.skepsun.kototoro.core.prefs.ReaderSideProgressSettings
 
 class ReaderProgressPositionTest {
@@ -38,5 +39,24 @@ class ReaderProgressPositionTest {
         assertEquals(emptySet<ReaderMode>(), ReaderSideProgressSettings.modesFromLegacyPosition("BOTTOM"))
         assertEquals(ReaderMode.entries.toSet(), ReaderSideProgressSettings.modesFromLegacyPosition("LEFT"))
         assertEquals(ReaderSideProgressSettings.defaultModes, ReaderSideProgressSettings.modesFromLegacyPosition("AUTO"))
+    }
+
+    @Test
+    fun `without a side bar the floating column and the title keep their place`() {
+        ReaderProgressPosition.entries.forEach { position ->
+            val placement = resolveReaderFloatingPlacement(sideProgressActive = false, sideProgressPosition = position)
+            assertFalse(placement.onStart)
+            assertEquals(62.dp, placement.titleBottomInset)
+        }
+    }
+
+    @Test
+    fun `a side bar moves the floating column to the opposite side and drops the title`() {
+        val barOnRight = resolveReaderFloatingPlacement(sideProgressActive = true, sideProgressPosition = ReaderProgressPosition.RIGHT)
+        assertTrue(barOnRight.onStart)
+        assertEquals(16.dp, barOnRight.titleBottomInset)
+        val barOnLeft = resolveReaderFloatingPlacement(sideProgressActive = true, sideProgressPosition = ReaderProgressPosition.LEFT)
+        assertFalse(barOnLeft.onStart)
+        assertEquals(16.dp, barOnLeft.titleBottomInset)
     }
 }

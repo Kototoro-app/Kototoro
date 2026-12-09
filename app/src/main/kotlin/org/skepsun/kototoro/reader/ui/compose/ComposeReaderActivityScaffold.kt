@@ -203,6 +203,32 @@ private val ReaderInfoBarItemSpacing = 10.dp
 private val ReaderFloatingControlInset = 62.dp
 private val ReaderFloatingControlHeight = 44.dp
 
+/** The bottom distance of the chapter title when no horizontal progress bar is under it. */
+private val ReaderChapterTitleSideProgressInset = 16.dp
+
+/**
+ * Where the floating column sits (which side) and how far above the navigation bar the bottom chapter title is.
+ * The column keeps its height in both cases.
+ */
+internal data class ReaderFloatingPlacement(val onStart: Boolean, val titleBottomInset: Dp)
+
+/**
+ * With the horizontal progress bar the floating column is at the end of the row and the chapter title above the bar.
+ * The side (vertical) progress bar leaves nothing under the title, so it drops to the bottom, and the column moves to
+ * the side opposite the bar: the buttons stack vertically and would otherwise run into the bar's track.
+ */
+internal fun resolveReaderFloatingPlacement(
+    sideProgressActive: Boolean,
+    sideProgressPosition: ReaderProgressPosition,
+): ReaderFloatingPlacement = if (sideProgressActive) {
+    ReaderFloatingPlacement(
+        onStart = sideProgressPosition == ReaderProgressPosition.RIGHT,
+        titleBottomInset = ReaderChapterTitleSideProgressInset,
+    )
+} else {
+    ReaderFloatingPlacement(onStart = false, titleBottomInset = ReaderFloatingControlInset)
+}
+
 @Immutable
 internal data class ComposeReaderChromeState(
     val controlsVisible: Boolean = true,
@@ -697,6 +723,7 @@ internal fun ComposeReaderActivityScaffold(
             floatingControlsPinned = state.options.floatingControlsPinned,
         )
         val floatingControlExitOffset = with(LocalDensity.current) { 32.dp.roundToPx() }
+        val floatingPlacement = resolveReaderFloatingPlacement(verticalProgress, state.sideProgress.position)
         AnimatedVisibility(
             visible = bottomChromeVisibility.visible && !(isTvPresentation && expandedPanelVisible),
             enter = slideInVertically { it }.whenReaderAnimationsEnabled(!state.eInkModeEnabled),
@@ -733,7 +760,7 @@ internal fun ComposeReaderActivityScaffold(
                             .align(Alignment.BottomCenter)
                             .navigationBarsPadding()
                             .padding(horizontal = 12.dp)
-                            .padding(bottom = ReaderFloatingControlInset),
+                            .padding(bottom = floatingPlacement.titleBottomInset),
                     )
                 }
                 if (bottomChromeVisibility.floatingControlsVisible) {
@@ -742,17 +769,26 @@ internal fun ComposeReaderActivityScaffold(
                     // 常驻开关（issue #683）只放宽外层的“控件可见”条件，章节面板照旧让位。
                     AnimatedVisibility(
                         visible = !state.chaptersVisible,
-                        enter = slideInHorizontally { it + floatingControlExitOffset }
-                            .whenReaderAnimationsEnabled(!state.eInkModeEnabled),
-                        exit = slideOutHorizontally { it + floatingControlExitOffset }
-                            .whenReaderAnimationsEnabled(!state.eInkModeEnabled),
+                        enter = slideInHorizontally {
+                            if (floatingPlacement.onStart) -(it + floatingControlExitOffset) else it + floatingControlExitOffset
+                        }.whenReaderAnimationsEnabled(!state.eInkModeEnabled),
+                        exit = slideOutHorizontally {
+                            if (floatingPlacement.onStart) -(it + floatingControlExitOffset) else it + floatingControlExitOffset
+                        }.whenReaderAnimationsEnabled(!state.eInkModeEnabled),
                         modifier = Modifier
-                            .align(Alignment.BottomEnd)
+                            .align(
+                                when {
+                                    floatingPlacement.onStart -> AbsoluteAlignment.BottomLeft
+                                    // The side bar is on the left: the column keeps the end it always had.
+                                    else -> Alignment.BottomEnd
+                                },
+                            )
                             .navigationBarsPadding()
-                            .padding(end = 16.dp, bottom = ReaderFloatingControlInset),
+                            .padding(horizontal = 16.dp)
+                            .padding(bottom = ReaderFloatingControlInset),
                     ) {
                         Column(
-                            horizontalAlignment = Alignment.End,
+                            horizontalAlignment = if (floatingPlacement.onStart) AbsoluteAlignment.Left else Alignment.End,
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = if (showFloatingControlLabels) {
                                 Modifier.width(IntrinsicSize.Max).widthIn(max = 200.dp)
