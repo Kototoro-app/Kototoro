@@ -18,6 +18,8 @@ struct ContentView: View {
     @State private var resumed: CategoryContent?
     @AppStorage(ContentSpace.key) private var space = ""
     @AppStorage(ContentSpace.enabledKey) private var spacesEnabled = true
+    /// The tab bar minimizes while scrolling down and returns on scrolling up, like Apple Music's; on by default.
+    @AppStorage(TabBarSettings.minimizeKey) private var minimizesTabBar = true
 
     private var resumeLatest: IosLibraryEntry? {
         ContentSpace.latest(in: library.history, enabled: spacesEnabled, space: space)
@@ -48,13 +50,14 @@ struct ContentView: View {
                 GlobalSearchView(query: $globalSearchQuery)
             }
         }
+        // Scrolling down folds the tab bar into a compact control and the continue-reading accessory moves inline
+        // beside it (`tabViewBottomAccessoryPlacement == .inline`); scrolling up restores both.
+        .tabBarMinimizeBehavior(minimizesTabBar ? .onScrollDown : .never)
         // The global search belongs to its own tab: `.searchable` on the TabView is inherited by every tab's
         // navigation bar and showed a second search field under the library and browse titles.
         .tabViewSearchActivation(.searchTabSelection)
         .tabViewStyle(.sidebarAdaptable)
         .modifier(MainTabPlacement())
-        // Switching sections is more frequent than resuming; keep every tab reachable while scrolling.
-        .tabBarMinimizeBehavior(.never)
         .continueReadingAccessory(
             enabled: !ReaderPresence.shared.shouldSuppressAccessory && latest != nil
         )

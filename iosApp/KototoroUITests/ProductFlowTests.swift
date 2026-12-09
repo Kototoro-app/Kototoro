@@ -995,6 +995,31 @@ final class ProductFlowTests: XCTestCase {
         keepScreenshot(app, "Kototoro 页：下半部分")
     }
 
+    /// The tab bar folds away on scrolling down unless the setting is turned off; it is on by default.
+    @MainActor
+    func testTabBarMinimizeSettingIsOnByDefault() throws {
+        let app = XCUIApplication(); app.launch()
+        app.tabBars.buttons["设置"].tap()
+        let row = app.buttons["settings.tabBar"]
+        XCTAssertTrue(row.waitForExistence(timeout: 20), app.debugDescription)
+        row.tap()
+        let toggle = app.switches["settings.tabBar.minimize"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(toggle.value as? String, "1", "Minimizing on scroll is on by default")
+        func settles(on value: String) {
+            let reached = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                (toggle.value as? String) == value
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter().wait(for: [reached], timeout: 5), .completed, "The switch should read \(value)")
+        }
+        // The row spans the width; its switch sits at the trailing end.
+        func flip() { toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap() }
+        flip()
+        settles(on: "0")
+        flip()
+        settles(on: "1")
+    }
+
     /// Resuming from the same details page that just played must continue, not restart (no relaunch in between).
     @MainActor
     func testCmsResumeFromSameDetailsAfterPlayback() throws {

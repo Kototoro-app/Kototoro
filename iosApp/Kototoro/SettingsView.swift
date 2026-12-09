@@ -40,6 +40,10 @@ struct SettingsView: View {
                     SettingsEntry("详情页", symbol: "photo.on.rectangle", color: .pink) { DetailsPanoramaValue() }
                 }
                 .accessibilityIdentifier("settings.details")
+                NavigationLink { TabBarSettingsPage() } label: {
+                    SettingsEntry("导航栏", symbol: "dock.rectangle", color: .blue) { TabBarValue() }
+                }
+                .accessibilityIdentifier("settings.tabBar")
             }
             Section("数据") {
                 // The queue and its settings are one page: speed and retries sit under the queue there.
@@ -209,6 +213,36 @@ struct DetailsSettingsPage: View {
     var body: some View {
         Form { PanoramaSettingsSection() }
             .navigationTitle("详情页")
+    }
+}
+
+/// The keys of the main tab bar's behaviour.
+enum TabBarSettings {
+    /// Whether scrolling down folds the tab bar into a compact control; on by default.
+    static let minimizeKey = "tabBar.minimizeOnScroll"
+}
+
+/// Summary of the tab bar setting.
+private struct TabBarValue: View {
+    @AppStorage(TabBarSettings.minimizeKey) private var minimizes = true
+    var body: some View {
+        Text(minimizes ? String(localized: "滚动时收起") : String(localized: "始终显示"))
+    }
+}
+
+/// How the main tab bar behaves while a page scrolls.
+struct TabBarSettingsPage: View {
+    @AppStorage(TabBarSettings.minimizeKey) private var minimizes = true
+    var body: some View {
+        Form {
+            Section {
+                Toggle("向下滚动时收起", isOn: $minimizes)
+                    .accessibilityIdentifier("settings.tabBar.minimize")
+            } footer: {
+                Text("向下滚动时导航栏收成一个紧凑的控件，继续阅读按钮移到它旁边；向上滚动时恢复。")
+            }
+        }
+        .navigationTitle("导航栏")
     }
 }
 
