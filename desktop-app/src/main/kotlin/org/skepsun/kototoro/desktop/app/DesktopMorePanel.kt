@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.desktop.app
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -82,6 +83,15 @@ internal fun DesktopMorePanel(controller: DesktopController, enabled: Boolean, o
 
     // Every entry draws its page in the detail pane; nothing leaves this page for a screen of its own.
     val open: (DesktopMoreEntry) -> Unit = { entry -> opened = entry }
+    // The pages' own show* methods also load their data; opening one in place has to load it here.
+    LaunchedEffect(opened) {
+        when (opened) {
+            DesktopMoreEntry.STORAGE -> controller.loadStoragePage()
+            DesktopMoreEntry.DOWNLOADS -> controller.loadDownloadsPage()
+            DesktopMoreEntry.CRASH_LOGS -> controller.loadCrashLogsPage()
+            else -> Unit
+        }
+    }
     val topInset = Modifier.padding(top = LocalDesktopTopInset.current)
     // Read here, in composition: the AnimatedContent transitionSpec is not composable in this Compose version.
     val siblingShiftPx = with(LocalDensity.current) { MoreSiblingShift.roundToPx() }

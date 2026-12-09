@@ -20,8 +20,6 @@ import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
-import java.nio.file.attribute.BasicFileAttributes
-import java.security.MessageDigest
 import java.util.Random
 import java.util.TreeMap
 import java.util.concurrent.locks.ReadWriteLock
@@ -80,11 +78,6 @@ object DexJarConverter {
 
     private fun convertLocked(source: Path, target: Path, extraEntries: Map<String, ByteArray>): DexConversionReport {
         val directory = target.toAbsolutePath().parent ?: Path.of(".")
-        val cached = directory.resolve("converted-${cacheKey(source)}.jar")
-        if (hasContent(cached)) {
-            copyAtomically(cached, target)
-            return DexConversionReport(dexEntries(source).count, classFilesIn(cached), emptyList())
-        }
         val dexSources = dexEntries(source)
         val temporary = Files.createTempFile(directory, ".convert-", ".tmp")
         try {
@@ -109,34 +102,8 @@ object DexJarConverter {
                 }
             }
             if (classes == 0) throw DexConversionException(DexConversionFailure.NO_DEX)
-            runCatching { copyAtomically(temporary, cached) }
             moveAtomically(temporary, target)
             return DexConversionReport(dexSources.count, classes, broken, repaired)
-        } finally {
-            Files.deleteIfExists(temporary)
-        }
-    }
-
-    private fun cacheKey(source: Path): String {
-        val attributes = Files.readAttributes(source, BasicFileAttributes::class.java)
-        val identity = "$VERSION|${source.toAbsolutePath()}|${attributes.size()}|${attributes.lastModifiedTime().toMillis()}"
-        return MessageDigest.getInstance("SHA-256").digest(identity.toByteArray())
-            .joinToString("") { "%02x".format(it) }
-            .take(32)
-    }
-
-    private fun hasContent(path: Path): Boolean = Files.isRegularFile(path) && Files.size(path) > 0L
-
-    private fun classFilesIn(jar: Path): Int = ZipFile(jar.toFile()).use { zip ->
-        zip.entries().asSequence().count { !it.isDirectory && it.name.endsWith(".class") }
-    }
-
-    private fun copyAtomically(from: Path, to: Path) {
-        val directory = to.toAbsolutePath().parent ?: Path.of(".")
-        val temporary = Files.createTempFile(directory, ".convert-", ".tmp")
-        try {
-            Files.copy(from, temporary, StandardCopyOption.REPLACE_EXISTING)
-            moveAtomically(temporary, to)
         } finally {
             Files.deleteIfExists(temporary)
         }

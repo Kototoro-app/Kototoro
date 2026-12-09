@@ -1,5 +1,11 @@
 package org.skepsun.kototoro.desktop.app
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.State
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -84,14 +90,41 @@ private fun registryInt(path: String, name: String): Int? = runCatching {
     RegistryHexValue.find(output)?.groupValues?.get(1)?.toLongOrNull(16)?.toInt()
 }.getOrNull()
 
+private val isWindows = System.getProperty("os.name").orEmpty().startsWith("Windows", ignoreCase = true)
+
+private val initialLightThemeValue by lazy { registryInt(PersonalizeKey, "AppsUseLightTheme") }
+private val initialAccentValue by lazy { registryInt(AccentKey, "AccentColor") }
+
+/**
+ * A Windows registry value that follows system changes. Only the first read blocks composition; `reg query` then
+ * runs off the UI thread.
+ */
+@Composable
+private fun registryState(path: String, name: String, initial: () -> Int?): State<Int?> =
+    produceState(remember { initial() }, path, name) {
+        while (true) {
+            delay(RegistryPollMillis)
+            value = withContext(Dispatchers.IO) { registryInt(path, name) }
+        }
+    }
+
+private const val RegistryPollMillis = 5_000L
+
+@Composable
 internal fun resolveDark(mode: DesktopAppearance): Boolean = when (mode) {
-    DesktopAppearance.SYSTEM -> registryInt(PersonalizeKey, "AppsUseLightTheme") == 0
+    DesktopAppearance.SYSTEM -> if (isWindows) {
+        registryState(PersonalizeKey, "AppsUseLightTheme") { initialLightThemeValue }.value == 0
+    } else {
+        isSystemInDarkTheme()
+    }
     DesktopAppearance.LIGHT -> false
     DesktopAppearance.DARK -> true
 }
 
+@Composable
 internal fun systemAccentColor(): Color? {
-    val value = registryInt(AccentKey, "AccentColor") ?: return null
+    if (!isWindows) return null
+    val value = registryState(AccentKey, "AccentColor") { initialAccentValue }.value ?: return null
     val red = value and 0xFF
     val green = (value shr 8) and 0xFF
     val blue = (value shr 16) and 0xFF
