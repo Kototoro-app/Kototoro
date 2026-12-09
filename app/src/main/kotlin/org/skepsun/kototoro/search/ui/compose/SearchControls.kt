@@ -41,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -399,6 +400,7 @@ fun SearchAdvancedFields(
     onSearch: () -> Unit,
     searchEnabled: Boolean,
     modifier: Modifier = Modifier,
+    frosted: Boolean = false,
 ) {
     val fields = SearchAdvancedField.entries
     val focusRequesters = remember { fields.map { FocusRequester() } }
@@ -425,6 +427,7 @@ fun SearchAdvancedFields(
                     focusRequester = focusRequesters[index],
                     onNext = focusRequesters.getOrNull(index + 1)?.let { next -> { next.requestFocus() } },
                     onSearch = onSearch,
+                    frosted = frosted,
                 )
             }
             Text(
@@ -472,9 +475,20 @@ private fun SearchAdvancedRow(
     focusRequester: FocusRequester,
     onNext: (() -> Unit)?,
     onSearch: () -> Unit,
+    frosted: Boolean,
 ) {
     var isFocused by remember { mutableStateOf(false) }
     val colorScheme = MaterialTheme.colorScheme
+    val rowBg = if (frosted) {
+        colorScheme.surfaceContainerHigh.copy(alpha = 0.54f)
+    } else {
+        colorScheme.surfaceContainerHigh
+    }
+    val unfocusedBorder = if (frosted) {
+        colorScheme.outlineVariant.copy(alpha = 0.28f)
+    } else {
+        Color.Transparent
+    }
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
@@ -493,9 +507,13 @@ private fun SearchAdvancedRow(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(colorScheme.surfaceContainerHigh, shape)
-                    .border(2.dp, if (isFocused) colorScheme.primary else Color.Transparent, shape)
-                    .heightIn(min = 48.dp)
+                    .background(rowBg, shape)
+                    .border(
+                        width = if (isFocused) 1.5.dp else if (frosted) 0.5.dp else 0.dp,
+                        color = if (isFocused) colorScheme.primary else unfocusedBorder,
+                        shape = shape,
+                    )
+                    .heightIn(min = 46.dp)
                     .padding(start = 14.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -566,63 +584,20 @@ private fun segmentShape(index: Int, count: Int): Shape {
     return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
 }
 
-@Composable
-fun SearchFeedbackCard(
-    message: String,
-    modifier: Modifier = Modifier,
-    loading: Boolean = false,
-    isError: Boolean = false,
-    onRetry: (() -> Unit)? = null,
-) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = if (isError) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (loading) {
-                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-            } else {
-                Icon(
-                    imageVector = Icons.Filled.Search,
-                    contentDescription = null,
-                    tint = if (isError) MaterialTheme.colorScheme.onErrorContainer else
-                        MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (isError) MaterialTheme.colorScheme.onErrorContainer else
-                    MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (onRetry != null) {
-                TextButton(
-                    onClick = onRetry,
-                    modifier = Modifier.tvFocusable(shape = RoundedCornerShape(12.dp), addFocusTarget = false),
-                ) {
-                    Text(stringResource(R.string.retry))
-                }
-            }
-        }
-    }
-}
+/**
+ * True when the main top bar renders the expanded search pill displaying the active page filter
+ * with its own 1-tap clear button, so the in-list [LibrarySearchBanner] can stay hidden.
+ */
+val LocalTopBarShowsActiveLibraryQuery = staticCompositionLocalOf { false }
 
-/** Shown above a library list while the overlay's page tab is filtering it. */
+/** Shown above a library list while the overlay's page tab is filtering it (compact/icon-only top bar fallback). */
 @Composable
 fun LibrarySearchBanner(
     query: String,
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (LocalTopBarShowsActiveLibraryQuery.current) return
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),

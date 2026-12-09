@@ -19,10 +19,19 @@ enum class MALMediaType(val endpoint: String, val discoveryFields: String) {
 
 /** Read-only discovery protocol. The platform supplies authentication and parses the returned JSON text. */
 class MALDiscoveryApi(private val httpClient: HttpClient, private val clientId: String) {
-    suspend fun search(query: String, offset: Int, mediaType: MALMediaType): String {
+    suspend fun search(
+        query: String,
+        offset: Int,
+        mediaType: MALMediaType,
+        limit: Int? = null,
+        nsfw: Boolean = true,
+    ): String {
         val request = request(mediaType).apply {
+            if (limit != null) {
+                url.parameters.append("limit", limit.toString())
+            }
             url.parameters.append("offset", offset.toString())
-            appendDiscoveryParameters(mediaType)
+            appendDiscoveryParameters(mediaType, nsfw)
             // Preserve the original UTF-16 length limit, including its boundary behavior.
             url.parameters.append("q", query.take(64))
         }
@@ -34,10 +43,11 @@ class MALDiscoveryApi(private val httpClient: HttpClient, private val clientId: 
         rankingType: String = "all",
         limit: Int = 20,
         offset: Int = 0,
+        nsfw: Boolean = true,
     ): String {
         val request = request(mediaType, "ranking").apply {
             url.parameters.append("ranking_type", rankingType)
-            appendPagingAndDiscovery(mediaType, limit, offset)
+            appendPagingAndDiscovery(mediaType, limit, offset, nsfw)
         }
         return request.execute()
     }
@@ -48,10 +58,11 @@ class MALDiscoveryApi(private val httpClient: HttpClient, private val clientId: 
         sort: String = "anime_num_list_users",
         limit: Int = 20,
         offset: Int = 0,
+        nsfw: Boolean = true,
     ): String {
         val request = request(MALMediaType.ANIME, "season", year.toString(), season).apply {
             url.parameters.append("sort", sort)
-            appendPagingAndDiscovery(MALMediaType.ANIME, limit, offset)
+            appendPagingAndDiscovery(MALMediaType.ANIME, limit, offset, nsfw)
         }
         return request.execute()
     }
@@ -65,14 +76,22 @@ class MALDiscoveryApi(private val httpClient: HttpClient, private val clientId: 
         expectSuccess = false
     }
 
-    private fun HttpRequestBuilder.appendPagingAndDiscovery(mediaType: MALMediaType, limit: Int, offset: Int) {
+    private fun HttpRequestBuilder.appendPagingAndDiscovery(
+        mediaType: MALMediaType,
+        limit: Int,
+        offset: Int,
+        nsfw: Boolean,
+    ) {
         url.parameters.append("limit", limit.toString())
         url.parameters.append("offset", offset.toString())
-        appendDiscoveryParameters(mediaType)
+        appendDiscoveryParameters(mediaType, nsfw)
     }
 
-    private fun HttpRequestBuilder.appendDiscoveryParameters(mediaType: MALMediaType) {
-        url.parameters.append("nsfw", "true")
+    private fun HttpRequestBuilder.appendDiscoveryParameters(
+        mediaType: MALMediaType,
+        nsfw: Boolean = true,
+    ) {
+        url.parameters.append("nsfw", nsfw.toString())
         url.parameters.append("fields", mediaType.discoveryFields)
     }
 

@@ -64,4 +64,36 @@
         <item quantity="one">%1$d зҵаара %2$d-нтә аиҭагылара аҵыхәтәа</item>
         <item quantity="other">%1$d зҵаарақәа %2$d-нтә аиҭагылара аҵыхәтәа</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">Ари алагара аҟны %1$d дубликаттә гәыԥ иааит.</item>
+        <item quantity="other">Ари алагара аҟны %1$d дубликаттә гәыԥқәа иааит.</item>
+    </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">%1$d аусумҭа</item>
+        <item quantity="other">%1$d аусумҭақәа</item>
+    </plurals>
+    <plurals name="search_failure_count">
+        <item quantity="one">%d агадара</item>
+        <item quantity="other">%d агадара</item>
+    </plurals>
+    <plurals name="search_result_count">
+        <item quantity="one">%d аҽыҵга</item>
+        <item quantity="other">%d аҽыҵгақәа</item>
+    </plurals>
+    <plurals name="search_result_count_so_far">
+        <item quantity="one">%d аҽыҵга иахьаанӡа</item>
+        <item quantity="other">%d аҽыҵгақәа иахьаанӡа</item>
+    </plurals>
+    <plurals name="search_retrying_sources">
+        <item quantity="one">Еиҭаҧшаара: %d ахыҵхырҭа…</item>
+        <item quantity="other">Еиҭаҧшаара: %d ахыҵхырҭақәа…</item>
+    </plurals>
+    <plurals name="search_source_progress">
+        <item quantity="one">%1$d/%2$d ахыҵхырҭа</item>
+        <item quantity="other">%1$d/%2$d ахыҵхырҭақәа</item>
+    </plurals>
+    <plurals name="search_sources_searched">
+        <item quantity="one">%d ахыҵхырҭа аҧшаауп</item>
+        <item quantity="other">%d ахыҵхырҭақәа аҧшаауп</item>
+    </plurals>
 </resources>

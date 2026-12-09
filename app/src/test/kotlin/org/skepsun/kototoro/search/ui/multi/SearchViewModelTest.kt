@@ -253,6 +253,42 @@ class SearchViewModelTest {
         assertEquals(6L, presetId)
     }
 
+    @Test
+    fun `blank initial query stays idle until submitSearch and cancelAndReset clears state`() = runBlocking {
+        val model = model(query = "")
+        assertFalse(model.searchState.value.isSearching)
+        assertFalse(model.searchState.value.hasSearched)
+        assertTrue(model.list.value.isEmpty())
+        coVerify(exactly = 0) { sources.getEnabledSources() }
+
+        model.submitSearch(query = "Naruto")
+        model.awaitIdle()
+        assertEquals("Naruto", model.query)
+        assertTrue(model.searchState.value.hasSearched)
+        assertTrue(model.searchState.value.sections.isNotEmpty())
+
+        model.cancelAndReset()
+        assertEquals("", model.query)
+        assertFalse(model.searchState.value.hasSearched)
+        assertTrue(model.searchState.value.sections.isEmpty())
+    }
+
+    @Test
+    fun `applyFiltersAndAdvanced preserves AUTHOR kind when no advanced criteria are active`() = runBlocking {
+        val model = model(query = "")
+        model.submitSearch(query = "Oda", kind = SearchKind.AUTHOR)
+        model.awaitIdle()
+        assertEquals(SearchKind.AUTHOR, model.kind)
+
+        model.applyFiltersAndAdvanced(
+            filters = SearchFilters(hideEmpty = true),
+            query = "Oda",
+            advancedQuery = null,
+        )
+        model.awaitIdle()
+        assertEquals(SearchKind.AUTHOR, model.kind)
+    }
+
     private fun model(
         query: String = "query",
         kind: SearchKind = SearchKind.SIMPLE,

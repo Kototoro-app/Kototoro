@@ -634,8 +634,8 @@ private fun MainShellTopLevelEntryContent(
             }
         }
         is org.skepsun.kototoro.main.ui.navigation3.SearchNavKey -> {
-            val viewModel = hiltViewModel<org.skepsun.kototoro.search.ui.multi.SearchViewModel, org.skepsun.kototoro.search.ui.multi.SearchViewModel.Factory>(
-                key = "search:${key.query}",
+            val searchViewModel = hiltViewModel<org.skepsun.kototoro.search.ui.multi.SearchViewModel, org.skepsun.kototoro.search.ui.multi.SearchViewModel.Factory>(
+                key = "search:${key.query}:${key.kind}:${key.sourceTypes}:${key.contentKinds}:${key.advancedTitle}:${key.advancedTags}:${key.advancedAuthor}",
             ) { factory ->
                 factory.create(
                     query = key.query,
@@ -650,75 +650,54 @@ private fun MainShellTopLevelEntryContent(
                     contentKindNames = key.contentKinds.split(",").filter { it.isNotBlank() },
                 )
             }
-            RouteLiquidGlassBackdrop(
-                ownerKey = "search:${key.query}",
-                active = true,
-            ) { routeBackdrop ->
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .then(
-                                if (LocalInterfaceStyle.current == InterfaceStyle.IOS) {
-                                    routeBackdrop?.let { Modifier.layerBackdrop(it) } ?: Modifier
-                                } else {
-                                    Modifier
-                                },
-                            ),
-                    ) {
-                        SearchResultsRoute(
-                            viewModel = viewModel,
-                            onBackClick = { mainNavState.pop() },
-                            onOpenContent = { content, sharedElementKey ->
-                                navigateToDetailsWithContent(content, sharedElementKey)
-                            },
-                            onPickContent = { },
-                            onOpenSourceResults = { item ->
-                                if (item.listFilter == null) {
-                                    mainNavigator.openContentList(
-                                        source = item.source,
-                                        filter = ContentListFilter(query = viewModel.query),
-                                        sortOrder = null,
-                                    )
-                                } else {
-                                    mainNavigator.openContentList(item.source, item.listFilter, item.sortOrder)
-                                }
-                            },
-                            onOpenFavouriteCategory = { match, query ->
-                                appRouter.openFavorites(match.category, match.mangaIds, query)
-                            },
-                            onManageLanguagePresets = appRouter::openSourcePresets,
-                            onOpenGlobalTagBlacklist = appRouter::openGlobalTagBlacklist,
-                            onSubmitSearch = { query, kind, sourceTypes, contentKinds, advancedQuery, pinnedOnly, hideEmpty ->
-                                onOpenSearch(
-                                    SearchNavigationRequest(
-                                        query = query,
-                                        kind = kind,
-                                        sourceTypes = sourceTypes,
-                                        contentKinds = contentKinds,
-                                        advancedQuery = advancedQuery,
-                                        pinnedOnly = pinnedOnly,
-                                        hideEmpty = hideEmpty,
-                                        requestId = System.nanoTime(),
-                                    ),
-                                )
-                            },
-                            onShareSelection = { items ->
-                                ShareHelper(activity).shareContentLinks(items)
-                            },
-                            onSaveSelection = { items ->
-                                appRouter.showDownloadDialog(items, rootView)
-                            },
-                            onFavouriteSelection = { items ->
-                                appRouter.showFavoriteDialog(items)
-                            },
-                            isPickMode = false,
+            SearchResultsRoute(
+                viewModel = searchViewModel,
+                onBackClick = { mainNavState.pop() },
+                onOpenContent = { content, sharedElementKey ->
+                    navigateToDetailsWithContent(content, sharedElementKey)
+                },
+                onPickContent = { },
+                onOpenSourceResults = { item ->
+                    if (item.listFilter == null) {
+                        mainNavigator.openContentList(
+                            source = item.source,
+                            filter = ContentListFilter(query = searchViewModel.query),
+                            sortOrder = null,
                         )
+                    } else {
+                        mainNavigator.openContentList(item.source, item.listFilter, item.sortOrder)
                     }
-                }
-            }
+                },
+                onOpenFavouriteCategory = { match, query ->
+                    appRouter.openFavorites(match.category, match.mangaIds, query)
+                },
+                onManageLanguagePresets = appRouter::openSourcePresets,
+                onOpenGlobalTagBlacklist = appRouter::openGlobalTagBlacklist,
+                onSubmitSearch = { query, kind, sourceTypes, contentKinds, advancedQuery, pinnedOnly, hideEmpty ->
+                    onOpenSearch(
+                        SearchNavigationRequest(
+                            query = query,
+                            kind = kind,
+                            sourceTypes = sourceTypes,
+                            contentKinds = contentKinds,
+                            advancedQuery = advancedQuery,
+                            pinnedOnly = pinnedOnly,
+                            hideEmpty = hideEmpty,
+                            requestId = System.nanoTime(),
+                        ),
+                    )
+                },
+                onShareSelection = { items ->
+                    ShareHelper(activity).shareContentLinks(items)
+                },
+                onSaveSelection = { items ->
+                    appRouter.showDownloadDialog(items, rootView)
+                },
+                onFavouriteSelection = { items ->
+                    appRouter.showFavoriteDialog(items)
+                },
+                isPickMode = false,
+            )
         }
     }
 }

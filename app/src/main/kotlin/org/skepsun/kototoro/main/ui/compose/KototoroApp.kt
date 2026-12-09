@@ -79,6 +79,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.skepsun.kototoro.search.domain.LibrarySearchScope
+import org.skepsun.kototoro.search.domain.SearchOverlayScope
+import org.skepsun.kototoro.search.domain.resolveInitialSearchOverlayScope
 import kotlinx.coroutines.flow.StateFlow
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.BuildConfig
@@ -121,6 +123,7 @@ import org.skepsun.kototoro.search.domain.SearchContentKind
 import org.skepsun.kototoro.search.domain.SearchKind
 import org.skepsun.kototoro.search.domain.AdvancedSearchParams
 import org.skepsun.kototoro.search.ui.suggestion.model.TrackingEntity
+import org.skepsun.kototoro.search.ui.compose.LocalTopBarShowsActiveLibraryQuery
 import org.skepsun.kototoro.search.ui.compose.SearchNavigationRequest
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -416,7 +419,6 @@ fun KototoroApp(
     val query = mainAppState.query
     val searchSuggestionState = mainAppState.searchSuggestionState
     val onQueryChanged = mainAppState.onQueryChanged
-    val onSearch = mainAppState.onSearch
     val initialSearchKind = mainAppState.initialSearchKind
     val initialAdvancedQuery = mainAppState.initialAdvancedQuery
     val initialSearchSourceTypes = mainAppState.initialSearchSourceTypes
@@ -428,11 +430,8 @@ fun KototoroApp(
     val onContentSuggestionClick = mainAppState.onContentSuggestionClick
     val onLocalEntitySuggestionClick = mainAppState.onLocalEntitySuggestionClick
     val onTrackingEntitySuggestionClick = mainAppState.onTrackingEntitySuggestionClick
-    val onTagSuggestionClick = mainAppState.onTagSuggestionClick
     val onSourceSuggestionClick = mainAppState.onSourceSuggestionClick
-    val onAuthorSuggestionClick = mainAppState.onAuthorSuggestionClick
     val onDeleteQuery = mainAppState.onDeleteQuery
-    val onVoiceInput = mainAppState.onVoiceInput
     val onOpenListOptions = mainAppState.onOpenListOptions
     val onHomeDisplayOptionsClick = mainAppState.onHomeDisplayOptionsClick
     val onSettingsClick = mainAppState.onSettingsClick
@@ -577,6 +576,9 @@ fun KototoroApp(
     val mainNavState = activeNavigationState.mainNavState
     val librarySearchQueries = mainAppState.librarySearchQueries
     val selectedLibrarySearchScope = mainNavState.selectedTopLevel.librarySearchScope()
+    val activeLibraryQuery by remember(selectedLibrarySearchScope, librarySearchQueries) {
+        selectedLibrarySearchScope?.let(librarySearchQueries::query) ?: MutableStateFlow("")
+    }.collectAsState()
     // A page filter belongs to the page it was typed on: leaving that page drops it, so it never
     // reappears unexpectedly when the page is opened again later.
     LaunchedEffect(selectedLibrarySearchScope, librarySearchQueries) {
@@ -607,6 +609,9 @@ fun KototoroApp(
     val isSearchOverlayMounted by chromeState.isSearchOverlayMounted
     val searchOverlayInitialQuery by chromeState.searchOverlayInitialQuery
     val isSearchOverlayQueryCommitted by chromeState.isSearchOverlayQueryCommitted
+    val searchOverlayProgressState = chromeState.searchOverlayProgress
+    val searchAnchorBoundsInRoot by chromeState.searchAnchorBoundsInRoot
+    val searchOverlayInitialExtensionRequest by chromeState.searchOverlayInitialExtensionRequest
     val isDetailsChromeTransitionPending by chromeState.isDetailsChromeTransitionPending
     val detailsBottomPanelExpansion by chromeState.detailsBottomPanelExpansion
     val detailsBottomObstruction by chromeState.detailsBottomObstruction
@@ -1125,6 +1130,10 @@ fun KototoroApp(
         // The top bar is an overlay sibling of the page content, so DOWN on a chrome stop cannot reach
         // the page on its own. The visible page publishes its first stop here and the bar links to it.
         val contentFocusAnchor = remember { MainContentFocusAnchor() }
+        val topBarShowsActiveLibraryQuery = topBarStyle == TopBarStyle.EXPANDED_SEARCH &&
+            !(isFavoritesRoute && favoritesTabsPosition == FavoritesTabsPosition.INLINE_RAIL) &&
+            (topSegmentedSwitcherState == null ||
+                segmentedSwitcherPlacement(topSegmentedSwitcherState, topBarStyle) != SegmentedSwitcherPlacement.IN_BAR)
         CompositionLocalProvider(
             LocalLiquidGlassBackdrop provides activeLiquidGlassBackdrop,
             LocalLiquidGlassLayerBackdrop provides activeLiquidGlassBackdrop,
@@ -1135,6 +1144,7 @@ fun KototoroApp(
             LocalChromeScrollOverlap provides chromeScrollOverlap,
             LocalScrollbarActive provides isScrollbarActive,
             LocalMainContentFocusAnchor provides contentFocusAnchor,
+            LocalTopBarShowsActiveLibraryQuery provides topBarShowsActiveLibraryQuery,
         ) {
             val immersiveStrength = ((LocalGlassPrefs.current?.immersiveStrengthPercent ?: 65).coerceIn(0, 100)) / 100f
             val immersiveBaseColor = MaterialTheme.colorScheme.surface.copy(alpha = 1f)
@@ -1304,6 +1314,9 @@ fun KototoroApp(
                         }
                     }
 
+                    val searchOverlayFadeProvider: () -> Float = remember(searchOverlayProgressState) {
+                        { computeTopChromeSearchFade(searchOverlayProgressState.value) }
+                    }
                     if (shouldShowChrome && !isImmersiveRoute) {
                         TopChromeGlow(
                             route = chromeTopLevelKey,
@@ -1311,11 +1324,16 @@ fun KototoroApp(
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
                                 .fillMaxWidth()
-                                .graphicsLayer { alpha = chromeAlpha },
+                                .graphicsLayer { alpha = chromeAlpha * searchOverlayFadeProvider() },
                         )
                     }
 
-                    MainTopChrome(
+                        val displayedTopBarQuery = if (selectedLibrarySearchScope != null && activeLibraryQuery.isNotEmpty()) {
+                            activeLibraryQuery
+                        } else {
+                            query
+                        }
+                        MainTopChrome(
                         effectiveTopBarOverrideState = effectiveTopBarOverrideState,
                         isLandscapeNavigation = isLandscapeNavigation,
                         isLayeredSurface = isLayeredSurface,
@@ -1327,6 +1345,7 @@ fun KototoroApp(
                         verticalBarActions = verticalBarActions,
                         effectiveTopBarOffset = effectiveTopBarOffset,
                         chromeAlpha = chromeAlpha,
+                        searchOverlayFadeProvider = searchOverlayFadeProvider,
                         onChromeFocusChanged = { focused -> isChromeFocused = focused },
                         onTopBarHeightMeasured = { newHeight ->
                             if (topBarHeightPx != newHeight) {
@@ -1334,17 +1353,38 @@ fun KototoroApp(
                                 onTopBarHeightChanged(newHeight)
                             }
                         },
-                        query = query,
+                        query = displayedTopBarQuery,
                         titleRes = chromeTopLevelKey.titleRes(),
                         subtitleText = when {
                             isHomeRoute && spaceUiState.switcherEnabled -> spaceUiState.spaces.firstOrNull { it.id == navigationSpaceId }?.title?.takeIf { it.isNotBlank() }
                             else -> null
                         },
                         onSearchClick = {
+                            chromeState.setSearchOverlayInitialExtensionRequest(null)
+                            // Always record the previous global query for dismiss rollback so
+                            // cancelling a Favourites/History search never leaks the page filter
+                            // into Home's global search bar.
                             chromeState.setSearchOverlayInitialQuery(query)
+                            if (selectedLibrarySearchScope != null && activeLibraryQuery.isNotEmpty()) {
+                                onQueryChanged(activeLibraryQuery)
+                            }
                             chromeState.setSearchOverlayQueryCommitted(false)
                             chromeState.setSearchOverlayMounted(true)
                             chromeState.setSearchOverlayVisible(true)
+                        },
+                        onClearSearchQuery = if (selectedLibrarySearchScope != null && activeLibraryQuery.isNotEmpty()) {
+                            {
+                                librarySearchQueries.clear(selectedLibrarySearchScope)
+                                onQueryChanged("")
+                            }
+                        } else {
+                            null
+                        },
+                        hideSearchTrigger = isSearchOverlayMounted,
+                        onSearchAnchorBoundsChanged = { bounds ->
+                            if (!isSearchOverlayMounted) {
+                                chromeState.setSearchAnchorBoundsInRoot(bounds)
+                            }
                         },
                         onOpenListOptions = onOpenListOptions,
                         onDisplayOptionsClick = if (isHomeRoute) onHomeDisplayOptionsClick else null,
@@ -1633,15 +1673,23 @@ fun KototoroApp(
                                             }
                                         },
                                         onOpenSearch = { request ->
-                                            onSearchWithOptions(
-                                                request.query,
-                                                request.kind,
-                                                request.sourceTypes,
-                                                request.contentKinds,
-                                                request.advancedQuery,
-                                                request.pinnedOnly,
-                                                request.hideEmpty,
-                                            )
+                                            if (shouldShowChrome) {
+                                                chromeState.setSearchOverlayInitialQuery(query)
+                                                chromeState.setSearchOverlayInitialExtensionRequest(request)
+                                                chromeState.setSearchOverlayQueryCommitted(false)
+                                                chromeState.setSearchOverlayMounted(true)
+                                                chromeState.setSearchOverlayVisible(true)
+                                            } else {
+                                                onSearchWithOptions(
+                                                    request.query,
+                                                    request.kind,
+                                                    request.sourceTypes,
+                                                    request.contentKinds,
+                                                    request.advancedQuery,
+                                                    request.pinnedOnly,
+                                                    request.hideEmpty,
+                                                )
+                                            }
                                         },
                                         mainShellChrome = {
                                             if (renderedSpaceId == navigationSpaceId) {
@@ -1721,13 +1769,51 @@ fun KototoroApp(
                             "target=$spaceSwitcherFabTargetOffset anchor=$mainAnchorBounds root=$rootBounds"
                     }
                 }
-                if (isSearchOverlayMounted) {
-                    val activeLibraryQuery by remember(selectedLibrarySearchScope, librarySearchQueries) {
-                        selectedLibrarySearchScope?.let(librarySearchQueries::query) ?: MutableStateFlow("")
-                    }.collectAsState()
+                if (isSearchOverlayMounted && !isImmersiveRoute) {
+                    val overlayLibraryScope = selectedLibrarySearchScope.takeIf { !isSearchRoute && !isImmersiveRoute }
+                    val isExploreOverlayHost = !isSearchRoute && !isImmersiveRoute &&
+                        (mainNavState.selectedTopLevel == ExploreNavKey || mainNavState.selectedTopLevel == DiscoverNavKey)
+                    val initialOverlayScope = remember(
+                        overlayLibraryScope,
+                        isExploreOverlayHost,
+                        isBrowseTrackingRecommendationsEnabled,
+                        mainAppState.activeMetadataService,
+                    ) {
+                        resolveInitialSearchOverlayScope(
+                            libraryScope = overlayLibraryScope,
+                            prefersLibraryScope = overlayLibraryScope?.let(librarySearchQueries::prefersPageScope) == true,
+                            isExploreRoute = isExploreOverlayHost,
+                            trackingRecommendationsEnabled = isBrowseTrackingRecommendationsEnabled,
+                            activeMetadataService = mainAppState.activeMetadataService,
+                        )
+                    }
+                    val anchorCapturedContainerSize = remember(isSearchOverlayMounted) {
+                        rootContentBounds?.size
+                    }
+                    val overlayAnchorRect = remember(searchAnchorBoundsInRoot, rootContentBounds, anchorCapturedContainerSize) {
+                        val currentSize = rootContentBounds?.size
+                        val containerResized = anchorCapturedContainerSize != null && currentSize != null && (
+                            kotlin.math.abs(currentSize.width - anchorCapturedContainerSize.width) > 8f ||
+                                kotlin.math.abs(currentSize.height - anchorCapturedContainerSize.height) > 8f
+                            )
+                        if (containerResized) {
+                            null
+                        } else {
+                            SearchBarMorphRect.fromRootBounds(
+                                anchorInRoot = searchAnchorBoundsInRoot,
+                                rootBounds = rootContentBounds,
+                            )
+                        }
+                    }
                     KototoroSearchOverlay(
                         visible = isSearchOverlayVisible,
                         query = query,
+                        restingQuery = if (selectedLibrarySearchScope != null && activeLibraryQuery.isNotEmpty()) {
+                            activeLibraryQuery
+                        } else {
+                            searchOverlayInitialQuery
+                        },
+                        isQueryCommitted = isSearchOverlayQueryCommitted,
                         suggestionState = searchSuggestionState,
                         onRetrySuggestions = mainAppState.onRetrySearchSuggestions,
                         initialSearchKind = initialSearchKind,
@@ -1738,25 +1824,14 @@ fun KototoroApp(
                         activeLanguagePresetId = activeSourcePresetId,
                         blacklistedTagCount = globalTagBlacklist.size,
                         onQueryChanged = onQueryChanged,
-                        onSearch = {
-                            chromeState.setSearchOverlayQueryCommitted(true)
-                            onSearch(it)
-                            chromeState.setSearchOverlayVisible(false)
-                        },
-                        onSearchWithOptions = { searchQuery, kind, sourceTypes, contentKinds, advancedQuery, pinnedOnly, hideEmpty ->
-                            chromeState.setSearchOverlayQueryCommitted(true)
-                            onSearchWithOptions(
-                                searchQuery,
-                                kind,
-                                sourceTypes,
-                                contentKinds,
-                                advancedQuery,
-                                pinnedOnly,
-                                hideEmpty,
-                            )
-                            chromeState.setSearchOverlayVisible(false)
-                        },
+                        onSaveSearchQuery = mainAppState.onSaveSearchQuery,
+                        onOpenDirectLink = mainAppState.onOpenDirectSearchLink,
                         onDismissRequest = { chromeState.setSearchOverlayVisible(false) },
+                        onProgressChanged = chromeState::setSearchOverlayProgress,
+                        anchorRect = overlayAnchorRect,
+                        navigationInsetEdge = navigationInsetEdge,
+                        visibleStartInsetDp = visibleStartInsetDp,
+                        initialExtensionRequest = searchOverlayInitialExtensionRequest,
                         onManageLanguagePresets = onManageLanguagePresets,
                         onOpenGlobalTagBlacklist = {
                             onGlobalTagBlacklistClick()
@@ -1766,6 +1841,8 @@ fun KototoroApp(
                                 if (!isSearchOverlayQueryCommitted) {
                                     onQueryChanged(searchOverlayInitialQuery)
                                 }
+                                chromeState.setSearchOverlayInitialExtensionRequest(null)
+                                chromeState.setSearchOverlayProgress(0f)
                                 chromeState.setSearchOverlayMounted(false)
                                 onSearchOverlayDismiss()
                             }
@@ -1781,34 +1858,37 @@ fun KototoroApp(
                         onTrackingEntitySuggestionClick = {
                             onTrackingEntitySuggestionClick(it)
                         },
-                        onTagSuggestionClick = {
-                            onTagSuggestionClick(it)
-                            chromeState.setSearchOverlayVisible(false)
-                        },
+                        onOpenTrackingWork = mainAppState.onOpenTrackingWork,
+                        onOpenTrackingEntity = mainAppState.onOpenTrackingEntity,
+                        onOpenSourceResults = mainAppState.onOpenSearchSourceResults,
+                        onOpenFavouriteCategory = mainAppState.onOpenFavouriteSearchCategory,
+                        onShareSelection = mainAppState.onShareSearchSelection,
+                        onSaveSelection = mainAppState.onSaveSearchSelection,
+                        onFavouriteSelection = mainAppState.onFavouriteSearchSelection,
                         onSourceSuggestionClick = {
                             onSourceSuggestionClick(it)
-                            chromeState.setSearchOverlayVisible(false)
                         },
                         onSourceToggle = mainAppState.onSearchSourceToggle,
-                        libraryScope = selectedLibrarySearchScope.takeIf { !isSearchRoute && !isImmersiveRoute },
+                        libraryScope = overlayLibraryScope,
                         libraryQuery = activeLibraryQuery,
-                        // Read on every mount: the overlay keeps its own scope state once open.
-                        initialLibraryScope = selectedLibrarySearchScope
-                            ?.let(librarySearchQueries::prefersPageScope) == true,
+                        activeMetadataService = mainAppState.activeMetadataService,
+                        activeSpaceContentType = mainAppState.activeSpaceContentType,
+                        initialOverlayScope = initialOverlayScope,
+                        isExploreHost = isExploreOverlayHost,
                         onLibraryScopeSelected = { selected ->
                             selectedLibrarySearchScope?.let { librarySearchQueries.setPrefersPageScope(it, selected) }
                         },
-                        onActiveLibraryScopeChange = mainAppState.onSearchLibraryScopeChange,
+                        onActiveOverlayScopeChange = mainAppState.onSearchOverlayScopeChange,
                         onApplyLibrarySearch = { libraryQuery ->
+                            chromeState.setSearchOverlayQueryCommitted(true)
                             selectedLibrarySearchScope?.let { mainAppState.onApplyLibrarySearch(it, libraryQuery) }
-                            chromeState.setSearchOverlayVisible(false)
-                        },
-                        onAuthorSuggestionClick = {
-                            onAuthorSuggestionClick(it)
+                            // Keep the active filter owned by librarySearchQueries so switching tabs
+                            // never leaks a page filter into Home or Explore's top search pill.
+                            onQueryChanged("")
                             chromeState.setSearchOverlayVisible(false)
                         },
                         onDeleteQuery = onDeleteQuery,
-                        onVoiceInput = onVoiceInput,
+                        onClearSearchHistory = mainAppState.onClearSearchHistory,
                     )
                 }
                 SpaceTransitionCurtain(

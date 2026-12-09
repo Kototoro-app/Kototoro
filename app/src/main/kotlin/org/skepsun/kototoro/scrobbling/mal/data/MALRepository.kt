@@ -137,9 +137,31 @@ class MALRepository @Inject constructor(
         return db.deleteScrobblingByManga(ScrobblerService.MAL.id, mangaId)
     }
 
-    override suspend fun findContent(query: String, offset: Int, isAnime: Boolean): List<ScrobblerContent> {
+    override suspend fun findContent(query: String, offset: Int, isAnime: Boolean): List<ScrobblerContent> =
+        searchCatalog(query = query, offset = offset, isAnime = isAnime)
+
+    suspend fun searchManga(
+        query: String,
+        offset: Int,
+        limit: Int? = null,
+        nsfw: Boolean = true,
+    ): List<ScrobblerContent> = searchCatalog(
+        query = query,
+        offset = offset,
+        isAnime = false,
+        limit = limit,
+        nsfw = nsfw,
+    )
+
+    private suspend fun searchCatalog(
+        query: String,
+        offset: Int,
+        isAnime: Boolean,
+        limit: Int? = null,
+        nsfw: Boolean = true,
+    ): List<ScrobblerContent> {
         val mediaType = if (isAnime) MALMediaType.ANIME else MALMediaType.MANGA
-        val response = JSONObject(discoveryApi.search(query, offset, mediaType))
+        val response = JSONObject(discoveryApi.search(query, offset, mediaType, limit = limit, nsfw = nsfw))
         check(response.has("data")) { "Invalid response: \"$response\"" }
         return response.getJSONArray("data").mapJSONNotNull { jsonToContent(it, query, mediaType.endpoint) }
     }
@@ -152,9 +174,14 @@ class MALRepository @Inject constructor(
      * @param limit max items per page
      * @param offset pagination offset
      */
-    suspend fun getAnimeRanking(rankingType: String = "all", limit: Int = 20, offset: Int = 0): List<ScrobblerContent> =
+    suspend fun getAnimeRanking(
+        rankingType: String = "all",
+        limit: Int = 20,
+        offset: Int = 0,
+        nsfw: Boolean = true,
+    ): List<ScrobblerContent> =
         parseRankingList(
-            JSONObject(discoveryApi.ranking(MALMediaType.ANIME, rankingType, limit, offset)),
+            JSONObject(discoveryApi.ranking(MALMediaType.ANIME, rankingType, limit, offset, nsfw = nsfw)),
             ANIME_ENDPOINT,
         )
 
@@ -170,21 +197,32 @@ class MALRepository @Inject constructor(
         sort: String = "anime_num_list_users",
         limit: Int = 20,
         offset: Int = 0,
+        nsfw: Boolean = true,
     ): List<ScrobblerContent> = parseRankingList(
-        JSONObject(discoveryApi.seasonalAnime(year, season, sort, limit, offset)),
+        JSONObject(discoveryApi.seasonalAnime(year, season, sort, limit, offset, nsfw = nsfw)),
         ANIME_ENDPOINT,
     )
 
     /** Get manga ranking from MAL. */
-    suspend fun getMangaRanking(rankingType: String = "all", limit: Int = 20, offset: Int = 0): List<ScrobblerContent> =
+    suspend fun getMangaRanking(
+        rankingType: String = "all",
+        limit: Int = 20,
+        offset: Int = 0,
+        nsfw: Boolean = true,
+    ): List<ScrobblerContent> =
         parseRankingList(
-            JSONObject(discoveryApi.ranking(MALMediaType.MANGA, rankingType, limit, offset)),
+            JSONObject(discoveryApi.ranking(MALMediaType.MANGA, rankingType, limit, offset, nsfw = nsfw)),
             MANGA_ENDPOINT,
         )
 
     /** Search anime by text query. */
-    suspend fun searchAnime(query: String, offset: Int): List<ScrobblerContent> {
-        val response = JSONObject(discoveryApi.search(query, offset, MALMediaType.ANIME))
+    suspend fun searchAnime(
+        query: String,
+        offset: Int,
+        limit: Int? = null,
+        nsfw: Boolean = true,
+    ): List<ScrobblerContent> {
+        val response = JSONObject(discoveryApi.search(query, offset, MALMediaType.ANIME, limit = limit, nsfw = nsfw))
         check(response.has("data")) { "Invalid response: \"$response\"" }
         return response.getJSONArray("data").mapJSONNotNull { jo ->
             createDiscoveryContent(jo.getJSONObject("node"), ANIME_ENDPOINT)

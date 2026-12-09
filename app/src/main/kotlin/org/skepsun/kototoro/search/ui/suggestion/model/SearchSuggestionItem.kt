@@ -61,6 +61,21 @@ sealed interface SearchSuggestionItem : ListModel {
         }
     }
 
+    /** Visual grid preview of recent works from the active library page when the query is blank. */
+    data class LibraryPreview(
+        val scope: LibrarySearchScope,
+        val items: List<Content>,
+    ) : SearchSuggestionItem {
+
+        override fun areItemsTheSame(other: ListModel): Boolean {
+            return other is LibraryPreview && other.scope == scope
+        }
+
+        override fun getChangePayload(previousState: ListModel): Any {
+            return ListModelDiffCallback.PAYLOAD_NESTED_LIST_CHANGED
+        }
+    }
+
     data class RecentQuery(
         val query: String,
     ) : SearchSuggestionItem {
@@ -158,4 +173,6 @@ data class TrackingEntity(
     val altName: String? = null,
     val coverUrl: String? = null,
     val url: String? = null,
+    val subtitle: String? = null,
+    val scoreText: String? = null,
 )

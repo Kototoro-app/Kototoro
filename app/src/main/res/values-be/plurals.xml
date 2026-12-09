@@ -56,30 +56,92 @@
     </plurals>
     <plurals name="feed_timeline_updates">
         <item quantity="one">%1$d абнаўленне</item>
+        <item quantity="few">%1$d абнаўленні</item>
+        <item quantity="many">%1$d абнаўленняў</item>
         <item quantity="other">%1$d абнаўленняў</item>
     </plurals>
     <plurals name="history_grouped_sources">
         <item quantity="one">%1$d крыніца</item>
+        <item quantity="few">%1$d крыніцы</item>
+        <item quantity="many">%1$d крыніц</item>
         <item quantity="other">%1$d крыніц</item>
     </plurals>
     <plurals name="home_enabled_sources">
         <item quantity="one">%1$d уключаная крыніца</item>
+        <item quantity="few">%1$d уключаныя крыніцы</item>
+        <item quantity="many">%1$d уключаных крыніц</item>
         <item quantity="other">%1$d уключаных крыніц</item>
     </plurals>
     <plurals name="home_updates_new_chapters">
         <item quantity="one">%1$d новы раздзел</item>
+        <item quantity="few">%1$d новыя раздзелы</item>
+        <item quantity="many">%1$d новых раздзелаў</item>
         <item quantity="other">%1$d новых раздзелаў</item>
     </plurals>
     <plurals name="old_chapters_in_total">
         <item quantity="one">Усяго %1$d стары раздзел</item>
+        <item quantity="few">Усяго %1$d старыя раздзелы</item>
+        <item quantity="many">Усяго %1$d старых раздзелаў</item>
         <item quantity="other">Усяго %1$d старых раздзелаў</item>
     </plurals>
     <plurals name="tracker_failed_in_a_row">
         <item quantity="one">Памылка %1$d раз запар</item>
+        <item quantity="few">Памылка %1$d разы запар</item>
+        <item quantity="many">Памылак: %1$d разоў запар</item>
         <item quantity="other">Памылак: %1$d запар</item>
     </plurals>
     <plurals name="tracker_failing_titles_summary">
         <item quantity="one">%1$d назва не прайшла %2$d праверкі запар ці больш</item>
+        <item quantity="few">%1$d назвы не прайшлі %2$d праверкі запар ці больш</item>
+        <item quantity="many">%1$d назваў не прайшло %2$d праверак запар ці больш</item>
         <item quantity="other">%1$d назваў не прайшло %2$d праверак запар ці больш</item>
+    </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">З гэтым імпартам прыйшла %1$d магчымая група дублікатаў.</item>
+        <item quantity="few">З гэтым імпартам прыйшлі %1$d магчымыя групы дублікатаў.</item>
+        <item quantity="many">З гэтым імпартам прыйшло %1$d магчымых груп дублікатаў.</item>
+        <item quantity="other">З гэтым імпартам прыйшло %1$d магчымых груп дублікатаў.</item>
+    </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">%1$d твор</item>
+        <item quantity="few">%1$d творы</item>
+        <item quantity="many">%1$d твораў</item>
+        <item quantity="other">%1$d твора</item>
+    </plurals>
+    <plurals name="search_failure_count">
+        <item quantity="one">%d няўдача</item>
+        <item quantity="few">%d няўдачы</item>
+        <item quantity="many">%d няўдач</item>
+        <item quantity="other">%d няўдачы</item>
+    </plurals>
+    <plurals name="search_result_count">
+        <item quantity="one">%d вынік</item>
+        <item quantity="few">%d вынікі</item>
+        <item quantity="many">%d вынікаў</item>
+        <item quantity="other">%d выніку</item>
+    </plurals>
+    <plurals name="search_result_count_so_far">
+        <item quantity="one">%d вынік пакуль што</item>
+        <item quantity="few">%d вынікі пакуль што</item>
+        <item quantity="many">%d вынікаў пакуль што</item>
+        <item quantity="other">%d выніку пакуль што</item>
+    </plurals>
+    <plurals name="search_retrying_sources">
+        <item quantity="one">Паўторная спроба: %d крыніца…</item>
+        <item quantity="few">Паўторная спроба: %d крыніцы…</item>
+        <item quantity="many">Паўторная спроба: %d крыніц…</item>
+        <item quantity="other">Паўторная спроба: %d крыніцы…</item>
+    </plurals>
+    <plurals name="search_source_progress">
+        <item quantity="one">%1$d/%2$d крыніца</item>
+        <item quantity="few">%1$d/%2$d крыніцы</item>
+        <item quantity="many">%1$d/%2$d крыніц</item>
+        <item quantity="other">%1$d/%2$d крыніцы</item>
+    </plurals>
+    <plurals name="search_sources_searched">
+        <item quantity="one">%d крыніца праверана</item>
+        <item quantity="few">%d крыніцы правераны</item>
+        <item quantity="many">%d крыніц праверана</item>
+        <item quantity="other">%d крыніцы праверана</item>
     </plurals>
 </resources>

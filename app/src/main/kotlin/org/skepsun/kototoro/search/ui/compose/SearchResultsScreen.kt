@@ -1,45 +1,37 @@
 package org.skepsun.kototoro.search.ui.compose
 
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,75 +42,58 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.flow.first
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.union
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.SearchOff
-import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.semantics.contentDescription
-import org.skepsun.kototoro.core.ui.buttons.FilledTonalButton
-import org.skepsun.kototoro.core.ui.buttons.OutlinedButton
-import org.skepsun.kototoro.core.ui.compose.ContentSourceIcon
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.jsonsource.SourceType
-import org.skepsun.kototoro.core.model.UnknownContentSource
 import org.skepsun.kototoro.core.model.isLocal
 import org.skepsun.kototoro.core.prefs.AppSettings
+import org.skepsun.kototoro.core.prefs.InterfaceStyle
 import org.skepsun.kototoro.core.prefs.observeAsState
-import org.skepsun.kototoro.core.ui.adaptive.TvTextButton
-import org.skepsun.kototoro.core.ui.compose.CompactPosterCardStyle
-import org.skepsun.kototoro.core.ui.compose.HorizontalRailAnimatedVisibility
-import org.skepsun.kototoro.core.ui.compose.rememberHorizontalRailScrollIntensity
-import org.skepsun.kototoro.core.ui.compose.rememberRailAnimationFactor
-import org.skepsun.kototoro.core.ui.compose.performSelectionHapticFeedback
 import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
-import org.skepsun.kototoro.core.ui.adaptive.tvFocusable
 import org.skepsun.kototoro.core.ui.adaptive.tvTextInputFocusEscape
-import org.skepsun.kototoro.core.ui.progress.CircularProgressIndicator
-import org.skepsun.kototoro.core.util.ext.getDisplayMessage
-import org.skepsun.kototoro.explore.data.SourcePreset
+import org.skepsun.kototoro.core.ui.buttons.TextButton
+import org.skepsun.kototoro.core.ui.compose.CompactPosterCardStyle
+import org.skepsun.kototoro.core.ui.compose.ImmersiveEdge
+import org.skepsun.kototoro.core.ui.compose.ImmersiveEdgeBlur
+import org.skepsun.kototoro.core.ui.compose.ImmersiveEdgeBlurTintScale
+import org.skepsun.kototoro.core.ui.compose.ImmersiveEdgeGradient
+import org.skepsun.kototoro.core.ui.compose.LocalArtworkBackdrop
+import org.skepsun.kototoro.core.ui.compose.LocalLiquidGlassBackdrop
+import org.skepsun.kototoro.core.ui.compose.LocalLiquidGlassLayerBackdrop
+import org.skepsun.kototoro.core.ui.compose.immersiveEdgeBlurRadius
+import org.skepsun.kototoro.core.ui.compose.performSelectionHapticFeedback
+import org.skepsun.kototoro.core.ui.glass.LocalGlassPrefs
+import org.skepsun.kototoro.core.ui.glass.rememberGlassPrefsOrFallback
+import org.skepsun.kototoro.core.ui.theme.LocalInterfaceStyle
+import org.skepsun.kototoro.core.ui.theme.isDarkTheme
+import org.skepsun.kototoro.favourites.domain.FavouriteSearchMatch
 import org.skepsun.kototoro.list.ui.compose.ContentCardUiPrefs
-import org.skepsun.kototoro.list.ui.compose.KototoroContentCard
 import org.skepsun.kototoro.list.ui.compose.KototoroSelectionTopBar
 import org.skepsun.kototoro.list.ui.compose.SelectionAction
 import org.skepsun.kototoro.list.ui.compose.contentListSharedElementKey
-import org.skepsun.kototoro.list.ui.model.ButtonFooter
-import org.skepsun.kototoro.list.ui.model.ContentListModel
-import org.skepsun.kototoro.list.ui.model.EmptyState
-import org.skepsun.kototoro.list.ui.model.ListModel
-import org.skepsun.kototoro.list.ui.model.LoadingFooter
-import org.skepsun.kototoro.list.ui.model.LoadingState
+import org.skepsun.kototoro.main.ui.compose.SearchFilterSheet
+import org.skepsun.kototoro.main.ui.compose.TopBarControlSurface
 import org.skepsun.kototoro.parsers.model.Content
-import org.skepsun.kototoro.parsers.model.ContentSource
-import org.skepsun.kototoro.search.domain.ALL_SEARCH_CONTENT_KINDS
-import org.skepsun.kototoro.search.domain.ALL_SOURCE_TYPES
 import org.skepsun.kototoro.search.domain.AdvancedSearchParams
 import org.skepsun.kototoro.search.domain.SearchContentKind
 import org.skepsun.kototoro.search.domain.SearchKind
-import org.skepsun.kototoro.main.ui.compose.SearchFilterSheet
 import org.skepsun.kototoro.search.ui.multi.SearchResultsListModel
 import org.skepsun.kototoro.search.ui.multi.SearchViewModel
-import org.skepsun.kototoro.search.ui.multi.SearchResultsState
 import org.skepsun.kototoro.search.ui.multi.sectionKey
-
-private data class SearchPreparedItems(
-    val sections: List<SearchResultsListModel>,
-    val supplementaryItems: List<ListModel>,
-)
 
 private val SearchFixedCardWidth = 108.dp
 private val SearchFixedCardHeight = SearchFixedCardWidth / 0.7f
@@ -151,22 +126,6 @@ private data class SearchResultsScreenPrefs(
     val cardUiPrefs: ContentCardUiPrefs,
 )
 
-private fun prepareSearchItems(items: List<ListModel>): SearchPreparedItems {
-    val sections = ArrayList<SearchResultsListModel>()
-    val supplementaryItems = ArrayList<ListModel>()
-    items.forEach { item ->
-        if (item is SearchResultsListModel) {
-            sections += item
-        } else {
-            supplementaryItems += item
-        }
-    }
-    return SearchPreparedItems(
-        sections = sections,
-        supplementaryItems = supplementaryItems,
-    )
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SearchResultsRoute(
@@ -175,7 +134,7 @@ fun SearchResultsRoute(
     onOpenContent: (Content, String?) -> Unit,
     onPickContent: (Content) -> Unit,
     onOpenSourceResults: (SearchResultsListModel) -> Unit,
-    onOpenFavouriteCategory: (org.skepsun.kototoro.favourites.domain.FavouriteSearchMatch, String) -> Unit,
+    onOpenFavouriteCategory: (FavouriteSearchMatch, String) -> Unit,
     onManageLanguagePresets: () -> Unit,
     onOpenGlobalTagBlacklist: () -> Unit,
     onSubmitSearch: (
@@ -198,8 +157,9 @@ fun SearchResultsRoute(
     val languagePresets by viewModel.languagePresets.collectAsStateWithLifecycle()
     val activeLanguagePresetId by viewModel.activeLanguagePresetId.collectAsStateWithLifecycle()
     val globalTagBlacklist by viewModel.globalTagBlacklist.collectAsStateWithLifecycle()
-    val context = LocalContext.current
     val favouriteMatches by viewModel.favouriteMatches.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+
     LaunchedEffect(favouriteMatches) {
         favouriteMatches?.singleOrNull()?.let { match ->
             viewModel.dismissFavouriteCategories()
@@ -207,15 +167,15 @@ fun SearchResultsRoute(
         }
     }
     favouriteMatches?.takeUnless { it.size == 1 }?.let { matches ->
-        androidx.compose.material3.AlertDialog(
+        AlertDialog(
             onDismissRequest = viewModel::dismissFavouriteCategories,
             title = { Text(stringResource(R.string.favourites)) },
             text = {
-                androidx.compose.foundation.lazy.LazyColumn {
+                LazyColumn {
                     if (matches.isEmpty()) item { Text(stringResource(R.string.nothing_found)) }
                     items(matches.size) { index ->
                         val match = matches[index]
-                        org.skepsun.kototoro.core.ui.buttons.TextButton(onClick = {
+                        TextButton(onClick = {
                             viewModel.dismissFavouriteCategories()
                             onOpenFavouriteCategory(match, viewModel.query)
                         }) {
@@ -225,12 +185,13 @@ fun SearchResultsRoute(
                 }
             },
             confirmButton = {
-                org.skepsun.kototoro.core.ui.buttons.TextButton(onClick = viewModel::dismissFavouriteCategories) {
+                TextButton(onClick = viewModel::dismissFavouriteCategories) {
                     Text(stringResource(android.R.string.cancel))
                 }
             },
         )
     }
+
     val settings = remember(context.applicationContext) { AppSettings(context.applicationContext) }
     val screenPrefs by settings.observeAsState(
         AppSettings.KEY_CARD_BADGES,
@@ -247,7 +208,7 @@ fun SearchResultsRoute(
     val isTvPresentation = LocalUiPresentationConfig.current.isTv
     val posterStyle = remember(isTvPresentation) { fixedSearchPosterCardStyle(isTvPresentation) }
 
-    var query by rememberSaveable { mutableStateOf(viewModel.query) }
+    var query by rememberSaveable(viewModel.query) { mutableStateOf(viewModel.query) }
     var advancedValues by rememberSaveable(stateSaver = SearchAdvancedValues.Saver) {
         mutableStateOf(SearchAdvancedValues.from(viewModel.advancedQuery))
     }
@@ -278,11 +239,9 @@ fun SearchResultsRoute(
         }
     }
     val hapticFeedback = LocalHapticFeedback.current
-    val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val keyboardController = LocalSoftwareKeyboardController.current
 
-    val preparedItems = remember(listModels) { prepareSearchItems(listModels) }
-    val sections = preparedItems.sections
-    val supplementaryItems = preparedItems.supplementaryItems
+    val sections = remember(listModels) { listModels.filterIsInstance<SearchResultsListModel>() }
     val resultsListState = rememberLazyListState()
     // Counted over every section, so hiding empty sources does not hide their failures from the card.
     val resultCount = remember(searchState.sections) {
@@ -320,12 +279,10 @@ fun SearchResultsRoute(
             if (searchFocusRequester.requestFocus()) restoreResultFocus = false
         }
     }
-    val selectedItems = remember(selectedItemsIds, listModels) {
+    val selectedItems = remember(selectedItemsIds, listModels, viewModel) {
         viewModel.getItems(selectedItemsIds)
     }
     val isAllNonLocal = selectedItems.none { it.isLocal }
-    // A lambda, not a local fun: a `::submitSearch` reference compares equal across recompositions, so the
-    // search button could keep one that still held the filters from before the last change.
     val submitSearch: () -> Unit = submit@{
         val request = resolveSearchRequest(query, advancedValues, viewModel.kind)
         if (request.isEmpty) {
@@ -349,43 +306,15 @@ fun SearchResultsRoute(
         if (wasApplied) submitSearch()
     }
 
+    val bottomInsetPadding = WindowInsets.navigationBars.union(WindowInsets.ime).asPaddingValues().calculateBottomPadding()
     val resultsPaneTitle = stringResource(R.string.search_results)
-    Scaffold(
+    val isIosStyle = LocalInterfaceStyle.current == InterfaceStyle.IOS
+    val surfaceStyle = rememberUnifiedSearchSurfaceStyle(frosted = isIosStyle)
+
+    SearchResultsBackdropScaffold(
         modifier = Modifier.semantics { paneTitle = resultsPaneTitle },
-        contentWindowInsets = WindowInsets.navigationBars.union(WindowInsets.ime),
-        topBar = {
-            if (selectedItemsIds.isEmpty() || isPickMode) {
-                SearchResultsTopBar(
-                    query = query,
-                    onQueryChange = { query = it },
-                    onBackClick = onBackClick,
-                    onSearchClick = submitSearch,
-                    onOptionsClick = {
-                        keyboardController?.hide()
-                        showOptionsSheet = true
-                    },
-                    selectedSourceTypes = selectedSourceTypes,
-                    selectedContentKinds = selectedContentKinds,
-                    pinnedOnly = pinnedOnly,
-                    hideEmpty = hideEmpty,
-                    languagePresetTitle = languagePresets
-                        .firstOrNull { it.id == filters.resolveLanguagePresetId(activeLanguagePresetId) }
-                        ?.title,
-                    isAdvancedExpanded = isAdvancedExpanded,
-                    onAdvancedExpandedChange = {
-                        isAdvancedExpanded = it
-                        revealAdvanced = it
-                    },
-                    advancedValues = advancedValues,
-                    onRemoveCriterion = removeCriterion,
-                    searchFocusRequester = searchFocusRequester.takeIf {
-                        isTvPresentation && selectedItemsIds.isEmpty() && !isPickMode
-                    },
-                    onMoveFocusToResults = ({ restoreResultFocus = true }).takeIf {
-                        sections.any { it.list.isNotEmpty() }
-                    },
-                )
-            } else {
+        topBar = { edgeBackdrop, onHeightMeasured ->
+            if (selectedItemsIds.isNotEmpty() && !isPickMode) {
                 KototoroSelectionTopBar(
                     selectedCount = selectedItemsIds.size,
                     isAllNonLocal = isAllNonLocal,
@@ -397,6 +326,7 @@ fun SearchResultsRoute(
                             add(SelectionAction.SAVE)
                         }
                     },
+                    includeContextualActions = false,
                     onClearSelection = { selectedItemsIds = emptySet() },
                     onActionClick = { action ->
                         when (action) {
@@ -421,126 +351,124 @@ fun SearchResultsRoute(
                         }
                     },
                 )
+            } else {
+                SearchResultsFloatingTopBar(
+                    query = query,
+                    onQueryChange = { query = it },
+                    onBackClick = onBackClick,
+                    onSearchClick = submitSearch,
+                    isLoading = searchState.isSearching,
+                    onOptionsClick = {
+                        keyboardController?.hide()
+                        showOptionsSheet = true
+                    },
+                    selectedSourceTypes = selectedSourceTypes,
+                    selectedContentKinds = selectedContentKinds,
+                    pinnedOnly = pinnedOnly,
+                    hideEmpty = hideEmpty,
+                    languagePresetTitle = languagePresets
+                        .firstOrNull { it.id == filters.resolveLanguagePresetId(activeLanguagePresetId) }
+                        ?.title,
+                    isAdvancedExpanded = isAdvancedExpanded,
+                    onAdvancedExpandedChange = {
+                        isAdvancedExpanded = it
+                        revealAdvanced = it
+                    },
+                    advancedValues = advancedValues,
+                    onRemoveCriterion = removeCriterion,
+                    edgeBackdrop = edgeBackdrop,
+                    onHeightMeasured = onHeightMeasured,
+                    searchFocusRequester = searchFocusRequester.takeIf {
+                        isTvPresentation && selectedItemsIds.isEmpty() && !isPickMode
+                    },
+                    onMoveFocusToResults = ({ restoreResultFocus = true }).takeIf {
+                        sections.any { it.list.isNotEmpty() }
+                    },
+                )
             }
         },
-    ) { paddingValues ->
-        LazyColumn(
-            state = resultsListState,
-            modifier = Modifier
-                .fillMaxSize()
-                .then(if (isTvPresentation) Modifier.focusGroup() else Modifier),
-            contentPadding = PaddingValues(
-                start = 0.dp,
-                top = paddingValues.calculateTopPadding() + 8.dp,
-                end = 0.dp,
-                bottom = paddingValues.calculateBottomPadding() + 12.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (isAdvancedExpanded) {
-                item(key = "search_advanced", contentType = "search_advanced") {
+    ) { topOverlayHeight ->
+        UnifiedExtensionResultsContent(
+            listModels = listModels,
+            searchState = searchState,
+            posterStyle = posterStyle,
+            cardUiPrefs = cardUiPrefs,
+            surfaceStyle = surfaceStyle,
+            selectedItemsIds = selectedItemsIds,
+            selectionEnabled = selectedItemsIds.isNotEmpty() && !isPickMode,
+            topPadding = topOverlayHeight,
+            bottomPadding = bottomInsetPadding,
+            listState = resultsListState,
+            header = if (isAdvancedExpanded) {
+                {
                     SearchAdvancedFields(
                         values = advancedValues,
                         onValuesChange = { advancedValues = it },
                         onSearch = submitSearch,
                         searchEnabled = query.isNotBlank() || !advancedValues.isBlank,
-                        modifier = Modifier.padding(horizontal = 12.dp),
                     )
                 }
-            }
-            if (statusModel != null) {
-                item(key = "search_progress", contentType = "search_progress") {
-                    SearchStatusCard(
-                        model = statusModel,
-                        onRetryFailed = viewModel::retryFailedSources,
-                        modifier = Modifier.padding(horizontal = 12.dp),
+            } else {
+                null
+            },
+            onRetryFailed = { viewModel.retryFailedSources() },
+            onRetrySource = { section -> viewModel.retrySource(section) },
+            onSectionClick = { section ->
+                if (section.titleResId == R.string.favourites) {
+                    viewModel.showFavouriteCategories(section.list.map { it.id })
+                } else {
+                    onOpenSourceResults(section)
+                }
+            },
+            onItemClick = { item ->
+                if (selectedItemsIds.isNotEmpty() && !isPickMode) {
+                    hapticFeedback.performSelectionHapticFeedback()
+                    selectedItemsIds = selectedItemsIds.toggle(item.id)
+                } else if (isPickMode) {
+                    onPickContent(item.toContentWithOverride())
+                } else {
+                    val content = item.toContentWithOverride()
+                    onOpenContent(
+                        content,
+                        contentListSharedElementKey(item, null),
                     )
                 }
-            }
-            itemsIndexed(
-                items = sections,
-                key = { _, section -> section.sectionKey },
-                contentType = { _, _ -> "search_section" },
-            ) { _, section ->
-                SearchResultsSection(
-                    section = section,
-                    posterStyle = posterStyle,
-                    cardUiPrefs = cardUiPrefs,
-                    selectedItemsIds = selectedItemsIds,
-                    selectionEnabled = selectedItemsIds.isNotEmpty() && !isPickMode,
-                    isSearching = searchState.isSearching,
-                    isRetrying = section.sectionKey in searchState.retryingSectionKeys,
-                    onRetryClick = { viewModel.retrySource(section) },
-                    onSectionClick = {
-                        if (section.titleResId == R.string.favourites) {
-                            viewModel.showFavouriteCategories(section.list.map { it.id })
-                        } else {
-                            onOpenSourceResults(section)
-                        }
-                    },
-                    onItemClick = { item ->
-                        if (selectedItemsIds.isNotEmpty() && !isPickMode) {
-                            hapticFeedback.performSelectionHapticFeedback()
-                            selectedItemsIds = selectedItemsIds.toggle(item.id)
-                        } else if (isPickMode) {
-                            onPickContent(item.toContentWithOverride())
-                        } else {
-                            val content = item.toContentWithOverride()
-                            onOpenContent(
-                                content,
-                                contentListSharedElementKey(item, null),
-                            )
-                        }
-                    },
-                    onItemLongClick = { item ->
-                        if (!isPickMode) {
-                            selectedItemsIds = selectedItemsIds.toggle(item.id)
-                        }
-                    },
-                    restoreFocusToId = restoreContentId.takeIf {
-                        isTvPresentation && restoreResultFocus && restoreSection?.sectionKey == section.sectionKey
-                    },
-                    onItemFocused = { item ->
-                        focusedSectionKey = section.sectionKey
-                        focusedContentId = item.id
-                        restoreResultFocus = false
-                    },
-                    onMoveVerticalFocus = { delta ->
-                        val sectionIndex = sections.indexOf(section)
-                        val candidates = if (delta > 0) {
-                            sections.drop(sectionIndex + 1)
-                        } else {
-                            sections.take(sectionIndex).asReversed()
-                        }
-                        val targetSection = candidates.firstOrNull { it.list.isNotEmpty() }
-                        if (targetSection == null) {
-                            false
-                        } else {
-                            val itemIndex = section.list.distinctBy { it.id }
-                                .indexOfFirst { it.id == focusedContentId }.coerceAtLeast(0)
-                            val targetItems = targetSection.list.distinctBy { it.id }
-                            focusedSectionKey = targetSection.sectionKey
-                            focusedContentId = targetItems[itemIndex.coerceAtMost(targetItems.lastIndex)].id
-                            restoreResultFocus = true
-                            true
-                        }
-                    },
-                )
-            }
-
-            items(
-                items = supplementaryItems,
-                key = { item -> "extra_${item.javaClass.simpleName}_${item.hashCode()}" },
-                contentType = { "search_supplementary" },
-            ) { item ->
-                SearchSupplementaryItem(
-                    item = item,
-                    onContinueSearch = viewModel::continueSearch,
-                    onAdjustFilters = { showOptionsSheet = true },
-                    modifier = Modifier.padding(horizontal = 12.dp),
-                )
-            }
-        }
+            },
+            onItemLongClick = { item ->
+                if (!isPickMode) {
+                    selectedItemsIds = selectedItemsIds.toggle(item.id)
+                }
+            },
+            onContinueSearch = { viewModel.continueSearch() },
+            onAdjustFilters = { showOptionsSheet = true },
+            restoreFocusSectionKey = restoreSection?.sectionKey.takeIf { restoreResultFocus },
+            restoreFocusContentId = restoreContentId.takeIf { restoreResultFocus },
+            onItemFocused = { section, item ->
+                focusedSectionKey = section.sectionKey
+                focusedContentId = item.id
+                restoreResultFocus = false
+            },
+            onMoveVerticalFocus = { section, delta ->
+                val sectionIndex = sections.indexOf(section)
+                val candidates = if (delta > 0) {
+                    sections.drop(sectionIndex + 1)
+                } else {
+                    sections.take(sectionIndex).asReversed()
+                }
+                val targetSection = candidates.firstOrNull { it.list.isNotEmpty() }
+                if (targetSection == null) {
+                    false
+                } else {
+                    val itemIndex = section.list.distinctBy { it.id }
+                        .indexOfFirst { it.id == focusedContentId }.coerceAtLeast(0)
+                    val targetItems = targetSection.list.distinctBy { it.id }
+                    focusedSectionKey = targetSection.sectionKey
+                    focusedContentId = targetItems[itemIndex.coerceAtMost(targetItems.lastIndex)].id
+                    restoreResultFocus = true
+                    true
+                }
+            },
+        )
     }
 
     if (showOptionsSheet) {
@@ -563,12 +491,100 @@ fun SearchResultsRoute(
     }
 }
 
+/**
+ * Non-cyclic backdrop container matching [SearchContentListScreen]: only the scrolling body is
+ * recorded into [layerBackdrop], while the floating top bar samples it through
+ * [LocalLiquidGlassBackdrop] and [ImmersiveEdgeBlur].
+ */
 @Composable
-private fun SearchResultsTopBar(
+private fun SearchResultsBackdropScaffold(
+    topBar: @Composable (edgeBackdrop: Backdrop?, onHeightMeasured: (Dp) -> Unit) -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.(topOverlayHeight: Dp) -> Unit,
+) {
+    val backdropBackground = MaterialTheme.colorScheme.background
+    val artworkBackdrop = LocalArtworkBackdrop.current
+    val opaqueFallbackBackground = resolveOpaqueFilterBackdropBaseColor(
+        background = backdropBackground,
+        surface = MaterialTheme.colorScheme.surface,
+    )
+    val isIosStyle = LocalInterfaceStyle.current == InterfaceStyle.IOS
+    val iosLayerBackdrop = if (isIosStyle) {
+        rememberLayerBackdrop {
+            drawRect(if (artworkBackdrop != null) backdropBackground else opaqueFallbackBackground)
+            drawContent()
+        }
+    } else {
+        null
+    }
+    val resolvedGlassBackdrop = when {
+        !isIosStyle || iosLayerBackdrop == null -> null
+        artworkBackdrop != null -> rememberCombinedBackdrop(artworkBackdrop, iosLayerBackdrop)
+        else -> iosLayerBackdrop
+    }
+    val isTopEdgeBlurred = immersiveEdgeBlurRadius() > 0.dp &&
+        LocalGlassPrefs.current?.isTopImmersiveEdgeEnabled != false
+    val materialEdgeLayer = if (!isIosStyle && isTopEdgeBlurred) {
+        rememberLayerBackdrop {
+            drawRect(if (artworkBackdrop != null) backdropBackground else opaqueFallbackBackground)
+            drawContent()
+        }
+    } else {
+        null
+    }
+    val topEdgeBackdrop = when {
+        isIosStyle -> resolvedGlassBackdrop
+        materialEdgeLayer == null -> null
+        artworkBackdrop != null -> rememberCombinedBackdrop(artworkBackdrop, materialEdgeLayer)
+        else -> materialEdgeLayer
+    }
+    val contentRecordModifier = when {
+        isIosStyle && iosLayerBackdrop != null -> Modifier.layerBackdrop(iosLayerBackdrop)
+        materialEdgeLayer != null -> Modifier.layerBackdrop(materialEdgeLayer)
+        else -> Modifier
+    }
+    var topOverlayHeight by remember { mutableStateOf(0.dp) }
+
+    CompositionLocalProvider(
+        LocalLiquidGlassBackdrop provides resolvedGlassBackdrop,
+        LocalLiquidGlassLayerBackdrop provides iosLayerBackdrop,
+    ) {
+        Surface(
+            modifier = modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.onBackground,
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(contentRecordModifier),
+                ) {
+                    content(topOverlayHeight)
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.TopCenter),
+                ) {
+                    topBar(topEdgeBackdrop) { measuredHeight ->
+                        if (measuredHeight != topOverlayHeight) {
+                            topOverlayHeight = measuredHeight
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchResultsFloatingTopBar(
     query: String,
     onQueryChange: (String) -> Unit,
     onBackClick: () -> Unit,
     onSearchClick: () -> Unit,
+    isLoading: Boolean,
     onOptionsClick: () -> Unit,
     selectedSourceTypes: Set<SourceType>,
     selectedContentKinds: Set<SearchContentKind>,
@@ -579,19 +595,68 @@ private fun SearchResultsTopBar(
     onAdvancedExpandedChange: (Boolean) -> Unit,
     advancedValues: SearchAdvancedValues,
     onRemoveCriterion: (SearchAdvancedField) -> Unit,
+    edgeBackdrop: Backdrop?,
+    onHeightMeasured: (Dp) -> Unit,
     searchFocusRequester: FocusRequester? = null,
     onMoveFocusToResults: (() -> Unit)? = null,
 ) {
     val isTvPresentation = LocalUiPresentationConfig.current.isTv
-    Surface {
+    val isIosStyle = LocalInterfaceStyle.current == InterfaceStyle.IOS
+    val density = LocalDensity.current
+    val glassPrefs = rememberGlassPrefsOrFallback()
+    val immersiveStrength = glassPrefs.immersiveStrengthPercent.coerceIn(0, 100) / 100f
+    val immersiveBaseColor = MaterialTheme.colorScheme.surface.copy(alpha = 1f)
+    val isTopImmersiveEdge = glassPrefs.isTopImmersiveEdgeEnabled
+    val edgeBlurRadius = if (edgeBackdrop != null) immersiveEdgeBlurRadius() else 0.dp
+    val edgeTintScale = if (edgeBlurRadius > 0.dp) ImmersiveEdgeBlurTintScale else 1f
+    var chromeHeightPx by remember { mutableIntStateOf(0) }
+    val topEdgeHeight = with(density) { chromeHeightPx.toDp() }
+    val colorScheme = MaterialTheme.colorScheme
+    val isDark = colorScheme.isDarkTheme()
+
+    Box(modifier = Modifier.fillMaxWidth()) {
+        if (isTopImmersiveEdge && topEdgeHeight > 0.dp) {
+            if (edgeBackdrop != null && edgeBlurRadius > 0.dp) {
+                ImmersiveEdgeBlur(
+                    backdrop = edgeBackdrop,
+                    edge = ImmersiveEdge.TOP,
+                    height = topEdgeHeight,
+                    radius = edgeBlurRadius,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            ImmersiveEdgeGradient(
+                height = topEdgeHeight,
+                color = immersiveBaseColor.copy(
+                    alpha = (0.74f + (0.96f - 0.74f) * immersiveStrength) * edgeTintScale,
+                ),
+                edge = ImmersiveEdge.TOP,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        } else {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(topEdgeHeight),
+                color = colorScheme.surface.copy(alpha = if (isIosStyle) 0.92f else 0.98f),
+            ) {}
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .onSizeChanged { size ->
+                    if (size.height != chromeHeightPx) {
+                        chromeHeightPx = size.height
+                        onHeightMeasured(with(density) { size.height.toDp() })
+                    }
+                }
                 .statusBarsPadding()
-                .padding(bottom = 4.dp)
+                .padding(bottom = 6.dp)
                 .then(if (isTvPresentation) Modifier.focusGroup() else Modifier)
                 .onKeyEvent { event ->
-                    if (isTvPresentation && !isAdvancedExpanded &&
+                    if (isTvPresentation &&
+                        !isAdvancedExpanded &&
                         event.key == Key.DirectionDown && onMoveFocusToResults != null
                     ) {
                         if (event.type == KeyEventType.KeyDown) onMoveFocusToResults()
@@ -608,10 +673,38 @@ private fun SearchResultsTopBar(
                 onSubmit = onSearchClick,
                 placeholder = stringResource(R.string.search_content),
                 submitEnabled = query.isNotBlank() || !advancedValues.isBlank,
+                isLoading = isLoading,
                 fieldModifier = Modifier
                     .then(searchFocusRequester?.let { Modifier.focusRequester(it) } ?: Modifier)
                     .tvTextInputFocusEscape(horizontalWhenIdle = true),
+                pillColor = if (isIosStyle) {
+                    if (isDark) colorScheme.surfaceContainerHigh.copy(alpha = 0.62f)
+                    else colorScheme.surface.copy(alpha = 0.78f)
+                } else {
+                    searchPillColor()
+                },
+                pillContainer = if (isIosStyle) {
+                    { mod, content ->
+                        TopBarControlSurface(
+                            allowBackdrop = true,
+                            pressFeedbackEnabled = false,
+                            modifier = mod,
+                        ) {
+                            content()
+                        }
+                    }
+                } else {
+                    null
+                },
+                backContainer = { button ->
+                    if (isIosStyle) {
+                        TopBarControlSurface(allowBackdrop = true) { button() }
+                    } else {
+                        button()
+                    }
+                },
             )
+
             SearchToolsRow(
                 advancedExpanded = isAdvancedExpanded,
                 onAdvancedClick = { onAdvancedExpandedChange(!isAdvancedExpanded) },
@@ -627,349 +720,14 @@ private fun SearchResultsTopBar(
                 ),
                 modifier = Modifier.fillMaxWidth(),
             )
-            HorizontalDivider(
-                modifier = Modifier.padding(top = 4.dp),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-            )
-        }
-    }
-}
 
-@Composable
-private fun SearchResultsSection(
-    section: SearchResultsListModel,
-    posterStyle: CompactPosterCardStyle,
-    cardUiPrefs: org.skepsun.kototoro.list.ui.compose.ContentCardUiPrefs,
-    selectedItemsIds: Set<Long>,
-    selectionEnabled: Boolean,
-    isSearching: Boolean,
-    isRetrying: Boolean,
-    onRetryClick: () -> Unit,
-    onSectionClick: () -> Unit,
-    onItemClick: (ContentListModel) -> Unit,
-    onItemLongClick: (ContentListModel) -> Unit,
-    restoreFocusToId: Long?,
-    onItemFocused: (ContentListModel) -> Unit,
-    onMoveVerticalFocus: (Int) -> Boolean,
-) {
-    val context = LocalContext.current
-    val isTvPresentation = LocalUiPresentationConfig.current.isTv
-    val rowState = rememberLazyListState()
-    val scrollIntensity = rememberHorizontalRailScrollIntensity(rowState)
-    val uniqueItems = remember(section.list) { section.list.distinctBy { it.id } }
-    val resultFocusRequester = remember { FocusRequester() }
-    LaunchedEffect(restoreFocusToId, uniqueItems) {
-        val targetId = restoreFocusToId ?: return@LaunchedEffect
-        val targetIndex = uniqueItems.indexOfFirst { it.id == targetId }
-        if (targetIndex < 0) return@LaunchedEffect
-        val targetKey = "${section.sectionKey}_$targetId"
-        if (rowState.layoutInfo.visibleItemsInfo.none { it.key == targetKey }) {
-            rowState.scrollToItem(targetIndex)
-        }
-        snapshotFlow { rowState.layoutInfo.visibleItemsInfo.any { it.key == targetKey } }.first { it }
-        withFrameNanos { }
-        resultFocusRequester.requestFocus()
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(if (LocalUiPresentationConfig.current.isTv) Modifier.focusGroup() else Modifier),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        SearchSectionHeader(
-            section = section,
-            count = uniqueItems.size,
-            onSectionClick = onSectionClick,
-        )
-
-        if (section.list.isNotEmpty()) {
-            val railAnimationFactor = rememberRailAnimationFactor()
-            LazyRow(
-                state = rowState,
-                contentPadding = PaddingValues(horizontal = if (isTvPresentation) 24.dp else 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(if (isTvPresentation) 16.dp else 8.dp),
-                modifier = Modifier
-                    .then(if (isTvPresentation) Modifier.focusGroup() else Modifier)
-                    .onKeyEvent { event ->
-                        val delta = when (event.key) {
-                            Key.DirectionDown -> 1
-                            Key.DirectionUp -> -1
-                            else -> 0
-                        }
-                        isTvPresentation && delta != 0 &&
-                            (event.type != KeyEventType.KeyDown || onMoveVerticalFocus(delta))
-                    },
-            ) {
-                itemsIndexed(
-                    items = uniqueItems,
-                    key = { _, item ->
-                        "${section.sectionKey}_${item.id}"
-                    },
-                    contentType = { _, _ -> "search_result_card" },
-                ) { index, item ->
-                    HorizontalRailAnimatedVisibility(
-                        animationKey = "search_${section.source.name}_${item.id}",
-                        index = index,
-                        listState = rowState,
-                        scrollIntensity = scrollIntensity,
-                        animationFactor = railAnimationFactor,
-                        enableScrollLinkedAnimation = false,
-                    ) { animatedModifier ->
-                        Box(
-                            modifier = animatedModifier.width(posterStyle.itemWidth),
-                        ) {
-                            KototoroContentCard(
-                                model = item,
-                                isSelected = item.id in selectedItemsIds,
-                                selectionModeActive = selectionEnabled,
-                                sharedTransitionEnabled = true,
-                                cardStyle = posterStyle,
-                                uiPrefs = cardUiPrefs,
-                                onClick = { onItemClick(item) },
-                                onLongClick = { onItemLongClick(item) },
-                                focusRequester = resultFocusRequester.takeIf { item.id == restoreFocusToId },
-                                onFocused = { onItemFocused(item) },
-                            )
-                        }
-                    }
-                }
-            }
-        } else if (section.error == null) {
-            Text(
-                text = stringResource(R.string.nothing_found),
-                modifier = Modifier.padding(horizontal = if (isTvPresentation) 24.dp else 12.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        section.error?.let { error ->
-            SearchSourceError(
-                error = error,
-                isSearching = isSearching,
-                isRetrying = isRetrying,
-                onRetryClick = onRetryClick,
-                modifier = Modifier.padding(horizontal = if (isTvPresentation) 24.dp else 12.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun SearchSectionHeader(
-    section: SearchResultsListModel,
-    count: Int,
-    onSectionClick: () -> Unit,
-) {
-    val context = LocalContext.current
-    val isTvPresentation = LocalUiPresentationConfig.current.isTv
-    val isFavourites = section.titleResId == R.string.favourites
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .padding(
-                start = if (isTvPresentation) 24.dp else 12.dp,
-                end = if (isTvPresentation) 16.dp else 4.dp,
-            ),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        val iconModifier = Modifier.size(20.dp)
-        when {
-            isFavourites || section.titleResId == R.string.history -> Icon(
-                painter = painterResource(if (isFavourites) R.drawable.ic_heart_outline else R.drawable.ic_history),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = iconModifier,
-            )
-
-            section.source !== UnknownContentSource -> ContentSourceIcon(
-                source = section.source,
-                modifier = iconModifier.clip(RoundedCornerShape(6.dp)),
-            )
-        }
-        Row(
-            modifier = Modifier.weight(1f),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                text = section.getTitle(context),
-                style = if (isTvPresentation) {
-                    MaterialTheme.typography.titleMedium
-                } else {
-                    MaterialTheme.typography.titleSmall
-                },
-                modifier = Modifier.weight(1f, fill = false),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (count > 0) {
-                val description = pluralStringResource(R.plurals.search_result_count, count, count)
-                Text(
-                    text = count.toString(),
-                    style = if (isTvPresentation) {
-                        MaterialTheme.typography.bodyLarge
-                    } else {
-                        MaterialTheme.typography.labelMedium
-                    },
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.semantics { contentDescription = description },
+            if (!isTopImmersiveEdge) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(top = 4.dp),
+                    color = colorScheme.outlineVariant.copy(alpha = 0.36f),
                 )
             }
         }
-        if (isFavourites || section.source !== UnknownContentSource) {
-            TvTextButton(onClick = onSectionClick) {
-                Text(
-                    text = stringResource(R.string.search_see_all),
-                    style = if (isTvPresentation) {
-                        MaterialTheme.typography.bodyLarge
-                    } else {
-                        MaterialTheme.typography.labelLarge
-                    },
-                    maxLines = 1,
-                )
-                Spacer(Modifier.width(4.dp))
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SearchSourceError(
-    error: Throwable,
-    isSearching: Boolean,
-    isRetrying: Boolean,
-    onRetryClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val context = LocalContext.current
-    val isNoResults = remember(error) { isNoResultsError(error) }
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-        Row(
-            modifier = Modifier
-                .heightIn(min = 52.dp)
-                .padding(start = 14.dp, top = 6.dp, end = 4.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Icon(
-                imageVector = if (isNoResults) Icons.Filled.SearchOff else Icons.Outlined.ErrorOutline,
-                contentDescription = null,
-                tint = if (isNoResults) {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                } else {
-                    MaterialTheme.colorScheme.error
-                },
-                modifier = Modifier.size(18.dp),
-            )
-            Text(
-                text = error.getDisplayMessage(context.resources),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.weight(1f),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (isRetrying) {
-                CircularProgressIndicator(
-                    modifier = Modifier.padding(horizontal = 12.dp).size(20.dp),
-                    strokeWidth = 2.dp,
-                )
-            } else if (!isSearching) {
-                // A retry cannot start while a search runs, so there is no button then rather than a dead one.
-                TvTextButton(onClick = onRetryClick) {
-                    Text(stringResource(R.string.retry))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SearchSupplementaryItem(
-    item: ListModel,
-    onContinueSearch: () -> Unit,
-    onAdjustFilters: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    when (item) {
-        is ButtonFooter -> {
-            Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                OutlinedButton(
-                    onClick = onContinueSearch,
-                    modifier = Modifier.tvFocusable(shape = CircleShape, addFocusTarget = false),
-                ) {
-                    Text(stringResource(R.string.search_include_disabled))
-                }
-            }
-        }
-
-        is EmptyState -> {
-            Column(
-                modifier = modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 48.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.SearchOff,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(48.dp),
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = stringResource(item.textPrimary),
-                    style = MaterialTheme.typography.titleMedium,
-                    textAlign = TextAlign.Center,
-                )
-                Text(
-                    text = stringResource(R.string.search_empty_hint),
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                FilledTonalButton(
-                    onClick = onAdjustFilters,
-                    modifier = Modifier.tvFocusable(shape = CircleShape, addFocusTarget = false),
-                ) {
-                    Text(stringResource(R.string.search_adjust_filters))
-                }
-                if (item.actionStringRes != 0) {
-                    TvTextButton(onClick = onContinueSearch) {
-                        Text(stringResource(R.string.search_include_disabled))
-                    }
-                }
-            }
-        }
-
-        is LoadingFooter,
-        LoadingState -> {
-            Box(
-                modifier = modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 24.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator()
-            }
-        }
-
-        else -> Unit
     }
 }
 
