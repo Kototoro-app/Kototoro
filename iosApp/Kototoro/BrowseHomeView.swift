@@ -45,6 +45,9 @@ struct BrowseHomeView: View {
     @AppStorage("browse.home.tmdbAnime") private var tmdbAnime = false
     @AppStorage("tracking.bangumi.apiBase") private var bangumiApiBase = "https://api.bgm.tv"
     @AppStorage("tracking.tmdb.apiKey") private var tmdbApiKey = ""
+    /// Which entry of the site menu the page shows: "local" (Kototoro's own), "site", or "" while the reader has not
+    /// chosen, which means local once there is reading history and the tracking site before that.
+    @AppStorage("browse.local.choice") private var localChoice = ""
 
     @AppStorage("community_enabled") private var communityEnabled = false
 
@@ -111,10 +114,19 @@ struct BrowseHomeView: View {
     private var allSites: [IosTrackingSite] { tracking?.sites ?? [] }
     private var sites: [IosTrackingSite] { allSites.filter { $0.supports(mediaKind: siteKind) } }
 
-    private var selectedSite: IosTrackingSite? {
+    /// Whether the page shows the reader's own reading, library and community instead of a tracking site.
+    private var showsLocal: Bool {
+        localChoice == "local" || (localChoice.isEmpty && !library.history.isEmpty)
+    }
+
+    /// The tracking site picked in the menu, also while the local entry is showing.
+    private var chosenSite: IosTrackingSite? {
         let id = preferences.selected(for: siteKind, among: allSites)
         return sites.first { Int($0.id) == id }
     }
+
+    /// The tracking site the page loads and shows; none while the local entry is.
+    private var selectedSite: IosTrackingSite? { showsLocal ? nil : chosenSite }
 
     private var siteKind: String {
         kind ?? (["MANGA", "NOVEL"].contains(preferences.allKind) ? preferences.allKind : "VIDEO")
@@ -380,6 +392,14 @@ struct BrowseHomeView: View {
         let tintIdentity = lead.map { baseIdentity + "|" + $0.key }
         let personal = personalItems(excluding: items)
         ScrollView {
+            if showsLocal {
+                VStack(alignment: .leading, spacing: 22) {
+                    if !spacesEnabled && ContentKindPicker.isShown(availableKinds) {
+                        ContentKindPicker(selection: $pageKind, available: availableKinds).padding(.horizontal, 16)
+                    }
+                    LocalHomeView(kind: kind, topInset: topInset, admits: admits)
+                }
+            } else {
             LazyVStack(alignment: .leading, spacing: 22) {
                 if let lead {
                     heroPager(items, current: lead)
@@ -432,12 +452,10 @@ struct BrowseHomeView: View {
                         onLogin: { accountSheetSite = AccountSheetTarget(site: selectedSite) }
                     )
                 }
-                if communityEnabled, let community = library.library?.community {
-                    CommunityHighlightsSection(community: community)
-                }
             }
             .padding(.bottom, 24)
             .background(alignment: .top) { pageTint(identity: tintIdentity) }
+            }
         }
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { topInset = $0 }
         .background(Color(uiColor: .systemGroupedBackground))
@@ -449,7 +467,7 @@ struct BrowseHomeView: View {
                 if spacesEnabled { SpaceMenu() }
             }
             ToolbarItemGroup(placement: .topBarTrailing) {
-                if !sites.isEmpty { siteMenu }
+                siteMenu
                 if let site = selectedSite, site.supportsAccount {
                     TrackingAccountAvatarButton(
                         site: site,
@@ -1008,21 +1026,36 @@ struct BrowseHomeView: View {
     }
 
     private var siteMenu: some View {
-        Menu {
-            Picker("追踪网站", selection: Binding(get: { selectedSite.map { Int($0.id) } ?? 0 }, set: { preferences.select($0, for: siteKind) })) {
+        let title = showsLocal ? String(localized: "Kototoro") : (chosenSite?.title ?? "")
+        return Menu {
+            Picker("浏览内容", selection: Binding(
+                get: { showsLocal ? Self.localTag : (chosenSite.map { Int($0.id) } ?? 0) },
+                set: { value in
+                    if value == Self.localTag {
+                        localChoice = "local"
+                    } else {
+                        localChoice = "site"
+                        preferences.select(value, for: siteKind)
+                    }
+                }
+            )) {
+                Label("Kototoro", systemImage: "books.vertical").tag(Self.localTag)
                 ForEach(sites, id: \.id) { Text($0.title).tag(Int($0.id)) }
             }
             .pickerStyle(.inline)
         } label: {
             HStack(spacing: 3) {
-                Text(selectedSite?.title ?? "")
+                Text(title)
                 Image(systemName: "chevron.down").font(.caption.weight(.semibold))
             }
             .font(.subheadline.weight(.semibold))
         }
-        .accessibilityLabel(String(localized: "追踪网站：\(selectedSite?.title ?? "")"))
+        .accessibilityLabel(showsLocal ? String(localized: "浏览内容：Kototoro") : String(localized: "追踪网站：\(title)"))
         .accessibilityIdentifier("browse.site")
     }
+
+    /// The menu tag of the local entry; a tracking site's tag is its (positive) service id.
+    private static let localTag = -1
 
     /// Fills the current site's rails, trends and releases from `TrackingDiscoveryCache` before any load starts, so a
     /// site switched back to shows what it last loaded at once (a stale entry is then revalidated quietly).

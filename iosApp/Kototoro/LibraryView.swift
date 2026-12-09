@@ -94,11 +94,6 @@ struct LibraryView: View {
         collection.entries
     }
 
-    /// The suggestions row tops the unfiltered library only: not inside a category, a search or a batch selection.
-    private var showsSuggestions: Bool {
-        selectedCategory == nil && !isNarrowed && !selecting && query.isEmpty
-    }
-
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -118,7 +113,6 @@ struct LibraryView: View {
                         Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.red)
                             .padding(.horizontal)
                     }
-                    if showsSuggestions { SuggestionsShelf(kind: selectedKind) }
                     content
                         .id(selectedCategory)
                         .transition(.asymmetric(insertion: .move(edge: swipeEdge), removal: .opacity))

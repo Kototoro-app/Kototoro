@@ -100,14 +100,6 @@ struct RecordsPage: View {
             content.authors.contains { $0.localizedCaseInsensitiveContains(text) }
     }
 
-    /// What to pick up next, in this page's scope: reading progress and new chapters in one list.
-    private var upNextItems: [IosUpNextItem] {
-        guard timelineFilter == .all else { return [] }
-        let history = library.history.filter { matches($0.content) && !AdultContentFilter.hides($0.content, in: .history) }
-        let updates = library.updates.filter { matches($0.content) && !AdultContentFilter.hides($0.content, in: .feed) }
-        return IosBrowseHome.shared.upNext(history: history, updates: updates, limit: 24)
-    }
-
     /// Use the shared statistics window for completed downloads too, including per-chapter completion dates.
     private func scopedDownloads(_ snapshot: IosStatsDashboard, ignoringKind: Bool = false) -> [DownloadedWork] {
         downloaded.works.compactMap { work in
@@ -142,8 +134,6 @@ struct RecordsPage: View {
                 if !spacesEnabled && ContentKindPicker.isShown(availableKinds) {
                     ContentKindPicker(selection: $pageKind, available: availableKinds).padding(.horizontal)
                 }
-                let upNext = upNextItems
-                if !upNext.isEmpty { UpNextShelf(items: upNext) }
                 HStack {
                     Picker("统计周期", selection: $range) {
                         ForEach(ReadingStatsRange.allCases) { Text($0.title).tag($0) }

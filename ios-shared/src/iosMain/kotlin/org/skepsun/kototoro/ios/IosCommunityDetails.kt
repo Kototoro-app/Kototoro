@@ -43,6 +43,9 @@ class IosCommunityChartEntry internal constructor(value: CommunityChartEntry) {
     val ratingCount: Int = value.count
 }
 
+/** A work readers comment on a lot, with the comments readers can see (those not hidden by moderation). */
+class IosCommunityHotEntry internal constructor(val id: String, val title: String, val comments: Int)
+
 /** The community chart of a window, or while no chart has entries yet ([isFallback]), every rated work. */
 class IosCommunityHighlights internal constructor(val entries: List<IosCommunityChartEntry>, val isFallback: Boolean)
 
@@ -233,6 +236,22 @@ class IosCommunityDetails internal constructor(
         return IosCommunityHighlights(
             CommunityHighlights.rated(works, allowNsfw = false, limit = HIGHLIGHTS).map(::IosCommunityChartEntry), true,
         )
+    }
+
+    /** The works with the most visible comments, adult works left out; empty while the index has none. */
+    @Throws(Exception::class)
+    suspend fun hotWorks(limit: Int): List<IosCommunityHotEntry> {
+        val snapshot = index.snapshot() ?: return emptyList()
+        val paths = CommunityHighlights.worksShardPaths(snapshot.manifest)
+        val works = snapshot.files(paths).values.flatMap { CommunitySnapshotReader.works(it).values }
+        return works.asSequence()
+            .filter { !it.nsfw && !it.title.isNullOrBlank() }
+            .map { it to (it.comments - it.hiddenComments.size) }
+            .filter { it.second > 0 }
+            .sortedByDescending { it.second }
+            .take(limit.coerceAtLeast(0))
+            .map { (work, visible) -> IosCommunityHotEntry(work.id, work.title.orEmpty(), visible) }
+            .toList()
     }
 
     @Throws(Exception::class)

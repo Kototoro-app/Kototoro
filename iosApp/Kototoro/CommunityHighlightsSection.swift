@@ -94,6 +94,65 @@ struct CommunityHighlightsSection: View {
     }
 }
 
+/// The works readers comment on most, from the same snapshot as the chart. Like the chart, a card searches the
+/// reader's own sources for the title, because the index names works by title only.
+struct CommunityHotSection: View {
+    let community: IosCommunityDetails
+    @State private var entries: [IosCommunityHotEntry] = []
+    @State private var searching: CommunityTitle?
+
+    var body: some View {
+        Group {
+            if !entries.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("热议作品").font(.headline).padding(.horizontal)
+                    ScrollView(.horizontal) {
+                        LazyHStack(spacing: 10) {
+                            ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                                Button { searching = CommunityTitle(title: entry.title) } label: { card(entry, rank: index + 1) }
+                                    .buttonStyle(.plain)
+                                    .accessibilityIdentifier("local.community.hot.\(index)")
+                            }
+                        }
+                        .padding(.horizontal)
+                    }
+                    .scrollIndicators(.hidden)
+                }
+                .accessibilityIdentifier("local.community.hot")
+            }
+        }
+        .task {
+            let result = (try? await community.hotWorks(limit: 12)) ?? []
+            guard !Task.isCancelled else { return }
+            entries = result
+        }
+        .sheet(item: $searching) { CommunityTitleSearch(query: $0.title) }
+    }
+
+    private func card(_ entry: IosCommunityHotEntry, rank: Int) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 4) {
+                Text(verbatim: "\(rank)")
+                    .font(.caption2.weight(.bold).monospacedDigit())
+                    .foregroundStyle(rank <= 3 ? Color.white : Color.secondary)
+                    .frame(width: 20, height: 20)
+                    .background(Circle().fill(rank <= 3 ? AnyShapeStyle(Color.pink.gradient) : AnyShapeStyle(.quaternary)))
+                Spacer()
+                Image(systemName: "text.bubble.fill").font(.caption2).foregroundStyle(.pink)
+                Text(verbatim: "\(entry.comments)").font(.caption.weight(.semibold).monospacedDigit())
+            }
+            Text(verbatim: entry.title).font(.subheadline.weight(.medium)).lineLimit(2)
+                .multilineTextAlignment(.leading)
+            Spacer(minLength: 0)
+            Text("\(entry.comments) 条评论").font(.caption2).foregroundStyle(.secondary)
+        }
+        .padding(12)
+        .frame(width: 150, height: 108, alignment: .topLeading)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(uiColor: .secondarySystemBackground)))
+        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+}
+
 private struct CommunityTitle: Identifiable {
     let title: String
     var id: String { title }

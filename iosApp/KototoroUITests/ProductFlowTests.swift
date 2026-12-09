@@ -952,6 +952,49 @@ final class ProductFlowTests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "history.")).firstMatch.waitForExistence(timeout: 30))
     }
 
+    @MainActor private func keepScreenshot(_ app: XCUIApplication, _ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    /// The Kototoro entry of the browse menu: a work read and favourited shows in the lead and the history row.
+    @MainActor
+    func testLocalBrowseShowsReadingAndFavourites() throws {
+        let app = XCUIApplication(); app.launch()
+        importVideoSite(app, url: "http://127.0.0.1:8765/api.php/provide/vod/", title: "本地页测试")
+        let search = app.pageSearchField()
+        XCTAssertTrue(search.waitForExistence(timeout: 10), app.debugDescription)
+        search.tap(); search.typeText("本地页测试")
+        let source = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                                                      "source.JSON_TVBOX_", "本地页测试")).firstMatch
+        XCTAssertTrue(source.waitForExistence(timeout: 30), app.debugDescription); source.tap()
+        let item = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "source.content.")).firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 30)); item.tap()
+        XCTAssertTrue(app.staticTexts["details.title"].waitForExistence(timeout: 30))
+        let chapter = revealChapter(in: app, timeout: 30)
+        XCTAssertTrue(chapter.exists); chapter.tap()
+        let position = app.staticTexts["player.position"]
+        XCTAssertTrue(position.waitForExistence(timeout: 30))
+        let advanced = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            Int(position.label.components(separatedBy: " ").dropFirst().first ?? "") ?? 0 >= 4
+        }, object: nil)
+        wait(for: [advanced], timeout: 30)
+        playerControl(app, "player.close").tap()
+        app.terminate(); app.launch()
+        // With reading history the browse page opens on Kototoro's own page, without a choice made.
+        app.tabBars.buttons["浏览"].tap()
+        XCTAssertTrue(app.buttons["local.hero.resume"].waitForExistence(timeout: 30), app.debugDescription)
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "local.upNext."))
+            .firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["local.history.all"].exists)
+        XCTAssertTrue(app.buttons["local.suggestions.all"].waitForExistence(timeout: 10))
+        keepScreenshot(app, "Kototoro 页：头图与历史")
+        app.swipeUp()
+        keepScreenshot(app, "Kototoro 页：下半部分")
+    }
+
     /// Resuming from the same details page that just played must continue, not restart (no relaunch in between).
     @MainActor
     func testCmsResumeFromSameDetailsAfterPlayback() throws {

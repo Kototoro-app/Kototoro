@@ -36,6 +36,7 @@ extension XCUIApplication {
     /// scrolling the lazy home until the entry is materialized and can be tapped.
     func openBrowseSection(_ identifier: String, file: StaticString = #filePath, line: UInt = #line) {
         mainTab("浏览").tap()
+        showSiteBrowse(file: file, line: line)
         let entry = buttons[identifier]
         if !entry.waitForExistence(timeout: identifier == "browse.hero.all" ? 30 : 8) {
             for _ in 0..<12 where !entry.exists { swipeUp() }
@@ -45,13 +46,39 @@ extension XCUIApplication {
         entry.tap()
     }
 
-    /// Library → the “为你推荐” shelf's “全部”, the full suggestions page.
+    /// Browse → the Kototoro entry of the site menu → the “为你推荐” section's “全部”, the full suggestions page.
     func openSuggestions(file: StaticString = #filePath, line: UInt = #line) {
-        mainTab("作品库").tap()
-        let entry = buttons["library.suggestions.all"]
-        XCTAssertTrue(entry.waitForExistence(timeout: 30), debugDescription, file: file, line: line)
-        for _ in 0..<6 where !entry.isHittable { swipeUp() }
+        showLocalBrowse(file: file, line: line)
+        let entry = buttons["local.suggestions.all"]
+        if !entry.waitForExistence(timeout: 8) {
+            for _ in 0..<12 where !entry.exists { swipeUp() }
+        }
+        XCTAssertTrue(entry.waitForExistence(timeout: 20), debugDescription, file: file, line: line)
+        for _ in 0..<10 where !entry.isHittable { swipeUp() }
         entry.tap()
+    }
+
+    /// Browse with the site menu on a tracking site, when an earlier step left it on Kototoro's own page.
+    func showSiteBrowse(site: String = "Bangumi", file: StaticString = #filePath, line: UInt = #line) {
+        let menu = buttons["browse.site"]
+        guard menu.waitForExistence(timeout: 30), menu.label.contains("Kototoro") else { return }
+        menu.tap()
+        let item = buttons[site]
+        XCTAssertTrue(item.waitForExistence(timeout: 10), debugDescription, file: file, line: line)
+        item.tap()
+    }
+
+    /// Browse with the site menu set to Kototoro's own page (reading, library, community), not a tracking site.
+    func showLocalBrowse(file: StaticString = #filePath, line: UInt = #line) {
+        mainTab("浏览").tap()
+        let menu = buttons["browse.site"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 30), debugDescription, file: file, line: line)
+        if !(menu.label.contains("Kototoro")) {
+            menu.tap()
+            let item = buttons["Kototoro"]
+            XCTAssertTrue(item.waitForExistence(timeout: 10), debugDescription, file: file, line: line)
+            item.tap()
+        }
     }
 
     /// Records → Bookmarks → the notes overview of every work.

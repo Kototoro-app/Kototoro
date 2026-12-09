@@ -655,11 +655,15 @@ final class SuggestionsTests: XCTestCase {
         XCTAssertEqual(positions, positions.sorted(), "浏览 should lead the tab bar")
         for title in ["浏览", "作品库", "记录", "设置"] { XCTAssertTrue(app.tabBars.buttons[title].exists) }
         XCTAssertFalse(app.tabBars.buttons["为你推荐"].exists)
-        XCTAssertFalse(app.buttons["library.suggestions.all"].exists, "Suggestions belong to the library, not browse")
-        app.mainTab("作品库").tap()
-        let entry = app.buttons["library.suggestions.all"]
-        XCTAssertTrue(entry.waitForExistence(timeout: 30), app.debugDescription)
-        attach(app, "作品库推荐入口")
+        XCTAssertFalse(app.buttons["local.suggestions.all"].exists, "A tracking site's page has no local suggestions")
+        app.showLocalBrowse()
+        let entry = app.buttons["local.suggestions.all"]
+        if !entry.waitForExistence(timeout: 8) {
+            for _ in 0..<12 where !entry.exists { app.swipeUp() }
+        }
+        XCTAssertTrue(entry.waitForExistence(timeout: 20), app.debugDescription)
+        for _ in 0..<10 where !entry.isHittable { app.swipeUp() }
+        attach(app, "Kototoro 页推荐入口")
         entry.tap()
         XCTAssertTrue(app.buttons["suggestions.enable"].waitForExistence(timeout: 10))
         app.buttons["suggestions.settings"].tap()
