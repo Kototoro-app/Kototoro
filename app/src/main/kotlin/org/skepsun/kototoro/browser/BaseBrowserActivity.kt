@@ -61,6 +61,37 @@ abstract class BaseBrowserActivity : BaseComposeActivity(), BrowserCallback {
         }
     }
 
+    private var fileChooserCallback: android.webkit.ValueCallback<Array<android.net.Uri>>? = null
+
+    private val fileChooserLauncher = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        // The callback must always be answered, otherwise the page's file input stays dead until the WebView is recreated.
+        val uris = android.webkit.WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
+        fileChooserCallback?.onReceiveValue(uris)
+        fileChooserCallback = null
+    }
+
+    private val browserChromeClient = object : android.webkit.WebChromeClient() {
+        override fun onShowFileChooser(
+            webView: WebView,
+            filePathCallback: android.webkit.ValueCallback<Array<android.net.Uri>>,
+            fileChooserParams: FileChooserParams,
+        ): Boolean {
+            fileChooserCallback?.onReceiveValue(null)
+            fileChooserCallback = filePathCallback
+            return try {
+                fileChooserLauncher.launch(fileChooserParams.createIntent())
+                true
+            } catch (e: android.content.ActivityNotFoundException) {
+                fileChooserCallback = null
+                filePathCallback.onReceiveValue(null)
+                showBrowserMessage(getString(org.skepsun.kototoro.R.string.operation_not_supported), long = false)
+                true
+            }
+        }
+    }
+
     private lateinit var onBackPressedCallback: WebViewBackPressedCallback
     protected lateinit var browserWebView: WebView
 
@@ -114,7 +145,7 @@ abstract class BaseBrowserActivity : BaseComposeActivity(), BrowserCallback {
         setSupportActionBar(browserToolbar)
         browserWebView.alpha = webViewContentAlpha
         browserWebView.webViewClient = android.webkit.WebViewClient()
-        browserWebView.webChromeClient = android.webkit.WebChromeClient()
+        browserWebView.webChromeClient = browserChromeClient
         onBackPressedCallback = WebViewBackPressedCallback(browserWebView)
         onBackPressedDispatcher.addCallback(onBackPressedCallback)
 

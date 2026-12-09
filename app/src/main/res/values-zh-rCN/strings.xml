@@ -49,6 +49,7 @@
     <string name="details_open_reviews_site">站点评价</string>
     <string name="home_quick_action_extensions">拓展</string>
     <string name="clear_cookies">清除 Cookies</string>
+    <string name="reload_page">重新加载页面</string>
     <string name="new_sources_text">发现了新的可用内容源</string>
     <string name="suggestions_summary">根据你的喜好推荐作品</string>
     <string name="suggestions_info">所有数据都在本地分析，不会发送至任何地方</string>

@@ -204,7 +204,34 @@ class BrowserActivity : BaseBrowserActivity() {
             true
         }
 
+        R.id.action_reload -> {
+            browserWebView.reload()
+            true
+        }
+
+        R.id.action_clear_site_cookies -> {
+            confirmClearSiteCookies()
+            true
+        }
+
         else -> super.onOptionsItemSelected(item)
+    }
+
+    private fun confirmClearSiteCookies() {
+        val url = browserWebView.url?.toHttpUrlOrNull() ?: return
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.clear_cookies)
+            .setMessage(R.string.clear_cookies_summary)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.clear_cookies) { _, _ ->
+                lifecycleScope.launch {
+                    withContext(Dispatchers.Default) { cookieJar.removeCookies(url, null) }
+                    flushBrowserCookies()
+                    browserWebView.reload()
+                    showBrowserMessage(getString(R.string.cookies_cleared), long = false)
+                }
+            }
+            .show()
     }
 
     class Contract : ActivityResultContract<InteractiveActionRequiredException, Boolean>() {

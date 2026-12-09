@@ -267,6 +267,7 @@
     <string name="tap_to_try_again">輕觸以重試</string>
     <string name="captcha_solve">解決</string>
     <string name="clear_cookies">清除 cookies</string>
+    <string name="reload_page">重新載入頁面</string>
     <string name="chapter_is_missing">此章節已遺失</string>
     <string name="about_app_translation">翻譯</string>
     <string name="auth_complete">授權</string>

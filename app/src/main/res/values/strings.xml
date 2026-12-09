@@ -433,6 +433,7 @@
     <string name="bypass_cloudflare">Bypass Cloudflare</string>
     <string name="bypass_cloudflare_summary">Replay the main page request without some browser client hint headers for sources that need it.</string>
     <string name="clear_cookies">Clear cookies</string>
+    <string name="reload_page">Reload page</string>
     <string name="cookies_cleared">All cookies were removed</string>
     <string name="cookies_saved">Cookies saved</string>
     <string name="clear_feed">Clear feed</string>
