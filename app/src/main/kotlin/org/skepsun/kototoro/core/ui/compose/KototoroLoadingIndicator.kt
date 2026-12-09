@@ -1,6 +1,7 @@
 package org.skepsun.kototoro.core.ui.compose
 
 import android.view.ContextThemeWrapper
+import androidx.compose.foundation.layout.size
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -44,6 +45,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.android.awaitFrame
+import kotlinx.coroutines.delay
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.ui.theme.LocalMaterialExpressiveComponentsEnabled
@@ -52,6 +54,14 @@ private const val IndicatorProgressMax = 10_000
 private const val PullRefreshResistance = 0.52f
 private const val PullRefreshMaxDistanceMultiplier = 1.65f
 private val PullRefreshThreshold = 80.dp
+
+/**
+ * How long the expressive morph indicator may animate inside one refresh.
+ *
+ * The morph indicator allocates a fresh path every frame, so it is swapped for the app's own
+ * indicator after this window to keep long refreshes cheap.
+ */
+private const val ExpressiveIndicatorWindowMillis = 2_500L
 
 @Composable
 fun KototoroLoadingIndicator(
@@ -203,6 +213,33 @@ fun KototoroPullToRefreshBox(
         }
     }
 
+    // First frame of a refresh shows the morph indicator; once the window closes it steps aside.
+    var isExpressiveWindowElapsed by remember(isRefreshing) { mutableStateOf(false) }
+    LaunchedEffect(isRefreshing) {
+        if (!isRefreshing) {
+            return@LaunchedEffect
+        }
+        delay(ExpressiveIndicatorWindowMillis)
+        isExpressiveWindowElapsed = true
+    }
+
+    // A refresh that runs behind a stopped screen must not keep drawing frames; paused screens stay visible.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isWindowStarted by remember(lifecycleOwner) {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> isWindowStarted = true
+                Lifecycle.Event.ON_STOP -> isWindowStarted = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     val nestedScrollConnection = remember(thresholdPx, maxPullDistancePx) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -270,7 +307,7 @@ fun KototoroPullToRefreshBox(
     ) {
         content()
 
-        if (isRefreshing || displayedDistancePx > 0.5f) {
+        if ((isRefreshing || displayedDistancePx > 0.5f) && (!isRefreshing || isWindowStarted)) {
             val indicatorModifier = Modifier
                 .align(Alignment.TopCenter)
                 .offset(
@@ -278,12 +315,25 @@ fun KototoroPullToRefreshBox(
                         with(density) { (displayedDistancePx * indicatorOffsetFactor).toDp() },
                 )
             if (LocalMaterialExpressiveComponentsEnabled.current) {
-                // Expressive: the morphing loading indicator instead of the spinning arrow.
-                PullToRefreshDefaults.LoadingIndicator(
-                    state = indicatorState,
-                    isRefreshing = isRefreshing,
-                    modifier = indicatorModifier,
-                )
+                if (isRefreshing && isExpressiveWindowElapsed) {
+                    // Long refresh: the morph indicator's per-frame path allocation is bounded by
+                    // handing the same slot to the app's own indicator.
+                    // Same box as the morph indicator, so the position and container don't jump.
+                    PullToRefreshDefaults.IndicatorBox(
+                        state = indicatorState,
+                        isRefreshing = true,
+                        modifier = indicatorModifier,
+                    ) {
+                        KototoroLoadingIndicator(modifier = Modifier.size(24.dp))
+                    }
+                } else {
+                    // Expressive: the morphing loading indicator instead of the spinning arrow.
+                    PullToRefreshDefaults.LoadingIndicator(
+                        state = indicatorState,
+                        isRefreshing = isRefreshing,
+                        modifier = indicatorModifier,
+                    )
+                }
             } else {
                 PullToRefreshDefaults.Indicator(
                     state = indicatorState,
