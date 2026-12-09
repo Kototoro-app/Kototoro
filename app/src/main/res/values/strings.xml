@@ -742,6 +742,7 @@
     <string name="video_skip_outro_set">Outro skip set at %s</string>
     <string name="video_skip_intro_cleared">Intro skip cleared</string>
     <string name="video_skip_outro_cleared">Outro skip cleared</string>
+    <string name="video_skip_marker_unavailable">Intro and outro markers cannot be saved for this video yet</string>
     <string name="video_skipping_intro">Skipping intro…</string>
     <string name="video_skipping_outro">Skipping outro…</string>
     <string name="video_screen_lock">Lock</string>

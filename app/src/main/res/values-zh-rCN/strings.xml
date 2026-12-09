@@ -2597,6 +2597,7 @@
     <string name="video_skip_intro_set">片头跳过已设置于 %s</string>
     <string name="video_skip_outro_set">片尾跳过已设置于 %s</string>
     <string name="video_skip_intro_cleared">片头跳过已清除</string>
+    <string name="video_skip_marker_unavailable">暂时无法为该视频保存片头片尾标记</string>
     <string name="video_skip_outro_cleared">片尾跳过已清除</string>
     <string name="video_skipping_intro">正在跳过片头…</string>
     <string name="video_skipping_outro">已跳过片尾</string>

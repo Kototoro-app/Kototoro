@@ -1353,6 +1353,8 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         lifecycleScope.launch {
             if (!playerReady.await()) return@launch
             mangaContent = resolveLaunchContent()
+            // The content arrives after the first load of the markers (onCreate), so read them again for it.
+            loadIntroOutroSettings()
 
             // 使用新的统一方法设置标题和副标题
             updateTitleAndSubtitle()
@@ -1972,6 +1974,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                         runCatching {
                             val details = mangaRepositoryFactory.create(manga.source).getDetails(manga)
                             mangaContent = details
+                            loadIntroOutroSettings()
                             updateTitleAndSubtitle()
                             details
                         }.getOrNull() ?: manga
@@ -3350,8 +3353,15 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         }
     }
 
+    /** The work the markers belong to; the content can arrive after the first load, so it is resolved again here. */
+    private fun markerTargetId(): Long {
+        if (currentMangaId == 0L) currentMangaId = currentMangaContent()?.id ?: 0L
+        if (currentMangaId == 0L) showPlayerMessage(R.string.video_skip_marker_unavailable)
+        return currentMangaId
+    }
+
     private fun toggleIntroMarker() {
-        if (currentMangaId == 0L) return
+        if (markerTargetId() == 0L) return
         if (introEndMs > 0) {
             introEndMs = 0L
             appSettings.clearIntroEndMs(currentMangaId)
@@ -3366,7 +3376,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     }
 
     private fun toggleOutroMarker() {
-        if (currentMangaId == 0L) return
+        if (markerTargetId() == 0L) return
         if (outroStartMs > 0) {
             outroStartMs = 0L
             appSettings.clearOutroStartMs(currentMangaId)
