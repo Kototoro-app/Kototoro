@@ -381,6 +381,11 @@ class ReaderActivity :
                             }
                         },
                         onSliderValueChangeFinished = { switchPageTo(composeSliderValue) },
+                        sliderPreview = if (settings.isReaderSliderPreviewEnabled) {
+                            { index -> ReaderSliderPagePreview(viewModel.getCurrentChapterPages()?.getOrNull(index)) }
+                        } else {
+                            null
+                        },
                 ),
                 autoScroll = ReaderAutoScrollCallbacks(
                     onOpen = {

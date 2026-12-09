@@ -982,6 +982,8 @@
     <string name="reading_break_reminder">护眼提醒</string>
     <string name="reading_break_reminder_summary">每连续阅读一小时提醒休息眼睛</string>
     <string name="reading_break_message">已经连续阅读一小时了，看看远处，让眼睛休息一下。</string>
+    <string name="reader_slider_preview">滑条页面预览</string>
+    <string name="reader_slider_preview_summary">拖动进度条时显示对应页面；尚未缓存的页面会被下载</string>
     <string name="list_options">显示选项</string>
     <string name="suggest_new_sources">推荐新增图源</string>
     <string name="enhanced_colors_summary">减少色带，但可能会影响性能</string>

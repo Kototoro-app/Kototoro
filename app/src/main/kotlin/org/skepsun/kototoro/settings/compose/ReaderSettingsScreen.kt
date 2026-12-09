@@ -1042,6 +1042,16 @@ private fun ReaderMangaSettingsPage(
             )
             SettingsRowDivider()
             SettingsSwitchPreference(
+                title = stringResource(R.string.reader_slider_preview),
+                summary = stringResource(R.string.reader_slider_preview_summary),
+                iconRes = R.drawable.ic_eye,
+                checked = settings.observeAsState(AppSettings.KEY_READER_SLIDER_PREVIEW) {
+                    isReaderSliderPreviewEnabled
+                }.value,
+                onCheckedChange = { settings.prefs.edit { putBoolean(AppSettings.KEY_READER_SLIDER_PREVIEW, it) } },
+            )
+            SettingsRowDivider()
+            SettingsSwitchPreference(
                 title = stringResource(R.string.reading_break_reminder),
                 summary = stringResource(R.string.reading_break_reminder_summary),
                 iconRes = R.drawable.ic_eye,

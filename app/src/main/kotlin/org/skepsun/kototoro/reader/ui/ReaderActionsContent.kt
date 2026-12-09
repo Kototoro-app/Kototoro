@@ -77,6 +77,7 @@ internal data class ReaderActionsCallbacks(
     val onOptionsLongClick: () -> Unit = {},
     val onSliderValueChanged: (Float) -> Unit = {},
     val onSliderValueChangeFinished: () -> Unit = {},
+    val sliderPreview: (@androidx.compose.runtime.Composable (Int) -> Unit)? = null,
 )
 
 @OptIn(ExperimentalFoundationApi::class)

@@ -349,6 +349,9 @@ fun ReaderProgressDock(
     }
 }
 
+private val PreviewWidth = 104.dp
+private val PreviewHeight = 148.dp
+
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
 fun ReaderProgressBar(
@@ -365,6 +368,8 @@ fun ReaderProgressBar(
     isIosStyle: Boolean = true,
     modifier: Modifier = Modifier,
     vertical: Boolean = false,
+    /** Draws the page at the dragged position above the horizontal slider; null shows only its number. */
+    preview: (@Composable (Int) -> Unit)? = null,
 ) {
     var dragValue by remember { mutableStateOf<Float?>(null) }
     val effectiveMax = max.coerceAtLeast(1f)
@@ -407,8 +412,8 @@ fun ReaderProgressBar(
     var trackPosition by remember { mutableStateOf(IntOffset.Zero) }
     var trackWidthPx by remember { mutableStateOf(0) }
     val density = LocalDensity.current
-    val popupOffsetPx = with(density) { 48.dp.roundToPx() }
-    val popupHalfWidthPx = with(density) { 28.dp.roundToPx() }
+    val popupOffsetPx = with(density) { (if (preview != null) 48.dp + PreviewHeight else 48.dp).roundToPx() }
+    val popupHalfWidthPx = with(density) { (if (preview != null) PreviewWidth / 2 else 28.dp).roundToPx() }
     val isTv = LocalUiPresentationConfig.current.isTv
     val previousRequester = remember { FocusRequester() }
     val nextRequester = remember { FocusRequester() }
@@ -456,11 +461,18 @@ fun ReaderProgressBar(
                     color = MaterialTheme.colorScheme.inverseSurface,
                     contentColor = MaterialTheme.colorScheme.inverseOnSurface,
                 ) {
-                    Text(
-                        text = "${displayedValue.toInt() + 1}/${max.toInt() + 1}",
-                        style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.padding(8.dp),
-                    )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        preview?.let { content ->
+                            Box(Modifier.size(PreviewWidth, PreviewHeight).testTag("reader-slider-preview")) {
+                                content(displayedValue.toInt())
+                            }
+                        }
+                        Text(
+                            text = "${displayedValue.toInt() + 1}/${max.toInt() + 1}",
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.padding(8.dp),
+                        )
+                    }
                 }
             }
         }

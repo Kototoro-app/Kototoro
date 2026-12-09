@@ -1005,6 +1005,7 @@ private fun ReaderProgressControl(
         nextEnabled = state.nextEnabled,
         isIosStyle = isIosStyle,
         vertical = vertical,
+        preview = callbacks.sliderPreview,
     )
 }
 
