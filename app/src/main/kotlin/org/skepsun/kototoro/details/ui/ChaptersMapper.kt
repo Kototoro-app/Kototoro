@@ -192,14 +192,17 @@ fun List<ChapterListItem>.withVolumeHeaders(
         }
         val result = ArrayList<ListModel>((size * 1.4).toInt())
         var itemIndex = 0
+        // Video sources number seasons where books number volumes.
+        val isVideo = firstOrNull()?.chapter?.source?.getContentType()
+            .let { it == ContentType.VIDEO || it == ContentType.HENTAI_VIDEO }
         for (section in withVolumeSections(this, { it.chapter.volume }, { it.chapter.scanlator })) {
             when (section) {
                 // Volumes fold like EPUB books; a volume that comes back later in the list folds with its first run.
                 is ChapterSection.Header -> result += org.skepsun.kototoro.list.ui.model.CollapsibleListHeader(
                     text = section.customName ?: if (section.volume <= 0) {
-                        context.getString(R.string.volume_unknown)
+                        context.getString(if (isVideo) R.string.season_unknown else R.string.volume_unknown)
                     } else {
-                        context.getString(R.string.volume_, section.volume)
+                        context.getString(if (isVideo) R.string.season_ else R.string.volume_, section.volume)
                     },
                     isCollapsible = true,
                     groupId = "volume_${section.volume}_${section.customName.orEmpty()}",

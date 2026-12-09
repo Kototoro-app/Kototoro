@@ -546,6 +546,8 @@
     <string name="no_manga_sources_found">本次搜尋未發現可用的漫畫圖源</string>
     <string name="welcome_text">請選擇需要啟用的內容圖源。也可稍後在設定中進行配置</string>
     <string name="volume_">卷 %d</string>
+    <string name="season_">第 %d 季</string>
+    <string name="season_unknown">未知季</string>
     <string name="volume_unknown">未知卷</string>
     <string name="downloads_settings_info">如果您遇到伺服器端阻塞問題，可以在圖源設定中為每個漫畫圖源單獨啟用下載限速功能</string>
     <string name="restore">恢復</string>

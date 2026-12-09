@@ -543,6 +543,8 @@
     <string name="mark_as_completed_prompt">マークした漫画を完全に読み終えたものとしますか？\n\n警告：現在の読書進捗が消去されます。</string>
     <string name="category_hidden_done">このカテゴリはメイン画面から非表示になっており、メニュー → カテゴリ管理 からアクセスできます</string>
     <string name="volume_">%d巻</string>
+    <string name="season_">シーズン%d</string>
+    <string name="season_unknown">不明なシーズン</string>
     <string name="incognito_mode_hint">読書進捗は保存されません</string>
     <string name="show_menu">メニュー表示</string>
     <string name="toggle_ui">UIの 表示/非表示</string>

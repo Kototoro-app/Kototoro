@@ -173,5 +173,9 @@ internal fun desktopChapterTitle(chapter: SourceChapter): String {
 /** The parser API's number label, with the same unknown-number policy as Android's chapter model. */
 internal fun SourceChapter.numberLabel(): String? = number.takeIf { it > 0f }?.formatSimple()
 
-internal fun desktopChapterSectionTitle(section: ChapterSection.Header): String = section.customName
-    ?: if (section.volume > 0) AndroidStrings["volume_"].format(section.volume) else AndroidStrings["volume_unknown"]
+internal fun desktopChapterSectionTitle(section: ChapterSection.Header, isVideo: Boolean = false): String {
+    section.customName?.let { return it }
+    // Video sources number seasons where books number volumes.
+    val unit = if (isVideo) "season" else "volume"
+    return if (section.volume > 0) AndroidStrings["${unit}_"].format(section.volume) else AndroidStrings["${unit}_unknown"]
+}

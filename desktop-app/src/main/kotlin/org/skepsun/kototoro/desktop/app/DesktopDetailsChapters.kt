@@ -53,6 +53,7 @@ internal fun DesktopDetailsChapters(
     leadingContent: (@Composable () -> Unit)? = null,
 ) {
     val chapters = state.content?.chapters.orEmpty()
+    val isVideo = state.content?.source?.contentType?.endsWith("VIDEO") == true
     val current = remember(chapters, state.detailsChapterId) { chapters.firstOrNull { it.id == state.detailsChapterId } }
     val furthest = remember(chapters, state.detailsFurthestChapterId) {
         chapters.firstOrNull { it.id == state.detailsFurthestChapterId }
@@ -225,8 +226,8 @@ internal fun DesktopDetailsChapters(
             when (section) {
                 is ChapterSection.Header -> {
                     val key = desktopChapterGroupKey(section)
-                    ChapterSectionHeader(desktopChapterSectionTitle(section),
-                        Modifier.testTag("chapter-header:${desktopChapterSectionTitle(section)}"),
+                    ChapterSectionHeader(desktopChapterSectionTitle(section, isVideo),
+                        Modifier.testTag("chapter-header:${desktopChapterSectionTitle(section, isVideo)}"),
                         isCollapsible = true, isExpanded = key !in ui.collapsedGroups,
                         expandIcon = rememberVectorPainter(SettingsMaterialIcons.ArrowDropDown),
                         onClick = { if (enabled) toggleGroup(key) })

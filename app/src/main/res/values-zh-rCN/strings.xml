@@ -1076,6 +1076,8 @@
     <string name="category_hidden_done">此分类已从主页隐藏，可通过菜单 → 分类管理来访问</string>
     <string name="remaining_time_pattern">%1$s %2$s</string>
     <string name="volume_">第 %d 卷</string>
+    <string name="season_">第 %d 季</string>
+    <string name="season_unknown">未知季</string>
     <string name="volume_unknown">未知卷</string>
     <string name="incognito_mode_hint">阅读进度不会保存</string>
     <string name="vertical">从上到下</string>

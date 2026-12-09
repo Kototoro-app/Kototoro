@@ -428,6 +428,8 @@
     <string name="status_planned">Đã lên kế hoạch</string>
     <string name="color_black">Đen</string>
     <string name="volume_">Tập %d</string>
+    <string name="season_">Mùa %d</string>
+    <string name="season_unknown">Mùa không xác định</string>
     <string name="volume_unknown">Không rõ tập</string>
     <string name="remove_from_history">Xoá khỏi lịch sử</string>
     <string name="restore">Khôi phục</string>

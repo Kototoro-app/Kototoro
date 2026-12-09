@@ -2051,6 +2051,8 @@
     <string name="category_hidden_done">This category was hidden from the main screen and is accessible through Menu → Manage categories</string>
     <string name="remaining_time_pattern" translatable="false">%1$s %2$s</string>
     <string name="volume_">Volume %d</string>
+    <string name="season_">Season %d</string>
+    <string name="season_unknown">Unknown season</string>
     <string name="volume_unknown">Unknown volume</string>
     <string name="incognito_mode_hint">Your reading progress will not be saved</string>
     <string name="vertical">Vertical</string>
