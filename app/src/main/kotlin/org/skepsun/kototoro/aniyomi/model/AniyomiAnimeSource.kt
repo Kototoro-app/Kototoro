@@ -21,6 +21,12 @@ data class AniyomiAnimeSource(
     override val locale: String get() = language
     override val contentType: ContentType get() = if (isNsfw) ContentType.HENTAI_VIDEO else ContentType.VIDEO
 
+    init {
+        // Aniyomi's HTTP layer only knows `ContentSource("ANIYOMI_<id>")`; register the extension
+        // instance under that name so the host can install the source's address override.
+        org.skepsun.kototoro.mihon.compat.MihonSourceAddressOverride.registerInstance(name, animeCatalogueSource)
+    }
+
     /**
      * The source name, following the Aniyomi convention: ANIYOMI_{sourceId}
      */

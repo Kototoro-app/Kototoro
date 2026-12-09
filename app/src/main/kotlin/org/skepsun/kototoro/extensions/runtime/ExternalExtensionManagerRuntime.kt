@@ -13,6 +13,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import org.skepsun.kototoro.mihon.compat.MihonRequestContext
+import org.skepsun.kototoro.mihon.compat.MihonSourceAddressOverride
+import org.skepsun.kototoro.parsers.model.ContentSource
 
 class ExternalExtensionManagerRuntime<ResultT, SuccessT, ErrorT, SourceT, WrappedSourceT>(
     private val context: Context,
@@ -56,10 +59,23 @@ class ExternalExtensionManagerRuntime<ResultT, SuccessT, ErrorT, SourceT, Wrappe
                 val results = loadResults(context)
                 val loadMs = SystemClock.elapsedRealtime() - loadStartedAt
                 val processed = processResults(results)
+                // A source whose extension was uninstalled must not keep redirecting its host.
+                sourceSnapshot.wrappedSourceById.forEach { (id, wrapped) ->
+                    if (id !in processed.wrappedSourceById) {
+                        (wrapped as? ContentSource)?.let(MihonSourceAddressOverride::forget)
+                    }
+                }
                 sourceSnapshot = SourceSnapshot(
                     sourceById = processed.sourceById,
                     wrappedSourceById = processed.wrappedSourceById,
                 )
+                // Install stored addresses now: covers and other saved URLs are requested before a
+                // source makes its first repository call.
+                processed.wrappedSourceById.values.forEach { wrapped ->
+                    (wrapped as? ContentSource)?.let { source ->
+                        MihonRequestContext.onSourceRegistered?.let { install -> runCatching { install(source) } }
+                    }
+                }
                 _installedExtensions.value = processed.successful
                 _failedExtensions.value = processed.failed
                 _changes.value++

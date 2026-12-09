@@ -19,7 +19,12 @@ class HostDomainTest {
     @Test
     fun `domains replace host and keep the extension's path`() {
         assertEquals("https://new.example/en", HostDomain.rewrite("https://old.example/en", "new.example"))
-        assertEquals("http://new.example:8080/en", HostDomain.rewrite("https://old.example/en", "http://new.example:8080/"))
+        assertEquals("https://new.example:8080/en",
+            HostDomain.rewrite("https://old.example/en", "https://new.example:8080/"))
+        // Plain http would expose cookies and the session on another host; only https is accepted.
+        assertNull(HostDomain.rewrite("https://old.example/en", "http://new.example:8080/"))
+        // A bare host is upgraded to https even when the extension declares http.
+        assertEquals("https://new.example/en", HostDomain.rewrite("http://old.example/en", "new.example"))
         assertEquals("https://new.example", HostDomain.rewrite("https://old.example", " https://new.example "))
         assertNull(HostDomain.rewrite("https://old.example", "new.example/path"))
         assertNull(HostDomain.rewrite("https://old.example", "ftp://new.example"))

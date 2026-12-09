@@ -3139,6 +3139,11 @@
     <string name="export_success_count">%d kaynak dışarı aktarıldı</string>
     <string name="basic_info">Temel bilgi</string>
     <string name="source_url">Kaynak URL</string>
+    <string name="settings_source_address_title">Kaynak adresi</string>
+    <string name="settings_source_address_summary">Kaynağın isteklerinde kullandığı https taban adres. Boş bırakırsan kaynağın varsayılanı kullanılır. Çerezler ve oturum bu adrese gider.</string>
+    <string name="settings_source_address_reset_summary">Kaynağın kendi varsayılan adresine döner.</string>
+    <string name="settings_source_address_invalid">Geçerli bir https adresi gir, örneğin https://example.com</string>
+    <string name="settings_source_address_unsupported">Bu kaynak adresini kendi hesaplıyor, buradan değiştirilemez.</string>
     <string name="source_group_other">Diğer kaynak</string>
     <string name="source_group_native">Yerel kaynak</string>
     <string name="split_double_pages">Çift sayfayı böl</string>

@@ -70,6 +70,7 @@ import org.skepsun.kototoro.core.util.ext.observeChanges
 import org.skepsun.kototoro.extensions.runtime.tachiyomi.remapTachiyomiPreferenceKey
 import org.skepsun.kototoro.mihon.MihonMangaRepository
 import org.skepsun.kototoro.mihon.compat.MihonRequestContext
+import org.skepsun.kototoro.mihon.compat.MihonSourceAddressOverride
 import org.skepsun.kototoro.parsers.ContentParserCredentialsAuthProvider
 import org.skepsun.kototoro.parsers.config.ConfigKey
 import org.skepsun.kototoro.parsers.model.ContentType
@@ -295,6 +296,16 @@ private class SourceSettingsRouteController(
         buildConfigRows(contentType, configKeys).takeIf { it.isNotEmpty() }?.let { rows ->
             sections += SourceSettingsSectionUiState(
                 id = "source_config",
+                title = context.getString(R.string.settings),
+                rows = rows,
+            )
+        }
+
+        // The source's own base address (Tachiyomi-ABI extensions): the same setting the desktop
+        // host writes under `domain_override`, so both platforms share one stored value.
+        buildSourceAddressRows(repository).takeIf { it.isNotEmpty() }?.let { rows ->
+            sections += SourceSettingsSectionUiState(
+                id = "source_address",
                 title = context.getString(R.string.settings),
                 rows = rows,
             )
@@ -592,7 +603,22 @@ private class SourceSettingsRouteController(
         return buildList {
             configKeys.forEach { key ->
                 when (key) {
-                    is ConfigKey.Domain -> add(buildDomainRow(contentType, key))
+                    is ConfigKey.Domain -> {
+                        add(buildDomainRow(contentType, key))
+                        add(
+                            SourceSettingsActionRowUiState(
+                                id = KEY_SOURCE_ADDRESS_RESET + "_" + key.key,
+                                title = context.getString(R.string.reset),
+                                summary = context.getString(R.string.settings_source_address_reset_summary),
+                                enabled = sourceSettings.contains(key),
+                                showChevron = false,
+                                onClick = {
+                                    sourceSettings.remove(key)
+                                    viewModel.invalidateRepository()
+                                },
+                            ),
+                        )
+                    }
 
                     is ConfigKey.Text -> add(
                         SourceSettingsTextRowUiState(
@@ -707,6 +733,64 @@ private class SourceSettingsRouteController(
             placeholder = key.defaultValue,
             suggestions = buildDomainPresetOptions(key),
             onValueChange = { value -> setDomainValue(key, value) },
+        )
+    }
+
+    /**
+     * Mihon-family extensions (Mihon, Aniyomi, Tsundoku) declare their site in `baseUrl`; Kototoro
+     * can replace it per source. The value is stored in the same `source_<id>` preferences and under
+     * the same key the desktop host's `HostDomain` uses, and [MihonRequestContext] installs it into
+     * the extension before every request. Reset restores the declared address.
+     */
+    private fun buildSourceAddressRows(
+        repository: org.skepsun.kototoro.core.parser.ContentRepository,
+    ): List<SourceSettingsRowUiState> {
+        val source = when (repository) {
+            is MihonMangaRepository -> repository.source
+            is AniyomiAnimeRepository -> repository.source
+            is TsundokuNovelRepository -> repository.source
+            else -> return emptyList()
+        }
+        val original = MihonSourceAddressOverride.originalAddress(source) ?: return emptyList()
+        val supported = MihonSourceAddressOverride.supports(source)
+        val stored = sourcePrefs.getString(MihonSourceAddressOverride.KEY, "").orEmpty().trim()
+        fun clearOverride() {
+            sourcePrefs.edit { remove(MihonSourceAddressOverride.KEY) }
+            MihonSourceAddressOverride.reset(source)
+        }
+        return listOf(
+            SourceSettingsTextRowUiState(
+                id = KEY_SOURCE_ADDRESS,
+                title = context.getString(R.string.settings_source_address_title),
+                value = stored,
+                summary = context.getString(
+                    if (supported) R.string.settings_source_address_summary
+                    else R.string.settings_source_address_unsupported,
+                ),
+                placeholder = original,
+                enabled = supported,
+                onValueChange = onValueChange@{ value ->
+                    val trimmed = value.trim()
+                    if (trimmed.isEmpty()) {
+                        clearOverride()
+                        return@onValueChange
+                    }
+                    val normalized = MihonSourceAddressOverride.normalize(trimmed)
+                    if (normalized == null) {
+                        showToast(R.string.settings_source_address_invalid)
+                        return@onValueChange
+                    }
+                    sourcePrefs.edit { putString(MihonSourceAddressOverride.KEY, normalized) }
+                },
+            ),
+            SourceSettingsActionRowUiState(
+                id = KEY_SOURCE_ADDRESS_RESET,
+                title = context.getString(R.string.reset),
+                summary = context.getString(R.string.settings_source_address_reset_summary),
+                enabled = stored.isNotEmpty(),
+                showChevron = false,
+                onClick = { clearOverride() },
+            ),
         )
     }
 
@@ -1480,6 +1564,8 @@ private class SourceSettingsRouteController(
     private val KEY_LEGADO_LOGIN_CHECK = "legado_login_check"
     private val KEY_LEGADO_LOGIN_CLEAR = "legado_login_clear"
     private val KEY_LEGADO_STANDALONE_RUNTIME = "debug_standalone_legado_list_runtime"
+    private val KEY_SOURCE_ADDRESS = "source_address"
+    private val KEY_SOURCE_ADDRESS_RESET = "source_address_reset"
     private val LEGADO_SOURCE_PREFS = "legado_source_store"
     private val LEGADO_BOOK_PREFS = "legado_book_store"
     private val SIGNED_INT_PATTERN = Pattern.compile("^-?\\d+$")

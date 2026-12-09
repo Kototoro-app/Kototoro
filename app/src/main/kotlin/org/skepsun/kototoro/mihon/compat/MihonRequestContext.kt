@@ -17,15 +17,29 @@ object MihonRequestContext {
     private val currentSource = ThreadLocal<ContentSource?>()
     private val registeredSources = ConcurrentHashMap<String, ContentSource>()
 
+    /**
+     * Called whenever a source enters a request; the host installs its stored source-address
+     * override here ([MihonSourceAddressOverride]), before the source builds its URLs.
+     */
+    @Volatile
+    var onSourceRegistered: ((ContentSource) -> Unit)? = null
+
     fun currentSource(): ContentSource? = currentSource.get()
 
     /** Legacy hint only; callers must still validate the resulting SourceRequestContext origin. */
     fun sourceForHost(host: String): ContentSource? = registeredSources[host.lowercase()]
 
     fun registerSource(source: ContentSource) {
+        // Before the adapter check: Aniyomi's HTTP layer enters with a plain `ANIYOMI_<id>` source,
+        // which the override resolves through its registered extension instance.
+        onSourceRegistered?.let { install -> runCatching { install(source) } }
         val adapter = source as? TachiyomiXSourceAdapter ?: return
-        val host = adapter.baseUrlOrNull?.toHttpUrlOrNull()?.host?.lowercase() ?: return
-        registeredSources[host] = source
+        val declaredHost = MihonSourceAddressOverride.originalAddress(source)?.toHttpUrlOrNull()?.host?.lowercase()
+        // Register the declared host as well: an address override changes baseUrl, not the site
+        // the extension was written for, and legacy host lookups still expect that host.
+        val effectiveHost = adapter.baseUrlOrNull?.toHttpUrlOrNull()?.host?.lowercase()
+        declaredHost?.let { registeredSources[it] = source }
+        if (effectiveHost != null && effectiveHost != declaredHost) registeredSources[effectiveHost] = source
     }
 
     fun <T> withSourceBlocking(source: ContentSource, block: () -> T): T {
