@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.withTimeoutOrNull
 import java.net.SocketTimeoutException
+import org.skepsun.kototoro.core.model.isNsfw
 import org.skepsun.kototoro.core.model.ContentSourceInfo
 import org.skepsun.kototoro.core.model.GlobalTagBlacklist
 import org.skepsun.kototoro.core.prefs.AppSettings
@@ -497,6 +498,20 @@ class SearchSuggestionViewModel @Inject constructor(
         LibrarySearchScope.BOOKMARKS -> emptyList()
     }
 
+    /** The adult and tag blacklist rules of the page being searched, so suggestions never show what it hides. */
+    private fun List<Content>.visibleIn(scope: LibrarySearchScope): List<Content> {
+        // Feed rows are already filtered by FeedDeriver.
+        if (scope == LibrarySearchScope.FEED) return this
+        val excludeNsfw = settings.isNsfwContentDisabled || when (scope) {
+            LibrarySearchScope.HISTORY -> settings.isHistoryExcludeNsfw
+            LibrarySearchScope.FAVOURITES -> settings.isFavouritesExcludeNsfw
+            LibrarySearchScope.SUGGESTIONS -> settings.isSuggestionsExcludeNsfw
+            else -> false
+        }
+        val blacklist = GlobalTagBlacklist(settings.globalTagBlacklist)
+        return filterNot { (excludeNsfw && it.isNsfw()) || it in blacklist }
+    }
+
     /** Pages whose suggestions are matched against a loaded list (the others query their own source). */
     private val LibrarySearchScope.matchesInMemory: Boolean
         get() = this == LibrarySearchScope.HISTORY ||
@@ -683,7 +698,7 @@ class SearchSuggestionViewModel @Inject constructor(
         if (scope == LibrarySearchScope.SUGGESTIONS && searchQuery.isNotEmpty()) {
             val recent = if (SearchSuggestionType.QUERIES_RECENT in types) getRecentQueries(searchQuery) else emptyList()
             emitAll(suggestionRepository.observeAll().map { recommendations ->
-                val matches = recommendations.matchLibrarySuggestions(searchQuery, MAX_LIBRARY_ITEMS)
+                val matches = recommendations.visibleIn(scope).matchLibrarySuggestions(searchQuery, MAX_LIBRARY_ITEMS)
                     .map { SearchSuggestionItem.LibraryMatch(scope, it) }
                 SearchSuggestionState(query = searchQuery, items = matches + recent, overlayScope = overlay, libraryScope = scope)
             })
@@ -709,14 +724,17 @@ class SearchSuggestionViewModel @Inject constructor(
                 LibrarySearchScope.HISTORY,
                 LibrarySearchScope.FAVOURITES,
                 LibrarySearchScope.FEED -> libraryContents(scope, feedVisibility).await()
+                    .visibleIn(scope)
                     .distinctBy { it.id }
                     .take(MAX_LIBRARY_PREVIEW_ITEMS)
 
                 LibrarySearchScope.LOCAL -> localMangaRepository.getAll(filter = ContentListFilter())
+                    .visibleIn(scope)
                     .distinctBy { it.id }
                     .take(MAX_LIBRARY_PREVIEW_ITEMS)
 
                 LibrarySearchScope.SUGGESTIONS -> suggestionRepository.observeAll().first()
+                    .visibleIn(scope)
                     .distinctBy { it.id }
                     .take(MAX_LIBRARY_PREVIEW_ITEMS)
 
@@ -732,9 +750,12 @@ class SearchSuggestionViewModel @Inject constructor(
         when (scope) {
             LibrarySearchScope.HISTORY,
             LibrarySearchScope.FAVOURITES,
-            LibrarySearchScope.FEED -> libraryContents(scope, feedVisibility).await().matchLibrarySuggestions(searchQuery, MAX_LIBRARY_ITEMS)
+            LibrarySearchScope.FEED -> libraryContents(scope, feedVisibility).await()
+                .visibleIn(scope)
+                .matchLibrarySuggestions(searchQuery, MAX_LIBRARY_ITEMS)
             // The local page filters through the repository's own query, so preview the same way.
             LibrarySearchScope.LOCAL -> localMangaRepository.getAll(filter = ContentListFilter(query = searchQuery))
+                .visibleIn(scope)
                 .take(MAX_LIBRARY_ITEMS)
             LibrarySearchScope.SUGGESTIONS,
             LibrarySearchScope.UPDATES,

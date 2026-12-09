@@ -88,7 +88,11 @@ class DiscoverCategoryViewModel @Inject constructor(
         currentSortOptionId = findCategoryMeta(service, categoryId)?.defaultSortOptionId
         canLoadMore = true
         // Show cached items instantly
-        val cached = cacheRepository.readCategoryCache(service, resolveCacheKey(categoryId))
+        val cached = cacheRepository.readCategoryCache(
+            service,
+            resolveCacheKey(categoryId),
+            nsfwRestricted = appSettings.isNsfwContentDisabled,
+        )
         if (cached != null && cached.isNotEmpty()) {
             _items.value = cached
             viewModelScope.launch {
@@ -181,7 +185,11 @@ class DiscoverCategoryViewModel @Inject constructor(
     fun refresh() {
         val service = currentService ?: return
         val category = currentCategory ?: return
-        cacheRepository.clearCategoryCache(service, resolveCacheKey(category))
+        cacheRepository.clearCategoryCache(
+            service,
+            resolveCacheKey(category),
+            nsfwRestricted = appSettings.isNsfwContentDisabled,
+        )
         _items.value = emptyList()
         _page.value = 0
         canLoadMore = true
@@ -224,6 +232,8 @@ class DiscoverCategoryViewModel @Inject constructor(
         }
 
         val filterSnapshot = filterCoordinator.snapshot()
+        // Captured with the request so a setting flipped mid-load can't file the page under the other cache key.
+        val nsfwRestricted = appSettings.isNsfwContentDisabled
         val result = runCatching {
             withContext(Dispatchers.IO) {
                 discoveryService.getTrending(
@@ -267,7 +277,12 @@ class DiscoverCategoryViewModel @Inject constructor(
             canLoadMore = hasMore
             _page.value = pageRequested
             // Save to cache
-            cacheRepository.saveCategoryCache(service, resolveCacheKey(category), _items.value)
+            cacheRepository.saveCategoryCache(
+                service,
+                resolveCacheKey(category),
+                _items.value,
+                nsfwRestricted = nsfwRestricted,
+            )
 
         }.onFailure { error ->
             val models = _items.value.toDiscoverModels()

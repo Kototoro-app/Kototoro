@@ -170,6 +170,7 @@ class AniListRepository @Inject constructor(
         mediaType: String,
         formats: List<String>? = null,
         perPage: Int = MANGA_PAGE_SIZE,
+        allowAdult: Boolean = true,
     ): List<ScrobblerContent> {
         val page = (offset / perPage.toFloat()).toIntUp() + 1
         val formatFilter = when {
@@ -177,11 +178,12 @@ class AniListRepository @Inject constructor(
             formats.size == 1 -> ", format: ${formats.first()}"
             else -> ", format_in: [${formats.joinToString(", ")}]"
         }
+        val adultFilter = if (allowAdult) "" else ", isAdult: false"
         val response = doRequest(
             REQUEST_QUERY,
             """
 			Page(page: $page, perPage: $perPage) {
-				media(type: $mediaType$formatFilter, sort: SEARCH_MATCH, search: ${JSONObject.quote(query)}) {
+				media(type: $mediaType$formatFilter$adultFilter, sort: SEARCH_MATCH, search: ${JSONObject.quote(query)}) {
 					id
 					type
 					format

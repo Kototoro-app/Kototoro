@@ -84,13 +84,13 @@ class DefaultTrackingSiteDiscoveryServiceSearchTest {
 
     @Test
     fun `anilist search routes manga, novel, video, and interleaved all queries accurately`() = runBlocking {
-        coEvery { aniListRepository.searchMedia("frieren", 0, "MANGA", listOf("MANGA", "ONE_SHOT"), any()) } returns
+        coEvery { aniListRepository.searchMedia("frieren", 0, "MANGA", listOf("MANGA", "ONE_SHOT"), any(), any()) } returns
             listOf(item(1L, "Frieren Manga"))
-        coEvery { aniListRepository.searchMedia("frieren", 0, "MANGA", listOf("NOVEL"), any()) } returns
+        coEvery { aniListRepository.searchMedia("frieren", 0, "MANGA", listOf("NOVEL"), any(), any()) } returns
             listOf(item(2L, "Frieren Novel"))
-        coEvery { aniListRepository.searchMedia("frieren", 0, "ANIME", null, any()) } returns
+        coEvery { aniListRepository.searchMedia("frieren", 0, "ANIME", null, any(), any()) } returns
             listOf(item(10L, "Anime 1"), item(11L, "Anime 2"))
-        coEvery { aniListRepository.searchMedia("frieren", 0, "MANGA", null, any()) } returns
+        coEvery { aniListRepository.searchMedia("frieren", 0, "MANGA", null, any(), any()) } returns
             listOf(item(20L, "Manga 1"), item(21L, "Manga 2"))
 
         val manga = service.search(TrackingSiteCatalog(ScrobblerService.ANILIST, "frieren", ContentType.MANGA))
@@ -178,6 +178,9 @@ class DefaultTrackingSiteDiscoveryServiceSearchTest {
                 allowAdult = false,
             )
         } returns listOf(item(1L, "Clean Manga"))
+        coEvery {
+            aniListRepository.searchMedia("test", 0, "MANGA", any(), any(), allowAdult = false)
+        } returns listOf(item(4L, "Clean AniList"))
         coEvery { malRepository.searchManga("test", 0, limit = 20, nsfw = false) } returns listOf(item(2L, "Clean MAL"))
         coEvery { shikimoriRepository.searchManga("test", 0, any(), censored = true) } returns listOf(item(3L, "Clean Shiki"))
 
@@ -186,6 +189,8 @@ class DefaultTrackingSiteDiscoveryServiceSearchTest {
         val shiki = service.search(TrackingSiteCatalog(ScrobblerService.SHIKIMORI, "test", ContentType.MANGA))
 
         assertTrue(al.map { it.remoteId } == listOf(1L))
+        val alSearch = service.search(TrackingSiteCatalog(ScrobblerService.ANILIST, "test", ContentType.MANGA))
+        assertTrue(alSearch.map { it.remoteId } == listOf(4L))
         assertTrue(mal.map { it.remoteId } == listOf(2L))
         assertTrue(shiki.map { it.remoteId } == listOf(3L))
     }
@@ -251,14 +256,14 @@ class DefaultTrackingSiteDiscoveryServiceSearchTest {
         }
 
         // AniList All shares the same rule: failure + empty -> throws, failure + match -> returns match
-        coEvery { aniListRepository.searchMedia("al_mixed", 0, "ANIME", null, any()) } throws IOException("al anime fail")
-        coEvery { aniListRepository.searchMedia("al_mixed", 0, "MANGA", null, any()) } returns emptyList()
+        coEvery { aniListRepository.searchMedia("al_mixed", 0, "ANIME", null, any(), any()) } throws IOException("al anime fail")
+        coEvery { aniListRepository.searchMedia("al_mixed", 0, "MANGA", null, any(), any()) } returns emptyList()
         assertThrows(IOException::class.java) {
             runBlocking { service.search(TrackingSiteCatalog(ScrobblerService.ANILIST, "al_mixed", null)) }
         }
 
-        coEvery { aniListRepository.searchMedia("al_partial", 0, "ANIME", null, any()) } throws IOException("al anime fail")
-        coEvery { aniListRepository.searchMedia("al_partial", 0, "MANGA", null, any()) } returns listOf(item(7L, "Manga Match"))
+        coEvery { aniListRepository.searchMedia("al_partial", 0, "ANIME", null, any(), any()) } throws IOException("al anime fail")
+        coEvery { aniListRepository.searchMedia("al_partial", 0, "MANGA", null, any(), any()) } returns listOf(item(7L, "Manga Match"))
         assertEquals(
             listOf(7L),
             service.search(TrackingSiteCatalog(ScrobblerService.ANILIST, "al_partial", null)).map { it.remoteId },

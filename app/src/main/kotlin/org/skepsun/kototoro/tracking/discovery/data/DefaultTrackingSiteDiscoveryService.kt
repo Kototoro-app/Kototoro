@@ -639,26 +639,27 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
         val searchReading = isAll || !isVideo
 
         if (catalog.service == ScrobblerService.ANILIST) {
+            val allowAdult = !appSettings.isNsfwContentDisabled
             val offset = catalog.page * 10
             return when {
                 isAll -> {
                     searchMergedDual(
                         searchAnime = true,
                         searchReading = true,
-                        fetchAnime = { aniListRepository.searchMedia(query, offset, mediaType = "ANIME") },
-                        fetchReading = { aniListRepository.searchMedia(query, offset, mediaType = "MANGA") },
+                        fetchAnime = { aniListRepository.searchMedia(query, offset, mediaType = "ANIME", allowAdult = allowAdult) },
+                        fetchReading = { aniListRepository.searchMedia(query, offset, mediaType = "MANGA", allowAdult = allowAdult) },
                     ).map { it.toTrackingListItem(ScrobblerService.ANILIST) }
                 }
                 isVideo -> {
-                    timedWorkSearch { aniListRepository.searchMedia(query, offset, mediaType = "ANIME") }
+                    timedWorkSearch { aniListRepository.searchMedia(query, offset, mediaType = "ANIME", allowAdult = allowAdult) }
                         .map { it.toTrackingListItem(ScrobblerService.ANILIST) }
                 }
                 isNovel -> {
-                    timedWorkSearch { aniListRepository.searchMedia(query, offset, mediaType = "MANGA", formats = ANILIST_NOVEL_FORMATS) }
+                    timedWorkSearch { aniListRepository.searchMedia(query, offset, mediaType = "MANGA", formats = ANILIST_NOVEL_FORMATS, allowAdult = allowAdult) }
                         .map { it.toTrackingListItem(ScrobblerService.ANILIST) }
                 }
                 else -> {
-                    timedWorkSearch { aniListRepository.searchMedia(query, offset, mediaType = "MANGA", formats = ANILIST_MANGA_FORMATS) }
+                    timedWorkSearch { aniListRepository.searchMedia(query, offset, mediaType = "MANGA", formats = ANILIST_MANGA_FORMATS, allowAdult = allowAdult) }
                         .map { it.toTrackingListItem(ScrobblerService.ANILIST) }
                 }
             }
