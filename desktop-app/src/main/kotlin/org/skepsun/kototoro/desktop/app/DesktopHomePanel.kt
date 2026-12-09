@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
@@ -32,10 +33,12 @@ import org.skepsun.kototoro.core.ui.home.*
 import org.skepsun.kototoro.core.ui.gestures.mouseDragScroll
 import org.skepsun.kototoro.core.ui.topbar.TopBarTitleBlock
 import org.skepsun.kototoro.core.ui.topbar.FloatingTopBarScaffold
+import org.skepsun.kototoro.core.ui.theme.LocalInterfaceStyleTokens
 import org.skepsun.kototoro.list.domain.ReadingProgress
 import org.skepsun.kototoro.list.ui.compose.ContentCardBottomProgressBar
 import org.skepsun.kototoro.list.ui.compose.TabletPosterCover
 import org.skepsun.kototoro.list.ui.compose.rememberCoverRimBorderBrush
+import org.skepsun.kototoro.reader.ui.compose.design.ReaderPanelIcons
 
 /** One work on the home page with what its row shows. */
 private data class HomeWork(val content: SourceContent, val progress: Float? = null, val newChapters: Int = 0)
@@ -107,15 +110,30 @@ internal fun DesktopHomePanel(controller: DesktopController, state: DesktopAppSt
     FloatingTopBarScaffold(
         modifier = Modifier.fillMaxSize().testTag("home-panel"),
         backdropColor = Canvas, scrimColor = Canvas,
+        topBarWidth = Modifier.desktopRailBleed().fillMaxWidth(),
         topBar = {
             Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = inset + 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 TopBarTitleBlock(desktopText("nav.home"))
-                Spacer(Modifier.weight(1f))
-                DesktopTopBarButton({ controller.showSearch() }, enabled = enabled, modifier = Modifier.testTag("home-search")) {
-                    Text(desktopText("globalSearch.open"))
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    // The wide placeholder only looks like the search field: it opens the dialog instead of typing.
+                    DesktopControlSurface(
+                        Modifier.widthIn(max = 520.dp).fillMaxWidth()
+                            .height(LocalInterfaceStyleTokens.current.topBarButtonSize),
+                        RoundedCornerShape(percent = 50),
+                    ) {
+                        Row(Modifier.fillMaxSize().clickable(enabled = enabled) { controller.showSearch() }
+                            .padding(horizontal = 16.dp).testTag("home-search"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(ReaderPanelIcons.Search, contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                            Text(desktopText("globalSearch.open"), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1)
+                        }
+                    }
                 }
-                DesktopSourceFilterControls(filter, state.sources, controller::homeFilter, enabled, "home")
+                DesktopSourceFilterControls(filter, state.sources, controller::homeFilter, enabled, "home", vertical = true)
             }
         },
     ) { inner ->
@@ -126,6 +144,9 @@ internal fun DesktopHomePanel(controller: DesktopController, state: DesktopAppSt
             initialized = true,
             tabletLayoutEnabled = true,
             modifier = Modifier.fillMaxSize(),
+            // Windows already narrows the pane with the right rail; Android's 1200dp reading cap only left a
+            // band of background between the home page and that rail.
+            contentMaxWidth = null,
             estimatedHeroHeight = HomeHeroCardHeight + 8.dp + barTop,
             // Without a hero the list itself starts below the bar; with one, the hero's own padding does.
             contentPadding = PaddingValues(top = if (hero.isEmpty()) barTop else 0.dp, bottom = 12.dp),
@@ -138,13 +159,15 @@ internal fun DesktopHomePanel(controller: DesktopController, state: DesktopAppSt
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(HomeScreenSectionGap)) {
                     if (history.isNotEmpty()) HistoryRail(controller, history, open)
                     if (updates.isNotEmpty()) UpdatesRail(controller, updates)
-                    RecommendationsRail(controller, recommendations, state.suggestionSettings.enabled,
-                        state.suggestionsGenerating, enabled, open, state.suggestionNotice)
                     if (history.isEmpty() && updates.isEmpty()) Text(desktopText("home.empty"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             },
             quickActions = { expanded -> QuickAccess(controller, enabled, expanded) },
+            belowQuickActions = {
+                RecommendationsRail(controller, recommendations, state.suggestionSettings.enabled,
+                    state.suggestionsGenerating, enabled, open, state.suggestionNotice)
+            },
         )
     }
 }
@@ -349,3 +372,4 @@ private fun RecommendationsRail(controller: DesktopController, works: List<HomeW
         }
     }
 }
+

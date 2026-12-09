@@ -20,8 +20,7 @@ internal object DesktopSourcesSettingsProbe {
                     waitForIdle()
                 }
                 idle()
-                onNodeWithTag("nav:更多").performClick(); idle()
-                onNodeWithTag("source-settings-open").performScrollTo().performClick(); idle()
+                controller.showSourceSettings(); idle()
                 onNodeWithTag("source-setting-sort").performScrollTo().performClick()
                 onNodeWithTag("source-sort-option:TITLE").performClick(); idle()
                 onNodeWithTag("source-setting-grid").performScrollTo().assertIsOn().performClick(); idle()

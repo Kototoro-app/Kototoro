@@ -16,6 +16,8 @@ import org.skepsun.kototoro.cloudstream.desktop.CloudstreamPluginRegistry
 import org.skepsun.kototoro.cloudstream.desktop.CloudstreamSourceRuntime
 import org.skepsun.kototoro.desktop.runtime.DesktopCloudstreamRecord
 import org.skepsun.kototoro.desktop.runtime.DesktopDownloadPreferences
+import org.skepsun.kototoro.desktop.runtime.DesktopInstallPhase
+import org.skepsun.kototoro.desktop.runtime.DesktopInstallProgress
 import org.skepsun.kototoro.desktop.runtime.KEY_SOURCE_NSFW_OVERRIDES
 import org.skepsun.kototoro.desktop.runtime.KEY_SOURCE_SFW_OVERRIDES
 import org.skepsun.kototoro.desktop.runtime.desktopSourceNsfwOverrides
@@ -63,6 +65,8 @@ class DesktopSession private constructor(
 ) : Closeable {
     private val ids = AtomicLong()
     private val installed = storage.preferences.open("desktop_extensions")
+    /** Android's `SourceLockStore` file: one boolean per source name, exactly as the phone build writes it. */
+    private val sourceLocks = storage.preferences.open("source_locks")
     internal val repositories = DesktopRepositories(storage.paths.root,
         storage.preferences.open("desktop_repositories"), mirror = githubMirror::rewrite)
     internal val sourceDiagnostics = DesktopSourceDiagnostics(storage.paths.root)
@@ -390,17 +394,35 @@ class DesktopSession private constructor(
     fun disabledSources(): Set<String> =
         (installed.snapshot()["disabled_sources"] as? SourcePreferenceValue.TextSet)?.values.orEmpty()
 
+    /**
+     * Android's `SourceLockStore`: the `source_locks` preference file, one key per source whose switch is pinned to
+     * the state it had when the lock was set. Keeping the same file and key shape as the phone build means a synced
+     * or restored settings file describes the same sources without a translation step.
+     */
+    fun lockedSources(): Set<String> = sourceLocks.snapshot()
+        .filterValues { (it as? SourcePreferenceValue.Toggle)?.value == true }
+        .keys
+
+    /** Locks [name] at the state it has now, or removes its entry; the stored switch value is left untouched. */
+    fun setSourceLock(name: String, locked: Boolean) {
+        sourceLocks.edit(SourcePreferenceEdit(changes = mapOf(
+            name to if (locked) SourcePreferenceValue.Toggle(true) else null,
+        )))
+    }
+
     /** Stores the switch state; enabling drops the name instead of keeping a growing "false" set. */
     fun setSourceEnabled(name: String, enabled: Boolean) = setSourcesEnabled(listOf(name), enabled)
 
     /**
      * Android's `setSourcesEnabled(ids, enabled)` for the bulk buttons: one store write for the whole batch, so a
      * "disable all in the current filter" cannot leave the list half switched when the process dies mid-way.
+     * A locked source is skipped, exactly as Android's lock ignores bulk switches; only unlocking makes it writable.
      */
     fun setSourcesEnabled(names: Collection<String>, enabled: Boolean) {
-        if (names.isEmpty()) return
+        val targets = names.filterNot { it in lockedSources() }
+        if (targets.isEmpty()) return
         val disabled = disabledSources().toMutableSet()
-        if (enabled) disabled -= names.toSet() else disabled += names
+        if (enabled) disabled -= targets.toSet() else disabled += targets
         installed.edit(SourcePreferenceEdit(changes = mapOf(
             "disabled_sources" to SourcePreferenceValue.TextSet(disabled),
         )))
@@ -618,12 +640,18 @@ class DesktopSession private constructor(
      * [extensionInstallPolicies]); a picked file always installs, so a caller that asks the user first passes the
      * answer and never [org.skepsun.kototoro.extensions.install.ExtensionInstallPolicy.ASK_EVERY_TIME] itself.
      */
-    suspend fun importJar(path: Path, enableSources: Boolean? = null): InstalledExtension = withContext(Dispatchers.IO) {
+    suspend fun importJar(
+        path: Path,
+        enableSources: Boolean? = null,
+        progress: DesktopInstallProgress? = null,
+    ): InstalledExtension = withContext(Dispatchers.IO) {
         when (DesktopExtensionFiles.kind(path)) {
             // Mihon manga, Tsundoku novels and Aniyomi anime share the jar/APK pipeline; the manifest names the runtime.
-            DesktopExtensionKind.MIHON, DesktopExtensionKind.ANIYOMI -> installManaged(repositories.import(path), enableSources)
-            DesktopExtensionKind.PARSER -> installParser(repositories.importParserPlugin(path), enableSources)
-            DesktopExtensionKind.CLOUDSTREAM -> installCloudstream(repositories.importCloudstreamPlugin(path), enableSources)
+            DesktopExtensionKind.MIHON, DesktopExtensionKind.ANIYOMI ->
+                installManaged(repositories.import(path), enableSources, progress)
+            DesktopExtensionKind.PARSER -> installParser(repositories.importParserPlugin(path), enableSources, progress)
+            DesktopExtensionKind.CLOUDSTREAM ->
+                installCloudstream(repositories.importCloudstreamPlugin(path), enableSources, progress)
         }
     }
 
@@ -632,18 +660,27 @@ class DesktopSession private constructor(
         catalog: DesktopRepositoryCatalog,
         extension: ExtensionStoreIndex.Extension,
         enableSources: Boolean? = null,
+        progress: DesktopInstallProgress? = null,
     ): InstalledExtension = if (catalog.isParserPlugin(extension)) {
-        installParser(repositories.downloadParserPlugin(catalog, extension), enableSources)
+        installParser(repositories.downloadParserPlugin(catalog, extension, progress), enableSources, progress)
     } else if (catalog.isCloudstreamPlugin(extension)) {
-        installCloudstream(repositories.downloadCloudstreamPlugin(extension.resources.apkUrl, extension.packageName), enableSources)
+        installCloudstream(
+            repositories.downloadCloudstreamPlugin(extension.resources.apkUrl, extension.packageName, progress),
+            enableSources, progress,
+        )
     } else {
-        installManaged(repositories.download(catalog, extension), enableSources)
+        installManaged(repositories.download(catalog, extension, progress), enableSources, progress)
     }
 
-    private suspend fun installManaged(managed: DesktopManagedJar, enableSources: Boolean?): InstalledExtension =
+    private suspend fun installManaged(
+        managed: DesktopManagedJar,
+        enableSources: Boolean?,
+        progress: DesktopInstallProgress? = null,
+    ): InstalledExtension =
         withContext(Dispatchers.IO) {
             val context = currentCoroutineContext()
             context.ensureActive()
+            progress?.invoke(DesktopInstallPhase.INSTALLING, 0, -1)
             val local = registry.installed().firstOrNull { it.metadata.packageName == managed.identity.packageName }
             require(local == null || local.metadata.versionCode <= managed.identity.versionCode) { desktopText("error.olderExtension") }
             val extension = registry.replace(managed.path, managed.identity) {
@@ -657,10 +694,15 @@ class DesktopSession private constructor(
             InstalledExtension(extension.metadata.displayName, listings)
         }
 
-    private suspend fun installParser(managed: DesktopManagedParserPlugin, enableSources: Boolean?): InstalledExtension =
+    private suspend fun installParser(
+        managed: DesktopManagedParserPlugin,
+        enableSources: Boolean?,
+        progress: DesktopInstallProgress? = null,
+    ): InstalledExtension =
         withContext(Dispatchers.IO) {
             val context = currentCoroutineContext()
             context.ensureActive()
+            progress?.invoke(DesktopInstallPhase.INSTALLING, 0, -1)
             val plugin = parsers.replace(managed.path, managed.id, managed.sha256) {
                 context.ensureActive()
                 val record = DesktopParserRecord(managed.id, managed.path.toString(), managed.sha256, managed.versionCode)
@@ -678,9 +720,11 @@ class DesktopSession private constructor(
     internal suspend fun installCloudstream(
         managed: DesktopManagedCloudstreamPlugin,
         enableSources: Boolean?,
+        progress: DesktopInstallProgress? = null,
     ): InstalledExtension =
         withContext(Dispatchers.IO) {
             currentCoroutineContext().ensureActive()
+            progress?.invoke(DesktopInstallPhase.INSTALLING, 0, -1)
             val plugin = cloudstream.load(managed.path, managed.id, managed.sha256)
             try {
                 val record = DesktopCloudstreamRecord(managed.id, managed.path.toString(), managed.sha256)
@@ -779,8 +823,11 @@ class DesktopSession private constructor(
         val installedVersions = installedVersions()
         val updates = linkedMapOf<String, DesktopExtensionUpdate>()
         val failures = mutableListOf<String>()
-        for (repository in repositories.saved()) {
-            val catalog = try { repositories.fetch(repository.indexUrl) } catch (error: kotlinx.coroutines.CancellationException) { throw error }
+        val saved = repositories.saved()
+        // The refresh started from this list: a repository deleted before its turn must not be written back.
+        val savedAtStart = saved.mapTo(HashSet()) { it.indexUrl }
+        for (repository in saved) {
+            val catalog = try { repositories.fetch(repository.indexUrl, savedAtStart) } catch (error: kotlinx.coroutines.CancellationException) { throw error }
                 catch (error: Exception) { failures += "${repository.name}：${error.message ?: error.javaClass.simpleName}"; continue }
             for (extension in catalog.extensions) {
                 val current = installedVersions[extension.packageName] ?: continue
@@ -794,7 +841,10 @@ class DesktopSession private constructor(
         return DesktopUpdateCheck(updates.values.toList(), failures)
     }
 
-    internal suspend fun applyUpdate(update: DesktopExtensionUpdate) = installExtension(update.catalog, update.extension)
+    internal suspend fun applyUpdate(
+        update: DesktopExtensionUpdate,
+        progress: DesktopInstallProgress? = null,
+    ) = installExtension(update.catalog, update.extension, progress = progress)
 
     /** Installed versions by package name (Cloudstream: plugin id and manifest version), for repository listings. */
     fun installedVersions(): Map<String, Long> =

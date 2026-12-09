@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -152,6 +153,75 @@ fun SourceResultsTopBar(
                                             leadingIcon = { Icon(item.icon, contentDescription = null) },
                                         )
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The same controls as [SourceResultsTopBar] as a vertical strip: the back button above the action capsule, whose
+ * buttons stack instead of sitting in a row. The host places it along the page's right edge, so the page beside it is
+ * narrower instead of being drawn beneath the bar. A fixed-width strip cannot overflow a narrow window; items flagged
+ * [TopBarActionItem.overflowOnly] keep living in the "more" menu, exactly as in the horizontal bar.
+ */
+@Composable
+fun SourceResultsActionRail(
+    onBack: () -> Unit,
+    backIcon: @Composable () -> Unit,
+    backLabel: String,
+    actions: List<TopBarActionItem>,
+    moreIcon: Painter,
+    moreLabel: String,
+    surface: TopBarCapsuleSurface,
+    menuHost: TopBarMenuHost,
+    modifier: Modifier = Modifier,
+    controlSize: Dp = 44.dp,
+    iconSize: Dp = 20.dp,
+    itemSpacing: Dp = 8.dp,
+    chromeAlpha: Float = 1f,
+    backModifier: Modifier = Modifier,
+    moreModifier: Modifier = Modifier,
+) {
+    val direct = actions.filter { !it.overflowOnly }
+    val overflow = actions.filter { it.overflowOnly }
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(itemSpacing),
+    ) {
+        surface(Modifier.wrapContentWidth()) {
+            IconButton(
+                onClick = onBack,
+                modifier = backModifier
+                    .size(controlSize)
+                    .alpha(chromeAlpha)
+                    .tvFocusable(shape = CircleShape, addFocusTarget = false),
+            ) {
+                Box(Modifier.size(iconSize), contentAlignment = Alignment.Center) { backIcon() }
+            }
+        }
+        if (direct.isNotEmpty() || overflow.isNotEmpty()) {
+            surface(Modifier.wrapContentWidth()) {
+                CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides controlSize) {
+                    Column(Modifier.padding(vertical = 2.dp).alpha(chromeAlpha)) {
+                        direct.forEach { item -> CapsuleAction(item, controlSize, iconSize, menuHost) }
+                        if (overflow.isNotEmpty()) {
+                            MenuButton(moreIcon, moreLabel, moreModifier, controlSize, iconSize,
+                                MaterialTheme.colorScheme.onSurface, menuHost) { dismiss ->
+                                overflow.forEachIndexed { index, item ->
+                                    if (item.dividerBefore && index > 0) HorizontalDivider()
+                                    CompactDropdownMenuItem(
+                                        text = { CompactDropdownMenuText(item.label) },
+                                        onClick = { dismiss(); item.onClick() },
+                                        modifier = item.modifier,
+                                        enabled = item.enabled,
+                                        leadingIcon = { Icon(item.icon, contentDescription = null) },
+                                    )
                                 }
                             }
                         }

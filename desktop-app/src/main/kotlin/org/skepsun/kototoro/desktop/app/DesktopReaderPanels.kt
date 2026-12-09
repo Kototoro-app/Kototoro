@@ -274,14 +274,9 @@ private fun SuperResolutionOptions(controller: DesktopController, settings: Desk
                 Text(desktopText("reader.downloadAndInstall"))
             }
             OutlinedButton({
-                val chooser = javax.swing.JFileChooser().apply {
-                    fileFilter = javax.swing.filechooser.FileNameExtensionFilter(
-                        tool.archives.joinToString(), "zip",
-                    )
-                }
-                if (chooser.showOpenDialog(null) == javax.swing.JFileChooser.APPROVE_OPTION) {
-                    controller.installUpscalerArchive(tool, chooser.selectedFile.toPath())
-                }
+                // The upscaler ships as a ZIP; the native picker offers that wildcard.
+                DesktopFileDialogs.openFile(desktopText("reader.chooseArchive"), "zip")
+                    ?.let { controller.installUpscalerArchive(tool, it.toPath()) }
             }, enabled = enabled) { Text(desktopText("reader.chooseArchive")) }
         }
     }

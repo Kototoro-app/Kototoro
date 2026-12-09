@@ -63,7 +63,7 @@ internal object DesktopAppearanceProbe {
                     check(System.getProperty("fixture.cover.requests./primary.png") == "1")
                     onNodeWithTag("nav:收藏").performClick(); idle()
                     snapshot("light-library", dark = false)
-                    onNodeWithTag("nav:更多").performClick(); idle()
+                    openMoreEntry(controller, "SETTINGS", "appearance-open"); idle()
                     onNodeWithTag("appearance").performScrollTo().performClick(); idle()
                     onNodeWithTag("appearance:DARK").performClick(); idle()
                     check(controller.state.value.appearance == DesktopAppearance.DARK)
@@ -82,7 +82,7 @@ internal object DesktopAppearanceProbe {
                     }
                     snapshot("dark-preview", dark = true)
                     onNodeWithTag("details-close").performClick(); idle()
-                    onNodeWithTag("nav:更多").performClick(); idle()
+                    openMoreEntry(controller, "SETTINGS", "appearance-open"); idle()
                     onNodeWithTag("interface-style").performScrollTo().performClick(); idle()
                     onNodeWithTag("interface-style:IOS").performClick(); idle()
                     check(controller.state.value.interfaceStyle == DesktopInterfaceStyle.IOS)
@@ -105,7 +105,7 @@ internal object DesktopAppearanceProbe {
                     snapshot("dark-glass-browse", dark = true)
                 } else {
                     check(System.getProperty("fixture.cover.requests./primary.png") == null)
-                    onNodeWithTag("nav:更多").performClick(); idle()
+                    openMoreEntry(controller, "SETTINGS", "appearance-open"); idle()
                     onNodeWithTag("appearance").performScrollTo().performClick(); idle()
                     onNodeWithTag("appearance:LIGHT").performClick(); idle()
                     onNodeWithTag("interface-style").performScrollTo().performClick(); idle()

@@ -10,8 +10,6 @@ import androidx.compose.ui.unit.dp
 import org.skepsun.kototoro.core.extensions.SourceInputIntent
 import org.skepsun.kototoro.core.extensions.detectSourceInput
 import java.nio.file.Path
-import javax.swing.JFileChooser
-import javax.swing.filechooser.FileNameExtensionFilter
 import org.skepsun.kototoro.core.ui.buttons.Button
 import org.skepsun.kototoro.core.ui.buttons.OutlinedButton
 import org.skepsun.kototoro.core.ui.buttons.TextButton
@@ -22,13 +20,15 @@ import org.skepsun.kototoro.core.ui.progress.LinearProgressIndicator
 internal fun DesktopExtensionImportDialog(
     enabled: Boolean,
     error: String?,
+    address: String,
+    onAddressChange: (String) -> Unit,
+    name: String,
+    onNameChange: (String) -> Unit,
     onDismiss: () -> Unit,
     onRepository: (String) -> Unit,
     onSource: (String, String) -> Unit,
     onFile: (Path) -> Unit,
 ) {
-    var address by remember { mutableStateOf("") }
-    var name by remember { mutableStateOf("") }
     var sourceConfig by remember { mutableStateOf(false) }
     // The two chips ask the user to classify the address; the shared rules do it whenever the address says so, and the
     // chips stay as an override for the addresses that genuinely look alike.
@@ -82,13 +82,13 @@ internal fun DesktopExtensionImportDialog(
                         modifier = Modifier.testTag("extension-add-detected"),
                     )
                 }
-                OutlinedTextField(address, { address = it }, singleLine = true, enabled = enabled,
+                OutlinedTextField(address, onAddressChange, singleLine = true, enabled = enabled,
                     label = { Text(desktopText("extensions.repositoryAddress")) },
                     placeholder = { Text(if (sourceConfig) desktopText("jsonSources.addressHint")
                         else "https://example.org/extensions/index.min.json") },
                     modifier = Modifier.fillMaxWidth().testTag("repository-url"))
                 if (sourceConfig) {
-                    OutlinedTextField(name, { name = it }, singleLine = true, enabled = enabled,
+                    OutlinedTextField(name, onNameChange, singleLine = true, enabled = enabled,
                         label = { Text(desktopText("jsonSources.name")) },
                         modifier = Modifier.fillMaxWidth().testTag("json-source-name"))
                 }
@@ -96,13 +96,8 @@ internal fun DesktopExtensionImportDialog(
                 Text(desktopText("extensions.localFileHint"), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedButton({
-                    val chooser = JFileChooser().apply {
-                        fileFilter = FileNameExtensionFilter(desktopText("extensions.localFileFilter"),
-                            "jar", "apk", "cs3", "json")
-                    }
-                    if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
-                        onFile(chooser.selectedFile.toPath())
-                    }
+                    DesktopFileDialogs.openFile(AndroidStrings["import_file"], "jar", "apk", "cs3", "json")
+                        ?.let { onFile(it.toPath()) }
                 }, enabled = enabled, modifier = Modifier.testTag("extension-import-file")) {
                     Text(AndroidStrings["import_file"])
                 }

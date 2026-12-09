@@ -1,9 +1,12 @@
 package org.skepsun.kototoro.desktop.app
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -43,22 +46,10 @@ import java.time.format.DateTimeFormatter
  * list is a page and the report opens in a dialog, which is the same two-step shape with one fewer route.
  */
 @Composable
-internal fun DesktopCrashLogsPage(controller: DesktopController, state: DesktopAppState) {
+internal fun DesktopCrashLogsPage(controller: DesktopController, state: DesktopAppState, inline: Boolean = false) {
     val ui by controller.crashLogs.collectAsState()
     val active = !state.busy
-    DesktopPageBar(modifier = Modifier.widthIn(max = 820.dp).fillMaxWidth(), bar = {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            // No title or back here: the shell's header names the page and goes back.
-            Spacer(Modifier.weight(1f))
-            OutlinedButton({ controller.clearCrashLogs() }, enabled = active && !ui.files.isNullOrEmpty(),
-                modifier = Modifier.testTag("crash-logs-clear")) { Text(AndroidStrings["clear"]) }
-        }
-        Text(AndroidStrings["crash_logs_summary"], style = MaterialTheme.typography.bodySmall, color = Muted,
-            modifier = Modifier.testTag("crash-logs-summary"))
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-    }
-    }) { padding ->
+    val content: @Composable (PaddingValues) -> Unit = { padding ->
         val files = ui.files
         // Null means the directory has not been read yet: an empty list is a real answer, "not asked" is not.
         val entries = remember(files) {
@@ -83,6 +74,30 @@ internal fun DesktopCrashLogsPage(controller: DesktopController, state: DesktopA
             emptyTag = "crash-logs-empty",
             contentPadding = padding,
         )
+    }
+    if (inline) {
+        // Shown inside another page (the "more" master-detail): the clear action lives in that page's breadcrumb,
+        // so the page draws no bar of its own and never stacks a second chrome under the host's. The summary stays,
+        // because it explains what the list is; only the bar (title and action row) is dropped.
+        Column(Modifier.fillMaxSize()) {
+            Text(AndroidStrings["crash_logs_summary"], style = MaterialTheme.typography.bodySmall, color = Muted,
+                modifier = Modifier.padding(bottom = 8.dp).testTag("crash-logs-summary"))
+            Box(Modifier.weight(1f).fillMaxWidth()) { content(PaddingValues(0.dp)) }
+        }
+    } else {
+        DesktopPageBar(modifier = Modifier.widthIn(max = 820.dp).fillMaxWidth(), bar = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    // No title or back here: the shell's header names the page and goes back.
+                    Spacer(Modifier.weight(1f))
+                    OutlinedButton({ controller.clearCrashLogs() }, enabled = active && !ui.files.isNullOrEmpty(),
+                        modifier = Modifier.testTag("crash-logs-clear")) { Text(AndroidStrings["clear"]) }
+                }
+                Text(AndroidStrings["crash_logs_summary"], style = MaterialTheme.typography.bodySmall, color = Muted,
+                    modifier = Modifier.testTag("crash-logs-summary"))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
+        }) { padding -> content(padding) }
     }
     ui.detail?.let { detail -> DesktopCrashLogDetailDialog(detail, controller) }
 }

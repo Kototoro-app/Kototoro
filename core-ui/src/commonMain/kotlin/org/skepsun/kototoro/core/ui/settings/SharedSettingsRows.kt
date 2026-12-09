@@ -218,6 +218,12 @@ fun SettingsValueRow(
     modifier: Modifier = Modifier,
     testTag: String? = null,
     leadingIcon: Painter? = null,
+    /**
+     * Replaces the chevron when the row's own control sits at the right edge instead — a fold arrow for a package
+     * group, for instance. The slot keeps the row's insets, typography and tile, so such a header reads as one of the
+     * rows under it rather than as a card of its own.
+     */
+    trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
     SettingsRowTile {
         BoxWithConstraints {
@@ -257,11 +263,15 @@ fun SettingsValueRow(
                         modifier = Modifier.widthIn(max = valueColumnCap),
                     )
                 }
-                Icon(
-                    imageVector = SettingsMaterialIcons.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = settingsChevronColor().copy(alpha = if (enabled) 1f else .4f),
-                )
+                if (trailing != null) {
+                    trailing()
+                } else {
+                    Icon(
+                        imageVector = SettingsMaterialIcons.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = settingsChevronColor().copy(alpha = if (enabled) 1f else .4f),
+                    )
+                }
             }
         }
     }
@@ -419,6 +429,8 @@ fun SettingsActionRow(
     summary: String?,
     modifier: Modifier = Modifier,
     verticalPadding: Dp = 12.dp,
+    titleTag: String? = null,
+    summaryTag: String? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
     SettingsRowTile {
@@ -427,7 +439,7 @@ fun SettingsActionRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            SettingsRowText(title, summary, Modifier.weight(1f))
+            SettingsRowText(title, summary, Modifier.weight(1f), titleTag = titleTag, summaryTag = summaryTag)
             content()
         }
     }
@@ -439,6 +451,8 @@ private fun SettingsRowText(
     summary: String?,
     modifier: Modifier = Modifier,
     stackedValue: String? = null,
+    titleTag: String? = null,
+    summaryTag: String? = null,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
@@ -448,12 +462,14 @@ private fun SettingsRowText(
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
+            modifier = if (titleTag != null) Modifier.testTag(titleTag) else Modifier,
         )
         if (!summary.isNullOrBlank()) {
             Text(
                 text = summary,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = if (summaryTag != null) Modifier.testTag(summaryTag) else Modifier,
             )
         }
         if (!stackedValue.isNullOrBlank()) {

@@ -16,10 +16,14 @@ import org.skepsun.kototoro.core.ui.downloads.DownloadQueueCard
 import org.skepsun.kototoro.core.ui.downloads.DownloadQueueItemUiModel
 import org.skepsun.kototoro.core.ui.downloads.DownloadQueueStatus
 import org.skepsun.kototoro.core.ui.downloads.downloadQueueBatchStateOf
-import javax.swing.JFileChooser
+import org.skepsun.kototoro.core.ui.settings.SettingsActionRow
+import org.skepsun.kototoro.core.ui.settings.SettingsGroup
+import org.skepsun.kototoro.core.ui.settings.SettingsRowDivider
+import org.skepsun.kototoro.core.ui.settings.SettingsSectionHeader
+import org.skepsun.kototoro.core.ui.settings.SettingsSwitchRow
 
 @Composable
-internal fun DesktopDownloadsPanel(controller: DesktopController, closing: Boolean) {
+internal fun DesktopDownloadsPanel(controller: DesktopController, closing: Boolean, inline: Boolean = false) {
     val downloads by controller.downloads.state.collectAsState()
     val selection by controller.downloadSelection.collectAsState()
     val state by controller.state.collectAsState()
@@ -55,7 +59,11 @@ internal fun DesktopDownloadsPanel(controller: DesktopController, closing: Boole
             })
     }
     // The selection and batch rows float with the window's header; the usage rows lead the queue and scroll with it.
-    DesktopPageBar(modifier = Modifier.fillMaxSize(), bar = {
+    // Inside the More shell the bar sits below the breadcrumb and the pane already ends at the rail, so it neither
+    // repeats the window inset nor bleeds into the rail.
+    DesktopPageBar(modifier = Modifier.fillMaxSize(),
+        barWidth = if (inline) Modifier.fillMaxWidth() else Modifier.desktopRailBleed().fillMaxWidth(),
+        inset = if (inline) 0.dp else LocalDesktopTopInset.current, bar = {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (downloads.isNotEmpty()) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -84,13 +92,8 @@ internal fun DesktopDownloadsPanel(controller: DesktopController, closing: Boole
                     Text(desktopText("downloads.batchRemove", batch.removable))
                 }
                 OutlinedButton({
-                    val chooser = JFileChooser().apply {
-                        fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
-                        dialogTitle = desktopText("downloads.exportAll")
-                    }
-                    if (chooser.showSaveDialog(null) == JFileChooser.APPROVE_OPTION) {
-                        controller.exportAllDownloads(chooser.selectedFile.toPath())
-                    }
+                    DesktopFileDialogs.chooseSaveDirectory(desktopText("downloads.exportAll"))
+                        ?.let { controller.exportAllDownloads(it.toPath()) }
                 }, enabled = !closing && !state.busy && completedCount > 0,
                     modifier = Modifier.testTag("download-export-all")) {
                     Text(desktopText("downloads.exportAll"))
@@ -100,29 +103,51 @@ internal fun DesktopDownloadsPanel(controller: DesktopController, closing: Boole
         }
     }) { padding ->
         LazyColumn(Modifier.fillMaxSize(), contentPadding = padding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item(key = "usage") { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedButton({ controller.previewDownloadCleanup() }, enabled = !closing && !state.busy,
-                modifier = Modifier.testTag("download-storage")) { Text(desktopText("downloads.storage")) }
-            Text(desktopText("downloads.usage", usage.chapters, usage.completeChapters, usage.pages,
-                usage.bytes / 1024), modifier = Modifier.testTag("download-usage"))
-            Checkbox(checked = autoCleanup, onCheckedChange = controller::setAutoDownloadCleanup, enabled = !closing,
-                modifier = Modifier.testTag("download-auto-cleanup"))
-            Text(desktopText("downloads.autoCleanup"))
-        }
-        DesktopImageCacheRow(controller, state.imageCache, !closing && !state.busy)
-        // An empty page still owes the user a way out: the hint says where chapters come from, the button goes there.
-        if (sections.isEmpty) {
-            Text(desktopText("downloads.empty"))
-            OutlinedButton({ controller.library() }, enabled = !closing,
-                modifier = Modifier.testTag("download-empty-browse")) { Text(desktopText("downloads.emptyAction")) }
-        }
-            } }
+            item(key = "usage") {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    SettingsSectionHeader(AndroidStrings["storage_usage"])
+                    SettingsGroup {
+                        SettingsActionRow(
+                            title = desktopText("downloads.storage"),
+                            summary = desktopText("downloads.usage", usage.chapters, usage.completeChapters,
+                                usage.pages, usage.bytes / 1024),
+                            summaryTag = "download-usage",
+                        ) {
+                            OutlinedButton({ controller.previewDownloadCleanup() }, enabled = !closing && !state.busy,
+                                modifier = Modifier.testTag("download-storage")) {
+                                Text(desktopText("downloads.cleanupConfirm"))
+                            }
+                        }
+                        SettingsRowDivider()
+                        SettingsSwitchRow(
+                            title = desktopText("downloads.autoCleanup"),
+                            summary = null,
+                            checked = autoCleanup,
+                            enabled = !closing,
+                            onCheckedChange = controller::setAutoDownloadCleanup,
+                            testTag = "download-auto-cleanup",
+                        )
+                        SettingsRowDivider()
+                        DesktopImageCacheRow(controller, state.imageCache, !closing && !state.busy)
+                    }
+                    // An empty page still owes the user a way out: the row says where chapters come from and its
+                    // button goes there.
+                    if (sections.isEmpty) {
+                        SettingsGroup {
+                            SettingsActionRow(title = desktopText("downloads.empty"), summary = null) {
+                                OutlinedButton({ controller.library() }, enabled = !closing,
+                                    modifier = Modifier.testTag("download-empty-browse")) {
+                                    Text(desktopText("downloads.emptyAction"))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             if (sections.queue.isNotEmpty()) {
                 item(key = "section-queue") {
-                    Text(desktopText("downloads.sectionQueue", sections.queue.size),
-                        style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.testTag("download-section-queue"))
+                    SettingsSectionHeader(desktopText("downloads.sectionQueue", sections.queue.size),
+                        Modifier.testTag("download-section-queue"))
                 }
                 items(sections.queue, key = { it.key }) { item ->
                     downloadRow(item, pairByKey.getValue(item.key).second, controller, closing, state.busy)
@@ -130,9 +155,8 @@ internal fun DesktopDownloadsPanel(controller: DesktopController, closing: Boole
             }
             if (sections.completed.isNotEmpty()) {
                 item(key = "section-completed") {
-                    Text(desktopText("downloads.sectionCompleted", sections.completed.size),
-                        style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.testTag("download-section-completed"))
+                    SettingsSectionHeader(desktopText("downloads.sectionCompleted", sections.completed.size),
+                        Modifier.testTag("download-section-completed"))
                 }
                 items(sections.completed, key = { it.key }) { item ->
                     downloadRow(item, pairByKey.getValue(item.key).second, controller, closing, state.busy)
@@ -190,13 +214,8 @@ private fun downloadRowActions(
         filled = true, tag = "download-read:$key")
     if (item.status == DesktopDownloadStatus.COMPLETE) {
         actions += DownloadQueueAction(desktopText("downloads.export"), {
-            val chooser = JFileChooser().apply {
-                fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
-                dialogTitle = desktopText("downloads.export")
-            }
-            if (chooser.showSaveDialog(null) == JFileChooser.APPROVE_OPTION) {
-                controller.exportDownload(item.record, chooser.selectedFile.toPath())
-            }
+            DesktopFileDialogs.chooseSaveDirectory(desktopText("downloads.export"))
+                ?.let { controller.exportDownload(item.record, it.toPath()) }
         }, enabled = !closing && !busy, tag = "download-export:$key")
     }
     return actions
@@ -256,10 +275,13 @@ private fun DesktopImageCacheRow(controller: DesktopController, cache: DesktopIm
     var menuOpen by remember { mutableStateOf(false) }
     val budget = controller.imageBudgetMb()
     val label = desktopImageBudgetLabel(budget)
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(desktopText("downloads.imageCache"), modifier = Modifier.testTag("image-cache-title"))
-        Text(desktopText("downloads.imageCacheUsage", desktopCacheSize(cache.usedBytes),
-            desktopCacheSize(cache.protectedBytes), label), modifier = Modifier.testTag("image-cache-usage"))
+    SettingsActionRow(
+        title = desktopText("downloads.imageCache"),
+        summary = desktopText("downloads.imageCacheUsage", desktopCacheSize(cache.usedBytes),
+            desktopCacheSize(cache.protectedBytes), label),
+        titleTag = "image-cache-title",
+        summaryTag = "image-cache-usage",
+    ) {
         Box {
             OutlinedButton({ menuOpen = true }, enabled = enabled,
                 modifier = Modifier.testTag("image-cache-budget")) {

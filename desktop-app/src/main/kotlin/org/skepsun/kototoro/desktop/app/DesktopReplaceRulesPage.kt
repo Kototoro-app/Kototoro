@@ -19,9 +19,6 @@ import org.skepsun.kototoro.core.ui.buttons.OutlinedButton
 import org.skepsun.kototoro.core.ui.settings.ReplaceRuleEditorDialog
 import org.skepsun.kototoro.core.ui.settings.ReplaceRuleUiModel
 import org.skepsun.kototoro.core.ui.settings.ReplaceRulesContent
-import java.io.File
-import javax.swing.JFileChooser
-import javax.swing.filechooser.FileNameExtensionFilter
 
 /**
  * Desktop host for the shared replace-rule page: [ReplaceRulesContent] draws Android's action group, the grouped rule
@@ -102,22 +99,13 @@ private fun ReplaceRuleUiModel.toRule() = ReplaceRule(
     order = order,
 )
 
-/** Android's SAF create/open document, replaced by the host's file chooser; the codec and file name are shared. */
+/** Android's SAF create/open document, replaced by the host's native picker; the codec and file name are shared. */
 private fun importReplaceRules(controller: DesktopController) {
-    val chooser = JFileChooser().apply {
-        fileFilter = FileNameExtensionFilter(desktopText("replaceRules.filter"), "json")
-    }
-    if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
-        controller.importReplaceRules(chooser.selectedFile.toPath())
-    }
+    DesktopFileDialogs.openFile(desktopText("replaceRules.filter"), "json")
+        ?.let { controller.importReplaceRules(it.toPath()) }
 }
 
 private fun exportReplaceRules(controller: DesktopController) {
-    val chooser = JFileChooser().apply {
-        fileFilter = FileNameExtensionFilter(desktopText("replaceRules.filter"), "json")
-        selectedFile = File("kototoro-replace-rules.json")
-    }
-    if (chooser.showSaveDialog(null) == JFileChooser.APPROVE_OPTION) {
-        controller.exportReplaceRules(chooser.selectedFile.toPath())
-    }
+    DesktopFileDialogs.saveFile(desktopText("replaceRules.filter"), "kototoro-replace-rules.json", "json")
+        ?.let { controller.exportReplaceRules(it.toPath()) }
 }

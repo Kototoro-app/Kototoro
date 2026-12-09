@@ -27,22 +27,30 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import org.skepsun.kototoro.core.extensions.SelectedSourcesDeletePlan
 import org.skepsun.kototoro.core.extensions.SelectedSourcesNsfwAction
+import org.skepsun.kototoro.core.ui.buttons.IconButton
+import org.skepsun.kototoro.core.ui.progress.LinearProgressIndicator
+import org.skepsun.kototoro.desktop.runtime.DesktopInstallPhase
+import org.skepsun.kototoro.desktop.runtime.DesktopRepositoryCatalog
+import org.skepsun.kototoro.extensions.repo.ExtensionStoreIndex
 import org.skepsun.kototoro.core.ui.settings.SettingsActionRow
 import org.skepsun.kototoro.core.ui.settings.SettingsGroup
 import org.skepsun.kototoro.core.ui.settings.SettingsInfoRow
@@ -51,15 +59,23 @@ import org.skepsun.kototoro.core.ui.settings.SettingsSectionHeader
 import org.skepsun.kototoro.core.ui.settings.SettingsSplitSwitchRow
 import org.skepsun.kototoro.core.ui.settings.SettingsSwitchRow
 import org.skepsun.kototoro.core.ui.settings.SettingsValueRow
+import org.skepsun.kototoro.settings.compose.SettingsMaterialIcons
 
 /** The Android source/repository/package structure, using the same CMP tabs and repository cards. */
 @Composable
-internal fun DesktopExtensionsPanel(controller: DesktopController, closing: Boolean) {
+internal fun DesktopExtensionsPanel(controller: DesktopController, closing: Boolean, inline: Boolean = false) {
     val state by controller.state.collectAsState()
     var tab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
     var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    // The folded source packages outlive the tab switch: the picked tab's content leaves composition, so keeping the
+    // set inside ManagedSources folded every group again on the way back. Empty means every group is open.
+    var collapsedSourcePackages by remember { mutableStateOf(emptySet<String>()) }
     var adding by remember { mutableStateOf(false) }
     var addError by remember { mutableStateOf<String?>(null) }
+    // The add dialog leaves composition whenever it closes, so its drafts live here; a local rememberSaveable inside
+    // it cannot come back without a SaveableStateHolder around the conditional block.
+    var importAddress by rememberSaveable { mutableStateOf("") }
+    var importName by rememberSaveable { mutableStateOf("") }
     var importing by remember { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var available by remember { mutableStateOf(false) }
@@ -71,36 +87,55 @@ internal fun DesktopExtensionsPanel(controller: DesktopController, closing: Bool
             job.join()
             importing = false
             addError = controller.state.value.error
-            if (addError == null) { adding = false; onSuccess() }
+            if (addError == null) {
+                adding = false
+                importAddress = ""
+                importName = ""
+                onSuccess()
+            }
         }
     }
     val importedRepositories = remember(state.jsonSources) { importedSourceRepositories(state.jsonSources) }
+    // The More shell draws this page in place, so the saved repositories have not been read into the state yet.
+    androidx.compose.runtime.LaunchedEffect(Unit) { controller.refreshExtensionState() }
     androidx.compose.runtime.LaunchedEffect(state.extensionCatalog) {
         if (state.extensionCatalog != null) { tab = 2; available = true }
     }
-    // "All" lists every saved repository, as Android's packages tab does; read the ones not read yet.
-    androidx.compose.runtime.LaunchedEffect(tab, available) {
-        if (tab == 2 && available && controller.state.value.extensionCatalog == null) controller.selectExtensionCatalog(null)
+    // "All" lists every saved repository, as Android's packages tab does; read the ones not read yet. The key also
+    // watches the repository list, because the panel opens before the saved repositories reach the state above.
+    androidx.compose.runtime.LaunchedEffect(tab, available, state.repositories) {
+        if (tab == 2 && available && controller.state.value.extensionCatalog == null &&
+            controller.state.value.repositories.isNotEmpty()) controller.selectExtensionCatalog(null)
     }
     Column(Modifier.fillMaxSize().testTag("extensions-page"),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        // The page already stops clear of the floating rail (the full page through the host's page inset, the More
+        // shell through its own pane), so this row takes the pane's content width and nothing more. Bleeding it into
+        // the rail pushed the Settings/Add actions into the reserved strip and left the tabs wider than every row
+        // under them, which is what made the right edges disagree.
+        Row(Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            ExtensionManagementTabs(
-                tabs = listOf(
-                    ExtensionManagementTab(
-                        AndroidStrings.format("sources_tab_title", state.sources.size), state.sources.size),
-                    ExtensionManagementTab(
-                        AndroidStrings.format("repositories_tab_title", state.repositories.size + importedRepositories.size),
-                        state.repositories.size + importedRepositories.size),
-                    ExtensionManagementTab(
-                        AndroidStrings.format("packages_tab_title", state.installedEntries.size), state.installedEntries.size,
-                        state.extensionUpdates.size),
-                ),
-                selectedTab = tab,
-                onTabClick = { tab = it },
-            )
-            androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+            // The tab strip owns the space left of the actions: as a weighted box it shrinks instead of pushing the
+            // Settings/Add actions past the pane's right edge. In the inline More pane that slot is narrow enough to
+            // clip the last tab, so the strip wraps there instead of scrolling a label out of sight.
+            Box(Modifier.weight(1f)) {
+                ExtensionManagementTabs(
+                    tabs = listOf(
+                        ExtensionManagementTab(
+                            AndroidStrings.format("sources_tab_title", state.sources.size), state.sources.size),
+                        ExtensionManagementTab(
+                            AndroidStrings.format("repositories_tab_title", state.repositories.size + importedRepositories.size),
+                            state.repositories.size + importedRepositories.size),
+                        ExtensionManagementTab(
+                            AndroidStrings.format("packages_tab_title", state.installedEntries.size), state.installedEntries.size,
+                            state.extensionUpdates.size),
+                    ),
+                    selectedTab = tab,
+                    onTabClick = { tab = it },
+                    wrap = inline,
+                )
+            }
             // Android keeps this in the top bar's overflow menu, reachable from every tab; same here, next to 添加.
             TextButton({ controller.showExtensionSettings() }, enabled = enabled,
                 modifier = Modifier.testTag("extension-settings-open")) { Text(AndroidStrings["extension_settings"]) }
@@ -109,7 +144,10 @@ internal fun DesktopExtensionsPanel(controller: DesktopController, closing: Bool
             }
         }
         when (tab) {
-            0 -> ManagedSources(controller, state, enabled)
+            0 -> ManagedSources(controller, state, enabled, collapsedSourcePackages) { packageId ->
+                collapsedSourcePackages = if (packageId in collapsedSourcePackages) collapsedSourcePackages - packageId
+                else collapsedSourcePackages + packageId
+            }
             1 -> DesktopExtensionRepositories(controller, state, importedRepositories, enabled, { adding = true })
             2 -> Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -136,9 +174,10 @@ internal fun DesktopExtensionsPanel(controller: DesktopController, closing: Bool
                     }
                 }
                 if (available) {
-                    ExtensionCatalog(controller, state, query, { query = it }, enabled, Modifier.weight(1f))
+                    ExtensionCatalog(controller, state, query, { query = it }, enabled, { tab = 1 },
+                        Modifier.weight(1f))
                 } else {
-                    InstalledExtensions(controller, state, enabled,
+                    InstalledExtensions(controller, state, enabled, { tab = 1 },
                         Modifier.weight(1f))
                 }
             }
@@ -151,6 +190,10 @@ internal fun DesktopExtensionsPanel(controller: DesktopController, closing: Bool
     if (adding) DesktopExtensionImportDialog(
         enabled = enabled,
         error = addError,
+        address = importAddress,
+        onAddressChange = { importAddress = it },
+        name = importName,
+        onNameChange = { importName = it },
         onDismiss = { adding = false },
         onRepository = { address -> submit(controller.fetchRepository(address)) { tab = 2; available = true } },
         onSource = { address, name -> submit(controller.importJsonSource(address, name)) { tab = 0 } },
@@ -161,6 +204,17 @@ internal fun DesktopExtensionsPanel(controller: DesktopController, closing: Bool
     )
 }
 
+/** Android's per-row stage line; the percentage appears only when the server declared the download's length. */
+private fun installSummary(install: DesktopExtensionInstall): String {
+    val stage = when (install.phase) {
+        DesktopInstallPhase.DOWNLOADING -> desktopText("downloads.status.DOWNLOADING")
+        DesktopInstallPhase.CONVERTING -> desktopText("extensions.converting")
+        DesktopInstallPhase.INSTALLING -> desktopText("extensions.installing")
+    }
+    val fraction = install.fraction ?: return stage
+    return "$stage · ${desktopText("extensions.installingPercent", (fraction * 100).toInt())}"
+}
+
 @Composable
 private fun ExtensionCatalog(
     controller: DesktopController,
@@ -168,16 +222,22 @@ private fun ExtensionCatalog(
     query: String,
     onQueryChange: (String) -> Unit,
     enabled: Boolean,
+    onOpenRepositories: () -> Unit,
     modifier: Modifier,
 ) {
     val filter = state.extensionCatalog
     val catalogs = filter?.let(::listOf) ?: state.extensionCatalogs
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        SettingsSectionHeader(
-            if (catalogs.isEmpty()) desktopText("extensions.catalog")
-            else desktopText("extensions.catalogCount", filter?.repository?.name ?: AndroidStrings["all"],
-                catalogs.sumOf { it.extensions.size }),
-        )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            SettingsSectionHeader(
+                if (catalogs.isEmpty()) desktopText("extensions.catalog")
+                else desktopText("extensions.catalogCount", filter?.repository?.name ?: AndroidStrings["all"],
+                    catalogs.sumOf { it.extensions.size }),
+                Modifier.weight(1f),
+            )
+            TextButton({ controller.refreshExtensionCatalog() }, enabled = enabled,
+                modifier = Modifier.testTag("packages-refresh")) { Text(desktopText("common.refresh")) }
+        }
         // Android's repository chips: "all" and one per saved repository; a picked one is left with "all" again.
         if (state.repositories.isNotEmpty()) androidx.compose.foundation.lazy.LazyRow(
             Modifier.fillMaxWidth().testTag("extension-repository-filter"),
@@ -203,26 +263,29 @@ private fun ExtensionCatalog(
                 )
             }
         }
+        DesktopSearchField(query, onQueryChange, desktopText("extensions.search"),
+            modifier = Modifier.fillMaxWidth(), enabled = catalogs.isNotEmpty(), tag = "extension-search")
         SettingsGroup(Modifier.weight(1f)) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                label = { Text(desktopText("extensions.search")) },
-                singleLine = true,
-                enabled = catalogs.isNotEmpty(),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
-                    .testTag("extension-search"),
-            )
-            SettingsRowDivider()
             val extensions = catalogs.flatMap { catalog -> catalog.extensions.map { catalog to it } }.filter { (_, extension) ->
                 query.isBlank() || extension.name.contains(query, true) ||
                     extension.packageName.contains(query, true) ||
                     extension.sources.any { it.name.contains(query, true) || it.language.contains(query, true) }
             }
             if (extensions.isEmpty()) {
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    SettingsInfoRow(if (query.isNotBlank()) desktopText("extensions.noResults")
-                        else desktopText("extensions.catalogEmpty"), null)
+                Column(Modifier.weight(1f).fillMaxWidth().padding(32.dp).testTag("packages-empty"),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        when {
+                            query.isNotBlank() -> desktopText("extensions.noResults")
+                            state.repositories.isEmpty() -> desktopText("extensions.repositoriesEmpty")
+                            else -> desktopText("extensions.catalogEmpty")
+                        },
+                    )
+                    // Nothing can be read before a repository is saved; send the user to the tab that adds one.
+                    if (query.isBlank() && state.repositories.isEmpty()) {
+                        Button(onOpenRepositories, enabled = enabled) { Text(desktopText("extensions.add")) }
+                    }
                 }
             } else {
                 LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("extension-list")) {
@@ -230,51 +293,93 @@ private fun ExtensionCatalog(
                         "${catalog.repository.indexUrl}\u0000${extension.packageName}"
                     }) { index, (repository, extension) ->
                         if (index > 0) SettingsRowDivider()
-                        val parserPlugin = repository.isParserPlugin(extension)
-                        val cloudstreamPlugin = repository.isCloudstreamPlugin(extension)
-                        val installed = state.installedExtensions[extension.packageName]
-                        val anime = !parserPlugin && extension.packageName.contains(".animeextension.")
-                        val compatible = parserPlugin || cloudstreamPlugin || extension.extensionLib.matches(
-                            // Mihon 1.4-1.6, Tsundoku 1.4/1.6 (checked again on install), Aniyomi generations 12-16.
-                            if (anime) Regex("1[2-6](?:\\.\\d+)*") else Regex("1\\.[456](?:\\.\\d+)*"),
-                        )
-                        val hasPackage = extension.resources.jarUrl.isNotBlank() ||
-                            extension.resources.apkUrl.isNotBlank()
-                        val ecosystem = when {
-                            cloudstreamPlugin -> "Cloudstream"
-                            parserPlugin -> desktopText("extensions.kind.parser")
-                            anime -> "Aniyomi"
-                            extension.packageName.contains(".novelextension.") -> "Tsundoku"
-                            else -> "Mihon"
-                        }
-                        val label = when {
-                            !hasPackage -> desktopText("extensions.noPackage")
-                            !compatible -> desktopText("extensions.unsupportedApi")
-                            installed != null && installed > extension.versionCode ->
-                                desktopText("extensions.newerLocal")
-                            installed == extension.versionCode -> desktopText("extensions.installed")
-                            installed != null -> desktopText("extensions.update")
-                            extension.resources.jarUrl.isBlank() && !parserPlugin && !cloudstreamPlugin ->
-                                desktopText("extensions.installConvert")
-                            else -> desktopText("extensions.install")
-                        }
-                        SettingsActionRow(
-                            title = "${extension.name} · ${extension.versionName} · $ecosystem",
-                            summary = extension.sources.takeIf { it.isNotEmpty() }
-                                ?.joinToString { "${it.name} (${it.language})" }
-                                ?: desktopText("extensions.sourcesAfterInstall"),
-                            verticalPadding = 10.dp,
-                        ) {
-                            Button(
-                                onClick = { controller.installExtension(extension, repository) },
-                                enabled = enabled && hasPackage && compatible &&
-                                    (installed == null || installed < extension.versionCode),
-                                modifier = Modifier.testTag("extension-install:${extension.packageName}"),
-                            ) { Text(label) }
-                        }
+                        CatalogExtensionRow(controller, state, repository, extension, enabled)
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * One catalogue package. The "available" list and the packages tab draw the same row, so an installable package
+ * behaves the same in both: same compatibility checks, same install action, same progress bar and cancel button.
+ * [tagPrefix] keeps their test tags apart.
+ */
+@Composable
+private fun CatalogExtensionRow(
+    controller: DesktopController,
+    state: DesktopAppState,
+    repository: DesktopRepositoryCatalog,
+    extension: ExtensionStoreIndex.Extension,
+    enabled: Boolean,
+    tagPrefix: String = "extension-install",
+) {
+    val parserPlugin = repository.isParserPlugin(extension)
+    val cloudstreamPlugin = repository.isCloudstreamPlugin(extension)
+    val installed = state.installedExtensions[extension.packageName]
+    val anime = !parserPlugin && extension.packageName.contains(".animeextension.")
+    val compatible = parserPlugin || cloudstreamPlugin || extension.extensionLib.matches(
+        // Mihon 1.4-1.6, Tsundoku 1.4/1.6 (checked again on install), Aniyomi generations 12-16.
+        if (anime) Regex("1[2-6](?:\\.\\d+)*") else Regex("1\\.[456](?:\\.\\d+)*"),
+    )
+    val hasPackage = extension.resources.jarUrl.isNotBlank() ||
+        extension.resources.apkUrl.isNotBlank()
+    val ecosystem = when {
+        cloudstreamPlugin -> "Cloudstream"
+        parserPlugin -> desktopText("extensions.kind.parser")
+        anime -> "Aniyomi"
+        extension.packageName.contains(".novelextension.") -> "Tsundoku"
+        else -> "Mihon"
+    }
+    val label = when {
+        !hasPackage -> desktopText("extensions.noPackage")
+        !compatible -> desktopText("extensions.unsupportedApi")
+        installed != null && installed > extension.versionCode ->
+            desktopText("extensions.newerLocal")
+        installed == extension.versionCode -> desktopText("extensions.installed")
+        installed != null -> desktopText("extensions.update")
+        extension.resources.jarUrl.isBlank() && !parserPlugin && !cloudstreamPlugin ->
+            desktopText("extensions.installConvert")
+        else -> desktopText("extensions.install")
+    }
+    val install = state.extensionInstalls[extension.packageName]
+    SettingsActionRow(
+        title = "${extension.name} · ${extension.versionName} · $ecosystem",
+        summary = install?.let(::installSummary) ?: extension.sources.takeIf { it.isNotEmpty() }
+            ?.let { all -> all.take(6).joinToString { "${it.name} (${it.language})" } +
+                if (all.size > 6) " +${all.size - 6}" else "" }
+            ?: desktopText("extensions.sourcesAfterInstall"),
+        verticalPadding = 10.dp,
+    ) {
+        if (install != null) {
+            // Android draws the same determinate bar when it knows the size, and an indeterminate
+            // one when it does not; the row keeps its own cancel button instead of a disabled one.
+            val fraction = install.fraction
+            if (fraction == null) {
+                LinearProgressIndicator(Modifier.weight(1f)
+                    .testTag("$tagPrefix-progress:${extension.packageName}"))
+            } else {
+                LinearProgressIndicator(progress = { fraction }, modifier = Modifier.weight(1f)
+                    .testTag("$tagPrefix-progress:${extension.packageName}"))
+            }
+            if (install.cancellable) {
+                IconButton(
+                    onClick = { controller.cancelExtensionInstall(install.id) },
+                    modifier = Modifier.testTag("$tagPrefix-cancel:${extension.packageName}"),
+                ) {
+                    Icon(SettingsMaterialIcons.Close,
+                        contentDescription = desktopText("common.cancel"),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        } else {
+            Button(
+                onClick = { controller.installExtension(extension, repository) },
+                enabled = enabled && hasPackage && compatible &&
+                    (installed == null || installed < extension.versionCode),
+                modifier = Modifier.testTag("$tagPrefix:${extension.packageName}"),
+            ) { Text(label) }
         }
     }
 }
@@ -285,19 +390,38 @@ private fun InstalledExtensions(
     controller: DesktopController,
     state: DesktopAppState,
     enabled: Boolean,
+    onOpenRepositories: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var confirm by remember { mutableStateOf<DesktopInstalledEntry?>(null) }
     // Android's UnifiedPackageList keeps its expanded packages in the screen's own state; the same here, keyed by id.
     var expanded by remember { mutableStateOf(emptySet<String>()) }
+    // The package row carries package-level facts only; the sources a package declares are the Sources tab's list.
     var query by remember { mutableStateOf("") }
     val entries = state.installedEntries.filter {
         query.isBlank() || it.label.contains(query, true) || it.id.contains(query, true) ||
             it.sourceNames.any { name -> name.contains(query, true) }
     }
+    // Android's package tab lists what a repository offers next to what is installed. A package that belongs to two
+    // catalogues is drawn once, from the catalogue with the highest version; installed packages leave this list.
+    val installable = state.extensionCatalogs
+        .flatMap { catalog -> catalog.extensions.map { catalog to it } }
+        .filter { (_, extension) -> extension.packageName !in state.installedExtensions }
+        .groupBy { (_, extension) -> extension.packageName }
+        .values.map { group -> group.maxBy { (_, extension) -> extension.versionCode } }
+        .filter { (_, extension) ->
+            query.isBlank() || extension.name.contains(query, true) ||
+                extension.packageName.contains(query, true) ||
+                extension.sources.any { it.name.contains(query, true) || it.language.contains(query, true) }
+        }
     val updates = state.extensionUpdates.associateBy { it.extension.packageName }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        SettingsSectionHeader(desktopText("extensions.installedCount", state.installedEntries.size))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            SettingsSectionHeader(desktopText("extensions.installedCount", state.installedEntries.size),
+                Modifier.weight(1f))
+            TextButton({ controller.refreshExtensionCatalog() }, enabled = enabled,
+                modifier = Modifier.testTag("packages-refresh")) { Text(desktopText("common.refresh")) }
+        }
         DesktopSearchField(query, { query = it }, desktopText("extensions.search"),
             modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp), tag = "installed-extension-search")
         SettingsGroup {
@@ -324,17 +448,30 @@ private fun InstalledExtensions(
         // Composed on demand rather than in a nested lazy list: a second scroll viewport inside a page this short left the
         // removal buttons clipped and unreachable, and the installed set is small enough to lay out row by row.
         SettingsGroup(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).testTag("installed-list")) {
-            if (entries.isEmpty()) {
-                SettingsInfoRow(if (query.isNotBlank()) desktopText("extensions.noResults")
-                    else desktopText("extensions.installedEmpty"), null)
+            if (entries.isEmpty() && installable.isEmpty()) {
+                Column(Modifier.fillMaxWidth().padding(32.dp).testTag("packages-empty"),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        when {
+                            query.isNotBlank() -> desktopText("extensions.noResults")
+                            state.repositories.isEmpty() -> desktopText("extensions.repositoriesEmpty")
+                            else -> desktopText("extensions.catalogEmpty")
+                        },
+                    )
+                    // Nothing can be read before a repository is saved; send the user to the tab that adds one.
+                    if (query.isBlank() && state.repositories.isEmpty()) {
+                        Button(onOpenRepositories, enabled = enabled) { Text(desktopText("extensions.add")) }
+                    }
+                }
             } else {
                 entries.forEachIndexed { index, entry ->
                     if (index > 0) SettingsRowDivider()
                     val update = updates[entry.id]
-                    val hidden = expanded - entry.id
+                    val install = state.extensionInstalls[entry.id]
                     SettingsActionRow(
                         title = entry.label,
-                        summary = desktopText(
+                        summary = install?.let(::installSummary) ?: (desktopText(
                             "extensions.entrySummary",
                             DesktopSourceLabels.ecosystem(entry.ecosystem),
                             entry.version,
@@ -343,24 +480,22 @@ private fun InstalledExtensions(
                             update?.let {
                                 " · " + desktopText("extensions.updateAvailable", it.extension.versionName)
                             } ?: ""
-                            ),
+                            )),
                         verticalPadding = 6.dp,
                     ) {
-                        // Android expands the package header itself; the row here also owns update/uninstall buttons,
-                        // so its sources hang off a button with the count they would reveal.
-                        if (entry.sourceNames.isNotEmpty()) {
-                            TextButton(
-                                onClick = { expanded = if (entry.id in expanded) hidden else expanded + entry.id },
-                                enabled = enabled,
-                                modifier = Modifier.testTag("extension-sources:${entry.id}"),
-                            ) {
-                                Text(
-                                    if (entry.id in expanded) desktopText("extensions.hideSources", entry.sources)
-                                    else desktopText("extensions.showSources", entry.sources),
-                                )
+                        if (install != null) {
+                            // The update started here too; its stage is already in the row's summary.
+                            if (install.cancellable) {
+                                IconButton(
+                                    onClick = { controller.cancelExtensionInstall(install.id) },
+                                    modifier = Modifier.testTag("extension-install-cancel:${entry.id}"),
+                                ) {
+                                    Icon(SettingsMaterialIcons.Close,
+                                        contentDescription = desktopText("common.cancel"),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
-                        }
-                        if (update != null) {
+                        } else if (update != null) {
                             TextButton(
                                 onClick = { controller.applyUpdates(listOf(update)) },
                                 enabled = enabled,
@@ -388,15 +523,21 @@ private fun InstalledExtensions(
                                     ).joinToString(" · ")
                                 },
                                 checked = name !in state.disabledSources,
-                                enabled = enabled,
+                                enabled = enabled && name !in state.lockedSources,
                                 onClick = { controller.sourceSettings(name) },
                                 onCheckedChange = { controller.setSourceEnabled(name, it) },
-                                modifier = Modifier.padding(start = 24.dp),
+                                modifier = Modifier.padding(start = SourceRowIndent),
                                 testTag = "extension-source-open:$name",
                                 switchTag = "extension-source:$name",
                             )
                         }
                     }
+                }
+                // Android's package tab continues with what the repositories offer; these rows install in place.
+                installable.forEachIndexed { index, (repository, extension) ->
+                    if (entries.isNotEmpty() || index > 0) SettingsRowDivider()
+                    CatalogExtensionRow(controller, state, repository, extension, enabled,
+                        tagPrefix = "packages-installable")
                 }
             }
         }
@@ -413,21 +554,85 @@ private fun InstalledExtensions(
     }
 }
 
+/** Indent of a source row that belongs to a package header, shared by the installed and unified source lists. */
+private val SourceRowIndent = 24.dp
+
+/**
+ * One source row of the unified list: the label opens the source's settings, the switch only enables it, and a JSON
+ * source keeps its remove button on the same line.
+ *
+ * The host cell owns the horizontal weight instead of the split row: [SettingsSplitSwitchRow] wraps its content in the
+ * settings tile's column, so a weight passed to it is read there as a *vertical* weight. That column is measured with an
+ * unbounded height inside the list's scroll, where a weighted child resolves to zero height — every source row then laid
+ * out invisibly under its package header.
+ */
+@Composable
+internal fun ManagedSourceSwitchRow(
+    title: String,
+    summary: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    onClick: () -> Unit,
+    testTag: String,
+    switchTag: String,
+    indented: Boolean = true,
+    jsonSourceId: String? = null,
+    onRemoveJson: (String) -> Unit = {},
+) {
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.weight(1f)) {
+            SettingsSplitSwitchRow(
+                title = title,
+                summary = summary,
+                checked = checked,
+                enabled = enabled,
+                onCheckedChange = onCheckedChange,
+                onClick = onClick,
+                modifier = if (indented) Modifier.padding(start = SourceRowIndent) else Modifier,
+                testTag = testTag,
+                switchTag = switchTag,
+            )
+        }
+        if (jsonSourceId != null) {
+            IconButton({ onRemoveJson(jsonSourceId) },
+                enabled = enabled, modifier = Modifier.testTag("json-source-remove:$jsonSourceId")) {
+                androidx.compose.material3.Icon(
+                    org.skepsun.kototoro.reader.ui.compose.design.ReaderPanelIcons.Delete,
+                    contentDescription = desktopText("jsonSources.remove"),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/** The picked ids as a plain list, so the selection survives the tab switch in the same file's page. */
+private val selectedSourceIdsSaver = listSaver<Set<String>, String>(
+    save = { selected -> selected.toList() },
+    restore = { saved -> saved.toSet() },
+)
+
 /**
  * Android's unified source list, reduced to what Windows can honour: one switch per source, the enabled/disabled
  * filter and the "apply to everything in the current filter" buttons. A disabled source stays installed (its works,
  * downloads and preference store are untouched) and simply leaves browsing, search, the source filters,
  * recommendations and change-source targets, exactly like Android's enabled-only source list.
  */
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ManagedSources(
     controller: DesktopController,
     state: DesktopAppState,
     enabled: Boolean,
+    collapsedPackageIds: Set<String>,
+    onTogglePackage: (String) -> Unit,
 ) {
-    var query by remember { mutableStateOf("") }
-    var filter by remember { mutableStateOf(DesktopSourceEnabledFilter.ALL) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var filter by rememberSaveable { mutableStateOf(DesktopSourceEnabledFilter.ALL) }
     var pendingBatch by remember { mutableStateOf<Boolean?>(null) }
     // Android's `SetSelectedSourcesNsfw` dialog: only a mixed selection needs it, a uniform one toggles immediately.
     var pendingNsfw by remember { mutableStateOf(false) }
@@ -435,14 +640,23 @@ private fun ManagedSources(
     var pendingDelete by remember { mutableStateOf<SelectedSourcesDeletePlan?>(null) }
     // Android's `selectedSourceIds` with its own lifetime: a tap on a source in selection mode joins or leaves the set,
     // an empty set ends the mode, and the rows are switches again — exactly Android's `isSelectionMode`.
-    var selected by remember { mutableStateOf(emptySet<String>()) }
-    var selectMode by remember { mutableStateOf(false) }
+    var selected by rememberSaveable(stateSaver = selectedSourceIdsSaver) {
+        mutableStateOf(emptySet<String>())
+    }
+    var selectMode by rememberSaveable { mutableStateOf(false) }
     val selecting = selectMode || selected.isNotEmpty()
     var facets by remember { mutableStateOf(DesktopSourceFacets()) }
     val facetOptions = remember(state.sources) { sourceFacetOptions(state.sources) }
     val activeFacets = remember(facets, facetOptions) { facets.retainedIn(facetOptions) }
     val entries = remember(state.sources, state.disabledSources, query, filter, activeFacets) {
         filterSourceSwitchEntries(state.sources, query, filter, state.disabledSources, activeFacets)
+    }
+    // Android's package grouping: an installed package that ships several sources is one collapsible header. The
+    // package a source belongs to comes from the installed package list, which declares the sources it provides.
+    val packagesBySource = remember(state.installedEntries) { sourcePackagesByName(state.installedEntries) }
+    // The fold state lives in the host panel (collapsedPackageIds/onTogglePackage), so a tab switch keeps it.
+    val rows = remember(entries, packagesBySource, collapsedPackageIds) {
+        buildSourceListRows(entries, packagesBySource, collapsedPackageIds)
     }
     // Android's per-selection bulk primitive: one write for the whole selection and the mode ends with it. The filter
     // follows the side the rows moved to, the same rule the confirmation below follows, so the result stays on screen
@@ -459,16 +673,15 @@ private fun ManagedSources(
         selected = emptySet(); selectMode = false
     }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            label = { Text(desktopText("sourceList.search")) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth().testTag("source-list-query"),
-        )
-        // Filtering and bulk controls share one toolbar; the source list owns the remaining viewport.
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        DesktopSearchField(query, { query = it }, desktopText("sourceList.search"),
+            modifier = Modifier.fillMaxWidth(), tag = "source-list-query")
+        // Filtering and bulk controls share one toolbar; the source list owns the remaining viewport. The flow wraps
+        // the trailing bulk actions onto a second line when the details pane is narrow (the inline More pane), so the
+        // enable/disable all pair is never clipped at the right edge.
+        FlowRow(Modifier.fillMaxWidth().testTag("source-toolbar"),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            itemVerticalAlignment = Alignment.CenterVertically) {
             DesktopSourceEnabledFilter.entries.forEach { option ->
                 CompactChoicePill(
                     selected = option == filter,
@@ -477,7 +690,6 @@ private fun ManagedSources(
                     modifier = Modifier.testTag("source-enabled-filter:${option.name}"),
                 )
             }
-            androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
             if (!selecting) {
                 TextButton({ selectMode = true }, enabled = enabled && entries.isNotEmpty(),
                     modifier = Modifier.testTag("source-selection-start")) { Text(desktopText("sourceList.select")) }
@@ -559,61 +771,117 @@ private fun ManagedSources(
                 ) { Text(desktopText("common.cancel")) }
             }
         }
-        if (entries.isEmpty()) {
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text(if (state.sources.isEmpty()) desktopText("extensions.sourcesEmpty")
-                    else desktopText("sourceList.empty"), style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        } else {
-            LazyColumn(Modifier.fillMaxWidth().weight(1f)
-                .testTag("source-enable-list")) {
-                itemsIndexed(entries, key = { _, listing -> listing.source.name }) { index, listing ->
+        // Composed on demand like the installed list above: a lazy viewport nested in this page left the rows under a
+        // package header out of the layout, so the header drew an open arrow over an empty group.
+        SettingsGroup(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+            .testTag("source-enable-list")) {
+            if (entries.isEmpty()) {
+                SettingsInfoRow(if (state.sources.isEmpty()) desktopText("extensions.sourcesEmpty")
+                    else desktopText("sourceList.empty"), null)
+            } else {
+                rows.forEachIndexed { index, row ->
                     if (index > 0) SettingsRowDivider()
-                    val name = listing.source.name
-                    val summary = listOf(
-                        DesktopSourceLabels.contentType(listing.source.contentType),
-                        DesktopSourceLabels.ecosystem(listing.ecosystem),
-                        listing.source.locale,
-                    ).joinToString(" · ")
-                    if (selecting) {
-                        // Android shares one row for both modes: in selection mode the whole row is the
-                        // checkbox, so a tap joins or leaves the selection instead of flipping the switch.
-                        val isSelected = name in selected
-                        SettingsActionRow(
-                            title = listing.displayName,
-                            summary = summary,
-                            modifier = Modifier
-                                .toggleable(
-                                    value = isSelected,
-                                    enabled = enabled,
-                                    role = Role.Checkbox,
-                                ) { selected = toggleSourceSelection(selected, name) }
-                                .testTag("source-selected:$name"),
-                        ) {
-                            Checkbox(checked = isSelected, onCheckedChange = null, enabled = enabled)
-                        }
-                    } else {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            SettingsSplitSwitchRow(
-                                title = listing.displayName,
-                                summary = summary,
-                                checked = name !in state.disabledSources,
-                                enabled = enabled,
-                                onCheckedChange = { controller.setSourceEnabled(name, it) },
-                                onClick = { controller.sourceSettings(name) },
-                                modifier = Modifier.weight(1f),
-                                testTag = "source-settings:$name",
-                                switchTag = "source-enabled:$name",
-                            )
-                            state.jsonSources.firstOrNull { it.id == name }?.let { source ->
-                                org.skepsun.kototoro.core.ui.buttons.IconButton({ controller.removeJsonSource(source.id) },
-                                    enabled = enabled, modifier = Modifier.testTag("json-source-remove:${source.id}")) {
-                                    androidx.compose.material3.Icon(
-                                        org.skepsun.kototoro.reader.ui.compose.design.ReaderPanelIcons.Delete,
-                                        contentDescription = desktopText("jsonSources.remove"),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    when (row) {
+                        is DesktopSourceListRow.PackageHeader -> {
+                            val members = row.members
+                            val memberNames = members.mapTo(LinkedHashSet(members.size)) { it.source.name }
+                            val allMembersSelected = memberNames.all { it in selected }
+                            if (selecting) {
+                                // Selection mode needs the group checkbox, which the value row has no slot for, so the
+                                // action row keeps it; the checkbox follows the action gate while a tap on the row
+                                // joins or leaves the whole group. The arrow keeps its own tap so a group can still be
+                                // folded to select a single member.
+                                SettingsActionRow(
+                                    title = row.packageInfo.label,
+                                    summary = AndroidStrings.format("extension_source_count", row.sourceCount),
+                                    modifier = Modifier
+                                        .toggleable(
+                                            value = allMembersSelected,
+                                            enabled = enabled,
+                                            role = Role.Checkbox,
+                                        ) {
+                                            selected = if (allMembersSelected) selected - memberNames
+                                            else selected + memberNames
+                                        }
+                                        .testTag("source-package-selected:${row.packageInfo.id}"),
+                                ) {
+                                    Checkbox(checked = allMembersSelected, onCheckedChange = null, enabled = enabled)
+                                    IconButton(
+                                        onClick = { onTogglePackage(row.packageInfo.id) },
+                                        modifier = Modifier.testTag("source-package-toggle:${row.packageInfo.id}"),
+                                    ) {
+                                        Icon(
+                                            imageVector = SettingsMaterialIcons.KeyboardArrowDown,
+                                            contentDescription = AndroidStrings[if (row.collapsed) "expand" else "collapse"],
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.rotate(if (row.collapsed) -90f else 0f),
+                                        )
+                                    }
                                 }
+                            } else {
+                                // The group header is a settings row like the sources under it: title, the package's
+                                // source count underneath, and the fold arrow at the right edge. The arrow replaces
+                                // the row's chevron in the trailing slot so it can turn with the fold.
+                                SettingsValueRow(
+                                    title = row.packageInfo.label,
+                                    summary = AndroidStrings.format("extension_source_count", row.sourceCount),
+                                    value = null,
+                                    // Folding a group only changes this screen's view, so a running action never
+                                    // leaves its header dead.
+                                    enabled = true,
+                                    onClick = { onTogglePackage(row.packageInfo.id) },
+                                    testTag = "source-package:${row.packageInfo.id}",
+                                    trailing = {
+                                        Icon(
+                                            imageVector = SettingsMaterialIcons.KeyboardArrowDown,
+                                            contentDescription = AndroidStrings[if (row.collapsed) "expand" else "collapse"],
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.rotate(if (row.collapsed) -90f else 0f),
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                        is DesktopSourceListRow.SourceRow -> {
+                            val listing = row.listing
+                            val name = listing.source.name
+                            val summary = listOf(
+                                DesktopSourceLabels.contentType(listing.source.contentType),
+                                DesktopSourceLabels.ecosystem(listing.ecosystem),
+                                listing.source.locale,
+                            ).joinToString(" · ")
+                            val indent = if (row.packageId != null) Modifier.padding(start = SourceRowIndent) else Modifier
+                            if (selecting) {
+                                // Android shares one row for both modes: in selection mode the whole row is the
+                                // checkbox, so a tap joins or leaves the selection instead of flipping the switch.
+                                val isSelected = name in selected
+                                SettingsActionRow(
+                                    title = listing.displayName,
+                                    summary = summary,
+                                    modifier = indent
+                                        .toggleable(
+                                            value = isSelected,
+                                            enabled = enabled,
+                                            role = Role.Checkbox,
+                                        ) { selected = toggleSourceSelection(selected, name) }
+                                        .testTag("source-selected:$name"),
+                                ) {
+                                    Checkbox(checked = isSelected, onCheckedChange = null, enabled = enabled)
+                                }
+                            } else {
+                                ManagedSourceSwitchRow(
+                                    title = listing.displayName,
+                                    summary = summary,
+                                    checked = name !in state.disabledSources,
+                                    enabled = enabled && name !in state.lockedSources,
+                                    onCheckedChange = { controller.setSourceEnabled(name, it) },
+                                    onClick = { controller.sourceSettings(name) },
+                                    testTag = "source-settings:$name",
+                                    switchTag = "source-enabled:$name",
+                                    indented = row.packageId != null,
+                                    jsonSourceId = state.jsonSources.firstOrNull { it.id == name }?.id,
+                                    onRemoveJson = { controller.removeJsonSource(it) },
+                                )
                             }
                         }
                     }

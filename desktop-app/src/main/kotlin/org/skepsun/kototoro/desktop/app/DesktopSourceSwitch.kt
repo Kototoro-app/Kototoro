@@ -143,3 +143,74 @@ fun sourceDeletePlan(
     },
 )
 
+/** The installed package a source came from, Android's `packageId`/`packageName` pair on a unified source row. */
+data class DesktopSourcePackage(val id: String, val label: String)
+
+/** Source name → the package that ships it; Android resolves the same mapping from its installed package list. */
+fun sourcePackagesByName(entries: List<DesktopInstalledEntry>): Map<String, DesktopSourcePackage> =
+    entries.flatMap { entry ->
+        val packageInfo = DesktopSourcePackage(entry.id, entry.label)
+        entry.sourceNames.map { name -> name to packageInfo }
+    }.toMap()
+
+/** A display row of the managed source list: a package header, or one source. */
+sealed interface DesktopSourceListRow {
+    val key: String
+
+    data class PackageHeader(
+        val packageInfo: DesktopSourcePackage,
+        val members: List<SourceListing>,
+        val collapsed: Boolean,
+    ) : DesktopSourceListRow {
+        /** Every count shown for the group derives from the rows the list actually contains. */
+        val sourceCount: Int get() = members.size
+        override val key: String get() = "pkg:${packageInfo.id}"
+    }
+
+    data class SourceRow(val listing: SourceListing, val packageId: String? = null) : DesktopSourceListRow {
+        override val key: String get() = listing.source.name
+    }
+}
+
+/**
+ * Android's `buildGroupedUnifiedSourceRows`: a package that provides more than one of the given sources collapses into
+ * a single header at the position of its first source, with its members right below when expanded. Packages with a
+ * single source and sources no installed package claims stay flat rows. Because [entries] is already filtered, a
+ * package whose sources were all filtered out disappears with them.
+ */
+fun buildSourceListRows(
+    entries: List<SourceListing>,
+    packages: Map<String, DesktopSourcePackage>,
+    collapsedPackageIds: Set<String>,
+): List<DesktopSourceListRow> {
+    val byPackage = LinkedHashMap<String, MutableList<SourceListing>>()
+    entries.forEach { listing ->
+        packages[listing.source.name]?.let { byPackage.getOrPut(it.id) { mutableListOf() }.add(listing) }
+    }
+    val groupable = byPackage.filterValues { it.size > 1 }.keys
+    if (groupable.isEmpty()) return entries.map { DesktopSourceListRow.SourceRow(it) }
+    val placed = HashSet<String>()
+    return buildList {
+        entries.forEach { listing ->
+            val packageId = packages[listing.source.name]?.id
+            if (packageId != null && packageId in groupable) {
+                if (placed.add(packageId)) {
+                    val members = byPackage.getValue(packageId)
+                    add(
+                        DesktopSourceListRow.PackageHeader(
+                            packageInfo = packages.getValue(listing.source.name),
+                            members = members,
+                            collapsed = packageId in collapsedPackageIds,
+                        ),
+                    )
+                    if (packageId !in collapsedPackageIds) {
+                        members.forEach { add(DesktopSourceListRow.SourceRow(it, packageId)) }
+                    }
+                }
+            } else {
+                add(DesktopSourceListRow.SourceRow(listing))
+            }
+        }
+    }
+}
+
