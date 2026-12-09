@@ -64,4 +64,36 @@
         <item quantity="one">%1$d tựa truyện đã thất bại từ %2$d lần kiểm tra liên tiếp trở lên</item>
         <item quantity="other">%1$d tựa truyện đã thất bại từ %2$d lần kiểm tra liên tiếp trở lên</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">Lần nhập này có %1$d nhóm trùng lặp có thể.</item>
+        <item quantity="other">Lần nhập này có %1$d nhóm trùng lặp có thể.</item>
+    </plurals>
+    <plurals name="search_result_count">
+        <item quantity="one">%d kết quả</item>
+        <item quantity="other">%d kết quả</item>
+    </plurals>
+    <plurals name="search_result_count_so_far">
+        <item quantity="one">%d kết quả đến nay</item>
+        <item quantity="other">%d kết quả đến nay</item>
+    </plurals>
+    <plurals name="search_source_progress">
+        <item quantity="one">%1$d/%2$d nguồn</item>
+        <item quantity="other">%1$d/%2$d nguồn</item>
+    </plurals>
+    <plurals name="search_failure_count">
+        <item quantity="one">%d thất bại</item>
+        <item quantity="other">%d thất bại</item>
+    </plurals>
+    <plurals name="search_sources_searched">
+        <item quantity="one">Đã tìm %d nguồn</item>
+        <item quantity="other">Đã tìm %d nguồn</item>
+    </plurals>
+    <plurals name="search_retrying_sources">
+        <item quantity="one">Đang thử lại %d nguồn…</item>
+        <item quantity="other">Đang thử lại %d nguồn…</item>
+    </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">%1$d tác phẩm</item>
+        <item quantity="other">%1$d tác phẩm</item>
+    </plurals>
 </resources>

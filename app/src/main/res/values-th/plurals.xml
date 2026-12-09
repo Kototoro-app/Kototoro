@@ -64,4 +64,36 @@
         <item quantity="one">%1$d เรื่องล้มเหลวในการตรวจสอบ %2$d ครั้งขึ้นไปติดต่อกัน</item>
         <item quantity="other">%1$d เรื่องล้มเหลวในการตรวจสอบ %2$d ครั้งขึ้นไปติดต่อกัน</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">การนำเข้านี้มีกลุ่มที่อาจซ้ำกัน %1$d กลุ่ม</item>
+        <item quantity="other">การนำเข้านี้มีกลุ่มที่อาจซ้ำกัน %1$d กลุ่ม</item>
+    </plurals>
+    <plurals name="search_result_count">
+        <item quantity="one">%d ผลลัพธ์</item>
+        <item quantity="other">%d ผลลัพธ์</item>
+    </plurals>
+    <plurals name="search_result_count_so_far">
+        <item quantity="one">%d ผลลัพธ์จนถึงตอนนี้</item>
+        <item quantity="other">%d ผลลัพธ์จนถึงตอนนี้</item>
+    </plurals>
+    <plurals name="search_source_progress">
+        <item quantity="one">%1$d/%2$d แหล่ง</item>
+        <item quantity="other">%1$d/%2$d แหล่ง</item>
+    </plurals>
+    <plurals name="search_failure_count">
+        <item quantity="one">%d ล้มเหลว</item>
+        <item quantity="other">%d ล้มเหลว</item>
+    </plurals>
+    <plurals name="search_sources_searched">
+        <item quantity="one">ค้นหาแล้ว %d แหล่ง</item>
+        <item quantity="other">ค้นหาแล้ว %d แหล่ง</item>
+    </plurals>
+    <plurals name="search_retrying_sources">
+        <item quantity="one">กำลังลองใหม่ %d แหล่ง…</item>
+        <item quantity="other">กำลังลองใหม่ %d แหล่ง…</item>
+    </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">%1$d ผลงาน</item>
+        <item quantity="other">%1$d ผลงาน</item>
+    </plurals>
 </resources>

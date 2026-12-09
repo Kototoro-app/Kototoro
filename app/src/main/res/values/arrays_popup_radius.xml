@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-	<string-array name="popup_radius">
+	<string-array name="popup_radius" translatable="false">
 		<item>@string/system_default</item>
 		<item>12dp</item>
 		<item>16dp</item>
 		<item>20dp</item>
 		<item>24dp</item>
 	</string-array>
-	<string-array name="values_popup_radius">
+	<string-array name="values_popup_radius" translatable="false">
 		<item>-1</item>
 		<item>12</item>
 		<item>16</item>

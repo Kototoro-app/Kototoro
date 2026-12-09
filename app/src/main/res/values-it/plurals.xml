@@ -73,4 +73,43 @@
         <item quantity="one">%1$d titolo non ha superato %2$d o più controlli consecutivi</item>
         <item quantity="other">%1$d titoli non hanno superato %2$d o più controlli consecutivi</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">Questa importazione ha portato %1$d possibile gruppo duplicato.</item>
+        <item quantity="other">Questa importazione ha portato %1$d possibili gruppi duplicati.</item>
+    </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">%1$d opera</item>
+        <item quantity="many">%1$d opere</item>
+        <item quantity="other">%1$d opere</item>
+    </plurals>
+    <plurals name="search_failure_count">
+        <item quantity="one">%d non riuscito</item>
+        <item quantity="many">%d non riusciti</item>
+        <item quantity="other">%d non riusciti</item>
+    </plurals>
+    <plurals name="search_result_count">
+        <item quantity="one">%d risultato</item>
+        <item quantity="many">%d risultati</item>
+        <item quantity="other">%d risultati</item>
+    </plurals>
+    <plurals name="search_result_count_so_far">
+        <item quantity="one">%d risultato finora</item>
+        <item quantity="many">%d risultati finora</item>
+        <item quantity="other">%d risultati finora</item>
+    </plurals>
+    <plurals name="search_retrying_sources">
+        <item quantity="one">Nuovo tentativo: %d fonte…</item>
+        <item quantity="many">Nuovo tentativo: %d fonti…</item>
+        <item quantity="other">Nuovo tentativo: %d fonti…</item>
+    </plurals>
+    <plurals name="search_source_progress">
+        <item quantity="one">%1$d/%2$d fonte</item>
+        <item quantity="many">%1$d/%2$d fonti</item>
+        <item quantity="other">%1$d/%2$d fonti</item>
+    </plurals>
+    <plurals name="search_sources_searched">
+        <item quantity="one">%d fonte cercata</item>
+        <item quantity="many">%d fonti cercate</item>
+        <item quantity="other">%d fonti cercate</item>
+    </plurals>
 </resources>
