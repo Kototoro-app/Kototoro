@@ -31,4 +31,13 @@
     <string name="video_subtitle_font_sans">Sans</string>
     <string name="video_subtitle_font_serif">Serif</string>
     <string name="video_subtitle_font_monospace">Monospace</string>
+    <string name="video_subtitle_font_import">Import font…</string>
+    <string name="video_subtitle_font_custom">Custom</string>
+    <string name="video_subtitle_edge_style">Edge style</string>
+    <string name="video_subtitle_edge_soft_shadow">Soft shadow</string>
+    <string name="video_subtitle_edge_outline">Outline</string>
+    <string name="video_subtitle_edge_drop_shadow">Drop shadow</string>
+    <string name="video_subtitle_edge_raised">Raised</string>
+    <string name="video_subtitle_edge_depressed">Depressed</string>
+    <string name="video_subtitle_font_invalid">That file isn\'t a usable font</string>
 </resources>

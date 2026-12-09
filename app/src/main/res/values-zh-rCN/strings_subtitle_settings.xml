@@ -31,4 +31,13 @@
     <string name="video_subtitle_font_sans">无衬线</string>
     <string name="video_subtitle_font_serif">衬线</string>
     <string name="video_subtitle_font_monospace">等宽</string>
+    <string name="video_subtitle_font_import">导入字体…</string>
+    <string name="video_subtitle_font_custom">自定义</string>
+    <string name="video_subtitle_edge_style">边缘样式</string>
+    <string name="video_subtitle_edge_soft_shadow">柔和阴影</string>
+    <string name="video_subtitle_edge_outline">描边</string>
+    <string name="video_subtitle_edge_drop_shadow">投影</string>
+    <string name="video_subtitle_edge_raised">浮雕</string>
+    <string name="video_subtitle_edge_depressed">凹陷</string>
+    <string name="video_subtitle_font_invalid">该文件不是可用的字体</string>
 </resources>

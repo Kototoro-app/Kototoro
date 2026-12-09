@@ -1,5 +1,7 @@
 package org.skepsun.kototoro.video.ui
 
+import androidx.activity.result.contract.ActivityResultContracts
+import org.skepsun.kototoro.video.ui.compose.SubtitleEdgeStyle
 import android.os.Bundle
 import android.view.View
 import android.view.KeyEvent
@@ -356,6 +358,20 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     private var superResolutionDialogVisible by mutableStateOf(false)
     private var superResolutionDialogVersion by mutableStateOf(0)
     private var dlnaDialogState by mutableStateOf<DlnaDeviceDialogState?>(null)
+    private val subtitleFontPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        lifecycleScope.launch {
+            val name = withContext(Dispatchers.IO) { SubtitleFontStore.import(applicationContext, uri) }
+            if (name == null) {
+                showPlayerMessage(R.string.video_subtitle_font_invalid)
+            } else {
+                appSettings.videoSubtitleCustomFont = name
+                appSettings.videoSubtitleFontFamily = SubtitleFontFamily.CUSTOM.prefValue
+                applySubtitleOverlayStyle()
+            }
+        }
+    }
+
     private val dlnaLocalNetworkPermissionLauncher = registerForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
     ) { granted ->
@@ -940,7 +956,13 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                                     newState.backgroundPaddingVerticalDp
                                 appSettings.videoSubtitleAlignX = newState.alignX
                                 appSettings.videoSubtitlePosition = newState.position
+                                appSettings.videoSubtitleEdgeStyle = newState.edgeStyle.prefValue
                                 applySubtitleOverlayStyle()
+                            },
+                            onImportFont = {
+                                // The panel keeps its own copy of the style, so it is reopened after the pick.
+                                subtitleSettingsDialogVisible = false
+                                subtitleFontPicker.launch(arrayOf("*/*"))
                             },
                         )
                     }
@@ -3529,6 +3551,8 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             backgroundPaddingVerticalDp = settings.videoSubtitleBackgroundPaddingVertical,
             alignX = settings.videoSubtitleAlignX,
             bottomPositionDp = settings.videoSubtitlePosition,
+            edgeStyle = SubtitleEdgeStyle.fromPrefValue(settings.videoSubtitleEdgeStyle),
+            customFontPath = SubtitleFontStore.file(this, settings.videoSubtitleCustomFont)?.absolutePath,
         )
     }
 
@@ -3963,6 +3987,8 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             backgroundPaddingVerticalDp = appSettings.videoSubtitleBackgroundPaddingVertical,
             alignX = appSettings.videoSubtitleAlignX,
             position = appSettings.videoSubtitlePosition,
+            edgeStyle = SubtitleEdgeStyle.fromPrefValue(appSettings.videoSubtitleEdgeStyle),
+            hasCustomFont = SubtitleFontStore.file(this, appSettings.videoSubtitleCustomFont) != null,
             subtitleTrackOptions = if (tracks.isEmpty()) emptyList() else trackOptions.toList(),
             subtitleTrackSelectedIndex = subtitlePanelSelectedIndex,
             anchorBounds = lastSettingsAnchorBounds,

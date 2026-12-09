@@ -24,11 +24,28 @@ internal enum class SubtitleBackgroundStyle(val prefValue: Int) {
     }
 }
 
-/** Font family of the cue text; the app ships no custom fonts, so only the platform families are offered. */
+/** How the cue text is separated from the picture; the border colour and size drive every style. */
+internal enum class SubtitleEdgeStyle(val prefValue: Int) {
+    SOFT_SHADOW(0),
+    OUTLINE(1),
+    DROP_SHADOW(2),
+    RAISED(3),
+    DEPRESSED(4),
+    ;
+
+    companion object {
+        val Default: SubtitleEdgeStyle = SOFT_SHADOW
+
+        fun fromPrefValue(value: Int): SubtitleEdgeStyle = entries.firstOrNull { it.prefValue == value } ?: Default
+    }
+}
+
+/** Font family of the cue text: the platform families, or the font file the user imported. */
 internal enum class SubtitleFontFamily(val prefValue: Int) {
     SANS(0),
     SERIF(1),
     MONOSPACE(2),
+    CUSTOM(3),
     ;
 
     companion object {

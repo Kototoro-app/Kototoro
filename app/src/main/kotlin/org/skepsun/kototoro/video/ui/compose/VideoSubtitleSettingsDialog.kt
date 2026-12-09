@@ -69,6 +69,8 @@ internal data class VideoSubtitleSettingsDialogState(
     val subtitleTrackOptions: List<String> = emptyList(),
     val subtitleTrackSelectedIndex: Int = 0,
     val anchorBounds: IntRect = IntRect.Zero,
+    val edgeStyle: SubtitleEdgeStyle = SubtitleEdgeStyle.Default,
+    val hasCustomFont: Boolean = false,
 )
 
 private enum class SubtitleSettingsTab {
@@ -91,6 +93,7 @@ internal fun VideoSubtitleSettingsDialog(
     onDismissRequest: () -> Unit,
     onStyleChanged: (VideoSubtitleSettingsDialogState) -> Unit,
     onSubtitleTrackSelected: (Int) -> Unit,
+    onImportFont: () -> Unit = {},
 ) {
     val density = androidx.compose.ui.platform.LocalDensity.current
     val screenHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
@@ -226,13 +229,44 @@ internal fun VideoSubtitleSettingsDialog(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
                                 .padding(horizontal = 16.dp, vertical = 8.dp),
                         ) {
-                            SubtitleFontFamily.entries.forEach { family ->
+                            SubtitleFontFamily.entries
+                                .filter { it != SubtitleFontFamily.CUSTOM || style.hasCustomFont }
+                                .forEach { family ->
+                                    SubtitleChip(
+                                        selected = style.fontFamily == family,
+                                        onClick = { emit(style.copy(fontFamily = family)) },
+                                        label = { Text(fontFamilyLabel(family)) },
+                                        colors = playerChipColors(),
+                                    )
+                                }
+                            SubtitleChip(
+                                selected = false,
+                                onClick = onImportFont,
+                                label = { Text(stringResource(R.string.video_subtitle_font_import)) },
+                                colors = playerChipColors(),
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.video_subtitle_edge_style),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = ComposeColor.White.copy(alpha = 0.85f),
+                            modifier = Modifier.padding(horizontal = 16.dp).padding(top = 8.dp),
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                        ) {
+                            SubtitleEdgeStyle.entries.forEach { edge ->
                                 SubtitleChip(
-                                    selected = style.fontFamily == family,
-                                    onClick = { emit(style.copy(fontFamily = family)) },
-                                    label = { Text(fontFamilyLabel(family)) },
+                                    selected = style.edgeStyle == edge,
+                                    onClick = { emit(style.copy(edgeStyle = edge)) },
+                                    label = { Text(edgeStyleLabel(edge)) },
                                     colors = playerChipColors(),
                                 )
                             }
@@ -583,6 +617,7 @@ private fun fontFamilyLabel(family: SubtitleFontFamily): String = stringResource
         SubtitleFontFamily.SANS -> R.string.video_subtitle_font_sans
         SubtitleFontFamily.SERIF -> R.string.video_subtitle_font_serif
         SubtitleFontFamily.MONOSPACE -> R.string.video_subtitle_font_monospace
+        SubtitleFontFamily.CUSTOM -> R.string.video_subtitle_font_custom
     },
 )
 
@@ -592,5 +627,16 @@ private fun colorTargetLabel(target: SubtitleColorTarget): String = stringResour
         SubtitleColorTarget.Text -> R.string.video_subtitle_color_text
         SubtitleColorTarget.Border -> R.string.video_subtitle_color_border
         SubtitleColorTarget.Background -> R.string.video_subtitle_color_bg
+    },
+)
+
+@Composable
+private fun edgeStyleLabel(edge: SubtitleEdgeStyle): String = stringResource(
+    when (edge) {
+        SubtitleEdgeStyle.SOFT_SHADOW -> R.string.video_subtitle_edge_soft_shadow
+        SubtitleEdgeStyle.OUTLINE -> R.string.video_subtitle_edge_outline
+        SubtitleEdgeStyle.DROP_SHADOW -> R.string.video_subtitle_edge_drop_shadow
+        SubtitleEdgeStyle.RAISED -> R.string.video_subtitle_edge_raised
+        SubtitleEdgeStyle.DEPRESSED -> R.string.video_subtitle_edge_depressed
     },
 )

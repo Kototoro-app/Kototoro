@@ -1521,10 +1521,20 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getBoolean(KEY_VIDEO_SUBTITLE_ITALIC, false)
         set(value) = prefs.edit { putBoolean(KEY_VIDEO_SUBTITLE_ITALIC, value) }
 
-    /** 0 = sans-serif, 1 = serif, 2 = monospace; maps to `SubtitleFontFamily`, unknown values use the default. */
+    /** 0 = sans-serif, 1 = serif, 2 = monospace, 3 = imported font; maps to `SubtitleFontFamily`, unknown values use the default. */
     var videoSubtitleFontFamily: Int
         get() = prefs.getSafeInt(KEY_VIDEO_SUBTITLE_FONT_FAMILY, 0)
-        set(value) = prefs.edit { putInt(KEY_VIDEO_SUBTITLE_FONT_FAMILY, value.coerceIn(0, 2)) }
+        set(value) = prefs.edit { putInt(KEY_VIDEO_SUBTITLE_FONT_FAMILY, value.coerceIn(0, 3)) }
+
+    /** Maps to `SubtitleEdgeStyle`. */
+    var videoSubtitleEdgeStyle: Int
+        get() = prefs.getSafeInt(KEY_VIDEO_SUBTITLE_EDGE_STYLE, 0)
+        set(value) = prefs.edit { putInt(KEY_VIDEO_SUBTITLE_EDGE_STYLE, value) }
+
+    /** Stored file name of the imported subtitle font. */
+    var videoSubtitleCustomFont: String?
+        get() = prefs.getString(KEY_VIDEO_SUBTITLE_CUSTOM_FONT, null)
+        set(value) = prefs.edit { putString(KEY_VIDEO_SUBTITLE_CUSTOM_FONT, value) }
 
     var videoSubtitleTextColor: Int
         get() = prefs.getSafeInt(KEY_VIDEO_SUBTITLE_TEXT_COLOR, android.graphics.Color.WHITE)
@@ -3710,6 +3720,8 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_VIDEO_SUBTITLE_BOLD = "video_subtitle_bold"
         const val KEY_VIDEO_SUBTITLE_ITALIC = "video_subtitle_italic"
         const val KEY_VIDEO_SUBTITLE_FONT_FAMILY = "video_subtitle_font_family"
+        const val KEY_VIDEO_SUBTITLE_EDGE_STYLE = "video_subtitle_edge_style"
+        const val KEY_VIDEO_SUBTITLE_CUSTOM_FONT = "video_subtitle_custom_font"
         const val KEY_VIDEO_SUBTITLE_TEXT_COLOR = "video_subtitle_text_color"
         const val KEY_VIDEO_SUBTITLE_BORDER_COLOR = "video_subtitle_border_color"
         const val KEY_VIDEO_SUBTITLE_BORDER_SIZE = "video_subtitle_border_size"
