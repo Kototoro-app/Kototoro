@@ -3,9 +3,11 @@ package org.skepsun.kototoro.discover.ui
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -46,6 +48,7 @@ import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
 import org.skepsun.kototoro.tracking.discovery.data.TrackingSiteCacheRepository
 import org.skepsun.kototoro.tracking.discovery.domain.PreferredTrackingSiteProvider
 import org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteCatalog
+import org.skepsun.kototoro.tracking.discovery.domain.TrackingDiscoveryScopeResolver
 import org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteDiscoveryService
 import org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteCategory
 import org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteItem
@@ -200,6 +203,8 @@ class DiscoverViewModel @Inject constructor(
     val bangumiRecommendationLoadFailures = _bangumiRecommendationLoadFailures.asSharedFlow()
 
     private var loadJob: kotlinx.coroutines.Job? = null
+    private var loadNextPageJob: kotlinx.coroutines.Job? = null
+    private val loadGeneration = AtomicLong(0L)
 
     init {
         viewModelScope.launch {
@@ -226,7 +231,9 @@ class DiscoverViewModel @Inject constructor(
                 .distinctUntilChanged()
                 .collect { request ->
                     if (!request.shouldLoad()) {
+                        loadGeneration.incrementAndGet()
                         loadJob?.cancel()
+                        loadNextPageJob?.cancel()
                         _items.value = emptyList()
                         _page.value = 0
                         _contentState.value = emptyList()
@@ -238,14 +245,16 @@ class DiscoverViewModel @Inject constructor(
                     val forceRefresh = request.refreshVersion != lastHandledRefreshVersion
                     lastHandledRefreshVersion = request.refreshVersion
 
+                    val generation = loadGeneration.incrementAndGet()
                     loadJob?.cancel()
+                    loadNextPageJob?.cancel()
                     _items.value = emptyList()
                     _page.value = 0
                     if (query.isBlank() && !forceRefresh && tryShowCachedDiscoverContent(service, request.isMoreEnabled)) {
                         return@collect
                     }
                     loadJob = viewModelScope.launch {
-                        loadData(service, category, query, 0, request.isMoreEnabled)
+                        loadData(service, category, query, 0, request.isMoreEnabled, generation)
                     }
                 }
         }
@@ -290,7 +299,7 @@ class DiscoverViewModel @Inject constructor(
         } else {
             val caps = discoveryService.getCapabilities(service)
             if (caps.discoveryCategories.isEmpty()) {
-                val cached = cacheRepository.readCategoryCache(service, "root_trending") ?: return
+                val cached = cacheRepository.readCategoryCache(service, "root_trending", nsfwRestricted = settings.isNsfwContentDisabled) ?: return
                 val flat = cached.toDiscoverModels()
                 _contentState.value = flat.ifEmpty { listOf(org.skepsun.kototoro.list.ui.model.EmptyState(icon = R.drawable.ic_bangumi_outline, textPrimary = R.string.discover_empty_title, textSecondary = R.string.discover_empty_text, actionStringRes = 0)) }
             } else {
@@ -302,7 +311,7 @@ class DiscoverViewModel @Inject constructor(
                     if (isBrowseMoreTrackingRecommendationsEnabled.value) categories else categories.take(1)
                 }
                 val rows = visibleCategories.mapNotNull { cat ->
-                    val cached = cacheRepository.readCategoryCache(service, cat.id)
+                    val cached = cacheRepository.readCategoryCache(service, cat.id, nsfwRestricted = settings.isNsfwContentDisabled)
                     if (cached != null && cached.isNotEmpty()) {
                         DiscoverCarouselRow(category = cat, items = cached.toDiscoverModels())
                     } else null
@@ -318,9 +327,10 @@ class DiscoverViewModel @Inject constructor(
 
     private suspend fun tryShowCachedDiscoverContent(service: ScrobblerService, isMoreEnabled: Boolean): Boolean {
         val currentTab = getCurrentBrowseGroupTab()
+        val nsfwRestricted = settings.isNsfwContentDisabled
         val caps = discoveryService.getCapabilities(service)
         if (caps.discoveryCategories.isEmpty()) {
-            val cached = cacheRepository.readCategoryCache(service, "root_trending") ?: return false
+            val cached = cacheRepository.readCategoryCache(service, "root_trending", nsfwRestricted = nsfwRestricted) ?: return false
             val flat = cached.toDiscoverModels()
             _contentState.value = flat.ifEmpty {
                 listOf(
@@ -345,12 +355,12 @@ class DiscoverViewModel @Inject constructor(
         val scheduleCategoryId = getScheduleCategory(service)?.id
         if (scheduleCategoryId != null &&
             visibleCategories.firstOrNull()?.id == scheduleCategoryId &&
-            cacheRepository.readCategoryCache(service, scheduleCategoryId).isNullOrEmpty()
+            cacheRepository.readCategoryCache(service, scheduleCategoryId, nsfwRestricted = nsfwRestricted).isNullOrEmpty()
         ) {
             return false
         }
         val rows = visibleCategories.mapNotNull { cat ->
-            val cached = cacheRepository.readCategoryCache(service, cat.id)
+            val cached = cacheRepository.readCategoryCache(service, cat.id, nsfwRestricted = nsfwRestricted)
             if (cached.isNullOrEmpty()) {
                 return@mapNotNull null
             }
@@ -367,30 +377,7 @@ class DiscoverViewModel @Inject constructor(
         categoryId: String,
         service: ScrobblerService,
         currentTab: BrowseGroupTab,
-    ): Boolean {
-        if (currentTab == BrowseGroupTab.All) return true
-
-        val isVideo = categoryId.contains("anime") || categoryId.contains("movie") || categoryId.contains("ova") ||
-            categoryId.contains("tv") || categoryId.contains("calendar") || categoryId.contains("real") ||
-            categoryId.contains("seasonal") || categoryId.startsWith("tmdb_") ||
-            (service == ScrobblerService.KITSU && !categoryId.contains("manga"))
-
-        val isNovel = categoryId.contains("novel") || categoryId.contains("light_novel") ||
-            (service == ScrobblerService.BANGUMI && categoryId == "book")
-
-        val isManga = categoryId.contains("manga") || categoryId.contains("doujin") ||
-            categoryId.contains("oneshots") || categoryId.contains("manhwa") ||
-            categoryId.contains("manhua") || categoryId.contains("mu_") ||
-            categoryId.contains("al_manga") || categoryId.contains("shiki_manga") ||
-            (service == ScrobblerService.BANGUMI && categoryId == "book")
-
-        return when (currentTab) {
-            BrowseGroupTab.Video -> isVideo
-            BrowseGroupTab.Novel -> isNovel
-            BrowseGroupTab.Content -> isManga
-            else -> true
-        }
-    }
+    ): Boolean = TrackingDiscoveryScopeResolver.isCategoryVisibleInTab(categoryId, service, currentTab)
 
     fun loadNextPage() {
         if (isPageLoading.get()) return
@@ -399,10 +386,12 @@ class DiscoverViewModel @Inject constructor(
         val nextPage = _page.value + 1
         val service = activeService.value
         val category = activeCategory.value
+        val generation = loadGeneration.get()
         if (!isPageLoading.compareAndSet(false, true)) return
-        viewModelScope.launch {
+        loadNextPageJob?.cancel()
+        loadNextPageJob = viewModelScope.launch {
             try {
-                loadData(service, category, query, nextPage)
+                loadData(service, category, query, nextPage, expectedGeneration = generation)
             } finally {
                 isPageLoading.set(false)
             }
@@ -415,7 +404,9 @@ class DiscoverViewModel @Inject constructor(
         query: String,
         pageRequested: Int,
         isMoreEnabled: Boolean = isBrowseMoreTrackingRecommendationsEnabled.value,
+        expectedGeneration: Long = loadGeneration.get(),
     ) {
+        if (loadGeneration.get() != expectedGeneration) return
         if (!shouldLoadBrowseRecommendations(query)) {
             _contentState.value = emptyList()
             return
@@ -427,23 +418,28 @@ class DiscoverViewModel @Inject constructor(
         }
 
         if (query.isBlank()) {
+            val nsfwRestricted = settings.isNsfwContentDisabled
             // Multi-carousel layout for base UI!
             val caps = discoveryService.getCapabilities(service)
             if (caps.discoveryCategories.isEmpty()) {
-                val cached = cacheRepository.readCategoryCache(service, "root_trending")
+                val cached = cacheRepository.readCategoryCache(service, "root_trending", nsfwRestricted = nsfwRestricted)
                 if (cached != null) {
+                    if (loadGeneration.get() != expectedGeneration) return
                     val flat = cached.toDiscoverModels()
                     _contentState.value = flat.ifEmpty { listOf(EmptyState(icon = R.drawable.ic_bangumi_outline, textPrimary = R.string.discover_empty_title, textSecondary = R.string.discover_empty_text, actionStringRes = 0)) }
                     return
                 }
 
-                val result = runCatching { discoveryService.getTrending(TrackingSiteCatalog(service = service, page = 0)) }
+                val result = runCatchingCancellable {
+                    discoveryService.getTrending(TrackingSiteCatalog(service = service, page = 0))
+                }
+                if (loadGeneration.get() != expectedGeneration) return
                 if (result.isFailure && service == ScrobblerService.BANGUMI) {
                     _bangumiRecommendationLoadFailures.tryEmit(Unit)
                 }
                 val items = result.getOrNull() ?: emptyList()
                 if (items.isNotEmpty()) {
-                    cacheRepository.saveCategoryCache(service, "root_trending", items)
+                    cacheRepository.saveCategoryCache(service, "root_trending", items, nsfwRestricted = nsfwRestricted)
                 }
                 val flat = items.toDiscoverModels()
                 _contentState.value = flat.ifEmpty { listOf(EmptyState(icon = R.drawable.ic_bangumi_outline, textPrimary = R.string.discover_empty_title, textSecondary = R.string.discover_empty_text, actionStringRes = 0)) }
@@ -458,34 +454,36 @@ class DiscoverViewModel @Inject constructor(
             ).let { categories ->
                 if (isMoreEnabled) categories else categories.take(1)
             }
-            val categoryResults = visibleCategories.map { cat ->
-
-                viewModelScope.async(Dispatchers.IO) {
-                    val cached = cacheRepository.readCategoryCache(service, cat.id)
-                    if (cached != null && cached.isNotEmpty()) {
-                        return@async DiscoverCarouselRow(category = cat, items = cached.toDiscoverModels()) to false
-                    }
-
-                    var items = emptyList<TrackingSiteItem>()
-                    var requestFailed = false
-                    for (attempt in 1..3) {
-                        items = runCatching {
-                            discoveryService.getTrending(TrackingSiteCatalog(service = service, category = cat.id, page = 0))
-                        }.getOrElse {
-                            requestFailed = true
-                            emptyList()
+            val categoryResults = coroutineScope {
+                visibleCategories.map { cat ->
+                    async(Dispatchers.IO) {
+                        val cached = cacheRepository.readCategoryCache(service, cat.id, nsfwRestricted = nsfwRestricted)
+                        if (cached != null && cached.isNotEmpty()) {
+                            return@async DiscoverCarouselRow(category = cat, items = cached.toDiscoverModels()) to false
                         }
-                        if (items.isNotEmpty()) break
-                        if (attempt < 3) kotlinx.coroutines.delay(800L * attempt)
-                    }
 
-                    val row = if (items.isNotEmpty()) {
-                        cacheRepository.saveCategoryCache(service, cat.id, items)
-                        DiscoverCarouselRow(category = cat, items = items.toDiscoverModels())
-                    } else null
-                    row to requestFailed
-                }
-            }.awaitAll()
+                        var items = emptyList<TrackingSiteItem>()
+                        var requestFailed = false
+                        for (attempt in 1..3) {
+                            items = runCatchingCancellable {
+                                discoveryService.getTrending(TrackingSiteCatalog(service = service, category = cat.id, page = 0))
+                            }.getOrElse {
+                                requestFailed = true
+                                emptyList()
+                            }
+                            if (items.isNotEmpty()) break
+                            if (attempt < 3) kotlinx.coroutines.delay(800L * attempt)
+                        }
+
+                        val row = if (items.isNotEmpty()) {
+                            cacheRepository.saveCategoryCache(service, cat.id, items, nsfwRestricted = nsfwRestricted)
+                            DiscoverCarouselRow(category = cat, items = items.toDiscoverModels())
+                        } else null
+                        row to requestFailed
+                    }
+                }.awaitAll()
+            }
+            if (loadGeneration.get() != expectedGeneration) return
             if (service == ScrobblerService.BANGUMI && categoryResults.any { it.second }) {
                 _bangumiRecommendationLoadFailures.tryEmit(Unit)
             }
@@ -494,7 +492,7 @@ class DiscoverViewModel @Inject constructor(
             _contentState.value = rows.ifEmpty { listOf(EmptyState(icon = R.drawable.ic_bangumi_outline, textPrimary = R.string.discover_empty_title, textSecondary = R.string.discover_empty_text, actionStringRes = 0)) }
         } else {
             // Search Query layout (flat list pagination)
-            val result = runCatching {
+            val result = runCatchingCancellable {
                 val catalog = TrackingSiteCatalog(
                     service = service,
                     query = query.ifEmpty { null },
@@ -504,6 +502,7 @@ class DiscoverViewModel @Inject constructor(
                 )
                 discoveryService.search(catalog)
             }
+            if (loadGeneration.get() != expectedGeneration) return
 
             val loadedItems = result.getOrElse { error ->
                 if (_items.value.isEmpty()) {
@@ -631,28 +630,11 @@ class DiscoverViewModel @Inject constructor(
         return forceLoadRecommendations.value || isBrowseTrackingRecommendationsEnabled.value || query.isNotBlank()
     }
 
-    /**
-     * Whether a site has anything to show in [tab]: TMDB has only films and shows, so a comic space must not fall
-     * back to its film lists. A site whose lists are not split into categories is kept.
-     */
-    private fun servesTab(service: ScrobblerService, tab: BrowseGroupTab): Boolean {
-        if (tab == BrowseGroupTab.All) return true
-        val categories = discoveryService.getCapabilities(service).discoveryCategories
-        return categories.isEmpty() || categories.any { isCategoryVisibleInTab(it.id, service, tab) }
-    }
+    private fun servesTab(service: ScrobblerService, tab: BrowseGroupTab): Boolean =
+        TrackingDiscoveryScopeResolver.servesTab(service, discoveryService.getCapabilities(service), tab)
 
-    private fun resolveAvailableServices(preferred: ScrobblerService, tab: BrowseGroupTab): List<ScrobblerService> {
-        return buildList {
-            // Services with trending discovery for what this space browses
-            for (service in ScrobblerService.entries) {
-                if (supportsTrending(service) && servesTab(service, tab)) add(service)
-            }
-            // Ensure preferred is included if it supports search
-            if (preferred !in this && supportsSearch(preferred)) {
-                add(preferred)
-            }
-        }
-    }
+    private fun resolveAvailableServices(preferred: ScrobblerService, tab: BrowseGroupTab): List<ScrobblerService> =
+        TrackingDiscoveryScopeResolver.resolveAvailableServices(preferred, tab, discoveryService::getCapabilities)
 
     private fun resolveActiveService(
         preferred: ScrobblerService,
@@ -660,21 +642,14 @@ class DiscoverViewModel @Inject constructor(
         selected: ScrobblerService?,
         query: String,
         tab: BrowseGroupTab,
-    ): ScrobblerService {
-        if (selected != null && selected in availableServices && canUseService(selected, query, tab)) {
-            return selected
-        }
-        if (canUseService(preferred, query, tab)) return preferred
-        return availableServices.firstOrNull { canUseService(it, query, tab) } ?: ScrobblerService.BANGUMI
-    }
-
-    private fun canUseService(service: ScrobblerService, query: String, tab: BrowseGroupTab): Boolean {
-        return if (query.isBlank()) {
-            supportsTrending(service) && servesTab(service, tab)
-        } else {
-            supportsSearch(service)
-        }
-    }
+    ): ScrobblerService = TrackingDiscoveryScopeResolver.resolveActiveService(
+        preferred = preferred,
+        availableServices = availableServices,
+        selected = selected,
+        query = query,
+        tab = tab,
+        capabilitiesOf = discoveryService::getCapabilities,
+    )
 
     private suspend fun List<TrackingSiteItem>.toDiscoverModels(): List<ListModel> {
         val itemById = associateBy { it.remoteId }

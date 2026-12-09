@@ -65,6 +65,7 @@ internal fun BoxScope.MainTopChrome(
     verticalBarActions: VerticalBarActionsHost?,
     effectiveTopBarOffset: Float,
     chromeAlpha: Float,
+    searchOverlayFadeProvider: () -> Float = { 1f },
     onChromeFocusChanged: (Boolean) -> Unit = {},
     onTopBarHeightMeasured: (Int) -> Unit,
     query: String,
@@ -72,6 +73,9 @@ internal fun BoxScope.MainTopChrome(
     titleText: String? = null,
     subtitleText: String? = null,
     onSearchClick: () -> Unit,
+    onClearSearchQuery: (() -> Unit)? = null,
+    hideSearchTrigger: Boolean = false,
+    onSearchAnchorBoundsChanged: (androidx.compose.ui.geometry.Rect) -> Unit = {},
     onOpenListOptions: () -> Unit,
     onSettingsClick: () -> Unit,
     onHelpClick: () -> Unit,
@@ -137,7 +141,7 @@ internal fun BoxScope.MainTopChrome(
         .navigationEdgePadding(navigationInsetEdge, visibleStartInsetDp)
         .offset { androidx.compose.ui.unit.IntOffset(0, effectiveTopBarOffset.toInt()) }
         .onFocusChanged { focusState -> onChromeFocusChanged(focusState.hasFocus) }
-        .graphicsLayer { alpha = chromeAlpha }
+        .graphicsLayer { alpha = chromeAlpha * searchOverlayFadeProvider() }
         .onGloballyPositioned { coords -> onTopBarHeightMeasured(coords.size.height) }
 
     if (
@@ -158,6 +162,9 @@ internal fun BoxScope.MainTopChrome(
                 titleText = titleText,
                 subtitleText = subtitleText,
                 onSearchClick = onSearchClick,
+                onClearQuery = onClearSearchQuery,
+                hideSearchTrigger = hideSearchTrigger,
+                onSearchAnchorBoundsChanged = onSearchAnchorBoundsChanged,
                 onOpenListOptions = onOpenListOptions,
                 onSettingsClick = onSettingsClick,
                 onHelpClick = onHelpClick,

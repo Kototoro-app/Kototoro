@@ -1,11 +1,20 @@
 package org.skepsun.kototoro.tracking.discovery.domain
 
+import org.skepsun.kototoro.parsers.model.ContentType
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
 import org.skepsun.kototoro.tracking.discovery.domain.EntityType
 
 interface TrackingSiteDiscoveryService {
 
     fun getCapabilities(service: ScrobblerService): TrackingSiteCapabilities
+
+    fun getFilterCapabilities(
+        service: ScrobblerService,
+        contentType: ContentType? = null,
+        hasQuery: Boolean = false,
+    ): MetadataFilterCapabilities = MetadataFilterCapabilities.None
+
+    suspend fun getFilterCatalog(service: ScrobblerService): MetadataFilterCatalog = MetadataFilterCatalog()
 
     suspend fun getTrending(catalog: TrackingSiteCatalog): List<TrackingSiteItem>
 

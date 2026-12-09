@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -75,6 +76,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
@@ -111,6 +113,7 @@ import org.skepsun.kototoro.core.jsonsource.SourceType
 import org.skepsun.kototoro.core.prefs.InterfaceStyle
 import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
 import org.skepsun.kototoro.core.ui.adaptive.tvFocusable
+import org.skepsun.kototoro.core.ui.adaptive.tvTextInputFocusEscape
 import org.skepsun.kototoro.core.ui.buttons.Button
 import org.skepsun.kototoro.core.ui.buttons.TextButton
 import org.skepsun.kototoro.core.ui.compose.KototoroSheetSurface
@@ -134,6 +137,8 @@ import org.skepsun.kototoro.search.domain.SearchContentKind
 import org.skepsun.kototoro.search.domain.SearchFilters
 import org.skepsun.kototoro.search.domain.searchContentKindsFromNames
 import org.skepsun.kototoro.search.domain.sourceTypesFromNames
+import org.skepsun.kototoro.search.ui.compose.SearchAdvancedField
+import org.skepsun.kototoro.search.ui.compose.SearchAdvancedValues
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -161,7 +166,7 @@ private val SearchFiltersSaver = listSaver<SearchFilters, Any>(
 private val FilterChipHeight = 34.dp
 
 /** Outer vertical margin around the floating filter card; included in the slide-out distance. */
-private val SearchFilterSheetVerticalPadding = 4.dp
+internal val SearchFilterSheetVerticalPadding = 4.dp
 
 internal enum class ContentHuggingSheetAnchor {
     Expanded,
@@ -357,7 +362,7 @@ private fun rememberContentHuggingSheetNestedScrollConnection(
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ContentHuggingBottomSheetHost(
+internal fun ContentHuggingBottomSheetHost(
     onDismissRequest: () -> Unit,
     scrimColor: Color = Color.Black.copy(alpha = StableSheetMaxScrimAlpha),
     content: @Composable (
@@ -502,6 +507,8 @@ fun SearchFilterSheet(
     // of a Manage button that looks active and does nothing (and that a remote focus ring would land on).
     onOpenGlobalTagBlacklist: (() -> Unit)? = null,
     temporaryScope: Boolean = false,
+    advancedValues: SearchAdvancedValues? = null,
+    onApplyWithAdvanced: ((SearchFilters, SearchAdvancedValues) -> Unit)? = null,
     onDismissRequest: () -> Unit,
 ) {
     val defaultFilters = SearchFilters()
@@ -515,6 +522,10 @@ fun SearchFilterSheet(
                 languagePresetId = activeLanguagePresetId ?: SearchFilters.PRESET_FOLLOW_GLOBAL,
             ).normalized(),
         )
+    }
+    val supportsAdvanced = advancedValues != null && onApplyWithAdvanced != null
+    var advancedDraft by rememberSaveable(stateSaver = SearchAdvancedValues.Saver) {
+        mutableStateOf(advancedValues ?: SearchAdvancedValues())
     }
 
     ContentHuggingBottomSheetHost(
@@ -532,12 +543,24 @@ fun SearchFilterSheet(
             blacklistedTagCount = blacklistedTagCount,
             onManageLanguagePresets = onManageLanguagePresets,
             onOpenGlobalTagBlacklist = onOpenGlobalTagBlacklist,
+            advancedDraft = advancedDraft.takeIf { supportsAdvanced },
+            onAdvancedDraftChange = { advancedDraft = it },
             dragModifier = sheetDragModifier,
             sheetModifier = sheetModifier,
-            onReset = { draft = defaultFilters },
+            onReset = {
+                draft = defaultFilters
+                if (supportsAdvanced) {
+                    advancedDraft = SearchAdvancedValues()
+                }
+            },
             onCancel = dismissWithAnimation,
             onApply = {
-                onApply(draft.normalized())
+                val normalized = draft.normalized()
+                if (supportsAdvanced) {
+                    onApplyWithAdvanced(normalized, advancedDraft)
+                } else {
+                    onApply(normalized)
+                }
                 dismissWithAnimation()
             },
         )
@@ -562,6 +585,8 @@ private fun SearchFilterSheetScaffold(
     onOpenGlobalTagBlacklist: (() -> Unit)?,
     dragModifier: Modifier,
     sheetModifier: Modifier = Modifier,
+    advancedDraft: SearchAdvancedValues? = null,
+    onAdvancedDraftChange: (SearchAdvancedValues) -> Unit = {},
     onReset: () -> Unit,
     onCancel: () -> Unit,
     onApply: () -> Unit,
@@ -571,14 +596,15 @@ private fun SearchFilterSheetScaffold(
     } else {
         draft.languagePresetId
     }
-    val activeCount = draft.countActiveFilters()
-    val isDefault = draft == SearchFilters()
+    val activeCount = draft.countActiveFilters() + (advancedDraft?.activeFields?.size ?: 0)
+    val isDefault = draft == SearchFilters() && (advancedDraft == null || advancedDraft.isBlank)
     val isTv = LocalUiPresentationConfig.current.isTv
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
+            .imePadding()
             .padding(horizontal = 12.dp, vertical = SearchFilterSheetVerticalPadding),
         contentAlignment = Alignment.BottomCenter,
     ) {
@@ -651,6 +677,13 @@ private fun SearchFilterSheetScaffold(
                         onDraftChange = onDraftChange,
                         onOpenGlobalTagBlacklist = onOpenGlobalTagBlacklist,
                     )
+                    if (advancedDraft != null) {
+                        MergedAdvancedFieldsSection(
+                            values = advancedDraft,
+                            onValuesChange = onAdvancedDraftChange,
+                            onDone = onApply,
+                        )
+                    }
                 }
                 FilterSheetFooter(
                     resetEnabled = !isDefault,
@@ -661,6 +694,117 @@ private fun SearchFilterSheetScaffold(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun MergedAdvancedFieldsSection(
+    values: SearchAdvancedValues,
+    onValuesChange: (SearchAdvancedValues) -> Unit,
+    onDone: () -> Unit,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        SectionTitle(title = stringResource(R.string.search_chip_advanced))
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            SearchAdvancedField.entries.forEachIndexed { index, field ->
+                val shape = RoundedCornerShape(
+                    topStart = if (index == 0) 16.dp else 6.dp,
+                    topEnd = if (index == 0) 16.dp else 6.dp,
+                    bottomStart = if (index == SearchAdvancedField.entries.lastIndex) 16.dp else 6.dp,
+                    bottomEnd = if (index == SearchAdvancedField.entries.lastIndex) 16.dp else 6.dp,
+                )
+                val labelRes = when (field) {
+                    SearchAdvancedField.TITLE -> R.string.title
+                    SearchAdvancedField.AUTHOR -> R.string.author
+                    SearchAdvancedField.TAGS -> R.string.tags
+                }
+                val hintRes = when (field) {
+                    SearchAdvancedField.TITLE -> R.string.search_advanced_title_hint
+                    SearchAdvancedField.AUTHOR -> R.string.search_advanced_author_hint
+                    SearchAdvancedField.TAGS -> R.string.search_advanced_tags_hint
+                }
+                val textValue = values[field]
+                androidx.compose.foundation.text.BasicTextField(
+                    value = textValue,
+                    onValueChange = { onValuesChange(values.with(field, it)) },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = colorScheme.onSurface),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(colorScheme.primary),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        imeAction = if (index == SearchAdvancedField.entries.lastIndex) {
+                            androidx.compose.ui.text.input.ImeAction.Done
+                        } else {
+                            androidx.compose.ui.text.input.ImeAction.Next
+                        },
+                    ),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                        onDone = { onDone() },
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .tvTextInputFocusEscape(horizontalWhenIdle = true),
+                    decorationBox = { innerTextField ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(colorScheme.surfaceContainerHigh, shape)
+                                .heightIn(min = 44.dp)
+                                .padding(start = 12.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text(
+                                text = stringResource(labelRes),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colorScheme.onSurfaceVariant,
+                                modifier = Modifier.widthIn(min = 56.dp),
+                            )
+                            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                                if (textValue.isEmpty()) {
+                                    Text(
+                                        text = stringResource(hintRes),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                innerTextField()
+                            }
+                            if (textValue.isNotEmpty()) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .clickable(
+                                            role = Role.Button,
+                                            onClickLabel = stringResource(R.string.clear),
+                                            onClick = { onValuesChange(values.with(field, "")) },
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = stringResource(R.string.clear),
+                                        tint = colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            } else {
+                                Spacer(Modifier.size(8.dp))
+                            }
+                        }
+                    },
+                )
+            }
+        }
+        Text(
+            text = stringResource(R.string.search_advanced_tags_syntax),
+            style = MaterialTheme.typography.labelSmall,
+            color = colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
     }
 }
 

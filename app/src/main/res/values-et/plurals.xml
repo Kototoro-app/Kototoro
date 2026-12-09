@@ -64,4 +64,36 @@
         <item quantity="one">%1$d pealkiri ebaõnnestus järjest %2$d või enamal kontrollil</item>
         <item quantity="other">%1$d pealkirja ebaõnnestus järjest %2$d või enamal kontrollil</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">%1$d võimalik duplikaadirühm saabus selle importiga.</item>
+        <item quantity="other">%1$d võimalikku duplikaadirühma saabus selle importiga.</item>
+    </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">%1$d teos</item>
+        <item quantity="other">%1$d teost</item>
+    </plurals>
+    <plurals name="search_failure_count">
+        <item quantity="one">%d nurjunud</item>
+        <item quantity="other">%d nurjunud</item>
+    </plurals>
+    <plurals name="search_result_count">
+        <item quantity="one">%d tulemus</item>
+        <item quantity="other">%d tulemust</item>
+    </plurals>
+    <plurals name="search_result_count_so_far">
+        <item quantity="one">Seni %d tulemus</item>
+        <item quantity="other">Seni %d tulemust</item>
+    </plurals>
+    <plurals name="search_retrying_sources">
+        <item quantity="one">Proovin uuesti: %d allikas…</item>
+        <item quantity="other">Proovin uuesti: %d allikat…</item>
+    </plurals>
+    <plurals name="search_source_progress">
+        <item quantity="one">%1$d/%2$d allikas</item>
+        <item quantity="other">%1$d/%2$d allikat</item>
+    </plurals>
+    <plurals name="search_sources_searched">
+        <item quantity="one">%d allikas otsitud</item>
+        <item quantity="other">%d allikat otsitud</item>
+    </plurals>
 </resources>

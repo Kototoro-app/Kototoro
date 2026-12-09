@@ -64,4 +64,36 @@
         <item quantity="one">%1$d τίτλος απέτυχε σε %2$d ή περισσότερους διαδοχικούς ελέγχους</item>
         <item quantity="other">%1$d τίτλοι απέτυχαν σε %2$d ή περισσότερους διαδοχικούς ελέγχους</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">%1$d πιθανή ομάδα διπλοτύπων ήρθε με αυτή την εισαγωγή.</item>
+        <item quantity="other">%1$d πιθανές ομάδες διπλοτύπων ήρθαν με αυτή την εισαγωγή.</item>
+    </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">%1$d έργο</item>
+        <item quantity="other">%1$d έργα</item>
+    </plurals>
+    <plurals name="search_failure_count">
+        <item quantity="one">%d απέτυχε</item>
+        <item quantity="other">%d απέτυχαν</item>
+    </plurals>
+    <plurals name="search_result_count">
+        <item quantity="one">%d αποτέλεσμα</item>
+        <item quantity="other">%d αποτελέσματα</item>
+    </plurals>
+    <plurals name="search_result_count_so_far">
+        <item quantity="one">%d αποτέλεσμα μέχρι στιγμής</item>
+        <item quantity="other">%d αποτελέσματα μέχρι στιγμής</item>
+    </plurals>
+    <plurals name="search_retrying_sources">
+        <item quantity="one">Επανάληψη: %d πηγή…</item>
+        <item quantity="other">Επανάληψη: %d πηγές…</item>
+    </plurals>
+    <plurals name="search_source_progress">
+        <item quantity="one">%1$d/%2$d πηγή</item>
+        <item quantity="other">%1$d/%2$d πηγές</item>
+    </plurals>
+    <plurals name="search_sources_searched">
+        <item quantity="one">%d πηγή αναζητήθηκε</item>
+        <item quantity="other">%d πηγές αναζητήθηκαν</item>
+    </plurals>
 </resources>

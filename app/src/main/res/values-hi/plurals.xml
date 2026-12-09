@@ -64,4 +64,36 @@
         <item quantity="one">%1$d शीर्षक लगातार %2$d या अधिक बार विफल हुआ</item>
         <item quantity="other">%1$d शीर्षक लगातार %2$d या अधिक बार विफल हुए</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">इस आयात में %1$d संभावित डुप्लिकेट समूह आया।</item>
+        <item quantity="other">इस आयात में %1$d संभावित डुप्लिकेट समूह आए।</item>
+    </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">%1$d कृति</item>
+        <item quantity="other">%1$d कृतियाँ</item>
+    </plurals>
+    <plurals name="search_failure_count">
+        <item quantity="one">%d विफल</item>
+        <item quantity="other">%d विफल</item>
+    </plurals>
+    <plurals name="search_result_count">
+        <item quantity="one">%d परिणाम</item>
+        <item quantity="other">%d परिणाम</item>
+    </plurals>
+    <plurals name="search_result_count_so_far">
+        <item quantity="one">अब तक %d परिणाम</item>
+        <item quantity="other">अब तक %d परिणाम</item>
+    </plurals>
+    <plurals name="search_retrying_sources">
+        <item quantity="one">%d स्रोत फिर से आज़माया जा रहा है…</item>
+        <item quantity="other">%d स्रोत फिर से आज़माए जा रहे हैं…</item>
+    </plurals>
+    <plurals name="search_source_progress">
+        <item quantity="one">%1$d/%2$d स्रोत</item>
+        <item quantity="other">%1$d/%2$d स्रोत</item>
+    </plurals>
+    <plurals name="search_sources_searched">
+        <item quantity="one">%d स्रोत खोजे गए</item>
+        <item quantity="other">%d स्रोत खोजे गए</item>
+    </plurals>
 </resources>

@@ -78,4 +78,39 @@
         <item quantity="many">Esta importación trajo %1$d posibles grupos duplicados.</item>
         <item quantity="other">Esta importación trajo %1$d posibles grupos duplicados.</item>
     </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">%1$d obra</item>
+        <item quantity="many">%1$d obras</item>
+        <item quantity="other">%1$d obras</item>
+    </plurals>
+    <plurals name="search_failure_count">
+        <item quantity="one">%d fallido</item>
+        <item quantity="many">%d fallidos</item>
+        <item quantity="other">%d fallidos</item>
+    </plurals>
+    <plurals name="search_result_count">
+        <item quantity="one">%d resultado</item>
+        <item quantity="many">%d resultados</item>
+        <item quantity="other">%d resultados</item>
+    </plurals>
+    <plurals name="search_result_count_so_far">
+        <item quantity="one">%d resultado hasta ahora</item>
+        <item quantity="many">%d resultados hasta ahora</item>
+        <item quantity="other">%d resultados hasta ahora</item>
+    </plurals>
+    <plurals name="search_retrying_sources">
+        <item quantity="one">Reintentando %d fuente…</item>
+        <item quantity="many">Reintentando %d fuentes…</item>
+        <item quantity="other">Reintentando %d fuentes…</item>
+    </plurals>
+    <plurals name="search_source_progress">
+        <item quantity="one">%1$d/%2$d fuente</item>
+        <item quantity="many">%1$d/%2$d fuentes</item>
+        <item quantity="other">%1$d/%2$d fuentes</item>
+    </plurals>
+    <plurals name="search_sources_searched">
+        <item quantity="one">%d fuente buscada</item>
+        <item quantity="many">%d fuentes buscadas</item>
+        <item quantity="other">%d fuentes buscadas</item>
+    </plurals>
 </resources>
