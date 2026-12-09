@@ -64,4 +64,36 @@
         <item quantity="one">%1$d title failed %2$d checks or more in a row</item>
         <item quantity="other">%1$d titles failed %2$d checks or more in a row</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">%1$d possible duplicate group came in with this import.</item>
+        <item quantity="other">%1$d possible duplicate groups came in with this import.</item>
+    </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">%1$d work</item>
+        <item quantity="other">%1$d works</item>
+    </plurals>
+    <plurals name="search_failure_count">
+        <item quantity="one">%d failed</item>
+        <item quantity="other">%d failed</item>
+    </plurals>
+    <plurals name="search_result_count">
+        <item quantity="one">%d result</item>
+        <item quantity="other">%d results</item>
+    </plurals>
+    <plurals name="search_result_count_so_far">
+        <item quantity="one">%d result so far</item>
+        <item quantity="other">%d results so far</item>
+    </plurals>
+    <plurals name="search_retrying_sources">
+        <item quantity="one">Retrying %d source…</item>
+        <item quantity="other">Retrying %d sources…</item>
+    </plurals>
+    <plurals name="search_source_progress">
+        <item quantity="one">%1$d/%2$d source</item>
+        <item quantity="other">%1$d/%2$d sources</item>
+    </plurals>
+    <plurals name="search_sources_searched">
+        <item quantity="one">%d source searched</item>
+        <item quantity="other">%d sources searched</item>
+    </plurals>
 </resources>

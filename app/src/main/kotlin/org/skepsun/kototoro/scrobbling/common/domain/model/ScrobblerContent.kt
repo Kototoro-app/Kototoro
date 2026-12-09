@@ -9,6 +9,8 @@ data class ScrobblerContent(
     val cover: String?,
     val url: String,
     val mediaType: String? = null,
+    val status: String? = null,
+    val startYear: Int? = null,
     val primaryTitle: String? = null,
     val secondaryTitle: String? = null,
     val subtitle: String? = null,

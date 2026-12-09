@@ -1,6 +1,7 @@
 package org.skepsun.kototoro.search.ui.compose
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -60,11 +61,14 @@ fun SearchStatusCard(
     model: SearchStatusModel,
     onRetryFailed: () -> Unit,
     modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
+    border: BorderStroke? = null,
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = containerColor,
+        border = border,
     ) {
         Box {
             BoxWithConstraints {

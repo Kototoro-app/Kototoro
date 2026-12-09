@@ -35,6 +35,16 @@ import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerUser
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerUserProfile
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerUserStats
 import org.skepsun.kototoro.tracking.discovery.domain.EntityType
+import org.skepsun.kototoro.tracking.discovery.domain.MetadataAdultVisibility
+import org.skepsun.kototoro.tracking.discovery.domain.MetadataFilterCatalog
+import org.skepsun.kototoro.tracking.discovery.domain.MetadataMediaFormat
+import org.skepsun.kototoro.tracking.discovery.domain.MetadataMyListFilter
+import org.skepsun.kototoro.tracking.discovery.domain.MetadataPublishingStatus
+import org.skepsun.kototoro.tracking.discovery.domain.MetadataSearchFilter
+import org.skepsun.kototoro.tracking.discovery.domain.MetadataSeason
+import org.skepsun.kototoro.tracking.discovery.domain.MetadataSortOption
+import org.skepsun.kototoro.tracking.discovery.domain.MetadataSourceMaterial
+import org.skepsun.kototoro.tracking.discovery.domain.MetadataTagOption
 import java.text.SimpleDateFormat
 import java.time.Instant
 import java.time.LocalDate
@@ -157,22 +167,99 @@ class AniListRepository @Inject constructor(
         storage.clear()
     }
 
-    override suspend fun findContent(query: String, offset: Int, isAnime: Boolean): List<ScrobblerContent> {
-        val page = (offset / MANGA_PAGE_SIZE.toFloat()).toIntUp() + 1
-        val mediaType = if (isAnime) "ANIME" else "MANGA"
+    override suspend fun findContent(query: String, offset: Int, isAnime: Boolean): List<ScrobblerContent> =
+        searchMedia(
+            query = query,
+            offset = offset,
+            mediaType = if (isAnime) "ANIME" else "MANGA",
+        )
+
+    suspend fun getFilterCatalog(): MetadataFilterCatalog {
         val response = doRequest(
             REQUEST_QUERY,
             """
-			Page(page: $page, perPage: ${MANGA_PAGE_SIZE}) {
-				media(type: $mediaType, sort: SEARCH_MATCH, search: ${JSONObject.quote(query)}) {
+			GenreCollection
+			MediaTagCollection {
+				name
+				category
+				description
+				isAdult
+			}
+            """,
+        )
+        val data = response.getJSONObject("data")
+        val genresArray = data.optJSONArray("GenreCollection")
+        val genres = buildList {
+            if (genresArray != null) {
+                for (i in 0 until genresArray.length()) {
+                    genresArray.optString(i).trim().takeIf { it.isNotEmpty() }?.let(::add)
+                }
+            }
+        }
+        val tagsArray = data.optJSONArray("MediaTagCollection")
+        val tags = buildList {
+            if (tagsArray != null) {
+                for (i in 0 until tagsArray.length()) {
+                    val obj = tagsArray.optJSONObject(i) ?: continue
+                    val name = obj.optString("name").trim()
+                    if (name.isEmpty()) continue
+                    add(
+                        MetadataTagOption(
+                            name = name,
+                            category = obj.optString("category").trim(),
+                            description = obj.getStringOrNull("description")?.takeIf { it.isNotBlank() },
+                            isAdult = obj.optBoolean("isAdult", false),
+                        ),
+                    )
+                }
+            }
+        }
+        return MetadataFilterCatalog(genres = genres, tags = tags)
+    }
+
+    suspend fun searchMedia(
+        query: String?,
+        offset: Int,
+        mediaType: String?,
+        formats: List<String>? = null,
+        perPage: Int = MANGA_PAGE_SIZE,
+        filter: MetadataSearchFilter? = null,
+        adultVisibility: MetadataAdultVisibility = filter?.adultVisibility ?: MetadataAdultVisibility.INCLUDE_ALL,
+    ): List<ScrobblerContent> {
+        val trimmedQuery = query?.trim().orEmpty()
+        val page = (offset / perPage.toFloat()).toIntUp() + 1
+        val args = buildSearchMediaArgs(
+            query = trimmedQuery.ifEmpty { null },
+            mediaType = mediaType,
+            formats = formats,
+            filter = filter,
+            adultVisibility = adultVisibility,
+            isAuthorized = isAuthorized,
+        )
+        val response = doRequest(
+            REQUEST_QUERY,
+            """
+			Page(page: $page, perPage: $perPage) {
+				media($args) {
 					id
 					type
 					format
+					status(version: 2)
+					seasonYear
+					startDate {
+						year
+					}
+					averageScore
+					episodes
+					chapters
 					title {
 						userPreferred
 						native
+						english
+						romaji
 					}
 					coverImage {
+						large
 						medium
 					}
 					siteUrl
@@ -181,7 +268,7 @@ class AniListRepository @Inject constructor(
             """,
         )
         val data = response.getJSONObject("data").getJSONObject("Page").getJSONArray("media")
-        return data.mapJSON { ScrobblerContent(it, query) }
+        return data.mapJSON { ScrobblerContent(it, trimmedQuery) }
     }
 
     override suspend fun createRate(mangaId: Long, content: ScrobblerContent) {
@@ -599,14 +686,16 @@ class AniListRepository @Inject constructor(
         perPage: Int = 25,
         format: String? = null,
         countryOfOrigin: String? = null,
+        allowAdult: Boolean = true,
     ): List<ScrobblerContent> {
         val formatFilter = format?.let { ", format: $it" }.orEmpty()
-        val countryFilter = countryOfOrigin?.let { ", countryOfOrigin: $it" }.orEmpty()
+        val countryFilter = countryOfOrigin?.let { ", countryOfOrigin: ${JSONObject.quote(it)}" }.orEmpty()
+        val adultFilter = if (!allowAdult) ", isAdult: false" else ""
         val response = doRequest(
             REQUEST_QUERY,
             """
 			Page(page: $page, perPage: $perPage) {
-				media(type: $mediaType, sort: $sort$formatFilter$countryFilter) {
+				media(type: $mediaType, sort: $sort$formatFilter$countryFilter$adultFilter) {
 					id
 					title {
 						userPreferred
@@ -621,7 +710,10 @@ class AniListRepository @Inject constructor(
 					meanScore
 					format
 					seasonYear
-					status
+					startDate {
+						year
+					}
+					status(version: 2)
 					updatedAt
 					episodes
 					chapters
@@ -647,7 +739,9 @@ class AniListRepository @Inject constructor(
             ).filterNotNull().firstOrNull { !it.equals(nativeTitle, ignoreCase = true) }
             val score = json.optInt("meanScore", 0).takeIf { it > 0 }?.toFloat()
             val format = json.optString("format", "").ifBlank { null }?.replace("_", " ")
-            val year = json.optInt("seasonYear", 0).takeIf { it > 0 }?.toString()
+            val startYear = json.optInt("seasonYear", 0).takeIf { it > 0 }
+                ?: json.optJSONObject("startDate")?.optInt("year", 0)?.takeIf { it > 0 }
+            val statusLabel = json.getStringOrNull("status")?.toDiscoveryLabel()
             results.add(
                 ScrobblerContent(
                     id = json.getLong("id"),
@@ -656,12 +750,14 @@ class AniListRepository @Inject constructor(
                     cover = json.getJSONObject("coverImage").getStringOrNull("large"),
                     url = json.getString("siteUrl"),
                     mediaType = format,
+                    status = statusLabel,
+                    startYear = startYear,
                     primaryTitle = nativeTitle ?: preferredTitle,
                     secondaryTitle = secondaryTitle,
                     subtitle = listOfNotNull(
                         format,
-                        year,
-                        json.getStringOrNull("status")?.toDiscoveryLabel(),
+                        startYear?.toString(),
+                        statusLabel,
                     ).joinToString(" · ").ifBlank { null },
                     progressText = if (mediaType == "ANIME") {
                         json.optInt("episodes", 0).takeIf { it > 0 }?.let { "EP $it" }
@@ -688,6 +784,7 @@ class AniListRepository @Inject constructor(
         dateMillis: Long,
         page: Int,
         perPage: Int = 25,
+        allowAdult: Boolean = true,
     ): List<ScrobblerContent> {
         val targetDate = Instant.ofEpochMilli(dateMillis)
             .atZone(ZoneId.systemDefault())
@@ -707,6 +804,7 @@ class AniListRepository @Inject constructor(
 					airingAt
 					media {
 						id
+						isAdult
 						title {
 							userPreferred
 							native
@@ -720,7 +818,10 @@ class AniListRepository @Inject constructor(
 						meanScore
 						format
 						seasonYear
-						status
+						startDate {
+							year
+						}
+						status(version: 2)
 						episodes
 					}
 				}
@@ -732,6 +833,7 @@ class AniListRepository @Inject constructor(
         for (i in 0 until data.length()) {
             val json = data.optJSONObject(i) ?: continue
             val media = json.optJSONObject("media") ?: continue
+            if (!allowAdult && media.optBoolean("isAdult", false)) continue
             results.add(media.toAiringScheduleContent(json, targetDate))
         }
         return results
@@ -757,6 +859,9 @@ class AniListRepository @Inject constructor(
         ).filterNotNull().firstOrNull { !it.equals(nativeTitle, ignoreCase = true) }
         val score = optInt("meanScore", 0).takeIf { it > 0 }?.toFloat()
         val format = optString("format", "").ifBlank { null }?.replace("_", " ")
+        val startYear = optInt("seasonYear", 0).takeIf { it > 0 }
+            ?: optJSONObject("startDate")?.optInt("year", 0)?.takeIf { it > 0 }
+        val statusLabel = getStringOrNull("status")?.toDiscoveryLabel()
         val airingEpisode = scheduleJson.optInt("episode", 0).takeIf { it > 0 }
         val airingAt = scheduleJson.optInt("airingAt", 0).takeIf { it > 0 }
         return ScrobblerContent(
@@ -766,11 +871,13 @@ class AniListRepository @Inject constructor(
             cover = getJSONObject("coverImage").getStringOrNull("large"),
             url = getString("siteUrl"),
             mediaType = format,
+            status = statusLabel,
+            startYear = startYear,
             primaryTitle = nativeTitle ?: preferredTitle,
             secondaryTitle = secondaryTitle,
             subtitle = listOfNotNull(
                 format,
-                getStringOrNull("status")?.toDiscoveryLabel(),
+                statusLabel,
             ).joinToString(" · ").ifBlank { null },
             progressText = airingEpisode?.let { "EP $it" }
                 ?: optInt("episodes", 0).takeIf { it > 0 }?.let { "EP $it" },
@@ -906,13 +1013,31 @@ class AniListRepository @Inject constructor(
     private fun ScrobblerContent(json: JSONObject, sourceTitle: String): ScrobblerContent {
         val title = json.getJSONObject("title")
         val format = json.optString("format", "").ifBlank { json.optString("type", "") }.ifBlank { null }
+        val formatLabel = format?.replace("_", " ")
+        val year = json.optInt("seasonYear", 0).takeIf { it > 0 }
+            ?: json.optJSONObject("startDate")?.optInt("year", 0)?.takeIf { it > 0 }
+        val statusLabel = json.getStringOrNull("status")?.toDiscoveryLabel()
+        val score = json.optInt("averageScore", 0).takeIf { it > 0 }?.let { it / 10f }
+        val totalEpisodes = json.optInt("episodes", 0).takeIf { it > 0 }
+            ?: json.optInt("chapters", 0).takeIf { it > 0 }
+        val subtitle = listOfNotNull(formatLabel, statusLabel, year?.toString()).joinToString(" · ").ifBlank { null }
+        val userPreferred = title.getString("userPreferred")
+        val nativeTitle = title.getStringOrNull("native")
         return ScrobblerContent(
             id = json.getLong("id"),
-            name = title.getString("userPreferred"),
-            altName = title.getStringOrNull("native"),
+            name = userPreferred,
+            altName = nativeTitle,
             cover = json.getJSONObject("coverImage").optAniListCoverUrl(),
             url = json.getString("siteUrl"),
-            mediaType = format?.replace("_", " "),
+            mediaType = formatLabel,
+            status = statusLabel,
+            startYear = year,
+            primaryTitle = userPreferred,
+            secondaryTitle = nativeTitle?.takeIf { !it.equals(userPreferred, ignoreCase = true) },
+            subtitle = subtitle,
+            score = score,
+            scoreMax = if (score != null) 10f else null,
+            totalEpisodes = totalEpisodes,
             isBestMatch = sourceTitle.let {
                 title.keys().forEach { key ->
                     if (title.getStringOrNull(key)?.equals(it, ignoreCase = true) == true) {
@@ -1425,4 +1550,125 @@ class AniListRepository @Inject constructor(
     }
 
     private fun String.shrink() = replace(shrinkRegex, " ")
+
+    companion object {
+        internal fun buildSearchMediaArgs(
+            query: String?,
+            mediaType: String?,
+            formats: List<String>?,
+            filter: MetadataSearchFilter?,
+            adultVisibility: MetadataAdultVisibility,
+            isAuthorized: Boolean,
+        ): String {
+            val trimmedQuery = query?.trim().orEmpty()
+            return buildList {
+                if (mediaType != null) {
+                    add("type: $mediaType")
+                }
+                val effectiveFormats = filter?.formats
+                    ?.map { it.toAniListFormat() }
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: formats?.takeIf { it.isNotEmpty() }
+                if (!effectiveFormats.isNullOrEmpty()) {
+                    if (effectiveFormats.size == 1) {
+                        add("format: ${effectiveFormats.first()}")
+                    } else {
+                        add("format_in: [${effectiveFormats.joinToString(", ")}]")
+                    }
+                }
+                val sortToken = resolveAniListSort(filter?.sort, hasQuery = trimmedQuery.isNotEmpty())
+                add("sort: $sortToken")
+                if (trimmedQuery.isNotEmpty()) {
+                    add("search: ${JSONObject.quote(trimmedQuery)}")
+                }
+                // Apply adult visibility policy unconditionally, independent of filter.isEmpty.
+                when (adultVisibility) {
+                    MetadataAdultVisibility.HIDE -> add("isAdult: false")
+                    MetadataAdultVisibility.ADULT_ONLY -> add("isAdult: true")
+                    MetadataAdultVisibility.INCLUDE_ALL -> Unit
+                }
+                if (filter != null) {
+                    if (filter.statuses.isNotEmpty()) {
+                        val statusTokens = filter.statuses.map { it.toAniListStatus() }
+                        if (statusTokens.size == 1) {
+                            add("status: ${statusTokens.first()}")
+                        } else {
+                            add("status_in: [${statusTokens.joinToString(", ")}]")
+                        }
+                    }
+                    filter.countryOfOrigin?.let { country ->
+                        add("countryOfOrigin: ${JSONObject.quote(country.isoCode)}")
+                    }
+                    val hasAnimeSeason = filter.season != null && mediaType == "ANIME"
+                    if (hasAnimeSeason) {
+                        add("season: ${filter.season.toAniListSeason()}")
+                    }
+                    if (filter.year != null) {
+                        if (hasAnimeSeason) {
+                            // AniList documents seasonYear as requiring a season.
+                            add("seasonYear: ${filter.year}")
+                        } else {
+                            // Use Dec 31 of the prior year so year-only FuzzyDateInt (YYYY0000) entries match.
+                            add("startDate_greater: ${filter.year - 1}1231")
+                            add("startDate_lesser: ${filter.year + 1}0000")
+                        }
+                    } else {
+                        filter.yearMin?.let { minY -> add("startDate_greater: ${minY - 1}1231") }
+                        filter.yearMax?.let { maxY -> add("startDate_lesser: ${maxY + 1}0000") }
+                    }
+                    if (filter.includedGenres.isNotEmpty()) {
+                        add("genre_in: [${filter.includedGenres.joinToString(", ") { JSONObject.quote(it) }}]")
+                    }
+                    if (filter.excludedGenres.isNotEmpty()) {
+                        add("genre_not_in: [${filter.excludedGenres.joinToString(", ") { JSONObject.quote(it) }}]")
+                    }
+                    if (filter.includedTags.isNotEmpty()) {
+                        add("tag_in: [${filter.includedTags.joinToString(", ") { JSONObject.quote(it) }}]")
+                    }
+                    if (filter.excludedTags.isNotEmpty()) {
+                        add("tag_not_in: [${filter.excludedTags.joinToString(", ") { JSONObject.quote(it) }}]")
+                    }
+                    if (filter.includedTags.isNotEmpty() || filter.excludedTags.isNotEmpty()) {
+                        add("minimumTagRank: ${filter.minimumTagRank.coerceIn(0, 100)}")
+                    }
+                    if (filter.sourceMaterials.isNotEmpty()) {
+                        val sourceTokens = filter.sourceMaterials.map { it.toAniListSource() }
+                        add("source_in: [${sourceTokens.joinToString(", ")}]")
+                    }
+                    if (mediaType == "ANIME") {
+                        filter.episodesMin?.takeIf { it > 0 }?.let { add("episodes_greater: ${it - 1}") }
+                        filter.episodesMax?.let { add("episodes_lesser: ${it + 1}") }
+                    } else if (mediaType == "MANGA") {
+                        filter.chaptersMin?.takeIf { it > 0 }?.let { add("chapters_greater: ${it - 1}") }
+                        filter.chaptersMax?.let { add("chapters_lesser: ${it + 1}") }
+                        filter.volumesMin?.takeIf { it > 0 }?.let { add("volumes_greater: ${it - 1}") }
+                        filter.volumesMax?.let { add("volumes_lesser: ${it + 1}") }
+                    }
+                    if (isAuthorized) {
+                        when (filter.myListFilter) {
+                            MetadataMyListFilter.HIDE_MY_LIST -> add("onList: false")
+                            MetadataMyListFilter.ONLY_MY_LIST -> add("onList: true")
+                            MetadataMyListFilter.ALL -> Unit
+                        }
+                    }
+                }
+            }.joinToString(", ")
+        }
+
+        private fun resolveAniListSort(sort: MetadataSortOption?, hasQuery: Boolean): String = when (sort) {
+            MetadataSortOption.TRENDING -> "TRENDING_DESC"
+            MetadataSortOption.POPULARITY -> "POPULARITY_DESC"
+            MetadataSortOption.SCORE -> "SCORE_DESC"
+            MetadataSortOption.FAVOURITES -> "FAVOURITES_DESC"
+            MetadataSortOption.NEWEST -> "START_DATE_DESC"
+            MetadataSortOption.UPDATED -> "UPDATED_AT_DESC"
+            MetadataSortOption.TITLE -> "TITLE_ROMAJI"
+            MetadataSortOption.DEFAULT, null -> if (hasQuery) "SEARCH_MATCH" else "TRENDING_DESC"
+        }
+
+        private fun MetadataMediaFormat.toAniListFormat(): String = name
+        private fun MetadataPublishingStatus.toAniListStatus(): String = name
+        private fun MetadataSeason.toAniListSeason(): String = name
+        private fun MetadataSourceMaterial.toAniListSource(): String = name
+    }
 }

@@ -49,6 +49,7 @@ import org.skepsun.kototoro.list.ui.model.QuickFilter
 import org.skepsun.kototoro.list.domain.ListFilterOption
 import androidx.paging.compose.LazyPagingItems
 import org.skepsun.kototoro.search.ui.compose.LibrarySearchBanner
+import org.skepsun.kototoro.search.ui.compose.LocalTopBarShowsActiveLibraryQuery
 
 @Composable
 fun HistoryScreen(
@@ -199,7 +200,7 @@ private fun HistoryHeader(
             .fillMaxWidth()
             .padding(vertical = 6.dp)
     ) {
-        if (libraryQuery.isNotEmpty()) {
+        if (libraryQuery.isNotEmpty() && !LocalTopBarShowsActiveLibraryQuery.current) {
             LibrarySearchBanner(
                 query = libraryQuery,
                 onClear = onClearLibraryQuery,

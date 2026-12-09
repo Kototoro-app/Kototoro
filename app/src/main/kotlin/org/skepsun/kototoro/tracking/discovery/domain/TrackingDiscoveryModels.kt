@@ -23,6 +23,7 @@ data class TrackingSiteCatalog(
     val listFilter: org.skepsun.kototoro.parsers.model.ContentListFilter? = null,
     val trackingSortKey: String? = null,
     val calendarDateMillis: Long? = null,
+    val metadataFilter: MetadataSearchFilter? = null,
 )
 
 private val trackingDateDrivenCategoryIds = setOf(
@@ -79,6 +80,9 @@ data class TrackingSiteItem(
     val scoreMax: Float? = null,
     val url: String? = null,
     val totalEpisodes: Int? = null,
+    val mediaType: String? = null,
+    val status: String? = null,
+    val startYear: Int? = null,
 )
 
 enum class EntityType {

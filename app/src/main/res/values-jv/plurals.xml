@@ -64,4 +64,36 @@
         <item quantity="one">%1$d judhul gagal mriksa %2$d kali utawa luwih</item>
         <item quantity="other">%1$d judhul gagal mriksa %2$d kali utawa luwih</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">%1$d klompok duplikat bisa uga mlebu karo impor iki.</item>
+        <item quantity="other">%1$d klompok duplikat bisa uga mlebu karo impor iki.</item>
+    </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">%1$d karya</item>
+        <item quantity="other">%1$d karya</item>
+    </plurals>
+    <plurals name="search_failure_count">
+        <item quantity="one">%d gagal</item>
+        <item quantity="other">%d gagal</item>
+    </plurals>
+    <plurals name="search_result_count">
+        <item quantity="one">%d asil</item>
+        <item quantity="other">%d asil</item>
+    </plurals>
+    <plurals name="search_result_count_so_far">
+        <item quantity="one">%d asil nganti saiki</item>
+        <item quantity="other">%d asil nganti saiki</item>
+    </plurals>
+    <plurals name="search_retrying_sources">
+        <item quantity="one">Nyoba maneh %d sumber…</item>
+        <item quantity="other">Nyoba maneh %d sumber…</item>
+    </plurals>
+    <plurals name="search_source_progress">
+        <item quantity="one">%1$d/%2$d sumber</item>
+        <item quantity="other">%1$d/%2$d sumber</item>
+    </plurals>
+    <plurals name="search_sources_searched">
+        <item quantity="one">%d sumber wis ditelusuri</item>
+        <item quantity="other">%d sumber wis ditelusuri</item>
+    </plurals>
 </resources>

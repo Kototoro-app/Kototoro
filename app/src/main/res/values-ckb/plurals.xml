@@ -64,4 +64,36 @@
         <item quantity="one">%1$d ناونیشان %2$d جار یان زیاتر لەسەر یەک سەرکەوتوو نەبوو</item>
         <item quantity="other">%1$d ناونیشان %2$d جار یان زیاتر لەسەر یەک سەرکەوتوو نەبوون</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">ئەم هاوردەکردنە %1$d گرووپی دووبارەی ئەگەری لەگەڵ بوو.</item>
+        <item quantity="other">ئەم هاوردەکردنە %1$d گرووپی دووبارەی ئەگەری لەگەڵ بوو.</item>
+    </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">%1$d بەرهەم</item>
+        <item quantity="other">%1$d بەرهەم</item>
+    </plurals>
+    <plurals name="search_failure_count">
+        <item quantity="one">%d شکست</item>
+        <item quantity="other">%d شکست</item>
+    </plurals>
+    <plurals name="search_result_count">
+        <item quantity="one">%d ئەنجام</item>
+        <item quantity="other">%d ئەنجام</item>
+    </plurals>
+    <plurals name="search_result_count_so_far">
+        <item quantity="one">%d ئەنجام تا ئێستا</item>
+        <item quantity="other">%d ئەنجام تا ئێستا</item>
+    </plurals>
+    <plurals name="search_retrying_sources">
+        <item quantity="one">دووبارە هەوڵدان بۆ %d سەرچاوە…</item>
+        <item quantity="other">دووبارە هەوڵدان بۆ %d سەرچاوە…</item>
+    </plurals>
+    <plurals name="search_source_progress">
+        <item quantity="one">%1$d/%2$d سەرچاوە</item>
+        <item quantity="other">%1$d/%2$d سەرچاوە</item>
+    </plurals>
+    <plurals name="search_sources_searched">
+        <item quantity="one">%d سەرچاوە گەڕاوە</item>
+        <item quantity="other">%d سەرچاوە گەڕاوە</item>
+    </plurals>
 </resources>
