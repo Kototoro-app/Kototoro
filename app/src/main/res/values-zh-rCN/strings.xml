@@ -2006,7 +2006,7 @@
     <string name="reader_translation_ocr_model_rec_title">MangaOCR（文字识别）</string>
     <string name="reader_translation_ocr_model_rec_description">针对日漫优化的离线文字识别模型</string>
     <string name="reader_translation_advanced_settings">高级模型设置</string>
-    <string name="reader_translation_ocr_model_selection_not_downloaded_suffix">\" (⚠️ 未下载)\"</string>
+    <string name="reader_translation_ocr_model_selection_not_downloaded_suffix">" (⚠️ 未下载)"</string>
     <string name="reader_translation_ocr_model_rec_selection">识别模型选择</string>
     <string name="reader_translation_ocr_model_rec_autodetect">自动选择</string>
     <string name="reader_translation_ocr_model_rec_ppocr_v5">PP-OCRv5 Rec（跟随 Det 模型）</string>
