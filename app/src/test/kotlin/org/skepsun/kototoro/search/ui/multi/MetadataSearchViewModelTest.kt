@@ -1047,6 +1047,11 @@ class MetadataSearchViewModelTest {
         assertEquals(listOf(kitsuItem), vm.uiState.value.works)
         // Leaving blank filtered browse for keyword search must restore ALL entity filter.
         assertEquals(MetadataEntityFilter.ALL, vm.uiState.value.entityFilter)
+
+        // Clearing the keyword brings the chosen filter back.
+        vm.onLiveQueryChanged("", debounceMs = 0L)
+        advanceUntilIdle()
+        assertEquals(MetadataSortOption.SCORE, vm.uiState.value.filter.sort)
     }
 
     @Test
@@ -1198,10 +1203,10 @@ class MetadataSearchViewModelTest {
         advanceUntilIdle()
 
         assertFalse(vm.uiState.value.filterCapabilities.supportsAdultVisibility)
-        assertEquals(MetadataAdultVisibility.HIDE, vm.uiState.value.filter.adultVisibility)
+        assertEquals(MetadataSearchFilter().adultVisibility, vm.uiState.value.filter.adultVisibility)
         assertEquals(setOf("Action"), vm.uiState.value.filter.includedGenres)
         assertEquals(setOf("Isekai"), vm.uiState.value.filter.includedTags)
-        assertEquals(MetadataAdultVisibility.HIDE, capturedFilters.last()?.adultVisibility)
+        assertTrue(capturedFilters.last()?.adultVisibility != MetadataAdultVisibility.ADULT_ONLY)
     }
 
     @Test

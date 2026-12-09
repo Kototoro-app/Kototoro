@@ -91,13 +91,13 @@ class DefaultTrackingSiteDiscoveryServiceSearchTest {
 
     @Test
     fun `anilist search routes manga, novel, video, and interleaved all queries accurately`() = runBlocking {
-        coEvery { aniListRepository.searchMedia("frieren", 0, "MANGA", listOf("MANGA", "ONE_SHOT"), any(), null, MetadataAdultVisibility.HIDE) } returns
+        coEvery { aniListRepository.searchMedia("frieren", 0, "MANGA", listOf("MANGA", "ONE_SHOT"), any(), null, MetadataAdultVisibility.INCLUDE_ALL) } returns
             listOf(item(1L, "Frieren Manga"))
-        coEvery { aniListRepository.searchMedia("frieren", 0, "MANGA", listOf("NOVEL"), any(), null, MetadataAdultVisibility.HIDE) } returns
+        coEvery { aniListRepository.searchMedia("frieren", 0, "MANGA", listOf("NOVEL"), any(), null, MetadataAdultVisibility.INCLUDE_ALL) } returns
             listOf(item(2L, "Frieren Novel"))
-        coEvery { aniListRepository.searchMedia("frieren", 0, "ANIME", null, any(), null, MetadataAdultVisibility.HIDE) } returns
+        coEvery { aniListRepository.searchMedia("frieren", 0, "ANIME", null, any(), null, MetadataAdultVisibility.INCLUDE_ALL) } returns
             listOf(item(10L, "Anime 1"), item(11L, "Anime 2"))
-        coEvery { aniListRepository.searchMedia("frieren", 0, "MANGA", null, any(), null, MetadataAdultVisibility.HIDE) } returns
+        coEvery { aniListRepository.searchMedia("frieren", 0, "MANGA", null, any(), null, MetadataAdultVisibility.INCLUDE_ALL) } returns
             listOf(item(20L, "Manga 1"), item(21L, "Manga 2"))
 
         val manga = service.search(TrackingSiteCatalog(ScrobblerService.ANILIST, "frieren", ContentType.MANGA))
@@ -185,6 +185,9 @@ class DefaultTrackingSiteDiscoveryServiceSearchTest {
                 allowAdult = false,
             )
         } returns listOf(item(1L, "Clean Manga"))
+        coEvery {
+            aniListRepository.searchMedia("test", 0, "MANGA", any(), any(), null, MetadataAdultVisibility.HIDE)
+        } returns listOf(item(4L, "Clean AniList"))
         coEvery { malRepository.searchManga("test", 0, limit = 20, nsfw = false) } returns listOf(item(2L, "Clean MAL"))
         coEvery { shikimoriRepository.searchManga("test", 0, any(), censored = true) } returns listOf(item(3L, "Clean Shiki"))
 
@@ -193,6 +196,8 @@ class DefaultTrackingSiteDiscoveryServiceSearchTest {
         val shiki = service.search(TrackingSiteCatalog(ScrobblerService.SHIKIMORI, "test", ContentType.MANGA))
 
         assertTrue(al.map { it.remoteId } == listOf(1L))
+        val alSearch = service.search(TrackingSiteCatalog(ScrobblerService.ANILIST, "test", ContentType.MANGA))
+        assertTrue(alSearch.map { it.remoteId } == listOf(4L))
         assertTrue(mal.map { it.remoteId } == listOf(2L))
         assertTrue(shiki.map { it.remoteId } == listOf(3L))
     }
@@ -303,11 +308,11 @@ class DefaultTrackingSiteDiscoveryServiceSearchTest {
         val chapterFilter = MetadataSearchFilter(chaptersMin = 50)
         val tvFilter = MetadataSearchFilter(formats = setOf(MetadataMediaFormat.TV))
 
-        coEvery { aniListRepository.searchMedia(null, 0, null, null, 20, scoreFilter, MetadataAdultVisibility.HIDE) } returns
+        coEvery { aniListRepository.searchMedia(null, 0, null, null, 20, scoreFilter, MetadataAdultVisibility.INCLUDE_ALL) } returns
             listOf(item(1L, "Global Top"))
-        coEvery { aniListRepository.searchMedia(null, 0, "MANGA", null, 20, chapterFilter, MetadataAdultVisibility.HIDE) } returns
+        coEvery { aniListRepository.searchMedia(null, 0, "MANGA", null, 20, chapterFilter, MetadataAdultVisibility.INCLUDE_ALL) } returns
             listOf(item(2L, "Long Manga"))
-        coEvery { aniListRepository.searchMedia(null, 0, "ANIME", null, 20, tvFilter, MetadataAdultVisibility.HIDE) } returns
+        coEvery { aniListRepository.searchMedia(null, 0, "ANIME", null, 20, tvFilter, MetadataAdultVisibility.INCLUDE_ALL) } returns
             listOf(item(3L, "TV Show"))
 
         val globalSorted = service.search(TrackingSiteCatalog(ScrobblerService.ANILIST, null, null, metadataFilter = scoreFilter))

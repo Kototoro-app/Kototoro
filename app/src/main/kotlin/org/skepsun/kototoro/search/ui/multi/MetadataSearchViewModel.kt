@@ -236,6 +236,12 @@ class MetadataSearchViewModel @AssistedInject constructor(
     val uiState: StateFlow<MetadataSearchUiState> = _uiState.asStateFlow()
 
     private val stateLock = Any()
+
+    /**
+     * The filter the reader chose. [MetadataSearchUiState.filter] is derived from it for the current
+     * query mode, so facets a keyword search cannot honour come back once the query is cleared.
+     */
+    private var requestedFilter = MetadataSearchFilter()
     private val requestGeneration = AtomicLong(0L)
     private val browseGeneration = AtomicLong(0L)
 
@@ -292,6 +298,21 @@ class MetadataSearchViewModel @AssistedInject constructor(
         return catalog.tags.mapNotNullTo(HashSet()) { tag -> tag.name.takeIf { tag.isAdult } }
     }
 
+    private fun retargetFilter(
+        service: ScrobblerService,
+        contentType: ContentType?,
+        queryCapabilities: MetadataFilterCapabilities,
+    ): MetadataSearchFilter {
+        val adultTags = adultTagNamesFor(service)
+        val browseCapabilities = trackingSiteDiscoveryService.getFilterCapabilities(
+            service = service,
+            contentType = contentType,
+            hasQuery = false,
+        )
+        requestedFilter = requestedFilter.coerceFor(browseCapabilities, contentType, adultTags)
+        return requestedFilter.coerceFor(queryCapabilities, contentType, adultTags)
+    }
+
     private fun onNsfwPreferenceChanged() {
         val current = _uiState.value
         val newFilterCaps = trackingSiteDiscoveryService.getFilterCapabilities(
@@ -299,11 +320,7 @@ class MetadataSearchViewModel @AssistedInject constructor(
             contentType = current.contentType,
             hasQuery = current.query.isNotEmpty(),
         )
-        val coercedFilter = current.filter.coerceFor(
-            capabilities = newFilterCaps,
-            contentType = current.contentType,
-            adultTagNames = adultTagNamesFor(current.service),
-        )
+        val coercedFilter = retargetFilter(current.service, current.contentType, newFilterCaps)
         val categories = browseCategoriesFor(current.service, current.contentType)
         val resolvedCategoryId = current.selectedBrowseCategoryId
             ?.takeIf { id -> categories.any { it.id == id } }
@@ -374,11 +391,7 @@ class MetadataSearchViewModel @AssistedInject constructor(
             contentType = resolvedContentType,
             hasQuery = current.query.isNotEmpty(),
         )
-        val coercedFilter = current.filter.coerceFor(
-            capabilities = newFilterCaps,
-            contentType = resolvedContentType,
-            adultTagNames = adultTagNamesFor(resolvedService),
-        )
+        val coercedFilter = retargetFilter(resolvedService, resolvedContentType, newFilterCaps)
         cancelSearchJobsAndBumpGeneration()
         cancelBrowseJobAndBumpGeneration()
         _uiState.update {
@@ -442,7 +455,7 @@ class MetadataSearchViewModel @AssistedInject constructor(
             contentType = current.contentType,
             hasQuery = trimmed.isNotEmpty(),
         )
-        val effectiveFilter = current.filter.coerceFor(
+        val effectiveFilter = requestedFilter.coerceFor(
             capabilities = newCaps,
             contentType = current.contentType,
             adultTagNames = adultTagNamesFor(current.service),
@@ -505,7 +518,7 @@ class MetadataSearchViewModel @AssistedInject constructor(
             contentType = current.contentType,
             hasQuery = trimmed.isNotEmpty(),
         )
-        val effectiveFilter = current.filter.coerceFor(
+        val effectiveFilter = requestedFilter.coerceFor(
             capabilities = newCaps,
             contentType = current.contentType,
             adultTagNames = adultTagNamesFor(current.service),
@@ -561,6 +574,7 @@ class MetadataSearchViewModel @AssistedInject constructor(
             contentType = current.contentType,
             adultTagNames = adultTagNamesFor(current.service),
         )
+        requestedFilter = coerced
         val nextEntityFilter = when {
             current.query.isEmpty() && !coerced.isEmpty -> MetadataEntityFilter.WORK
             current.query.isEmpty() && coerced.isEmpty -> current.supportedEntityFilters.first()
@@ -703,11 +717,7 @@ class MetadataSearchViewModel @AssistedInject constructor(
             contentType = coercedContentType,
             hasQuery = current.query.isNotEmpty(),
         )
-        val coercedMetadataFilter = current.filter.coerceFor(
-            capabilities = newFilterCaps,
-            contentType = coercedContentType,
-            adultTagNames = adultTagNamesFor(newService),
-        )
+        val coercedMetadataFilter = retargetFilter(newService, coercedContentType, newFilterCaps)
         val coercedEntityFilter = when {
             current.query.isEmpty() && !coercedMetadataFilter.isEmpty -> MetadataEntityFilter.WORK
             current.query.isEmpty() && coercedMetadataFilter.isEmpty -> entityFilters.first()
@@ -772,11 +782,7 @@ class MetadataSearchViewModel @AssistedInject constructor(
             contentType = coerced,
             hasQuery = current.query.isNotEmpty(),
         )
-        val coercedMetadataFilter = current.filter.coerceFor(
-            capabilities = newFilterCaps,
-            contentType = coerced,
-            adultTagNames = adultTagNamesFor(current.service),
-        )
+        val coercedMetadataFilter = retargetFilter(current.service, coerced, newFilterCaps)
         val willBeSearchOrFilterActive = current.query.isNotEmpty() || !coercedMetadataFilter.isEmpty
         cancelSearchJobsAndBumpGeneration()
         cancelBrowseJobAndBumpGeneration()
@@ -1319,6 +1325,7 @@ class MetadataSearchViewModel @AssistedInject constructor(
         cancelBrowseJobAndBumpGeneration()
         filterCatalogJob?.cancel()
         filterCatalogJob = null
+        requestedFilter = MetadataSearchFilter()
         _uiState.update {
             val blankCaps = trackingSiteDiscoveryService.getFilterCapabilities(
                 service = it.service,

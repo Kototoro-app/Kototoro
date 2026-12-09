@@ -4765,7 +4765,7 @@
     <string name="metadata_filter_genres">Genres</string>
     <string name="metadata_filter_tags">Tags</string>
     <string name="metadata_filter_tags_search_hint">Filter tags…</string>
-    <string name="metadata_filter_min_tag_rank">Minimum tag %% (%1$d%%)</string>
+    <string name="metadata_filter_min_tag_rank">Minimum tag rank (%1$d%%)</string>
     <string name="metadata_filter_tri_state_hint">Tap to include · Tap again to exclude</string>
     <string name="metadata_filter_state_included">Included</string>
     <string name="metadata_filter_state_excluded">Excluded</string>

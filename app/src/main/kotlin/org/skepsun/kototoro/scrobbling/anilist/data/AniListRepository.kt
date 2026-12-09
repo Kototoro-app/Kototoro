@@ -224,7 +224,7 @@ class AniListRepository @Inject constructor(
         formats: List<String>? = null,
         perPage: Int = MANGA_PAGE_SIZE,
         filter: MetadataSearchFilter? = null,
-        adultVisibility: MetadataAdultVisibility = filter?.adultVisibility ?: MetadataAdultVisibility.HIDE,
+        adultVisibility: MetadataAdultVisibility = filter?.adultVisibility ?: MetadataAdultVisibility.INCLUDE_ALL,
     ): List<ScrobblerContent> {
         val trimmedQuery = query?.trim().orEmpty()
         val page = (offset / perPage.toFloat()).toIntUp() + 1

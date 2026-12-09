@@ -604,6 +604,9 @@ fun KototoroSearchOverlay(
         onQueryChanged(req.query)
         hasSubmittedSession = true
         extensionResultsActive = true
+        if (req.kind != SearchKind.TAG && req.query.isNotBlank()) {
+            onSaveSearchQuery(req.query)
+        }
         extensionsViewModel.submitSearch(
             query = req.query,
             kind = req.kind,
@@ -746,6 +749,13 @@ fun KototoroSearchOverlay(
         languagePresetId = languagePresetId,
     )
 
+    fun openIfDirectLink(searchQuery: String): Boolean {
+        if (!onOpenDirectLink(searchQuery)) return false
+        onQueryChanged("")
+        onDismissRequest()
+        return true
+    }
+
     fun runExtensionsSearchInPlace(
         searchQuery: String,
         searchKind: SearchKind? = null,
@@ -753,11 +763,7 @@ fun KototoroSearchOverlay(
     ) {
         val request = resolveSearchRequest(searchQuery, advancedOverride, initialSearchKind, searchKind)
         if (request.isEmpty) return
-        if (request.kind == SearchKind.SIMPLE && onOpenDirectLink(request.query)) {
-            onQueryChanged("")
-            onDismissRequest()
-            return
-        }
+        if (request.kind == SearchKind.SIMPLE && openIfDirectLink(request.query)) return
         focusManager.clearFocus()
         keyboardController?.hide()
         val filters = currentExtensionFilters()
@@ -774,6 +780,34 @@ fun KototoroSearchOverlay(
             advancedQuery = request.advanced,
             filters = filters,
         )
+    }
+
+    // After process death the saved UI still shows results but the new ViewModel is idle: search again.
+    var restorableExtensionQuery by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        if (initialExtensionRequest != null || !extensionResultsActive || extensionSearchState.hasSearched) {
+            return@LaunchedEffect
+        }
+        val restored = query.ifBlank { restorableExtensionQuery }
+        val request = resolveSearchRequest(restored, advancedValues, initialSearchKind, null)
+        if (request.isEmpty) {
+            extensionResultsActive = false
+            hasSubmittedSession = false
+        } else {
+            if (query.isBlank() && restored.isNotBlank()) onQueryChanged(restored)
+            extensionsViewModel.submitSearch(
+                query = request.query,
+                kind = request.kind,
+                advancedQuery = request.advanced,
+                filters = currentExtensionFilters(),
+                persistScope = false,
+            )
+        }
+    }
+    LaunchedEffect(extensionResultsActive, extensionSearchState.hasSearched, query) {
+        if (extensionResultsActive && extensionSearchState.hasSearched) {
+            restorableExtensionQuery = query.trim()
+        }
     }
 
     fun selectOverlayScope(target: SearchOverlayScope) {
@@ -831,7 +865,7 @@ fun KototoroSearchOverlay(
 
             is SearchOverlayScope.Metadata -> {
                 val trimmed = searchQuery.trim()
-                if (trimmed.isEmpty()) return
+                if (trimmed.isEmpty() || openIfDirectLink(trimmed)) return
                 focusManager.clearFocus()
                 keyboardController?.hide()
                 onSaveSearchQuery(trimmed)

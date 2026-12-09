@@ -96,6 +96,8 @@ class SearchSuggestionViewModelTest {
         every { settings.isNsfwContentDisabled } returns false
         every { settings.isFeedExcludeNsfw } returns false
         every { settings.isSuggestionsExcludeNsfw } returns false
+        every { settings.isHistoryExcludeNsfw } returns false
+        every { settings.isFavouritesExcludeNsfw } returns false
         every { settings.globalTagBlacklist } returns emptySet()
         every { settings.suggestionsExcludedSources } returns emptySet()
         every { settings.dismissedFeedEntries } returns emptySet()
@@ -580,6 +582,27 @@ class SearchSuggestionViewModelTest {
         val preview = state.items.filterIsInstance<SearchSuggestionItem.LibraryPreview>().single()
         assertEquals(LibrarySearchScope.HISTORY, preview.scope)
         assertEquals(listOf(item1, item2), preview.items)
+    }
+
+    @Test
+    fun `history preview hides what the history page hides`() = runBlocking {
+        val visible = libraryContent(1L, "Frieren")
+        val adult = libraryContent(2L, "Adult").copy(contentRating = ContentRating.ADULT)
+        val blocked = libraryContent(3L, "Blocked").copy(
+            tags = setOf(ContentTag("BlockedTag", "blocked", TestSource("HISTORY_SOURCE"))),
+        )
+        every { settings.isHistoryExcludeNsfw } returns true
+        every { settings.globalTagBlacklist } returns setOf("BlockedTag")
+        coEvery { history.getAllForLibrarySearch() } returns listOf(adult, blocked, visible)
+        coEvery { repository.getQuerySuggestion("", any()) } returns emptyList()
+        val model = model()
+        model.setLibraryScope(LibrarySearchScope.HISTORY)
+        model.onQueryChanged("")
+
+        val state = withTimeout(10_000) { model.suggestionState.first { !it.isLoading } }
+
+        val preview = state.items.filterIsInstance<SearchSuggestionItem.LibraryPreview>().single()
+        assertEquals(listOf(visible), preview.items)
     }
 
     @Test

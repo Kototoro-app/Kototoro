@@ -160,7 +160,8 @@ data class MetadataSearchFilter(
     val volumesMax: Int? = null,
     val episodesMin: Int? = null,
     val episodesMax: Int? = null,
-    val adultVisibility: MetadataAdultVisibility = MetadataAdultVisibility.HIDE,
+    /** Adult titles are shown unless the reader hides them here or disables adult content globally. */
+    val adultVisibility: MetadataAdultVisibility = MetadataAdultVisibility.INCLUDE_ALL,
     val myListFilter: MetadataMyListFilter = MetadataMyListFilter.ALL,
 ) {
     val activeCount: Int
@@ -178,7 +179,7 @@ data class MetadataSearchFilter(
             if (chaptersMin != null || chaptersMax != null) count++
             if (volumesMin != null || volumesMax != null) count++
             if (episodesMin != null || episodesMax != null) count++
-            if (adultVisibility != MetadataAdultVisibility.HIDE) count++
+            if (adultVisibility != MetadataAdultVisibility.INCLUDE_ALL) count++
             if (myListFilter != MetadataMyListFilter.ALL) count++
             return count
         }
@@ -203,7 +204,7 @@ data class MetadataSearchFilter(
         }.toSet()
         val resolvedSort = if (sort in capabilities.supportedSorts) sort else MetadataSortOption.DEFAULT
         val resolvedAdult = when {
-            !capabilities.supportsAdultVisibility -> MetadataAdultVisibility.HIDE
+            !capabilities.supportsAdultVisibility -> MetadataAdultVisibility.INCLUDE_ALL
             adultVisibility == MetadataAdultVisibility.ADULT_ONLY && !capabilities.supportsAdultOnlyMode ->
                 MetadataAdultVisibility.INCLUDE_ALL
             else -> adultVisibility

@@ -45,6 +45,7 @@ import org.skepsun.kototoro.main.ui.compose.CompactDropdownMenuText
 
 internal fun folderWorksText(count: Int): String = desktopText("library.folderWorks", count)
 
+@Composable
 private fun desktopFolderSortLabel(order: ListSortOrder): String = when (order) {
     ListSortOrder.NEWEST -> uiString("order_added")
     ListSortOrder.OLDEST -> uiString("order_oldest")

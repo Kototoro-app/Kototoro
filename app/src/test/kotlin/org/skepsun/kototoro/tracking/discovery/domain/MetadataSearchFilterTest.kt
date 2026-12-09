@@ -27,7 +27,7 @@ class MetadataSearchFilterTest {
             countryOfOrigin = MetadataCountry.JP,
             yearMin = 2020,
             yearMax = 2026,
-            adultVisibility = MetadataAdultVisibility.INCLUDE_ALL,
+            adultVisibility = MetadataAdultVisibility.HIDE,
         )
         assertFalse(populated.isEmpty)
         // sort(1) + genres(3) + tags(1) + formats(1) + statuses(1) + country(1) + yearRange(1) + adult(1) = 10

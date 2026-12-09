@@ -165,7 +165,7 @@ private val MetadataSearchFilterSaver = listSaver<MetadataSearchFilter, Any?>(
             episodesMax = list.getOrNull(19) as? Int,
             adultVisibility = (list.getOrNull(20) as? String)?.let { name ->
                 MetadataAdultVisibility.entries.firstOrNull { it.name == name }
-            } ?: MetadataAdultVisibility.HIDE,
+            } ?: MetadataAdultVisibility.INCLUDE_ALL,
             myListFilter = (list.getOrNull(21) as? String)?.let { name ->
                 MetadataMyListFilter.entries.firstOrNull { it.name == name }
             } ?: MetadataMyListFilter.ALL,
@@ -1359,8 +1359,8 @@ internal fun metadataFilterSummaryLabels(filter: MetadataSearchFilter): List<Str
     if (filter.episodesMin != null || filter.episodesMax != null) {
         add("${stringResource(R.string.metadata_filter_episodes)}: ${filter.episodesMin ?: 0}–${filter.episodesMax ?: "∞"}")
     }
-    if (filter.adultVisibility == MetadataAdultVisibility.INCLUDE_ALL) {
-        add(stringResource(R.string.metadata_adult_all))
+    if (filter.adultVisibility == MetadataAdultVisibility.HIDE) {
+        add(stringResource(R.string.metadata_adult_hide))
     } else if (filter.adultVisibility == MetadataAdultVisibility.ADULT_ONLY) {
         add(stringResource(R.string.metadata_adult_only))
     }

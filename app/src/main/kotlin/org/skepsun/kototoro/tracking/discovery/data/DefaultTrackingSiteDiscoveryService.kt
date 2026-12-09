@@ -872,7 +872,7 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
             val effectiveAdult = if (appSettings.isNsfwContentDisabled) {
                 MetadataAdultVisibility.HIDE
             } else {
-                filter?.adultVisibility ?: MetadataAdultVisibility.HIDE
+                filter?.adultVisibility ?: MetadataAdultVisibility.INCLUDE_ALL
             }
             return when {
                 isAll && filter == null -> {
