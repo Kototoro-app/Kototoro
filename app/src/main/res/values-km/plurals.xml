@@ -64,4 +64,36 @@
         <item quantity="one">ចំណងជើង %1$d បានបរាជ័យក្នុងការពិនិត្យ %2$d ដង ឬច្រើនជាងនេះជាប់ៗគ្នា</item>
         <item quantity="other">ចំណងជើង %1$d បានបរាជ័យក្នុងការពិនិត្យ %2$d ដង ឬច្រើនជាងនេះជាប់ៗគ្នា</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">ការនាំចូលនេះមានក្រុមស្ទួនដែលអាចកើតឡើង %1$d ក្រុម។</item>
+        <item quantity="other">ការនាំចូលនេះមានក្រុមស្ទួនដែលអាចកើតឡើង %1$d ក្រុម។</item>
+    </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">%1$d ស្នាដៃ</item>
+        <item quantity="other">%1$d ស្នាដៃ</item>
+    </plurals>
+    <plurals name="search_failure_count">
+        <item quantity="one">%d បរាជ័យ</item>
+        <item quantity="other">%d បរាជ័យ</item>
+    </plurals>
+    <plurals name="search_result_count">
+        <item quantity="one">%d លទ្ធផល</item>
+        <item quantity="other">%d លទ្ធផល</item>
+    </plurals>
+    <plurals name="search_result_count_so_far">
+        <item quantity="one">%d លទ្ធផលរហូតដល់ពេលនេះ</item>
+        <item quantity="other">%d លទ្ធផលរហូតដល់ពេលនេះ</item>
+    </plurals>
+    <plurals name="search_retrying_sources">
+        <item quantity="one">កំពុងព្យាយាម %d ប្រភពឡើងវិញ…</item>
+        <item quantity="other">កំពុងព្យាយាម %d ប្រភពឡើងវិញ…</item>
+    </plurals>
+    <plurals name="search_source_progress">
+        <item quantity="one">%1$d/%2$d ប្រភព</item>
+        <item quantity="other">%1$d/%2$d ប្រភព</item>
+    </plurals>
+    <plurals name="search_sources_searched">
+        <item quantity="one">%d ប្រភពត្រូវបានស្វែងរក</item>
+        <item quantity="other">%d ប្រភពត្រូវបានស្វែងរក</item>
+    </plurals>
 </resources>

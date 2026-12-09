@@ -1,0 +1,36 @@
+name: i18n Resources
+
+# Translation files are plain XML that only fail at resource merge time (malformed XML, duplicate
+# names, unescaped apostrophes, a placeholder the merger rejects). The unit-test workflow never
+# touches them, so a broken locale would reach devel unnoticed. This builds the merged resources.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'app/src/main/res/values*/**'
+      - '.github/workflows/i18n-resources.yml'
+
+concurrency:
+  group: i18n-resources-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  merge-resources:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Merge debug resources
+        run: ./gradlew :app:mergeDebugResources --no-daemon --stacktrace

@@ -122,6 +122,10 @@ fun HomeScreenLayout(
             }
             if (!hasHighlights && !initialized) item(key = "home_loading_skeleton") { loading() }
             if (!(hasHighlights && expanded)) item(key = "home_quick_actions") { quickActions(false) }
+            // The uncapped expanded layout draws these under the shelves; every other layout lists them here.
+            if (!(hasHighlights && expanded && contentMaxWidth == null)) {
+                item(key = "home_below_quick_actions") { belowQuickActions() }
+            }
         }
         if (hasHero && !heroInsideList) {
             hero(

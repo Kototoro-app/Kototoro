@@ -64,4 +64,36 @@
         <item quantity="one">%1$d cím nem ment át legalább %2$d ellenőrzésen egymás után</item>
         <item quantity="other">%1$d cím nem ment át legalább %2$d ellenőrzésen egymás után</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">Ez az importálás %1$d lehetséges duplikált csoportot hozott.</item>
+        <item quantity="other">Ez az importálás %1$d lehetséges duplikált csoportot hozott.</item>
+    </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">%1$d mű</item>
+        <item quantity="other">%1$d mű</item>
+    </plurals>
+    <plurals name="search_failure_count">
+        <item quantity="one">%d sikertelen</item>
+        <item quantity="other">%d sikertelen</item>
+    </plurals>
+    <plurals name="search_result_count">
+        <item quantity="one">%d találat</item>
+        <item quantity="other">%d találat</item>
+    </plurals>
+    <plurals name="search_result_count_so_far">
+        <item quantity="one">Eddig %d találat</item>
+        <item quantity="other">Eddig %d találat</item>
+    </plurals>
+    <plurals name="search_retrying_sources">
+        <item quantity="one">%d forrás újrapróbálása…</item>
+        <item quantity="other">%d forrás újrapróbálása…</item>
+    </plurals>
+    <plurals name="search_source_progress">
+        <item quantity="one">%1$d/%2$d forrás</item>
+        <item quantity="other">%1$d/%2$d forrás</item>
+    </plurals>
+    <plurals name="search_sources_searched">
+        <item quantity="one">%d forrás átkutatva</item>
+        <item quantity="other">%d forrás átkutatva</item>
+    </plurals>
 </resources>

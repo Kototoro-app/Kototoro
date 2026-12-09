@@ -964,7 +964,7 @@ class DesktopController(
      * row progress and cancel button, and the run sits outside [action] so the window stays usable while it works.
      */
     fun applyUpdates(updates: List<DesktopExtensionUpdate> = state.value.extensionUpdates): Job {
-        if (updates.isEmpty()) return Job()
+        if (updates.isEmpty()) return finishedJob()
         val operation = scope.launch(start = CoroutineStart.LAZY) {
             var done = 0
             val failures = mutableListOf<String>()
@@ -1170,7 +1170,7 @@ class DesktopController(
         val catalog = from ?: state.value.extensionCatalogs.firstOrNull { extension in it.extensions }
         if (catalog == null) {
             mutableState.update { it.copy(error = desktopText("extensions.readRepositoryFirst")) }
-            return Job()
+            return finishedJob()
         }
         val kind = installKind(catalog, extension)
         val request = DesktopInstallRequest.FromRepository(catalog, extension, kind, extension.sources.size)
@@ -1178,7 +1178,7 @@ class DesktopController(
         val answer = state.value.extensionInstallPolicies.policyFor(kind)
         if (!updating && answer == ExtensionInstallPolicy.ASK_EVERY_TIME) {
             mutableState.update { it.copy(installPrompt = request) }
-            return Job()
+            return finishedJob()
         }
         return startInstall(request, if (updating) null else answer == ExtensionInstallPolicy.INSTALL_AND_ENABLE)
     }
@@ -1238,7 +1238,7 @@ class DesktopController(
             // way, so a second package is refused too instead of sitting in a queue that shows no progress.
             if (installs.isNotEmpty()) {
                 mutableState.update { it.copy(error = desktopText("extensions.installBusy")) }
-                return Job()
+                return finishedJob()
             }
             mutableState.update {
                 it.copy(extensionInstalls = it.extensionInstalls + (id to DesktopExtensionInstall(id, label)))
@@ -1247,22 +1247,12 @@ class DesktopController(
         // LAZY, so the job is in the map before it can finish and remove itself again.
         val operation = scope.launch(start = CoroutineStart.LAZY) {
             try {
-                // The action path stops the reading pipelines and flushes them before the source list changes; an
-                // install that replaced a registry under a live reader would break it, so it does the same.
-                continuous.cancelAndJoin()
-                novelOperations.cancelAndJoin()
-                videoOperations.cancelAndJoin()
-                val wasReading = mutableState.value.screen.isReading
-                try {
-                    // Registry and preference writes stay serialized; the download itself is the slow part and is
-                    // outside every mutex, so navigation never waits for it.
-                    val extension = installLock.withLock {
-                        install { phase, read, total -> reportInstallPhase(id, label, phase, read, total) }
-                    }
-                    publishInstallation(extension.label, message, destination)
-                } finally {
-                    withContext(NonCancellable) { runCatching { settleReadingSession(wasReading) } }
+                // Registry and preference writes stay serialized. The user keeps navigating meanwhile, so the reading
+                // pipelines are left running; a source already in use keeps its loader until it is released.
+                val extension = installLock.withLock {
+                    install { phase, read, total -> reportInstallPhase(id, label, phase, read, total) }
                 }
+                publishInstallation(extension.label, message)
             } catch (timeout: TimeoutCancellationException) {
                 // Reported instead of silently rethrown; 30 s only covers the network read now (DesktopRepositoryHttp).
                 mutableState.update { it.copy(error = desktopText("extensions.installTimedOut", label)) }
@@ -1296,6 +1286,9 @@ class DesktopController(
         operation.start()
         return operation
     }
+
+    /** For requests refused or deferred without starting work: callers join the result, so it must be complete. */
+    private fun finishedJob(): Job = Job().apply { complete() }
 
     /** Cancels one running install; the job's own cleanup deletes the half-written download. */
     fun cancelExtensionInstall(id: String) {
@@ -1503,10 +1496,9 @@ class DesktopController(
 
     private fun installedVersions() = session.installedVersions()
 
-    private fun publishInstallation(label: String, message: String,
-        destination: DesktopScreen = DesktopScreen.EXTENSIONS) {
+    private fun publishInstallation(label: String, message: String) {
         val descriptors = sourceDescriptors()
-        mutableState.update { previous -> previous.copy(screen = destination,
+        mutableState.update { previous -> previous.copy(
             sources = descriptors, installedExtensions = installedVersions(), repositories = session.repositories.saved(),
             installedEntries = session.installedEntries(),
             // The install policy and the broken-parser rule both switch sources off while installing.
@@ -1514,8 +1506,6 @@ class DesktopController(
             extensionUpdates = previous.extensionUpdates.filter { update -> installedVersions()[update.extension.packageName]
                 ?.let { it < update.extension.versionCode } == true },
             selectedSource = previous.selectedSource?.let { selected -> descriptors.firstOrNull { it.source.name == selected.source.name } },
-            items = emptyList(), content = null, pages = emptyList(), readerImages = emptyMap(),
-            dynamicFilters = null, appliedFilters = emptyList(),
             message = "$message $label") }
     }
 
@@ -3598,6 +3588,17 @@ class DesktopController(
      * Android's storage and network hub. The figures are measured on entry, and the image cache report comes with them
      * because the page names the part of the images directory that saved chapters hold.
      */
+    /** Loads what an entry page drawn inside "More" shows, without leaving that screen. */
+    internal fun loadStoragePage() = action {
+        mutableState.update { it.copy(storageUsage = null) }
+        loadImageCacheOnIo()
+        loadStorageUsageOnIo()
+    }
+
+    internal fun loadDownloadsPage() = action { loadImageCacheOnIo() }
+
+    internal fun loadCrashLogsPage() = action { crashLogOperations.open() }
+
     fun showStorage() = navigate {
         mutableState.update { it.copy(screen = DesktopScreen.STORAGE, storageUsage = null) }
         loadImageCacheOnIo()

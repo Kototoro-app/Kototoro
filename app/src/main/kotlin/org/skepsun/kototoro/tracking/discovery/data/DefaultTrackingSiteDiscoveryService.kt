@@ -1,6 +1,11 @@
 
 package org.skepsun.kototoro.tracking.discovery.data
 
+import java.net.SocketTimeoutException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
 import org.skepsun.kototoro.scrobbling.anilist.data.AniListRepository
 import org.skepsun.kototoro.scrobbling.bangumi.data.BangumiRepository
 import org.skepsun.kototoro.scrobbling.kitsu.data.KitsuRepository
@@ -14,7 +19,19 @@ import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerContent
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerContentInfo
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
 import org.skepsun.kototoro.tracking.discovery.domain.EntityType
+import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.parsers.model.ContentType
+import org.skepsun.kototoro.parsers.util.runCatchingCancellable
+import org.skepsun.kototoro.tracking.discovery.domain.MetadataAdultVisibility
+import org.skepsun.kototoro.tracking.discovery.domain.MetadataCountry
+import org.skepsun.kototoro.tracking.discovery.domain.MetadataFilterCapabilities
+import org.skepsun.kototoro.tracking.discovery.domain.MetadataFilterCatalog
+import org.skepsun.kototoro.tracking.discovery.domain.MetadataMediaFormat
+import org.skepsun.kototoro.tracking.discovery.domain.MetadataPublishingStatus
+import org.skepsun.kototoro.tracking.discovery.domain.MetadataSearchFilter
+import org.skepsun.kototoro.tracking.discovery.domain.MetadataSortOption
+import org.skepsun.kototoro.tracking.discovery.domain.MetadataSourceMaterial
+import org.skepsun.kototoro.tracking.discovery.domain.TrackingDiscoveryScopeResolver
 import org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteCapabilities
 import org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteCatalog
 import org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteCategory
@@ -41,6 +58,7 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
     private val simklRepository: SimklRepository,
     private val tmdbRepository: org.skepsun.kototoro.scrobbling.tmdb.data.TmdbRepository,
     private val cacheRepository: TrackingSiteCacheRepository,
+    private val appSettings: AppSettings,
 ) : TrackingSiteDiscoveryService {
 
     private fun siblingCategorySortOption(
@@ -291,7 +309,9 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
                 TrackingSiteCategory("supernatural", org.skepsun.kototoro.R.string.kitsu_category_supernatural, sortOptions = kitsuCategoryOptions(), defaultSortOptionId = "kitsu_popularity"),
                 TrackingSiteCategory("horror", org.skepsun.kototoro.R.string.kitsu_category_horror, sortOptions = kitsuCategoryOptions(), defaultSortOptionId = "kitsu_popularity"),
                 TrackingSiteCategory("isekai", org.skepsun.kototoro.R.string.kitsu_category_isekai, sortOptions = kitsuCategoryOptions(), defaultSortOptionId = "kitsu_popularity"),
-            ),
+            ).let { categories ->
+                if (appSettings.isNsfwContentDisabled) categories.filterNot { it.id == "ecchi" } else categories
+            },
         )
 
         ScrobblerService.MAL -> TrackingSiteCapabilities(
@@ -613,80 +633,468 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
         ).map { item -> item.toTrackingListItem(ScrobblerService.BANGUMI) }
     }
 
+    override fun getFilterCapabilities(
+        service: ScrobblerService,
+        contentType: ContentType?,
+        hasQuery: Boolean,
+    ): MetadataFilterCapabilities {
+        val isVideo = contentType in VIDEO_CONTENT_TYPES
+        val isNovel = contentType in NOVEL_CONTENT_TYPES
+        val isAll = contentType == null
+        val allowAdultControls = !appSettings.isNsfwContentDisabled
+        return when (service) {
+            ScrobblerService.ANILIST -> {
+                val formats = buildList {
+                    when {
+                        isAll -> {
+                            add(MetadataMediaFormat.MANGA)
+                            add(MetadataMediaFormat.ONE_SHOT)
+                            add(MetadataMediaFormat.NOVEL)
+                            add(MetadataMediaFormat.TV)
+                            add(MetadataMediaFormat.TV_SHORT)
+                            add(MetadataMediaFormat.MOVIE)
+                            add(MetadataMediaFormat.SPECIAL)
+                            add(MetadataMediaFormat.OVA)
+                            add(MetadataMediaFormat.ONA)
+                            add(MetadataMediaFormat.MUSIC)
+                        }
+                        isVideo -> {
+                            add(MetadataMediaFormat.TV)
+                            add(MetadataMediaFormat.TV_SHORT)
+                            add(MetadataMediaFormat.MOVIE)
+                            add(MetadataMediaFormat.SPECIAL)
+                            add(MetadataMediaFormat.OVA)
+                            add(MetadataMediaFormat.ONA)
+                            add(MetadataMediaFormat.MUSIC)
+                        }
+                        !isNovel -> {
+                            add(MetadataMediaFormat.MANGA)
+                            add(MetadataMediaFormat.ONE_SHOT)
+                        }
+                        // AniList Novel media is fixed to NOVEL; no redundant format chips.
+                    }
+                }
+                MetadataFilterCapabilities(
+                    supportedSorts = listOf(
+                        MetadataSortOption.DEFAULT,
+                        MetadataSortOption.TRENDING,
+                        MetadataSortOption.POPULARITY,
+                        MetadataSortOption.SCORE,
+                        MetadataSortOption.FAVOURITES,
+                        MetadataSortOption.NEWEST,
+                        MetadataSortOption.UPDATED,
+                        MetadataSortOption.TITLE,
+                    ),
+                    supportsGenres = true,
+                    supportsExcludeGenres = true,
+                    supportsTags = true,
+                    supportsExcludeTags = true,
+                    supportsMinimumTagRank = true,
+                    supportedFormats = formats,
+                    supportedStatuses = listOf(
+                        MetadataPublishingStatus.RELEASING,
+                        MetadataPublishingStatus.FINISHED,
+                        MetadataPublishingStatus.NOT_YET_RELEASED,
+                        MetadataPublishingStatus.HIATUS,
+                        MetadataPublishingStatus.CANCELLED,
+                    ),
+                    supportedCountries = listOf(
+                        MetadataCountry.JP,
+                        MetadataCountry.KR,
+                        MetadataCountry.CN,
+                        MetadataCountry.TW,
+                    ),
+                    supportsYear = true,
+                    supportsYearRange = true,
+                    supportsSeason = isVideo,
+                    supportedSourceMaterials = listOf(
+                        MetadataSourceMaterial.ORIGINAL,
+                        MetadataSourceMaterial.MANGA,
+                        MetadataSourceMaterial.LIGHT_NOVEL,
+                        MetadataSourceMaterial.WEB_NOVEL,
+                        MetadataSourceMaterial.NOVEL,
+                        MetadataSourceMaterial.VISUAL_NOVEL,
+                        MetadataSourceMaterial.VIDEO_GAME,
+                        MetadataSourceMaterial.DOUJINSHI,
+                        MetadataSourceMaterial.ANIME,
+                        MetadataSourceMaterial.COMIC,
+                        MetadataSourceMaterial.OTHER,
+                    ),
+                    supportsChaptersRange = !isVideo && !isAll,
+                    supportsVolumesRange = !isVideo && !isAll,
+                    supportsEpisodesRange = isVideo,
+                    supportsAdultVisibility = allowAdultControls,
+                    supportsAdultOnlyMode = allowAdultControls,
+                    supportsMyListFilter = aniListRepository.isAuthorized,
+                    supportsBlankQueryFilter = true,
+                )
+            }
+
+            // Shikimori's /api/animes and /api/mangas endpoints natively support search + order +
+            // comma-separated status + year/season when a specific media type is chosen.
+            ScrobblerService.SHIKIMORI -> if (isAll) {
+                MetadataFilterCapabilities.None
+            } else {
+                val statuses = if (isVideo) {
+                    // Shikimori /api/animes only accepts ongoing, released, and anons.
+                    listOf(
+                        MetadataPublishingStatus.RELEASING,
+                        MetadataPublishingStatus.FINISHED,
+                        MetadataPublishingStatus.NOT_YET_RELEASED,
+                    )
+                } else {
+                    listOf(
+                        MetadataPublishingStatus.RELEASING,
+                        MetadataPublishingStatus.FINISHED,
+                        MetadataPublishingStatus.NOT_YET_RELEASED,
+                        MetadataPublishingStatus.HIATUS,
+                        MetadataPublishingStatus.CANCELLED,
+                    )
+                }
+                MetadataFilterCapabilities(
+                    supportedSorts = listOf(
+                        MetadataSortOption.DEFAULT,
+                        MetadataSortOption.SCORE,
+                        MetadataSortOption.POPULARITY,
+                        MetadataSortOption.NEWEST,
+                        MetadataSortOption.TITLE,
+                    ),
+                    supportedStatuses = statuses,
+                    supportsMultipleStatuses = true,
+                    supportsYear = true,
+                    supportsSeason = isVideo,
+                    requiresYearForSeason = isVideo,
+                    supportsBlankQueryFilter = true,
+                )
+            }
+
+            // Kitsu's Algolia filter[text] endpoint ignores sort; rankings support sort per media type.
+            // Kitsu's /api/edge/manga returns HTTP 500 for sort=canonicalTitle combined with filter[subtype],
+            // so Title sort is exposed only for Video (anime) where subtype filtering is not used.
+            ScrobblerService.KITSU -> if (hasQuery || isAll) {
+                MetadataFilterCapabilities.None
+            } else {
+                MetadataFilterCapabilities(
+                    supportedSorts = buildList {
+                        add(MetadataSortOption.DEFAULT)
+                        add(MetadataSortOption.POPULARITY)
+                        add(MetadataSortOption.SCORE)
+                        add(MetadataSortOption.UPDATED)
+                        if (isVideo) {
+                            add(MetadataSortOption.TITLE)
+                        }
+                    },
+                    supportsBlankQueryFilter = true,
+                )
+            }
+
+            // Bangumi keyword search does not wire sort; blank rankings support sort per media type.
+            ScrobblerService.BANGUMI -> if (hasQuery || isAll) {
+                MetadataFilterCapabilities.None
+            } else {
+                MetadataFilterCapabilities(
+                    supportedSorts = listOf(
+                        MetadataSortOption.DEFAULT,
+                        MetadataSortOption.SCORE,
+                        MetadataSortOption.POPULARITY,
+                        MetadataSortOption.NEWEST,
+                        MetadataSortOption.TITLE,
+                    ),
+                    supportsBlankQueryFilter = true,
+                )
+            }
+
+            // MangaUpdates POST /v1/series/search supports score, year, and title orderby for both
+            // keyword and blank browse (orderby=updated is rejected with HTTP 400).
+            ScrobblerService.MANGAUPDATES -> if (isVideo) {
+                MetadataFilterCapabilities.None
+            } else {
+                MetadataFilterCapabilities(
+                    supportedSorts = listOf(
+                        MetadataSortOption.DEFAULT,
+                        MetadataSortOption.SCORE,
+                        MetadataSortOption.NEWEST,
+                        MetadataSortOption.TITLE,
+                    ),
+                    supportsBlankQueryFilter = true,
+                )
+            }
+
+            // MAL v2 only exposes /v2/anime/season/{year}/{season} for blank anime browse, which
+            // requires both an explicit year and an explicit season.
+            ScrobblerService.MAL -> if (isVideo && !hasQuery) {
+                MetadataFilterCapabilities(
+                    supportsYear = true,
+                    supportsSeason = true,
+                    requiresYearForSeason = true,
+                    requiresSeasonForYear = true,
+                    supportsBlankQueryFilter = true,
+                )
+            } else {
+                MetadataFilterCapabilities.None
+            }
+
+            ScrobblerService.TMDB,
+            ScrobblerService.SIMKL,
+            ScrobblerService.MANGABAKA,
+            -> MetadataFilterCapabilities.None
+        }
+    }
+
+    override suspend fun getFilterCatalog(service: ScrobblerService): MetadataFilterCatalog {
+        if (service != ScrobblerService.ANILIST) return MetadataFilterCatalog()
+        cacheRepository.readFilterCatalogCache(service)?.let { return it }
+        val fetched = aniListRepository.getFilterCatalog()
+        if (!fetched.isEmpty) {
+            cacheRepository.saveFilterCatalogCache(service, fetched)
+        }
+        return fetched
+    }
+
     override suspend fun search(catalog: TrackingSiteCatalog): List<TrackingSiteItem> {
         val query = catalog.query?.trim().orEmpty()
-        if (query.isEmpty()) {
-            return getTrending(catalog)
+        val filter = catalog.metadataFilter?.takeUnless { it.isEmpty }
+        if (query.isEmpty() && filter == null) {
+            return timedWorkSearch { getTrending(catalog) }
         }
 
-        val searchAnime = catalog.contentType == null || catalog.contentType in VIDEO_CONTENT_TYPES
-        val searchManga = catalog.contentType == null || catalog.contentType !in VIDEO_CONTENT_TYPES
+        val contentType = catalog.contentType
+        val isAll = contentType == null
+        val isVideo = contentType in VIDEO_CONTENT_TYPES
+        val isNovel = contentType in NOVEL_CONTENT_TYPES
+        val isManga = !isAll && !isVideo && !isNovel
+        val searchAnime = isAll || isVideo
+        val searchReading = isAll || !isVideo
 
+        if (catalog.service == ScrobblerService.ANILIST) {
+            val perPage = if (query.isEmpty()) 20 else 10
+            val offset = catalog.page * perPage
+            val effectiveAdult = if (appSettings.isNsfwContentDisabled) {
+                MetadataAdultVisibility.HIDE
+            } else {
+                filter?.adultVisibility ?: MetadataAdultVisibility.INCLUDE_ALL
+            }
+            return when {
+                isAll && filter == null -> {
+                    searchMergedDual(
+                        searchAnime = true,
+                        searchReading = true,
+                        fetchAnime = {
+                            aniListRepository.searchMedia(
+                                query = query,
+                                offset = offset,
+                                mediaType = "ANIME",
+                                perPage = perPage,
+                                adultVisibility = effectiveAdult,
+                            )
+                        },
+                        fetchReading = {
+                            aniListRepository.searchMedia(
+                                query = query,
+                                offset = offset,
+                                mediaType = "MANGA",
+                                perPage = perPage,
+                                adultVisibility = effectiveAdult,
+                            )
+                        },
+                    ).map { it.toTrackingListItem(ScrobblerService.ANILIST) }
+                }
+                isAll && filter != null -> {
+                    // Use a single combined Page.media query (type omitted) for globally sorted All
+                    // searches, narrowing type only when media-specific constraints require it.
+                    val hasReadingCounts = filter.chaptersMin != null ||
+                        filter.chaptersMax != null ||
+                        filter.volumesMin != null ||
+                        filter.volumesMax != null
+                    val hasVideoConstraints = filter.episodesMin != null ||
+                        filter.episodesMax != null ||
+                        filter.season != null
+                    val narrowedMediaType = when {
+                        hasReadingCounts && !hasVideoConstraints -> "MANGA"
+                        hasVideoConstraints && !hasReadingCounts -> "ANIME"
+                        filter.formats.isNotEmpty() && filter.formats.all { it.isVideo } -> "ANIME"
+                        filter.formats.isNotEmpty() && filter.formats.none { it.isVideo } -> "MANGA"
+                        else -> null
+                    }
+                    timedWorkSearch {
+                        aniListRepository.searchMedia(
+                            query = query.ifEmpty { null },
+                            offset = offset,
+                            mediaType = narrowedMediaType,
+                            perPage = perPage,
+                            filter = filter,
+                            adultVisibility = effectiveAdult,
+                        )
+                    }.map { it.toTrackingListItem(ScrobblerService.ANILIST) }
+                }
+                isVideo -> {
+                    timedWorkSearch {
+                        aniListRepository.searchMedia(
+                            query = query.ifEmpty { null },
+                            offset = offset,
+                            mediaType = "ANIME",
+                            perPage = perPage,
+                            filter = filter,
+                            adultVisibility = effectiveAdult,
+                        )
+                    }.map { it.toTrackingListItem(ScrobblerService.ANILIST) }
+                }
+                isNovel -> {
+                    timedWorkSearch {
+                        aniListRepository.searchMedia(
+                            query = query.ifEmpty { null },
+                            offset = offset,
+                            mediaType = "MANGA",
+                            formats = ANILIST_NOVEL_FORMATS,
+                            perPage = perPage,
+                            filter = filter,
+                            adultVisibility = effectiveAdult,
+                        )
+                    }.map { it.toTrackingListItem(ScrobblerService.ANILIST) }
+                }
+                else -> {
+                    timedWorkSearch {
+                        aniListRepository.searchMedia(
+                            query = query.ifEmpty { null },
+                            offset = offset,
+                            mediaType = "MANGA",
+                            formats = ANILIST_MANGA_FORMATS,
+                            perPage = perPage,
+                            filter = filter,
+                            adultVisibility = effectiveAdult,
+                        )
+                    }.map { it.toTrackingListItem(ScrobblerService.ANILIST) }
+                }
+            }
+        }
+        if (filter != null) {
+            if (catalog.service == ScrobblerService.SHIKIMORI && !isAll) {
+                return timedWorkSearch { searchShikimoriFiltered(catalog, query.ifEmpty { null }, filter) }
+            }
+            if (catalog.service == ScrobblerService.MANGAUPDATES && searchReading) {
+                return timedWorkSearch { searchMangaUpdatesFiltered(catalog, query.ifEmpty { null }, filter) }
+            }
+            if (query.isEmpty()) {
+                return timedWorkSearch { filteredBrowseFallback(catalog, filter) }
+            }
+        }
         if (catalog.service == ScrobblerService.KITSU) {
             val offset = catalog.page * 20
-            val anime = if (searchAnime) runCatching { kitsuRepository.findAnime(query, offset) }.getOrElse { emptyList() } else emptyList()
-            val manga = if (searchManga) runCatching { kitsuRepository.findContent(query, offset) }.getOrElse { emptyList() } else emptyList()
-            return (anime + manga)
-                .distinctBy { it.id }
-                .map { it.toTrackingListItem(ScrobblerService.KITSU) }
+            val subtypes = when {
+                isNovel -> KITSU_NOVEL_SUBTYPES
+                isManga -> KITSU_MANGA_SUBTYPES
+                else -> null
+            }
+            return searchMergedDual(
+                searchAnime = searchAnime,
+                searchReading = searchReading,
+                fetchAnime = { kitsuRepository.findAnime(query, offset) },
+                fetchReading = { kitsuRepository.searchManga(query, offset, subtypes = subtypes) },
+            ).map { it.toTrackingListItem(ScrobblerService.KITSU) }
         }
         if (catalog.service == ScrobblerService.MAL) {
             val offset = catalog.page * 20
-            val anime = if (searchAnime) runCatching { malRepository.searchAnime(query, offset) }.getOrElse { emptyList() } else emptyList()
-            val manga = if (searchManga) runCatching { malRepository.findContent(query, offset) }.getOrElse { emptyList() } else emptyList()
-            return (anime + manga)
-                .distinctBy { it.id }
-                .map { it.toTrackingListItem(ScrobblerService.MAL) }
+            val allowNsfw = !appSettings.isNsfwContentDisabled
+            return searchMergedDual(
+                searchAnime = searchAnime,
+                searchReading = searchReading,
+                fetchAnime = { malRepository.searchAnime(query, offset, limit = 20, nsfw = allowNsfw) },
+                fetchReading = { malRepository.searchManga(query, offset, limit = 20, nsfw = allowNsfw) },
+            ).map { it.toTrackingListItem(ScrobblerService.MAL) }
         }
         if (catalog.service == ScrobblerService.TMDB) {
             // Movies and shows only; TMDB pages hold 20 titles.
             if (!searchAnime) return emptyList()
-            return tmdbRepository.findContent(query, catalog.page * 20)
+            return timedWorkSearch { tmdbRepository.findContent(query, catalog.page * 20) }
                 .map { it.toTrackingListItem(ScrobblerService.TMDB) }
         }
         if (catalog.service == ScrobblerService.MANGABAKA) {
-            if (!searchManga) return emptyList()
-            return repositoryMap[catalog.service].findContent(query, catalog.page * 20)
+            if (!searchReading) return emptyList()
+            return timedWorkSearch { repositoryMap[catalog.service].findContent(query, catalog.page * 20) }
                 .map { it.toTrackingListItem(catalog.service) }
         }
         if (catalog.service == ScrobblerService.MANGAUPDATES) {
-            // MangaUpdates only supports manga-type content; skip entirely for VIDEO
-            if (!searchManga) return emptyList()
-            val offset = catalog.page * 25
-            return mangaUpdatesRepository.findContent(query, offset)
+            // MangaUpdates only supports reading content; skip entirely for VIDEO.
+            // MangaUpdatesRepository.searchSeries uses page = (offset / 100) + 1 with perpage = 100.
+            if (!searchReading) return emptyList()
+            val offset = catalog.page * 100
+            val types = when {
+                isNovel -> MANGAUPDATES_NOVEL_TYPES
+                isManga -> MANGAUPDATES_MANGA_TYPES
+                else -> null
+            }
+            return timedWorkSearch { mangaUpdatesRepository.searchSeries(query, offset, types = types) }
                 .map { it.toTrackingListItem(ScrobblerService.MANGAUPDATES) }
         }
         if (catalog.service == ScrobblerService.SHIKIMORI) {
             val offset = catalog.page * 10
-            val anime = if (searchAnime) runCatching { shikimoriRepository.findAnime(query, offset) }.getOrElse { emptyList() } else emptyList()
-            val manga = if (searchManga) runCatching { shikimoriRepository.findContent(query, offset) }.getOrElse { emptyList() } else emptyList()
-            return (anime + manga)
-                .distinctBy { it.id }
-                .map { it.toTrackingListItem(ScrobblerService.SHIKIMORI) }
+            val censored = appSettings.isNsfwContentDisabled
+            val kind = when {
+                isNovel -> SHIKIMORI_NOVEL_KINDS
+                isManga -> SHIKIMORI_MANGA_KINDS
+                else -> null
+            }
+            return searchMergedDual(
+                searchAnime = searchAnime,
+                searchReading = searchReading,
+                fetchAnime = { shikimoriRepository.findAnime(query, offset, censored = censored) },
+                fetchReading = { shikimoriRepository.searchManga(query, offset, kind = kind, censored = censored) },
+            ).map { it.toTrackingListItem(ScrobblerService.SHIKIMORI) }
         }
-        // AniList and Bangumi: findContent() accepts isAnime to filter by media type.
-        // When contentType is null, search both and merge; otherwise search only the matching type.
+        // Bangumi and any other ScrobblerRepository: findContent() accepts isAnime to filter by media type.
+        // When contentType is null, search both and interleave; otherwise search only the matching type.
         val repo = repositoryMap[catalog.service]
         val offset = catalog.page * 10
         return when {
-            catalog.contentType == null -> {
-                // No filter: search both anime and manga, merge results
-                val anime = runCatching { repo.findContent(query, offset, isAnime = true) }.getOrElse { emptyList() }
-                val manga = runCatching { repo.findContent(query, offset, isAnime = false) }.getOrElse { emptyList() }
-                (anime + manga)
-                    .distinctBy { it.id }
-                    .map { item -> item.toTrackingListItem(catalog.service) }
+            isAll -> {
+                searchMergedDual(
+                    searchAnime = true,
+                    searchReading = true,
+                    fetchAnime = { repo.findContent(query, offset, isAnime = true) },
+                    fetchReading = { repo.findContent(query, offset, isAnime = false) },
+                ).map { item -> item.toTrackingListItem(catalog.service) }
             }
-            searchAnime -> {
-                repo.findContent(query, offset, isAnime = true)
+            isVideo -> {
+                timedWorkSearch { repo.findContent(query, offset, isAnime = true) }
                     .map { item -> item.toTrackingListItem(catalog.service) }
             }
             else -> {
-                repo.findContent(query, offset, isAnime = false)
+                timedWorkSearch { repo.findContent(query, offset, isAnime = false) }
                     .map { item -> item.toTrackingListItem(catalog.service) }
             }
         }
     }
+
+    private suspend fun searchMergedDual(
+        searchAnime: Boolean,
+        searchReading: Boolean,
+        fetchAnime: suspend () -> List<ScrobblerContent>,
+        fetchReading: suspend () -> List<ScrobblerContent>,
+    ): List<ScrobblerContent> = coroutineScope {
+        val (animeResult, readingResult) = awaitAll(
+            async { searchMediaBranch(searchAnime, fetchAnime) },
+            async { searchMediaBranch(searchReading, fetchReading) },
+        )
+        val merged = TrackingDiscoveryScopeResolver.interleaveDistinct(
+            animeResult.getOrDefault(emptyList()),
+            readingResult.getOrDefault(emptyList()),
+        ) { it.id }
+        if (merged.isEmpty()) {
+            (animeResult.exceptionOrNull() ?: readingResult.exceptionOrNull())?.let { throw it }
+        }
+        merged
+    }
+
+    private suspend fun searchMediaBranch(
+        enabled: Boolean,
+        fetch: suspend () -> List<ScrobblerContent>,
+    ): Result<List<ScrobblerContent>> {
+        if (!enabled) return Result.success(emptyList())
+        return runCatchingCancellable { timedWorkSearch(fetch) }
+    }
+
+    private suspend fun <T> timedWorkSearch(fetch: suspend () -> List<T>): List<T> =
+        withTimeoutOrNull(WORK_SEARCH_TIMEOUT_MS) { fetch() } ?: throw SocketTimeoutException()
 
     override suspend fun searchEntities(
         service: ScrobblerService,
@@ -702,7 +1110,7 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
             ScrobblerService.ANILIST -> aniListRepository.searchEntities(entityType, trimmedQuery, page + 1)
             ScrobblerService.BANGUMI -> bangumiRepository.searchEntities(entityType, trimmedQuery, page)
             ScrobblerService.KITSU -> kitsuRepository.searchEntities(entityType, trimmedQuery, page)
-            ScrobblerService.MAL -> malRepository.searchEntities(entityType, trimmedQuery)
+            ScrobblerService.MAL -> if (page > 0) emptyList() else malRepository.searchEntities(entityType, trimmedQuery)
             ScrobblerService.MANGAUPDATES -> mangaUpdatesRepository.searchEntities(entityType, trimmedQuery, page)
             ScrobblerService.SHIKIMORI -> shikimoriRepository.searchEntities(entityType, trimmedQuery, page)
             else -> emptyList()
@@ -721,7 +1129,17 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
     }
 
     private companion object {
+        private const val WORK_SEARCH_TIMEOUT_MS = 12_000L
         private val VIDEO_CONTENT_TYPES = setOf(ContentType.VIDEO, ContentType.HENTAI_VIDEO)
+        private val NOVEL_CONTENT_TYPES = setOf(ContentType.NOVEL, ContentType.HENTAI_NOVEL)
+        private val ANILIST_MANGA_FORMATS = listOf("MANGA", "ONE_SHOT")
+        private val ANILIST_NOVEL_FORMATS = listOf("NOVEL")
+        private const val SHIKIMORI_MANGA_KINDS = "manga,manhwa,manhua,one_shot,doujin"
+        private const val SHIKIMORI_NOVEL_KINDS = "novel,light_novel"
+        private const val KITSU_MANGA_SUBTYPES = "manga,manhwa,manhua,oneshot,oel,doujin"
+        private const val KITSU_NOVEL_SUBTYPES = "novel"
+        private val MANGAUPDATES_MANGA_TYPES = listOf("Manga", "Manhwa", "Manhua", "Doujinshi", "OEL")
+        private val MANGAUPDATES_NOVEL_TYPES = listOf("Novel")
     }
 
     // ── Kitsu helpers ─────────────────────────
@@ -771,6 +1189,7 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
         val category = catalog.category ?: "anime_all"
         val limit = 20
         val offset = catalog.page * limit
+        val allowNsfw = !appSettings.isNsfwContentDisabled
 
         // Handle seasonal anime separately
         if (category == "seasonal") {
@@ -782,6 +1201,7 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
                 sort = catalog.trackingSortKey ?: "anime_num_list_users",
                 limit = limit,
                 offset = offset,
+                nsfw = allowNsfw,
             )
                 .map { it.toTrackingListItem(ScrobblerService.MAL) }
         }
@@ -791,8 +1211,8 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
         val rankingType = category.substringAfter("_")
 
         val items = when (mediaType) {
-            "manga" -> malRepository.getMangaRanking(rankingType, limit, offset)
-            else -> malRepository.getAnimeRanking(rankingType, limit, offset)
+            "manga" -> malRepository.getMangaRanking(rankingType, limit, offset, nsfw = allowNsfw)
+            else -> malRepository.getAnimeRanking(rankingType, limit, offset, nsfw = allowNsfw)
         }
         return items.map { it.toTrackingListItem(ScrobblerService.MAL) }
     }
@@ -825,10 +1245,14 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
     private suspend fun getAniListTrending(catalog: TrackingSiteCatalog): List<TrackingSiteItem> {
         val category = catalog.category ?: "al_anime_trending"
         val page = catalog.page + 1
+        val allowAdult = !appSettings.isNsfwContentDisabled
         if (category == "al_anime_airing") {
             val dateMillis = catalog.calendarDateMillis ?: System.currentTimeMillis()
-            return aniListRepository.getAiringSchedule(dateMillis = dateMillis, page = page)
-                .map { it.toTrackingListItem(ScrobblerService.ANILIST) }
+            return aniListRepository.getAiringSchedule(
+                dateMillis = dateMillis,
+                page = page,
+                allowAdult = allowAdult,
+            ).map { it.toTrackingListItem(ScrobblerService.ANILIST) }
         }
 
         val mediaType = if (category.contains("manga")) "MANGA" else "ANIME"
@@ -862,6 +1286,7 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
             page = page,
             format = format,
             countryOfOrigin = countryOfOrigin,
+            allowAdult = allowAdult,
         )
             .map { it.toTrackingListItem(ScrobblerService.ANILIST) }
     }
@@ -969,6 +1394,7 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
         val page = catalog.page + 1
         val limit = 20
         val order = catalog.trackingSortKey
+        val censored = appSettings.isNsfwContentDisabled
 
         if (category == "shiki_seasonal") {
             val date = trackingCalendarDate(catalog.calendarDateMillis) ?: LocalDate.now()
@@ -978,16 +1404,17 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
                 season = season.shikimoriSeason,
                 page = page,
                 limit = limit,
+                censored = censored,
             ).map { it.toTrackingListItem(ScrobblerService.SHIKIMORI) }
         }
 
         return when (category) {
-            "shiki_anime_ranked" -> shikimoriRepository.getAnimeList(order = order ?: "ranked", page = page, limit = limit)
-            "shiki_anime_popular" -> shikimoriRepository.getAnimeList(order = order ?: "popularity", page = page, limit = limit)
-            "shiki_anime_ongoing" -> shikimoriRepository.getAnimeList(order = order ?: "ranked", status = "ongoing", page = page, limit = limit)
-            "shiki_anime_anons" -> shikimoriRepository.getAnimeList(order = order ?: "popularity", status = "anons", page = page, limit = limit)
-            "shiki_manga_ranked" -> shikimoriRepository.getMangaList(order = order ?: "ranked", page = page, limit = limit)
-            "shiki_manga_popular" -> shikimoriRepository.getMangaList(order = order ?: "popularity", page = page, limit = limit)
+            "shiki_anime_ranked" -> shikimoriRepository.getAnimeList(order = order ?: "ranked", page = page, limit = limit, censored = censored)
+            "shiki_anime_popular" -> shikimoriRepository.getAnimeList(order = order ?: "popularity", page = page, limit = limit, censored = censored)
+            "shiki_anime_ongoing" -> shikimoriRepository.getAnimeList(order = order ?: "ranked", status = "ongoing", page = page, limit = limit, censored = censored)
+            "shiki_anime_anons" -> shikimoriRepository.getAnimeList(order = order ?: "popularity", status = "anons", page = page, limit = limit, censored = censored)
+            "shiki_manga_ranked" -> shikimoriRepository.getMangaList(order = order ?: "ranked", page = page, limit = limit, censored = censored)
+            "shiki_manga_popular" -> shikimoriRepository.getMangaList(order = order ?: "popularity", page = page, limit = limit, censored = censored)
             else -> emptyList()
         }.map { it.toTrackingListItem(ScrobblerService.SHIKIMORI) }
     }
@@ -1031,6 +1458,144 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
         }
     }
 
+    private suspend fun searchShikimoriFiltered(
+        catalog: TrackingSiteCatalog,
+        query: String?,
+        filter: MetadataSearchFilter,
+    ): List<TrackingSiteItem> {
+        val isVideo = catalog.contentType in VIDEO_CONTENT_TYPES
+        val isNovel = catalog.contentType in NOVEL_CONTENT_TYPES
+        val censored = appSettings.isNsfwContentDisabled
+        val order = when (filter.sort) {
+            MetadataSortOption.SCORE -> "ranked"
+            MetadataSortOption.POPULARITY -> "popularity"
+            MetadataSortOption.NEWEST -> "aired_on"
+            MetadataSortOption.TITLE -> "name"
+            else -> if (!query.isNullOrBlank()) null else "ranked"
+        }
+        val status = filter.statuses.mapNotNull { st ->
+            when (st) {
+                MetadataPublishingStatus.RELEASING -> "ongoing"
+                MetadataPublishingStatus.FINISHED -> "released"
+                MetadataPublishingStatus.NOT_YET_RELEASED -> "anons"
+                MetadataPublishingStatus.HIATUS -> if (isVideo) null else "paused"
+                MetadataPublishingStatus.CANCELLED -> if (isVideo) null else "discontinued"
+            }
+        }.takeIf { it.isNotEmpty() }?.joinToString(",")
+        val season = when {
+            isVideo && filter.season != null ->
+                "${filter.season.name.lowercase()}_${filter.year ?: LocalDate.now().year}"
+            filter.year != null -> filter.year.toString()
+            else -> null
+        }
+        val page = catalog.page + 1
+        return if (isVideo) {
+            shikimoriRepository.getAnimeList(
+                order = order,
+                status = status,
+                season = season,
+                search = query,
+                page = page,
+                limit = 20,
+                censored = censored,
+            )
+        } else {
+            val kind = if (isNovel) SHIKIMORI_NOVEL_KINDS else SHIKIMORI_MANGA_KINDS
+            shikimoriRepository.getMangaList(
+                order = order,
+                status = status,
+                season = season,
+                kind = kind,
+                search = query,
+                page = page,
+                limit = 20,
+                censored = censored,
+            )
+        }.map { it.toTrackingListItem(ScrobblerService.SHIKIMORI) }
+    }
+
+    private suspend fun searchMangaUpdatesFiltered(
+        catalog: TrackingSiteCatalog,
+        query: String?,
+        filter: MetadataSearchFilter,
+    ): List<TrackingSiteItem> {
+        val isNovel = catalog.contentType in NOVEL_CONTENT_TYPES
+        val isManga = catalog.contentType != null && !isNovel && catalog.contentType !in VIDEO_CONTENT_TYPES
+        val orderby = when (filter.sort) {
+            MetadataSortOption.NEWEST -> "year"
+            MetadataSortOption.TITLE -> "title"
+            else -> "score"
+        }
+        val types = when {
+            isNovel -> MANGAUPDATES_NOVEL_TYPES
+            isManga -> MANGAUPDATES_MANGA_TYPES
+            else -> null
+        }
+        return mangaUpdatesRepository.getRankings(
+            orderby = orderby,
+            page = catalog.page + 1,
+            search = query,
+            types = types,
+        ).map { it.toTrackingListItem(ScrobblerService.MANGAUPDATES) }
+    }
+
+    private suspend fun filteredBrowseFallback(
+        catalog: TrackingSiteCatalog,
+        filter: MetadataSearchFilter,
+    ): List<TrackingSiteItem> {
+        val isVideo = catalog.contentType in VIDEO_CONTENT_TYPES
+        val isNovel = catalog.contentType in NOVEL_CONTENT_TYPES
+        val isManga = catalog.contentType != null && !isVideo && !isNovel
+        return when (catalog.service) {
+            ScrobblerService.KITSU -> {
+                val sortKey = when (filter.sort) {
+                    MetadataSortOption.SCORE -> "-averageRating"
+                    MetadataSortOption.UPDATED -> "-updatedAt"
+                    MetadataSortOption.TITLE -> if (isVideo) "canonicalTitle" else "-userCount"
+                    else -> "-userCount"
+                }
+                val media = if (isVideo) "anime" else "manga"
+                val subtypes = when {
+                    isNovel -> KITSU_NOVEL_SUBTYPES
+                    isManga -> KITSU_MANGA_SUBTYPES
+                    else -> null
+                }
+                kitsuRepository.getRankings(media, null, catalog.page + 1, sortKey, subtypes = subtypes)
+                    .map { it.toTrackingListItem(ScrobblerService.KITSU) }
+            }
+
+            ScrobblerService.BANGUMI -> {
+                val sortKey = when (filter.sort) {
+                    MetadataSortOption.POPULARITY -> "popularity"
+                    MetadataSortOption.NEWEST -> "date"
+                    MetadataSortOption.TITLE -> "name"
+                    else -> "rank"
+                }
+                val category = if (isVideo) "anime" else "book"
+                getTrending(catalog.copy(category = category, trackingSortKey = sortKey))
+            }
+
+            ScrobblerService.MAL -> {
+                val year = filter.year
+                val season = filter.season
+                if (isVideo && year != null && season != null) {
+                    malRepository.getSeasonalAnime(
+                        year = year,
+                        season = season.name.lowercase(),
+                        sort = "anime_num_list_users",
+                        limit = 20,
+                        offset = catalog.page * 20,
+                        nsfw = !appSettings.isNsfwContentDisabled,
+                    ).map { it.toTrackingListItem(ScrobblerService.MAL) }
+                } else {
+                    getTrending(catalog)
+                }
+            }
+
+            else -> getTrending(catalog)
+        }
+    }
+
     private fun ScrobblerContent.toTrackingListItem(service: ScrobblerService): TrackingSiteItem {
         val fallbackTitlePair = when (service) {
             ScrobblerService.BANGUMI -> (altName ?: name) to name.takeIf { altName != null && altName != name }
@@ -1053,7 +1618,10 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
             score = score,
             scoreMax = scoreMax,
             url = url,
-                totalEpisodes = totalEpisodes,
+            totalEpisodes = totalEpisodes,
+            mediaType = mediaType,
+            status = status,
+            startYear = startYear,
         )
     }
 

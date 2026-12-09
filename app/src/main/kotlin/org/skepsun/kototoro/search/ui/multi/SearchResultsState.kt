@@ -11,6 +11,7 @@ data class SearchResultsState(
     val sections: List<SearchResultsListModel> = emptyList(),
     val isSearching: Boolean = false,
     val isRefreshing: Boolean = false,
+    val hasSearched: Boolean = true,
     val completedSources: Int = 0,
     val totalSources: Int = 0,
     val canSearchDisabledSources: Boolean = true,
@@ -51,6 +52,7 @@ data class SearchResultsState(
         // The failure counter and the retry-all action stay available through SearchResultsProgress.
         val visible = if (hideEmpty) sections.filter { it.list.isNotEmpty() } else sections
         if (visible.isEmpty()) {
+            if (!hasSearched && !isSearching) return emptyList()
             return listOf(
                 if (isSearching) LoadingState else EmptyState(
                     icon = R.drawable.ic_empty_common,

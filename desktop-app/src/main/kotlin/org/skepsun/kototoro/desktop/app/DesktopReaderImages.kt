@@ -51,10 +51,13 @@ internal class DesktopReaderImages(
     /** Decodes the store once; a value that no longer decodes stays known so eviction can drop it. */
     private fun ensureIndexLocked() {
         if (indexLoaded) return
+        val records = mutableListOf<Pair<String, DesktopReaderRecord>>()
         for ((key, value) in preferences.snapshot()) {
             val decoded = record(value)
-            if (decoded != null) index[key] = decoded else undecodable += key
+            if (decoded != null) records += key to decoded else undecodable += key
         }
+        // Oldest first: insertion order is the eviction order until records are read again.
+        records.sortedBy { it.second.storedAt }.forEach { (key, decoded) -> index[key] = decoded }
         indexLoaded = true
     }
 

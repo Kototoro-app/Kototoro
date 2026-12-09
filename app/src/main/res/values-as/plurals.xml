@@ -64,4 +64,36 @@
         <item quantity="one">%1$d টা শিৰোনামে একেৰাহে %2$d বাৰ বা ততোধিক পৰীক্ষাত বিফল হৈছে</item>
         <item quantity="other">%1$d টা শিৰোনামে একেৰাহে %2$d বাৰ বা ততোধিক পৰীক্ষাত বিফল হৈছে</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">এই আমদানিত %1$d সম্ভাব্য পুনৰাবৃত্তি গোট আহিল।</item>
+        <item quantity="other">এই আমদানিত %1$d সম্ভাব্য পুনৰাবৃত্তি গোট আহিল।</item>
+    </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">%1$d কৰ্ম</item>
+        <item quantity="other">%1$d কৰ্মসমূহ</item>
+    </plurals>
+    <plurals name="search_failure_count">
+        <item quantity="one">%d বিফল</item>
+        <item quantity="other">%d বিফল</item>
+    </plurals>
+    <plurals name="search_result_count">
+        <item quantity="one">%d ফলাফল</item>
+        <item quantity="other">%d ফলাফলসমূহ</item>
+    </plurals>
+    <plurals name="search_result_count_so_far">
+        <item quantity="one">%d ফলাফল এতিয়ালৈকে</item>
+        <item quantity="other">%d ফলাফলসমূহ এতিয়ালৈকে</item>
+    </plurals>
+    <plurals name="search_retrying_sources">
+        <item quantity="one">%d উৎস পুনৰ চেষ্টা কৰি আছে…</item>
+        <item quantity="other">%d উৎসসমূহ পুনৰ চেষ্টা কৰি আছে…</item>
+    </plurals>
+    <plurals name="search_source_progress">
+        <item quantity="one">%1$d/%2$d উৎস</item>
+        <item quantity="other">%1$d/%2$d উৎসসমূহ</item>
+    </plurals>
+    <plurals name="search_sources_searched">
+        <item quantity="one">%d উৎস সন্ধান কৰা হৈছে</item>
+        <item quantity="other">%d উৎসসমূহ সন্ধান কৰা হৈছে</item>
+    </plurals>
 </resources>

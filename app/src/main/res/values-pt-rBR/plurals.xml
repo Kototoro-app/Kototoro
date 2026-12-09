@@ -73,4 +73,36 @@
         <item quantity="one">%1$d título falhou em %2$d ou mais verificações seguidas</item>
         <item quantity="other">%1$d títulos falharam em %2$d ou mais verificações seguidas</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">Esta importação trouxe %1$d possível grupo duplicado.</item>
+        <item quantity="other">Esta importação trouxe %1$d possíveis grupos duplicados.</item>
+    </plurals>
+    <plurals name="search_result_count">
+        <item quantity="one">%d resultado</item>
+        <item quantity="other">%d resultados</item>
+    </plurals>
+    <plurals name="search_result_count_so_far">
+        <item quantity="one">%d resultado até agora</item>
+        <item quantity="other">%d resultados até agora</item>
+    </plurals>
+    <plurals name="search_source_progress">
+        <item quantity="one">%1$d/%2$d fonte</item>
+        <item quantity="other">%1$d/%2$d fontes</item>
+    </plurals>
+    <plurals name="search_failure_count">
+        <item quantity="one">%d falhou</item>
+        <item quantity="other">%d falharam</item>
+    </plurals>
+    <plurals name="search_sources_searched">
+        <item quantity="one">%d fonte pesquisada</item>
+        <item quantity="other">%d fontes pesquisadas</item>
+    </plurals>
+    <plurals name="search_retrying_sources">
+        <item quantity="one">Tentando novamente %d fonte…</item>
+        <item quantity="other">Tentando novamente %d fontes…</item>
+    </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">%1$d obra</item>
+        <item quantity="other">%1$d obras</item>
+    </plurals>
 </resources>

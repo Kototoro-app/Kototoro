@@ -64,4 +64,36 @@
         <item quantity="one">ခေါင်းစဉ် %1$d ခုသည် အနည်းဆုံး စစ်ဆေးမှု %2$d ကြိမ် ဆက်တိုက် မအောင်မြင်ပါ</item>
         <item quantity="other">ခေါင်းစဉ် %1$d ခုသည် အနည်းဆုံး စစ်ဆေးမှု %2$d ကြိမ် ဆက်တိုက် မအောင်မြင်ပါ</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">ဤတင်သွင်းမှုတွင် ဖြစ်နိုင်ခြေရှိသော ထပ်နေသည့်အုပ်စု %1$d ခု ပါလာသည်။</item>
+        <item quantity="other">ဤတင်သွင်းမှုတွင် ဖြစ်နိုင်ခြေရှိသော ထပ်နေသည့်အုပ်စု %1$d ခု ပါလာသည်။</item>
+    </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">%1$d လက်ရာ</item>
+        <item quantity="other">%1$d လက်ရာ</item>
+    </plurals>
+    <plurals name="search_failure_count">
+        <item quantity="one">%d မအောင်မြင်ခဲ့ပါ</item>
+        <item quantity="other">%d မအောင်မြင်ခဲ့ပါ</item>
+    </plurals>
+    <plurals name="search_result_count">
+        <item quantity="one">%d ရလဒ်</item>
+        <item quantity="other">%d ရလဒ်</item>
+    </plurals>
+    <plurals name="search_result_count_so_far">
+        <item quantity="one">%d ရလဒ် ယခုအထိ</item>
+        <item quantity="other">%d ရလဒ် ယခုအထိ</item>
+    </plurals>
+    <plurals name="search_retrying_sources">
+        <item quantity="one">%d ရင်းမြစ်ကို ထပ်မံကြိုးစားနေသည်…</item>
+        <item quantity="other">%d ရင်းမြစ်များကို ထပ်မံကြိုးစားနေသည်…</item>
+    </plurals>
+    <plurals name="search_source_progress">
+        <item quantity="one">%1$d/%2$d ရင်းမြစ်</item>
+        <item quantity="other">%1$d/%2$d ရင်းမြစ်</item>
+    </plurals>
+    <plurals name="search_sources_searched">
+        <item quantity="one">%d ရင်းမြစ် ရှာဖွေပြီး</item>
+        <item quantity="other">%d ရင်းမြစ် ရှာဖွေပြီး</item>
+    </plurals>
 </resources>

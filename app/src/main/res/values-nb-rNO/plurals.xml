@@ -64,4 +64,36 @@
         <item quantity="one">%1$d tittel feilet %2$d sjekker eller mer på rad</item>
         <item quantity="other">%1$d titler feilet %2$d sjekker eller mer på rad</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">%1$d mulig duplikatgruppe kom med denne importen.</item>
+        <item quantity="other">%1$d mulige duplikatgrupper kom med denne importen.</item>
+    </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">%1$d verk</item>
+        <item quantity="other">%1$d verk</item>
+    </plurals>
+    <plurals name="search_failure_count">
+        <item quantity="one">%d mislyktes</item>
+        <item quantity="other">%d mislyktes</item>
+    </plurals>
+    <plurals name="search_result_count">
+        <item quantity="one">%d resultat</item>
+        <item quantity="other">%d resultater</item>
+    </plurals>
+    <plurals name="search_result_count_so_far">
+        <item quantity="one">%d resultat så langt</item>
+        <item quantity="other">%d resultater så langt</item>
+    </plurals>
+    <plurals name="search_retrying_sources">
+        <item quantity="one">Prøver %d kilde på nytt…</item>
+        <item quantity="other">Prøver %d kilder på nytt…</item>
+    </plurals>
+    <plurals name="search_source_progress">
+        <item quantity="one">%1$d/%2$d kilde</item>
+        <item quantity="other">%1$d/%2$d kilder</item>
+    </plurals>
+    <plurals name="search_sources_searched">
+        <item quantity="one">%d kilde søkt</item>
+        <item quantity="other">%d kilder søkt</item>
+    </plurals>
 </resources>

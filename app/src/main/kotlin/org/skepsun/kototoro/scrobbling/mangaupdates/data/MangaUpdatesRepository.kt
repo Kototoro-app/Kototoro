@@ -54,6 +54,34 @@ private const val DISCOVERY_PAGE_SIZE = 25
 private const val USER_RATING_SYNC_CONCURRENCY = 4
 private val CONTENT_TYPE = "application/json".toMediaType()
 
+internal fun parseMangaUpdatesJson(response: okhttp3.Response): JSONObject {
+    val code = response.code
+    val isSuccessful = response.isSuccessful
+    val raw = response.use { it.body.string() }
+    val json = raw.takeIf { it.isNotBlank() }?.let {
+        try {
+            JSONObject(it)
+        } catch (_: JSONException) {
+            null
+        }
+    }
+    val status = json?.optString("status").orEmpty()
+    val reason = json?.optString("reason").orEmpty().ifBlank { null }
+    if (!isSuccessful || status.equals("exception", ignoreCase = true) || status.equals("error", ignoreCase = true)) {
+        val message = buildString {
+            append("MangaUpdates API error (HTTP ")
+            append(code)
+            append(')')
+            if (reason != null) {
+                append(": ")
+                append(reason)
+            }
+        }
+        throw IOException(message)
+    }
+    return json ?: throw IOException("Empty MangaUpdates API response (HTTP $code)")
+}
+
 internal fun toMangaUpdatesRating(rating: Float): Int {
     return (rating.coerceIn(0f, 1f) * 10f).roundToInt().coerceIn(0, 10)
 }
@@ -259,18 +287,29 @@ class MangaUpdatesRepository(
         db.deleteScrobblingByManga(ScrobblerService.MANGAUPDATES.id, mangaId)
     }
 
-    override suspend fun findContent(query: String, offset: Int, isAnime: Boolean): List<ScrobblerContent> {
+    override suspend fun findContent(query: String, offset: Int, isAnime: Boolean): List<ScrobblerContent> =
+        searchSeries(query = query, offset = offset, types = null)
+
+    suspend fun searchSeries(
+        query: String,
+        offset: Int,
+        types: List<String>? = null,
+    ): List<ScrobblerContent> {
         val payload = JSONObject().apply {
             put("search", query)
             put("page", (offset / 100) + 1)
             put("perpage", 100)
+            val resolvedTypes = types?.takeIf { it.isNotEmpty() }
+            if (resolvedTypes != null) {
+                put("type", JSONArray().apply { resolvedTypes.forEach(::put) })
+            }
         }
 
         val request = Request.Builder()
             .post(payload.toString().toRequestBody(CONTENT_TYPE))
             .url("$BASE_API_URL/series/search")
 
-        val response = okHttp.newCall(request.build()).await().parseJson()
+        val response = parseMangaUpdatesJson(okHttp.newCall(request.build()).await())
         val results = response.optJSONArray("results") ?: return emptyList()
 
         val mapped = mutableListOf<ScrobblerContent>()
@@ -351,13 +390,19 @@ class MangaUpdatesRepository(
         page: Int,
         type: String? = null,
         genre: String? = null,
+        search: String? = null,
+        types: List<String>? = null,
     ): List<ScrobblerContent> {
         val payload = JSONObject().apply {
             put("page", page)
             put("perpage", DISCOVERY_PAGE_SIZE)
             put("orderby", orderby)
-            if (type != null) {
-                put("type", JSONArray().apply { put(type) })
+            if (!search.isNullOrBlank()) {
+                put("search", search)
+            }
+            val resolvedTypes = types?.takeIf { it.isNotEmpty() } ?: type?.let(::listOf)
+            if (resolvedTypes != null) {
+                put("type", JSONArray().apply { resolvedTypes.forEach(::put) })
             }
             if (genre != null) {
                 put("genre", JSONArray().apply { put(genre) })
@@ -368,7 +413,7 @@ class MangaUpdatesRepository(
             .post(payload.toString().toRequestBody(CONTENT_TYPE))
             .url("$BASE_API_URL/series/search")
 
-        val response = okHttp.newCall(request.build()).await().parseJson()
+        val response = parseMangaUpdatesJson(okHttp.newCall(request.build()).await())
         val results = response.optJSONArray("results") ?: return emptyList()
 
         val mapped = mutableListOf<ScrobblerContent>()

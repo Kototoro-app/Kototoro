@@ -64,4 +64,36 @@
         <item quantity="one">%1$d titel misslyckades med %2$d kontroller eller fler i rad</item>
         <item quantity="other">%1$d titlar misslyckades med %2$d kontroller eller fler i rad</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">Importen innehöll %1$d möjlig dubblettgrupp.</item>
+        <item quantity="other">Importen innehöll %1$d möjliga dubblettgrupper.</item>
+    </plurals>
+    <plurals name="search_result_count">
+        <item quantity="one">%d resultat</item>
+        <item quantity="other">%d resultat</item>
+    </plurals>
+    <plurals name="search_result_count_so_far">
+        <item quantity="one">%d resultat hittills</item>
+        <item quantity="other">%d resultat hittills</item>
+    </plurals>
+    <plurals name="search_source_progress">
+        <item quantity="one">%1$d/%2$d källa</item>
+        <item quantity="other">%1$d/%2$d källor</item>
+    </plurals>
+    <plurals name="search_failure_count">
+        <item quantity="one">%d misslyckades</item>
+        <item quantity="other">%d misslyckades</item>
+    </plurals>
+    <plurals name="search_sources_searched">
+        <item quantity="one">%d källa sökt</item>
+        <item quantity="other">%d källor sökta</item>
+    </plurals>
+    <plurals name="search_retrying_sources">
+        <item quantity="one">Försöker igen: %d källa…</item>
+        <item quantity="other">Försöker igen: %d källor…</item>
+    </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">%1$d verk</item>
+        <item quantity="other">%1$d verk</item>
+    </plurals>
 </resources>

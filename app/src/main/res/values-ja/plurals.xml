@@ -64,8 +64,36 @@
         <item quantity="one">合計%1$d件の古いチャプター</item>
         <item quantity="other">合計%1$d件の古いチャプター</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">このインポートで %1$d 件の重複の可能性があるグループが取り込まれました。</item>
+        <item quantity="other">このインポートで %1$d 件の重複の可能性があるグループが取り込まれました。</item>
+    </plurals>
     <plurals name="favourites_folder_works">
         <item quantity="one">%1$d 作品</item>
         <item quantity="other">%1$d 作品</item>
+    </plurals>
+    <plurals name="search_failure_count">
+        <item quantity="one">%d 件失敗</item>
+        <item quantity="other">%d 件失敗</item>
+    </plurals>
+    <plurals name="search_result_count">
+        <item quantity="one">%d 件の結果</item>
+        <item quantity="other">%d 件の結果</item>
+    </plurals>
+    <plurals name="search_result_count_so_far">
+        <item quantity="one">これまでに %d 件の結果</item>
+        <item quantity="other">これまでに %d 件の結果</item>
+    </plurals>
+    <plurals name="search_retrying_sources">
+        <item quantity="one">%d 件のソースを再試行中…</item>
+        <item quantity="other">%d 件のソースを再試行中…</item>
+    </plurals>
+    <plurals name="search_source_progress">
+        <item quantity="one">%1$d/%2$d ソース</item>
+        <item quantity="other">%1$d/%2$d ソース</item>
+    </plurals>
+    <plurals name="search_sources_searched">
+        <item quantity="one">%d 件のソースを検索済み</item>
+        <item quantity="other">%d 件のソースを検索済み</item>
     </plurals>
 </resources>

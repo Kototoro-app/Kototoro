@@ -14,4 +14,9 @@ data class SearchNavigationRequest(
     val pinnedOnly: Boolean,
     val hideEmpty: Boolean,
     val requestId: Long,
+    /**
+     * When true (e.g. tapping a Home recent search chip), the overlay reuses the user's existing
+     * saved Extensions search defaults instead of overwriting them with the request's fields.
+     */
+    val useSavedDefaults: Boolean = false,
 )

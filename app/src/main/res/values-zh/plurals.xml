@@ -64,8 +64,36 @@
         <item quantity="one">%1$d 个条目连续 %2$d 次或更多检查失败</item>
         <item quantity="other">%1$d 个条目连续 %2$d 次或更多检查失败</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">本次导入包含 %1$d 组可能的重复内容。</item>
+        <item quantity="other">本次导入包含 %1$d 组可能的重复内容。</item>
+    </plurals>
     <plurals name="favourites_folder_works">
         <item quantity="one">%1$d 部作品</item>
         <item quantity="other">%1$d 部作品</item>
+    </plurals>
+    <plurals name="search_result_count">
+        <item quantity="one">%d 个结果</item>
+        <item quantity="other">%d 个结果</item>
+    </plurals>
+    <plurals name="search_result_count_so_far">
+        <item quantity="one">目前 %d 个结果</item>
+        <item quantity="other">目前 %d 个结果</item>
+    </plurals>
+    <plurals name="search_source_progress">
+        <item quantity="one">%1$d/%2$d 个图源</item>
+        <item quantity="other">%1$d/%2$d 个图源</item>
+    </plurals>
+    <plurals name="search_failure_count">
+        <item quantity="one">%d 个失败</item>
+        <item quantity="other">%d 个失败</item>
+    </plurals>
+    <plurals name="search_sources_searched">
+        <item quantity="one">已搜索 %d 个图源</item>
+        <item quantity="other">已搜索 %d 个图源</item>
+    </plurals>
+    <plurals name="search_retrying_sources">
+        <item quantity="one">正在重试 %d 个图源…</item>
+        <item quantity="other">正在重试 %d 个图源…</item>
     </plurals>
 </resources>

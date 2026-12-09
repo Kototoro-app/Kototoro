@@ -64,4 +64,36 @@
         <item quantity="one">%1$d judul gagal %2$d pemeriksaan atau lebih berturut-turut</item>
         <item quantity="other">%1$d judul gagal %2$d pemeriksaan atau lebih berturut-turut</item>
     </plurals>
+    <plurals name="external_import_result_duplicates">
+        <item quantity="one">Impor ini membawa %1$d kemungkinan grup duplikat.</item>
+        <item quantity="other">Impor ini membawa %1$d kemungkinan grup duplikat.</item>
+    </plurals>
+    <plurals name="favourites_folder_works">
+        <item quantity="one">%1$d karya</item>
+        <item quantity="other">%1$d karya</item>
+    </plurals>
+    <plurals name="search_failure_count">
+        <item quantity="one">%d gagal</item>
+        <item quantity="other">%d gagal</item>
+    </plurals>
+    <plurals name="search_result_count">
+        <item quantity="one">%d hasil</item>
+        <item quantity="other">%d hasil</item>
+    </plurals>
+    <plurals name="search_result_count_so_far">
+        <item quantity="one">Sejauh ini %d hasil</item>
+        <item quantity="other">Sejauh ini %d hasil</item>
+    </plurals>
+    <plurals name="search_retrying_sources">
+        <item quantity="one">Mencoba ulang %d sumber…</item>
+        <item quantity="other">Mencoba ulang %d sumber…</item>
+    </plurals>
+    <plurals name="search_source_progress">
+        <item quantity="one">%1$d/%2$d sumber</item>
+        <item quantity="other">%1$d/%2$d sumber</item>
+    </plurals>
+    <plurals name="search_sources_searched">
+        <item quantity="one">%d sumber dicari</item>
+        <item quantity="other">%d sumber dicari</item>
+    </plurals>
 </resources>

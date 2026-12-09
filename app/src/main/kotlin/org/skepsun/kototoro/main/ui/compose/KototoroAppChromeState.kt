@@ -10,9 +10,11 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.skepsun.kototoro.core.ui.compose.HeroTransitionPhase
+import org.skepsun.kototoro.search.ui.compose.SearchNavigationRequest
 
 /**
  * State holder for the KototoroApp chrome: search overlay visibility, details chrome
@@ -30,6 +32,9 @@ class KototoroAppChromeState internal constructor(
     private val _isSearchOverlayMounted: MutableState<Boolean>,
     private val _searchOverlayInitialQuery: MutableState<String>,
     private val _isSearchOverlayQueryCommitted: MutableState<Boolean>,
+    private val _searchOverlayProgress: MutableState<Float>,
+    private val _searchAnchorBoundsInRoot: MutableState<Rect?>,
+    private val _searchOverlayInitialExtensionRequest: MutableState<SearchNavigationRequest?>,
     private val _isDetailsChromeTransitionPending: MutableState<Boolean>,
     private val _detailsBottomPanelExpansion: MutableState<Float>,
     private val _detailsBottomObstruction: MutableState<Dp>,
@@ -44,6 +49,9 @@ class KototoroAppChromeState internal constructor(
     val isSearchOverlayMounted: State<Boolean> = _isSearchOverlayMounted
     val searchOverlayInitialQuery: State<String> = _searchOverlayInitialQuery
     val isSearchOverlayQueryCommitted: State<Boolean> = _isSearchOverlayQueryCommitted
+    val searchOverlayProgress: State<Float> = _searchOverlayProgress
+    val searchAnchorBoundsInRoot: State<Rect?> = _searchAnchorBoundsInRoot
+    val searchOverlayInitialExtensionRequest: State<SearchNavigationRequest?> = _searchOverlayInitialExtensionRequest
     val isDetailsChromeTransitionPending: State<Boolean> = _isDetailsChromeTransitionPending
     val detailsBottomPanelExpansion: State<Float> = _detailsBottomPanelExpansion
     val detailsBottomObstruction: State<Dp> = _detailsBottomObstruction
@@ -68,6 +76,18 @@ class KototoroAppChromeState internal constructor(
 
     fun setSearchOverlayQueryCommitted(value: Boolean) {
         _isSearchOverlayQueryCommitted.value = value
+    }
+
+    fun setSearchOverlayProgress(value: Float) {
+        _searchOverlayProgress.value = value
+    }
+
+    fun setSearchAnchorBoundsInRoot(value: Rect?) {
+        _searchAnchorBoundsInRoot.value = value
+    }
+
+    fun setSearchOverlayInitialExtensionRequest(value: SearchNavigationRequest?) {
+        _searchOverlayInitialExtensionRequest.value = value
     }
 
     fun setDetailsChromeTransitionPending(value: Boolean) {
@@ -113,6 +133,9 @@ fun rememberKototoroAppChromeState(): KototoroAppChromeState {
     val isSearchOverlayMounted = rememberSaveable { mutableStateOf(false) }
     val searchOverlayInitialQuery = rememberSaveable { mutableStateOf("") }
     val isSearchOverlayQueryCommitted = rememberSaveable { mutableStateOf(false) }
+    val searchOverlayProgress = remember { mutableFloatStateOf(0f) }
+    val searchAnchorBoundsInRoot = remember { mutableStateOf<Rect?>(null) }
+    val searchOverlayInitialExtensionRequest = remember { mutableStateOf<SearchNavigationRequest?>(null) }
     val isDetailsChromeTransitionPending = rememberSaveable { mutableStateOf(false) }
     val detailsBottomPanelExpansion = remember { mutableFloatStateOf(0f) }
     val detailsBottomObstruction = remember { mutableStateOf(0.dp) }
@@ -127,6 +150,9 @@ fun rememberKototoroAppChromeState(): KototoroAppChromeState {
         _isSearchOverlayMounted = isSearchOverlayMounted,
         _searchOverlayInitialQuery = searchOverlayInitialQuery,
         _isSearchOverlayQueryCommitted = isSearchOverlayQueryCommitted,
+        _searchOverlayProgress = searchOverlayProgress,
+        _searchAnchorBoundsInRoot = searchAnchorBoundsInRoot,
+        _searchOverlayInitialExtensionRequest = searchOverlayInitialExtensionRequest,
         _isDetailsChromeTransitionPending = isDetailsChromeTransitionPending,
         _detailsBottomPanelExpansion = detailsBottomPanelExpansion,
         _detailsBottomObstruction = detailsBottomObstruction,
