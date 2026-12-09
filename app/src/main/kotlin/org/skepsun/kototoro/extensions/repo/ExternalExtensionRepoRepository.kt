@@ -103,6 +103,25 @@ class ExternalExtensionRepoRepository @Inject constructor(
         dao.delete(repo.type, repo.baseUrl)
     }
 
+    /**
+     * Stores a user-edited display name. [refresh] keeps this name instead of the one
+     * published by the index, so a rename survives every repository refresh.
+     */
+    suspend fun rename(type: ExternalExtensionType, baseUrl: String, name: String) {
+        val existing = dao.get(type, baseUrl) ?: return
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        // displayName prefers shortName, so it has to be cleared for the user name to show.
+        if (existing.name == trimmed && existing.shortName == null) return
+        dao.upsert(
+            existing.copy(
+                name = trimmed,
+                shortName = null,
+                updatedAt = System.currentTimeMillis(),
+            ),
+        )
+    }
+
     suspend fun refresh(type: ExternalExtensionType) {
         upgradeLegacyCloudstreamReposIfNeeded(type)
         getByType(type).forEach { refresh(it) }
@@ -111,9 +130,15 @@ class ExternalExtensionRepoRepository @Inject constructor(
     suspend fun refresh(repo: ExternalExtensionRepo) {
         val refreshed = runCatching { service.fetchRepoDetails(repo.baseUrl, repo.type) }
         val now = System.currentTimeMillis()
+        // Read the row again: it may have been renamed or deleted while the request was running.
+        val current = dao.get(repo.type, repo.baseUrl)?.toDomain() ?: return
         val entity = if (refreshed.isSuccess) {
             refreshed.getOrThrow().copy(
-                createdAt = repo.createdAt,
+                // Keep the locally stored name: it may be a user rename. The index only names
+                // the repository on first add, a refresh must not revert it.
+                name = current.name,
+                shortName = current.shortName,
+                createdAt = current.createdAt,
                 updatedAt = now,
                 lastSuccessAt = now,
                 lastError = null,
@@ -121,7 +146,7 @@ class ExternalExtensionRepoRepository @Inject constructor(
         } else {
             val error = refreshed.exceptionOrNull()
             Log.e(TAG, "refresh:failed type=${repo.type} baseUrl=${repo.baseUrl} message=${error?.message}", error)
-            repo.copy(
+            current.copy(
                 updatedAt = now,
                 lastError = error?.getDisplayMessage(appContext.resources)
                     ?: appContext.getString(R.string.extension_repository_refresh_failed_message),
@@ -183,6 +208,9 @@ class ExternalExtensionRepoRepository @Inject constructor(
                                 dao.delete(type, repo.baseUrl)
                                 dao.upsert(
                                     resolved.copy(
+                                        // Keep a user rename across the legacy address migration.
+                                        name = repo.name,
+                                        shortName = repo.shortName,
                                         createdAt = repo.createdAt,
                                         updatedAt = maxOf(repo.updatedAt, System.currentTimeMillis()),
                                         lastSuccessAt = maxOf(repo.lastSuccessAt, System.currentTimeMillis()),
@@ -205,8 +233,9 @@ class ExternalExtensionRepoRepository @Inject constructor(
 
     private suspend fun clearCatalogRefreshError(repo: ExternalExtensionRepo) {
         if (repo.lastError == null) return
+        val current = dao.get(repo.type, repo.baseUrl)?.toDomain() ?: return
         dao.upsert(
-            repo.copy(
+            current.copy(
                 updatedAt = System.currentTimeMillis(),
                 lastError = null,
             ).toEntity(),
@@ -214,8 +243,9 @@ class ExternalExtensionRepoRepository @Inject constructor(
     }
 
     private suspend fun markCatalogRefreshFailed(repo: ExternalExtensionRepo, error: Throwable) {
+        val current = dao.get(repo.type, repo.baseUrl)?.toDomain() ?: return
         dao.upsert(
-            repo.copy(
+            current.copy(
                 updatedAt = System.currentTimeMillis(),
                 lastError = error.getDisplayMessage(appContext.resources),
             ).toEntity(),
