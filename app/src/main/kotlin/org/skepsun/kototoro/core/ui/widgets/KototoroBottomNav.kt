@@ -37,6 +37,8 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
@@ -54,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.zIndex
 import kotlin.math.roundToInt
@@ -78,8 +81,10 @@ import org.skepsun.kototoro.core.ui.theme.LocalInterfaceStyle
 import org.skepsun.kototoro.core.ui.glass.GlassComponentRole
 import org.skepsun.kototoro.core.ui.glass.GlassDefaults
 import org.skepsun.kototoro.core.ui.glass.GlassSurface
+import org.skepsun.kototoro.core.ui.glass.GlassSurfaceRoute
 import org.skepsun.kototoro.core.ui.glass.GlassStyle
 import org.skepsun.kototoro.core.ui.glass.backdropSurfaceAlpha
+import org.skepsun.kototoro.core.ui.glass.currentGlassSurfaceRoute
 import org.skepsun.kototoro.core.ui.glass.rememberGlassPrefsOrFallback
 import org.skepsun.kototoro.core.ui.theme.isDarkTheme
 import org.skepsun.kototoro.core.util.FoldableUtils
@@ -488,19 +493,43 @@ private fun MainNavBottomContainer(
     modifier: Modifier,
     style: GlassStyle,
     shape: Shape,
-    exportedBackdrop: LayerBackdrop? = null,
+    shellBackdrop: LayerBackdrop? = null,
     lensEnabled: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
     GlassSurface(
-        modifier = modifier,
+        // Capture the finished shell, including its outline clip and rim. drawBackdrop's
+        // exported material is recorded inside that clip and below the rim modifiers.
+        modifier = if (shellBackdrop != null) modifier.layerBackdrop(shellBackdrop) else modifier,
         style = style,
         shape = shape,
         componentRole = GlassComponentRole.BottomBar,
-        exportedBackdrop = exportedBackdrop,
         lensEnabled = lensEnabled,
         content = content,
     )
+}
+
+@Composable
+private fun rememberBottomNavShellBackdrop(
+    pressProgress: Float,
+    indicatorOffset: IntOffset,
+    indicatorSize: IntSize,
+): LayerBackdrop {
+    val progress by rememberUpdatedState(pressProgress)
+    val indicatorCenter by rememberUpdatedState(
+        Offset(indicatorOffset.x + indicatorSize.width / 2f, indicatorOffset.y + indicatorSize.height / 2f),
+    )
+    val drawShell: ContentDrawScope.() -> Unit = remember {
+        capture@{
+            // Use the catalog's 8dp height difference to set a uniform scale around the lens.
+            val inset = 8.dp.toPx() * progress.coerceIn(0f, 1f)
+            val shellScale = 1f - (inset / size.height.coerceAtLeast(1f)).coerceAtMost(1f)
+            val center = indicatorCenter
+            val pivot = if (layoutDirection == LayoutDirection.Rtl) center.copy(x = size.width - center.x) else center
+            scale(scaleX = shellScale, scaleY = shellScale, pivot = pivot) { this@capture.drawContent() }
+        }
+    }
+    return rememberLayerBackdrop(onDraw = drawShell)
 }
 
 internal data class BottomNavPillEffectSpec(
@@ -686,16 +715,6 @@ private fun FloatingBottomNavRow(
     modifier: Modifier = Modifier,
 ) {
     val backdrop = LocalLiquidGlassBackdrop.current
-    val navigationShellBackdrop = rememberLayerBackdrop()
-    val navigationContentBackdrop = rememberLayerBackdrop()
-    val indicatorBackdrop = if (backdrop != null) {
-        // BiliPai/InstallerX ordering: page, tinted dock material, then dock
-        // foreground. The moving indicator samples all three, while the
-        // shell's final hairline/highlight stays outside the capture.
-        rememberCombinedBackdrop(backdrop, navigationShellBackdrop, navigationContentBackdrop)
-    } else {
-        null
-    }
     val isIosStyle = LocalInterfaceStyle.current == InterfaceStyle.IOS
     // The shared moving capsule is the indicator for the labels-below
     // arrangement (labels-below + non-full-width previously had no capsule at
@@ -837,6 +856,15 @@ private fun FloatingBottomNavRow(
     val indicatorOffset = if (isIndicatorDirectlyPositioned) targetIndicatorOffset else animatedIndicatorOffset
     val indicatorSize = if (isIndicatorDirectlyPositioned) targetIndicatorSize else animatedIndicatorSize
     val pillEffectProgress = maxOf(pillSelectPulse.value, pillPressProgress.value)
+    val navigationShellBackdrop = rememberBottomNavShellBackdrop(pillEffectProgress, indicatorOffset, indicatorSize)
+    val navigationContentBackdrop = rememberLayerBackdrop()
+    val indicatorBackdrop = if (useSharedLiquidGlassPill && backdrop != null &&
+        currentGlassSurfaceRoute(backdrop, GlassComponentRole.BottomBar) == GlassSurfaceRoute.Live
+    ) {
+        rememberCombinedBackdrop(backdrop, navigationShellBackdrop, navigationContentBackdrop)
+    } else {
+        null
+    }
     Box(
         modifier = modifier
             .onGloballyPositioned { coordinates ->
@@ -849,7 +877,7 @@ private fun FloatingBottomNavRow(
             modifier = Modifier.matchParentSize(),
             style = barStyle,
             shape = barShape,
-            exportedBackdrop = navigationShellBackdrop,
+            shellBackdrop = navigationShellBackdrop.takeIf { indicatorBackdrop != null },
         ) {}
         if (useSharedLiquidGlassPill && targetIndicatorSize != IntSize.Zero) {
             val indicatorShape = Capsule()
@@ -867,7 +895,7 @@ private fun FloatingBottomNavRow(
                     .zIndex(2f)
                     .mainNavBackdrop(
                         shape = indicatorShape,
-                        enabled = backdrop != null,
+                        enabled = indicatorBackdrop != null,
                         backdrop = indicatorBackdrop,
                         selectionTint = pillSelectionTint,
                         pressProgress = { pillEffectProgress },
@@ -1137,13 +1165,6 @@ private fun FullWidthFloatingBottomNavRow(
     modifier: Modifier = Modifier,
 ) {
     val backdrop = LocalLiquidGlassBackdrop.current
-    val navigationShellBackdrop = rememberLayerBackdrop()
-    val navigationContentBackdrop = rememberLayerBackdrop()
-    val indicatorBackdrop = if (backdrop != null) {
-        rememberCombinedBackdrop(backdrop, navigationShellBackdrop, navigationContentBackdrop)
-    } else {
-        null
-    }
     val accentColor = accentOverride ?: MaterialTheme.colorScheme.primary
     val pillSelectionTint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
     // pointerInput blocks only restart when their keys change, so any parameter
@@ -1265,6 +1286,15 @@ private fun FullWidthFloatingBottomNavRow(
     val indicatorOffset = if (isIndicatorDirectlyPositioned) targetIndicatorOffset else animatedIndicatorOffset
     val indicatorSize = if (isIndicatorDirectlyPositioned) targetIndicatorSize else animatedIndicatorSize
     val pillEffectProgress = maxOf(pillSelectPulse.value, pillPressProgress.value)
+    val navigationShellBackdrop = rememberBottomNavShellBackdrop(pillEffectProgress, indicatorOffset, indicatorSize)
+    val navigationContentBackdrop = rememberLayerBackdrop()
+    val indicatorBackdrop = if (capsuleEnabled && backdrop != null &&
+        currentGlassSurfaceRoute(backdrop, GlassComponentRole.BottomBar) == GlassSurfaceRoute.Live
+    ) {
+        rememberCombinedBackdrop(backdrop, navigationShellBackdrop, navigationContentBackdrop)
+    } else {
+        null
+    }
     Box(
         modifier = modifier.onGloballyPositioned { coordinates ->
             containerPositionInRoot = coordinates.positionInRoot()
@@ -1276,7 +1306,7 @@ private fun FullWidthFloatingBottomNavRow(
             modifier = Modifier.matchParentSize(),
             style = barStyle,
             shape = barShape,
-            exportedBackdrop = navigationShellBackdrop,
+            shellBackdrop = navigationShellBackdrop.takeIf { indicatorBackdrop != null },
         ) {}
         if (capsuleEnabled && targetIndicatorSize != IntSize.Zero) {
             Box(
@@ -1293,7 +1323,7 @@ private fun FullWidthFloatingBottomNavRow(
                     .zIndex(2f)
                     .mainNavBackdrop(
                         shape = Capsule(),
-                        enabled = backdrop != null,
+                        enabled = indicatorBackdrop != null,
                         backdrop = indicatorBackdrop,
                         selectionTint = pillSelectionTint,
                         pressProgress = { pillEffectProgress },
