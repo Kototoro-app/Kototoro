@@ -1,0 +1,297 @@
+package org.skepsun.kototoro.tracking.discovery.data
+
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
+import java.io.IOException
+import java.net.SocketTimeoutException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.core.prefs.AppSettings
+import org.skepsun.kototoro.parsers.model.ContentType
+import org.skepsun.kototoro.scrobbling.anilist.data.AniListRepository
+import org.skepsun.kototoro.scrobbling.bangumi.data.BangumiRepository
+import org.skepsun.kototoro.scrobbling.common.domain.ScrobblerRepositoryMap
+import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerContent
+import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
+import org.skepsun.kototoro.scrobbling.kitsu.data.KitsuRepository
+import org.skepsun.kototoro.scrobbling.mal.data.MALRepository
+import org.skepsun.kototoro.scrobbling.mangaupdates.data.MangaUpdatesRepository
+import org.skepsun.kototoro.scrobbling.mangaupdates.data.parseMangaUpdatesJson
+import org.skepsun.kototoro.scrobbling.shikimori.data.ShikimoriRepository
+import org.skepsun.kototoro.scrobbling.simkl.data.SimklRepository
+import org.skepsun.kototoro.scrobbling.tmdb.data.TmdbRepository
+import org.skepsun.kototoro.tracking.discovery.domain.EntityType
+import org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteCatalog
+
+class DefaultTrackingSiteDiscoveryServiceSearchTest {
+
+    private val repositoryMap = mockk<ScrobblerRepositoryMap>(relaxed = true)
+    private val aniListRepository = mockk<AniListRepository>()
+    private val bangumiRepository = mockk<BangumiRepository>()
+    private val kitsuRepository = mockk<KitsuRepository>()
+    private val malRepository = mockk<MALRepository>()
+    private val mangaUpdatesRepository = mockk<MangaUpdatesRepository>()
+    private val shikimoriRepository = mockk<ShikimoriRepository>()
+    private val simklRepository = mockk<SimklRepository>()
+    private val tmdbRepository = mockk<TmdbRepository>()
+    private val cacheRepository = mockk<TrackingSiteCacheRepository>(relaxed = true)
+    private val appSettings = mockk<AppSettings>(relaxed = true)
+    private var nsfwDisabled: Boolean = false
+
+    @BeforeEach
+    fun setUp() {
+        nsfwDisabled = false
+        every { appSettings.isNsfwContentDisabled } answers { nsfwDisabled }
+    }
+
+    private val service = DefaultTrackingSiteDiscoveryService(
+        repositoryMap = repositoryMap,
+        aniListRepository = aniListRepository,
+        bangumiRepository = bangumiRepository,
+        kitsuRepository = kitsuRepository,
+        malRepository = malRepository,
+        mangaUpdatesRepository = mangaUpdatesRepository,
+        shikimoriRepository = shikimoriRepository,
+        simklRepository = simklRepository,
+        tmdbRepository = tmdbRepository,
+        cacheRepository = cacheRepository,
+        appSettings = appSettings,
+    )
+
+    private fun item(id: Long, name: String) = ScrobblerContent(
+        id = id,
+        name = name,
+        altName = null,
+        cover = null,
+        url = "https://example.test/$id",
+    )
+
+    @Test
+    fun `anilist search routes manga, novel, video, and interleaved all queries accurately`() = runBlocking {
+        coEvery { aniListRepository.searchMedia("frieren", 0, "MANGA", listOf("MANGA", "ONE_SHOT"), any(), any()) } returns
+            listOf(item(1L, "Frieren Manga"))
+        coEvery { aniListRepository.searchMedia("frieren", 0, "MANGA", listOf("NOVEL"), any(), any()) } returns
+            listOf(item(2L, "Frieren Novel"))
+        coEvery { aniListRepository.searchMedia("frieren", 0, "ANIME", null, any(), any()) } returns
+            listOf(item(10L, "Anime 1"), item(11L, "Anime 2"))
+        coEvery { aniListRepository.searchMedia("frieren", 0, "MANGA", null, any(), any()) } returns
+            listOf(item(20L, "Manga 1"), item(21L, "Manga 2"))
+
+        val manga = service.search(TrackingSiteCatalog(ScrobblerService.ANILIST, "frieren", ContentType.MANGA))
+        val novel = service.search(TrackingSiteCatalog(ScrobblerService.ANILIST, "frieren", ContentType.NOVEL))
+        val video = service.search(TrackingSiteCatalog(ScrobblerService.ANILIST, "frieren", ContentType.VIDEO))
+        val all = service.search(TrackingSiteCatalog(ScrobblerService.ANILIST, "frieren", null))
+
+        assertEquals(listOf(1L), manga.map { it.remoteId })
+        assertEquals(listOf(2L), novel.map { it.remoteId })
+        assertEquals(listOf(10L, 11L), video.map { it.remoteId })
+        assertEquals(listOf(10L, 20L, 11L, 21L), all.map { it.remoteId })
+    }
+
+    @Test
+    fun `shikimori and kitsu filter novel vs manga kinds`() = runBlocking {
+        coEvery { shikimoriRepository.searchManga("rezero", 0, "novel,light_novel", false) } returns listOf(item(5L, "LN"))
+        coEvery { kitsuRepository.searchManga("rezero", 0, "manga,manhwa,manhua,oneshot,oel,doujin") } returns listOf(item(6L, "Manga"))
+
+        val shikiNovels = service.search(TrackingSiteCatalog(ScrobblerService.SHIKIMORI, "rezero", ContentType.NOVEL))
+        val kitsuManga = service.search(TrackingSiteCatalog(ScrobblerService.KITSU, "rezero", ContentType.MANGA))
+
+        assertEquals(listOf(5L), shikiNovels.map { it.remoteId })
+        assertEquals(listOf(6L), kitsuManga.map { it.remoteId })
+        coVerify(exactly = 0) { shikimoriRepository.findAnime(any(), any(), any()) }
+        coVerify(exactly = 0) { kitsuRepository.findAnime(any(), any()) }
+    }
+
+    @Test
+    fun `mangaupdates keyword search respects reading types across manga, novel, and all plus pagination`() = runBlocking {
+        val mangaTypes = listOf("Manga", "Manhwa", "Manhua", "Doujinshi", "OEL")
+        coEvery { mangaUpdatesRepository.searchSeries("berserk", 0, mangaTypes) } returns listOf(item(1L, "Page 1"))
+        coEvery { mangaUpdatesRepository.searchSeries("berserk", 100, mangaTypes) } returns listOf(item(2L, "Page 2"))
+        coEvery { mangaUpdatesRepository.searchSeries("spice", 0, listOf("Novel")) } returns listOf(item(3L, "Novel Page 1"))
+        coEvery { mangaUpdatesRepository.searchSeries("spice", 0, null) } returns listOf(item(4L, "All Page 1"))
+        coEvery { malRepository.searchEntities(EntityType.CHARACTER, "guts") } returns listOf(item(10L, "Guts"))
+
+        val muPage0 = service.search(TrackingSiteCatalog(ScrobblerService.MANGAUPDATES, "berserk", ContentType.MANGA, page = 0))
+        val muPage1 = service.search(TrackingSiteCatalog(ScrobblerService.MANGAUPDATES, "berserk", ContentType.MANGA, page = 1))
+        val muNovel = service.search(TrackingSiteCatalog(ScrobblerService.MANGAUPDATES, "spice", ContentType.NOVEL, page = 0))
+        val muAll = service.search(TrackingSiteCatalog(ScrobblerService.MANGAUPDATES, "spice", null, page = 0))
+        val malCharsPage0 = service.searchEntities(ScrobblerService.MAL, EntityType.CHARACTER, "guts", page = 0)
+        val malCharsPage1 = service.searchEntities(ScrobblerService.MAL, EntityType.CHARACTER, "guts", page = 1)
+
+        assertEquals(listOf(1L), muPage0.map { it.remoteId })
+        assertEquals(listOf(2L), muPage1.map { it.remoteId })
+        assertEquals(listOf(3L), muNovel.map { it.remoteId })
+        assertEquals(listOf(4L), muAll.map { it.remoteId })
+        assertEquals(listOf(10L), malCharsPage0.map { it.remoteId })
+        assertEquals(emptyList<Long>(), malCharsPage1.map { it.remoteId })
+        coVerify(exactly = 1) { malRepository.searchEntities(EntityType.CHARACTER, "guts") }
+    }
+
+    @Test
+    fun `kitsu, mal, shikimori, and bangumi propagate errors when all launched search branches fail`() = runBlocking {
+        coEvery { kitsuRepository.searchManga("offline", 0, any()) } throws IOException("kitsu down")
+        coEvery { malRepository.searchAnime("offline", 0, 20, true) } throws IOException("mal down")
+        coEvery { shikimoriRepository.findAnime("offline", 0, false) } throws IOException("shiki anime down")
+        coEvery { shikimoriRepository.searchManga("offline", 0, null, false) } returns listOf(item(42L, "Partial Survival"))
+
+        assertThrows(IOException::class.java) {
+            runBlocking { service.search(TrackingSiteCatalog(ScrobblerService.KITSU, "offline", ContentType.MANGA)) }
+        }
+        assertThrows(IOException::class.java) {
+            runBlocking { service.search(TrackingSiteCatalog(ScrobblerService.MAL, "offline", ContentType.VIDEO)) }
+        }
+        // Partial failure still returns the surviving branch when searching All.
+        val partial = service.search(TrackingSiteCatalog(ScrobblerService.SHIKIMORI, "offline", null))
+        assertEquals(listOf(42L), partial.map { it.remoteId })
+    }
+
+    @Test
+    fun `global NSFW restriction hides Kitsu ecchi category and propagates to AniList, MAL, and Shikimori`() = runBlocking {
+        nsfwDisabled = true
+        val kitsuCaps = service.getCapabilities(ScrobblerService.KITSU)
+        assertFalse(kitsuCaps.discoveryCategories.any { it.id == "ecchi" })
+
+        coEvery {
+            aniListRepository.getTrending(
+                mediaType = "MANGA",
+                sort = "TRENDING_DESC",
+                page = 1,
+                perPage = any(),
+                format = null,
+                countryOfOrigin = null,
+                allowAdult = false,
+            )
+        } returns listOf(item(1L, "Clean Manga"))
+        coEvery {
+            aniListRepository.searchMedia("test", 0, "MANGA", any(), any(), allowAdult = false)
+        } returns listOf(item(4L, "Clean AniList"))
+        coEvery { malRepository.searchManga("test", 0, limit = 20, nsfw = false) } returns listOf(item(2L, "Clean MAL"))
+        coEvery { shikimoriRepository.searchManga("test", 0, any(), censored = true) } returns listOf(item(3L, "Clean Shiki"))
+
+        val al = service.getTrending(TrackingSiteCatalog(ScrobblerService.ANILIST, category = "al_manga_trending"))
+        val mal = service.search(TrackingSiteCatalog(ScrobblerService.MAL, "test", ContentType.MANGA))
+        val shiki = service.search(TrackingSiteCatalog(ScrobblerService.SHIKIMORI, "test", ContentType.MANGA))
+
+        assertTrue(al.map { it.remoteId } == listOf(1L))
+        val alSearch = service.search(TrackingSiteCatalog(ScrobblerService.ANILIST, "test", ContentType.MANGA))
+        assertTrue(alSearch.map { it.remoteId } == listOf(4L))
+        assertTrue(mal.map { it.remoteId } == listOf(2L))
+        assertTrue(shiki.map { it.remoteId } == listOf(3L))
+    }
+
+    @Test
+    fun `All media searches run concurrently within the provider request budget`() = runTest {
+        coEvery { kitsuRepository.findAnime("both", 0) } coAnswers {
+            delay(7_000)
+            listOf(item(1L, "Anime"))
+        }
+        coEvery { kitsuRepository.searchManga("both", 0, null) } coAnswers {
+            delay(7_000)
+            listOf(item(2L, "Manga"))
+        }
+
+        val items = service.search(TrackingSiteCatalog(ScrobblerService.KITSU, "both", null))
+
+        assertEquals(listOf(1L, 2L), items.map { it.remoteId })
+        assertEquals(7_000L, testScheduler.currentTime)
+    }
+
+    @Test
+    fun `a timed out media request preserves a sibling match and fails when that sibling is empty`() = runTest {
+        coEvery { kitsuRepository.findAnime("partial", 0) } returns listOf(item(1L, "Anime"))
+        coEvery { kitsuRepository.searchManga("partial", 0, null) } coAnswers { awaitCancellation() }
+        coEvery { kitsuRepository.findAnime("empty", 0) } returns emptyList()
+        coEvery { kitsuRepository.searchManga("empty", 0, null) } coAnswers { awaitCancellation() }
+
+        val items = service.search(TrackingSiteCatalog(ScrobblerService.KITSU, "partial", null))
+        assertEquals(listOf(1L), items.map { it.remoteId })
+        assertEquals(12_000L, testScheduler.currentTime)
+
+        val failure = runCatching { service.search(TrackingSiteCatalog(ScrobblerService.KITSU, "empty", null)) }
+        assertTrue(failure.exceptionOrNull() is SocketTimeoutException)
+        assertEquals(24_000L, testScheduler.currentTime)
+    }
+
+    @Test
+    fun `merged All-media search throws on empty plus failure, keeps partial matches, and propagates cancellation`() = runBlocking {
+        // Kitsu (searchMergedDual): failure + empty -> throws (both directions)
+        coEvery { kitsuRepository.findAnime("mixed1", 0) } throws IOException("anime failed")
+        coEvery { kitsuRepository.searchManga("mixed1", 0, null) } returns emptyList()
+        assertThrows(IOException::class.java) {
+            runBlocking { service.search(TrackingSiteCatalog(ScrobblerService.KITSU, "mixed1", null)) }
+        }
+
+        coEvery { kitsuRepository.findAnime("mixed2", 0) } returns emptyList()
+        coEvery { kitsuRepository.searchManga("mixed2", 0, null) } throws IOException("manga failed")
+        assertThrows(IOException::class.java) {
+            runBlocking { service.search(TrackingSiteCatalog(ScrobblerService.KITSU, "mixed2", null)) }
+        }
+
+        // Empty + empty -> successful empty search
+        coEvery { kitsuRepository.findAnime("none", 0) } returns emptyList()
+        coEvery { kitsuRepository.searchManga("none", 0, null) } returns emptyList()
+        assertEquals(emptyList<Long>(), service.search(TrackingSiteCatalog(ScrobblerService.KITSU, "none", null)).map { it.remoteId })
+
+        // Cancellation propagates instead of becoming an empty or IO failure
+        coEvery { kitsuRepository.findAnime("cancel", 0) } throws CancellationException("cancelled")
+        coEvery { kitsuRepository.searchManga("cancel", 0, null) } returns listOf(item(99L, "Ignored"))
+        assertThrows(CancellationException::class.java) {
+            runBlocking { service.search(TrackingSiteCatalog(ScrobblerService.KITSU, "cancel", null)) }
+        }
+
+        // AniList All shares the same rule: failure + empty -> throws, failure + match -> returns match
+        coEvery { aniListRepository.searchMedia("al_mixed", 0, "ANIME", null, any(), any()) } throws IOException("al anime fail")
+        coEvery { aniListRepository.searchMedia("al_mixed", 0, "MANGA", null, any(), any()) } returns emptyList()
+        assertThrows(IOException::class.java) {
+            runBlocking { service.search(TrackingSiteCatalog(ScrobblerService.ANILIST, "al_mixed", null)) }
+        }
+
+        coEvery { aniListRepository.searchMedia("al_partial", 0, "ANIME", null, any(), any()) } throws IOException("al anime fail")
+        coEvery { aniListRepository.searchMedia("al_partial", 0, "MANGA", null, any(), any()) } returns listOf(item(7L, "Manga Match"))
+        assertEquals(
+            listOf(7L),
+            service.search(TrackingSiteCatalog(ScrobblerService.ANILIST, "al_partial", null)).map { it.remoteId },
+        )
+    }
+
+    @Test
+    fun `parseMangaUpdatesJson rejects HTTP 400 validation envelopes and accepts 200 empty results`() {
+        val req = Request.Builder().url("https://api.mangaupdates.com/v1/series/search").build()
+        val errorResponse = Response.Builder()
+            .request(req)
+            .protocol(Protocol.HTTP_1_1)
+            .code(400)
+            .message("Bad Request")
+            .body("""{"status":"exception","reason":"Field Validation Error"}""".toResponseBody("application/json".toMediaType()))
+            .build()
+        assertThrows(IOException::class.java) {
+            parseMangaUpdatesJson(errorResponse)
+        }
+
+        val okEmptyResponse = Response.Builder()
+            .request(req)
+            .protocol(Protocol.HTTP_1_1)
+            .code(200)
+            .message("OK")
+            .body("""{"total_hits":0,"results":[]}""".toResponseBody("application/json".toMediaType()))
+            .build()
+        val parsed = parseMangaUpdatesJson(okEmptyResponse)
+        assertEquals(0, parsed.optJSONArray("results")?.length())
+    }
+}

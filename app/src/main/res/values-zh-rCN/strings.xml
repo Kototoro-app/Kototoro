@@ -4651,4 +4651,20 @@
     <string name="search_include_disabled">包含已停用的来源</string>
     <string name="history_group_last_7_days">最近 7 天</string>
     <string name="history_episode_number">第 %1$s 集</string>
+    <string name="search_scope_extensions">扩展源</string>
+    <string name="search_metadata_placeholder">搜索 %1$s</string>
+    <string name="search_clear_recent">清空</string>
+    <string name="search_metadata_no_matches">在 %1$s 中未找到匹配项。可以换个关键词，或切换到扩展源。</string>
+    <string name="search_clear_library_filter">清除%1$s中的筛选</string>
+    <string name="search_switch_to_extensions">在扩展源中搜索</string>
+    <string name="search_extensions_prompt">在扩展源中搜索“%1$s”</string>
+    <string name="search_top_hit">最佳匹配</string>
+    <string name="search_more_works">更多作品</string>
+    <string name="search_quick_access">%1$s 快捷入口</string>
+    <string name="search_quick_sources">常用图源</string>
+    <string name="search_discover_on_service">探索 %1$s</string>
+    <string name="search_switch_to_metadata">在 %1$s 搜索</string>
+    <string name="search_in_library_action">在 %1$s 中搜索</string>
+    <string name="search_section_load_failed">无法加载%1$s</string>
+    <string name="search_metadata_type_to_search">输入标题以在 %1$s 中搜索。</string>
 </resources>

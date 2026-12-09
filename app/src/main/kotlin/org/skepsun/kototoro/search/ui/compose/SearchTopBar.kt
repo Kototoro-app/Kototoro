@@ -44,6 +44,8 @@ import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
 import org.skepsun.kototoro.core.ui.adaptive.tvFocusable
 import org.skepsun.kototoro.core.ui.buttons.FilledIconButton
 import org.skepsun.kototoro.core.ui.buttons.IconButton
+import org.skepsun.kototoro.core.ui.progress.CircularProgressIndicator
+import org.skepsun.kototoro.core.ui.settings.rememberSyncedSearchFieldValue
 import org.skepsun.kototoro.core.ui.theme.LocalBackgroundStyle
 
 private val SearchBarHeight = 48.dp
@@ -74,6 +76,8 @@ fun SearchPillTopBar(
     modifier: Modifier = Modifier,
     fieldModifier: Modifier = Modifier,
     pillColor: Color = searchPillColor(),
+    isLoading: Boolean = false,
+    pillContainer: (@Composable (Modifier, @Composable () -> Unit) -> Unit)? = null,
     backContainer: @Composable (@Composable () -> Unit) -> Unit = { it() },
 ) {
     val isTv = LocalUiPresentationConfig.current.isTv
@@ -103,6 +107,8 @@ fun SearchPillTopBar(
             onSubmit = onSubmit,
             placeholder = placeholder,
             color = pillColor,
+            isLoading = isLoading,
+            pillContainer = pillContainer,
             showFocusRing = isTv,
             modifier = Modifier.weight(1f).then(fieldModifier),
         )
@@ -127,14 +133,18 @@ private fun SearchPillField(
     onSubmit: () -> Unit,
     placeholder: String,
     color: Color,
+    isLoading: Boolean,
+    pillContainer: (@Composable (Modifier, @Composable () -> Unit) -> Unit)?,
     showFocusRing: Boolean,
     modifier: Modifier = Modifier,
 ) {
     var isFocused by remember { mutableStateOf(false) }
+    val fieldState = rememberSyncedSearchFieldValue(value)
+    val currentText = fieldState.value.text
     val textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface)
     BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
+        value = fieldState.value,
+        onValueChange = { fieldState.onValueChange(it, onValueChange) },
         modifier = modifier
             .height(SearchBarHeight)
             .onFocusChanged { isFocused = it.isFocused },
@@ -144,66 +154,87 @@ private fun SearchPillField(
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
         decorationBox = { innerTextField ->
-            Row(
-                modifier = Modifier
-                    .background(color, SearchPillShape)
-                    .then(
-                        if (showFocusRing && isFocused) {
-                            Modifier.border(2.dp, MaterialTheme.colorScheme.primary, SearchPillShape)
-                        } else {
-                            Modifier
-                        },
-                    )
-                    .padding(start = 16.dp, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Search,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
-                )
-                Spacer(Modifier.width(12.dp))
-                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    // A text field cannot ellipsize, so an idle long query is drawn over it.
-                    val showsSummary = !isFocused && value.isNotEmpty()
-                    Box(modifier = Modifier.fillMaxWidth().alpha(if (showsSummary) 0f else 1f)) {
-                        innerTextField()
-                    }
-                    if (value.isEmpty()) {
-                        Text(
-                            text = placeholder,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+            val focusBorder = if (showFocusRing && isFocused) {
+                Modifier.border(2.dp, MaterialTheme.colorScheme.primary, SearchPillShape)
+            } else {
+                Modifier
+            }
+            val rowContent: @Composable () -> Unit = {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(SearchBarHeight)
+                        .padding(start = 16.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (isLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
                         )
-                    } else if (showsSummary) {
-                        Text(
-                            text = value,
-                            style = textStyle,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.clearAndSetSemantics {},
-                        )
-                    }
-                }
-                if (value.isNotEmpty()) {
-                    IconButton(
-                        onClick = { onValueChange("") },
-                        modifier = Modifier
-                            .size(40.dp)
-                            .tvFocusable(shape = CircleShape, addFocusTarget = false),
-                    ) {
+                    } else {
                         Icon(
-                            imageVector = Icons.Filled.Clear,
-                            contentDescription = stringResource(R.string.clear),
+                            imageVector = Icons.Filled.Search,
+                            contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(20.dp),
                         )
                     }
-                } else {
                     Spacer(Modifier.width(12.dp))
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        // A text field cannot ellipsize, so an idle long query is drawn over it.
+                        val showsSummary = !isFocused && currentText.isNotEmpty()
+                        Box(modifier = Modifier.fillMaxWidth().alpha(if (showsSummary) 0f else 1f)) {
+                            innerTextField()
+                        }
+                        if (currentText.isEmpty()) {
+                            Text(
+                                text = placeholder,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        } else if (showsSummary) {
+                            Text(
+                                text = currentText,
+                                style = textStyle,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.clearAndSetSemantics {},
+                            )
+                        }
+                    }
+                    if (currentText.isNotEmpty()) {
+                        IconButton(
+                            onClick = { fieldState.clear(onValueChange) },
+                            modifier = Modifier
+                                .size(40.dp)
+                                .tvFocusable(shape = CircleShape, addFocusTarget = false),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Clear,
+                                contentDescription = stringResource(R.string.clear),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    } else {
+                        Spacer(Modifier.width(12.dp))
+                    }
+                }
+            }
+            if (pillContainer != null) {
+                pillContainer(Modifier.fillMaxWidth().height(SearchBarHeight).then(focusBorder), rowContent)
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(SearchBarHeight)
+                        .background(color, SearchPillShape)
+                        .then(focusBorder),
+                ) {
+                    rowContent()
                 }
             }
         },

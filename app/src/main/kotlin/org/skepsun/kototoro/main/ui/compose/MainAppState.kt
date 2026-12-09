@@ -8,19 +8,24 @@ import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.ui.widgets.BottomNavState
 import org.skepsun.kototoro.explore.data.SourcePreset
 import org.skepsun.kototoro.explore.ui.model.SourceTag
+import org.skepsun.kototoro.favourites.domain.FavouriteSearchMatch
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.model.ContentSource
-import org.skepsun.kototoro.parsers.model.ContentTag
 import org.skepsun.kototoro.parsers.model.ContentType
+import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
 import org.skepsun.kototoro.search.domain.AdvancedSearchParams
 import org.skepsun.kototoro.search.domain.LibrarySearchQueries
 import org.skepsun.kototoro.search.domain.LibrarySearchScope
 import org.skepsun.kototoro.search.domain.LocalEntitySuggestion
 import org.skepsun.kototoro.search.domain.SearchContentKind
 import org.skepsun.kototoro.search.domain.SearchKind
+import org.skepsun.kototoro.search.domain.SearchOverlayScope
 import org.skepsun.kototoro.search.ui.compose.SearchNavigationRequest
+import org.skepsun.kototoro.search.ui.multi.SearchResultsListModel
 import org.skepsun.kototoro.search.ui.suggestion.SearchSuggestionState
 import org.skepsun.kototoro.search.ui.suggestion.model.TrackingEntity
+import org.skepsun.kototoro.tracking.discovery.domain.TrackingEntitySearchResult
+import org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteItem
 import org.skepsun.kototoro.space.domain.SpaceId
 import org.skepsun.kototoro.space.domain.SpaceSessionSnapshot
 import org.skepsun.kototoro.space.ui.SpaceAction
@@ -45,10 +50,21 @@ data class MainAppState(
     val onRetrySearchSuggestions: () -> Unit = {},
     val onSearchSourceToggle: (ContentSource, Boolean) -> Unit = { _, _ -> },
     val librarySearchQueries: LibrarySearchQueries = LibrarySearchQueries(),
-    val onSearchLibraryScopeChange: (LibrarySearchScope?) -> Unit = {},
+    val activeMetadataService: ScrobblerService? = null,
+    val activeSpaceContentType: ContentType? = null,
+    val onSearchOverlayScopeChange: (SearchOverlayScope) -> Unit = {},
     val onApplyLibrarySearch: (LibrarySearchScope, String) -> Unit = { _, _ -> },
+    val onClearSearchHistory: () -> Unit = {},
+    val onSaveSearchQuery: (String) -> Unit = {},
+    val onOpenDirectSearchLink: (String) -> Boolean = { false },
+    val onOpenTrackingWork: (TrackingSiteItem) -> Unit = {},
+    val onOpenTrackingEntity: (TrackingEntitySearchResult) -> Unit = {},
+    val onOpenSearchSourceResults: (SearchResultsListModel, String) -> Unit = { _, _ -> },
+    val onOpenFavouriteSearchCategory: (FavouriteSearchMatch, String) -> Unit = { _, _ -> },
+    val onShareSearchSelection: (Set<Content>) -> Unit = {},
+    val onSaveSearchSelection: (Set<Content>) -> Unit = {},
+    val onFavouriteSearchSelection: (Set<Content>) -> Unit = {},
     val onQueryChanged: (String) -> Unit = {},
-    val onSearch: (String) -> Unit = {},
     val initialSearchKind: SearchKind = SearchKind.SIMPLE,
     val initialAdvancedQuery: AdvancedSearchParams? = null,
     val initialSearchSourceTypes: Set<SourceType> = emptySet(),
@@ -68,11 +84,8 @@ data class MainAppState(
     val onContentSuggestionClick: (Content) -> Unit = {},
     val onLocalEntitySuggestionClick: (LocalEntitySuggestion) -> Unit = {},
     val onTrackingEntitySuggestionClick: (TrackingEntity) -> Unit = {},
-    val onTagSuggestionClick: (ContentTag) -> Unit = {},
     val onSourceSuggestionClick: (ContentSource) -> Unit = {},
-    val onAuthorSuggestionClick: (String) -> Unit = {},
     val onDeleteQuery: (String) -> Unit = {},
-    val onVoiceInput: () -> Unit = {},
     val onOpenListOptions: () -> Unit = {},
     /** Opens the home three-section paged display options sheet (home ⋮ menu). */
     val onHomeDisplayOptionsClick: () -> Unit = {},

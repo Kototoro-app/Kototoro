@@ -157,22 +157,52 @@ class AniListRepository @Inject constructor(
         storage.clear()
     }
 
-    override suspend fun findContent(query: String, offset: Int, isAnime: Boolean): List<ScrobblerContent> {
-        val page = (offset / MANGA_PAGE_SIZE.toFloat()).toIntUp() + 1
-        val mediaType = if (isAnime) "ANIME" else "MANGA"
+    override suspend fun findContent(query: String, offset: Int, isAnime: Boolean): List<ScrobblerContent> =
+        searchMedia(
+            query = query,
+            offset = offset,
+            mediaType = if (isAnime) "ANIME" else "MANGA",
+        )
+
+    suspend fun searchMedia(
+        query: String,
+        offset: Int,
+        mediaType: String,
+        formats: List<String>? = null,
+        perPage: Int = MANGA_PAGE_SIZE,
+        allowAdult: Boolean = true,
+    ): List<ScrobblerContent> {
+        val page = (offset / perPage.toFloat()).toIntUp() + 1
+        val formatFilter = when {
+            formats.isNullOrEmpty() -> ""
+            formats.size == 1 -> ", format: ${formats.first()}"
+            else -> ", format_in: [${formats.joinToString(", ")}]"
+        }
+        val adultFilter = if (allowAdult) "" else ", isAdult: false"
         val response = doRequest(
             REQUEST_QUERY,
             """
-			Page(page: $page, perPage: ${MANGA_PAGE_SIZE}) {
-				media(type: $mediaType, sort: SEARCH_MATCH, search: ${JSONObject.quote(query)}) {
+			Page(page: $page, perPage: $perPage) {
+				media(type: $mediaType$formatFilter$adultFilter, sort: SEARCH_MATCH, search: ${JSONObject.quote(query)}) {
 					id
 					type
 					format
+					status(version: 2)
+					seasonYear
+					startDate {
+						year
+					}
+					averageScore
+					episodes
+					chapters
 					title {
 						userPreferred
 						native
+						english
+						romaji
 					}
 					coverImage {
+						large
 						medium
 					}
 					siteUrl
@@ -599,14 +629,16 @@ class AniListRepository @Inject constructor(
         perPage: Int = 25,
         format: String? = null,
         countryOfOrigin: String? = null,
+        allowAdult: Boolean = true,
     ): List<ScrobblerContent> {
         val formatFilter = format?.let { ", format: $it" }.orEmpty()
-        val countryFilter = countryOfOrigin?.let { ", countryOfOrigin: $it" }.orEmpty()
+        val countryFilter = countryOfOrigin?.let { ", countryOfOrigin: ${JSONObject.quote(it)}" }.orEmpty()
+        val adultFilter = if (!allowAdult) ", isAdult: false" else ""
         val response = doRequest(
             REQUEST_QUERY,
             """
 			Page(page: $page, perPage: $perPage) {
-				media(type: $mediaType, sort: $sort$formatFilter$countryFilter) {
+				media(type: $mediaType, sort: $sort$formatFilter$countryFilter$adultFilter) {
 					id
 					title {
 						userPreferred
@@ -621,7 +653,10 @@ class AniListRepository @Inject constructor(
 					meanScore
 					format
 					seasonYear
-					status
+					startDate {
+						year
+					}
+					status(version: 2)
 					updatedAt
 					episodes
 					chapters
@@ -647,7 +682,9 @@ class AniListRepository @Inject constructor(
             ).filterNotNull().firstOrNull { !it.equals(nativeTitle, ignoreCase = true) }
             val score = json.optInt("meanScore", 0).takeIf { it > 0 }?.toFloat()
             val format = json.optString("format", "").ifBlank { null }?.replace("_", " ")
-            val year = json.optInt("seasonYear", 0).takeIf { it > 0 }?.toString()
+            val startYear = json.optInt("seasonYear", 0).takeIf { it > 0 }
+                ?: json.optJSONObject("startDate")?.optInt("year", 0)?.takeIf { it > 0 }
+            val statusLabel = json.getStringOrNull("status")?.toDiscoveryLabel()
             results.add(
                 ScrobblerContent(
                     id = json.getLong("id"),
@@ -656,12 +693,14 @@ class AniListRepository @Inject constructor(
                     cover = json.getJSONObject("coverImage").getStringOrNull("large"),
                     url = json.getString("siteUrl"),
                     mediaType = format,
+                    status = statusLabel,
+                    startYear = startYear,
                     primaryTitle = nativeTitle ?: preferredTitle,
                     secondaryTitle = secondaryTitle,
                     subtitle = listOfNotNull(
                         format,
-                        year,
-                        json.getStringOrNull("status")?.toDiscoveryLabel(),
+                        startYear?.toString(),
+                        statusLabel,
                     ).joinToString(" · ").ifBlank { null },
                     progressText = if (mediaType == "ANIME") {
                         json.optInt("episodes", 0).takeIf { it > 0 }?.let { "EP $it" }
@@ -688,6 +727,7 @@ class AniListRepository @Inject constructor(
         dateMillis: Long,
         page: Int,
         perPage: Int = 25,
+        allowAdult: Boolean = true,
     ): List<ScrobblerContent> {
         val targetDate = Instant.ofEpochMilli(dateMillis)
             .atZone(ZoneId.systemDefault())
@@ -707,6 +747,7 @@ class AniListRepository @Inject constructor(
 					airingAt
 					media {
 						id
+						isAdult
 						title {
 							userPreferred
 							native
@@ -720,7 +761,10 @@ class AniListRepository @Inject constructor(
 						meanScore
 						format
 						seasonYear
-						status
+						startDate {
+							year
+						}
+						status(version: 2)
 						episodes
 					}
 				}
@@ -732,6 +776,7 @@ class AniListRepository @Inject constructor(
         for (i in 0 until data.length()) {
             val json = data.optJSONObject(i) ?: continue
             val media = json.optJSONObject("media") ?: continue
+            if (!allowAdult && media.optBoolean("isAdult", false)) continue
             results.add(media.toAiringScheduleContent(json, targetDate))
         }
         return results
@@ -757,6 +802,9 @@ class AniListRepository @Inject constructor(
         ).filterNotNull().firstOrNull { !it.equals(nativeTitle, ignoreCase = true) }
         val score = optInt("meanScore", 0).takeIf { it > 0 }?.toFloat()
         val format = optString("format", "").ifBlank { null }?.replace("_", " ")
+        val startYear = optInt("seasonYear", 0).takeIf { it > 0 }
+            ?: optJSONObject("startDate")?.optInt("year", 0)?.takeIf { it > 0 }
+        val statusLabel = getStringOrNull("status")?.toDiscoveryLabel()
         val airingEpisode = scheduleJson.optInt("episode", 0).takeIf { it > 0 }
         val airingAt = scheduleJson.optInt("airingAt", 0).takeIf { it > 0 }
         return ScrobblerContent(
@@ -766,11 +814,13 @@ class AniListRepository @Inject constructor(
             cover = getJSONObject("coverImage").getStringOrNull("large"),
             url = getString("siteUrl"),
             mediaType = format,
+            status = statusLabel,
+            startYear = startYear,
             primaryTitle = nativeTitle ?: preferredTitle,
             secondaryTitle = secondaryTitle,
             subtitle = listOfNotNull(
                 format,
-                getStringOrNull("status")?.toDiscoveryLabel(),
+                statusLabel,
             ).joinToString(" · ").ifBlank { null },
             progressText = airingEpisode?.let { "EP $it" }
                 ?: optInt("episodes", 0).takeIf { it > 0 }?.let { "EP $it" },
@@ -906,13 +956,31 @@ class AniListRepository @Inject constructor(
     private fun ScrobblerContent(json: JSONObject, sourceTitle: String): ScrobblerContent {
         val title = json.getJSONObject("title")
         val format = json.optString("format", "").ifBlank { json.optString("type", "") }.ifBlank { null }
+        val formatLabel = format?.replace("_", " ")
+        val year = json.optInt("seasonYear", 0).takeIf { it > 0 }
+            ?: json.optJSONObject("startDate")?.optInt("year", 0)?.takeIf { it > 0 }
+        val statusLabel = json.getStringOrNull("status")?.toDiscoveryLabel()
+        val score = json.optInt("averageScore", 0).takeIf { it > 0 }?.let { it / 10f }
+        val totalEpisodes = json.optInt("episodes", 0).takeIf { it > 0 }
+            ?: json.optInt("chapters", 0).takeIf { it > 0 }
+        val subtitle = listOfNotNull(formatLabel, statusLabel, year?.toString()).joinToString(" · ").ifBlank { null }
+        val userPreferred = title.getString("userPreferred")
+        val nativeTitle = title.getStringOrNull("native")
         return ScrobblerContent(
             id = json.getLong("id"),
-            name = title.getString("userPreferred"),
-            altName = title.getStringOrNull("native"),
+            name = userPreferred,
+            altName = nativeTitle,
             cover = json.getJSONObject("coverImage").optAniListCoverUrl(),
             url = json.getString("siteUrl"),
-            mediaType = format?.replace("_", " "),
+            mediaType = formatLabel,
+            status = statusLabel,
+            startYear = year,
+            primaryTitle = userPreferred,
+            secondaryTitle = nativeTitle?.takeIf { !it.equals(userPreferred, ignoreCase = true) },
+            subtitle = subtitle,
+            score = score,
+            scoreMax = if (score != null) 10f else null,
+            totalEpisodes = totalEpisodes,
             isBestMatch = sourceTitle.let {
                 title.keys().forEach { key ->
                     if (title.getStringOrNull(key)?.equals(it, ignoreCase = true) == true) {

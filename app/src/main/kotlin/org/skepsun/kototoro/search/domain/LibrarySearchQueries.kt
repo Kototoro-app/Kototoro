@@ -23,7 +23,7 @@ enum class LibrarySearchScope(@StringRes val titleResId: Int, val previewsMatche
     LOCAL(R.string.local_storage),
     SUGGESTIONS(R.string.suggestions),
     UPDATES(R.string.updated, previewsMatches = false),
-    FEED(R.string.feed, previewsMatches = false),
+    FEED(R.string.feed, previewsMatches = true),
     BOOKMARKS(R.string.bookmarks, previewsMatches = false),
 }
 

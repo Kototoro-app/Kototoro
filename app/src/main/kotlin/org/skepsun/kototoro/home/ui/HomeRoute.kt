@@ -180,6 +180,7 @@ internal fun HomeRoute(
                         pinnedOnly = false,
                         hideEmpty = false,
                         requestId = System.nanoTime(),
+                        useSavedDefaults = true,
                     ),
                 )
             }
