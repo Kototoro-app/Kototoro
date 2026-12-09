@@ -51,6 +51,9 @@ internal object MihonSourceAddressOverride {
     private class Applied(val original: String?) {
         /** Writable `baseUrl` backing field, when the extension declares one. */
         var field: Field? = null
+
+        /** Whether this class has replaced the address; until then the extension owns its field. */
+        var overridden = false
     }
 
     private val states = WeakHashMap<Any, Applied>()
@@ -78,9 +81,15 @@ internal object MihonSourceAddressOverride {
      */
     fun apply(source: ContentSource, preferences: SharedPreferences) {
         val instance = instanceOf(source) ?: return
+        val stored = preferences.getString(KEY, null)?.trim()?.takeIf(String::isNotEmpty)
+        // Without a stored address there is nothing to do, and writing the declared one back would
+        // undo a domain the extension switched itself.
+        if (stored == null && synchronized(lock) { states[instance]?.overridden != true }) {
+            SourceHostRewrites.clear(source.name)
+            return
+        }
         val state = stateOf(instance)
         val original = state.original ?: return
-        val stored = preferences.getString(KEY, null)?.trim()?.takeIf(String::isNotEmpty)
         val resolved = stored?.let { resolve(original, it) }
         val target = resolved ?: original
         synchronized(lock) {
@@ -95,11 +104,9 @@ internal object MihonSourceAddressOverride {
                     }
                 }
             }
-            val originalHost = original.toHttpUrlOrNull()?.host
-            SourceHostRewrites.clear(source.name)
-            if (resolved != null) {
-                SourceHostRewrites.set(source.name, originalHost, originOf(resolved))
-            }
+            state.overridden = resolved != null
+            // One write, so a concurrent request never sees the rewrite missing in between.
+            SourceHostRewrites.set(source.name, original.toHttpUrlOrNull()?.host, resolved?.let(::originOf))
         }
     }
 
@@ -109,7 +116,10 @@ internal object MihonSourceAddressOverride {
         synchronized(lock) {
             val state = states[instance] ?: return
             val original = state.original ?: return
-            state.field?.let { field -> runCatching { field.set(instance, original) } }
+            if (state.overridden) {
+                state.field?.let { field -> runCatching { field.set(instance, original) } }
+                state.overridden = false
+            }
             SourceHostRewrites.clear(source.name)
         }
     }

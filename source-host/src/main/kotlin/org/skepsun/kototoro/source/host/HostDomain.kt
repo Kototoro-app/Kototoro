@@ -45,6 +45,7 @@ internal object HostDomain {
     private val stateOwner = Any()
 
     private class Applied(var baseField: Field?, val original: String?) {
+        var overridden = false
         val host: String? = original?.let { runCatching { URI(it).host }.getOrNull() }
         val supported: Boolean
             get() = original != null && host != null && (baseField != null || HostDomainRewrites.installed)
@@ -66,6 +67,9 @@ internal object HostDomain {
         val original = state.original ?: return
         val host = state.host ?: return
         val override = stored(lease, context)?.let { rewrite(original, it) }
+        // Never overridden: leave the extension's own address handling alone.
+        if (override == null && !state.overridden) return
+        state.overridden = override != null
         val target = override ?: original
         state.baseField?.let { field ->
             if (field.get(lease.instance) != target) field.set(lease.instance, target)
