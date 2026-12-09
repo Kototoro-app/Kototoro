@@ -467,7 +467,8 @@ fun KototoroSearchOverlay(
     val focusRequester = remember { FocusRequester() }
     val progressAnimatable = remember { Animatable(0f) }
 
-    var showExtensionFilterSheet by remember { mutableStateOf(false) }
+    var showExtensionFilterSheet by rememberSaveable { mutableStateOf(false) }
+    var showMetadataFilterSheet by rememberSaveable { mutableStateOf(false) }
     val storedSearchScope = remember { appSettings.searchScopePrefs.loadOrNull() }
     var selectedSourceTypes by rememberSaveable(stateSaver = SourceTypesSetSaver) {
         mutableStateOf(
@@ -552,7 +553,7 @@ fun KototoroSearchOverlay(
         }
     }
 
-    // Drive live debounced Metadata search (when non-blank) or cached-first Discovery browse.
+    // Drive live debounced Metadata search (when non-blank or filtered) or cached-first Discovery browse.
     val trimmedQuery = query.trim()
     LaunchedEffect(
         metadataViewModel,
@@ -560,13 +561,16 @@ fun KototoroSearchOverlay(
         trimmedQuery,
         metadataState?.service,
         metadataState?.contentType,
+        metadataState?.filter,
     ) {
         if (metadataViewModel != null && activeOverlayScope is SearchOverlayScope.Metadata) {
             if (trimmedQuery.isNotEmpty()) {
                 metadataViewModel.onLiveQueryChanged(trimmedQuery)
             } else {
                 metadataViewModel.onLiveQueryChanged("")
-                metadataViewModel.loadBrowseIfNeeded()
+                if (metadataState?.filter?.isEmpty != false) {
+                    metadataViewModel.loadBrowseIfNeeded()
+                }
             }
         }
     }
@@ -649,6 +653,7 @@ fun KototoroSearchOverlay(
                 drilledFromAll = false
                 selectedExtensionItemIds = emptySet()
                 showExtensionFilterSheet = false
+                showMetadataFilterSheet = false
             }
             val animJob = launch {
                 if (prefs.isReducedVisualEffectsEnabled) {
@@ -676,6 +681,7 @@ fun KototoroSearchOverlay(
         } else {
             pendingDismissFlush = true
             showExtensionFilterSheet = false
+            showMetadataFilterSheet = false
             selectedExtensionItemIds = emptySet()
             focusManager.clearFocus(force = true)
             keyboardController?.hide()
@@ -827,7 +833,7 @@ fun KototoroSearchOverlay(
                     } else {
                         metadataViewModel?.onLiveQueryChanged(trimmedQuery)
                     }
-                } else {
+                } else if (metadataState?.filter?.isEmpty != false) {
                     metadataViewModel?.loadBrowseIfNeeded()
                 }
             }
@@ -905,10 +911,11 @@ fun KototoroSearchOverlay(
     }
     val isMetadataActive = activeOverlayScope is SearchOverlayScope.Metadata &&
         metadataState != null &&
-        trimmedQuery.isNotEmpty()
+        (trimmedQuery.isNotEmpty() || !metadataState.filter.isEmpty)
     val isMetadataBlankBrowse = activeOverlayScope is SearchOverlayScope.Metadata &&
         metadataState != null &&
-        trimmedQuery.isEmpty()
+        trimmedQuery.isEmpty() &&
+        metadataState.filter.isEmpty
     val isExtensionResultsShown = activeOverlayScope == SearchOverlayScope.Extensions && extensionResultsActive
     val showInlineSpinner = when {
         isMetadataActive -> metadataState.isLoading
@@ -920,6 +927,7 @@ fun KototoroSearchOverlay(
     // Back navigation hierarchy: sheet -> selection -> "See all" drill-down -> dismiss overlay.
     BackHandler {
         when {
+            showMetadataFilterSheet -> showMetadataFilterSheet = false
             showExtensionFilterSheet -> showExtensionFilterSheet = false
             selectedExtensionItemIds.isNotEmpty() -> selectedExtensionItemIds = emptySet()
             activeOverlayScope is SearchOverlayScope.Metadata &&
@@ -1039,7 +1047,7 @@ fun KototoroSearchOverlay(
             ) {
                 when {
                     isMetadataActive -> {
-                        val isTypingPhase = isFieldFocused && !hasSubmittedSession
+                        val isTypingPhase = isFieldFocused && !hasSubmittedSession && !metadataState.isFilteredBrowse
                         UnifiedMetadataResultsContent(
                             state = metadataState,
                             isTypingPhase = isTypingPhase,
@@ -1316,6 +1324,15 @@ fun KototoroSearchOverlay(
                         drilledFromAll = false
                         metadataViewModel?.selectEntityFilter(filter)
                     },
+                    onOpenMetadataFilters = {
+                        focusManager.clearFocus()
+                        keyboardController?.hide()
+                        metadataViewModel?.ensureFilterCatalogLoaded()
+                        showMetadataFilterSheet = true
+                    },
+                    onResetMetadataFilters = {
+                        metadataViewModel?.resetFilter()
+                    },
                     advancedValues = advancedValues,
                     onRemoveCriterion = { field ->
                         val updated = advancedValues.with(field, "")
@@ -1442,6 +1459,25 @@ fun KototoroSearchOverlay(
         LocalLiquidGlassBackdrop provides chromeBackdrop,
         LocalLiquidGlassLayerBackdrop provides chromeLayerBackdrop,
     ) {
+        if (showMetadataFilterSheet && metadataState != null) {
+            MetadataFilterSheet(
+                serviceTitle = metadataServiceTitle,
+                filter = metadataState.filter,
+                capabilities = metadataState.filterCapabilities,
+                catalog = metadataState.filterCatalog,
+                isCatalogLoading = metadataState.isFilterCatalogLoading,
+                isCatalogError = metadataState.filterCatalogError,
+                onRequestCatalog = metadataViewModel::ensureFilterCatalogLoaded,
+                onApply = { applied ->
+                    metadataViewModel.applyFilter(applied)
+                    if (!applied.isEmpty) {
+                        hasSubmittedSession = true
+                    }
+                },
+                onDismissRequest = { showMetadataFilterSheet = false },
+            )
+        }
+
         if (showExtensionFilterSheet) {
             SearchFilterSheet(
                 sourceTypes = selectedSourceTypes,
@@ -1810,6 +1846,8 @@ private fun UnifiedContextualToolsRow(
     onClearLibraryFilter: () -> Unit,
     onSelectMetadataContentType: (ContentType?) -> Unit,
     onSelectMetadataEntityFilter: (MetadataEntityFilter) -> Unit,
+    onOpenMetadataFilters: () -> Unit,
+    onResetMetadataFilters: () -> Unit,
     advancedValues: SearchAdvancedValues,
     onRemoveCriterion: (SearchAdvancedField) -> Unit,
     onOpenExtensionFilters: () -> Unit,
@@ -1822,6 +1860,8 @@ private fun UnifiedContextualToolsRow(
         is SearchOverlayScope.Library -> hasActiveLibraryFilter
         is SearchOverlayScope.Metadata -> metadataState != null && (
             metadataState.supportedContentTypes.size > 1 ||
+                metadataState.filterCapabilities.hasAnyFilters ||
+                !metadataState.filter.isEmpty ||
                 (isQueryNonBlank && metadataState.supportedEntityFilters.size > 1)
             )
         SearchOverlayScope.Extensions -> true
@@ -1843,7 +1883,8 @@ private fun UnifiedContextualToolsRow(
                     val hasMediaFilter = metadataState.supportedContentTypes.size > 1 &&
                         (!isQueryNonBlank ||
                             metadataState.entityFilter == MetadataEntityFilter.ALL ||
-                            metadataState.entityFilter == MetadataEntityFilter.WORK)
+                            metadataState.entityFilter == MetadataEntityFilter.WORK ||
+                            metadataState.isFilteredBrowse)
                     if (hasMediaFilter) {
                         var contentTypeMenuExpanded by remember { mutableStateOf(false) }
                         Box {
@@ -1889,8 +1930,34 @@ private fun UnifiedContextualToolsRow(
                         }
                     }
 
+                    if (metadataState.filterCapabilities.hasAnyFilters) {
+                        FiltersActionPill(
+                            filterCount = metadataState.filter.activeCount,
+                            onClick = onOpenMetadataFilters,
+                            palette = palette,
+                        )
+                    }
+
+                    val activeMetaLabels = metadataFilterSummaryLabels(metadataState.filter)
+                    if (activeMetaLabels.isNotEmpty()) {
+                        // Keep Reset immediately accessible beside Filters so it is never clipped off-screen.
+                        SpotlightToolPill(
+                            text = stringResource(R.string.reset),
+                            selected = false,
+                            onClick = onResetMetadataFilters,
+                            palette = palette,
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Filled.Clear,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                            },
+                        )
+                    }
+
                     if (isQueryNonBlank && metadataState.supportedEntityFilters.size > 1) {
-                        if (hasMediaFilter) {
+                        if (hasMediaFilter || metadataState.filterCapabilities.hasAnyFilters) {
                             ToolRowDivider(palette)
                         }
                         metadataState.supportedEntityFilters.forEach { filter ->
@@ -1898,6 +1965,17 @@ private fun UnifiedContextualToolsRow(
                                 text = metadataEntityFilterLabel(filter),
                                 selected = metadataState.entityFilter == filter,
                                 onClick = { onSelectMetadataEntityFilter(filter) },
+                                palette = palette,
+                            )
+                        }
+                    }
+
+                    if (activeMetaLabels.isNotEmpty()) {
+                        activeMetaLabels.take(4).forEach { label ->
+                            SpotlightToolPill(
+                                text = label,
+                                selected = false,
+                                onClick = onOpenMetadataFilters,
                                 palette = palette,
                             )
                         }

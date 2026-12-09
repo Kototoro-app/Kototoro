@@ -8,6 +8,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -28,6 +29,13 @@ import org.skepsun.kototoro.parsers.model.ContentType
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
 import org.skepsun.kototoro.tracking.discovery.data.TrackingSiteCacheRepository
 import org.skepsun.kototoro.tracking.discovery.domain.EntityType
+import org.skepsun.kototoro.tracking.discovery.domain.MetadataAdultVisibility
+import org.skepsun.kototoro.tracking.discovery.domain.MetadataFilterCapabilities
+import org.skepsun.kototoro.tracking.discovery.domain.MetadataFilterCatalog
+import org.skepsun.kototoro.tracking.discovery.domain.MetadataSearchFilter
+import org.skepsun.kototoro.tracking.discovery.domain.MetadataSeason
+import org.skepsun.kototoro.tracking.discovery.domain.MetadataSortOption
+import org.skepsun.kototoro.tracking.discovery.domain.MetadataTagOption
 import org.skepsun.kototoro.tracking.discovery.domain.TrackingEntitySearchResult
 import org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteCapabilities
 import org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteCatalog
@@ -126,6 +134,27 @@ class MetadataSearchViewModelTest {
                 supportsManualBinding = false,
                 discoveryCategories = categories,
             )
+        }
+
+        override fun getFilterCapabilities(
+            service: ScrobblerService,
+            contentType: ContentType?,
+            hasQuery: Boolean,
+        ): MetadataFilterCapabilities = when (service) {
+            ScrobblerService.ANILIST -> MetadataFilterCapabilities(
+                supportedSorts = listOf(MetadataSortOption.DEFAULT, MetadataSortOption.SCORE),
+                supportsGenres = true,
+                supportsBlankQueryFilter = true,
+            )
+            ScrobblerService.KITSU -> if (hasQuery) {
+                MetadataFilterCapabilities.None
+            } else {
+                MetadataFilterCapabilities(
+                    supportedSorts = listOf(MetadataSortOption.DEFAULT, MetadataSortOption.SCORE),
+                    supportsBlankQueryFilter = true,
+                )
+            }
+            else -> MetadataFilterCapabilities.None
         }
 
         override suspend fun getTrending(catalog: TrackingSiteCatalog): List<TrackingSiteItem> {
@@ -926,5 +955,356 @@ class MetadataSearchViewModelTest {
         advanceUntilIdle()
         assertEquals("calendar", vm.uiState.value.selectedBrowseCategoryId)
         assertEquals(listOf(animeCalendarItem), vm.uiState.value.browseItems)
+    }
+
+    @Test
+    fun `blank filtered browse clears keyword entities before the next keyword is typed`() = runTest(mainDispatcher) {
+        val site = ScrobblerService.ANILIST
+        val character = TrackingEntitySearchResult(site, EntityType.CHARACTER, 9L, "Old character")
+        val person = TrackingEntitySearchResult(site, EntityType.PERSON, 10L, "Old person")
+        val svc = object : TrackingSiteDiscoveryService by fakeDiscoveryService() {
+            override suspend fun searchEntities(
+                service: ScrobblerService,
+                entityType: EntityType,
+                query: String,
+                page: Int,
+            ): List<TrackingEntitySearchResult> = when {
+                query != "old" -> emptyList()
+                entityType == EntityType.CHARACTER -> listOf(character)
+                else -> listOf(person)
+            }
+        }
+        val vm = createVm("old", site, ContentType.MANGA, svc)
+        vm.applyFilter(MetadataSearchFilter(sort = MetadataSortOption.SCORE))
+        advanceUntilIdle()
+        assertEquals(listOf(character), vm.uiState.value.characters)
+        assertEquals(listOf(person), vm.uiState.value.persons)
+        assertTrue(vm.uiState.value.charactersHasMore)
+        assertTrue(vm.uiState.value.personsHasMore)
+
+        vm.onLiveQueryChanged("", debounceMs = 0)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.isFilteredBrowse)
+        assertTrue(vm.uiState.value.characters.isEmpty())
+        assertTrue(vm.uiState.value.persons.isEmpty())
+        assertFalse(vm.uiState.value.charactersHasMore)
+        assertFalse(vm.uiState.value.personsHasMore)
+
+        vm.onLiveQueryChanged("unrelated", debounceMs = 500)
+        runCurrent()
+        assertEquals(MetadataEntityFilter.ALL, vm.uiState.value.entityFilter)
+        assertEquals(0, vm.uiState.value.activeItemCount)
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `applyFilter triggers blank-query filtered browse and clearSession flushes filters`() = runTest(mainDispatcher) {
+        val page0 = TrackingSiteItem(ScrobblerService.ANILIST, 1L, "Top Fantasy")
+        val page1 = TrackingSiteItem(ScrobblerService.ANILIST, 2L, "Second Fantasy")
+        val capturedFilters = CopyOnWriteArrayList<MetadataSearchFilter?>()
+        val service = object : TrackingSiteDiscoveryService by fakeDiscoveryService() {
+            override suspend fun search(catalog: TrackingSiteCatalog): List<TrackingSiteItem> {
+                capturedFilters.add(catalog.metadataFilter)
+                return if (catalog.page == 0) listOf(page0) else listOf(page1)
+            }
+        }
+        val vm = createVm("", ScrobblerService.ANILIST, ContentType.MANGA, service)
+        val filter = MetadataSearchFilter(sort = MetadataSortOption.SCORE, includedGenres = setOf("Fantasy"))
+
+        vm.applyFilter(filter)
+        advanceUntilIdle()
+
+        assertTrue(vm.uiState.value.isFilteredBrowse)
+        assertEquals(listOf(page0), vm.uiState.value.works)
+        assertEquals(filter, capturedFilters.last())
+
+        vm.loadNextPage()
+        advanceUntilIdle()
+        assertEquals(listOf(page0, page1), vm.uiState.value.works)
+
+        vm.clearSession()
+        assertTrue(vm.uiState.value.filter.isEmpty)
+        assertFalse(vm.uiState.value.isFilteredBrowse)
+    }
+
+    @Test
+    fun `typing on blank-only filter provider coerces away unsupported keyword filters`() = runTest(mainDispatcher) {
+        val kitsuItem = TrackingSiteItem(ScrobblerService.KITSU, 5L, "Kitsu Hit")
+        val service = fakeDiscoveryService(
+            workPages = mapOf(Triple(ScrobblerService.KITSU, ContentType.MANGA, 0) to listOf(kitsuItem)),
+        )
+        val vm = createVm("", ScrobblerService.KITSU, ContentType.MANGA, service)
+        vm.applyFilter(MetadataSearchFilter(sort = MetadataSortOption.SCORE))
+        advanceUntilIdle()
+        assertEquals(MetadataSortOption.SCORE, vm.uiState.value.filter.sort)
+        assertTrue(vm.uiState.value.filterCapabilities.hasAnyFilters)
+
+        // Typing a keyword on Kitsu transitions capabilities to None and coerces Sort back to DEFAULT.
+        vm.onLiveQueryChanged("frieren", debounceMs = 0L)
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.filterCapabilities.hasAnyFilters)
+        assertTrue(vm.uiState.value.filter.isEmpty)
+        assertEquals(listOf(kitsuItem), vm.uiState.value.works)
+        // Leaving blank filtered browse for keyword search must restore ALL entity filter.
+        assertEquals(MetadataEntityFilter.ALL, vm.uiState.value.entityFilter)
+
+        // Clearing the keyword brings the chosen filter back.
+        vm.onLiveQueryChanged("", debounceMs = 0L)
+        advanceUntilIdle()
+        assertEquals(MetadataSortOption.SCORE, vm.uiState.value.filter.sort)
+    }
+
+    @Test
+    fun `applyFilter from CHARACTER switches to WORK and selectContentType dropping filter resets state and loads browse`() = runTest(mainDispatcher) {
+        val work1 = TrackingSiteItem(ScrobblerService.ANILIST, 1L, "Frieren")
+        val char1 = TrackingEntitySearchResult(ScrobblerService.ANILIST, EntityType.CHARACTER, 10L, "Frieren")
+        val malBrowse = TrackingSiteItem(ScrobblerService.MAL, 20L, "MAL Manga Browse")
+        val delegate = fakeDiscoveryService(
+            workPages = mapOf(
+                Triple(ScrobblerService.ANILIST, ContentType.MANGA, 0) to listOf(work1),
+                Triple(ScrobblerService.MAL, ContentType.VIDEO, 0) to listOf(TrackingSiteItem(ScrobblerService.MAL, 30L, "MAL Seasonal")),
+            ),
+            entityPages = mapOf(Triple(ScrobblerService.ANILIST, EntityType.CHARACTER, 0) to listOf(char1)),
+            trendingByCategory = mapOf("manga_all" to listOf(malBrowse)),
+        )
+        val service = object : TrackingSiteDiscoveryService by delegate {
+            override fun getFilterCapabilities(
+                service: ScrobblerService,
+                contentType: ContentType?,
+                hasQuery: Boolean,
+            ): MetadataFilterCapabilities = when (service) {
+                ScrobblerService.MAL -> if (contentType == ContentType.VIDEO && !hasQuery) {
+                    MetadataFilterCapabilities(supportsYear = true, supportsSeason = true, supportsBlankQueryFilter = true)
+                } else {
+                    MetadataFilterCapabilities.None
+                }
+                else -> delegate.getFilterCapabilities(service, contentType, hasQuery)
+            }
+        }
+
+        val alVm = createVm("Frieren", ScrobblerService.ANILIST, ContentType.MANGA, service)
+        advanceUntilIdle()
+        alVm.selectEntityFilter(MetadataEntityFilter.CHARACTER)
+        assertEquals(MetadataEntityFilter.CHARACTER, alVm.uiState.value.entityFilter)
+
+        alVm.applyFilter(MetadataSearchFilter(includedGenres = setOf("Fantasy")))
+        advanceUntilIdle()
+        assertEquals(MetadataEntityFilter.WORK, alVm.uiState.value.entityFilter)
+
+        val malVm = createVm("", ScrobblerService.MAL, ContentType.VIDEO, service)
+        malVm.applyFilter(MetadataSearchFilter(year = 2025, season = MetadataSeason.FALL))
+        advanceUntilIdle()
+        assertEquals(MetadataEntityFilter.WORK, malVm.uiState.value.entityFilter)
+        assertTrue(malVm.uiState.value.isFilteredBrowse)
+
+        // Switching MAL Video -> Manga coerces seasonal filter to empty, resets entityFilter -> ALL, and loads browse.
+        malVm.selectContentType(ContentType.MANGA)
+        advanceUntilIdle()
+        assertFalse(malVm.uiState.value.isFilteredBrowse)
+        assertEquals(MetadataEntityFilter.ALL, malVm.uiState.value.entityFilter)
+        assertFalse(malVm.uiState.value.isLoading)
+        assertEquals(listOf(malBrowse), malVm.uiState.value.browseItems)
+    }
+
+    @Test
+    fun `ensureFilterCatalogLoaded surfaces error on failure, retries cleanly, and clearSession cancels in-flight load`() = runTest(mainDispatcher) {
+        var shouldFail = true
+        val gate = CompletableDeferred<MetadataFilterCatalog>()
+        val validCatalog = MetadataFilterCatalog(
+            genres = listOf("Action", "Fantasy"),
+            tags = listOf(MetadataTagOption("Isekai", "Theme-Fantasy")),
+        )
+        val service = object : TrackingSiteDiscoveryService by fakeDiscoveryService() {
+            override suspend fun getFilterCatalog(service: ScrobblerService): MetadataFilterCatalog {
+                if (shouldFail) error("catalog offline")
+                return gate.await()
+            }
+        }
+        val vm = createVm("", ScrobblerService.ANILIST, ContentType.MANGA, service)
+        vm.ensureFilterCatalogLoaded()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.filterCatalogError)
+        assertFalse(vm.uiState.value.isFilterCatalogLoading)
+        assertTrue(vm.uiState.value.filterCatalog.isEmpty)
+
+        // Retry starts loading; clearSession cancels in-flight job cleanly.
+        shouldFail = false
+        vm.ensureFilterCatalogLoaded()
+        runCurrent()
+        assertTrue(vm.uiState.value.isFilterCatalogLoading)
+        assertFalse(vm.uiState.value.filterCatalogError)
+
+        vm.clearSession()
+        assertFalse(vm.uiState.value.isFilterCatalogLoading)
+        assertFalse(vm.uiState.value.filterCatalogError)
+
+        // Retry again after clearSession and complete successfully.
+        vm.ensureFilterCatalogLoaded()
+        runCurrent()
+        gate.complete(validCatalog)
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.filterCatalogError)
+        assertEquals(validCatalog, vm.uiState.value.filterCatalog)
+    }
+
+    @Test
+    fun `runtime KEY_DISABLE_NSFW toggle refreshes capabilities and coerces adult facets out of active filter`() = runTest(mainDispatcher) {
+        val nsfwChanges = MutableSharedFlow<String?>(extraBufferCapacity = 4)
+        every { appSettings.observe(AppSettings.KEY_DISABLE_NSFW) } returns nsfwChanges
+        val catalog = MetadataFilterCatalog(
+            genres = listOf("Action", "Hentai"),
+            tags = listOf(
+                MetadataTagOption("Isekai", "Theme"),
+                MetadataTagOption("NSFWTag", "Sexual Content", isAdult = true),
+            ),
+        )
+        val capturedFilters = CopyOnWriteArrayList<MetadataSearchFilter?>()
+        val service = object : TrackingSiteDiscoveryService by fakeDiscoveryService() {
+            override fun getFilterCapabilities(
+                service: ScrobblerService,
+                contentType: ContentType?,
+                hasQuery: Boolean,
+            ): MetadataFilterCapabilities = MetadataFilterCapabilities(
+                supportsGenres = true,
+                supportsExcludeGenres = true,
+                supportsTags = true,
+                supportsExcludeTags = true,
+                supportsAdultVisibility = !nsfwDisabled,
+                supportsAdultOnlyMode = !nsfwDisabled,
+                supportsBlankQueryFilter = true,
+            )
+
+            override suspend fun getFilterCatalog(service: ScrobblerService): MetadataFilterCatalog = catalog
+
+            override suspend fun search(catalog: TrackingSiteCatalog): List<TrackingSiteItem> {
+                capturedFilters.add(catalog.metadataFilter)
+                return listOf(TrackingSiteItem(ScrobblerService.ANILIST, 1L, "Result"))
+            }
+        }
+        val vm = createVm("", ScrobblerService.ANILIST, ContentType.MANGA, service)
+        vm.ensureFilterCatalogLoaded()
+        advanceUntilIdle()
+
+        vm.applyFilter(
+            MetadataSearchFilter(
+                includedGenres = setOf("Action", "Hentai"),
+                includedTags = setOf("Isekai", "NSFWTag"),
+                adultVisibility = MetadataAdultVisibility.INCLUDE_ALL,
+            ),
+        )
+        advanceUntilIdle()
+        assertEquals(MetadataAdultVisibility.INCLUDE_ALL, vm.uiState.value.filter.adultVisibility)
+        assertTrue("Hentai" in vm.uiState.value.filter.includedGenres)
+        assertTrue("NSFWTag" in vm.uiState.value.filter.includedTags)
+
+        // Toggle global Hide NSFW ON at runtime.
+        nsfwDisabled = true
+        nsfwChanges.emit(AppSettings.KEY_DISABLE_NSFW)
+        advanceUntilIdle()
+
+        assertFalse(vm.uiState.value.filterCapabilities.supportsAdultVisibility)
+        assertEquals(MetadataSearchFilter().adultVisibility, vm.uiState.value.filter.adultVisibility)
+        assertEquals(setOf("Action"), vm.uiState.value.filter.includedGenres)
+        assertEquals(setOf("Isekai"), vm.uiState.value.filter.includedTags)
+        assertTrue(capturedFilters.last()?.adultVisibility != MetadataAdultVisibility.ADULT_ONLY)
+    }
+
+    @Test
+    fun `switching from Shikimori year-only Video filter to MAL clears incomplete filter and returns to browse while complete pair survives`() = runTest(mainDispatcher) {
+        val shikiResult = TrackingSiteItem(ScrobblerService.SHIKIMORI, 1L, "Shiki 2020")
+        val malBrowse = TrackingSiteItem(ScrobblerService.MAL, 2L, "MAL Top Anime")
+        val malSeasonal = TrackingSiteItem(ScrobblerService.MAL, 3L, "MAL Fall 2020")
+        val capturedSearches = CopyOnWriteArrayList<TrackingSiteCatalog>()
+        val capturedTrending = CopyOnWriteArrayList<TrackingSiteCatalog>()
+
+        val delegate = fakeDiscoveryService(
+            trendingByCategory = mapOf("anime_all" to listOf(malBrowse)),
+        )
+        val svc = object : TrackingSiteDiscoveryService by delegate {
+            override fun getCapabilities(service: ScrobblerService): TrackingSiteCapabilities {
+                if (service == ScrobblerService.SHIKIMORI) {
+                    return TrackingSiteCapabilities(
+                        supportsDiscovery = true,
+                        supportsTrending = true,
+                        supportsSearch = true,
+                        supportsDetails = true,
+                        supportsStatusSync = false,
+                        supportsManualBinding = false,
+                        discoveryCategories = listOf(TrackingSiteCategory("shiki_anime_ranked", 0)),
+                    )
+                }
+                return delegate.getCapabilities(service)
+            }
+
+            override fun getFilterCapabilities(
+                service: ScrobblerService,
+                contentType: ContentType?,
+                hasQuery: Boolean,
+            ): MetadataFilterCapabilities = when (service) {
+                ScrobblerService.SHIKIMORI -> MetadataFilterCapabilities(
+                    supportsYear = true,
+                    supportsSeason = contentType == ContentType.VIDEO,
+                    requiresYearForSeason = contentType == ContentType.VIDEO,
+                    supportsBlankQueryFilter = true,
+                )
+                ScrobblerService.MAL -> if (contentType == ContentType.VIDEO && !hasQuery) {
+                    MetadataFilterCapabilities(
+                        supportsYear = true,
+                        supportsSeason = true,
+                        requiresYearForSeason = true,
+                        requiresSeasonForYear = true,
+                        supportsBlankQueryFilter = true,
+                    )
+                } else {
+                    MetadataFilterCapabilities.None
+                }
+                else -> MetadataFilterCapabilities.None
+            }
+
+            override suspend fun search(catalog: TrackingSiteCatalog): List<TrackingSiteItem> {
+                capturedSearches += catalog
+                return when (catalog.service) {
+                    ScrobblerService.SHIKIMORI -> listOf(shikiResult)
+                    ScrobblerService.MAL -> listOf(malSeasonal)
+                    else -> emptyList()
+                }
+            }
+
+            override suspend fun getTrending(catalog: TrackingSiteCatalog): List<TrackingSiteItem> {
+                capturedTrending += catalog
+                return delegate.getTrending(catalog)
+            }
+        }
+
+        // Start on Shikimori Video with exact year=2020, season=null.
+        val vm = createVm("", ScrobblerService.SHIKIMORI, ContentType.VIDEO, svc)
+        vm.applyFilter(MetadataSearchFilter(year = 2020, season = null))
+        advanceUntilIdle()
+        assertEquals(2020, vm.uiState.value.filter.year)
+        assertNull(vm.uiState.value.filter.season)
+        assertEquals(listOf(shikiResult), vm.uiState.value.works)
+
+        // Switch to MAL: incomplete year-only filter is cleared and ordinary browse loads (no MAL filtered search).
+        capturedSearches.clear()
+        vm.selectService(ScrobblerService.MAL)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.filter.isEmpty)
+        assertTrue(capturedSearches.isEmpty())
+        assertEquals(listOf(malBrowse), vm.uiState.value.browseItems)
+
+        // Switch back to Shikimori with a complete (year=2020, season=FALL) pair, then switch to MAL: pair survives!
+        vm.selectService(ScrobblerService.SHIKIMORI)
+        vm.applyFilter(MetadataSearchFilter(year = 2020, season = MetadataSeason.FALL))
+        advanceUntilIdle()
+        capturedSearches.clear()
+
+        vm.selectService(ScrobblerService.MAL)
+        advanceUntilIdle()
+        assertEquals(2020, vm.uiState.value.filter.year)
+        assertEquals(MetadataSeason.FALL, vm.uiState.value.filter.season)
+        assertEquals(1, capturedSearches.size)
+        assertEquals(2020, capturedSearches.single().metadataFilter?.year)
+        assertEquals(MetadataSeason.FALL, capturedSearches.single().metadataFilter?.season)
+        assertEquals(listOf(malSeasonal), vm.uiState.value.works)
     }
 }

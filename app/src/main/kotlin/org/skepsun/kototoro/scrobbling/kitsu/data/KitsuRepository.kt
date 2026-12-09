@@ -205,12 +205,16 @@ class KitsuRepository(
         categorySlug: String?,
         page: Int,
         sort: String = "-userCount",
+        subtypes: String? = null,
     ): List<ScrobblerContent> {
         val limit = DISCOVERY_PAGE_LIMIT
         val offset = (page - 1) * limit
         val urlBuilder = StringBuilder("$BASE_WEB_URL/api/edge/$mediaType?page[limit]=$limit&page[offset]=$offset&sort=${sort.urlEncoded()}")
         if (!categorySlug.isNullOrBlank()) {
             urlBuilder.append("&filter[categories]=${categorySlug.urlEncoded()}")
+        }
+        if (!subtypes.isNullOrBlank()) {
+            urlBuilder.append("&filter[subtype]=${subtypes.urlEncoded()}")
         }
         val request = Request.Builder()
             .get()

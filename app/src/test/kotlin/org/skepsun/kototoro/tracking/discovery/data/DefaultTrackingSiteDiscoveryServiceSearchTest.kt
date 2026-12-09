@@ -6,6 +6,7 @@ import io.mockk.every
 import io.mockk.mockk
 import java.io.IOException
 import java.net.SocketTimeoutException
+import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
@@ -37,6 +38,12 @@ import org.skepsun.kototoro.scrobbling.shikimori.data.ShikimoriRepository
 import org.skepsun.kototoro.scrobbling.simkl.data.SimklRepository
 import org.skepsun.kototoro.scrobbling.tmdb.data.TmdbRepository
 import org.skepsun.kototoro.tracking.discovery.domain.EntityType
+import org.skepsun.kototoro.tracking.discovery.domain.MetadataAdultVisibility
+import org.skepsun.kototoro.tracking.discovery.domain.MetadataMediaFormat
+import org.skepsun.kototoro.tracking.discovery.domain.MetadataPublishingStatus
+import org.skepsun.kototoro.tracking.discovery.domain.MetadataSearchFilter
+import org.skepsun.kototoro.tracking.discovery.domain.MetadataSeason
+import org.skepsun.kototoro.tracking.discovery.domain.MetadataSortOption
 import org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteCatalog
 
 class DefaultTrackingSiteDiscoveryServiceSearchTest {
@@ -84,13 +91,13 @@ class DefaultTrackingSiteDiscoveryServiceSearchTest {
 
     @Test
     fun `anilist search routes manga, novel, video, and interleaved all queries accurately`() = runBlocking {
-        coEvery { aniListRepository.searchMedia("frieren", 0, "MANGA", listOf("MANGA", "ONE_SHOT"), any(), any()) } returns
+        coEvery { aniListRepository.searchMedia("frieren", 0, "MANGA", listOf("MANGA", "ONE_SHOT"), any(), null, MetadataAdultVisibility.INCLUDE_ALL) } returns
             listOf(item(1L, "Frieren Manga"))
-        coEvery { aniListRepository.searchMedia("frieren", 0, "MANGA", listOf("NOVEL"), any(), any()) } returns
+        coEvery { aniListRepository.searchMedia("frieren", 0, "MANGA", listOf("NOVEL"), any(), null, MetadataAdultVisibility.INCLUDE_ALL) } returns
             listOf(item(2L, "Frieren Novel"))
-        coEvery { aniListRepository.searchMedia("frieren", 0, "ANIME", null, any(), any()) } returns
+        coEvery { aniListRepository.searchMedia("frieren", 0, "ANIME", null, any(), null, MetadataAdultVisibility.INCLUDE_ALL) } returns
             listOf(item(10L, "Anime 1"), item(11L, "Anime 2"))
-        coEvery { aniListRepository.searchMedia("frieren", 0, "MANGA", null, any(), any()) } returns
+        coEvery { aniListRepository.searchMedia("frieren", 0, "MANGA", null, any(), null, MetadataAdultVisibility.INCLUDE_ALL) } returns
             listOf(item(20L, "Manga 1"), item(21L, "Manga 2"))
 
         val manga = service.search(TrackingSiteCatalog(ScrobblerService.ANILIST, "frieren", ContentType.MANGA))
@@ -179,7 +186,7 @@ class DefaultTrackingSiteDiscoveryServiceSearchTest {
             )
         } returns listOf(item(1L, "Clean Manga"))
         coEvery {
-            aniListRepository.searchMedia("test", 0, "MANGA", any(), any(), allowAdult = false)
+            aniListRepository.searchMedia("test", 0, "MANGA", any(), any(), null, MetadataAdultVisibility.HIDE)
         } returns listOf(item(4L, "Clean AniList"))
         coEvery { malRepository.searchManga("test", 0, limit = 20, nsfw = false) } returns listOf(item(2L, "Clean MAL"))
         coEvery { shikimoriRepository.searchManga("test", 0, any(), censored = true) } returns listOf(item(3L, "Clean Shiki"))
@@ -256,14 +263,14 @@ class DefaultTrackingSiteDiscoveryServiceSearchTest {
         }
 
         // AniList All shares the same rule: failure + empty -> throws, failure + match -> returns match
-        coEvery { aniListRepository.searchMedia("al_mixed", 0, "ANIME", null, any(), any()) } throws IOException("al anime fail")
-        coEvery { aniListRepository.searchMedia("al_mixed", 0, "MANGA", null, any(), any()) } returns emptyList()
+        coEvery { aniListRepository.searchMedia("al_mixed", 0, "ANIME", null, any(), any(), any()) } throws IOException("al anime fail")
+        coEvery { aniListRepository.searchMedia("al_mixed", 0, "MANGA", null, any(), any(), any()) } returns emptyList()
         assertThrows(IOException::class.java) {
             runBlocking { service.search(TrackingSiteCatalog(ScrobblerService.ANILIST, "al_mixed", null)) }
         }
 
-        coEvery { aniListRepository.searchMedia("al_partial", 0, "ANIME", null, any(), any()) } throws IOException("al anime fail")
-        coEvery { aniListRepository.searchMedia("al_partial", 0, "MANGA", null, any(), any()) } returns listOf(item(7L, "Manga Match"))
+        coEvery { aniListRepository.searchMedia("al_partial", 0, "ANIME", null, any(), any(), any()) } throws IOException("al anime fail")
+        coEvery { aniListRepository.searchMedia("al_partial", 0, "MANGA", null, any(), any(), any()) } returns listOf(item(7L, "Manga Match"))
         assertEquals(
             listOf(7L),
             service.search(TrackingSiteCatalog(ScrobblerService.ANILIST, "al_partial", null)).map { it.remoteId },
@@ -293,5 +300,232 @@ class DefaultTrackingSiteDiscoveryServiceSearchTest {
             .build()
         val parsed = parseMangaUpdatesJson(okEmptyResponse)
         assertEquals(0, parsed.optJSONArray("results")?.length())
+    }
+
+    @Test
+    fun `anilist All media uses single combined query for global sort and narrows when reading-only counts apply`() = runBlocking {
+        val scoreFilter = MetadataSearchFilter(sort = MetadataSortOption.SCORE)
+        val chapterFilter = MetadataSearchFilter(chaptersMin = 50)
+        val tvFilter = MetadataSearchFilter(formats = setOf(MetadataMediaFormat.TV))
+
+        coEvery { aniListRepository.searchMedia(null, 0, null, null, 20, scoreFilter, MetadataAdultVisibility.INCLUDE_ALL) } returns
+            listOf(item(1L, "Global Top"))
+        coEvery { aniListRepository.searchMedia(null, 0, "MANGA", null, 20, chapterFilter, MetadataAdultVisibility.INCLUDE_ALL) } returns
+            listOf(item(2L, "Long Manga"))
+        coEvery { aniListRepository.searchMedia(null, 0, "ANIME", null, 20, tvFilter, MetadataAdultVisibility.INCLUDE_ALL) } returns
+            listOf(item(3L, "TV Show"))
+
+        val globalSorted = service.search(TrackingSiteCatalog(ScrobblerService.ANILIST, null, null, metadataFilter = scoreFilter))
+        val readingOnly = service.search(TrackingSiteCatalog(ScrobblerService.ANILIST, null, null, metadataFilter = chapterFilter))
+        val videoOnly = service.search(TrackingSiteCatalog(ScrobblerService.ANILIST, null, null, metadataFilter = tvFilter))
+
+        assertEquals(listOf(1L), globalSorted.map { it.remoteId })
+        assertEquals(listOf(2L), readingOnly.map { it.remoteId })
+        assertEquals(listOf(3L), videoOnly.map { it.remoteId })
+    }
+
+    @Test
+    fun `global NSFW disable hides adult controls and forces HIDE on AniList even if ADULT_ONLY is passed`() = runBlocking {
+        nsfwDisabled = true
+        every { aniListRepository.isAuthorized } returns false
+        val adultFilter = MetadataSearchFilter(adultVisibility = MetadataAdultVisibility.ADULT_ONLY)
+        coEvery {
+            aniListRepository.searchMedia("test", 0, "MANGA", listOf("MANGA", "ONE_SHOT"), 10, adultFilter, MetadataAdultVisibility.HIDE)
+        } returns listOf(item(9L, "Safe Result"))
+
+        val caps = service.getFilterCapabilities(ScrobblerService.ANILIST, ContentType.MANGA, hasQuery = true)
+        assertFalse(caps.supportsAdultVisibility)
+        assertFalse(caps.supportsAdultOnlyMode)
+
+        val result = service.search(
+            TrackingSiteCatalog(ScrobblerService.ANILIST, "test", ContentType.MANGA, metadataFilter = adultFilter),
+        )
+        assertEquals(listOf(9L), result.map { it.remoteId })
+    }
+
+    @Test
+    fun `non-AniList capabilities honestly reflect keyword vs blank modes and wire supported filters`() = runBlocking {
+        // Shikimori supports keyword + blank filters for specific media types, not All.
+        assertFalse(service.getFilterCapabilities(ScrobblerService.SHIKIMORI, null, hasQuery = false).hasAnyFilters)
+        assertTrue(service.getFilterCapabilities(ScrobblerService.SHIKIMORI, ContentType.MANGA, hasQuery = true).hasAnyFilters)
+        // Kitsu, Bangumi, MAL hide filters during keyword search because those endpoints ignore them.
+        assertFalse(service.getFilterCapabilities(ScrobblerService.KITSU, ContentType.MANGA, hasQuery = true).hasAnyFilters)
+        assertTrue(service.getFilterCapabilities(ScrobblerService.KITSU, ContentType.NOVEL, hasQuery = false).hasAnyFilters)
+        assertFalse(service.getFilterCapabilities(ScrobblerService.BANGUMI, ContentType.MANGA, hasQuery = true).hasAnyFilters)
+        assertFalse(service.getFilterCapabilities(ScrobblerService.MAL, ContentType.VIDEO, hasQuery = true).hasAnyFilters)
+        assertTrue(service.getFilterCapabilities(ScrobblerService.MAL, ContentType.VIDEO, hasQuery = false).hasAnyFilters)
+        // MangaUpdates supports sort in both blank and keyword search.
+        assertTrue(service.getFilterCapabilities(ScrobblerService.MANGAUPDATES, ContentType.MANGA, hasQuery = true).hasAnyFilters)
+
+        val shikiFilter = MetadataSearchFilter(
+            sort = MetadataSortOption.SCORE,
+            statuses = linkedSetOf(MetadataPublishingStatus.RELEASING, MetadataPublishingStatus.FINISHED),
+            year = 2024,
+        )
+        coEvery {
+            shikimoriRepository.getMangaList(
+                order = "ranked",
+                status = "ongoing,released",
+                season = "2024",
+                kind = "manga,manhwa,manhua,one_shot,doujin",
+                search = "frieren",
+                page = 1,
+                limit = 20,
+                censored = false,
+            )
+        } returns listOf(item(50L, "Shiki Filtered"))
+
+        val shikiResult = service.search(
+            TrackingSiteCatalog(ScrobblerService.SHIKIMORI, "frieren", ContentType.MANGA, metadataFilter = shikiFilter),
+        )
+        assertEquals(listOf(50L), shikiResult.map { it.remoteId })
+
+        // Kitsu blank Novel ranking forwards novel subtype.
+        val kitsuFilter = MetadataSearchFilter(sort = MetadataSortOption.SCORE)
+        coEvery { kitsuRepository.getRankings("manga", null, 1, "-averageRating", subtypes = "novel") } returns
+            listOf(item(60L, "Kitsu Novel"))
+        val kitsuResult = service.search(
+            TrackingSiteCatalog(ScrobblerService.KITSU, null, ContentType.NOVEL, metadataFilter = kitsuFilter),
+        )
+        assertEquals(listOf(60L), kitsuResult.map { it.remoteId })
+
+        // MangaUpdates keyword sort forwards search + orderby + reading types.
+        val muFilter = MetadataSearchFilter(sort = MetadataSortOption.NEWEST)
+        val mangaTypes = listOf("Manga", "Manhwa", "Manhua", "Doujinshi", "OEL")
+        coEvery { mangaUpdatesRepository.getRankings("year", 1, search = "berserk", types = mangaTypes) } returns
+            listOf(item(70L, "MU Sorted Manga"))
+        coEvery { mangaUpdatesRepository.getRankings("year", 1, search = "overlord", types = listOf("Novel")) } returns
+            listOf(item(71L, "MU Sorted Novel"))
+        coEvery { mangaUpdatesRepository.getRankings("year", 1, search = "any", types = null) } returns
+            listOf(item(72L, "MU Sorted All"))
+
+        val muManga = service.search(
+            TrackingSiteCatalog(ScrobblerService.MANGAUPDATES, "berserk", ContentType.MANGA, metadataFilter = muFilter),
+        )
+        val muNovel = service.search(
+            TrackingSiteCatalog(ScrobblerService.MANGAUPDATES, "overlord", ContentType.NOVEL, metadataFilter = muFilter),
+        )
+        val muAll = service.search(
+            TrackingSiteCatalog(ScrobblerService.MANGAUPDATES, "any", null, metadataFilter = muFilter),
+        )
+        assertEquals(listOf(70L), muManga.map { it.remoteId })
+        assertEquals(listOf(71L), muNovel.map { it.remoteId })
+        assertEquals(listOf(72L), muAll.map { it.remoteId })
+    }
+
+    @Test
+    fun `anilist format capabilities isolate Manga and Novel, Shikimori omits unsupported anime statuses and default keyword order, and MAL seasonal respects NSFW`() = runBlocking {
+        every { aniListRepository.isAuthorized } returns false
+        val alMangaCaps = service.getFilterCapabilities(ScrobblerService.ANILIST, ContentType.MANGA, hasQuery = false)
+        val alNovelCaps = service.getFilterCapabilities(ScrobblerService.ANILIST, ContentType.NOVEL, hasQuery = false)
+        assertEquals(listOf(MetadataMediaFormat.MANGA, MetadataMediaFormat.ONE_SHOT), alMangaCaps.supportedFormats)
+        assertTrue(alNovelCaps.supportedFormats.isEmpty())
+
+        val shikiVideoCaps = service.getFilterCapabilities(ScrobblerService.SHIKIMORI, ContentType.VIDEO, hasQuery = true)
+        val shikiMangaCaps = service.getFilterCapabilities(ScrobblerService.SHIKIMORI, ContentType.MANGA, hasQuery = true)
+        assertFalse(MetadataPublishingStatus.HIATUS in shikiVideoCaps.supportedStatuses)
+        assertFalse(MetadataPublishingStatus.CANCELLED in shikiVideoCaps.supportedStatuses)
+        assertTrue(MetadataPublishingStatus.HIATUS in shikiMangaCaps.supportedStatuses)
+
+        nsfwDisabled = true
+        val expectedSeason = "spring_${LocalDate.now().year}"
+        coEvery {
+            shikimoriRepository.getAnimeList(
+                order = null,
+                status = "ongoing",
+                season = expectedSeason,
+                search = "frieren",
+                page = 1,
+                limit = 20,
+                censored = true,
+            )
+        } returns listOf(item(80L, "Shiki Season Keyword"))
+
+        val shikiAnime = service.search(
+            TrackingSiteCatalog(
+                service = ScrobblerService.SHIKIMORI,
+                query = "frieren",
+                contentType = ContentType.VIDEO,
+                metadataFilter = MetadataSearchFilter(
+                    sort = MetadataSortOption.DEFAULT,
+                    statuses = linkedSetOf(MetadataPublishingStatus.RELEASING, MetadataPublishingStatus.HIATUS),
+                    season = MetadataSeason.SPRING,
+                ),
+            ),
+        )
+        assertEquals(listOf(80L), shikiAnime.map { it.remoteId })
+
+        coEvery {
+            malRepository.getSeasonalAnime(
+                year = 2025,
+                season = "fall",
+                sort = "anime_num_list_users",
+                limit = 20,
+                offset = 0,
+                nsfw = false,
+            )
+        } returns listOf(item(90L, "MAL Fall 2025 SFW"))
+
+        val malSeasonal = service.search(
+            TrackingSiteCatalog(
+                service = ScrobblerService.MAL,
+                query = null,
+                contentType = ContentType.VIDEO,
+                metadataFilter = MetadataSearchFilter(year = 2025, season = MetadataSeason.FALL),
+            ),
+        )
+        assertEquals(listOf(90L), malSeasonal.map { it.remoteId })
+    }
+
+    @Test
+    fun `mangaupdates omits unsupported Updated sort, kitsu gates Title to Video only, and MAL never fabricates a season`() = runBlocking {
+        // Finding #5: MangaUpdates must not advertise UPDATED in keyword or blank mode, and coerceFor strips it.
+        for (hasQuery in listOf(false, true)) {
+            for (ct in listOf(null, ContentType.MANGA, ContentType.NOVEL)) {
+                val caps = service.getFilterCapabilities(ScrobblerService.MANGAUPDATES, ct, hasQuery = hasQuery)
+                assertFalse(MetadataSortOption.UPDATED in caps.supportedSorts)
+                assertTrue(MetadataSortOption.SCORE in caps.supportedSorts)
+                assertTrue(MetadataSortOption.NEWEST in caps.supportedSorts)
+                assertTrue(MetadataSortOption.TITLE in caps.supportedSorts)
+                val coerced = MetadataSearchFilter(sort = MetadataSortOption.UPDATED).coerceFor(caps, ct)
+                assertEquals(MetadataSortOption.DEFAULT, coerced.sort)
+            }
+        }
+
+        // Finding #6: Kitsu exposes TITLE only on blank Video, never on Manga/Novel/All or keyword search.
+        val kitsuBlankVideo = service.getFilterCapabilities(ScrobblerService.KITSU, ContentType.VIDEO, hasQuery = false)
+        val kitsuBlankManga = service.getFilterCapabilities(ScrobblerService.KITSU, ContentType.MANGA, hasQuery = false)
+        val kitsuBlankNovel = service.getFilterCapabilities(ScrobblerService.KITSU, ContentType.NOVEL, hasQuery = false)
+        val kitsuBlankAll = service.getFilterCapabilities(ScrobblerService.KITSU, null, hasQuery = false)
+        val kitsuKeywordVideo = service.getFilterCapabilities(ScrobblerService.KITSU, ContentType.VIDEO, hasQuery = true)
+        assertTrue(MetadataSortOption.TITLE in kitsuBlankVideo.supportedSorts)
+        assertFalse(MetadataSortOption.TITLE in kitsuBlankManga.supportedSorts)
+        assertFalse(MetadataSortOption.TITLE in kitsuBlankNovel.supportedSorts)
+        assertTrue(MetadataSortOption.SCORE in kitsuBlankManga.supportedSorts)
+        assertTrue(MetadataSortOption.SCORE in kitsuBlankNovel.supportedSorts)
+        assertFalse(kitsuBlankAll.hasAnyFilters)
+        assertFalse(kitsuKeywordVideo.hasAnyFilters)
+        // Switching Video (TITLE) -> Novel strips TITLE to DEFAULT.
+        assertEquals(
+            MetadataSortOption.DEFAULT,
+            MetadataSearchFilter(sort = MetadataSortOption.TITLE).coerceFor(kitsuBlankNovel, ContentType.NOVEL).sort,
+        )
+
+        // Finding #8: MAL capabilities require both year and season; incomplete year-only never calls getSeasonalAnime.
+        val malBlankVideo = service.getFilterCapabilities(ScrobblerService.MAL, ContentType.VIDEO, hasQuery = false)
+        assertTrue(malBlankVideo.requiresYearForSeason)
+        assertTrue(malBlankVideo.requiresSeasonForYear)
+        coEvery { malRepository.getAnimeRanking("all", 20, 0, nsfw = true) } returns listOf(item(91L, "Ordinary Browse"))
+        val malFallback = service.search(
+            TrackingSiteCatalog(
+                service = ScrobblerService.MAL,
+                query = null,
+                contentType = ContentType.VIDEO,
+                category = "anime_all",
+                metadataFilter = MetadataSearchFilter(year = 2020, season = null),
+            ),
+        )
+        assertEquals(listOf(91L), malFallback.map { it.remoteId })
+        coVerify(exactly = 0) { malRepository.getSeasonalAnime(any(), any(), any(), any(), any(), any()) }
     }
 }
