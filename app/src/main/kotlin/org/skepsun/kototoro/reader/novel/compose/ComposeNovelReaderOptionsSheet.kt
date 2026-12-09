@@ -683,6 +683,8 @@ private val NovelReaderThemePreset.label: Int get() = when (this) {
     NovelReaderThemePreset.SEPIA -> R.string.novel_theme_sepia
     NovelReaderThemePreset.MOSS -> R.string.novel_theme_moss
     NovelReaderThemePreset.SLATE -> R.string.novel_theme_slate
+    NovelReaderThemePreset.OLED -> R.string.novel_theme_oled
+    NovelReaderThemePreset.EINK -> R.string.novel_theme_eink
 }
 
 private val NovelPageTurnAnimation.label: Int get() = when (this) {

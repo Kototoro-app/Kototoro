@@ -333,6 +333,14 @@ fun ReaderSettingsScreen(
                                                 NovelReaderThemePreset.SLATE.name,
                                                 stringResource(R.string.novel_theme_slate),
                                             ),
+                                            SettingsChoiceOption(
+                                                NovelReaderThemePreset.OLED.name,
+                                                stringResource(R.string.novel_theme_oled),
+                                            ),
+                                            SettingsChoiceOption(
+                                                NovelReaderThemePreset.EINK.name,
+                                                stringResource(R.string.novel_theme_eink),
+                                            ),
                                         ),
                                         onValueChange = { value ->
                                             updateNovelSettings { copy(themePreset = NovelReaderThemePreset.valueOf(value)) }

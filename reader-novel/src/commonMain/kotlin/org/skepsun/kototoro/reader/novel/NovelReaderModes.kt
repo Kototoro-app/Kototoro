@@ -5,6 +5,8 @@ enum class NovelReaderThemePreset {
     SEPIA,
     MOSS,
     SLATE,
+    OLED,
+    EINK,
 }
 
 enum class NovelPageTurnAnimation {

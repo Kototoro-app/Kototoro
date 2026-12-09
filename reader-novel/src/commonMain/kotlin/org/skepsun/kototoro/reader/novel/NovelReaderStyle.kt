@@ -69,4 +69,11 @@ fun novelReaderColors(preset: NovelReaderThemePreset, isDarkTheme: Boolean): Nov
             0xFFE8EDF1, 0xFF3A4650, 0xFF66737D, 0xFFDCE4EA, 0xFF404B54, 0x4D6D93B0, 0xFFCED8DF, 0xFF66737D, false,
         )
     }
+    // Pure black on pure white and the reverse do not follow the system theme: the point is the exact contrast.
+    NovelReaderThemePreset.OLED -> NovelReaderColors(
+        0xFF000000, 0xFFFFFFFF, 0xFFB3B3B3, 0xFF000000, 0xFFFFFFFF, 0x4D8AB4F8, 0xFF1A1A1A, 0xFFB3B3B3, true,
+    )
+    NovelReaderThemePreset.EINK -> NovelReaderColors(
+        0xFFFFFFFF, 0xFF000000, 0xFF4D4D4D, 0xFFFFFFFF, 0xFF000000, 0x4D3F6FD0, 0xFFE6E6E6, 0xFF4D4D4D, false,
+    )
 }

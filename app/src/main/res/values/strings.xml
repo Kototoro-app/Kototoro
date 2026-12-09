@@ -798,6 +798,8 @@
     <string name="novel_theme_sepia">Sepia</string>
     <string name="novel_theme_moss">Moss</string>
     <string name="novel_theme_slate">Slate</string>
+    <string name="novel_theme_oled">OLED black</string>
+    <string name="novel_theme_eink">E-reader</string>
     <string name="novel_preview_title">Chapter One</string>
     <string name="novel_preview_body">The rain had stopped, but the street still held a quiet sheen. He looked up, took a breath, and stepped forward.</string>
     <string name="novel_preview_body_secondary">雨已经停了，街面却还留着一层安静的微光。他抬起头，缓缓吸了一口气，然后向前走去。</string>
