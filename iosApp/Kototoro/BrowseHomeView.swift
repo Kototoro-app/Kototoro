@@ -3,7 +3,7 @@ import KototoroShared
 import SwiftUI
 import UIKit
 
-/// Switches the main tab bar to the records tab, the full list behind the home page's “接下来”.
+/// Switches the main tab bar to the records tab.
 private struct OpenRecordsKey: EnvironmentKey {
     static let defaultValue: () -> Void = {}
 }
@@ -16,15 +16,13 @@ extension EnvironmentValues {
 }
 
 /// The browse tab's single home page, top to bottom: immersive selections from today's schedule or recent activity,
-/// “接下来” (reading and favourite updates in one rail), the site's native discovery sections in varied immersive rails
-/// and the local suggestions collage. A site section's “全部” opens that section on the discovery page; the sources
-/// list sits behind “内容源”.
+/// the site's native discovery sections in varied immersive rails, the personal recommendations and the community.
+/// Everything here follows the selected tracking site; “接下来” lives on the records page and “为你推荐” on the library
+/// page. A site section's “全部” opens that section on the discovery page; the sources list sits behind “内容源”.
 struct BrowseHomeView: View {
     @ObservedObject var model: SourcesModel
     let onPreview: (IosTrackingItem) -> Void
     @EnvironmentObject private var library: LibraryModel
-    @Environment(\.openContinueReading) private var openResume
-    @Environment(\.openRecords) private var openRecords
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
@@ -48,16 +46,6 @@ struct BrowseHomeView: View {
     @AppStorage("tracking.bangumi.apiBase") private var bangumiApiBase = "https://api.bgm.tv"
     @AppStorage("tracking.tmdb.apiKey") private var tmdbApiKey = ""
 
-    // The suggestion preferences, read to open the same cache the suggestions page writes.
-    @AppStorage("suggestions") private var suggestionsEnabled = false
-    @AppStorage("suggestions_exclude_nsfw") private var excludeAdult = false
-    @AppStorage("suggestions_language") private var recommendationLanguage = "SYSTEM"
-    @AppStorage("suggestions_language_only") private var recommendationLanguageOnly = false
-    @AppStorage("suggestions_preferred_tags") private var preferredTags = ""
-    @AppStorage("suggestions_exclude_tags") private var excludedTags = ""
-    @AppStorage("suggestions_preferred_sources") private var preferredSources = ""
-    @AppStorage("suggestions_excluded_sources") private var excludedSources = ""
-    @AppStorage("suggestions_weigh_sources") private var weighSources = true
     @AppStorage("community_enabled") private var communityEnabled = false
 
     /// Days from today in the schedule strip (0 = today).
@@ -85,7 +73,6 @@ struct BrowseHomeView: View {
     /// Account-specific recommendations kept only in memory and cleared immediately on account changes.
     @State private var personalRecommendations: [String: [IosTrackingItem]] = [:]
     @State private var personalRecommendationTokens: [String: UUID] = [:]
-    @State private var suggestions: [IosSourceContent] = []
     @State private var accountSheetSite: AccountSheetTarget?
     @State private var showingBangumiConnection = false
     @State private var topInset: CGFloat = 0
@@ -385,34 +372,12 @@ struct BrowseHomeView: View {
         return true
     }
 
-    private var upNext: [IosUpNextItem] {
-        let history = library.history.filter { admits($0.content) && !AdultContentFilter.hides($0.content, in: .history) }
-        let updates = library.updates.filter { admits($0.content) && !AdultContentFilter.hides($0.content, in: .feed) }
-        return IosBrowseHome.shared.upNext(history: history, updates: updates, limit: 24)
-    }
-
-    private var suggestionSettings: IosSuggestionSettings {
-        SuggestionsView.settings(excludeNsfw: !showAdult || excludeAdult, preferredTags: preferredTags,
-                                 excludedTags: excludedTags, preferredSources: preferredSources,
-                                 excludedSources: excludedSources, language: recommendationLanguage,
-                                 languageOnly: recommendationLanguageOnly, communityEnabled: communityEnabled,
-                                 weighSources: weighSources)
-    }
-
-    private var suggestionIdentity: String {
-        [String(suggestionsEnabled), String(!showAdult || excludeAdult), preferredTags, excludedTags, preferredSources,
-         excludedSources, recommendationLanguage, String(recommendationLanguageOnly), String(communityEnabled),
-         String(weighSources), String(model.catalogRevision), String(model.revision),
-         String(library.recordsRevision), String(library.library != nil), kind ?? "ALL"].joined(separator: "|")
-    }
-
     // MARK: Body
 
     var body: some View {
         let items = heroes
         let lead = items.first(where: { $0.key == heroSelection }) ?? items.first
         let tintIdentity = lead.map { baseIdentity + "|" + $0.key }
-        let next = upNext
         let personal = personalItems(excluding: items)
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 22) {
@@ -456,7 +421,6 @@ struct BrowseHomeView: View {
                 if let genreSection, let selectedSite {
                     genreWallSection(genreSection, site: selectedSite, pool: loadedArtworkPool(leading: items))
                 }
-                if !next.isEmpty { upNextSection(next) }
                 if let selectedSite, let tracking {
                     BrowseCommunitySection(
                         site: selectedSite,
@@ -471,7 +435,6 @@ struct BrowseHomeView: View {
                 if communityEnabled, let community = library.library?.community {
                     CommunityHighlightsSection(community: community)
                 }
-                suggestionsSection(excluding: Set(next.map(\.key)))
             }
             .padding(.bottom, 24)
             .background(alignment: .top) { pageTint(identity: tintIdentity) }
@@ -537,7 +500,6 @@ struct BrowseHomeView: View {
                 do { try await Task.sleep(for: .seconds(TrackingDiscoveryCache.releaseFreshness)) } catch { return }
             }
         }
-        .task(id: suggestionIdentity) { await loadSuggestions() }
         .task(id: personalRecommendationIdentity) { await loadPersonalRecommendations(force: false) }
         .task(id: tracking != nil) { await library.trackingAccounts.prepare(tracking) }
         .task(id: tintIdentity) { await loadTint(lead, identity: tintIdentity) }
@@ -653,7 +615,7 @@ struct BrowseHomeView: View {
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
                 }
-                .allEntry(targetSection.title, identifier: "browse.hero.all")
+                .shelfAllEntry(targetSection.title, identifier: "browse.hero.all")
             }
         }
         .padding(.horizontal, 16)
@@ -890,36 +852,6 @@ struct BrowseHomeView: View {
         }
     }
 
-    // MARK: Up next
-
-    private func upNextSection(_ items: [IosUpNextItem]) -> some View {
-        let tileWidth: CGFloat = 76
-        let tileHeight: CGFloat = 114
-        let rows = Array(repeating: GridItem(.fixed(tileHeight), spacing: 8), count: items.count > 2 ? 2 : 1)
-        return VStack(alignment: .leading, spacing: 8) {
-            SectionHeader(title: String(localized: "接下来")) {
-                NavigationLink { RecordsPage() } label: { AllLabel() }
-                    .allEntry(String(localized: "接下来"), identifier: "browse.upNext.all")
-            }
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHGrid(rows: rows, spacing: 8) {
-                    ForEach(items, id: \.key) { item in
-                        UpNextCard(runtime: model.runtime, item: item) {
-                            openResume(CategoryContent(content: item.content))
-                        }
-                        .frame(width: tileWidth, height: tileHeight)
-                    }
-                }
-                .scrollTargetLayout()
-                .padding(.horizontal, 16)
-                .padding(.vertical, 4)
-            }
-            .scrollTargetBehavior(.viewAligned)
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel("接下来")
-        }
-    }
-
     // MARK: Personal recommendations
 
     private static func personalRecommendationCaption(for site: IosTrackingSite) -> String {
@@ -934,12 +866,12 @@ struct BrowseHomeView: View {
     private func personalRecommendationSection(site: IosTrackingSite, items: [IosTrackingItem]) -> some View {
         let caption = Self.personalRecommendationCaption(for: site)
         return VStack(alignment: .leading, spacing: 8) {
-            SectionHeader(title: String(localized: "专属推荐"), caption: caption) {
+            ShelfHeader(title: String(localized: "专属推荐"), caption: caption) {
                 NavigationLink {
                     TrackingPersonalRecommendationsView(site: site, mediaKind: siteKind, caption: caption,
                                                         accounts: trackingAccounts)
-                } label: { AllLabel() }
-                    .allEntry(String(localized: "专属推荐"), identifier: "browse.personal.all")
+                } label: { ShelfAllLabel() }
+                    .shelfAllEntry(String(localized: "专属推荐"), identifier: "browse.personal.all")
             }
             FeaturedMixRail(items: items, identifierPrefix: "browse.personal", onPreview: onPreview)
                 .accessibilityElement(children: .contain)
@@ -983,15 +915,15 @@ struct BrowseHomeView: View {
         let caption = section.isAllTime ? String(localized: "\(siteTitle) · 全时期")
             : request.season.map { "\(siteTitle) · \(IosTrackingDiscovery.shared.seasonTitle(season: $0))" } ?? siteTitle
         return VStack(alignment: .leading, spacing: 8) {
-            SectionHeader(title: section.title, caption: caption) {
+            ShelfHeader(title: section.title, caption: caption) {
                 NavigationLink {
                     TrackingDiscoveryView(service: Int(selectedSite?.id ?? 0), mediaKind: siteKind,
                                           sectionId: section.id,
                                           date: section.parameter == "DATE" ? (section.isSchedule ? selectedDay : today) : nil,
                                           season: request.season)
-                } label: { AllLabel() }
+                } label: { ShelfAllLabel() }
                     // The first rail keeps the identifier tests and the single-rail home used.
-                    .allEntry(section.title, identifier: primary ? "browse.site.all" : "browse.site.all.\(section.id)")
+                    .shelfAllEntry(section.title, identifier: primary ? "browse.site.all" : "browse.site.all.\(section.id)")
             }
             if let note = section.note, !note.isEmpty {
                 // What the list ranks, so an all-time chart is never read as current popularity.
@@ -1255,11 +1187,11 @@ struct BrowseHomeView: View {
                                   pool: [IosTrackingItem]) -> some View {
         let options = Array(section.options.prefix(8))
         return VStack(alignment: .leading, spacing: 8) {
-            SectionHeader(title: section.title, caption: site.title) {
+            ShelfHeader(title: section.title, caption: site.title) {
                 NavigationLink {
                     TrackingDiscoveryView(service: Int(site.id), mediaKind: siteKind, sectionId: section.id)
-                } label: { AllLabel() }
-                    .allEntry(section.title, identifier: "browse.genre.all")
+                } label: { ShelfAllLabel() }
+                    .shelfAllEntry(section.title, identifier: "browse.genre.all")
             }
             GenreCoverMosaicGrid(
                 options: options,
@@ -1275,90 +1207,9 @@ struct BrowseHomeView: View {
             .accessibilityLabel(section.title)
         }
     }
-
-    // MARK: Suggestions
-
-    @ViewBuilder
-    private func suggestionsSection(excluding shown: Set<String>) -> some View {
-        let wallLimit = max(Int(IosBrowseHome.shared.collageSize), sizeClass == .regular ? 6 : 8)
-        let collage = Array(suggestions.filter { !shown.contains(ContentMarks.key($0)) }.prefix(wallLimit))
-        VStack(alignment: .leading, spacing: 8) {
-            SectionHeader(title: String(localized: "为你推荐"), caption: String(localized: "本地推荐")) {
-                NavigationLink { SuggestionsView().navigationTitle("为你推荐") } label: { AllLabel() }
-                    .allEntry(String(localized: "为你推荐"), identifier: "browse.suggestions.all")
-            }
-            if !suggestionsEnabled {
-                NavigationLink { SuggestionsView().navigationTitle("为你推荐") } label: {
-                    Label("开启推荐", systemImage: "sparkles").font(.footnote)
-                }
-                .padding(.horizontal, 16)
-                .accessibilityIdentifier("browse.suggestions.enable")
-            } else if collage.isEmpty {
-                Text("暂无推荐作品").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
-            } else if let runtime = model.runtime {
-                SuggestionCollage(runtime: runtime, items: collage, columns: sizeClass == .regular ? 6 : 4)
-                    .padding(.horizontal, 16)
-            }
-        }
-    }
-
-    /// The cached suggestions only: generating them stays with the suggestions page (pull to refresh, schedule).
-    @MainActor private func loadSuggestions() async {
-        guard suggestionsEnabled, let database = library.library else { suggestions = []; return }
-        let kind = kind
-        do {
-            let items = try await database.suggestions.items(sources: SuggestionsView.candidates(model),
-                                                              settings: suggestionSettings)
-            guard !Task.isCancelled else { return }
-            suggestions = items.filter { kind == nil || $0.mediaKind == kind }
-        } catch {
-            guard !Task.isCancelled else { return }
-            suggestions = []
-        }
-    }
 }
 
 // MARK: - Parts
-
-/// A section title with an optional caption and, trailing, the “全部 ›” entry to the full page.
-private struct SectionHeader<Trailing: View>: View {
-    let title: String
-    var caption: String?
-    @ViewBuilder let trailing: () -> Trailing
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 7) {
-            Text(title).font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
-            if let caption, !caption.isEmpty {
-                Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }
-            Spacer(minLength: 8)
-            trailing()
-        }
-        .padding(.horizontal, 16)
-    }
-}
-
-/// “全部 ›”, the entry of a section's full page.
-private struct AllLabel: View {
-    var body: some View {
-        HStack(spacing: 1) {
-            Text("全部")
-            Image(systemName: "chevron.right").font(.caption.weight(.semibold))
-        }
-        .font(.subheadline)
-        .foregroundStyle(.secondary)
-    }
-}
-
-private extension View {
-    /// Names a “全部” entry after its section for VoiceOver and keeps the label's muted style instead of link blue.
-    func allEntry(_ section: String, identifier: String) -> some View {
-        buttonStyle(.plain)
-            .accessibilityLabel(String(localized: "全部：\(section)"))
-            .accessibilityIdentifier(identifier)
-    }
-}
 
 private struct TrailingIconLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
@@ -1366,90 +1217,6 @@ private struct TrailingIconLabelStyle: LabelStyle {
             configuration.title
             configuration.icon.font(.caption.weight(.bold))
         }
-    }
-}
-
-/// A compact portrait cover tile of “接下来” with an inline title, subtle progress bar, and quick resume button.
-private struct UpNextCard: View {
-    let runtime: IosSources?
-    let item: IosUpNextItem
-    let resume: () -> Void
-
-    private var video: Bool { item.content.mediaKind == "VIDEO" }
-    private var showsProgressBar: Bool { item.hasProgress && item.progress > 0 && item.progress < 0.995 }
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
-        ZStack(alignment: .bottomTrailing) {
-            NavigationLink {
-                if let runtime { SourceDetailsView(runtime: runtime, content: item.content) }
-            } label: {
-                Color.clear
-                    .aspectRatio(2 / 3, contentMode: .fit)
-                    .overlay { if let runtime { CoverImage(runtime: runtime, content: item.content) } }
-                    .overlay(alignment: .bottom) {
-                        LinearGradient(
-                            colors: [.clear, .black.opacity(0.35), .black.opacity(0.78)],
-                            startPoint: .center,
-                            endPoint: .bottom
-                        )
-                    }
-                    .overlay(alignment: .topTrailing) {
-                        if item.newChapters > 0 {
-                            Text(verbatim: "+\(item.newChapters)")
-                                .font(.system(size: 10, weight: .bold).monospacedDigit())
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 5)
-                                .padding(.vertical, 2)
-                                .background(Color.accentColor, in: .capsule)
-                                .padding(5)
-                        }
-                    }
-                    .overlay(alignment: .bottomLeading) {
-                        Text(item.content.title)
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .lineLimit(2)
-                            .multilineTextAlignment(.leading)
-                            .shadow(color: .black.opacity(0.55), radius: 1, y: 1)
-                            .padding(.leading, 5)
-                            .padding(.trailing, 31)
-                            .padding(.bottom, showsProgressBar ? 10 : 6)
-                    }
-                    .overlay(alignment: .bottom) {
-                        if showsProgressBar {
-                            ProgressView(value: Double(item.progress))
-                                .progressViewStyle(.linear)
-                                .tint(.white)
-                                .scaleEffect(y: 0.7, anchor: .bottom)
-                                .padding(.horizontal, 5)
-                                .padding(.bottom, 4)
-                                .accessibilityHidden(true)
-                        }
-                    }
-                    .clipShape(shape)
-                    .background(shape.fill(.quaternary))
-                    .contentShape(shape)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(UpNextText.accessibility(item))
-            .accessibilityIdentifier("browse.upNext.\(item.content.id)")
-
-            Button(action: resume) {
-                Image(systemName: video ? "play.fill" : "book.fill")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 24, height: 24)
-                    .background(.ultraThinMaterial, in: .circle)
-            }
-            .buttonStyle(.plain)
-            .disabled(runtime == nil)
-            .padding(5)
-            .accessibilityLabel(video ? String(localized: "继续播放：\(item.content.title)")
-                                      : String(localized: "继续阅读：\(item.content.title)"))
-            .accessibilityIdentifier("browse.upNext.resume.\(item.content.id)")
-        }
-        .shadow(color: .black.opacity(0.08), radius: 4, y: 2)
     }
 }
 
@@ -2144,54 +1911,6 @@ private struct ImmersiveTrackingCard: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([item.title, formattedScore.map { String(localized: "评分 \($0)") }, subtitle]
             .compactMap { $0 }.joined(separator: "，"))
-    }
-}
-
-/// High-density 4-column (6 on regular) immersive compact grid for local taste suggestions.
-private struct SuggestionCollage: View {
-    let runtime: IosSources
-    let items: [IosSourceContent]
-    let columns: Int
-
-    private var gridColumns: [GridItem] {
-        Array(repeating: GridItem(.flexible(), spacing: 6), count: max(columns, 1))
-    }
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
-        LazyVGrid(columns: gridColumns, spacing: 6) {
-            ForEach(items, id: \.id) { content in
-                NavigationLink { SourceDetailsView(runtime: runtime, content: content) } label: {
-                    Color.clear
-                        .aspectRatio(2 / 3, contentMode: .fit)
-                        .overlay { CoverImage(runtime: runtime, content: content) }
-                        .overlay(alignment: .bottomLeading) {
-                            Text(content.title)
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(.white)
-                                .lineLimit(2)
-                                .multilineTextAlignment(.leading)
-                                .padding(.horizontal, 5)
-                                .padding(.top, 16)
-                                .padding(.bottom, 5)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(
-                                    LinearGradient(colors: [.clear, .black.opacity(0.76)],
-                                                   startPoint: .top, endPoint: .bottom)
-                                )
-                        }
-                        .clipShape(shape)
-                        .overlay { shape.strokeBorder(.primary.opacity(0.12), lineWidth: 0.5) }
-                        .background {
-                            shape.fill(Color(uiColor: .secondarySystemBackground))
-                                .shadow(color: .black.opacity(0.12), radius: 2, y: 1)
-                        }
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(content.title)
-                .accessibilityIdentifier("browse.suggestion.\(content.id)")
-            }
-        }
     }
 }
 

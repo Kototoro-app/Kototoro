@@ -153,6 +153,7 @@
 		FA0000000000000000000005 /* ReaderPageTurn.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB0000000000000000000004 /* ReaderPageTurn.swift */; };
 		FA00000000000000000000F7 /* ReaderStrip.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00000000000000000000F7 /* ReaderStrip.swift */; };
 		FA0000000000000000000006 /* ContinueReading.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB0000000000000000000005 /* ContinueReading.swift */; };
+		FA00000000000000000000F8 /* HomeShelves.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00000000000000000000F8 /* HomeShelves.swift */; };
 		FA0000000000000000000007 /* SourceSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB0000000000000000000007 /* SourceSettingsView.swift */; };
 		FA0000000000000000000008 /* SourceWebBrowser.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB0000000000000000000008 /* SourceWebBrowser.swift */; };
 		FA0000000000000000000099 /* UITestSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB0000000000000000000099 /* UITestSupport.swift */; };
@@ -326,6 +327,7 @@
 		FB0000000000000000000004 /* ReaderPageTurn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderPageTurn.swift; sourceTree = "<group>"; };
 		FB00000000000000000000F7 /* ReaderStrip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderStrip.swift; sourceTree = "<group>"; };
 		FB0000000000000000000005 /* ContinueReading.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContinueReading.swift; sourceTree = "<group>"; };
+		FB00000000000000000000F8 /* HomeShelves.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeShelves.swift; sourceTree = "<group>"; };
 		FB0000000000000000000007 /* SourceSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceSettingsView.swift; sourceTree = "<group>"; };
 		FB0000000000000000000008 /* SourceWebBrowser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceWebBrowser.swift; sourceTree = "<group>"; };
 		FB0000000000000000000099 /* UITestSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UITestSupport.swift; sourceTree = "<group>"; };
@@ -402,6 +404,7 @@
 				FB0000000000000000000001 /* ImageLoadPolicy.swift */,
 				FD0000000000000000000001 /* ReaderDownloadStore.swift */,
 				FB0000000000000000000005 /* ContinueReading.swift */,
+				FB00000000000000000000F8 /* HomeShelves.swift */,
 				FB0000000000000000000008 /* SourceWebBrowser.swift */,
                 CF2100000000000000000004 /* BrowserVerificationState.swift */,
                 CF2200000000000000000004 /* WebKitHttpRequest.swift */,
@@ -714,6 +717,7 @@
 				FA0000000000000000000001 /* ImageLoadPolicy.swift in Sources */,
 				FC0000000000000000000001 /* ReaderDownloadStore.swift in Sources */,
 				FA0000000000000000000006 /* ContinueReading.swift in Sources */,
+				FA00000000000000000000F8 /* HomeShelves.swift in Sources */,
 				FA0000000000000000000008 /* SourceWebBrowser.swift in Sources */,
                 CF2100000000000000000001 /* BrowserVerificationState.swift in Sources */,
                 CF2200000000000000000001 /* WebKitHttpRequest.swift in Sources */,

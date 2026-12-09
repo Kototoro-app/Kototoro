@@ -391,7 +391,7 @@ final class SuggestionsTests: XCTestCase {
         importVideoSite(app, url: "http://127.0.0.1:8765/api.php/provide/vod/", title: "推荐筛选测试")
         app.terminate()
         app.launch()
-        app.openBrowseSection("browse.suggestions.all")
+        app.openSuggestions()
         app.buttons["suggestions.settings"].tap()
         let tags = app.textFields["suggestions.preferredTags"]
         XCTAssertTrue(tags.waitForExistence(timeout: 10))
@@ -448,7 +448,7 @@ final class SuggestionsTests: XCTestCase {
             "-browse.tracking.site", "5", "-tracking.bangumi.apiBase", "http://127.0.0.1:8765/tracking"]
         app.launch()
         // Both full pages are reached from the browse home's “全部”; each keeps its own display mode.
-        func personal() { app.openBrowseSection("browse.suggestions.all") }
+        func personal() { app.openSuggestions() }
         func website() { app.openBrowseSection("browse.site.all") }
         personal()
         func choose(_ mode: String) {
@@ -511,7 +511,7 @@ final class SuggestionsTests: XCTestCase {
         XCTAssertTrue(manga.waitForExistence(timeout: 25), app.debugDescription)
         XCTAssertTrue(manga.label.contains("推荐漫画"))
         XCTAssertFalse(app.buttons["tracking.preview.\(fixtureAiringID())"].exists, "Video calendar must disappear in manga space")
-        app.openBrowseSection("browse.suggestions.all")
+        app.openSuggestions()
         XCTAssertTrue(app.buttons["suggestions.settings"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
                                                       "suggestion.", "测试动画")).firstMatch.exists)
@@ -653,15 +653,13 @@ final class SuggestionsTests: XCTestCase {
         // A bottom tab bar lays tabs out in a row; a sidebar (iPad) stacks them in the same order top to bottom.
         let positions = Set(frames.map(\.minY)).count == 1 ? frames.map(\.minX) : frames.map(\.minY)
         XCTAssertEqual(positions, positions.sorted(), "浏览 should lead the tab bar")
-        let entry = app.buttons["browse.suggestions.all"]
-        if !entry.waitForExistence(timeout: 8) {
-            for _ in 0..<12 where !entry.exists { app.swipeUp() }
-        }
-        XCTAssertTrue(entry.waitForExistence(timeout: 20), app.debugDescription)
-        for _ in 0..<10 where !entry.isHittable { app.swipeUp() }
         for title in ["浏览", "作品库", "记录", "设置"] { XCTAssertTrue(app.tabBars.buttons[title].exists) }
         XCTAssertFalse(app.tabBars.buttons["为你推荐"].exists)
-        attach(app, "浏览页推荐入口")
+        XCTAssertFalse(app.buttons["library.suggestions.all"].exists, "Suggestions belong to the library, not browse")
+        app.mainTab("作品库").tap()
+        let entry = app.buttons["library.suggestions.all"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 30), app.debugDescription)
+        attach(app, "作品库推荐入口")
         entry.tap()
         XCTAssertTrue(app.buttons["suggestions.enable"].waitForExistence(timeout: 10))
         app.buttons["suggestions.settings"].tap()
@@ -693,7 +691,7 @@ final class SuggestionsTests: XCTestCase {
         app.launch()
         importVideoSite(app, url: "http://127.0.0.1:8765/recommendation-sites.json", title: nil)
         app.terminate(); app.launch()
-        app.openBrowseSection("browse.suggestions.all")
+        app.openSuggestions()
         let work = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "suggestion.")).firstMatch
         XCTAssertTrue(work.waitForExistence(timeout: 60), app.debugDescription)
         let openedAt = Date()
@@ -729,7 +727,7 @@ final class SuggestionsTests: XCTestCase {
         importVideoSite(app, url: "http://127.0.0.1:8765/api.php/provide/vod/", title: "推荐测试来源")
         app.terminate()
         app.launch()
-        app.openBrowseSection("browse.suggestions.all")
+        app.openSuggestions()
         let work = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
                                                     "suggestion.", "测试动画")).firstMatch
         XCTAssertTrue(work.waitForExistence(timeout: 90), app.debugDescription)

@@ -32,7 +32,7 @@ extension XCUIApplication {
     }
 
     /// Browse home → a section's “全部” (`browse.hero.all` the lead's section, `browse.site.all` the first rail
-    /// below the lead, `browse.site.all.<sectionId>` subsequent rails, `browse.suggestions.all` suggestions),
+    /// below the lead, `browse.site.all.<sectionId>` subsequent rails),
     /// scrolling the lazy home until the entry is materialized and can be tapped.
     func openBrowseSection(_ identifier: String, file: StaticString = #filePath, line: UInt = #line) {
         mainTab("浏览").tap()
@@ -42,6 +42,15 @@ extension XCUIApplication {
         }
         XCTAssertTrue(entry.waitForExistence(timeout: 20), debugDescription, file: file, line: line)
         for _ in 0..<10 where !entry.isHittable { swipeUp() }
+        entry.tap()
+    }
+
+    /// Library → the “为你推荐” shelf's “全部”, the full suggestions page.
+    func openSuggestions(file: StaticString = #filePath, line: UInt = #line) {
+        mainTab("作品库").tap()
+        let entry = buttons["library.suggestions.all"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 30), debugDescription, file: file, line: line)
+        for _ in 0..<6 where !entry.isHittable { swipeUp() }
         entry.tap()
     }
 
