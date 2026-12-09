@@ -2645,6 +2645,9 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
             }
         }
 
+    val isReadingBreakReminderEnabled: Boolean
+        get() = prefs.getBoolean(KEY_READING_BREAK_REMINDER, false)
+
     val isReaderKeepScreenOn: Boolean
         get() = prefs.getBoolean(KEY_READER_SCREEN_ON, true)
 
@@ -3736,6 +3739,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_VIDEO_GRADIENT_ALPHA = "video_gradient_alpha"
         const val KEY_VIDEO_WATCHED_THRESHOLD = "video_watched_threshold"
         const val KEY_READER_SCREEN_ON = "reader_screen_on"
+        const val KEY_READING_BREAK_REMINDER = "reading_break_reminder"
         const val KEY_SHORTCUTS = "dynamic_shortcuts"
         const val KEY_READER_TAP_ACTIONS = "reader_tap_actions"
         const val KEY_READER_OPTIMIZE = "reader_optimize"

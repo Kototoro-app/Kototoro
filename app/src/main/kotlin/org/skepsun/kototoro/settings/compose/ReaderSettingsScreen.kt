@@ -1042,6 +1042,16 @@ private fun ReaderMangaSettingsPage(
             )
             SettingsRowDivider()
             SettingsSwitchPreference(
+                title = stringResource(R.string.reading_break_reminder),
+                summary = stringResource(R.string.reading_break_reminder_summary),
+                iconRes = R.drawable.ic_eye,
+                checked = settings.observeAsState(AppSettings.KEY_READING_BREAK_REMINDER) {
+                    isReadingBreakReminderEnabled
+                }.value,
+                onCheckedChange = { settings.prefs.edit { putBoolean(AppSettings.KEY_READING_BREAK_REMINDER, it) } },
+            )
+            SettingsRowDivider()
+            SettingsSwitchPreference(
                 title = stringResource(R.string.reader_multitask),
                 summary = stringResource(R.string.reader_multitask_summary),
                 iconRes = R.drawable.ic_picture_in_picture,

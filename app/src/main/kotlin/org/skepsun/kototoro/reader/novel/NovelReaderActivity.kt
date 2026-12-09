@@ -52,6 +52,7 @@ import androidx.core.app.ShareCompat
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import org.skepsun.kototoro.reader.ui.remindToTakeReadingBreaks
 import org.skepsun.kototoro.core.model.isNsfw
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -583,6 +584,7 @@ class NovelReaderActivity :
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         tvPresentationEnabled = resolveUiPresentationConfig(this, settings).isTv
+        remindToTakeReadingBreaks(settings)
 
         // Compose 1.12 enables the new Android text context menu by default. It bypasses
         // LocalTextToolbar, so the reader's own selection actions would otherwise be shown

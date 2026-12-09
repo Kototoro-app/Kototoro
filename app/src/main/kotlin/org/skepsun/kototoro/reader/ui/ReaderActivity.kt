@@ -307,6 +307,7 @@ class ReaderActivity :
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         tvPresentationEnabled = resolveUiPresentationConfig(this, settings).isTv
+        remindToTakeReadingBreaks(settings)
         if (checkAndRedirectMedia(intent)) {
             return
         }

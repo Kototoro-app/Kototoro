@@ -1546,6 +1546,9 @@
     <string name="reader_zoom_buttons_summary">Whether to show zoom control buttons in the bottom right corner</string>
     <string name="keep_screen_on">Keep screen on</string>
     <string name="keep_screen_on_summary">Do not turn the screen off while you\'re reading manga</string>
+    <string name="reading_break_reminder">Break reminder</string>
+    <string name="reading_break_reminder_summary">Remind me to rest my eyes after each hour of reading</string>
+    <string name="reading_break_message">You\'ve been reading for an hour. Look away from the screen and rest your eyes for a moment.</string>
     <string name="playback_settings">Playback</string>
     <string name="video_decoder_mode">Video decoder</string>
     <string name="video_orientation">Player orientation</string>

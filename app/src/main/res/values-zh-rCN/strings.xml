@@ -979,6 +979,9 @@
     <string name="zoom_out">缩小</string>
     <string name="keep_screen_on">保持屏幕常亮</string>
     <string name="keep_screen_on_summary">阅读时保持亮屏</string>
+    <string name="reading_break_reminder">护眼提醒</string>
+    <string name="reading_break_reminder_summary">每连续阅读一小时提醒休息眼睛</string>
+    <string name="reading_break_message">已经连续阅读一小时了，看看远处，让眼睛休息一下。</string>
     <string name="list_options">显示选项</string>
     <string name="suggest_new_sources">推荐新增图源</string>
     <string name="enhanced_colors_summary">减少色带，但可能会影响性能</string>
