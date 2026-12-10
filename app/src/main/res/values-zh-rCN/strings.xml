@@ -1746,6 +1746,8 @@
     <string name="video_cache_size">缓存大小 (MB)</string>
     <string name="video_cache_size_summary">%1$d MB</string>
     <string name="video_controls_alpha">控件不透明度 (%)</string>
+    <string name="video_glass_controls">玻璃质感控件</string>
+    <string name="video_glass_controls_summary">让播放器控件对背后的视频真实模糊折射。视频会改用纹理绘制，因此无法显示受保护内容、HDR 效果较差且更耗电。需要 Android 12 及以上；开启画质增强时不生效。</string>
     <string name="video_gradient_alpha">视频渐变不透明度 (%)</string>
     <string name="video_watched_threshold">剧集看完阈值</string>
     <string name="video_watched_threshold_summary" formatted="false">播放到该进度即视为看完本集；设为 100% 时需播放到结尾。</string>

@@ -23,13 +23,22 @@ internal fun VideoPlayerRenderLayer(
     onAssSubtitleViewCreated: (SubtitleView) -> Unit,
     assVideoGeometry: AssVideoGeometry,
     modifier: Modifier = Modifier,
+    /** Draw the video on a texture instead of a separate surface, so glass controls can sample it. */
+    textureSurface: Boolean = false,
 ) {
     BoxWithConstraints(modifier = modifier) {
         AndroidView(
             factory = { context ->
-                PlayerView(context).apply {
-                    useController = false
-                    setKeepContentOnPlayerReset(true)
+                if (textureSurface) {
+                    (android.view.LayoutInflater.from(context)
+                        .inflate(org.skepsun.kototoro.R.layout.video_player_view_texture, null) as PlayerView).apply {
+                        setKeepContentOnPlayerReset(true)
+                    }
+                } else {
+                    PlayerView(context).apply {
+                        useController = false
+                        setKeepContentOnPlayerReset(true)
+                    }
                 }.also(onPlayerViewCreated)
             },
             modifier = Modifier.fillMaxSize(),

@@ -2455,6 +2455,8 @@
     <string name="video_cache_size_summary">%1$d MB</string>
     <string name="video_caches">視頻緩存</string>
     <string name="video_controls_alpha">控件不透明度 (%)</string>
+    <string name="video_glass_controls">玻璃質感控制項</string>
+    <string name="video_glass_controls_summary">讓播放器控制項對背後的影片真實模糊折射。影片會改用紋理繪製，因此無法顯示受保護內容、HDR 效果較差且更耗電。需要 Android 12 以上；開啟畫質增強時不生效。</string>
     <string name="video_danmaku_badge">彈</string>
     <string name="video_danmaku_enabled">顯示彈幕</string>
     <string name="video_danmaku_max_bottom_lines">底部彈幕最大行數</string>

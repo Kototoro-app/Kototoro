@@ -25,17 +25,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.draw.alpha
@@ -173,7 +177,36 @@ fun VideoPlayerControls(
         exit = fadeOut(),
         modifier = modifier,
     ) {
-        Column(
+        val floating = LocalFloatingPlayerControls.current
+        if (floating) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (isTvPresentation) Modifier.focusGroup() else Modifier),
+            ) {
+                VideoPlayerTopControls(
+                    state = state,
+                    onAction = onAction,
+                    primaryFocusRequester = null,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+                VideoPlayerCenterControls(
+                    state = state,
+                    onAction = onAction,
+                    primaryFocusRequester = primaryFocusRequester,
+                    modifier = Modifier.align(Alignment.Center),
+                )
+                VideoPlayerBottomControls(
+                    state = state,
+                    onAction = onAction,
+                    onInteractionStart = onInteractionStart,
+                    onInteractionEnd = onInteractionEnd,
+                    noteButtonFocusRequester = noteButtonFocusRequester,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                    transportInCenter = true,
+                )
+            }
+        } else Column(
             modifier = Modifier
                 .fillMaxSize()
                 .then(if (isTvPresentation) Modifier.focusGroup() else Modifier),
@@ -197,6 +230,53 @@ fun VideoPlayerControls(
     }
 }
 
+/** The floating style's transport: previous, play/pause and next as three glass circles in the middle of the screen. */
+@Composable
+private fun VideoPlayerCenterControls(
+    state: VideoPlayerControlState,
+    onAction: (VideoPlayerAction) -> Unit,
+    primaryFocusRequester: FocusRequester?,
+    modifier: Modifier = Modifier,
+) {
+    // The top and bottom bars get their white foreground from a Surface; this row has none, so without it the icons
+    // would take the theme's dark content colour.
+    CompositionLocalProvider(LocalContentColor provides PlayerControlsForeground) {
+    Row(
+        modifier = modifier.graphicsLayer { alpha = state.controlsAlpha },
+        horizontalArrangement = Arrangement.spacedBy(20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PlayerIconButton(
+            icon = { Icon(VideoPlayerIcons.SkipPrevious, contentDescription = null) },
+            contentDescription = "Previous chapter",
+            enabled = state.hasPreviousChapter,
+            onClick = { onAction(VideoPlayerAction.PreviousChapter) },
+            size = 52.dp,
+        )
+        PlayerIconButton(
+            icon = {
+                Icon(
+                    imageVector = if (state.isPlaying) VideoPlayerIcons.Pause else VideoPlayerIcons.PlayArrow,
+                    contentDescription = null,
+                    modifier = Modifier.size(36.dp),
+                )
+            },
+            contentDescription = if (state.isPlaying) "Pause" else "Play",
+            onClick = { onAction(VideoPlayerAction.TogglePlayback) },
+            focusRequester = primaryFocusRequester,
+            size = 68.dp,
+        )
+        PlayerIconButton(
+            icon = { Icon(VideoPlayerIcons.SkipNext, contentDescription = null) },
+            contentDescription = "Next chapter",
+            enabled = state.hasNextChapter,
+            onClick = { onAction(VideoPlayerAction.NextChapter) },
+            size = 52.dp,
+        )
+    }
+    }
+}
+
 @Composable
 fun VideoPlayerTopControls(
     state: VideoPlayerControlState,
@@ -209,13 +289,20 @@ fun VideoPlayerTopControls(
     var moreAnchorBounds by remember { mutableStateOf(IntRect.Zero) }
     var subtitleAnchorBounds by remember { mutableStateOf(IntRect.Zero) }
     var audioAnchorBounds by remember { mutableStateOf(IntRect.Zero) }
+    val floating = LocalFloatingPlayerControls.current
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(Color.Black.copy(alpha = state.scrimAlpha), Color.Transparent),
-                ),
+            .then(
+                if (floating) {
+                    Modifier
+                } else {
+                    Modifier.background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Black.copy(alpha = state.scrimAlpha), Color.Transparent),
+                        ),
+                    )
+                },
             ),
         color = Color.Transparent,
         contentColor = PlayerControlsForeground,
@@ -233,25 +320,47 @@ fun VideoPlayerTopControls(
                 contentDescription = "Back",
                 onClick = { onAction(VideoPlayerAction.NavigateBack) },
             )
-            Column(modifier = Modifier.weight(1f).padding(horizontal = 6.dp)) {
-                Text(
-                    text = state.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                state.subtitle?.takeIf(String::isNotBlank)?.let {
+            @Composable
+            fun TitleText(modifier: Modifier) {
+                Column(modifier = modifier) {
                     Text(
-                        text = it,
-                        style = MaterialTheme.typography.labelMedium,
+                        text = state.title,
+                        style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    state.subtitle?.takeIf(String::isNotBlank)?.let {
+                        Text(
+                            text = it,
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
+            if (floating) {
+                // The title pill is only as wide as its text (an ellipsis only when the row is too short for it);
+                // the box around it takes the free space, which keeps the buttons at the end of the bar.
+                Box(
+                    modifier = Modifier.weight(1f).padding(horizontal = FloatingButtonGap),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    TitleText(
+                        Modifier.playerSurface(CircleShape).padding(horizontal = 20.dp, vertical = 6.dp),
+                    )
+                }
+            } else {
+                TitleText(Modifier.weight(1f).padding(horizontal = 6.dp))
+            }
+            Row(
+                horizontalArrangement = if (floating) Arrangement.spacedBy(FloatingButtonGap) else Arrangement.Start,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
             actions()
-            if (state.supportsAspectRatio) PlayerTextButton(
+            if (state.supportsAspectRatio) PlayerActionButton(
                 text = state.aspectRatioLabel,
+                icon = VideoPlayerIcons.AspectRatio,
                 contentDescription = "${uiString("video_aspect_ratio")}, ${state.aspectRatioLabel}",
                 modifier = Modifier.widthIn(min = 40.dp, max = 80.dp),
                 onClick = { onAction(VideoPlayerAction.CycleAspectRatio) },
@@ -280,6 +389,7 @@ fun VideoPlayerTopControls(
                     moreAnchorBounds = it.boundsInWindowIntRect()
                 },
             )
+            }
         }
     }
 }
@@ -297,8 +407,11 @@ fun VideoPlayerBottomControls(
     leadingActions: @Composable () -> Unit = {},
     /** Host buttons before the intro/outro markers (the desktop's tracks, enhancement and volume). */
     trailingActions: @Composable () -> Unit = {},
+    /** The floating style draws play/previous/next in the middle of the screen; the host then leaves them out here. */
+    transportInCenter: Boolean = false,
 ) {
     val tokens = LocalInterfaceStyleTokens.current
+    val floating = LocalFloatingPlayerControls.current
     var chaptersAnchorBounds by remember { mutableStateOf(IntRect.Zero) }
     var speedAnchorBounds by remember { mutableStateOf(IntRect.Zero) }
     var qualityAnchorBounds by remember { mutableStateOf(IntRect.Zero) }
@@ -321,10 +434,16 @@ fun VideoPlayerBottomControls(
         modifier = modifier
             .fillMaxWidth()
             .keepVisibleDuringTouch(onInteractionStart, onInteractionEnd)
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(Color.Transparent, Color.Black.copy(alpha = state.scrimAlpha)),
-                ),
+            .then(
+                if (floating) {
+                    Modifier
+                } else {
+                    Modifier.background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = state.scrimAlpha)),
+                        ),
+                    )
+                },
             ),
         color = Color.Transparent,
         contentColor = PlayerControlsForeground,
@@ -333,20 +452,45 @@ fun VideoPlayerBottomControls(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = tokens.screenHorizontalPadding, vertical = 8.dp)
-                .graphicsLayer { alpha = state.controlsAlpha },
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+                .graphicsLayer { alpha = state.controlsAlpha }
+                .padding(
+                    horizontal = if (floating) 12.dp else tokens.screenHorizontalPadding,
+                    vertical = if (floating) 10.dp else 8.dp,
+                ),
+            verticalArrangement = Arrangement.spacedBy(if (floating) 10.dp else 4.dp),
         ) {
             if (state.skipForwardMs > 0L && state.canSeek) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    PlayerTextButton(
+                    PlayerActionButton(
                         text = "+${state.skipForwardMs / 1000}s",
+                        icon = VideoPlayerIcons.FastForward,
                         contentDescription = "Skip forward ${state.skipForwardMs / 1000} seconds",
                         onClick = { onAction(VideoPlayerAction.SkipForward(state.skipForwardMs)) },
                     )
                 }
             }
-            Row(
+            if (floating) {
+                // One standalone glass bar that holds the times and the track, like a single floating control.
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(40.dp)
+                        .playerSurface(CircleShape)
+                        .padding(horizontal = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(text = formatPlaybackTime(state.positionMs), style = MaterialTheme.typography.labelLarge)
+                    PlayerSeekSlider(
+                        state = state,
+                        progress = progress,
+                        onAction = onAction,
+                        colors = sliderColors,
+                        thickTrack = true,
+                        modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                    )
+                    Text(text = formatPlaybackTime(state.durationMs), style = MaterialTheme.typography.labelLarge)
+                }
+            } else Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -408,8 +552,11 @@ fun VideoPlayerBottomControls(
                 fun ExtraActions() {
                     val qualityInline = actionLayout.showsInline(VideoPlayerActionSlot.QUALITY)
                     state.qualityLabel?.takeIf { qualityInline }?.let { label ->
-                        PlayerTextButton(
+                        PlayerActionButton(
                             text = label,
+                            icon = VideoPlayerIcons.HighQuality,
+                            contentDescription = "${uiString("video_quality")}, $label",
+                            textContentDescription = null,
                             onClick = { onAction(VideoPlayerAction.OpenQuality(qualityAnchorBounds)) },
                             modifier = Modifier.onGloballyPositioned {
                                 qualityAnchorBounds = it.boundsInWindowIntRect()
@@ -432,14 +579,22 @@ fun VideoPlayerBottomControls(
                 @Composable
                 fun MarkerActions() {
                     if (state.supportsIntroOutroMarkers && actionLayout.showsInline(VideoPlayerActionSlot.INTRO_MARKER)) {
-                        PlayerTextButton(uiString("video_mark_intro")) {
-                            onAction(VideoPlayerAction.ToggleIntroMarker)
-                        }
+                        PlayerActionButton(
+                            text = uiString("video_mark_intro"),
+                            icon = VideoPlayerIcons.MarkIntro,
+                            contentDescription = uiString("video_mark_intro"),
+                            textContentDescription = null,
+                            onClick = { onAction(VideoPlayerAction.ToggleIntroMarker) },
+                        )
                     }
                     if (state.supportsIntroOutroMarkers && actionLayout.showsInline(VideoPlayerActionSlot.OUTRO_MARKER)) {
-                        PlayerTextButton(uiString("video_mark_outro")) {
-                            onAction(VideoPlayerAction.ToggleOutroMarker)
-                        }
+                        PlayerActionButton(
+                            text = uiString("video_mark_outro"),
+                            icon = VideoPlayerIcons.MarkOutro,
+                            contentDescription = uiString("video_mark_outro"),
+                            textContentDescription = null,
+                            onClick = { onAction(VideoPlayerAction.ToggleOutroMarker) },
+                        )
                     }
                 }
                 Row(
@@ -448,24 +603,30 @@ fun VideoPlayerBottomControls(
                         .semantics { this[VideoPlayerActionsTierKey] = actionLayout.tier }
                         .mouseDragScroll(actionsScrollState, Orientation.Horizontal)
                         .horizontalScroll(actionsScrollState)
-                        .widthIn(min = maxWidth),
+                        .widthIn(min = maxWidth)
+                        // Floating circles sit right at the scroll viewport's edge and would be clipped flat there.
+                        .then(if (floating) Modifier.padding(horizontal = 4.dp) else Modifier),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    PlayerIconButton(
-                        icon = { Icon(VideoPlayerIcons.SkipPrevious, contentDescription = null) },
-                        contentDescription = "Previous chapter",
-                        enabled = state.hasPreviousChapter,
-                        onClick = { onAction(VideoPlayerAction.PreviousChapter) },
-                    )
-                    PlayerIconButton(
-                        icon = { Icon(VideoPlayerIcons.SkipNext, contentDescription = null) },
-                        contentDescription = "Next chapter",
-                        enabled = state.hasNextChapter,
-                        onClick = { onAction(VideoPlayerAction.NextChapter) },
-                    )
+                    @Composable
+                    fun StartGroup() {
+                    if (!transportInCenter) {
+                        PlayerIconButton(
+                            icon = { Icon(VideoPlayerIcons.SkipPrevious, contentDescription = null) },
+                            contentDescription = "Previous chapter",
+                            enabled = state.hasPreviousChapter,
+                            onClick = { onAction(VideoPlayerAction.PreviousChapter) },
+                        )
+                        PlayerIconButton(
+                            icon = { Icon(VideoPlayerIcons.SkipNext, contentDescription = null) },
+                            contentDescription = "Next chapter",
+                            enabled = state.hasNextChapter,
+                            onClick = { onAction(VideoPlayerAction.NextChapter) },
+                        )
+                    }
                     leadingActions()
-                    if (expandedControls) {
+                    if (expandedControls && !floating) {
                         PlayerChapterButton(
                             groupLabel = state.chapterGroupLabel,
                             onClick = { onAction(VideoPlayerAction.OpenChapterSelection(chaptersAnchorBounds)) },
@@ -488,8 +649,11 @@ fun VideoPlayerBottomControls(
                     // dropped slot is one tap away in the overflow menu below.
                     ExtraActions()
                     if (speedInline) {
-                        PlayerTextButton(
+                        PlayerActionButton(
                             text = state.playbackSpeedLabel,
+                            icon = VideoPlayerIcons.Speed,
+                            contentDescription = "${uiString("video_playback_speed")}, ${state.playbackSpeedLabel}",
+                            textContentDescription = null,
                             onClick = { onAction(VideoPlayerAction.OpenPlaybackSpeed(speedAnchorBounds)) },
                             modifier = Modifier.onGloballyPositioned {
                                 speedAnchorBounds = it.boundsInWindowIntRect()
@@ -498,6 +662,9 @@ fun VideoPlayerBottomControls(
                     }
                     trailingActions()
                     MarkerActions()
+                    }
+                    @Composable
+                    fun EndGroup() {
                     if (state.supportsScreenLock && actionLayout.showsInline(VideoPlayerActionSlot.SCREEN_LOCK)) {
                         PlayerIconButton(
                             icon = {
@@ -537,6 +704,20 @@ fun VideoPlayerBottomControls(
                                 moreAnchorBounds = it.boundsInWindowIntRect()
                             },
                     )
+                    }
+                    if (floating) {
+                        // Floating buttons keep one fixed gap; the two groups sit at either end instead of every
+                        // button being pushed apart.
+                        Row(horizontalArrangement = Arrangement.spacedBy(FloatingButtonGap), verticalAlignment = Alignment.CenterVertically) {
+                            StartGroup()
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(FloatingButtonGap), verticalAlignment = Alignment.CenterVertically) {
+                            EndGroup()
+                        }
+                    } else {
+                        StartGroup()
+                        EndGroup()
+                    }
                 }
                 if (actionsScrollState.canScrollBackward) {
                     PlayerScrollHint(
@@ -555,10 +736,50 @@ fun VideoPlayerBottomControls(
     }
 }
 
+/** The one gap between floating buttons, on the top bar and the bottom row alike. */
+private val FloatingButtonGap = 12.dp
+
 private val PlayerControlsForeground = Color.White
 private val PlayerPillShape = CircleShape
 private val PlayerPillBackground = Color.Black.copy(alpha = 0.35f)
 private val PlayerPillBorder = Color.White.copy(alpha = 0.18f)
+
+/** In the floating style the pills are drawn by [playerSurface] themselves, so the button adds nothing on top. */
+@Composable
+private fun playerPillBackground(): Color =
+    if (LocalFloatingPlayerControls.current) Color.Transparent else PlayerPillBackground
+
+@Composable
+private fun playerPillBorder(): Color =
+    if (LocalFloatingPlayerControls.current) Color.Transparent else PlayerPillBorder
+
+/**
+ * The surface behind a floating control. It is a plain translucent dark fill with a highlight rim by default: the video
+ * sits on a separate native surface that cannot be blurred, and a drawn imitation of glass looks dated. When the host can sample the video
+ * it supplies real glass through [LocalPlayerGlass] instead.
+ */
+@Composable
+private fun Modifier.playerSurface(shape: Shape): Modifier {
+    val glass = LocalPlayerGlass.current
+    if (glass != null) return glass(this, shape)
+    return this
+        .clip(shape)
+        .background(Color.Black.copy(alpha = 0.45f))
+        // The rim is brighter at the top, like light catching the edge.
+        .border(0.8.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), Color.White.copy(alpha = 0.08f))), shape)
+}
+
+/**
+ * Whether the controls float as separate round buttons over the video (the Android player) instead of the edge
+ * gradients and text pills the other hosts keep.
+ */
+val LocalFloatingPlayerControls = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/**
+ * When the host can sample the video (it draws it on a texture, not a separate native surface) it supplies real glass
+ * here; without it the controls use the plain translucent fill above.
+ */
+val LocalPlayerGlass = androidx.compose.runtime.staticCompositionLocalOf<((Modifier, Shape) -> Modifier)?> { null }
 
 @Composable
 private fun PlayerScrollHint(forward: Boolean, modifier: Modifier = Modifier) {
@@ -591,8 +812,10 @@ private fun PlayerIconButton(
     enabled: Boolean = true,
     focusRequester: FocusRequester? = null,
     modifier: Modifier = Modifier,
+    size: androidx.compose.ui.unit.Dp? = null,
 ) {
     val isTvPresentation = LocalUiPresentationConfig.current.isTv
+    val floating = LocalFloatingPlayerControls.current
     var isFocused by remember { mutableStateOf(false) }
     val focusModifier = if (isTvPresentation) {
         Modifier
@@ -608,12 +831,35 @@ private fun PlayerIconButton(
     } else {
         Modifier
     }
+    if (floating && !isTvPresentation) {
+        // The glass is drawn on a box of exactly the button's size. The IconButton inside keeps its larger touch
+        // target but cannot widen the glass, so the gap between neighbouring buttons stays what the row asked for.
+        val diameter = size ?: 44.dp
+        Box(
+            modifier = modifier
+                .size(diameter)
+                .alpha(if (enabled) 1f else 0.4f)
+                .playerSurface(CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            IconButton(
+                onClick = onClick,
+                enabled = enabled,
+                modifier = Modifier
+                    .requiredSize(diameter)
+                    .semantics { this.contentDescription = contentDescription },
+                content = icon,
+            )
+        }
+        return
+    }
     IconButton(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier
-            .size(if (isTvPresentation) 48.dp else 36.dp)
+            .size(size ?: if (isTvPresentation) 48.dp else if (floating) 38.dp else 36.dp)
             .alpha(if (enabled) 1f else 0.4f)
+            .then(if (floating) Modifier.playerSurface(CircleShape) else Modifier)
             .then(focusModifier)
             .semantics { this.contentDescription = contentDescription }
             .tvIconButtonRing(),
@@ -628,6 +874,7 @@ private fun PlayerSeekSlider(
     onAction: (VideoPlayerAction) -> Unit,
     colors: androidx.compose.material3.SliderColors,
     modifier: Modifier = Modifier,
+    thickTrack: Boolean = false,
 ) {
     val isTvPresentation = LocalUiPresentationConfig.current.isTv
     var isFocused by remember { mutableStateOf(false) }
@@ -656,6 +903,7 @@ private fun PlayerSeekSlider(
                     Modifier
                 },
             ),
+        contentAlignment = Alignment.Center,
     ) {
         KototoroSlider(
             value = progress.coerceIn(0f, 1f),
@@ -666,7 +914,7 @@ private fun PlayerSeekSlider(
             enabled = state.canSeek,
             colors = colors,
             compactThumb = true,
-            trackHeight = 2.dp,
+            trackHeight = if (thickTrack) 6.dp else 2.dp,
         )
     }
 }
@@ -700,7 +948,8 @@ private fun PlayerChapterButton(
     TvTextButton(
         onClick = onClick,
         modifier = modifier
-            .height(if (isTvPresentation) 40.dp else 32.dp)
+            .height(if (isTvPresentation) 40.dp else if (LocalFloatingPlayerControls.current) 40.dp else 32.dp)
+            .then(if (LocalFloatingPlayerControls.current) Modifier.playerSurface(PlayerPillShape) else Modifier)
             .widthIn(max = 120.dp)
             .onFocusChanged { isFocused = it.isFocused }
             .then(
@@ -715,10 +964,10 @@ private fun PlayerChapterButton(
             },
         shape = PlayerPillShape,
         colors = ButtonDefaults.textButtonColors(
-            containerColor = PlayerPillBackground,
+            containerColor = playerPillBackground(),
             contentColor = PlayerControlsForeground,
         ),
-        border = BorderStroke(0.5.dp, PlayerPillBorder),
+        border = BorderStroke(0.5.dp, playerPillBorder()),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 0.dp),
     ) {
         Icon(
@@ -751,6 +1000,36 @@ private fun LayoutCoordinates.boundsInWindowIntRect(): IntRect {
     )
 }
 
+/**
+ * A labelled action. The floating style keeps to icon-only circles like the rest of its controls, so the label moves
+ * into the accessibility description; the other styles keep their text pill.
+ */
+@Composable
+private fun PlayerActionButton(
+    text: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    textContentDescription: String? = contentDescription,
+) {
+    if (LocalFloatingPlayerControls.current) {
+        PlayerIconButton(
+            icon = { Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp)) },
+            contentDescription = contentDescription,
+            onClick = onClick,
+            modifier = modifier,
+        )
+    } else {
+        PlayerTextButton(
+            text = text,
+            contentDescription = textContentDescription,
+            modifier = modifier,
+            onClick = onClick,
+        )
+    }
+}
+
 @Composable
 private fun PlayerTextButton(
     text: String,
@@ -759,11 +1038,13 @@ private fun PlayerTextButton(
     onClick: () -> Unit,
 ) {
     val isTvPresentation = LocalUiPresentationConfig.current.isTv
+    val glassy = LocalFloatingPlayerControls.current
     var isFocused by remember { mutableStateOf(false) }
     TvTextButton(
         onClick = onClick,
         modifier = modifier
-            .height(if (isTvPresentation) 40.dp else 32.dp)
+            .height(if (isTvPresentation) 40.dp else if (glassy) 40.dp else 32.dp)
+            .then(if (glassy) Modifier.playerSurface(PlayerPillShape) else Modifier)
             .then(
                 if (contentDescription != null) Modifier.semantics { this.contentDescription = contentDescription }
                 else Modifier,
@@ -778,10 +1059,10 @@ private fun PlayerTextButton(
             ),
         shape = PlayerPillShape,
         colors = ButtonDefaults.textButtonColors(
-            containerColor = PlayerPillBackground,
+            containerColor = playerPillBackground(),
             contentColor = PlayerControlsForeground,
         ),
-        border = BorderStroke(0.5.dp, PlayerPillBorder),
+        border = BorderStroke(if (glassy) 0.dp else 0.5.dp, playerPillBorder()),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 0.dp),
     ) {
         Text(

@@ -67,6 +67,14 @@ import org.skepsun.kototoro.core.model.parcelable.ParcelableContent
 import org.skepsun.kototoro.core.nav.ReaderIntent
 import androidx.core.net.toUri
 import androidx.media3.ui.PlayerView
+import org.skepsun.kototoro.video.ui.compose.LocalFloatingPlayerControls
+import org.skepsun.kototoro.video.ui.compose.LocalPlayerGlass
+import com.kyant.backdrop.effects.vibrancy
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import androidx.compose.runtime.CompositionLocalProvider
 import org.skepsun.kototoro.video.ui.compose.AssVideoGeometry
 import org.skepsun.kototoro.list.domain.videoEpisodeProgress
 import org.skepsun.kototoro.local.data.ContentIndex
@@ -343,7 +351,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     private lateinit var playerView: PlayerView
     private lateinit var enhancementView: EnhancedVideoSurfaceView
     private var enhancementVideoSurface: Surface? = null
-    private var enhancementSessionEnabled = false
+    private var enhancementSessionEnabled by mutableStateOf(false)
     private var enhancementSurfaceReady = false
     private var enhancementOutputAttached by mutableStateOf(false)
     private var enhancementFallbackGeneration = 0L
@@ -874,6 +882,11 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                 noteDialogWasOpen = noteDialogOpen
             }
             KototoroTheme {
+                // Real glass needs the video on a texture (decided once per player: the view type cannot change under a
+                // running player) and Android 12's render effects. Video enhancement draws on its own GL surface,
+                // which cannot be sampled, so the controls fall back to the drawn look while it is on.
+                val glassControls = remember { appSettings.isVideoGlassControlsEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S }
+                val videoBackdrop = rememberLayerBackdrop()
                 Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
                     VideoPlayerRenderLayer(
                         onPlayerViewCreated = ::onPlayerViewCreated,
@@ -881,8 +894,29 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                         onDanmakuViewCreated = danmakuController::attach,
                         onAssSubtitleViewCreated = { videoPlayer?.attachAssSubtitleView(it) },
                         assVideoGeometry = assVideoGeometry,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().then(
+                            if (glassControls) Modifier.layerBackdrop(videoBackdrop) else Modifier,
+                        ),
+                        textureSurface = glassControls,
                     )
+                    CompositionLocalProvider(
+                        LocalFloatingPlayerControls provides true,
+                        LocalPlayerGlass provides if (glassControls && !enhancementSessionEnabled) {
+                            { m, shape ->
+                                m.drawBackdrop(
+                                    backdrop = videoBackdrop,
+                                    shape = { shape },
+                                    effects = {
+                                        vibrancy()
+                                        blur(10.dp.toPx())
+                                    },
+                                    onDrawSurface = { drawRect(Color.Black.copy(alpha = 0.18f)) },
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                    ) {
                     VideoPlayerControls(
                         state = composeControlState,
                         onAction = ::onComposePlayerAction,
@@ -895,6 +929,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                             Modifier
                         },
                     )
+                    }
                     VideoGestureOverlays(state = gestureOverlayState)
                     VideoSubtitleOverlay(state = subtitleOverlayState)
                     VideoScreenLockOverlay(
@@ -3134,12 +3169,12 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                 ),
                 VideoActionDialogItem(
                     title = getString(R.string.video_mark_intro),
-                    iconRes = R.drawable.ic_fast_forward,
+                    iconRes = R.drawable.ic_mark_intro,
                     onClick = { onComposePlayerAction(VideoPlayerAction.ToggleIntroMarker) },
                 ),
                 VideoActionDialogItem(
                     title = getString(R.string.video_mark_outro),
-                    iconRes = R.drawable.ic_fast_rewind,
+                    iconRes = R.drawable.ic_mark_outro,
                     onClick = { onComposePlayerAction(VideoPlayerAction.ToggleOutroMarker) },
                 ),
                 VideoActionDialogItem(
@@ -4684,6 +4719,23 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     }
 
     private fun captureCurrentFrame(callback: (Bitmap?) -> Unit) {
+        // With glass controls the video is on a texture, which PixelCopy cannot read; it hands its frame over directly.
+        val enhancementShowing = ::enhancementView.isInitialized &&
+            enhancementView.visibility == View.VISIBLE && enhancementView.alpha > 0f
+        val textureView = if (!enhancementShowing && ::playerView.isInitialized) {
+            playerView.videoSurfaceView as? android.view.TextureView
+        } else {
+            null
+        }
+        if (textureView != null) {
+            val frame = if (textureView.isAvailable && textureView.width > 0 && textureView.height > 0) {
+                runCatching { textureView.getBitmap(textureView.width, textureView.height) }.getOrNull()
+            } else {
+                null
+            }
+            callback(frame)
+            return
+        }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             callback(null)
             return

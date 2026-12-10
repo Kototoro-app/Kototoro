@@ -1593,6 +1593,14 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getSafeInt(KEY_VIDEO_CONTROLS_ALPHA, 90) / 100f
         set(@FloatRange(0.3, 1.0) value) = prefs.edit { putInt(KEY_VIDEO_CONTROLS_ALPHA, (value * 100).toInt()) }
 
+    /**
+     * Draws the video on a texture so the player's glass controls blur and refract it for real. Off by default: a
+     * texture cannot show protected content, handles HDR worse and costs more power than the default surface.
+     */
+    var isVideoGlassControlsEnabled: Boolean
+        get() = prefs.getBoolean(KEY_VIDEO_GLASS_CONTROLS, false)
+        set(value) = prefs.edit { putBoolean(KEY_VIDEO_GLASS_CONTROLS, value) }
+
     /** Percent of an episode's duration from which history records it as watched. */
     var videoWatchedThreshold: Int
         get() = prefs.getSafeInt(KEY_VIDEO_WATCHED_THRESHOLD, VIDEO_WATCHED_THRESHOLD_DEFAULT)
@@ -3760,6 +3768,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_VIDEO_DOUBLE_TAP_SEEK_ENABLED = "video_double_tap_seek_enabled"
         const val KEY_VIDEO_SWIPE_SEEK_RANGE_SEC = "video_swipe_seek_range_sec"
         const val KEY_VIDEO_CONTROLS_ALPHA = "video_controls_alpha"
+        const val KEY_VIDEO_GLASS_CONTROLS = "video_glass_controls"
         const val KEY_VIDEO_GRADIENT_ALPHA = "video_gradient_alpha"
         const val KEY_VIDEO_WATCHED_THRESHOLD = "video_watched_threshold"
         const val KEY_READER_SCREEN_ON = "reader_screen_on"

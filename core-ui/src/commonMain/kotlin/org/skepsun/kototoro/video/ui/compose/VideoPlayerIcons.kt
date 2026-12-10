@@ -33,6 +33,26 @@ object VideoPlayerIcons {
     val AutoAwesome: ImageVector by lazy { playerIcon("AutoAwesome", false, "M19,9l1.25,-2.75L23,5l-2.75,-1.25L19,1l-1.25,2.75L15,5l2.75,1.25L19,9zM11.5,9.5L9,4 6.5,9.5 1,12l5.5,2.5L9,20l2.5,-5.5L17,12l-5.5,-2.5zM19,15l-1.25,2.75L15,19l2.75,1.25L19,23l1.25,-2.75L23,19l-2.75,-1.25L19,15z") }
     val HighQuality: ImageVector by lazy { playerIcon("HighQuality", false, "M19,4L5,4c-1.11,0 -2,0.9 -2,2v12c0,1.1 0.89,2 2,2h14c1.1,0 2,-0.9 2,-2L21,6c0,-1.1 -0.9,-2 -2,-2zM11,15L9.5,15v-2h-2v2L6,15L6,9h1.5v2.5h2L9.5,9L11,9v6zM18,14c0,0.55 -0.45,1 -1,1h-0.75v1.5h-1.5L14.75,15L14,15c-0.55,0 -1,-0.45 -1,-1v-4c0,-0.55 0.45,-1 1,-1h3c0.55,0 1,0.45 1,1v4zM14.5,13.5h2v-3h-2v3z") }
     val MoreVert: ImageVector by lazy { playerIcon("MoreVert", false, "M12,8c1.1,0 2,-0.9 2,-2s-0.9,-2 -2,-2 -2,0.9 -2,2 0.9,2 2,2zM12,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2zM12,16c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2z") }
+    val AspectRatio: ImageVector by lazy { playerIcon("AspectRatio", false, "M19,12h-2v3h-3v2h5v-5zM7,9h3L10,7L5,7v5h2L7,9zM21,3L3,3c-1.1,0 -2,0.9 -2,2v14c0,1.1 0.9,2 2,2h18c1.1,0 2,-0.9 2,-2L23,5c0,-1.1 -0.9,-2 -2,-2zM21,19.01L3,19.01L3,4.99h18v14.02z") }
+    val FastForward: ImageVector by lazy { playerIcon("FastForward", false, "M4,18l8.5,-6L4,6v12zM13,6v12l8.5,-6L13,6z") }
+    /**
+     * The intro marker, from `mark-intro.svg`: a seek line, a cap line at the end of the intro and a thick stretch from
+     * the start up to it. The SVG strokes (round caps) are written out as filled outlines, which is what the builder
+     * takes. Drawn for this player because Material's arrows read as previous/next beside the transport buttons.
+     */
+    val MarkIntro: ImageVector by lazy {
+        playerIcon(
+            "MarkIntro", false,
+            "M3,11H21A1,1 0 0 1 21,13H3A1,1 0 0 1 3,11ZM9,6A1,1 0 0 1 11,6V18A1,1 0 0 1 9,18ZM3,9.5H10A2.5,2.5 0 0 1 10,14.5H3A2.5,2.5 0 0 1 3,9.5Z",
+        )
+    }
+    /** The outro marker, from `mark-outro.svg`: the same line with the cap line and thick stretch at the end. */
+    val MarkOutro: ImageVector by lazy {
+        playerIcon(
+            "MarkOutro", false,
+            "M3,11H21A1,1 0 0 1 21,13H3A1,1 0 0 1 3,11ZM13,6A1,1 0 0 1 15,6V18A1,1 0 0 1 13,18ZM14,9.5H21A2.5,2.5 0 0 1 21,14.5H14A2.5,2.5 0 0 1 14,9.5Z",
+        )
+    }
     val Speed: ImageVector by lazy { playerIcon("Speed", false, "M20.38,8.57l-1.23,1.85a8,8 0,0 1,-0.22 7.58L5.07,18A8,8 0,0 1,15.58 6.85l1.85,-1.23A10,10 0,0 0,3.35 19a2,2 0,0 0,1.72 1h13.85a2,2 0,0 0,1.74 -1,10 10,0 0,0 -0.27,-10.44zM10.59,15.41a2,2 0,0 0,2.83 0l5.66,-8.49 -8.49,5.66a2,2 0,0 0,0 2.83z") }
 }
 

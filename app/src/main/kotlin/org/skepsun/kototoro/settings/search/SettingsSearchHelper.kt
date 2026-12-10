@@ -230,6 +230,7 @@ class SettingsSearchHelper @Inject constructor(
             "video_background" to R.string.video_background,
             "playback_ai_video_settings_entry" to R.string.ai_settings,
             "video_controls_alpha" to R.string.video_controls_alpha,
+            "video_glass_controls" to R.string.video_glass_controls,
             "video_gradient_alpha" to R.string.video_gradient_alpha,
             "video_watched_threshold" to R.string.video_watched_threshold,
         )
