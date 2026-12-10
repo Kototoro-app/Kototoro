@@ -11,6 +11,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.MaterialTheme
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import org.skepsun.kototoro.core.prefs.InterfaceStyle
+import org.skepsun.kototoro.core.ui.compose.LocalComposeModalBackdrop
+import org.skepsun.kototoro.core.ui.theme.LocalInterfaceStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -104,12 +110,28 @@ abstract class BaseComposeActivity :
             // nothing has been tuned the state resolves to exact legacy values.
             val glassTuning = rememberGlassTuning(kototoroAppSettings)
             KototoroTheme(cornerRadius = cornerRadius) {
+                val modalBackdropBackground = MaterialTheme.colorScheme.background
                 CompositionLocalProvider(
                     LocalGlassTuning provides glassTuning,
                     LocalUiPresentationConfig provides presentationConfig,
                 ) {
+                    // The compose modal layer is drawn over this window, so a modal can sample what is behind it
+                    // (see LocalComposeModalBackdrop). Capturing costs a layer, so it only runs while a modal is up,
+                    // and only for the iOS style, the one style that draws glass.
+                    val modalBackdrop = rememberLayerBackdrop {
+                        drawRect(modalBackdropBackground)
+                        drawContent()
+                    }
+                    val captureForModals = modalStack.isNotEmpty() &&
+                        LocalInterfaceStyle.current == InterfaceStyle.IOS
                     Box(modifier = Modifier.fillMaxSize()) {
-                        content()
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .then(if (captureForModals) Modifier.layerBackdrop(modalBackdrop) else Modifier),
+                        ) {
+                            content()
+                        }
                         PresentationModeExitButton(
                             settings = kototoroAppSettings,
                             modifier = Modifier.align(Alignment.TopEnd),
@@ -122,7 +144,11 @@ abstract class BaseComposeActivity :
                         )
                         modalStack.forEach { modal ->
                             key(modal.key) {
-                                modal.content()
+                                CompositionLocalProvider(
+                                    LocalComposeModalBackdrop provides modalBackdrop.takeIf { captureForModals },
+                                ) {
+                                    modal.content()
+                                }
                             }
                         }
                     }

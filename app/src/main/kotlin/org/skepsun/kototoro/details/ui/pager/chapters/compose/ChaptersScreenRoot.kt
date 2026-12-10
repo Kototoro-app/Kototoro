@@ -3,6 +3,17 @@ package org.skepsun.kototoro.details.ui.pager.chapters.compose
 import android.view.View
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.draw.clip
+import org.skepsun.kototoro.core.ui.BaseComposeActivity
+import org.skepsun.kototoro.core.ui.compose.KototoroGlassDialog
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -493,8 +504,130 @@ private fun resolveVisibleSelectionRange(
     return visibleChapterIds.subList(start, end + 1)
 }
 
+/**
+ * The download quality picker. In a compose activity it is drawn in the activity's own window so the panel can use the
+ * interface style's glass (see [KototoroGlassDialog]); anywhere else it is the plain platform dialog.
+ */
 @Composable
 private fun VideoQualityDialog(
+    qualities: List<String>,
+    sizes: Map<String, MeasuredVideoSize>,
+    onDismissRequest: () -> Unit,
+    onConfirm: (String?) -> Unit,
+) {
+    val activity = LocalContext.current.findActivity() as? BaseComposeActivity
+    if (activity == null) {
+        VideoQualityAlertDialog(qualities, sizes, onDismissRequest, onConfirm)
+        return
+    }
+    // The modal outlives this call's arguments, so it reads the latest values through State.
+    val latestSizes by rememberUpdatedState(sizes)
+    val latestDismiss by rememberUpdatedState(onDismissRequest)
+    val latestConfirm by rememberUpdatedState(onConfirm)
+    DisposableEffect(activity) {
+        val key = "video-quality-dialog"
+        activity.showComposeModal(key) {
+            VideoQualityPanel(
+                qualities = qualities,
+                sizes = latestSizes,
+                onDismissRequest = { latestDismiss() },
+                onConfirm = { latestConfirm(it) },
+            )
+        }
+        onDispose { activity.dismissComposeModal(key) }
+    }
+}
+
+@Composable
+private fun VideoQualityPanel(
+    qualities: List<String>,
+    sizes: Map<String, MeasuredVideoSize>,
+    onDismissRequest: () -> Unit,
+    onConfirm: (String?) -> Unit,
+) {
+    val options = remember(qualities) { listOf<String?>(null) + qualities }
+    var selectedIndex by remember(options) { mutableIntStateOf(0) }
+    KototoroGlassDialog(onDismissRequest = onDismissRequest) {
+        Text(
+            text = stringResource(R.string.video_quality),
+            style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Column(
+            modifier = Modifier
+                .padding(top = 16.dp)
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState())
+                .selectableGroup(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            options.forEachIndexed { index, option ->
+                VideoQualityOptionCard(
+                    label = option ?: stringResource(R.string.system_default),
+                    size = option?.let(sizes::get)?.let { (if (it.isEstimated) "~" else "") + formatVideoSize(it.bytes) },
+                    selected = index == selectedIndex,
+                    onClick = { selectedIndex = index },
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            TvTextButton(onClick = onDismissRequest) {
+                Text(text = stringResource(android.R.string.cancel))
+            }
+            TvTextButton(onClick = { onConfirm(options[selectedIndex]) }) {
+                Text(text = stringResource(R.string.download))
+            }
+        }
+    }
+}
+
+/** One quality or server as its own edged card, so the entries read as separate choices. */
+@Composable
+private fun VideoQualityOptionCard(
+    label: String,
+    size: String?,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(if (selected) colors.primary.copy(alpha = 0.14f) else colors.onSurface.copy(alpha = 0.05f))
+            .border(
+                width = if (selected) 1.5.dp else 1.dp,
+                color = if (selected) colors.primary else colors.onSurface.copy(alpha = 0.18f),
+                shape = shape,
+            )
+            .selectable(selected = selected, onClick = onClick, role = Role.RadioButton)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = colors.onSurface,
+            modifier = Modifier.padding(start = 12.dp).weight(1f),
+        )
+        size?.let {
+            Text(
+                text = it,
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.onSurfaceVariant,
+                modifier = Modifier.padding(start = 12.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun VideoQualityAlertDialog(
     qualities: List<String>,
     sizes: Map<String, MeasuredVideoSize>,
     onDismissRequest: () -> Unit,
