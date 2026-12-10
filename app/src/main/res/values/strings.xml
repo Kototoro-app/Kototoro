@@ -1902,6 +1902,8 @@
     <string name="reader_translation_api_key">Translation API key</string>
     <string name="reader_translation_api_key_summary">Optional, supports Authorization and X-API-Key headers</string>
     <string name="reader_translation_api_provider_preset">LLM provider preset</string>
+    <string name="reader_translation_service">Translation service</string>
+    <string name="reader_translation_caiyun_key_summary">Leave empty to use Caiyun’s public test token. It is for testing only and may stop working without notice. Enter your own token for continued use.</string>
     <string name="reader_translation_api_provider_preset_summary">Auto-fill endpoint and default model for common OpenAI-compatible providers</string>
     <string name="reader_translation_api_provider_custom">Custom (manual)</string>
     <string name="reader_translation_api_provider_openai">OpenAI</string>

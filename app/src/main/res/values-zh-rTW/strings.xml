@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="reader_translation_service">翻譯服務</string>
+    <string name="reader_translation_caiyun_key_summary">留空時使用彩雲公共測試權杖，僅供測試，可能隨時失效。持續使用請填入自己的權杖。</string>
     <string name="chapters_count_info">%d話</string>
     <string name="show_notification_new_chapters_off">您將不會收到通知，但新的章節將在清單中被凸顯</string>
     <string name="computing_">計算中…</string>

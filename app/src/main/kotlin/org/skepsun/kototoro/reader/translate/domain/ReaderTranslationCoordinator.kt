@@ -13,6 +13,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import okhttp3.MediaType
+import okhttp3.FormBody
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -371,6 +373,14 @@ internal class ReaderTranslationCoordinator(
             return ApiBatchResult(texts.associateWith { "" })
         }
 
+        if (TranslationApiProviderCatalog.isOnline(settings.readerTranslationApiProviderPreset)) {
+            val results = LinkedHashMap<String, String>()
+            for (text in texts) {
+                results[text] = translateOnline(text, sourceLang, targetLang, endpoint)
+            }
+            return ApiBatchResult(results)
+        }
+
         return if (isOpenAiCompatibleChatCompletionsEndpoint(endpoint)) {
             translateBatchByOpenAi(texts, sourceLang, targetLang, glossary, batchLimit, charBudgetPerBatch, promptOptions)
         } else {
@@ -379,6 +389,77 @@ internal class ReaderTranslationCoordinator(
                 map[text] = translateByApi(text, sourceLang, targetLang)
             }
             ApiBatchResult(map)
+        }
+    }
+
+    private suspend fun translateOnline(text: String, source: String, target: String, endpoint: String): String {
+        val provider = settings.readerTranslationApiProviderPreset
+        val normalizedTarget = when (provider) {
+            "FREE_MICROSOFT" -> when (target.lowercase()) {
+                "zh", "zh-cn", "zh-hans" -> "zh-Hans"
+                "zh-tw", "zh-hant" -> "zh-Hant"
+                else -> target
+            }
+            "FREE_GOOGLE" -> when (target.lowercase()) {
+                "zh", "zh-hans" -> "zh-CN"
+                "zh-hant" -> "zh-TW"
+                else -> target
+            }
+            "FREE_YANDEX", "FREE_CAIYUN" -> if (target.lowercase().startsWith("zh")) "zh" else target.substringBefore('-')
+            else -> target
+        }
+        return try {
+            val request = when (provider) {
+                "FREE_GOOGLE" -> Request.Builder().url(endpoint.toHttpUrl().newBuilder()
+                    .addQueryParameter("client", "dict-chrome-ex")
+                    .addQueryParameter("sl", source)
+                    .addQueryParameter("tl", normalizedTarget)
+                    .addQueryParameter("q", text)
+                    .build()).build()
+                "FREE_MICROSOFT" -> Request.Builder().url(endpoint.toHttpUrl().newBuilder()
+                    .addQueryParameter("to", normalizedTarget)
+                    .addQueryParameter("isEnterpriseClient", "false")
+                    .build()).post(JSONArray().put(text).toString().toRequestBody(jsonMediaType)).build()
+                "FREE_YANDEX" -> Request.Builder().url(endpoint).header("User-Agent", "Mozilla/5.0")
+                    .post(FormBody.Builder()
+                        .add("text", text).add("brandID", "int")
+                        .add("statLang", normalizedTarget).add("targetLang", "auto")
+                        .add("locale", normalizedTarget).add("clid", "2270494")
+                        .add("disable", "serp").add("use_llm_srv", "0").build()).build()
+                "FREE_CAIYUN" -> {
+                    val token = settings.prefs.getString("reader_online_caiyun_token", "").orEmpty().trim()
+                        .ifBlank { "3975l6lr5pcbvidl6jl2" }
+                    val body = JSONObject().put("source", text)
+                        .put("trans_type", "${source.substringBefore('-')}2$normalizedTarget")
+                        .put("detect", false)
+                    Request.Builder().url(endpoint).header("X-Authorization", "token $token")
+                        .post(body.toString().toRequestBody(jsonMediaType)).build()
+                }
+                else -> return ""
+            }
+            okHttpClient.newCall(request).await().use { response ->
+                if (!response.isSuccessful) {
+                    log { "online translation failed: provider=$provider code=${response.code}" }
+                    return ""
+                }
+                val body = response.body.readJsonTextUtf8()
+                when (provider) {
+                    "FREE_GOOGLE" -> {
+                        val first = JSONArray(body).opt(0)
+                        if (first is JSONArray) first.optString(0) else first as? String ?: ""
+                    }
+                    "FREE_MICROSOFT" -> JSONArray(body).optJSONObject(0)
+                        ?.optJSONArray("translations")?.optJSONObject(0)?.optString("text").orEmpty()
+                    "FREE_YANDEX" -> JSONArray(body).optJSONObject(0)?.optString("text").orEmpty()
+                    "FREE_CAIYUN" -> JSONObject(body).optString("target")
+                    else -> ""
+                }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log { "online translation failed: provider=$provider error=${e.javaClass.simpleName}" }
+            ""
         }
     }
 
