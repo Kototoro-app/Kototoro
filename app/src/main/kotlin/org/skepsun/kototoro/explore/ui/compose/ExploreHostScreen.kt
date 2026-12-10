@@ -6,7 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -55,7 +55,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.yield
@@ -112,11 +111,6 @@ private data class ExploreScreenPrefs(
 internal data class SourceQuickAccessGroup(
     val title: String?,
     val sources: List<ContentSourceItem>,
-)
-
-internal data class SourceQuickAccessRows(
-    val title: String?,
-    val rows: List<List<ContentSourceItem>>,
 )
 
 private data class BrowseSourceItems(
@@ -370,48 +364,15 @@ fun KototoroExploreHostRoute(
     val sourceMetrics = remember(gridScale) { sourceQuickAccessMetrics(gridScale) }
     val sourceGridStartPadding = contentPadding.calculateStartPadding(layoutDirection) + SourceGridHorizontalPadding
     val sourceGridEndPadding = contentPadding.calculateEndPadding(layoutDirection) + SourceGridHorizontalPadding
-    var isSourcesExpanded by rememberSaveable(sources.size, browseListMode, isSourcesGroupedByLanguage) {
+    var isSourcesExpanded by rememberSaveable(browseListMode.isGrid, isSourcesGroupedByLanguage) {
         mutableStateOf(false)
     }
-    val sourceContentWidth = remember(
-        configuration.screenWidthDp,
-        sourceGridStartPadding,
-        sourceGridEndPadding,
-    ) {
-        configuration.screenWidthDp.dp - sourceGridStartPadding - sourceGridEndPadding
-    }
-    val systemFontScale = LocalDensity.current.fontScale
-    val sourceColumns = remember(sourceContentWidth, sourceMetrics, browseListMode, systemFontScale) {
-        calculateSourceGridColumns(
-            availableWidth = sourceContentWidth,
-            metrics = sourceMetrics,
-            browseListMode = browseListMode,
-            fontScale = systemFontScale,
-        )
-    }
-    val sourceCollapsedVisibleCount = remember(sourceColumns) { sourceColumns * 5 }
     val sourceGroups = remember(sources, isSourcesGroupedByLanguage, context) {
         sources.toQuickAccessGroups(
             isGroupedByLanguage = isSourcesGroupedByLanguage,
             context = context,
         )
     }
-    val shouldForceSourcesExpanded = !shouldShowMoreTrackingRecommendations
-    val areSourcesExpanded = shouldForceSourcesExpanded || isSourcesExpanded
-    val visibleSourceGroups = remember(sourceGroups, sourceCollapsedVisibleCount, areSourcesExpanded) {
-        sourceGroups.takeVisibleSourceGroups(
-            maxSources = if (areSourcesExpanded) Int.MAX_VALUE else sourceCollapsedVisibleCount,
-        )
-    }
-    val visibleSourceRows = remember(visibleSourceGroups, sourceColumns) {
-        visibleSourceGroups.map { group ->
-            SourceQuickAccessRows(
-                title = group.title,
-                rows = group.sources.chunked(sourceColumns),
-            )
-        }
-    }
-    val hasMoreSources = !shouldForceSourcesExpanded && sources.size > sourceCollapsedVisibleCount
 
     BackHandler(enabled = selectedSourceIds.isNotEmpty()) {
         selectedSourceIds = emptySet()
@@ -628,12 +589,12 @@ fun KototoroExploreHostRoute(
         canRestoreBrowseScroll = false
     }
 
-    LaunchedEffect(listState, query, popularItems.size) {
+    LaunchedEffect(listState, query, popularItems) {
         if (query.isNotBlank() || popularItems.isEmpty()) {
             return@LaunchedEffect
         }
         listState.maybeTriggerBrowseLoadMore(
-            itemCount = popularItems.size,
+            thresholdKeys = popularItems.takeLast(BrowseLoadMoreBuffer).mapTo(HashSet()) { "popular_${it.id}" },
             isLoading = { currentDiscoverLoading.value },
             onLoadMore = discoverViewModel::loadNextPage,
         )
@@ -656,11 +617,22 @@ fun KototoroExploreHostRoute(
         modifier = Modifier.fillMaxSize(),
         indicatorTopInset = contentPadding,
     ) {
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background),
         ) {
+            val sourceWidth = with(density) {
+                (constraints.maxWidth - sourceGridStartPadding.roundToPx() - sourceGridEndPadding.roundToPx())
+                    .coerceAtLeast(0).toDp()
+            }
+            val sourceRows = rememberSourceChipRows(
+                groups = sourceGroups,
+                availableWidth = sourceWidth,
+                isExpanded = isSourcesExpanded,
+                listMode = browseListMode,
+                gridScale = gridScale,
+            )
             // ===== 内容流 =====
             LazyColumn(
                 state = listState,
@@ -679,19 +651,21 @@ fun KototoroExploreHostRoute(
                 }
 
                 sourceQuickAccessItems(
-                    metrics = sourceMetrics,
-                    browseListMode = browseListMode,
-                    columns = sourceColumns,
-                    visibleGroups = visibleSourceRows,
+                    rows = sourceRows,
+                    gridScale = gridScale,
                     selectedSourceIds = selectedSourceIds,
                     startPadding = sourceGridStartPadding,
                     endPadding = sourceGridEndPadding,
-                    hasMoreSources = hasMoreSources,
-                    isExpanded = areSourcesExpanded,
                     topBackgroundOverlap = heroOverlapDp,
                     tvBoxRepositorySelection = tvBoxRepositorySelection,
                     onTvBoxRepositorySelected = exploreViewModel::selectTvBoxRepository,
-                    onToggleExpanded = { isSourcesExpanded = !isSourcesExpanded },
+                    onToggleExpanded = {
+                        val sourceHeaderIndex = if (shouldShowBrowseHero) 1 else 0
+                        if (isSourcesExpanded && listState.firstVisibleItemIndex > sourceHeaderIndex + 1) {
+                            listState.requestScrollToItem(sourceHeaderIndex)
+                        }
+                        isSourcesExpanded = !isSourcesExpanded
+                    },
                     onManageClick = appRouter::openManageSources,
                     onSourceClick = { source ->
                         if (selectedSourceIds.isNotEmpty()) {
@@ -709,6 +683,12 @@ fun KototoroExploreHostRoute(
                     item(key = "source_quick_access_loading", contentType = "source_quick_access_loading") {
                         BrowseSourcesSkeleton(
                             metrics = sourceMetrics,
+                            columns = calculateSourceGridColumns(
+                                availableWidth = sourceWidth,
+                                metrics = sourceMetrics,
+                                browseListMode = browseListMode,
+                                fontScale = density.fontScale,
+                            ).coerceAtMost(4),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .background(MaterialTheme.colorScheme.background)
@@ -911,15 +891,14 @@ fun KototoroExploreHostRoute(
 }
 
 private suspend fun LazyListState.maybeTriggerBrowseLoadMore(
-    itemCount: Int,
+    thresholdKeys: Set<String>,
     isLoading: () -> Boolean,
     onLoadMore: () -> Unit,
 ) {
-    snapshotFlow { layoutInfo.visibleItemsInfo.lastOrNull()?.index }
-        .distinctUntilChanged()
-        .collect { lastVisibleIndex: Int? ->
-            val loading = isLoading()
-            if (lastVisibleIndex != null && !loading && lastVisibleIndex >= itemCount - BrowseLoadMoreBuffer) {
+    // Source rows can expand or reflow above the rankings, so match the ranking keys directly.
+    snapshotFlow { layoutInfo.visibleItemsInfo.lastOrNull { it.key in thresholdKeys }?.key }
+        .collect { visibleThresholdKey ->
+            if (visibleThresholdKey != null && !isLoading()) {
                 onLoadMore()
             }
         }

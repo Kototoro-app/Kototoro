@@ -89,4 +89,8 @@
         <item quantity="one">%1$d 部作品</item>
         <item quantity="other">%1$d 部作品</item>
     </plurals>
+    <plurals name="explore_sources_show_more">
+        <item quantity="one">顯示其餘 %d 個來源</item>
+        <item quantity="other">顯示其餘 %d 個來源</item>
+    </plurals>
 </resources>
