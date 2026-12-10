@@ -9,6 +9,9 @@ struct PageTextBlock: Equatable {
     var text: String
     /// Recognized as columns (vertical Japanese/Chinese), whose reading order runs right to left.
     var vertical: Bool
+    /// The lettering's thickness (a row's height, or a column's width) as a fraction of the page's matching side;
+    /// the translation is never drawn larger than this. 0 when unknown.
+    var lineSize: CGFloat = 0
 }
 
 /// The recognition options of page translation, shared by every work. Each value is read when translation starts or
@@ -75,7 +78,9 @@ enum PageTextRecognizer {
             let rect = CGRect(x: box.minX, y: 1 - box.maxY, width: box.width, height: box.height)
             // Vision reports a vertical column as a tall, narrow line.
             let aspect = rect.height * CGFloat(cgImage.height) / max(1, rect.width * CGFloat(cgImage.width))
-            return PageTextBlock(rect: rect, text: text, vertical: aspect > 2.2 && text.count > 1)
+            let vertical = aspect > 2.2 && text.count > 1
+            return PageTextBlock(rect: rect, text: text, vertical: vertical,
+                                 lineSize: vertical ? rect.width : rect.height)
         }
         return merge(lines, aspect: CGFloat(cgImage.width) / max(1, CGFloat(cgImage.height)), spacing: options.spacing)
     }
@@ -111,7 +116,10 @@ enum PageTextRecognizer {
                                    : group.sorted { $0.rect.minY < $1.rect.minY }
             let rect = ordered.dropFirst().reduce(ordered[0].rect) { $0.union($1.rect) }
             let joiner = ordered.contains { $0.text.unicodeScalars.contains { $0.properties.isIdeographic } } ? "" : " "
-            return PageTextBlock(rect: rect, text: ordered.map(\.text).joined(separator: joiner), vertical: vertical)
+            // The median line thickness: one tall caption line must not make the whole bubble's lettering large.
+            let sizes = group.map(\.lineSize).sorted()
+            return PageTextBlock(rect: rect, text: ordered.map(\.text).joined(separator: joiner), vertical: vertical,
+                                 lineSize: sizes[sizes.count / 2])
         }
         .sorted { ($0.rect.minY, -$0.rect.minX) < ($1.rect.minY, -$1.rect.minX) }
     }
@@ -132,22 +140,25 @@ enum PageTranslationRenderer {
                                   width: block.rect.width * size.width, height: block.rect.height * size.height)
                 rect = rect.insetBy(dx: -max(3, rect.width * 0.05), dy: -max(3, rect.height * 0.05))
                 let background = sampler.color(around: rect, in: size)
-                // Translated text runs across; a column bubble gets the width its text needs, within the page.
+                // Translated text runs across; a column bubble gets somewhat more width, but never far past its own.
                 if block.vertical, rect.width < rect.height * 0.75 {
-                    let width = min(size.width, rect.height * 0.75)
+                    let width = min(size.width, rect.height * 0.75, rect.width * 2.2)
                     rect = CGRect(x: rect.midX - width / 2, y: rect.minY, width: width, height: rect.height)
                     rect.origin.x = min(max(0, rect.minX), size.width - rect.width)
                 }
                 background.setFill()
                 UIBezierPath(roundedRect: rect, cornerRadius: min(rect.width, rect.height) * 0.2).fill()
+                // The original lettering's size caps the font; without it, fall back to a share of the page's width.
+                let letter = block.lineSize > 0 ? block.lineSize * (block.vertical ? size.width : size.height)
+                                                : size.width * 0.03
                 draw(translation, in: rect.insetBy(dx: rect.width * 0.04, dy: rect.height * 0.04),
-                     color: background.isLight ? .black : .white)
+                     maxFont: max(6, letter * 0.95), color: background.isLight ? .black : .white)
             }
         }
     }
 
     /// The largest font (up to the original text height) at which [text] fits [rect], centred.
-    private static func draw(_ text: String, in rect: CGRect, color: UIColor) {
+    private static func draw(_ text: String, in rect: CGRect, maxFont: CGFloat, color: UIColor) {
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = .center
         paragraph.lineBreakMode = .byWordWrapping
@@ -158,7 +169,7 @@ enum PageTranslationRenderer {
             (text as NSString).boundingRect(with: CGSize(width: rect.width, height: .greatestFiniteMagnitude),
                                             options: [.usesLineFragmentOrigin], attributes: attributes(size), context: nil).height
         }
-        var low: CGFloat = 4, high = max(4, min(rect.height, 72))
+        var low: CGFloat = 4, high = max(4, min(rect.height, maxFont))
         for _ in 0..<12 {
             let middle = (low + high) / 2
             if height(middle) <= rect.height { low = middle } else { high = middle }
@@ -246,6 +257,10 @@ final class ReaderPageTranslator: ObservableObject {
     private var target = NovelTranslationSettings.target(
         UserDefaults.standard.string(forKey: NovelTranslationSettings.targetKey) ?? "")
     private var options = PageTranslationOptions.current
+    /// The AI interface's settings when the pages were last translated; a change redoes them.
+    private var aiSignature = AITranslationSettings.signature
+    private var aiTask: Task<Void, Never>?
+    private var aiToken = 0
     /// Bumped when the options change, so recognition and translation started before are dropped.
     private var generation = 0
     private static let fixture = ProcessInfo.processInfo.environment["KOTOTORO_TRANSLATION_FIXTURE"] == "1"
@@ -254,8 +269,10 @@ final class ReaderPageTranslator: ObservableObject {
         enabled.toggle()
         if !enabled {
             configuration = nil
+            aiTask?.cancel(); aiTask = nil
             status = .idle
         } else {
+            aiSignature = AITranslationSettings.signature
             target = NovelTranslationSettings.target(
                 UserDefaults.standard.string(forKey: NovelTranslationSettings.targetKey) ?? "")
             options = .current
@@ -268,21 +285,27 @@ final class ReaderPageTranslator: ObservableObject {
         let target = NovelTranslationSettings.target(
             UserDefaults.standard.string(forKey: NovelTranslationSettings.targetKey) ?? "")
         let options = PageTranslationOptions.current
-        guard target != self.target || options != self.options else { return }
+        let ai = AITranslationSettings.signature
+        guard target != self.target || options != self.options || ai != aiSignature else { return }
         self.target = target
         self.options = options
+        aiSignature = ai
+        aiTask?.cancel(); aiTask = nil
         guard enabled else { return }
         generation += 1
+        // The current translations stay on the pages until each is replaced by its redone copy.
         recognized = [:]
         finished = []
-        rendered = [:]
-        texts = [:]
         recognizing = false
-        configuration = nil
         status = .idle
-        onRendered?()
         updateStatus()
-        recognizeNext()
+        // A fresh session: the old one may have ended (an error, or its source language changed) and nothing else
+        // would start another. Setting it again on the next turn lets the view see nil first and restart its task.
+        configuration = nil
+        Task { @MainActor in
+            guard generation == self.generation else { return }
+            self.recognizeNext()
+        }
     }
 
     /// Asks for page [key] (its loaded [image]) to be translated; repeated requests are ignored.
@@ -319,11 +342,52 @@ final class ReaderPageTranslator: ObservableObject {
             } else if Self.fixture {
                 let texts = blocks.map { "[\(target.minimalIdentifier)] \($0.text)" }
                 finish(key, image: PageTranslationRenderer.render(image, blocks: blocks, translations: texts), texts: texts)
+            } else if AITranslationSettings.isActive {
+                startAI()
             } else {
                 startSession(sample: blocks.map(\.text))
                 wake?.yield()
             }
             recognizeNext()
+        }
+    }
+
+    /// Translates recognized pages with the AI interface, in order, until none is ready; each recognized page starts
+    /// the loop again.
+    private func startAI() {
+        if case .failed = status { return }
+        guard aiTask == nil, let configuration = AITranslationSettings.configuration else { return }
+        aiToken += 1
+        let token = aiToken
+        let generation = generation
+        aiTask = Task { await runAI(configuration, generation: generation, token: token) }
+    }
+
+    private func runAI(_ configuration: AITranslationClient.Configuration, generation: Int, token: Int) async {
+        let client = AITranslationClient(configuration: configuration)
+        defer { if token == aiToken { aiTask = nil } }
+        while enabled, generation == self.generation, !Task.isCancelled,
+              let key = order.first(where: { recognized[$0]?.isEmpty == false && !finished.contains($0) }),
+              let image = sources[key], let blocks = recognized[key] {
+            do {
+                let source = options.language ?? NovelTranslationSettings.source(of: blocks.map(\.text))
+                if let source, NovelTranslationSettings.matches(source, target) {
+                    finish(key, image: nil)
+                    continue
+                }
+                let texts = try await client.translate(blocks.map(\.text), source: source, target: target, kind: .manga)
+                let page = await Task.detached(priority: .userInitiated) {
+                    PageTranslationRenderer.render(image, blocks: blocks, translations: texts)
+                }.value
+                guard generation == self.generation, !Task.isCancelled else { return }
+                finish(key, image: page, texts: texts)
+            } catch is CancellationError {
+                return
+            } catch {
+                guard generation == self.generation, !Task.isCancelled, (error as? URLError)?.code != .cancelled else { return }
+                status = .failed(String(localized: "翻译失败：\(error.localizedDescription)"))
+                return
+            }
         }
     }
 
@@ -340,7 +404,12 @@ final class ReaderPageTranslator: ObservableObject {
 
     private func finish(_ key: String, image: UIImage?, texts: [String] = []) {
         finished.insert(key)
-        if let image { rendered[key] = image; self.texts[key] = texts; onRendered?() }
+        if let image {
+            rendered[key] = image; self.texts[key] = texts; onRendered?()
+        } else if rendered[key] != nil {
+            // Redone with new options and nothing is recognized now: show the original.
+            rendered[key] = nil; self.texts[key] = nil; onRendered?()
+        }
         updateStatus()
     }
 
@@ -369,7 +438,8 @@ final class ReaderPageTranslator: ObservableObject {
                     let page = await Task.detached(priority: .userInitiated) {
                         PageTranslationRenderer.render(image, blocks: blocks, translations: texts)
                     }.value
-                    guard generation == self.generation else { break }
+                    // Options changed meanwhile: this copy is stale, pick the next page again.
+                    guard generation == self.generation else { continue }
                     finish(key, image: page, texts: texts)
                 }
             }
@@ -484,10 +554,14 @@ struct PageTranslationOptionControls: DynamicProperty {
 struct PageTranslationSettingsView: View {
     var onChange: () -> Void
     @AppStorage(NovelTranslationSettings.targetKey) private var target = ""
+    @AppStorage(AITranslationSettings.enabledKey) private var aiEnabled = false
+    @AppStorage(AITranslationSettings.styleKey) private var aiStyle = AITranslationStyle.standardID
+    @AppStorage(AITranslationSettings.customStylesKey) private var aiCustomStyles = Data()
     private let options = PageTranslationOptionControls()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
+            AITranslationReaderControls()
             LabeledContent("目标语言") {
                 TranslationTargetPicker().labelsHidden().accessibilityIdentifier("reader.translation.target")
             }
@@ -503,7 +577,7 @@ struct PageTranslationSettingsView: View {
             note(PageTranslationOptionControls.spacingNote)
             options.resetButton.buttonStyle(.glass)
         }
-        .onChange(of: "\(target)|\(options.signature)") { onChange() }
+        .onChange(of: "\(target)|\(options.signature)|\(aiEnabled)|\(aiStyle)|\(aiCustomStyles.count)") { onChange() }
     }
 
     private func note(_ text: LocalizedStringKey) -> some View {
@@ -535,6 +609,14 @@ struct TranslationSettingsView: View {
                     Text("双语对照").tag(true)
                 }
                 .accessibilityIdentifier("novel.settings.translationMode")
+            }
+            Section {
+                NavigationLink { AITranslationSettingsView() } label: {
+                    LabeledContent("AI 接口") { Text(AITranslationSettings.isActive ? LocalizedStringKey("已开启") : LocalizedStringKey("未开启")) }
+                }
+                .accessibilityIdentifier("settings.translation.ai")
+            } footer: {
+                Text("用自己的 API Key 通过 OpenAI 兼容接口翻译漫画与小说，并可自定义提示词风格；默认使用系统翻译。")
             }
             Section {
                 PageRecognitionLanguagePicker().accessibilityIdentifier("reader.translation.language")

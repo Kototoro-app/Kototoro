@@ -77,8 +77,10 @@ enum NovelTranslationCache {
     }
 
     /// A chosen [source] keeps its own translations; recognized ones share the key translations always had.
-    static func key(content: String, chapter: String, target: Locale.Language, source: Locale.Language? = nil) -> String {
+    static func key(content: String, chapter: String, target: Locale.Language, source: Locale.Language? = nil,
+                    engine: String = "") -> String {
         "\(content)|\(chapter)|\(target.minimalIdentifier)" + (source.map { "|\($0.minimalIdentifier)" } ?? "")
+            + (engine.isEmpty ? "" : "|ai:\(engine)")
     }
 
     static func load(_ key: String) -> [Int: String] {
@@ -140,6 +142,47 @@ extension NovelReaderModel {
         } catch {
             guard chapter.id == chapterID else { return }
             translationStatus = .failed(Self.describe(error))
+        }
+    }
+
+    /// Translates the chapter's remaining lines with the AI interface, applying each batch as it arrives.
+    func translateWithAI(source: Locale.Language?) {
+        aiTranslationTask?.cancel()
+        guard translationEnabled, let document = sourceDocument,
+              let configuration = AITranslationSettings.configuration else { return }
+        let chapterID = chapter.id
+        let key = translationKey
+        let target = translationTarget
+        let pending = document.translatableTexts
+            .compactMap { entry -> (Int, String)? in
+                let index = entry.key.intValue
+                return translations[index] == nil ? (index, entry.value) : nil
+            }
+            .sorted { $0.0 < $1.0 }
+        guard !pending.isEmpty else { translationStatus = .idle; return }
+        let total = pending.count
+        translationStatus = .translating(done: 0, total: total)
+        let client = AITranslationClient(configuration: configuration)
+        aiTranslationTask = Task { [weak self] in
+            var done = 0
+            do {
+                for start in stride(from: 0, to: pending.count, by: Self.batchSize) {
+                    let batch = Array(pending[start..<min(pending.count, start + Self.batchSize)])
+                    let results = try await client.translate(batch.map(\.1), source: source, target: target, kind: .novel)
+                    try Task.checkCancellation()
+                    guard let self, translationEnabled, chapter.id == chapterID, translationKey == key else { return }
+                    var update: [Int: String] = [:]
+                    for (entry, text) in zip(batch, results) where !text.isEmpty { update[entry.0] = text }
+                    done += batch.count
+                    applyTranslations(update)
+                    NovelTranslationCache.save(key, translations)
+                    translationStatus = done < total ? .translating(done: done, total: total) : .idle
+                }
+            } catch is CancellationError {
+            } catch {
+                guard let self, chapter.id == chapterID, (error as? URLError)?.code != .cancelled else { return }
+                translationStatus = .failed(String(localized: "翻译失败：\(error.localizedDescription)"))
+            }
         }
     }
 
@@ -206,6 +249,7 @@ struct NovelTranslationSettingsSection: View {
             }
             .accessibilityIdentifier("novel.settings.translationMode")
             if showsTarget {
+                AITranslationReaderControls()
                 TranslationTargetPicker()
                     .accessibilityIdentifier("novel.settings.translationTarget")
             }

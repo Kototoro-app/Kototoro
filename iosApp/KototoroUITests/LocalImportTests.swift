@@ -2899,6 +2899,45 @@ final class LocalImportTests: XCTestCase {
         XCTAssertTrue(translated.waitForExistence(timeout: 10), app.debugDescription)
     }
 
+    /// The AI interface page holds the provider, key and model of the chat API, and the style page keeps the
+    /// reader's own prompt templates next to the presets.
+    @MainActor
+    func testAITranslationSettingsAndPromptStyles() throws {
+        app.launchArguments += ["-translation.ai.provider", "DEEPSEEK"]
+        app.terminate()
+        app.launch()
+        app.openSettings("settings.translation", "settings.translation.ai")
+        XCTAssertTrue(app.switches["settings.translation.ai.enabled"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["settings.translation.ai.provider"].exists, app.debugDescription)
+        XCTAssertTrue(app.buttons["settings.translation.ai.provider"].label.contains("DeepSeek"), app.debugDescription)
+        let key = app.secureTextFields["settings.translation.ai.key"]
+        XCTAssertTrue(key.exists, app.debugDescription)
+        key.tap()
+        key.typeText("sk-test")
+        let model = app.textFields["settings.translation.ai.model"]
+        XCTAssertEqual(model.value as? String, "deepseek-chat")
+        attach("AI 接口")
+
+        app.buttons["settings.translation.ai.style"].tap()
+        XCTAssertTrue(app.buttons["settings.translation.ai.style.natural"].waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons["settings.translation.ai.newStyle"].tap()
+        let name = app.textFields["settings.translation.ai.style.name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 10), app.debugDescription)
+        for _ in 0..<3 where !app.keyboards.firstMatch.exists {
+            name.tap()
+            _ = app.keyboards.firstMatch.waitForExistence(timeout: 3)
+        }
+        name.typeText("口语化模板")
+        let prompt = app.textViews["settings.translation.ai.style.prompt"]
+        prompt.tap()
+        _ = app.keyboards.firstMatch.waitForExistence(timeout: 3)
+        prompt.typeText("Use casual spoken language.")
+        app.buttons["保存"].tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "口语化模板")).firstMatch
+            .waitForExistence(timeout: 10), app.debugDescription)
+        attach("提示词风格")
+    }
+
     @MainActor
     func testNovelFloatingActionsPersistAndOperateFromTheMorePanel() throws {
         openNovelControls(mode: "SCROLL")

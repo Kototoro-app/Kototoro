@@ -89,6 +89,8 @@
 		C0FFEE000000000000000003 /* TagFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE000000000000000004 /* TagFilter.swift */; };
 		C0FFEE000000000000000005 /* ReadingIncognito.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE000000000000000006 /* ReadingIncognito.swift */; };
 		C0FFEE000000000000000007 /* ReaderPageTranslation.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE000000000000000008 /* ReaderPageTranslation.swift */; };
+		C0FFEE0000000000000A1001 /* AITranslation.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000A1002 /* AITranslation.swift */; };
+		C0FFEE0000000000000A1003 /* AITranslationSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000A1004 /* AITranslationSettingsView.swift */; };
 		C0FFEE0000000000000000B1 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000000B2 /* SettingsView.swift */; };
 		AC3500000000000000000001 /* AppUpdates.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC3500000000000000000011 /* AppUpdates.swift */; };
 		AC3500000000000000000002 /* AppUpdates.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC3500000000000000000011 /* AppUpdates.swift */; };
@@ -271,6 +273,8 @@
 		C0FFEE000000000000000004 /* TagFilter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TagFilter.swift; sourceTree = "<group>"; };
 		C0FFEE000000000000000006 /* ReadingIncognito.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadingIncognito.swift; sourceTree = "<group>"; };
 		C0FFEE000000000000000008 /* ReaderPageTranslation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderPageTranslation.swift; sourceTree = "<group>"; };
+		C0FFEE0000000000000A1002 /* AITranslation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AITranslation.swift; sourceTree = "<group>"; };
+		C0FFEE0000000000000A1004 /* AITranslationSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AITranslationSettingsView.swift; sourceTree = "<group>"; };
 		C0FFEE0000000000000000B2 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		AC3500000000000000000011 /* AppUpdates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppUpdates.swift; sourceTree = "<group>"; };
 		AC3500000000000000000012 /* AppUpdateView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppUpdateView.swift; sourceTree = "<group>"; };
@@ -428,6 +432,8 @@
 				C0FFEE000000000000000004 /* TagFilter.swift */,
 				C0FFEE000000000000000006 /* ReadingIncognito.swift */,
 				C0FFEE000000000000000008 /* ReaderPageTranslation.swift */,
+				C0FFEE0000000000000A1002 /* AITranslation.swift */,
+				C0FFEE0000000000000A1004 /* AITranslationSettingsView.swift */,
 				C0FFEE0000000000000000B2 /* SettingsView.swift */,
 				AC3500000000000000000011 /* AppUpdates.swift */,
 				AC3500000000000000000012 /* AppUpdateView.swift */,
@@ -751,6 +757,8 @@
 				C0FFEE000000000000000003 /* TagFilter.swift in Sources */,
 				C0FFEE000000000000000005 /* ReadingIncognito.swift in Sources */,
 				C0FFEE000000000000000007 /* ReaderPageTranslation.swift in Sources */,
+				C0FFEE0000000000000A1001 /* AITranslation.swift in Sources */,
+				C0FFEE0000000000000A1003 /* AITranslationSettingsView.swift in Sources */,
 				C0FFEE0000000000000000B1 /* SettingsView.swift in Sources */,
 				AC3500000000000000000001 /* AppUpdates.swift in Sources */,
 				AC3500000000000000000003 /* AppUpdateView.swift in Sources */,

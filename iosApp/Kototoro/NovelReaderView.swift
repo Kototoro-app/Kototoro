@@ -65,15 +65,17 @@ final class NovelReaderModel: NSObject, ObservableObject {
     /// Starts the view's translation task; a new value (or `invalidate()`) translates what is still missing.
     @Published var translationConfiguration: TranslationSession.Configuration?
     private(set) var translationBilingual = UserDefaults.standard.bool(forKey: NovelTranslationSettings.bilingualKey)
-    private var translationTarget = NovelTranslationSettings.target(
+    private(set) var translationTarget = NovelTranslationSettings.target(
         UserDefaults.standard.string(forKey: NovelTranslationSettings.targetKey) ?? "")
     /// The original language chosen in the settings; nil recognizes it from the chapter.
     private var translationSource = NovelTranslationSettings.chosenSource(
         UserDefaults.standard.string(forKey: NovelTranslationSettings.sourceKey) ?? "")
     var translationKey: String {
         NovelTranslationCache.key(content: content.id, chapter: chapter.id, target: translationTarget,
-                                  source: translationSource)
+                                  source: translationSource, engine: AITranslationSettings.cacheTag)
     }
+    /// The running AI translation of the open chapter (the system translator runs in the view's task instead).
+    var aiTranslationTask: Task<Void, Never>?
     @Published private(set) var bookmarks: [IosBookmark] = []
     private(set) var text: IosChapterText?
     /// Downloaded pictures of the current chapter, by their original URL.
@@ -450,10 +452,21 @@ final class NovelReaderModel: NSObject, ObservableObject {
             restoreTranslations()
         } else {
             translationConfiguration = nil
+            aiTranslationTask?.cancel(); aiTranslationTask = nil
             translationStatus = .idle
             translations = [:]
             showTranslations()
         }
+    }
+
+    /// The AI interface or its style changed: translate the chapter again with it (cached lines of other settings
+    /// are not reused).
+    func aiTranslationSettingsChanged() {
+        guard translationEnabled else { return }
+        aiTranslationTask?.cancel(); aiTranslationTask = nil
+        translationConfiguration = nil
+        translationStatus = .idle
+        restoreTranslations()
     }
 
     /// The reader's translation settings changed: re-show (display mode) or re-translate (target or original
@@ -477,6 +490,7 @@ final class NovelReaderModel: NSObject, ObservableObject {
 
     /// Shows the current chapter's cached translations and asks the view's task to translate the rest.
     private func restoreTranslations() {
+        aiTranslationTask?.cancel(); aiTranslationTask = nil
         guard sourceDocument != nil else { return }
         translations = NovelTranslationCache.load(translationKey)
         showTranslations()
@@ -493,6 +507,11 @@ final class NovelReaderModel: NSObject, ObservableObject {
         if let source, NovelTranslationSettings.matches(source, translationTarget) {
             translationConfiguration = nil
             translationStatus = .sameLanguage
+            return
+        }
+        if AITranslationSettings.isActive {
+            translationConfiguration = nil
+            translateWithAI(source: source)
             return
         }
         if translationConfiguration?.source == source,
@@ -623,6 +642,9 @@ struct NovelReaderView: View {
     @AppStorage(NovelTranslationSettings.bilingualKey) private var translationBilingual = false
     @AppStorage(NovelTranslationSettings.targetKey) private var translationTarget = ""
     @AppStorage(NovelTranslationSettings.sourceKey) private var translationSource = ""
+    @AppStorage(AITranslationSettings.enabledKey) private var aiEnabled = false
+    @AppStorage(AITranslationSettings.styleKey) private var aiStyle = AITranslationStyle.standardID
+    @AppStorage(AITranslationSettings.customStylesKey) private var aiCustomStyles = Data()
     @AppStorage(ReplaceRulesRevision.key) private var replaceRulesRevision = 0
     @State private var activeSheet: ReaderSheet?
     @State private var sheetTab = 0
@@ -760,6 +782,9 @@ struct NovelReaderView: View {
         .onChange(of: replaceRulesRevision) { _, _ in
             // Edited rules apply to the open chapter at the line being read.
             Task { await model.persist(); await model.load() }
+        }
+        .onChange(of: "\(aiEnabled)|\(aiStyle)|\(aiCustomStyles.count)") { _, _ in
+            model.aiTranslationSettingsChanged()
         }
         .onChange(of: "\(translationBilingual)|\(translationTarget)|\(translationSource)") { _, _ in
             model.updateTranslationSettings(bilingual: translationBilingual, target: translationTarget,
