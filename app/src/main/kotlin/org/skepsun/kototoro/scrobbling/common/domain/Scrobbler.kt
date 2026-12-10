@@ -79,8 +79,10 @@ abstract class Scrobbler(
         return repository.findContent(query, offset, isAnime)
     }
 
-    suspend fun linkContent(mangaId: Long, content: ScrobblerContent) {
+    /** Returns whether the caller should initialize the linked entry from local state. */
+    open suspend fun linkContent(mangaId: Long, content: ScrobblerContent): Boolean {
         repository.createRate(mangaId, content)
+        return !preservesRemoteStateOnBinding
     }
 
     suspend fun scrobble(manga: Content, chapterId: Long) {

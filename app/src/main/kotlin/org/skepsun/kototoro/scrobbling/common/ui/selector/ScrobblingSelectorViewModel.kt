@@ -195,7 +195,7 @@ class ScrobblingSelectorViewModel @Inject constructor(
         }
         doneJob = launchLoadingJob(Dispatchers.Default) {
             val prevInfo = currentScrobbler.getScrobblingInfoOrNull(manga.id)
-            currentScrobbler.linkContent(manga.id, selectedContent)
+            val initializeFromLocal = currentScrobbler.linkContent(manga.id, selectedContent)
             var linkedInfo = currentScrobbler.getScrobblingInfoOrNull(manga.id)
             if (linkedInfo == null) {
                 currentScrobbler.syncLibrary()
@@ -204,8 +204,8 @@ class ScrobblingSelectorViewModel @Inject constructor(
             checkNotNull(linkedInfo) {
                 "Scrobbling info for manga ${manga.id} not found after linking target $targetId"
             }
-            val history = historyRepository.getOne(manga)
-            if (!currentScrobbler.preservesRemoteStateOnBinding) {
+            if (initializeFromLocal) {
+                val history = historyRepository.getOne(manga)
                 currentScrobbler.updateScrobblingInfo(
                     mangaId = manga.id,
                     rating = prevInfo?.rating ?: 0f,
