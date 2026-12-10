@@ -387,7 +387,11 @@ class WelcomeViewModel @Inject constructor(
             }
 
             repository.clearNewSourcesBadge()
-            commit()
+            // Only seed the enabled sources on a first run. Re-running the wizard from Home (or any plugin-list
+            // refresh while it is open) must not overwrite the user's own source selection.
+            if (previouslySelectedLanguages.isEmpty()) {
+                commit()
+            }
         }
     }
 
