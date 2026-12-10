@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.annotation.Keep
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.HttpException
+import eu.kanade.tachiyomi.network.await
 import eu.kanade.tachiyomi.network.awaitSuccess
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.SerialName
@@ -91,6 +92,26 @@ class ExtensionRepoService @Inject constructor(
             }
         }
         throw lastError ?: IllegalStateException("Cannot fetch $url")
+    }
+
+    /**
+     * When every index route of [baseUrl] failed, checks whether the address itself is a web page and, if so, returns
+     * an exception saying that. Logs the URL, status and content type so a report can be read at a glance.
+     */
+    private suspend fun describeNotAnIndex(baseUrl: String): ExtensionRepoNotAnIndexException? {
+        return try {
+            httpClient.newCall(GET(applyMirror(baseUrl))).await().use { response ->
+                val contentType = response.header("Content-Type")
+                Log.w(TAG, "describeNotAnIndex: url=$baseUrl status=${response.code} contentType=$contentType")
+                val isHtml = contentType?.contains("html", ignoreCase = true) == true
+                if (response.isSuccessful && isHtml) ExtensionRepoNotAnIndexException(baseUrl, contentType) else null
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Log.w(TAG, "describeNotAnIndex: probe failed url=$baseUrl message=${e.message}")
+            null
+        }
     }
 
     private fun deriveRepoName(baseUrl: String, defaultName: String): String {
@@ -235,7 +256,13 @@ class ExtensionRepoService @Inject constructor(
                 ) {
                     // Tsundoku repos canonicalize to the protobuf index (index.pb); the
                     // repo.json / index.min.json routes are legacy or bait-only.
-                    return@withTimeout fetchRepoDetails("$baseUrl/index.pb", type)
+                    return@withTimeout try {
+                        fetchRepoDetails("$baseUrl/index.pb", type)
+                    } catch (fallback: CancellationException) {
+                        throw fallback
+                    } catch (fallback: Throwable) {
+                        throw describeNotAnIndex(baseUrl) ?: fallback
+                    }
                 }
                 throw error
             }

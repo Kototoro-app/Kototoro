@@ -666,6 +666,36 @@ class ExtensionRepoServiceTest : FunSpec({
 			repo.name shouldBe "CXXX"
 		}
 	}
+
+	test("fetchRepoDetails reports a web page address instead of a generic error") {
+		server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+			override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): MockResponse =
+				if (request.path == "/") {
+					MockResponse().setHeader("Content-Type", "text/html; charset=utf-8").setBody("<html></html>")
+				} else {
+					MockResponse().setResponseCode(404)
+				}
+		}
+		val baseUrl = server.url("/").toString().trimEnd('/')
+		val error = runCatching {
+			runBlocking { service.fetchRepoDetails(baseUrl, ExternalExtensionType.ANIYOMI) }
+		}.exceptionOrNull()
+		error.shouldNotBeNull()
+		(error is ExtensionRepoNotAnIndexException) shouldBe true
+	}
+
+	test("fetchRepoDetails keeps the original error when the address is not a web page") {
+		server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+			override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): MockResponse =
+				MockResponse().setResponseCode(404)
+		}
+		val baseUrl = server.url("/").toString().trimEnd('/')
+		val error = runCatching {
+			runBlocking { service.fetchRepoDetails(baseUrl, ExternalExtensionType.ANIYOMI) }
+		}.exceptionOrNull()
+		error.shouldNotBeNull()
+		(error is ExtensionRepoNotAnIndexException) shouldBe false
+	}
 })
 
 private fun ByteArray.gzip(): ByteArray {

@@ -1245,6 +1245,7 @@
     <string name="extension_repo_count">%d 個倉庫</string>
     <string name="extension_repo_duplicate_fingerprint_message">簽名指紋已被 %1$s 使用</string>
     <string name="extension_repo_invalid_url_message">無效的倉庫 URL</string>
+    <string name="extension_repo_not_an_index_message">該位址回傳的是網頁，而不是倉庫索引。請改用倉庫的 index.min.json、index.pb 或 repo.json 連結（通常在專案網站或 README 中提供）。</string>
     <string name="extension_repo_removed_message">已移除 %1$s</string>
     <string name="extension_repository_last_refreshed_message">上次刷新 %1$s</string>
     <string name="extension_repository_refresh_failed_message">刷新倉庫元數據失敗</string>

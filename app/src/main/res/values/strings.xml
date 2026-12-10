@@ -3024,6 +3024,7 @@
     <string name="multi_language_short">MIX</string>
     <string name="extension_repo_duplicate_fingerprint_message">Signing fingerprint already used by %1$s</string>
     <string name="extension_repo_invalid_url_message">Invalid repository URL</string>
+    <string name="extension_repo_not_an_index_message">That address returns a web page, not a repository index. Use the index.min.json, index.pb or repo.json link of the repository instead (often listed on the project site or in its README).</string>
     <string name="extension_repo_already_exists_message">Repository already exists</string>
     <string name="extension_repo_added_message">Added %1$s</string>
     <string name="extension_repo_removed_message">Removed %1$s</string>
