@@ -4083,6 +4083,13 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         skipPrefs.edit { remove("outro_start_$mangaId") }
     }
 
+    /** The stream picked by hand in the quality menu for [mangaId], encoded by `RememberedVideoStream`. */
+    fun getRememberedVideoStream(mangaId: Long): String? = skipPrefs.getString("video_stream_$mangaId", null)
+
+    fun setRememberedVideoStream(mangaId: Long, encoded: String) {
+        skipPrefs.edit { putString("video_stream_$mangaId", encoded) }
+    }
+
     // ==================== Filter Pill Settings ====================
 
     var filterPillDefaultType: org.skepsun.kototoro.parsers.model.ContentType

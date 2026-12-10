@@ -167,6 +167,8 @@ import org.skepsun.kototoro.space.ui.SpaceSwitcherDelegate
 import org.skepsun.kototoro.space.domain.awaitCompletion
 import com.bytedance.danmaku.render.engine.DanmakuView
 import eu.kanade.tachiyomi.animesource.model.Video
+import org.skepsun.kototoro.video.player.RememberedVideoStream
+import org.skepsun.kototoro.video.player.indexOfRemembered
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CompletableDeferred
 import kotlin.math.roundToInt
@@ -2015,8 +2017,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                                         availableVideos = videos
                                         updateQualityButtonVisibility()
                                         currentVideoSource = manga.source
-                                        currentVideoIndex = videos.indexOfFirst { it.preferred }
-                                            .takeIf { it >= 0 } ?: 0
+                                        currentVideoIndex = initialVideoIndex(videos, manga.id)
                                         val selected = videos[currentVideoIndex]
                                         val mergedHeaders = mergeHeaders(repo.getRequestHeaders(), headersToMap(selected.headers))
                                         updateExternalSubtitleCatalog(
@@ -4066,6 +4067,9 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         val selected = currentVideoIndex.coerceIn(0, titles.lastIndex)
         showSelectionDialog(R.string.video_quality, titles.asList(), selected) { which ->
             val selectedVideo = videoSnapshot.getOrNull(which) ?: return@showSelectionDialog
+            currentMangaContent()?.id?.takeIf { it != 0L }?.let { mangaId ->
+                appSettings.setRememberedVideoStream(mangaId, RememberedVideoStream.of(selectedVideo).encode())
+            }
             switchVideoQuality(selectedVideo)
         }
         probeVideoSizes(videoSnapshot)
@@ -4222,6 +4226,12 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             onSelect = onSelect,
         )
     }
+
+    /** The stream to start with: the one picked by hand for this title earlier, else the source's preferred, else first. */
+    private fun initialVideoIndex(videos: List<Video>, mangaId: Long): Int =
+        videos.indexOfRemembered(RememberedVideoStream.decode(appSettings.getRememberedVideoStream(mangaId)))
+            ?: videos.indexOfFirst { it.preferred }.takeIf { it >= 0 }
+            ?: 0
 
     private fun switchVideoQuality(
         selection: Video,
@@ -5359,8 +5369,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                         availableVideos = videos
                         updateQualityButtonVisibility()
                         currentVideoSource = manga.source
-                        currentVideoIndex = videos.indexOfFirst { it.preferred }
-                            .takeIf { it >= 0 } ?: 0
+                        currentVideoIndex = initialVideoIndex(videos, manga.id)
                         val selected = videos[currentVideoIndex]
                         val mergedHeaders = mergeHeaders(repo.getRequestHeaders(), headersToMap(selected.headers))
                         updateExternalSubtitleCatalog(
