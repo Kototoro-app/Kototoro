@@ -845,7 +845,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
                         drawBubbleDebugOverlay(canvas, bubble)
                     }
                 }
-                val output = cache.set(renderCacheKey, bitmap).toUri()
+                val output = cache.setRendered(renderCacheKey, bitmap).toUri()
                 rememberRenderedSource(output, localUri)
                 appendPageLog(pageId, "metric.render.total_ms=${SystemClock.elapsedRealtime() - renderStartMs}")
                 appendPageLog(pageId, "metric.render.bubbles=${preparedBubbles.size}")
@@ -928,7 +928,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
                     bitmap.recycle()
                     return sourceUri
                 }
-                val output = cache.set(renderCacheKey, bitmap).toUri()
+                val output = cache.setRendered(renderCacheKey, bitmap).toUri()
                 rememberRenderedSource(output, sourceUri)
                 renderDurationMs = SystemClock.elapsedRealtime() - renderStartMs
                 processResult = "rendered_e2e"
@@ -999,7 +999,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
                 bitmap.recycle()
                 return sourceUri
             }
-            val output = cache.set(renderCacheKey, bitmap).toUri()
+            val output = cache.setRendered(renderCacheKey, bitmap).toUri()
             rememberRenderedSource(output, sourceUri)
             renderDurationMs = SystemClock.elapsedRealtime() - renderStartMs
             processResult = "rendered"

@@ -25,6 +25,7 @@ import org.skepsun.kototoro.parsers.util.ifNullOrEmpty
 import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import org.skepsun.kototoro.parsers.util.suspendlazy.suspendLazy
 import java.io.File
+import java.io.IOException
 import java.util.UUID
 
 class LocalStorageCache(
@@ -95,6 +96,36 @@ class LocalStorageCache(
         }
     }
 
+    /**
+     * Caches a page image that the reader draws itself (a translated page), as JPEG unless it has transparency.
+     *
+     * [set] writes lossless PNG, which is right for a one-off conversion but not for an image the reader keeps on
+     * screen: a PNG cannot be decoded by region, so every tile of a zoomed page costs a full decode and shows as a
+     * black block until it finishes. JPEG decodes by region.
+     */
+    suspend fun setRendered(url: String, bitmap: Bitmap): File {
+        if (bitmap.hasAlpha()) return set(url, bitmap)
+        return withContext(Dispatchers.IO) {
+            if (url.isBlank()) throw IllegalArgumentException("Cannot cache bitmap with empty URL")
+            val file = createBufferFile(url, MimeType("image/jpeg"))
+            try {
+                runInterruptible {
+                    file.outputStream().use { out ->
+                        if (!bitmap.compress(Bitmap.CompressFormat.JPEG, RENDERED_JPEG_QUALITY, out)) {
+                            throw IOException("Failed to encode bitmap into JPEG format")
+                        }
+                    }
+                }
+                val cache = lruCache.get()
+                runInterruptible {
+                    cache.put(url, file)
+                }
+            } finally {
+                file.delete()
+            }
+        }
+    }
+
     suspend fun clear() {
         val cache = lruCache.get()
         runInterruptible(Dispatchers.IO) {
@@ -121,5 +152,10 @@ class LocalStorageCache(
         val rootDir = checkNotNull(cacheDir.parentFile) { "Cannot get parent for ${cacheDir.absolutePath}" }
         val name = UUID.randomUUID().toString() + "." + ext
         return File(rootDir, name)
+    }
+
+    private companion object {
+
+        const val RENDERED_JPEG_QUALITY = 95
     }
 }
