@@ -252,7 +252,7 @@ class ReaderPageEnhancementController @Inject constructor(
                 }.getOrDefault(sourceUri)
                 if (translated != sourceUri) {
                     Log.d("ReaderTranslate", "translation job ready page=${page.id}")
-                    emitState(page.id, TranslationLayerState.READY)
+                    emitState(page.id, TranslationLayerState.READY, producedNewImage = true)
                     onRendered()
                     translationUpdates.tryEmit(page.id)
                 } else {
@@ -305,7 +305,7 @@ class ReaderPageEnhancementController @Inject constructor(
         translationProcessor.clearAllCaches()
     }
 
-    private fun emitState(pageId: Long, state: TranslationLayerState) {
-        translationStatusUpdates.tryEmit(TranslationLayerStateEvent(pageId, state))
+    private fun emitState(pageId: Long, state: TranslationLayerState, producedNewImage: Boolean = false) {
+        translationStatusUpdates.tryEmit(TranslationLayerStateEvent(pageId, state, producedNewImage))
     }
 }

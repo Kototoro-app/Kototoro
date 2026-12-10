@@ -93,6 +93,7 @@ import org.skepsun.kototoro.core.model.looksLikeNovelUrl
 import org.skepsun.kototoro.parsers.model.ContentType
 import org.skepsun.kototoro.reader.domain.PageLoader
 import org.skepsun.kototoro.reader.domain.ReaderPageEnhancementController
+import org.skepsun.kototoro.reader.domain.needsPageReload
 import org.skepsun.kototoro.reader.domain.TranslationLayerState
 import org.skepsun.kototoro.reader.translate.domain.RemoteTranslationConsentRequest
 import org.skepsun.kototoro.reader.translate.domain.isRemoteTranslationAllowed
@@ -1386,7 +1387,7 @@ class ReaderViewModel @Inject constructor(
                 translationTaskPanelVersion.update { it + 1 }
                 updateCurrentChapterTranslationProgress()
                 persistChapterTranslationProgress()
-                if (event.state == TranslationLayerState.READY) {
+                if (event.needsPageReload()) {
                     markPageForReload(event.pageId)
                     rebuildPages()
                 }
