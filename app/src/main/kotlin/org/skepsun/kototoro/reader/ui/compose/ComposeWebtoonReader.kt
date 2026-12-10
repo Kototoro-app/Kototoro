@@ -986,12 +986,29 @@ private fun ComposeWebtoonPage(
     var retryKey by remember(page.readerKey) { mutableIntStateOf(0) }
     var renderError by remember(page.readerKey) { mutableStateOf<Throwable?>(null) }
     var forceCoil by remember(page.readerKey) { mutableStateOf(false) }
+    // A page rebuilt after its translation finished has a new key and would start from "Loading...". Keep showing
+    // what the previous build of the same page had until the new one has an image of its own.
+    val previousImageState = remember(page.readerKey) {
+        if (page.reloadNonce > 0L) {
+            imagePipeline.cachedState(page.copy(reloadNonce = page.reloadNonce - 1L).readerKey)
+                ?.takeIf { it.isReadyToShow() }
+        } else {
+            null
+        }
+    }
     val state by produceState<ComposeReaderImageState>(
-        initialValue = imagePipeline.cachedState(page.readerKey) ?: ComposeReaderImageState.LoadingOriginal,
+        initialValue = imagePipeline.cachedState(page.readerKey)
+            ?: previousImageState
+            ?: ComposeReaderImageState.LoadingOriginal,
         key1 = page.readerKey,
         key2 = retryKey,
     ) {
-        imagePipeline.observe(page, force = retryKey > 0).collect { value = it }
+        imagePipeline.observe(page, force = retryKey > 0).collect { next ->
+            if (previousImageState != null && !next.isReadyToShow() && next !is ComposeReaderImageState.Failed) {
+                return@collect
+            }
+            value = next
+        }
     }
     LaunchedEffect(retryKey) {
         renderError = null
@@ -1105,6 +1122,14 @@ private fun ComposeWebtoonPage(
             )
         }
     }
+}
+
+private fun ComposeReaderImageState.isReadyToShow(): Boolean = when (this) {
+    is ComposeReaderImageState.OriginalReady,
+    is ComposeReaderImageState.Enhancing,
+    is ComposeReaderImageState.EnhancedReady,
+    -> true
+    else -> false
 }
 
 internal data class WebtoonReadyRenderBinding(
