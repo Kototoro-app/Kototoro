@@ -1213,11 +1213,12 @@ class AppRouter(
     }
 
     /** Paged display-options sheet for the three home rails (history/updates/recommendations). */
-    fun showHomeSectionsConfigSheet() {
+    fun showHomeSectionsConfigSheet(initialTab: Int = 0) {
         val composeActivity = activity as? BaseComposeActivity
         if (composeActivity != null) {
             composeActivity.showComposeModal {
                 org.skepsun.kototoro.home.ui.compose.HomeSectionsConfigRoute(
+                    initialTab = initialTab,
                     onDismissRequest = composeActivity::dismissComposeModal,
                 )
             }

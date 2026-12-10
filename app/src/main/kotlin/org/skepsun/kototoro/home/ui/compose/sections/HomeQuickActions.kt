@@ -1,6 +1,7 @@
 package org.skepsun.kototoro.home.ui.compose.sections
 
 import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.focusGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -18,6 +19,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.prefs.InterfaceStyle
+import org.skepsun.kototoro.core.ui.adaptive.tvFocusable
 import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
 import org.skepsun.kototoro.core.ui.glass.GlassDefaults
 import org.skepsun.kototoro.core.ui.glass.GlassSurface
@@ -42,6 +44,7 @@ internal fun QuickActionsSection(
     modifier: Modifier = Modifier,
     /** Wider tiles for the tablet side column, where fewer, larger tiles read better. */
     preferredTileWidth: Dp? = null,
+    onConfigureClick: (() -> Unit)? = null,
 ) {
     val isTvPresentation = LocalUiPresentationConfig.current.isTv
     val expressive = LocalMaterialExpressiveComponentsEnabled.current
@@ -57,6 +60,10 @@ internal fun QuickActionsSection(
         expressive = expressive,
         isIosStyle = isIosStyle,
         large = isTvPresentation,
+        configureIcon = painterResource(R.drawable.ic_settings),
+        configureLabel = stringResource(R.string.list_options),
+        configureModifier = Modifier.tvFocusable(shape = CircleShape, addFocusTarget = false),
+        onConfigureClick = onConfigureClick,
         container = { tileModifier, shape, paletteIndex, content ->
             if (isIosStyle) {
                 GlassSurface(

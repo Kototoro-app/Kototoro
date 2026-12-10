@@ -74,6 +74,7 @@ data class HomeScreenActions(
     val onConfigureHistoryClick: () -> Unit,
     val onConfigureUpdatesClick: () -> Unit,
     val onConfigureRecommendationsClick: () -> Unit,
+    val onConfigureQuickActionsClick: () -> Unit,
     val onRecentSearchClick: (String) -> Unit,
     val onSetupWizardClick: () -> Unit,
     val onManageSourcesClick: () -> Unit,
@@ -200,18 +201,29 @@ fun HomeScreen(
             recommendationItems = state.recommendations,
         )
     }
-    val quickActions = listOf(
-            HomeQuickAction(stringResource(R.string.home_quick_action_wizard), R.drawable.ic_welcome, actions.onSetupWizardClick),
-            HomeQuickAction(stringResource(R.string.favourites), R.drawable.ic_heart, actions.onLibraryOpenClick),
-            HomeQuickAction(stringResource(R.string.bookmarks), R.drawable.ic_bookmark, actions.onBookmarksClick),
-            HomeQuickAction(stringResource(R.string.local_storage), R.drawable.ic_storage, actions.onLocalClick),
-            HomeQuickAction(stringResource(R.string.downloads), R.drawable.ic_download, actions.onDownloadsClick),
-            HomeQuickAction(stringResource(R.string.random), R.drawable.ic_dice, actions.onRandomClick, !isRandomLoading),
-            HomeQuickAction(stringResource(R.string.home_quick_action_extensions), R.drawable.ic_extension, actions.onManageSourcesClick),
-            HomeQuickAction(stringResource(R.string.translation_settings), R.drawable.ic_language, actions.onAutoTranslateClick),
-            HomeQuickAction(stringResource(R.string.reader_settings), R.drawable.ic_read, actions.onReaderSettingsClick),
-            HomeQuickAction(stringResource(R.string.settings), R.drawable.ic_settings, actions.onSettingsClick),
-    )
+    val hiddenQuickActions by settings.observeAsState(AppSettings.KEY_HOME_HIDDEN_QUICK_ACTIONS) {
+        homeHiddenQuickActions
+    }
+    val quickActions = visibleHomeQuickActions(hiddenQuickActions).map { id ->
+        val onClick = when (id) {
+            HomeQuickActionId.WIZARD -> actions.onSetupWizardClick
+            HomeQuickActionId.FAVOURITES -> actions.onLibraryOpenClick
+            HomeQuickActionId.BOOKMARKS -> actions.onBookmarksClick
+            HomeQuickActionId.LOCAL_STORAGE -> actions.onLocalClick
+            HomeQuickActionId.DOWNLOADS -> actions.onDownloadsClick
+            HomeQuickActionId.RANDOM -> actions.onRandomClick
+            HomeQuickActionId.EXTENSIONS -> actions.onManageSourcesClick
+            HomeQuickActionId.TRANSLATION -> actions.onAutoTranslateClick
+            HomeQuickActionId.READER_SETTINGS -> actions.onReaderSettingsClick
+            HomeQuickActionId.SETTINGS -> actions.onSettingsClick
+        }
+        HomeQuickAction(
+            label = stringResource(id.labelRes),
+            iconRes = id.iconRes,
+            onClick = onClick,
+            enabled = id != HomeQuickActionId.RANDOM || !isRandomLoading,
+        )
+    }
     val topInset = contentPadding.calculateTopPadding()
     val scrollTopInset = if (heroEntries.isEmpty()) {
         maxOf(topInset, systemBarsPadding.calculateTopPadding()) + 8.dp
@@ -283,7 +295,12 @@ fun HomeScreen(
             )
         },
         quickActions = { expanded ->
-            QuickActionsSection(actions = quickActions, preferredTileWidth = if (expanded) 96.dp else null)
+            // Drawn even when every shortcut is hidden, so its settings button stays reachable.
+            QuickActionsSection(
+                actions = quickActions,
+                preferredTileWidth = if (expanded) 96.dp else null,
+                onConfigureClick = actions.onConfigureQuickActionsClick,
+            )
         },
         loading = { HomeLoadingSkeleton(posterStyle = posterStyle) },
     )

@@ -5,10 +5,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Switch
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -38,6 +46,9 @@ import org.skepsun.kototoro.list.ui.compose.DisplayOptionsScrimColor
 import org.skepsun.kototoro.list.ui.compose.GridSizeSlider
 import org.skepsun.kototoro.list.ui.compose.RailRowsSelector
 
+/** Index of the "Quick access" tab of [HomeSectionsConfigRoute], the last of its four tabs. */
+const val HOME_SECTIONS_TAB_QUICK_ACTIONS = 3
+
 /**
  * Paged display-options sheet for the three home rails. Each tab configures
  * one rail (history / updates / recommendations) independently: list mode,
@@ -47,6 +58,7 @@ import org.skepsun.kototoro.list.ui.compose.RailRowsSelector
 @Composable
 fun HomeSectionsConfigRoute(
     onDismissRequest: () -> Unit,
+    initialTab: Int = 0,
 ) {
     val context = LocalContext.current
     val settings = remember(context.applicationContext) { AppSettings(context.applicationContext) }
@@ -60,6 +72,7 @@ fun HomeSectionsConfigRoute(
         AppSettings.KEY_HOME_SECTION_RAIL_ROWS_HISTORY,
         AppSettings.KEY_HOME_SECTION_RAIL_ROWS_UPDATES,
         AppSettings.KEY_HOME_SECTION_RAIL_ROWS_RECOMMENDATIONS,
+        AppSettings.KEY_HOME_HIDDEN_QUICK_ACTIONS,
     ) {
         HomeSectionsConfigPrefs(
             historyListMode = homeSectionListModeHistory,
@@ -71,13 +84,15 @@ fun HomeSectionsConfigRoute(
             historyRailRows = homeSectionRailRowsHistory,
             updatesRailRows = homeSectionRailRowsUpdates,
             recommendationsRailRows = homeSectionRailRowsRecommendations,
+            hiddenQuickActions = homeHiddenQuickActions,
         )
     }
-    var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
+    var selectedTabIndex by rememberSaveable { mutableIntStateOf(initialTab.coerceIn(0, HOME_SECTIONS_TAB_QUICK_ACTIONS)) }
     val tabTitles = listOf(
         stringResource(R.string.recent_history),
         stringResource(R.string.home_recent_updates),
         stringResource(R.string.suggestions),
+        stringResource(R.string.quick_access),
     )
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -115,8 +130,10 @@ fun HomeSectionsConfigRoute(
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
-                    TabRow(
+                    // Four tabs no longer fit side by side without cutting their titles.
+                    ScrollableTabRow(
                         selectedTabIndex = selectedTabIndex,
+                        edgePadding = 0.dp,
                     ) {
                         tabTitles.forEachIndexed { index, title ->
                             Tab(
@@ -151,13 +168,21 @@ fun HomeSectionsConfigRoute(
                             onRailRowsChange = { settings.homeSectionRailRowsUpdates = it },
                         )
 
-                        else -> HomeSectionConfigContent(
+                        2 -> HomeSectionConfigContent(
                             listMode = prefs.recommendationsListMode,
                             gridSize = prefs.recommendationsGridSize,
                             railRows = prefs.recommendationsRailRows,
                             onListModeSelected = { settings.homeSectionListModeRecommendations = it },
                             onGridSizeChange = { settings.homeSectionGridSizeRecommendations = it },
                             onRailRowsChange = { settings.homeSectionRailRowsRecommendations = it },
+                        )
+
+                        else -> HomeQuickActionsConfigContent(
+                            hidden = prefs.hiddenQuickActions,
+                            onToggle = { action, visible ->
+                                settings.homeHiddenQuickActions =
+                                    toggleHomeQuickAction(settings.homeHiddenQuickActions, action, visible)
+                            },
                         )
                     }
                 }
@@ -177,6 +202,7 @@ private data class HomeSectionsConfigPrefs(
     val historyRailRows: Int,
     val updatesRailRows: Int,
     val recommendationsRailRows: Int,
+    val hiddenQuickActions: Set<String>,
 )
 
 @Composable
@@ -209,6 +235,50 @@ private fun HomeSectionConfigContent(
                 railRows = railRows,
                 onRailRowsChange = onRailRowsChange,
             )
+        }
+    }
+}
+
+/** One switch per Home quick access shortcut; an off switch hides that shortcut from the Home grid. */
+@Composable
+private fun HomeQuickActionsConfigContent(
+    hidden: Set<String>,
+    onToggle: (HomeQuickActionId, Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(max = 420.dp)
+            .verticalScroll(rememberScrollState()),
+    ) {
+        HomeQuickActionId.entries.forEach { action ->
+            val visible = action.key !in hidden
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .toggleable(
+                        value = visible,
+                        role = Role.Switch,
+                        onValueChange = { onToggle(action, it) },
+                    )
+                    .padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Icon(
+                    painter = painterResource(action.iconRes),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = stringResource(action.labelRes),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                Switch(checked = visible, onCheckedChange = null)
+            }
         }
     }
 }

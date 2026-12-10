@@ -342,10 +342,30 @@ fun HomeQuickActionsGrid(
     container: HomeQuickActionContainer = homeQuickActionSurface(expressive),
     /** Extra modifier on a tile's clickable content, e.g. Android's TV focus border. */
     tileModifier: @Composable (index: Int, shape: Shape) -> Modifier = { _, _ -> Modifier },
+    /** The section's settings button, at the end of the title row like [HomeSectionHeader]'s; absent when null. */
+    configureIcon: Painter? = null,
+    configureLabel: String? = null,
+    configureModifier: Modifier = Modifier,
+    onConfigureClick: (() -> Unit)? = null,
 ) {
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface)
+        val controlSize = if (large) 48.dp else 32.dp
+        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides controlSize) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f, fill = false))
+                if (onConfigureClick != null && configureIcon != null) {
+                    IconButton(onClick = onConfigureClick, modifier = Modifier.size(controlSize).then(configureModifier)) {
+                        Icon(configureIcon, contentDescription = configureLabel,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(controlSize / 2f))
+                    }
+                }
+            }
+        }
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             // The tile keeps its size while its label grows with the system font, so the column count follows the font
             // scale instead: large text gets fewer, wider tiles rather than labels broken mid-word.
