@@ -3454,6 +3454,7 @@
     <string name="al_category_anime_series">Top Rated Series</string>
     <string name="al_category_anime_favourites">Most Favourited Series</string>
     <string name="al_category_manga_trending">Trending Manga</string>
+    <string name="al_category_manga_recent">Recently Released</string>
     <string name="al_category_manga_popular">Popular Manga</string>
     <string name="al_category_manga_top">Top Rated Manga</string>
     <string name="al_category_manga_favourites">Most Favourited Manga</string>

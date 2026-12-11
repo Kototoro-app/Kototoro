@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.parsers.model.ContentType
 import org.skepsun.kototoro.scrobbling.anilist.data.AniListRepository
+import org.skepsun.kototoro.scrobbling.anilist.data.aniListReleasedDateFilter
 import org.skepsun.kototoro.scrobbling.bangumi.data.BangumiRepository
 import org.skepsun.kototoro.scrobbling.common.domain.ScrobblerRepositoryMap
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerContent
@@ -88,6 +89,19 @@ class DefaultTrackingSiteDiscoveryServiceSearchTest {
         cover = null,
         url = "https://example.test/$id",
     )
+
+    @Test
+    fun `anilist recent releases expose sibling entry and request paged manga`() = runBlocking {
+        val categories = service.getCapabilities(ScrobblerService.ANILIST).discoveryCategories
+        val recent = categories.single { it.id == "al_manga_recent" }
+        assertEquals("al_manga_recent", recent.defaultSortOptionId)
+        assertTrue(categories.single { it.id == "al_manga_trending" }.sortOptions.any { it.id == "al_manga_recent" })
+        coEvery {
+            aniListRepository.getTrending("MANGA", "START_DATE_DESC", 2, any(), null, null, true, true)
+        } returns listOf(item(1L, "Recent"))
+        assertEquals(listOf(1L), service.getTrending(TrackingSiteCatalog(ScrobblerService.ANILIST, category = "al_manga_recent", page = 1)).map { it.remoteId })
+        assertEquals(", startDate_greater: 0, startDate_lesser: 20270101, status_not: NOT_YET_RELEASED", aniListReleasedDateFilter(LocalDate.of(2026, 12, 31)))
+    }
 
     @Test
     fun `anilist search routes manga, novel, video, and interleaved all queries accurately`() = runBlocking {
