@@ -38,7 +38,9 @@ class TtsCache(context: Context) {
         speed: Float,
         pitch: Float
     ): String {
-        val raw = "${token.text}|$engineId|$voiceId|$speed|$pitch|v$CACHE_VERSION"
+        // Older Android system entries may contain fallback speech saved under the requested voice.
+        val version = if (engineId == "SYSTEM") 3 else CACHE_VERSION
+        val raw = "${token.text}|$engineId|$voiceId|$speed|$pitch|v$version"
         val md = MessageDigest.getInstance("MD5")
         val bytes = md.digest(raw.toByteArray())
         return bytes.joinToString("") { "%02x".format(it) }

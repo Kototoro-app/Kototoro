@@ -4852,4 +4852,11 @@
     <string name="bulk_tracker_syncing">Refreshing the tracker library…</string>
     <string name="bulk_tracker_sync">Refresh library</string>
     <string name="bulk_tracker_via_link">Already linked to this entry on the details page</string>
+    <string name="tts_voice_catalog_label">%1$s · %3$s (%2$s)</string>
+    <string name="tts_voice_network">Network</string>
+    <string name="tts_voice_on_device">On-device</string>
+    <string name="tts_voice_selection_failed">The selected voice is unavailable. Choose another voice or use the system default.</string>
+    <string name="tts_voice_network_failed">The network voice could not connect. Check your connection or choose an on-device voice.</string>
+    <string name="tts_voice_synthesis_timeout">The speech engine took too long to respond.</string>
+    <string name="tts_voice_synthesis_failed">The speech engine could not generate audio.</string>
 </resources>

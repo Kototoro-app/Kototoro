@@ -4671,4 +4671,11 @@
     <string name="bulk_tracker_syncing">正在刷新追踪作品库…</string>
     <string name="bulk_tracker_sync">刷新作品库</string>
     <string name="bulk_tracker_via_link">已在详情页关联到此条目</string>
+    <string name="tts_voice_catalog_label">%1$s · %3$s (%2$s)</string>
+    <string name="tts_voice_network">联网</string>
+    <string name="tts_voice_on_device">本机</string>
+    <string name="tts_voice_selection_failed">所选音色不可用。请改选其他音色或使用系统默认。</string>
+    <string name="tts_voice_network_failed">联网音色无法连接。请检查网络或选择本机音色。</string>
+    <string name="tts_voice_synthesis_timeout">语音引擎响应超时。</string>
+    <string name="tts_voice_synthesis_failed">语音引擎无法生成音频。</string>
 </resources>

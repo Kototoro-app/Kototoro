@@ -4657,4 +4657,11 @@
     <string name="bulk_tracker_syncing">正在重新整理追蹤作品庫…</string>
     <string name="bulk_tracker_sync">重新整理作品庫</string>
     <string name="bulk_tracker_via_link">已在詳情頁關聯到此條目</string>
+    <string name="tts_voice_catalog_label">%1$s · %3$s (%2$s)</string>
+    <string name="tts_voice_network">連線</string>
+    <string name="tts_voice_on_device">本機</string>
+    <string name="tts_voice_selection_failed">所選音色無法使用。請改選其他音色或使用系統預設。</string>
+    <string name="tts_voice_network_failed">連線音色無法連線。請檢查網路或選擇本機音色。</string>
+    <string name="tts_voice_synthesis_timeout">語音引擎回應逾時。</string>
+    <string name="tts_voice_synthesis_failed">語音引擎無法產生音訊。</string>
 </resources>

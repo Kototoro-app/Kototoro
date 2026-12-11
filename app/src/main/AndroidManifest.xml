@@ -46,6 +46,9 @@
 		android:required="false" />
 
 	<queries>
+		<intent>
+			<action android:name="android.intent.action.TTS_SERVICE" />
+		</intent>
 		<package android:name="com.github.tvbox.osc" />
 		<provider android:authorities="com.github.tvbox.osc.tvbox.bootstrap" />
 		<intent>
