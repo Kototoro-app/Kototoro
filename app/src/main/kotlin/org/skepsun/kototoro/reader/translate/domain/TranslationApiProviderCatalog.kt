@@ -21,6 +21,15 @@ data class TranslationApiProvider(
 
 object TranslationApiProviderCatalog {
 
+    val onlineProviders = listOf(
+        TranslationApiProvider("FREE_GOOGLE", "Google Translate", "", "https://translate.googleapis.com/translate_a/t", "", "", "", "https://translate.google.com"),
+        TranslationApiProvider("FREE_MICROSOFT", "Microsoft Translator", "", "https://edge.microsoft.com/translate/translatetext", "", "", "", "https://www.bing.com/translator"),
+        TranslationApiProvider("FREE_YANDEX", "Yandex Translate", "", "https://api.browser.yandex.com/instaserp/translate", "", "", "", "https://translate.yandex.com"),
+        TranslationApiProvider("FREE_CAIYUN", "Caiyun", "", "https://api.interpreter.caiyunai.com/v1/translator", "", "", "https://platform.caiyunapp.com/", "https://docs.caiyunapp.com/lingocloud-api/index.html"),
+    )
+
+    fun isOnline(id: String?): Boolean = onlineProviders.any { it.id == id?.trim()?.uppercase() }
+
     /*
      * OpenCode obtains its provider metadata from models.dev. Only providers with a stable
      * OpenAI-compatible HTTP endpoint belong here because the reader uses chat/completions.
@@ -62,7 +71,7 @@ object TranslationApiProviderCatalog {
     )
 
     fun find(id: String?): TranslationApiProvider? {
-        return providers.firstOrNull { it.id == id?.trim()?.uppercase() }
+        return (providers + onlineProviders).firstOrNull { it.id == id?.trim()?.uppercase() }
     }
 
     fun resolveChatEndpoint(providerId: String?, customEndpoint: String): String {

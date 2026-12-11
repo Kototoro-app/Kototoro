@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="reader_translation_service">翻译服务</string>
+    <string name="reader_translation_caiyun_key_summary">留空时使用彩云公共测试令牌，仅供测试，可能随时失效。持续使用请填写自己的令牌。</string>
     <!-- 周期性备份与 WebDAV 中文文案 -->
     <string name="periodic_backups_enable">启用周期性备份</string>
     <string name="backups_output_directory">备份输出目录</string>

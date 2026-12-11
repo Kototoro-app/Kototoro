@@ -32,6 +32,7 @@ fun TranslationApiSettingsScreen(
         settings.readerTranslationApiProviderPreset
     }.value
     val provider = TranslationApiProviderCatalog.find(currentPreset)
+    val isOnline = TranslationApiProviderCatalog.isOnline(currentPreset)
 
     Surface(
         modifier = modifier.fillMaxSize(),
@@ -50,14 +51,14 @@ fun TranslationApiSettingsScreen(
             ) {
                 item {
                     SettingsChoicePreference(
-                        title = stringResource(R.string.reader_translation_api_provider_preset),
+                        title = stringResource(R.string.reader_translation_service),
                         iconRes = R.drawable.ic_key,
                         options = listOf(
                             SettingsChoiceOption(
                                 "CUSTOM",
                                 stringResource(R.string.reader_translation_api_provider_custom),
                             ),
-                        ) + TranslationApiProviderCatalog.providers.map { preset ->
+                        ) + (TranslationApiProviderCatalog.onlineProviders + TranslationApiProviderCatalog.providers).map { preset ->
                             SettingsChoiceOption(preset.id, preset.name)
                         },
                         value = currentPreset,
@@ -69,7 +70,7 @@ fun TranslationApiSettingsScreen(
                     )
                 }
                 if (provider != null) {
-                    item {
+                    if (provider.apiKeyUrl.isNotBlank()) item {
                         SettingsActionPreference(
                             title = stringResource(R.string.reader_translation_api_get_key),
                             iconRes = R.drawable.ic_key,
@@ -102,21 +103,22 @@ fun TranslationApiSettingsScreen(
                         )
                     }
                 }
-                item {
+                if (!isOnline || currentPreset == "FREE_CAIYUN") item {
+                    val keyPreference = if (currentPreset == "FREE_CAIYUN") "reader_online_caiyun_token" else AppSettings.KEY_READER_TRANSLATION_API_KEY
                     SettingsTextInputPreference(
                         title = stringResource(R.string.reader_translation_api_key),
                         iconRes = R.drawable.ic_key,
-                        summary = stringResource(R.string.reader_translation_api_key_summary),
-                        value = settings.observeAsState(AppSettings.KEY_READER_TRANSLATION_API_KEY) {
-                            prefs.getString(AppSettings.KEY_READER_TRANSLATION_API_KEY, "") ?: ""
+                        summary = stringResource(if (currentPreset == "FREE_CAIYUN") R.string.reader_translation_caiyun_key_summary else R.string.reader_translation_api_key_summary),
+                        value = settings.observeAsState(keyPreference) {
+                            prefs.getString(keyPreference, "") ?: ""
                         }.value,
                         isPassword = true,
                         onValueChange = {
-                            settings.prefs.edit { putString(AppSettings.KEY_READER_TRANSLATION_API_KEY, it) }
+                            settings.prefs.edit { putString(keyPreference, it) }
                         },
                     )
                 }
-                item {
+                if (!isOnline) item {
                     SettingsTextInputPreference(
                         title = stringResource(R.string.reader_translation_api_model),
                         iconRes = R.drawable.ic_auto_fix,
@@ -147,7 +149,7 @@ fun TranslationApiSettingsScreen(
                         )
                     }
                 }
-                item {
+                if (!isOnline) item {
                     SettingsActionPreference(
                         title = stringResource(R.string.reader_translation_api_models_fetch),
                         iconRes = R.drawable.ic_cloud_download,
