@@ -178,6 +178,7 @@ internal fun BrowseHeroSkeleton(
 @Composable
 internal fun BrowseSourcesSkeleton(
     metrics: SourceQuickAccessMetrics,
+    columns: Int,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -189,7 +190,7 @@ internal fun BrowseSourcesSkeleton(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(metrics.gridSpacing),
             ) {
-                repeat(metrics.preferredColumns.coerceAtMost(4)) {
+                repeat(columns) {
                     Column(
                         modifier = Modifier.weight(1f),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -198,7 +199,7 @@ internal fun BrowseSourcesSkeleton(
                         ExploreSkeletonBlock(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(metrics.cardHeight),
+                                .height(40.dp),
                         )
                     }
                 }

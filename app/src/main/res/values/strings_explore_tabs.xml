@@ -2,4 +2,5 @@
 <resources>
 	<string name="explore_tab_tracking_sites">Tracking Sites</string>
     <string name="explore_tab_sources">Sources</string>
+    <string name="explore_sources_more_count" translatable="false">+%d</string>
 </resources>
