@@ -398,8 +398,7 @@ abstract class ChaptersPagesViewModel(
         isMergeRepeatedChapters,
         chaptersQuery,
     ) { list, reversed, hideReadChapters, mergeRepeatedChapters, query ->
-        val ordered = if (reversed) list.asReversed() else list
-        val filtered = if (hideReadChapters) ordered.filterReadBeforeCurrent() else ordered
+        val filtered = list.hideReadAndOrder(hideRead = hideReadChapters, reversed = reversed)
         val merged = if (mergeRepeatedChapters) filtered.mergeRepeated() else filtered
         merged.filterSearch(query)
     }.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, emptyList())
@@ -739,18 +738,6 @@ abstract class ChaptersPagesViewModel(
         return filter { it.contains(query) }
     }
 
-    private fun List<ChapterListItem>.filterReadBeforeCurrent(): List<ChapterListItem> {
-        val currentIndex = indexOfFirst { it.isCurrent }
-        if (currentIndex <= 0) {
-            return this
-        }
-        return filterIndexed { index, item ->
-            index >= currentIndex || item.isUnread || item.isCurrent
-        }
-    }
-
-
-
     protected open suspend fun onDownloadComplete(downloadedContent: LocalContent?) {
         mangaDetails.update { interactor.updateLocal(it, downloadedContent) }
     }
@@ -762,6 +749,24 @@ abstract class ChaptersPagesViewModel(
 
     }
 
+}
+
+/**
+ * Applies "hide read chapters" and then the list direction. The receiver must be in reading order:
+ * "read before the current chapter" is judged by position, so filtering an already reversed list
+ * would keep every earlier chapter.
+ */
+internal fun List<ChapterListItem>.hideReadAndOrder(
+    hideRead: Boolean,
+    reversed: Boolean,
+): List<ChapterListItem> {
+    val currentIndex = if (hideRead) indexOfFirst { it.isCurrent } else -1
+    val visible = if (currentIndex <= 0) {
+        this
+    } else {
+        filterIndexed { index, item -> index >= currentIndex || item.isUnread || item.isCurrent }
+    }
+    return if (reversed) visible.asReversed() else visible
 }
 
 internal fun List<ChapterListItem>.mergeRepeated(): List<ChapterListItem> {
