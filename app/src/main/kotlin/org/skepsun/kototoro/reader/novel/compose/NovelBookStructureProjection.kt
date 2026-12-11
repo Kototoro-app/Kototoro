@@ -15,6 +15,15 @@ internal data class NovelRichBlock(
     val quote: Boolean = false,
     val dividerBefore: Boolean = false,
     val rows: List<List<NovelRichCell>> = emptyList(),
+    val sections: List<NovelRichSection> = emptyList(),
+    val dividerAfter: Boolean = false,
+)
+
+internal data class NovelRichSection(
+    val paragraph: NovelStyledParagraph,
+    val sourceRange: IntRange,
+    val quote: Boolean,
+    val dividerBefore: Boolean,
 )
 
 /**
@@ -51,15 +60,47 @@ internal fun projectNovelBookStructure(
 
     val result = mutableMapOf<String, NovelRichBlock>()
     val blockStarts = aligned.associateBy { it.start }
-    val dividerAnchors = styles.dividers.mapTo(mutableSetOf()) { styleOffsets.countBefore(it) }
+    val dividerAnchors = styles.dividers.mapTo(sortedSetOf()) { styleOffsets.countBefore(it) }
+    val quoteBoundaries = sortedSetOf<Int>()
+    for (paragraph in styles.paragraphs) {
+        if (!paragraph.quote) continue
+        // Adjacent quoted paragraphs share a boundary and render as one continuous quote.
+        for (boundary in listOf(paragraph.start, paragraph.end)) {
+            val offset = styleOffsets.countBefore(boundary)
+            if (!quoteBoundaries.add(offset)) quoteBoundaries.remove(offset)
+        }
+    }
     for (item in aligned) {
+        val sourceStart = item.block.sourceRange?.first ?: continue
         if (!item.block.canRenderStructure(content)) continue
-        val first = styleOffsets[item.start]
-        val last = styleOffsets[item.end - 1]
-        val quote = styles.paragraphAt(first)?.quote == true && styles.paragraphAt(last)?.quote == true &&
-            styles.paragraphs.none { it.start in first..last && !it.quote }
-        val divider = item.start > 0 && item.start in dividerAnchors
-        if (quote || divider) result[item.block.key] = NovelRichBlock(quote, divider)
+        val quote = styles.paragraphAt(styleOffsets[item.start])?.quote == true
+        val divider = item.start in dividerAnchors
+        val dividerAfter = item.end == styleOffsets.size && item.end in dividerAnchors
+        val innerBoundaries = quoteBoundaries.subSet(item.start + 1, item.end)
+            .union(dividerAnchors.subSet(item.start + 1, item.end))
+            .sorted()
+        val sections = if (innerBoundaries.isEmpty()) emptyList() else {
+            (listOf(item.start) + innerBoundaries + item.end).zipWithNext { start, end ->
+                val localStart = item.offsets[start - item.start]
+                val localEnd = item.offsets[end - 1 - item.start] + 1
+                val styleStart = styleOffsets[start]
+                val styleEnd = styleOffsets[end - 1] + 1
+                NovelRichSection(
+                    paragraph = item.projectParagraph(start, end, styleStart, styleEnd, styles, styleOffsets),
+                    sourceRange = sourceStart + localStart until sourceStart + localEnd,
+                    quote = styles.paragraphAt(styleStart)?.quote == true,
+                    dividerBefore = start != item.start && start in dividerAnchors,
+                )
+            }
+        }
+        if (quote || divider || dividerAfter || sections.isNotEmpty()) {
+            result[item.block.key] = NovelRichBlock(
+                quote = quote,
+                dividerBefore = divider,
+                sections = sections,
+                dividerAfter = dividerAfter,
+            )
+        }
     }
 
     for (table in styles.tables) {
@@ -104,13 +145,34 @@ private data class AlignedNovelBlock(
     val offsets: IntArray,
 ) {
     fun toRichCell(cell: NovelLayoutCell, styles: NovelStyledText, styleOffsets: IntArray): NovelRichCell? {
-        val startIndex = styleOffsets.countBefore(cell.start) - start
-        val stopIndex = styleOffsets.countBefore(cell.end) - start
+        val cellStart = styleOffsets.countBefore(cell.start)
+        val cellEnd = styleOffsets.countBefore(cell.end)
+        val startIndex = cellStart - start
+        val stopIndex = cellEnd - start
         if (startIndex < 0 || stopIndex > offsets.size || startIndex >= stopIndex) return null
         val localStart = offsets[startIndex]
         val localEnd = offsets[stopIndex - 1] + 1
         val sourceStart = block.sourceRange?.first ?: return null
-        val spans = styles.spansIn(cell.start, cell.end).mapNotNull { span ->
+        return NovelRichCell(
+            paragraph = projectParagraph(cellStart, cellEnd, cell.start, cell.end, styles, styleOffsets),
+            sourceRange = sourceStart + localStart until sourceStart + localEnd,
+            header = cell.header,
+        )
+    }
+
+    fun projectParagraph(
+        from: Int,
+        until: Int,
+        styleStart: Int,
+        styleEnd: Int,
+        styles: NovelStyledText,
+        styleOffsets: IntArray,
+    ): NovelStyledParagraph {
+        val startIndex = from - start
+        val stopIndex = until - start
+        val localStart = offsets[startIndex]
+        val localEnd = offsets[stopIndex - 1] + 1
+        val spans = styles.spansIn(styleStart, styleEnd).mapNotNull { span ->
             val spanStart = (styleOffsets.countBefore(span.start) - start).coerceIn(startIndex, stopIndex)
             val spanEnd = (styleOffsets.countBefore(span.end) - start).coerceIn(startIndex, stopIndex)
             if (spanStart == spanEnd) null else span.copy(
@@ -118,11 +180,7 @@ private data class AlignedNovelBlock(
                 end = offsets[spanEnd - 1] + 1 - localStart,
             )
         }
-        return NovelRichCell(
-            paragraph = NovelStyledParagraph(block.original.substring(localStart, localEnd), spans, emptyList()),
-            sourceRange = sourceStart + localStart until sourceStart + localEnd,
-            header = cell.header,
-        )
+        return NovelStyledParagraph(block.original.substring(localStart, localEnd), spans, emptyList())
     }
 }
 

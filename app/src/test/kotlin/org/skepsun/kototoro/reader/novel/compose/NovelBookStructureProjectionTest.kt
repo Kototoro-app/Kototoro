@@ -3,9 +3,9 @@ package org.skepsun.kototoro.reader.novel.compose
 import org.skepsun.kototoro.reader.novel.NovelDocumentBlock
 import org.skepsun.kototoro.reader.novel.buildNovelDocument
 import org.skepsun.kototoro.reader.novel.novelHtmlToStyledText
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
 
 class NovelBookStructureProjectionTest {
     private val styles = novelHtmlToStyledText(

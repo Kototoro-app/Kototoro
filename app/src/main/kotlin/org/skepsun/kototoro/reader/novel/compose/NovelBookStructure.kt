@@ -16,6 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -29,18 +31,15 @@ internal fun NovelBookStructure(
     allowTable: Boolean,
     color: Color,
     cell: @Composable (NovelRichCell, Modifier) -> Unit,
-    paragraph: @Composable (Modifier) -> Unit,
+    paragraph: @Composable (NovelRichSection?, Modifier) -> Unit,
 ) {
     if (layout == null) {
-        paragraph(Modifier)
+        paragraph(null, Modifier)
         return
     }
     Column(modifier = Modifier.fillMaxWidth()) {
         if (layout.dividerBefore) {
-            HorizontalDivider(
-                modifier = Modifier.align(Alignment.CenterHorizontally).width(112.dp).padding(vertical = 12.dp),
-                color = color.copy(alpha = 0.25f),
-            )
+            NovelBookDivider(color, Modifier.align(Alignment.CenterHorizontally))
         }
         if (allowTable && layout.rows.isNotEmpty()) {
             val stroke = color.copy(alpha = 0.28f)
@@ -56,19 +55,34 @@ internal fun NovelBookStructure(
                     }
                 }
             }
+        } else if (layout.sections.isEmpty()) {
+            paragraph(null, novelQuoteModifier(layout.quote, color))
         } else {
-            val quoteModifier = if (!layout.quote) Modifier else Modifier
-                .fillMaxWidth()
-                .drawBehind {
-                    val stroke = 2.dp.toPx()
-                    val x = if (layoutDirection == LayoutDirection.Ltr) stroke / 2f else size.width - stroke / 2f
-                    drawLine(color.copy(alpha = 0.45f), Offset(x, 0f), Offset(x, size.height), stroke)
-                }
-                .padding(start = 12.dp)
-            paragraph(quoteModifier)
+            for (section in layout.sections) {
+                if (section.dividerBefore) NovelBookDivider(color, Modifier.align(Alignment.CenterHorizontally))
+                paragraph(section, novelQuoteModifier(section.quote, color))
+            }
         }
+        if (layout.dividerAfter) NovelBookDivider(color, Modifier.align(Alignment.CenterHorizontally))
     }
 }
+
+@Composable
+private fun NovelBookDivider(color: Color, modifier: Modifier) {
+    HorizontalDivider(
+        modifier = modifier.width(112.dp).padding(vertical = 12.dp),
+        color = color.copy(alpha = 0.25f),
+    )
+}
+
+private fun novelQuoteModifier(quote: Boolean, color: Color): Modifier = if (!quote) Modifier else Modifier
+    .fillMaxWidth()
+    .drawBehind {
+        val stroke = 2.dp.toPx()
+        val x = if (layoutDirection == LayoutDirection.Ltr) stroke / 2f else size.width - stroke / 2f
+        drawLine(color.copy(alpha = 0.45f), Offset(x, 0f), Offset(x, size.height), stroke)
+    }
+    .padding(start = 12.dp)
 
 @Composable
 internal fun NovelBookTableCell(
@@ -80,6 +94,7 @@ internal fun NovelBookTableCell(
     onMarkingClick: (NovelMarkingEntity, androidx.compose.ui.geometry.Rect) -> Unit,
     textSelectionActive: Boolean,
     modifier: Modifier = Modifier,
+    onLayoutInfo: ((TextLayoutResult?, LayoutCoordinates?) -> Unit)? = null,
 ) {
     NovelMarkingText(
         text = highlightedNovelText(
@@ -98,5 +113,6 @@ internal fun NovelBookTableCell(
         onMarkingClick = onMarkingClick,
         textSelectionActive = textSelectionActive,
         modifier = modifier,
+        onLayoutInfo = onLayoutInfo,
     )
 }
