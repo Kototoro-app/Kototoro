@@ -601,7 +601,7 @@ fun DiscoverHeroCarousel(
                                 )
                             }
                         }
-                        val infoText = remember(item.manga.state, item.manga.chapters?.size, item.manga.tags, item.scoreText, context) {
+                        val infoText = remember(item.manga.state, item.manga.chapters?.size, item.manga.tags, item.manga.source.contentType, item.scoreText, context) {
                             item.buildInfoText(context)
                         }
                         infoText?.takeIf { it.isNotBlank() }?.let { info ->

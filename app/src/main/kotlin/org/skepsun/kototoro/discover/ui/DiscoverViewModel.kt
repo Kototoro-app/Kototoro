@@ -57,6 +57,7 @@ import org.skepsun.kototoro.tracking.discovery.domain.displaySecondaryTitle
 import org.skepsun.kototoro.tracking.discovery.domain.displaySupportingText
 import org.skepsun.kototoro.tracking.discovery.domain.displaySubtitle
 import org.skepsun.kototoro.tracking.discovery.domain.displayTitle
+import org.skepsun.kototoro.tracking.discovery.domain.resolveCardContentType
 import javax.inject.Inject
 import org.skepsun.kototoro.space.ui.SpaceBrowseScope
 import org.skepsun.kototoro.space.ui.SpaceBindableViewModel
@@ -666,7 +667,7 @@ class DiscoverViewModel @Inject constructor(
                 tags = emptySet(),
                 state = org.skepsun.kototoro.parsers.model.ContentState.ONGOING,
                 authors = emptySet(),
-                source = ContentSource("TRACKING_${item.service.name}"),
+                source = ContentSource("TRACKING_${item.service.name}", item.resolveCardContentType()),
                 chapters = item.totalEpisodes?.let { count -> List(count) { org.skepsun.kototoro.parsers.model.ContentChapter(0L, null, 0f, 0, "", null, 0L, null, ContentSource("TRACKING_${item.service.name}")) } },
             )
         }

@@ -97,6 +97,7 @@ fun StatsSummaryCard(
     sessions: Int,
     works: Int,
     modifier: Modifier = Modifier,
+    durationLabel: String? = null,
 ) {
     Surface(
         shape = RoundedCornerShape(28.dp),
@@ -121,7 +122,7 @@ fun StatsSummaryCard(
                     modifier = Modifier.testTag("stats-total"),
                 )
                 Text(
-                    text = uiString("stats_total_time"),
+                    text = durationLabel ?: uiString("stats_total_time"),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f),
                 )
