@@ -11,10 +11,6 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.model.getPreferredBranch
 import org.skepsun.kototoro.core.model.parcelable.ParcelableContent
@@ -33,7 +29,6 @@ import org.skepsun.kototoro.parsers.model.ContentType
 import org.skepsun.kototoro.download.ui.worker.DownloadTask
 import org.skepsun.kototoro.download.ui.worker.DownloadWorker
 import org.skepsun.kototoro.download.ui.worker.ExecutionChapterRef
-import org.skepsun.kototoro.download.ui.worker.VideoDownloadSubtitleSelection
 import org.skepsun.kototoro.history.data.HistoryRepository
 import org.skepsun.kototoro.local.data.LocalMangaRepository
 import org.skepsun.kototoro.local.data.LocalStorageManager
@@ -43,7 +38,6 @@ import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import org.skepsun.kototoro.parsers.util.sizeOrZero
 import org.skepsun.kototoro.parsers.util.suspendlazy.suspendLazy
 import org.skepsun.kototoro.settings.storage.DirectoryModel
-import org.skepsun.kototoro.video.domain.BatchVideoQuality
 import org.skepsun.kototoro.video.domain.resolveVideoCandidates
 import org.skepsun.kototoro.video.player.MeasuredVideoSize
 import org.skepsun.kototoro.video.player.VideoQualitySizeProber
@@ -95,7 +89,6 @@ class DownloadDialogViewModel @Inject constructor(
     val videoQualitySizes = MutableStateFlow<Map<String, MeasuredVideoSize>>(emptyMap())
     val isVideoContent = MutableStateFlow(false)
     val isVideoQualitiesLoading = MutableStateFlow(false)
-    internal val videoBatchLibrary = MutableStateFlow<VideoBatchLibrary?>(null)
 
     private var isInitialized = false
 
@@ -120,27 +113,14 @@ class DownloadDialogViewModel @Inject constructor(
         launchJob(Dispatchers.Default) {
             defaultFormat.value = settings.preferredDownloadFormat
         }
-        val singleVideo = mangaList.singleOrNull()?.source?.getContentType()
-            .let { it == ContentType.VIDEO || it == ContentType.HENTAI_VIDEO }
         launchJob(Dispatchers.Default) {
             try {
-                if (singleVideo) {
-                    val work = mangaDetails.get().single()
-                    val history = historyRepository.getOne(work)
-                    videoBatchLibrary.value = VideoBatchLibrary(
-                        work = work,
-                        episodes = work.chapters.orEmpty(),
-                        preferredLine = work.getPreferredBranch(history),
-                        resumeEpisodeId = history?.chapterId,
-                    )
-                } else {
-                    loadAvailableOptions()
-                }
+                loadAvailableOptions()
             } finally {
                 isOptionsLoading.value = false
             }
         }
-        if (!singleVideo) launchJob(Dispatchers.Default) {
+        launchJob(Dispatchers.Default) {
             try {
                 val firstManga = mangaDetails.get().firstOrNull()
                 if (firstManga?.source?.getContentType() == ContentType.VIDEO) {
@@ -187,76 +167,6 @@ class DownloadDialogViewModel @Inject constructor(
                 )
             }
             scheduler.schedule(tasks)
-            onScheduled.call(startNow)
-        }
-    }
-
-    internal suspend fun loadVideoBatchProbe(plan: VideoBatchPlan, quality: BatchVideoQuality): VideoBatchProbe =
-        withContext(Dispatchers.IO) {
-            val repo = mangaRepositoryFactory.create(plan.library.work.source)
-            val permits = Semaphore(2)
-            val samples = representativeDownloadEpisodes(plan.episodes).map { episode ->
-                async {
-                    permits.withPermit {
-                        withTimeoutOrNull(10_000) {
-                            runCatchingCancellable {
-                                val candidates = repo.resolveVideoCandidates(episode)
-                                videoQualitySizeProber.selectAndMeasure(
-                                    candidates, quality, settings.preferredDownloadVideoQuality,
-                                )
-                            }.getOrNull()
-                        }
-                    }
-                }
-            }.awaitAll()
-            VideoBatchProbe(
-                subtitles = samples.flatMap { sample ->
-                    sample?.first?.subtitleTracks.orEmpty().mapNotNull { track ->
-                        if (track.uri == null) return@mapNotNull null
-                        val key = VideoDownloadSubtitleSelection.key(track.languageTag, track.label)
-                            ?: return@mapNotNull null
-                        VideoBatchSubtitle(key, track.label.ifBlank { track.languageTag.orEmpty() })
-                    }
-                }.distinctBy(VideoBatchSubtitle::key).sortedBy(VideoBatchSubtitle::label),
-                sizes = samples.mapNotNull { it?.second },
-                sampleWithoutMatch = samples.count { it != null && it.first == null },
-            )
-        }
-
-    internal suspend fun videoDestinationFreeBytes(destination: DirectoryModel?): Long? =
-        withContext(Dispatchers.IO) {
-            val root = destination?.root ?: localStorageManager.getVideoStorageRoot()
-            root?.let { localStorageManager.computeAvailableSize(it) }
-        }
-
-    internal fun confirmVideoBatch(
-        plan: VideoBatchPlan,
-        quality: BatchVideoQuality,
-        subtitleSelection: String?,
-        startNow: Boolean,
-        destination: DirectoryModel?,
-        allowMetered: Boolean,
-    ) {
-        if (plan.episodes.isEmpty()) return
-        launchLoadingJob(Dispatchers.Default) {
-            val work = plan.library.work
-            scheduler.schedule(
-                plan.episodes.chunked(400).map { chunk ->
-                    work to DownloadTask.createExecutionTask(
-                        executionMangaId = work.id,
-                        displayMangaId = work.id,
-                        isPaused = !startNow,
-                        isSilent = false,
-                        executionChapterIds = chunk.map { it.id }.toLongArray(),
-                        executionChapterRefs = chunk.map(ExecutionChapterRef::fromChapter),
-                        destination = destination?.root?.uri,
-                        format = null,
-                        allowMeteredNetwork = allowMetered,
-                        preferredQuality = quality.token,
-                        videoSubtitleSelection = subtitleSelection,
-                    )
-                },
-            )
             onScheduled.call(startNow)
         }
     }
@@ -358,14 +268,12 @@ class DownloadDialogViewModel @Inject constructor(
     }
 
     private fun loadAvailableDestinations() = launchJob(Dispatchers.Default) {
-        val type = manga.firstOrNull()?.source?.getContentType()
-        val isVideo = type == ContentType.VIDEO || type == ContentType.HENTAI_VIDEO
-        val isNovel = type == ContentType.NOVEL
-        val defaultDir = if (isVideo) {
-            localStorageManager.getVideoStorageRoot()
-        } else {
-            manga.mapToSet { localContentRepository.getOutputDir(it, null) }.singleOrNull()
-        }
+        val defaultDir = manga.mapToSet {
+            localContentRepository.getOutputDir(it, null)
+        }.singleOrNull()
+
+        val isVideo = manga.firstOrNull()?.source?.getContentType() == ContentType.VIDEO
+        val isNovel = manga.firstOrNull()?.source?.getContentType() == ContentType.NOVEL
 
         val dirs = when {
             isVideo -> localStorageManager.getVideoWriteableRoots()
@@ -373,7 +281,7 @@ class DownloadDialogViewModel @Inject constructor(
             else -> localStorageManager.getWriteableRoots()
         }
         availableDestinations.value = buildList(dirs.size + 1) {
-            if (isVideo || defaultDir == null) {
+            if (defaultDir == null) {
                 add(defaultDestination())
             } else if (defaultDir !in dirs) {
                 add(
@@ -392,7 +300,7 @@ class DownloadDialogViewModel @Inject constructor(
                     title = localStorageManager.getDirectoryDisplayName(dir, isFullPath = false),
                     titleRes = 0,
                     root = dir,
-                    isChecked = !isVideo && dir == defaultDir,
+                    isChecked = dir == defaultDir,
                     isAvailable = true,
                     isRemovable = false,
                 )

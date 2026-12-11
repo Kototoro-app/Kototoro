@@ -118,12 +118,7 @@ import org.skepsun.kototoro.local.domain.model.LocalContent
 import org.skepsun.kototoro.video.data.VideoDownloadIndex
 import org.skepsun.kototoro.video.data.TorrentResolvedStream
 import org.skepsun.kototoro.video.data.TorrentStreamService
-import org.skepsun.kototoro.video.domain.BatchVideoQuality
 import org.skepsun.kototoro.video.domain.resolveDownloadVideoCandidate
-import org.skepsun.kototoro.video.domain.selectBatchDownloadCandidate
-import org.skepsun.kototoro.video.domain.selectDownloadVariant
-import org.skepsun.kototoro.video.domain.videoDownloadVariants
-import org.skepsun.kototoro.video.player.VideoStreamSizeProbe
 import org.skepsun.kototoro.video.domain.resolveVideoCandidates
 import org.skepsun.kototoro.video.player.PlaybackMediaKind
 import org.skepsun.kototoro.video.player.estimateHlsBytes
@@ -429,9 +424,7 @@ class DownloadWorker @AssistedInject constructor(
     ) {
         val contentType = subject.source.getContentType()
         if (contentType == ContentType.VIDEO || contentType == ContentType.HENTAI_VIDEO) {
-            mangaLock.withLock(subject) {
-                downloadVideoImpl(subject, task, excludedIds)
-            }
+            downloadVideoImpl(subject, task, excludedIds)
             return
         }
         Log.d("DownloadWorker", "downloadContentImpl start: mangaId=${subject.id} title=${subject.title} excluded=${excludedIds.size}")
@@ -2340,12 +2333,7 @@ class DownloadWorker @AssistedInject constructor(
         val chapters = getChapters(manga, task)
         val totalChapters = chapters.size
         var downloaded = 0
-        val batchQuality = BatchVideoQuality.fromToken(task.preferredQuality)
-        val videoRoot = if (task.destination == null || batchQuality == null) {
-            localStorageManager.getVideoStorageRoot()
-        } else {
-            localStorageManager.getVideoWriteableRoots().firstOrNull { it.uri == task.destination }
-        }
+        val videoRoot = localStorageManager.getVideoStorageRoot()
         checkNotNull(videoRoot) { applicationContext.getString(R.string.cannot_find_available_storage) }
         val mangaDir = videoRoot.file.findOrCreateDirectory(manga.title.toFileNameSafe())
         android.util.Log.i("DownloadWorker", "downloadVideoImpl: root=${videoRoot.uri} dir=${mangaDir.uri}")
@@ -2355,7 +2343,6 @@ class DownloadWorker @AssistedInject constructor(
         ) { "Download source ${manga.source.name} is not available" }
 
         val index = readVideoIndex(mangaDir, manga)
-        var firstCappedFailure: String? = null
 
         for ((iterationIndex, chapter) in chapters.withIndex()) {
             if (chapter.value.id in excludedIds) {
@@ -2374,18 +2361,9 @@ class DownloadWorker @AssistedInject constructor(
                     currentChapterTitle = chapter.value.title?.takeIf { totalChapters > 1 },
                 ),
             )
-            // Keep processing other episodes when the requested cap cannot be met, but fail the task
-            // at the end rather than report an incomplete batch as downloaded (see #707).
-            val candidate = resolveVideoTarget(repo, chapter.value, task)
-            val cap = batchQuality?.maxHeight
-            if (candidate == null && cap != null) {
-                val label = chapter.value.title ?: chapter.value.id.toString()
-                if (firstCappedFailure == null) {
-                    firstCappedFailure = applicationContext.getString(R.string.video_batch_no_matching_quality, cap, label)
-                }
-                continue
-            }
-            val target = checkNotNull(candidate) {
+            // An episode the source offers no stream for fails the task: skipping it left a "downloaded" task with
+            // nothing on disk (issue #707). Not an IOException, which would be retried as a network error.
+            val target = checkNotNull(resolveVideoTarget(repo, chapter.value, task)) {
                 "No downloadable video for episode: ${chapter.value.title ?: chapter.value.id}"
             }
             val torrentStream = if (target.isTorrent) {
@@ -2397,18 +2375,13 @@ class DownloadWorker @AssistedInject constructor(
                 shouldDownloadVideoAsHls(target.mediaKind, target.url) {
                     probeResponsePrefix(repo.source, target.url, target.headers)
                 }
-            val extension = target.extension(torrentStream, downloadAsHls)
-            val fileName = buildVideoFileName(chapter, extension, disambiguate = batchQuality != null)
+            val fileName = buildVideoFileName(chapter, target.extension(torrentStream, downloadAsHls))
             val outputFile = mangaDir.findOrCreateFile(fileName)
-            // Keep partial downloads from another quality policy out of the transfer being resumed.
-            val partialName = if (batchQuality == null) "$fileName.part" else {
-                "${fileName}.${batchQuality.name.lowercase()}.${target.resolution ?: 0}.part"
-            }
-            val partialFile = mangaDir.findOrCreateFile(partialName)
+            val partialFile = mangaDir.findOrCreateFile("$fileName.part")
             try {
                 if (outputFile.exists() && outputFile.length() > 0L) {
                     partialFile.delete()
-                    mangaDir.findFile("$partialName.state")?.delete()
+                    mangaDir.findFile("$fileName.part.state")?.delete()
                     videoDownloadIndex.put(manga.id, chapter.value.id, outputFile.uri.toString())
                     downloaded += 1
                     continue
@@ -2429,14 +2402,7 @@ class DownloadWorker @AssistedInject constructor(
                 if (torrentStream != null) {
                     downloadDirectVideo(repo.source, torrentStream.streamUrl, null, partialFile, progress)
                 } else if (downloadAsHls) {
-                    downloadHls(
-                        repo.source,
-                        target.url,
-                        target.headers,
-                        partialFile,
-                        progress,
-                        cap,
-                    )
+                    downloadHls(repo.source, target.url, target.headers, partialFile, progress)
                 } else {
                     downloadDirectVideo(repo.source, target.url, target.headers, partialFile, progress)
                 }
@@ -2495,7 +2461,6 @@ class DownloadWorker @AssistedInject constructor(
                 torrentStream?.let { torrentStreamService.release(it.streamUrl) }
             }
         }
-        firstCappedFailure?.let { error(it) }
         publishState(currentState.copy(isCompleted = true, isIndeterminate = false, eta = -1L, isStuck = false))
     }
 
@@ -2505,16 +2470,10 @@ class DownloadWorker @AssistedInject constructor(
         task: DownloadTask,
     ): VideoDownloadTarget? {
         val candidates = repo.resolveVideoCandidates(chapter)
-        val policy = BatchVideoQuality.fromToken(task.preferredQuality)
         if (candidates.isNotEmpty()) {
-            val selected = if (policy != null) {
-                val probe = VideoStreamSizeProbe(okHttp)
-                selectBatchDownloadCandidate(candidates, policy, settings.preferredDownloadVideoQuality) {
-                    probe.readDownloadHls(it.url, it.headers.orEmpty())
-                }
-            } else {
-                resolveDownloadVideoCandidate(candidates, task.preferredQuality, settings.preferredDownloadVideoQuality)
-            } ?: return null
+            val selected = resolveDownloadVideoCandidate(
+                candidates, task.preferredQuality, settings.preferredDownloadVideoQuality,
+            ) ?: return null
             return VideoDownloadTarget(
                 url = selected.url,
                 headers = selected.headers,
@@ -2528,10 +2487,8 @@ class DownloadWorker @AssistedInject constructor(
                 audios = selected.audioTracks,
                 isTorrent = selected.isTorrent,
                 mediaKind = selected.mediaKind,
-                resolution = selected.resolution,
             )
         }
-        if (policy?.maxHeight != null) return null
         val pages = repo.getPages(chapter, nextChapterUrl = null)
         val page = pages.firstOrNull() ?: return null
         val url = repo.getPageUrl(page)
@@ -2541,14 +2498,13 @@ class DownloadWorker @AssistedInject constructor(
         )
     }
 
-    private fun buildVideoFileName(chapter: IndexedValue<ContentChapter>, ext: String, disambiguate: Boolean): String {
+    private fun buildVideoFileName(chapter: IndexedValue<ContentChapter>, ext: String): String {
         val title = chapter.value.title.ifNullOrEmpty {
             val num = chapter.value.numberString() ?: (chapter.index + 1).toString()
             "Episode $num"
         }
         val safeTitle = title.toFileNameSafe()
-        // A source may publish the same episode title on several sub/dub lines.
-        return if (disambiguate) "${safeTitle}.episode-${chapter.value.id}.$ext" else "$safeTitle.$ext"
+        return "$safeTitle.$ext"
     }
 
     private suspend fun downloadDirectVideo(
@@ -2654,17 +2610,10 @@ class DownloadWorker @AssistedInject constructor(
         headers: Map<String, String>?,
         outputFile: UniFile,
         onProgress: suspend (Int, Int, DownloadByteProgress) -> Unit,
-        maxHeight: Int? = null,
     ) {
         val masterText = fetchText(source, url, headers)
-        val mediaUrl = if (maxHeight != null && masterText.contains("#EXT-X-STREAM-INF:")) {
-            checkNotNull(selectDownloadVariant(videoDownloadVariants(url, masterText), maxHeight)?.url) {
-                applicationContext.getString(R.string.video_batch_variant_unavailable, maxHeight)
-            }
-        } else {
-            resolveHlsMediaPlaylist(url, masterText)
-        }
-        val mediaText = if (mediaUrl == url) masterText else fetchText(source, mediaUrl, headers)
+        val mediaUrl = resolveHlsMediaPlaylist(url, masterText)
+        val mediaText = fetchText(source, mediaUrl, headers)
         val lines = mediaText.lineSequence().map { it.trim() }.toList()
         val mediaSequence = parseHlsMediaSequence(lines)
         val segments = parseHlsSegments(mediaUrl, lines, mediaSequence)
@@ -3014,7 +2963,6 @@ class DownloadWorker @AssistedInject constructor(
         val audios: List<eu.kanade.tachiyomi.animesource.model.Track> = emptyList(),
         val isTorrent: Boolean = false,
         val mediaKind: PlaybackMediaKind = PlaybackMediaKind.AUTO,
-        val resolution: Int? = null,
     ) {
         fun extension(torrentStream: TorrentResolvedStream?, isHls: Boolean): String = when {
             torrentStream != null -> guessExt(torrentStream.fileName, fallback = "mkv")

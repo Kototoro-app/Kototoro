@@ -97,8 +97,7 @@ fun DownloadDialog(
     snackbarHostView: android.view.View? = null,
     onOpenDownloads: (() -> Unit)? = null,
     viewModel: DownloadDialogViewModel = hiltViewModel(key = "download-dialog-${mangaList.hashCode()}"),
-    explicitChapterIds: Set<Long>? = null,
-    onDismiss: () -> Unit,
+    onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     val isTv = LocalUiPresentationConfig.current.isTv
@@ -133,12 +132,6 @@ fun DownloadDialog(
                 onDismiss()
             }
         }
-    }
-
-    val type = mangaList.singleOrNull()?.source?.getContentType()
-    if (type == ContentType.VIDEO || type == ContentType.HENTAI_VIDEO) {
-        VideoBatchDownloadPanel(viewModel, mangaList.single(), explicitChapterIds, onDismiss)
-        return
     }
 
     val isOptionsLoading by viewModel.isOptionsLoading.collectAsStateWithLifecycle()

@@ -104,8 +104,8 @@ abstract class ChaptersPagesViewModel(
         val qualities: List<String>,
         val subtitlesByQuality: Map<String?, List<VideoSubtitleOption>> = emptyMap(),
         val defaultQuality: String? = null,
+        /** The episode's title, shown only when a single episode is being downloaded. */
         val episodeTitle: String? = null,
-        val episodeLine: String? = null,
     )
     val onShowVideoQualityDialog = MutableEventFlow<QualityProbeResult>()
 
@@ -575,7 +575,7 @@ abstract class ChaptersPagesViewModel(
             val type = manga.source.getContentType()
             if (type != ContentType.VIDEO && type != ContentType.HENTAI_VIDEO) return@launchJob
 
-            val chapterId = snapshot.singleOrNull() ?: return@launchJob
+            val chapterId = snapshot.firstOrNull() ?: return@launchJob
             val chapter = chapters.value.find { it.chapter.id == chapterId }?.chapter ?: return@launchJob
             val repo = mangaRepositoryFactory.create(manga.source)
 
@@ -585,9 +585,8 @@ abstract class ChaptersPagesViewModel(
             videoQualitySizeJob?.cancel()
             videoQualitySizes.value = emptyMap()
             // An empty list falls back to the default flow without a specific quality.
-            val defaultQuality = if (snapshot.size == 1) {
+            val defaultCandidate = if (snapshot.size == 1) {
                 resolveDownloadVideoCandidate(candidates, null, settings.preferredDownloadVideoQuality)
-                    ?.title?.trim()?.takeIf(String::isNotEmpty)
             } else {
                 null
             }
@@ -610,14 +609,14 @@ abstract class ChaptersPagesViewModel(
                     snapshot = snapshot,
                     qualities = options.map { it.title.trim() },
                     subtitlesByQuality = subtitlesByQuality,
-                    defaultQuality = defaultQuality,
-                    episodeTitle = chapter.title,
-                    episodeLine = chapter.branch,
+                    defaultQuality = defaultCandidate?.title?.trim(),
+                    episodeTitle = chapter.title?.takeIf { snapshot.size == 1 },
                 ),
             )
-            if (options.isNotEmpty()) {
+            val measuredCandidates = options + listOfNotNull(defaultCandidate?.takeIf { it.title.isBlank() })
+            if (measuredCandidates.isNotEmpty()) {
                 videoQualitySizeJob = viewModelScope.launch(Dispatchers.IO) {
-                    videoQualitySizeProber.measureEach(options) { title, size ->
+                    videoQualitySizeProber.measureEach(measuredCandidates) { title, size ->
                         videoQualitySizes.update { it + (title to size) }
                     }
                 }
