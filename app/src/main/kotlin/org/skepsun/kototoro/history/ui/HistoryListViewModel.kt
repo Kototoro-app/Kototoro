@@ -73,6 +73,7 @@ import org.skepsun.kototoro.local.data.LocalStorageChanges
 import org.skepsun.kototoro.local.domain.model.LocalContent
 import kotlinx.coroutines.flow.SharedFlow
 import org.skepsun.kototoro.core.jsonsource.SourceGroupManager
+import org.skepsun.kototoro.explore.data.SourcePreset
 import org.skepsun.kototoro.explore.ui.model.BrowseGroupTab
 import org.skepsun.kototoro.explore.ui.model.SourceTag
 import org.skepsun.kototoro.core.model.isNsfw
@@ -95,6 +96,15 @@ import org.skepsun.kototoro.search.domain.LibrarySearchScope
 
 private const val PAGE_SIZE = 32
 private const val KEY_COLLAPSED_GROUPS = "history_collapsed_groups"
+private const val KEY_BYPASSED_SOURCE_PRESET = "history_bypassed_source_preset"
+
+internal data class HistorySourcePresetFilter(
+    val preset: SourcePreset? = null,
+    val bypassedPresetId: Long? = null,
+) {
+    val sources: Set<String>? get() = preset?.takeUnless { it.id == bypassedPresetId }?.sources
+    val isBypassed: Boolean get() = preset != null && preset.id == bypassedPresetId
+}
 
 /**
  * Gate for the history page's secondary header read. [dashboard] is subscribed once, when
@@ -127,7 +137,7 @@ private data class HistoryUiParams(
     val incognito: Boolean,
     val groupTab: BrowseGroupTab,
     val sourceTags: Set<SourceTag>,
-    val preset: org.skepsun.kototoro.explore.data.SourcePreset?,
+    val presetSources: Set<String>?,
     val spaceId: SpaceId?,
     val query: String,
 )
@@ -236,6 +246,23 @@ class HistoryListViewModel @Inject constructor(
 
     fun clearLibraryQuery() = librarySearchQueries.clear(LibrarySearchScope.HISTORY)
 
+    private val bypassedPresetId = savedStateHandle.getStateFlow<Long?>(KEY_BYPASSED_SOURCE_PRESET, null)
+
+    internal val sourcePresetFilter = combine(
+        settings.observeAsFlow(AppSettings.KEY_ACTIVE_SOURCE_PRESET_ID) { activeSourcePresetId }
+            .flatMapLatest { id ->
+                if (id == -1L) flowOf(null)
+                else sourcePresetsRepository.observe(id)
+            },
+        bypassedPresetId,
+        ::HistorySourcePresetFilter,
+    ).stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, HistorySourcePresetFilter())
+
+    fun toggleSourcePresetForHistory() {
+        val filter = sourcePresetFilter.value
+        savedStateHandle[KEY_BYPASSED_SOURCE_PRESET] = if (filter.isBypassed) null else filter.preset?.id
+    }
+
     private val uiParams = combine(
         sortOrder,
         quickFilter.appliedOptions,
@@ -244,11 +271,7 @@ class HistoryListViewModel @Inject constructor(
         settings.observeAsFlow(AppSettings.KEY_INCOGNITO_MODE) { isIncognitoModeEnabled },
         this.currentGroupTab,
         this.currentSourceTags,
-        settings.observeAsFlow(AppSettings.KEY_ACTIVE_SOURCE_PRESET_ID) { activeSourcePresetId }
-            .flatMapLatest { id ->
-                if (id == -1L) flowOf(null)
-                else sourcePresetsRepository.observe(id)
-            },
+        sourcePresetFilter.map { it.sources }.distinctUntilChanged(),
         settings.observeAsFlow(AppSettings.KEY_DISABLE_NSFW) { isNsfwContentDisabled },
         activeSpaceScope,
         libraryQuery,
@@ -260,7 +283,8 @@ class HistoryListViewModel @Inject constructor(
         val incognito = values[4] as Boolean
         val groupTab = values[5] as BrowseGroupTab
         val sourceTags = values[6] as Set<SourceTag>
-        val preset = values[7] as? org.skepsun.kototoro.explore.data.SourcePreset
+        @Suppress("UNCHECKED_CAST")
+        val presetSources = values[7] as Set<String>?
         val skipNsfw = values[8] as Boolean
         val spaceId = values[9] as? SpaceId
         HistoryUiParams(
@@ -272,7 +296,7 @@ class HistoryListViewModel @Inject constructor(
             incognito = incognito,
             groupTab = groupTab,
             sourceTags = sourceTags,
-            preset = preset,
+            presetSources = presetSources,
             spaceId = spaceId,
             query = values[10] as String,
         )
@@ -305,7 +329,7 @@ class HistoryListViewModel @Inject constructor(
                     excludedNsfw = settings.isHistoryExcludeNsfw || params.effectiveFilters != params.filters,
                     groupTab = params.groupTab,
                     sourceTags = params.sourceTags,
-                    presetSources = params.preset?.sources?.toSet(),
+                    presetSources = params.presetSources,
                     space = space,
                     query = params.query,
                 ),
@@ -407,6 +431,7 @@ class HistoryListViewModel @Inject constructor(
      */
     fun resetFilters() {
         clearFilter()
+        sourcePresetFilter.value.preset?.let { savedStateHandle[KEY_BYPASSED_SOURCE_PRESET] = it.id }
         // Not GlobalFavoritesState.resetFilters: that also drops the favourites
         // page's own quick filter.
         globalFavoritesState.clearSourceTags()
@@ -473,7 +498,7 @@ class HistoryListViewModel @Inject constructor(
     ): HistoryListing {
         if (rows.isEmpty()) {
             val isNarrowed = params.filters.isNotEmpty() || params.groupTab != BrowseGroupTab.All ||
-                params.sourceTags.isNotEmpty() || params.query.isNotEmpty()
+                params.sourceTags.isNotEmpty() || params.query.isNotEmpty() || params.presetSources != null
             val kind = historyEmptyStateKind(hasAnyHistory = hasAnyHistory, isNarrowed = isNarrowed)
             return HistoryListing(
                 listOfNotNull(

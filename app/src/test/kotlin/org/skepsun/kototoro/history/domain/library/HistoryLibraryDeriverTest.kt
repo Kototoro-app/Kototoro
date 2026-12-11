@@ -1,14 +1,22 @@
 package org.skepsun.kototoro.history.domain.library
 
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.core.model.ContentSource
 import org.skepsun.kototoro.core.model.GlobalTagBlacklist
+import org.skepsun.kototoro.core.os.NetworkState
+import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.explore.ui.model.BrowseGroupTab
+import org.skepsun.kototoro.history.domain.HistoryListQuickFilter
 import org.skepsun.kototoro.history.domain.buildHistorySnapshotFilterOptions
 import org.skepsun.kototoro.list.domain.ListFilterOption
 import org.skepsun.kototoro.list.domain.toCriteria
 import org.skepsun.kototoro.list.domain.ListSortOrder
+import org.skepsun.kototoro.parsers.model.ContentTag
 import org.skepsun.kototoro.parsers.model.ContentType
 
 /**
@@ -39,6 +47,40 @@ class HistoryLibraryDeriverTest {
         val sources = options.filterIsInstance<ListFilterOption.Source>()
         assertEquals(listOf("Drama", "Action", "Offline"), tags.map { it.tag.title })
         assertEquals(listOf("TEST", "LOCAL"), sources.map { it.mangaSource.name })
+    }
+
+    @Test
+    fun `auto tags are capped by frequency with stable ties and source options are not capped`() {
+        val frequent = HistoryCardTag("Z frequently read", "frequent")
+        val tied = ('A'..'N').map { HistoryCardTag(it.toString(), "tag_$it") }
+        val rows = listOf(
+            row(1, tags = tied.reversed() + frequent),
+            row(2, tags = listOf(frequent)),
+        ) + (3L..16L).map { row(it, sourceName = "SOURCE_$it") }
+
+        val options = buildHistorySnapshotFilterOptions(rows)
+        val tags = options.filterIsInstance<ListFilterOption.Tag>()
+        assertEquals(listOf(frequent.title) + tied.take(11).map { it.title }, tags.map { it.tag.title })
+        assertEquals(15, options.filterIsInstance<ListFilterOption.Source>().size)
+        assertEquals(tags, buildHistorySnapshotFilterOptions(rows.reversed()).filterIsInstance<ListFilterOption.Tag>())
+    }
+
+    @Test
+    fun `a selected tag outside automatic suggestions stays checked and removable`() = runTest {
+        val settings = mockk<AppSettings>(relaxed = true) {
+            every { isQuickFilterEnabled } returns true
+        }
+        val network = mockk<NetworkState> { every { hasNetwork } returns true }
+        val filter = HistoryListQuickFilter(settings, network)
+        filter.acceptSnapshot(HistorySnapshot.Empty)
+        val tag = ListFilterOption.Tag(ContentTag("Rare", "rare", ContentSource("TEST")))
+
+        filter.setFilterOption(tag, true)
+        val checked = filter.filterItem(filter.appliedOptions.value)?.items.orEmpty().single { it.data == tag }
+        assertTrue(checked.isChecked)
+
+        filter.toggleFilterOption(tag)
+        assertTrue(filter.filterItem(filter.appliedOptions.value)?.items.orEmpty().none { it.data == tag })
     }
 
     private fun row(

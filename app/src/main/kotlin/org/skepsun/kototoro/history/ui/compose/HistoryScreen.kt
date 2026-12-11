@@ -17,11 +17,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.getValue
@@ -78,6 +80,9 @@ fun HistoryScreen(
     statsSummary: org.skepsun.kototoro.stats.domain.StatsDashboard? = null,
     libraryQuery: String = "",
     onClearLibraryQuery: () -> Unit = {},
+    sourcePresetTitle: String? = null,
+    isSourcePresetBypassed: Boolean = false,
+    onToggleSourcePreset: () -> Unit = {},
     onEmptyActionClick: () -> Unit = {},
     onHeaderToggle: (String) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -180,6 +185,9 @@ fun HistoryScreen(
                 statsSummary = statsSummary,
                 libraryQuery = libraryQuery,
                 onClearLibraryQuery = onClearLibraryQuery,
+                sourcePresetTitle = sourcePresetTitle,
+                isSourcePresetBypassed = isSourcePresetBypassed,
+                onToggleSourcePreset = onToggleSourcePreset,
             )
         },
     )
@@ -194,6 +202,9 @@ private fun HistoryHeader(
     statsSummary: org.skepsun.kototoro.stats.domain.StatsDashboard?,
     libraryQuery: String,
     onClearLibraryQuery: () -> Unit,
+    sourcePresetTitle: String?,
+    isSourcePresetBypassed: Boolean,
+    onToggleSourcePreset: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -207,6 +218,31 @@ private fun HistoryHeader(
                 modifier = Modifier.padding(horizontal = AppLayoutTokens.screenHorizontalPadding),
             )
             Spacer(modifier = Modifier.height(8.dp))
+        }
+        if (sourcePresetTitle != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = AppLayoutTokens.screenHorizontalPadding),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = stringResource(
+                        if (isSourcePresetBypassed) R.string.history_language_preset_ignored
+                        else R.string.history_language_preset_active,
+                        sourcePresetTitle,
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onToggleSourcePreset) {
+                    Text(stringResource(
+                        if (isSourcePresetBypassed) R.string.history_language_preset_apply
+                        else R.string.history_language_preset_ignore,
+                    ))
+                }
+            }
         }
         // While searching, the stats card only pushes the matches down.
         val showStats = isStatsEnabled && libraryQuery.isEmpty()

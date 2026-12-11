@@ -11,6 +11,8 @@ import org.skepsun.kototoro.list.domain.ContentListQuickFilter
 import org.skepsun.kototoro.parsers.model.ContentTag
 import javax.inject.Inject
 
+private const val AUTOMATIC_HISTORY_TAG_LIMIT = 12
+
 class HistoryListQuickFilter @Inject constructor(
     private val settings: AppSettings,
     networkState: NetworkState,
@@ -61,9 +63,16 @@ internal fun buildHistorySnapshotFilterOptions(rows: List<HistoryCardEntry>): Li
             tagCounts[contentTag] = tagCounts.getOrDefault(contentTag, 0) + 1
         }
     }
-    return buildList(tagCounts.size + sourceCounts.size) {
+    return buildList(minOf(tagCounts.size, AUTOMATIC_HISTORY_TAG_LIMIT) + sourceCounts.size) {
+        // Cap only suggested work tags; ContentListQuickFilter still shows selected tags outside this list.
         tagCounts.entries
-            .sortedByDescending { it.value }
+            .sortedWith(
+                compareByDescending<Map.Entry<ContentTag, Int>> { it.value }
+                    .thenBy { it.key.title }
+                    .thenBy { it.key.key }
+                    .thenBy { it.key.source.name },
+            )
+            .take(AUTOMATIC_HISTORY_TAG_LIMIT)
             .mapTo(this) { ListFilterOption.Tag(it.key) }
         sourceCounts.entries
             .sortedByDescending { it.value }
