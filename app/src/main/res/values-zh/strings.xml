@@ -4653,4 +4653,14 @@
     <string name="search_preparing_sources">正在准备来源</string>
     <string name="search_see_all">查看全部</string>
     <string name="search_starting">正在搜索书库…</string>
+    <string name="bulk_tracker_link_title">批量绑定追踪网站</string>
+    <string name="bulk_tracker_no_accounts">请先在「追踪服务」中登录。</string>
+    <string name="bulk_tracker_choose">选择追踪网站。只匹配已同步到本机作品库中标题唯一的作品。</string>
+    <string name="bulk_tracker_finding">正在查找匹配作品…</string>
+    <string name="bulk_tracker_applying">正在保存绑定…</string>
+    <string name="bulk_tracker_no_matches">没有找到明确匹配。若尚未同步作品库，请到「追踪服务」刷新后重试。</string>
+    <string name="bulk_tracker_review">请选择要与 %1$s 绑定的匹配项。不会修改追踪进度或状态。</string>
+    <string name="bulk_tracker_pair_detail">%1$s → %2$s（#%3$d）</string>
+    <string name="bulk_tracker_apply">绑定所选（%1$d）</string>
+    <string name="bulk_tracker_result">已绑定 %2$d 项中的 %1$d 项。预览后发生变化的匹配已跳过。</string>
 </resources>

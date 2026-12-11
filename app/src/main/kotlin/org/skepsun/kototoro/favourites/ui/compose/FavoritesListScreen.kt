@@ -59,6 +59,7 @@ fun KototoroFavoritesListScreen(
     quickFilterFocusRequester: FocusRequester? = null,
     /** Video scope (the anime space): the shelf reads "continue watching". */
     isVideoScope: Boolean = false,
+    onBulkTrackingLinkSelection: ((Set<Long>) -> Unit)? = null,
 ) {
     // The state holder is the favourites container, handed in as a per-category slice:
     // there is no page-level ViewModel and no space binding to do here (Phase 6).
@@ -173,11 +174,12 @@ fun KototoroFavoritesListScreen(
             }
         },
         showRemoveOption = true,
-        preferredSelectionInlineActions = listOf(
-            SelectionAction.PIN,
-            SelectionAction.REMOVE,
-            SelectionAction.SAVE,
-        ),
+        preferredSelectionInlineActions = buildList {
+            if (onBulkTrackingLinkSelection != null) add(SelectionAction.BIND_TRACKING)
+            add(SelectionAction.PIN)
+            add(SelectionAction.REMOVE)
+            add(SelectionAction.SAVE)
+        },
         removeSelectionActionTitleRes = R.string.remove_from_favourites,
         onTopBarOverrideChanged = onTopBarOverrideChanged,
         onFilterRailOverrideChanged = {},
@@ -201,6 +203,9 @@ fun KototoroFavoritesListScreen(
             { ids -> pendingFolderMove = ids }
         } else {
             null
+        },
+        onBindTrackingSelection = onBulkTrackingLinkSelection?.let { open ->
+            { entityIds -> open(listHost.resolveSelectionToMangaIds(entityIds)) }
         },
         onRemoveSelection = { ids -> listHost.removeFromFavourites(ids) },
         onPinSelection = { ids -> listHost.togglePinned(ids) },

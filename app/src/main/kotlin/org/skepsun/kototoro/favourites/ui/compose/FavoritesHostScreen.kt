@@ -87,6 +87,7 @@ fun KototoroFavoritesHostRoute(
     registerFilterCallback: Boolean = true,
     refreshGeneration: Int = 0,
     onTopBarOverrideChanged: (TopBarOverrideState?) -> Unit = {},
+    onBulkTrackingLinkSelection: ((Set<Long>) -> Unit)? = null,
     viewModel: FavouritesContainerViewModel = hiltViewModel(),
     /**
      * When the favourites page is hosted inside the main shell, the shell registers the
@@ -396,6 +397,7 @@ fun KototoroFavoritesHostRoute(
                         onClearLibraryQuery = viewModel::clearLibraryQuery,
                         quickFilterFocusRequester = contentTopFocusRequester?.takeIf { enabled },
                         isVideoScope = isVideoScope,
+                        onBulkTrackingLinkSelection = onBulkTrackingLinkSelection,
                     )
                 }
             }
