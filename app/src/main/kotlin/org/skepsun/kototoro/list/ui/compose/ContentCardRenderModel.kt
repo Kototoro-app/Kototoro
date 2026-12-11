@@ -79,3 +79,12 @@ internal fun ContentListModel.toContentCardRenderModel(): ContentCardRenderModel
     folderSize = folderSize,
     folderCoverItems = folderCoverItems,
 )
+
+internal fun contentCardSubtitleWithSource(subtitle: String?, sourceTitle: String): String? =
+    if (subtitle.isNullOrBlank()) {
+        sourceTitle.takeIf { it.isNotBlank() }
+    } else if (sourceTitle.isBlank()) {
+        subtitle
+    } else {
+        "$subtitle · $sourceTitle"
+    }

@@ -6,7 +6,6 @@ import androidx.compose.runtime.Immutable
 import dagger.hilt.android.qualifiers.ApplicationContext
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.model.ContentSource
-import org.skepsun.kototoro.core.model.getTitle
 import org.skepsun.kototoro.core.prefs.ListMode
 import org.skepsun.kototoro.core.prefs.ProgressIndicatorMode
 import org.skepsun.kototoro.core.ui.model.ContentOverride
@@ -56,18 +55,16 @@ class HistoryCardMapper @Inject constructor(
         }
         val brokenTitle = context.getString(R.string.untitled_content)
         val tagTint = contentListMapper::tagTint
-        val needsSourceLabel = slice.mode == ListMode.LIST || slice.mode == ListMode.DETAILED_LIST
-        val sourceLabels = if (needsSourceLabel) HashMap<String, String>(8) else null
+        val showsReadingInfo = slice.mode == ListMode.LIST || slice.mode == ListMode.DETAILED_LIST
         return rows.map { row ->
             buildHistoryCardModel(
                 HistoryCardModelRequest(
                     row = row,
                     mode = slice.mode,
                     progressMode = slice.progressMode,
-                    sourceLabel = sourceLabels?.let { sourceLabelOf(row, it) },
                     brokenTitle = brokenTitle,
                     tagTint = tagTint,
-                    readingInfo = if (needsSourceLabel) readingInfoOf(row) else null,
+                    readingInfo = if (showsReadingInfo) readingInfoOf(row) else null,
                 ),
             )
         }
@@ -94,12 +91,6 @@ class HistoryCardMapper @Inject constructor(
         }
         return listOfNotNull(time, chapter).joinToString("\n").ifEmpty { null }
     }
-
-    /** Localized source title of the work, cached per mapping batch. */
-    private fun sourceLabelOf(row: HistoryCardEntry, labelCache: MutableMap<String, String>): String =
-        labelCache.getOrPut(row.sourceName) {
-            ContentSource(row.sourceName).getTitle(context)
-        }
 }
 
 /** Pure mapping inputs: everything [buildHistoryCardModel] needs, Android resolved. */
@@ -108,7 +99,6 @@ data class HistoryCardModelRequest(
     val row: HistoryCardEntry,
     val mode: ListMode,
     val progressMode: ProgressIndicatorMode,
-    val sourceLabel: String?,
     val brokenTitle: String,
     val tagTint: (String) -> Int = { 0 },
     val readingInfo: String? = null,
@@ -149,10 +139,8 @@ internal fun buildHistoryCardModel(request: HistoryCardModelRequest): ContentLis
         ListMode.LIST -> ContentCompactListModel(
             manga = manga,
             override = override,
-            subtitle = joinSubtitles(
-                row.tags.joinToString(", ") { it.title }.ifBlank { null },
-                request.sourceLabel,
-            ),
+            // The visible History card resolves its source title from the live source snapshot.
+            subtitle = row.tags.joinToString(", ") { it.title }.ifBlank { null },
             supportingText = request.readingInfo,
             counter = 0,
             id = row.uiId,
@@ -165,7 +153,7 @@ internal fun buildHistoryCardModel(request: HistoryCardModelRequest): ContentLis
         ListMode.DETAILED_LIST -> ContentDetailedListModel(
             manga = manga,
             override = override,
-            subtitle = joinSubtitles(row.altTitle?.takeIf { it.isNotBlank() }, request.sourceLabel),
+            subtitle = row.altTitle?.takeIf { it.isNotBlank() },
             supportingText = request.readingInfo,
             counter = 0,
             id = row.uiId,
@@ -195,11 +183,6 @@ private fun HistoryCardEntry.toDisplayOverride(): ContentOverride? {
     )
     return if (merged.title == null && merged.coverUrl == null) null else merged
 }
-
-private fun joinSubtitles(base: String?, suffix: String?): String? =
-    listOfNotNull(base?.takeIf { it.isNotBlank() }, suffix?.takeIf { it.isNotBlank() })
-        .ifEmpty { null }
-        ?.joinToString(" · ")
 
 /** Display-only [Content]: cards read identity/title/cover/state/tags off it. */
 private fun HistoryCardEntry.toStubContent(brokenTitle: String): Content {

@@ -92,6 +92,7 @@ import org.skepsun.kototoro.core.ui.compose.CompactPosterCardStyle
 import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
 import org.skepsun.kototoro.core.ui.adaptive.tvFocusable
 import org.skepsun.kototoro.core.model.isNsfw
+import org.skepsun.kototoro.core.ui.compose.rememberResolvedSourceTitle
 import org.skepsun.kototoro.core.ui.compose.rememberResolvedContentSource
 import org.skepsun.kototoro.core.ui.compose.rememberSafePainter
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -436,7 +437,8 @@ fun KototoroContentCardList(
     onFocused: (() -> Unit)? = null,
     onClick: (Rect?) -> Unit,
     onLongClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showSourceInSubtitle: Boolean = false,
 ) {
     val context = LocalContext.current
     val resolvedUiPrefs = uiPrefs ?: run {
@@ -451,6 +453,11 @@ fun KototoroContentCardList(
         allowCrossfade = !sharedTransitionEnabled,
     )
     val renderModel = remember(item) { item.toContentCardRenderModel() }
+    val subtitle = if (showSourceInSubtitle) {
+        contentCardSubtitleWithSource(renderModel.subtitle, rememberResolvedSourceTitle(item.manga.source))
+    } else {
+        renderModel.subtitle
+    }
     val sourceMetadata = if (resolvedUiPrefs.requiresSourceMetadata()) {
         rememberContentCardSourceMetadata(item.manga.source)
     } else {
@@ -468,7 +475,7 @@ fun KototoroContentCardList(
     val rimBorderBrush = rememberCoverRimBorderBrush(isIosStyle)
 
     ContentCompactCard(
-        model = ContentCardPresentation(renderModel.id, renderModel.title, renderModel.subtitle, renderModel.supportingText),
+        model = ContentCardPresentation(renderModel.id, renderModel.title, subtitle, renderModel.supportingText),
         onClick = { onClick(coverBounds.currentBounds()) },
         onLongClick = onLongClick,
         modifier = modifier,
@@ -795,7 +802,8 @@ fun KototoroContentCardDetailedList(
     onFocused: (() -> Unit)? = null,
     onClick: (Rect?) -> Unit,
     onLongClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showSourceInSubtitle: Boolean = false,
 ) {
     val context = LocalContext.current
     val resolvedUiPrefs = uiPrefs ?: run {
@@ -810,6 +818,11 @@ fun KototoroContentCardDetailedList(
         allowCrossfade = !sharedTransitionEnabled,
     )
     val renderModel = remember(item) { item.toContentCardRenderModel() }
+    val subtitle = if (showSourceInSubtitle) {
+        contentCardSubtitleWithSource(renderModel.subtitle, rememberResolvedSourceTitle(item.manga.source))
+    } else {
+        renderModel.subtitle
+    }
     val sourceMetadata = if (resolvedUiPrefs.requiresSourceMetadata()) {
         rememberContentCardSourceMetadata(item.manga.source)
     } else {
@@ -934,9 +947,9 @@ fun KototoroContentCardDetailedList(
                     overflow = TextOverflow.Ellipsis
                 )
 
-                if (!renderModel.subtitle.isNullOrBlank()) {
+                if (!subtitle.isNullOrBlank()) {
                     Text(
-                        text = renderModel.subtitle.orEmpty(),
+                        text = subtitle.orEmpty(),
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontWeight = FontWeight.Medium,
                         ),
