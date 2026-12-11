@@ -68,7 +68,11 @@ class DetailsLoadUseCase @Inject constructor(
     private val mangaDatabase: org.skepsun.kototoro.core.db.MangaDatabase,
 ) {
 
-    operator fun invoke(intent: ContentIntent, force: Boolean): Flow<ContentDetails> = flow {
+    operator fun invoke(
+        intent: ContentIntent,
+        force: Boolean,
+        preferLocalWhenOffline: Boolean = false,
+    ): Flow<ContentDetails> = flow {
         val intentManga = requireNotNull(mangaDataRepository.resolveIntent(intent, withChapters = true)) {
             "Cannot resolve intent $intent"
         }
@@ -81,19 +85,30 @@ class DetailsLoadUseCase @Inject constructor(
                 "repaired=${repairedManga?.traceSummary()} resolvedManga=${manga.traceSummary()}",
         )
         val override = mangaDataRepository.getOverride(manga.id)
-        emit(
-            ContentDetails(
-                manga = manga,
-                localContent = null,
-                override = override,
-                description = manga.description?.parseAsHtml(withImages = false),
-                isLoaded = false,
-            ),
-        )
+        // A reader opened offline must not start fetching pages from the cached remote
+        // chapter list before the local downloads have been applied. Without any download
+        // that cached list is still needed: its pages may be readable from the page cache.
+        val isOfflineReader = preferLocalWhenOffline && networkState.isOfflineOrRestricted()
+        val savedContent = if (isOfflineReader && !manga.isLocal) {
+            localContentRepository.findSavedContent(manga, withDetails = true)
+        } else {
+            null
+        }
+        if (!isOfflineReader || (!manga.isLocal && savedContent == null)) {
+            emit(
+                ContentDetails(
+                    manga = manga,
+                    localContent = null,
+                    override = override,
+                    description = manga.description?.parseAsHtml(withImages = false),
+                    isLoaded = false,
+                ),
+            )
+        }
         if (manga.isLocal) {
             loadLocal(manga, override, force)
         } else {
-            loadRemote(manga, override, force)
+            loadRemote(manga, override, force, savedContent)
         }
     }.distinctUntilChanged()
         .flowOn(Dispatchers.Default)
@@ -169,9 +184,10 @@ class DetailsLoadUseCase @Inject constructor(
     private suspend fun FlowCollector<ContentDetails>.loadRemote(
         manga: Content,
         override: ContentOverride?,
-        force: Boolean
+        force: Boolean,
+        savedContent: LocalContent?,
     ) = coroutineScope {
-        val localContent = localContentRepository.findSavedContent(manga, withDetails = true)
+        val localContent = savedContent ?: localContentRepository.findSavedContent(manga, withDetails = true)
         val cachedStoredContent = if (!force && manga.id != 0L) {
             mangaDataRepository.findContentById(manga.id, withChapters = true)
         } else {

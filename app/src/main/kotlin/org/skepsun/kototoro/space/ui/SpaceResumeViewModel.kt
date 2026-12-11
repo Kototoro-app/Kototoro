@@ -14,18 +14,21 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.withTimeoutOrNull
+import org.skepsun.kototoro.core.exceptions.ResumeUnavailableException
+import org.skepsun.kototoro.core.model.ContentHistory
 import org.skepsun.kototoro.core.model.LocalVideoSource
 import org.skepsun.kototoro.core.model.getContentType
 import org.skepsun.kototoro.core.model.isLocal
 import org.skepsun.kototoro.core.model.looksLikeLocalVideoContent
 import org.skepsun.kototoro.core.model.looksLikeVideoUrl
-import org.skepsun.kototoro.core.os.NetworkState
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.observeAsFlow
 import org.skepsun.kototoro.core.ui.BaseViewModel
 import org.skepsun.kototoro.core.util.ext.MutableEventFlow
 import org.skepsun.kototoro.core.util.ext.call
 import org.skepsun.kototoro.history.data.HistoryRepository
+import org.skepsun.kototoro.main.domain.ReadingResumeAvailability
+import org.skepsun.kototoro.main.domain.ResumeDestination
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.model.ContentType
 import org.skepsun.kototoro.reader.ui.ReaderState
@@ -51,14 +54,15 @@ data class SpaceResumeRequest(
     val content: Content,
     val contentType: ContentType?,
     val state: ReaderState?,
+    val localVideoUrl: String? = null,
 )
 
 @Reusable
 class SpaceResumeStateSource @Inject constructor(
-    historyRepository: HistoryRepository,
+    private val historyRepository: HistoryRepository,
     catalogRepository: SpaceCatalogRepository,
     featureFlagsRepository: SpaceFeatureFlagsRepository,
-    private val networkState: NetworkState,
+    private val resumeAvailability: ReadingResumeAvailability,
     private val settings: AppSettings,
 ) {
     private val activeContexts = combine(
@@ -68,35 +72,41 @@ class SpaceResumeStateSource @Inject constructor(
         contexts.takeIf { flags.effectiveSwitcherEnabled }.orEmpty()
     }
 
-    private val recentBySpace = combine(
+    fun observe() = combine(
         activeContexts,
         settings.observeAsFlow(AppSettings.KEY_HISTORY_EXCLUDE_NSFW) { isHistoryExcludeNsfw },
     ) { contexts, excludeNsfw ->
         contexts to excludeNsfw
     }.flatMapLatest { (contexts, excludeNsfw) ->
         if (contexts.isEmpty()) {
-            flowOf(emptyMap())
+            flowOf(SpaceResumeUiState())
         } else {
             combine(contexts.map { context ->
                 historyRepository.observeLast(
                     spaceId = context.id,
                     excludeNsfw = excludeNsfw,
-                ).map { context.id to it }
-            }) { entries -> entries.toMap() }
+                ).flatMapLatest { content ->
+                    if (content == null) {
+                        flowOf(null)
+                    } else {
+                        resumeAvailability.observe(content).map { canResume ->
+                            SpaceResumeItem(context.id, content.title, content, canResume)
+                        }
+                    }
+                }
+            }) { entries ->
+                SpaceResumeUiState(entries.filterNotNull().associateBy(SpaceResumeItem::spaceId))
+            }
         }
-    }
-
-    fun observe() = combine(
-        recentBySpace,
-        networkState,
-    ) { recent, isOnline ->
-        buildSpaceResumeUiState(recent, isOnline, true)
     }.distinctUntilChanged()
+
+    suspend fun resolve(content: Content, history: ContentHistory?): ResumeDestination? =
+        resumeAvailability.resolve(content, history)
 }
 
 @HiltViewModel
 class SpaceResumeViewModel @Inject constructor(
-    stateSource: SpaceResumeStateSource,
+    private val stateSource: SpaceResumeStateSource,
     private val spaceRepository: SpaceRepository,
     private val catalogRepository: SpaceCatalogRepository,
     private val historyRepository: HistoryRepository,
@@ -119,20 +129,23 @@ class SpaceResumeViewModel @Inject constructor(
                     }.first { it != null }
                 }
                 ?: return@launchLoadingJob
-            spaceRepository.activate(spaceId)
             val history = historyRepository.getOne(item.content)
+            val destination = stateSource.resolve(item.content, history)
+                ?: throw ResumeUnavailableException()
+            spaceRepository.activate(spaceId)
             onOpenReader.call(
                 SpaceResumeRequest(
                     content = item.content.normalizeLocalVideoSource(),
                     contentType = catalogRepository.find(spaceId)?.kind?.toContentType(),
-                    state = history?.let(::ReaderState),
+                    state = destination.state,
+                    localVideoUrl = destination.localVideoUrl,
                 ),
             )
         }
     }
 
     private fun Content.normalizeLocalVideoSource(): Content {
-        if (!looksLikeLocalVideoContent() || source.getContentType() == ContentType.VIDEO) return this
+        if (!isLocal || !looksLikeLocalVideoContent() || source.getContentType() == ContentType.VIDEO) return this
         return copy(
             source = LocalVideoSource,
             chapters = chapters?.map { chapter ->
@@ -151,23 +164,4 @@ private fun SpaceKind.toContentType(): ContentType? = when (this) {
     SpaceKind.NOVEL -> ContentType.NOVEL
     SpaceKind.ANIME -> ContentType.VIDEO
     SpaceKind.ALL -> null
-}
-
-internal fun buildSpaceResumeUiState(
-    recent: Map<SpaceId, Content?>,
-    isOnline: Boolean,
-    resumeEnabled: Boolean,
-): SpaceResumeUiState {
-    return SpaceResumeUiState(
-        items = recent.mapNotNull { (spaceId, content) ->
-            content?.let {
-                spaceId to SpaceResumeItem(
-                    spaceId = spaceId,
-                    title = it.title,
-                    content = it,
-                    canResume = resumeEnabled && (isOnline || it.isLocal),
-                )
-            }
-        }.toMap(),
-    )
 }

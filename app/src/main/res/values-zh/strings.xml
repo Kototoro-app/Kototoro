@@ -1081,6 +1081,7 @@
     <string name="history">历史</string>
     <string name="history_cleared">阅读记录已清除</string>
     <string name="history_is_empty">暂无历史记录</string>
+    <string name="resume_unavailable_offline">该章节已无法离线打开</string>
     <string name="history_shortcuts">显示最近阅读作品的快捷方式</string>
     <string name="history_shortcuts_summary">长按应用图标显示最近阅读的作品</string>
     <string name="home">主页</string>

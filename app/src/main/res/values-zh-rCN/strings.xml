@@ -140,6 +140,7 @@
     <string name="clear_history">清除阅读记录</string>
     <string name="nothing_found">结果为空</string>
     <string name="history_is_empty">暂无历史记录</string>
+    <string name="resume_unavailable_offline">该章节已无法离线打开</string>
     <string name="read">阅读</string>
     <string name="you_have_not_favourites_yet">暂无收藏</string>
     <string name="add_to_favourites">收藏</string>

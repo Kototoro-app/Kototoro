@@ -14,11 +14,13 @@ import kotlinx.coroutines.plus
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.skepsun.kototoro.core.exceptions.EmptyHistoryException
+import org.skepsun.kototoro.core.exceptions.ResumeUnavailableException
 import org.skepsun.kototoro.core.background.BackgroundArtwork
 import org.skepsun.kototoro.core.background.BackgroundArtworkRepository
 import org.skepsun.kototoro.core.github.AppUpdateRepository
 import org.skepsun.kototoro.core.model.LocalVideoSource
 import org.skepsun.kototoro.core.model.getContentType
+import org.skepsun.kototoro.core.model.isLocal
 import org.skepsun.kototoro.core.model.looksLikeLocalVideoContent
 import org.skepsun.kototoro.core.model.looksLikeVideoUrl
 import org.skepsun.kototoro.core.parser.ContentDataRepository
@@ -30,6 +32,7 @@ import org.skepsun.kototoro.core.util.ext.MutableEventFlow
 import org.skepsun.kototoro.core.util.ext.call
 import org.skepsun.kototoro.explore.data.ContentSourcesRepository
 import org.skepsun.kototoro.history.data.HistoryRepository
+import org.skepsun.kototoro.main.domain.ReadingResumeAvailability
 import org.skepsun.kototoro.main.domain.ReadingResumeEnabledUseCase
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.reader.ui.ReaderState
@@ -39,6 +42,7 @@ import javax.inject.Inject
 data class MainReaderRequest(
     val content: Content,
     val state: ReaderState?,
+    val localVideoUrl: String? = null,
 )
 
 @HiltViewModel
@@ -49,6 +53,7 @@ class MainViewModel @Inject constructor(
     trackingRepository: TrackingRepository,
     private val settings: AppSettings,
     readingResumeEnabledUseCase: ReadingResumeEnabledUseCase,
+    private val resumeAvailability: ReadingResumeAvailability,
     private val sourcesRepository: ContentSourcesRepository,
     private val contentDataRepository: ContentDataRepository,
 ) : BaseViewModel() {
@@ -155,9 +160,11 @@ class MainViewModel @Inject constructor(
                 excludeNsfw = settings.isHistoryExcludeNsfw,
             ) ?: throw EmptyHistoryException()
             val history = historyRepository.getOne(rawContent)
+            val destination = resumeAvailability.resolve(rawContent, history)
+                ?: throw ResumeUnavailableException()
             val resolvedBase = rawContent
             val content = if (
-                resolvedBase.looksLikeLocalVideoContent() &&
+                resolvedBase.isLocal && resolvedBase.looksLikeLocalVideoContent() &&
                 resolvedBase.source.getContentType() != org.skepsun.kototoro.parsers.model.ContentType.VIDEO
             ) {
                 resolvedBase.copy(
@@ -180,7 +187,8 @@ class MainViewModel @Inject constructor(
             onOpenReader.call(
                 MainReaderRequest(
                     content = content,
-                    state = history?.let(::ReaderState),
+                    state = destination.state,
+                    localVideoUrl = destination.localVideoUrl,
                 ),
             )
         }

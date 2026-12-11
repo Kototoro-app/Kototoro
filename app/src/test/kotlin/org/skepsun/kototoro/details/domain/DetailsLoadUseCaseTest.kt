@@ -23,6 +23,7 @@ import org.skepsun.kototoro.core.db.MangaDatabase
 import org.skepsun.kototoro.details.data.ContentDetails
 import org.skepsun.kototoro.explore.domain.RecoverContentUseCase
 import org.skepsun.kototoro.local.data.LocalMangaRepository
+import org.skepsun.kototoro.local.domain.model.LocalContent
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.model.ContentChapter
 import org.skepsun.kototoro.parsers.model.ContentPage
@@ -66,6 +67,41 @@ class DetailsLoadUseCaseTest {
 
 		assertEquals(listOf("Seed", "Remote"), emissions.map { it.toContent().title })
 		assertEquals(listOf("TEST", "TEST"), emissions.map { it.toContent().source.name })
+	}
+
+	@Test
+	fun `offline reader without downloads still receives the cached chapters first`() = runTest {
+		val seed = content(id = 7L, title = "Seed")
+		coEvery { dataRepository.resolveIntent(any(), withChapters = true) } returns seed
+		coEvery { dataRepository.resolveStoredContent(seed) } returns seed
+		coEvery { dataRepository.getOverride(seed.id) } returns null
+		coEvery { localContentRepository.findSavedContent(seed, withDetails = true) } returns null
+		coEvery { dataRepository.findContentById(seed.id, withChapters = true) } coAnswers { awaitCancellation() }
+		every { networkState.isOfflineOrRestricted() } returns true
+
+		val first = useCase(ContentIntent.of(seed), force = false, preferLocalWhenOffline = true).first()
+
+		assertEquals(seed.chapters, first.toContent().chapters)
+		assertTrue(!first.isLoaded)
+	}
+
+	@Test
+	fun `offline reader with downloads waits for them before emitting`() = runTest {
+		val seed = content(id = 8L, title = "Seed")
+		val saved = mockk<LocalContent>(relaxed = true) {
+			every { manga } returns seed
+		}
+		coEvery { dataRepository.resolveIntent(any(), withChapters = true) } returns seed
+		coEvery { dataRepository.resolveStoredContent(seed) } returns seed
+		coEvery { dataRepository.getOverride(seed.id) } returns null
+		coEvery { dataRepository.findContentById(seed.id, withChapters = true) } returns null
+		coEvery { localContentRepository.findSavedContent(seed, withDetails = true) } returns saved
+		every { networkState.isOfflineOrRestricted() } returns true
+
+		val emissions = useCase(ContentIntent.of(seed), force = false, preferLocalWhenOffline = true).toList()
+
+		assertSame(saved, emissions.single().local)
+		coVerify(exactly = 1) { localContentRepository.findSavedContent(seed, withDetails = true) }
 	}
 
 	@Test

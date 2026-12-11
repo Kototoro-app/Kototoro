@@ -64,6 +64,7 @@
     <string name="clear_history">Clear history</string>
     <string name="nothing_found">Nothing found</string>
     <string name="history_is_empty">No history yet</string>
+    <string name="resume_unavailable_offline">This chapter is no longer available offline</string>
     <string name="read">Read</string>
     <string name="you_have_not_favourites_yet">No favorites yet</string>
     <string name="add_to_favourites">Favorite this</string>

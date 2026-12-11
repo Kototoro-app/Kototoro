@@ -30,6 +30,7 @@ import org.skepsun.kototoro.core.exceptions.MissingPluginHostClassesException
 import org.skepsun.kototoro.core.exceptions.NoDataReceivedException
 import org.skepsun.kototoro.core.exceptions.NonFileUriException
 import org.skepsun.kototoro.core.exceptions.ProxyConfigException
+import org.skepsun.kototoro.core.exceptions.ResumeUnavailableException
 import org.skepsun.kototoro.core.exceptions.StorageWriteException
 import org.skepsun.kototoro.core.exceptions.SyncApiException
 import org.skepsun.kototoro.core.exceptions.UnsupportedFileException
@@ -126,6 +127,7 @@ private fun Throwable.getDisplayMessageOrNull(resources: Resources): String? = w
     is StorageWriteException -> resources.getString(R.string.error_cannot_write_to_storage)
     is NonFileUriException -> resources.getString(R.string.error_non_file_uri)
     is EmptyHistoryException -> resources.getString(R.string.history_is_empty)
+    is ResumeUnavailableException -> resources.getString(R.string.resume_unavailable_offline)
     is EmptyContentException -> reason?.let { resources.getString(it.msgResId) } ?: cause?.getDisplayMessage(resources)
     is ProxyConfigException -> resources.getString(R.string.invalid_proxy_configuration)
     is SyncApiException,
