@@ -15,11 +15,13 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.BackdropEffectScope
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.drawPlainBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.isRenderEffectSupported
 import org.skepsun.kototoro.core.prefs.InterfaceStyle
+import org.skepsun.kototoro.core.ui.compose.LocalArtworkBackdrop
 import org.skepsun.kototoro.core.ui.compose.LocalLiquidGlassBackdrop
 import org.skepsun.kototoro.core.ui.glass.GlassPrefs
 import org.skepsun.kototoro.core.ui.glass.GlassTuningParam
@@ -113,13 +115,14 @@ internal fun SearchOverlayBlurCurtain(
     progressProvider: () -> Float,
     modifier: Modifier = Modifier,
 ) {
-    val backdrop = LocalLiquidGlassBackdrop.current
+    val routeBackdrop = LocalLiquidGlassBackdrop.current
+    val artworkBackdrop = LocalArtworkBackdrop.current
     val prefs = rememberGlassPrefsOrFallback()
     val tuning = LocalGlassTuning.current ?: remember { emptyGlassTuningState() }
     val useLiveBlur = shouldUseSearchOverlayBackdropBlur(
         interfaceStyle = LocalInterfaceStyle.current,
         prefs = prefs,
-        hasBackdrop = backdrop != null,
+        hasBackdrop = routeBackdrop != null,
         isRenderEffectSupported = isRenderEffectSupported(),
         tuning = tuning,
     )
@@ -152,8 +155,15 @@ internal fun SearchOverlayBlurCurtain(
                 }
             },
     ) {
-        if (useLiveBlur && backdrop != null) {
-            val panelBackdrop = remember(backdrop) { filterPanelBackdrop(backdrop) }
+        if (useLiveBlur && routeBackdrop != null) {
+            // This overlay is a sibling of the route. The host exposes the raw route layer,
+            // which is transparent wherever the app's artwork shows through.
+            val sceneBackdrop = if (artworkBackdrop != null) {
+                rememberCombinedBackdrop(artworkBackdrop, routeBackdrop)
+            } else {
+                routeBackdrop
+            }
+            val panelBackdrop = remember(sceneBackdrop) { filterPanelBackdrop(sceneBackdrop) }
             val effects: BackdropEffectScope.() -> Unit = remember(progressProvider) {
                 {
                     val radiusPx = resolveSearchOverlayBlurRadius(
@@ -176,10 +186,9 @@ internal fun SearchOverlayBlurCurtain(
                         backdrop = panelBackdrop,
                         shape = { RectangleShape },
                         effects = effects,
-                        onDrawBackdrop = { drawBackdrop ->
-                            drawRect(opaqueBaseColor)
-                            drawBackdrop()
-                        },
+                        // The blur buffer is downsampled. Fill the full-size destination
+                        // so transparent pixels cannot reveal sharp content under the curtain.
+                        onDrawBehind = { drawRect(opaqueBaseColor) },
                     ),
             )
         }
