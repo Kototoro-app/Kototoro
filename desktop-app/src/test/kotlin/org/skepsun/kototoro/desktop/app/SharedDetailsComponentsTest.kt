@@ -184,6 +184,35 @@ class SharedDetailsComponentsTest {
         }
 
     @Test
+    fun `video hero shows the side poster without a redundant cover target in the backdrop`() =
+        runDesktopComposeUiTest(width = 360, height = 640) {
+            var posterTapped = false
+            setContent {
+                DesktopTheme {
+                    Surface {
+                        VideoHeroHeaderContent(
+                            title = "Example video",
+                            alternateTitlesText = "",
+                            metadataSummary = "2026 · 90 min",
+                            onCoverClick = { error("The backdrop should not open the cover") },
+                            sidePosterSlot = {
+                                Button(onClick = { posterTapped = true }, modifier = Modifier.testTag("poster-btn")) {
+                                    Text("Poster")
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+            onNodeWithTag("video-hero-side-poster").assertExists()
+            onNodeWithTag("video-hero-cover-tap").assertDoesNotExist()
+            onNodeWithText("Example video").assertExists()
+            onNodeWithText("2026 · 90 min").assertExists()
+            onNodeWithTag("poster-btn").performClick()
+            runOnIdle { assertTrue(posterTapped) }
+        }
+
+    @Test
     fun `video episode preview switches between grid chips and list rows and handles selection`() =
         runDesktopComposeUiTest(width = 420, height = 640) {
             var clickedId by mutableStateOf<Long?>(null)

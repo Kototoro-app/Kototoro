@@ -228,6 +228,7 @@ struct BackupView: View {
         case "reader_grid": String(localized: "阅读器点击区域")
         case "scrobbling": String(localized: "追踪账号")
         case "tracks", "track_logs": String(localized: "更新检测")
+        case "tracking_bindings": String(localized: "追踪网站")
         case "saved_filters": String(localized: "保存的筛选")
         case "source_origins": String(localized: "来源分组")
         case "extension_repos": String(localized: "扩展仓库")

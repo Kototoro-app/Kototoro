@@ -15,7 +15,10 @@ import org.skepsun.kototoro.core.source.SourceTag
 import org.skepsun.kototoro.tracking.domain.confirmManualTrackingLink
 
 /** Binding and display authority use the same rows and IDs as Android; raw source records stay intact. */
-class SourceTracking(private val database: MangaDatabase) {
+class SourceTracking(
+    private val database: MangaDatabase,
+    private val clock: () -> Long = { kotlin.time.Clock.System.now().toEpochMilliseconds() },
+) {
     suspend fun selected(contentId: Long): TrackingSiteItemEntity? = selected(listOf(contentId))[contentId]
 
     suspend fun selected(contentIds: List<Long>): Map<Long, TrackingSiteItemEntity> {
@@ -44,7 +47,7 @@ class SourceTracking(private val database: MangaDatabase) {
                 requireTrackingCatalogIdentity(database.getTrackingSiteDao().findItem(item.service, item.remoteId), item)
                 database.getTrackingSiteDao().upsertItem(item)
                 database.getTrackingSiteDao().confirmManualTrackingLink(item.service, item.remoteId, content.id,
-                    content.source.name, item.updatedAt)
+                    content.source.name, clock())
                 if (useMetadata) selectInTransaction(content.id, item) else {
                     val prefs = database.getPreferencesDao().find(content.id)
                     if (prefs?.metadataSourceKind == "tracking" && prefs.metadataSourceService == item.service &&
@@ -70,7 +73,7 @@ class SourceTracking(private val database: MangaDatabase) {
     suspend fun unbind(content: SourceContent, service: Int) = database.useWriterConnection { connection ->
         connection.immediateTransaction {
             requireStoredIdentity(content)
-            database.getTrackingSiteDao().deleteLinksByManga(service, content.id)
+            database.getTrackingSiteDao().forgetBinding(service, content.id, clock())
             val prefs = database.getPreferencesDao().find(content.id)
             if (prefs?.metadataSourceKind == "tracking" && prefs.metadataSourceService == service) {
                 selectInTransaction(content.id, null)

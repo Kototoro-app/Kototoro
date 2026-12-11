@@ -4639,6 +4639,11 @@
     <string name="reader_scaling_upsampling">放大取樣</string>
     <string name="reader_scope_default">預設</string>
     <string name="reader_scope_this_title">僅目前作品</string>
+    <string name="video_download_no_streams">沒有找到可下載的影片串流，請重試或確認這一集能否播放。</string>
+    <string name="backup_tracking_bindings">作品追蹤綁定</string>
+    <string name="history_language_preset_ignored">歷史頁正在顯示全部紀錄，未套用語言預設「%1$s」</string>
+    <string name="history_language_preset_apply">套用預設</string>
+    <string name="history_language_preset_show_all">顯示全部</string>
     <string name="bulk_tracker_link_title">批次綁定追蹤網站</string>
     <string name="bulk_tracker_no_accounts">請先在「追蹤服務」中登入。</string>
     <string name="bulk_tracker_choose">選擇追蹤網站。收藏會與已同步至本機的追蹤作品庫比對：先用你在詳情頁確認過的追蹤網站關聯，再用只對應一個條目的標題與別名。</string>

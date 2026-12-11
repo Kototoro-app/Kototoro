@@ -4834,6 +4834,11 @@
     <string name="metadata_filter_year_next">Next year</string>
     <string name="metadata_filter_expanded">Expanded</string>
     <string name="metadata_filter_collapsed">Collapsed</string>
+    <string name="video_download_no_streams">No downloadable streams found. Try again or check whether this episode plays.</string>
+    <string name="backup_tracking_bindings">Work tracking links</string>
+    <string name="history_language_preset_ignored">Showing all history. Language preset “%1$s” is not applied here.</string>
+    <string name="history_language_preset_apply">Apply preset</string>
+    <string name="history_language_preset_show_all">Show all</string>
     <string name="bulk_tracker_link_title">Link favorites to tracker</string>
     <string name="bulk_tracker_no_accounts">Sign in under Tracking services before linking your favorites.</string>
     <string name="bulk_tracker_choose">Choose a tracker. Favorites are matched against the tracker library synced to this device: first by tracking-site links you already confirmed, then by titles and aliases that match exactly one entry.</string>
