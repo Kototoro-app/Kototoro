@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import org.skepsun.kototoro.reader.novel.tts.engine.SystemTtsFailure
 import org.skepsun.kototoro.reader.novel.tts.engine.TTSEngine
 import org.skepsun.kototoro.reader.novel.tts.model.AudioData
 import org.skepsun.kototoro.reader.novel.tts.model.Token
@@ -89,7 +90,10 @@ class Prefetcher(
     ): Pair<Int, AudioData>? {
         try {
             if (token.type == TokenType.PAUSE) {
-                val audio = engine.synthesize(token).getOrNull()
+                val audio = engine.synthesize(token).getOrElse {
+                    if (it is SystemTtsFailure) throw it
+                    null
+                }
                 return if (audio != null) index to audio else null
             }
 
@@ -97,7 +101,10 @@ class Prefetcher(
             val key = cache.buildCacheKey(token, engineId, currentVoiceId, speed, pitch)
             var audio = cache.get(key)
             if (audio == null) {
-                audio = engine.synthesize(token).getOrNull()
+                audio = engine.synthesize(token).getOrElse {
+                    if (it is SystemTtsFailure) throw it
+                    null
+                }
                 if (audio != null && !cache.put(key, audio)) {
                     Log.w(TAG, "Synthesized empty TTS audio for token index: $index")
                     return null
@@ -105,6 +112,8 @@ class Prefetcher(
             }
             return if (audio != null) index to audio else null
         } catch (e: CancellationException) {
+            throw e
+        } catch (e: SystemTtsFailure) {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "Failed to prefetch TTS for token index: $index", e)

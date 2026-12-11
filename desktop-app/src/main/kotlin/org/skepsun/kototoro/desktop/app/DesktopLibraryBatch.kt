@@ -77,7 +77,7 @@ internal fun DesktopLibrarySelectionBar(
                 SelectionAction.REMOVE -> (if (history) desktopText("library.selectionRemoveHistory")
                     else desktopText("library.selectionRemove")) to "remove"
                 SelectionAction.MOVE_TO_FOLDER -> uiString("favourites_folder_move") to "folder"
-                SelectionAction.EDIT_OVERRIDE -> error("Not offered by the desktop library")
+                SelectionAction.EDIT_OVERRIDE, SelectionAction.BIND_TRACKING -> error("Not offered by the desktop library")
             }
             val icon = when (action) {
                 SelectionAction.PIN -> rememberDesktopPainter(

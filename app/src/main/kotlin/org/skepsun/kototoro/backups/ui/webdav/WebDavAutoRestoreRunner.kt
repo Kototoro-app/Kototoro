@@ -195,6 +195,7 @@ class WebDavAutoRestoreRunner @Inject constructor(
             BackupSection.EXTENSION_GROUPS,
             BackupSection.TRACKS,
             BackupSection.TRACK_LOGS,
+            BackupSection.TRACKING_BINDINGS,
         )
         if (writerGeneration >= RemoteNamespace.V2.writerGeneration) {
             baseSections += BackupSection.ENTITY_GRAPH_ENTITIES

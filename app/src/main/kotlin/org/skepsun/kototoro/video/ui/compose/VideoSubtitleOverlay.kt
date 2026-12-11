@@ -46,6 +46,7 @@ internal data class VideoSubtitleOverlayState(
     val backgroundPaddingVerticalDp: Int = 6,
     val alignX: Int = 1,
     val bottomPositionDp: Int = 80,
+    val horizontalMarginDp: Int = 32,
     val edgeStyle: SubtitleEdgeStyle = SubtitleEdgeStyle.Default,
     val customFontPath: String? = null,
 )
@@ -69,7 +70,8 @@ internal fun VideoSubtitleOverlay(state: VideoSubtitleOverlayState) {
     val fontStyle = if (state.italic) FontStyle.Italic else FontStyle.Normal
     val textModifier = Modifier
         .fillMaxWidth()
-        .padding(start = 32.dp, end = 32.dp, bottom = state.bottomPositionDp.dp)
+        .padding(horizontal = state.horizontalMarginDp.dp)
+        .padding(bottom = state.bottomPositionDp.dp)
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
         // The background is its own layer so an outline drawn under the text stays above it.
         val backgroundModifier = textModifier

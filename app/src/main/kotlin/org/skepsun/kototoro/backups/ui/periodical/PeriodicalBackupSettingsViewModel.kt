@@ -335,6 +335,7 @@ class PeriodicalBackupSettingsViewModel @Inject constructor(
     private fun buildManualRestoreSections() = setOf(
         org.skepsun.kototoro.backups.domain.BackupSection.INDEX,
         org.skepsun.kototoro.backups.domain.BackupSection.HISTORY,
+        org.skepsun.kototoro.backups.domain.BackupSection.TRACKING_BINDINGS,
         org.skepsun.kototoro.backups.domain.BackupSection.CATEGORIES,
         org.skepsun.kototoro.backups.domain.BackupSection.FAVOURITES,
         org.skepsun.kototoro.backups.domain.BackupSection.BOOKMARKS,

@@ -279,6 +279,7 @@ abstract class MangaDao {
 			AND NOT EXISTS(SELECT * FROM suggestions WHERE suggestions.manga_id == manga.manga_id)
 			AND NOT EXISTS(SELECT * FROM scrobblings WHERE scrobblings.manga_id == manga.manga_id)
 			AND NOT EXISTS(SELECT * FROM local_index WHERE local_index.manga_id == manga.manga_id)
+			AND NOT EXISTS(SELECT 1 FROM tracking_site_links WHERE tracking_site_links.manga_id == manga.manga_id AND is_manual = 1)
 			AND manga.manga_id NOT IN (:idsToKeep)
         """,
     )
@@ -297,6 +298,7 @@ abstract class MangaDao {
 			AND NOT EXISTS(SELECT * FROM local_index WHERE local_index.manga_id == manga.manga_id)
 			AND NOT EXISTS(SELECT * FROM tracks WHERE tracks.manga_id == manga.manga_id)
 			AND NOT EXISTS(SELECT * FROM track_logs WHERE track_logs.manga_id == manga.manga_id)
+			AND NOT EXISTS(SELECT 1 FROM tracking_site_links WHERE tracking_site_links.manga_id == manga.manga_id AND is_manual = 1)
         """,
     )
     abstract suspend fun cleanupSyncResidue(): Int

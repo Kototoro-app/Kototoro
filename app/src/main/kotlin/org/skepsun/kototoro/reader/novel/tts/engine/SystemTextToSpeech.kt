@@ -2,9 +2,21 @@ package org.skepsun.kototoro.reader.novel.tts.engine
 
 import android.content.Context
 import android.speech.tts.TextToSpeech
+import android.speech.tts.Voice
 import android.util.Log
+import org.skepsun.kototoro.R
 
 private const val TAG = "SystemTextToSpeech"
+
+/** The platform engine owns the inventory, including voices that require an internet connection. */
+internal fun List<Voice>.sortedSystemVoices(): List<Voice> = sortedWith(
+    compareBy<Voice>({ it.locale.displayName }, { !it.isNetworkConnectionRequired }, { it.name }),
+)
+
+internal fun Voice.systemVoiceLabel(context: Context): String {
+    val transport = if (isNetworkConnectionRequired) R.string.tts_voice_network else R.string.tts_voice_on_device
+    return context.getString(R.string.tts_voice_catalog_label, locale.displayName, name, context.getString(transport))
+}
 
 /**
  * Opens the system text-to-speech engine and hands it to [onReady] once initialized, or null when no installed engine

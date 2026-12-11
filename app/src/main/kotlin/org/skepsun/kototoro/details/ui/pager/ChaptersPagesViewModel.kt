@@ -66,7 +66,6 @@ import org.skepsun.kototoro.core.parser.ContentRepository
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.core.model.getContentType
 import org.skepsun.kototoro.parsers.model.ContentType
-import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 
 import org.skepsun.kototoro.parsers.model.ContentState
 import org.skepsun.kototoro.reader.ui.ReaderActivity
@@ -579,12 +578,17 @@ abstract class ChaptersPagesViewModel(
             val chapter = chapters.value.find { it.chapter.id == chapterId }?.chapter ?: return@launchJob
             val repo = mangaRepositoryFactory.create(manga.source)
 
-            val candidates = runCatchingCancellable { repo.resolveVideoCandidates(chapter) }.getOrNull().orEmpty()
-            val options = candidates.filter { it.title.isNotBlank() }.distinctBy { it.title.trim() }
-
             videoQualitySizeJob?.cancel()
             videoQualitySizes.value = emptyMap()
-            // An empty list falls back to the default flow without a specific quality.
+            // A failure reaches the error snackbar (which can offer to solve a challenge) and an empty result
+            // gets its own message: offering a lone "Default" here would only queue a download that fails (#920).
+            val candidates = repo.resolveVideoCandidates(chapter)
+            if (candidates.isEmpty()) {
+                onShowMessage.call(R.string.video_download_no_streams)
+                return@launchJob
+            }
+            val options = candidates.filter { it.title.isNotBlank() }.distinctBy { it.title.trim() }
+            // A real stream with no supplied quality/server label can still download as Default.
             val defaultCandidate = if (snapshot.size == 1) {
                 resolveDownloadVideoCandidate(candidates, null, settings.preferredDownloadVideoQuality)
             } else {

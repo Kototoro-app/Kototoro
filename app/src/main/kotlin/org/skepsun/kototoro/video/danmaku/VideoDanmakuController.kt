@@ -15,6 +15,7 @@ class VideoDanmakuController {
     private var pendingSeekMs: Long? = null
     private var isEnabled = false
     private var isVisible = false
+    private var inPip = false
     private var positionProvider: (() -> Long)? = null
     private var playingProvider: (() -> Boolean)? = null
     private var hasData = false
@@ -131,6 +132,11 @@ class VideoDanmakuController {
         }
     }
 
+    fun setPipMode(enabled: Boolean) {
+        inPip = enabled
+        updateVisibility()
+    }
+
     fun seekTo(positionMs: Long) {
         if (isReady && hasData) {
             val controller = danmakuController ?: return
@@ -175,6 +181,6 @@ class VideoDanmakuController {
     fun isPrepared(): Boolean = hasData
 
     private fun updateVisibility() {
-        danmakuView?.visibility = if (isEnabled && isVisible && hasData) View.VISIBLE else View.GONE
+        danmakuView?.visibility = if (!inPip && isEnabled && isVisible && hasData) View.VISIBLE else View.GONE
     }
 }
