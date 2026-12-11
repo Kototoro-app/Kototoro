@@ -751,7 +751,6 @@ fun KototoroExploreHostRoute(
                             TrackingCategoryRow(
                                 rowKey = activeRow.row.category.id,
                                 title = stringResource(activeRow.row.category.nameResId),
-                                showTitle = false,
                                 items = activeRow.items,
                                 posterStyle = posterStyle,
                                 onItemClick = { item, sharedElementKey ->
