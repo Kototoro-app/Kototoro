@@ -4639,8 +4639,7 @@
     <string name="reader_scaling_upsampling">放大取樣</string>
     <string name="reader_scope_default">預設</string>
     <string name="reader_scope_this_title">僅目前作品</string>
-    <string name="history_language_preset_active">語言預設：%1$s</string>
-    <string name="history_language_preset_ignored">歷史頁已略過語言預設：%1$s</string>
-    <string name="history_language_preset_apply">使用預設</string>
-    <string name="history_language_preset_ignore">僅在此略過</string>
+    <string name="history_language_preset_ignored">歷史頁正在顯示全部紀錄，未套用語言預設「%1$s」</string>
+    <string name="history_language_preset_apply">套用預設</string>
+    <string name="history_language_preset_show_all">顯示全部</string>
 </resources>

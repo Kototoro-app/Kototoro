@@ -106,6 +106,27 @@ internal data class HistorySourcePresetFilter(
     val isBypassed: Boolean get() = preset != null && preset.id == bypassedPresetId
 }
 
+/** The History header's note about the language preset; only exists while the preset hides something. */
+data class HistorySourcePresetNotice(
+    val presetTitle: String,
+    val hiddenCount: Int,
+    val isBypassed: Boolean,
+)
+
+/**
+ * The language preset narrows History like every library page, but it is picked in the overflow menu
+ * (or fixed in settings when its filter is hidden), so nothing on the page shows that it hides entries,
+ * while "Continue reading" still opens them. Say so only when it hides at least one entry.
+ */
+internal fun historySourcePresetNotice(
+    rows: List<org.skepsun.kototoro.history.domain.library.HistoryCardEntry>,
+    filter: HistorySourcePresetFilter,
+): HistorySourcePresetNotice? {
+    val preset = filter.preset ?: return null
+    val hidden = rows.count { it.sourceName !in preset.sources }
+    return if (hidden == 0) null else HistorySourcePresetNotice(preset.title, hidden, filter.isBypassed)
+}
+
 /**
  * Gate for the history page's secondary header read. [dashboard] is subscribed once, when
  * [listReady] first reports that the list has data — two full-library readers on the cold
@@ -257,6 +278,12 @@ class HistoryListViewModel @Inject constructor(
         bypassedPresetId,
         ::HistorySourcePresetFilter,
     ).stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, HistorySourcePresetFilter())
+
+    internal val sourcePresetNotice: StateFlow<HistorySourcePresetNotice?> =
+        combine(historySnapshot, sourcePresetFilter) { snapshot, filter ->
+            historySourcePresetNotice(snapshot.rows, filter)
+        }.distinctUntilChanged()
+            .stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, null)
 
     fun toggleSourcePresetForHistory() {
         val filter = sourcePresetFilter.value

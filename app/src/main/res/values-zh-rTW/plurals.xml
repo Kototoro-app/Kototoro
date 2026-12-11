@@ -93,4 +93,7 @@
         <item quantity="one">顯示其餘 %d 個來源</item>
         <item quantity="other">顯示其餘 %d 個來源</item>
     </plurals>
+    <plurals name="history_language_preset_hidden">
+        <item quantity="other">語言預設「%1$s」隱藏了 %2$d 筆歷史紀錄</item>
+    </plurals>
 </resources>

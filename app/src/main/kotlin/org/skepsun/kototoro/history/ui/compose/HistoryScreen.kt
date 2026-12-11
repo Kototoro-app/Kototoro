@@ -21,6 +21,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -80,8 +82,7 @@ fun HistoryScreen(
     statsSummary: org.skepsun.kototoro.stats.domain.StatsDashboard? = null,
     libraryQuery: String = "",
     onClearLibraryQuery: () -> Unit = {},
-    sourcePresetTitle: String? = null,
-    isSourcePresetBypassed: Boolean = false,
+    sourcePresetNotice: org.skepsun.kototoro.history.ui.HistorySourcePresetNotice? = null,
     onToggleSourcePreset: () -> Unit = {},
     onEmptyActionClick: () -> Unit = {},
     onHeaderToggle: (String) -> Unit = {},
@@ -185,8 +186,7 @@ fun HistoryScreen(
                 statsSummary = statsSummary,
                 libraryQuery = libraryQuery,
                 onClearLibraryQuery = onClearLibraryQuery,
-                sourcePresetTitle = sourcePresetTitle,
-                isSourcePresetBypassed = isSourcePresetBypassed,
+                sourcePresetNotice = sourcePresetNotice,
                 onToggleSourcePreset = onToggleSourcePreset,
             )
         },
@@ -202,8 +202,7 @@ private fun HistoryHeader(
     statsSummary: org.skepsun.kototoro.stats.domain.StatsDashboard?,
     libraryQuery: String,
     onClearLibraryQuery: () -> Unit,
-    sourcePresetTitle: String?,
-    isSourcePresetBypassed: Boolean,
+    sourcePresetNotice: org.skepsun.kototoro.history.ui.HistorySourcePresetNotice?,
     onToggleSourcePreset: () -> Unit,
 ) {
     Column(
@@ -219,28 +218,38 @@ private fun HistoryHeader(
             )
             Spacer(modifier = Modifier.height(8.dp))
         }
-        if (sourcePresetTitle != null) {
+        if (sourcePresetNotice != null) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = AppLayoutTokens.screenHorizontalPadding),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = AppLayoutTokens.screenHorizontalPadding)
+                    .testTag(HISTORY_PRESET_NOTICE_TAG),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    text = stringResource(
-                        if (isSourcePresetBypassed) R.string.history_language_preset_ignored
-                        else R.string.history_language_preset_active,
-                        sourcePresetTitle,
-                    ),
+                    text = if (sourcePresetNotice.isBypassed) {
+                        stringResource(R.string.history_language_preset_ignored, sourcePresetNotice.presetTitle)
+                    } else {
+                        pluralStringResource(
+                            R.plurals.history_language_preset_hidden,
+                            sourcePresetNotice.hiddenCount,
+                            sourcePresetNotice.presetTitle,
+                            sourcePresetNotice.hiddenCount,
+                        )
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(onClick = onToggleSourcePreset) {
-                    Text(stringResource(
-                        if (isSourcePresetBypassed) R.string.history_language_preset_apply
-                        else R.string.history_language_preset_ignore,
-                    ))
+                    Text(
+                        stringResource(
+                            if (sourcePresetNotice.isBypassed) R.string.history_language_preset_apply
+                            else R.string.history_language_preset_show_all,
+                        ),
+                    )
                 }
             }
         }
@@ -320,3 +329,5 @@ private fun QuickFilter.withMacroOptionsFirst(): QuickFilter {
         },
     )
 }
+
+internal const val HISTORY_PRESET_NOTICE_TAG = "history_language_preset_notice"

@@ -4785,8 +4785,7 @@
     <string name="metadata_filter_year_next">下一年</string>
     <string name="metadata_filter_expanded">已展开</string>
     <string name="metadata_filter_collapsed">已收起</string>
-    <string name="history_language_preset_active">语言预设：%1$s</string>
-    <string name="history_language_preset_ignored">历史页已忽略语言预设：%1$s</string>
-    <string name="history_language_preset_apply">使用预设</string>
-    <string name="history_language_preset_ignore">仅此处忽略</string>
+    <string name="history_language_preset_ignored">历史页正在显示全部记录，未应用语言预设「%1$s」</string>
+    <string name="history_language_preset_apply">应用预设</string>
+    <string name="history_language_preset_show_all">显示全部</string>
 </resources>

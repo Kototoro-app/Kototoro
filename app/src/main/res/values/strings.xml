@@ -4834,8 +4834,7 @@
     <string name="metadata_filter_year_next">Next year</string>
     <string name="metadata_filter_expanded">Expanded</string>
     <string name="metadata_filter_collapsed">Collapsed</string>
-    <string name="history_language_preset_active">Language preset: %1$s</string>
-    <string name="history_language_preset_ignored">Language preset ignored here: %1$s</string>
-    <string name="history_language_preset_apply">Use preset</string>
-    <string name="history_language_preset_ignore">Ignore here</string>
+    <string name="history_language_preset_ignored">Showing all history. Language preset “%1$s” is not applied here.</string>
+    <string name="history_language_preset_apply">Apply preset</string>
+    <string name="history_language_preset_show_all">Show all</string>
 </resources>
