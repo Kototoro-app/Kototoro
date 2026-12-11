@@ -135,6 +135,7 @@ import org.skepsun.kototoro.core.ui.chapters.stripEpisodeLinePrefix
 import org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle
 import org.skepsun.kototoro.core.ui.compose.DetailsMediaStylePolicy
 import org.skepsun.kototoro.core.ui.compose.detailsMediaStylePolicy
+import org.skepsun.kototoro.core.ui.compose.resolveMediaFamily
 import org.skepsun.kototoro.details.ui.compose.pane.DetailsPaneHost
 import org.skepsun.kototoro.details.ui.compose.state.CompactDetailsPaneAnchor
 import org.skepsun.kototoro.details.ui.compose.state.rememberDetailsPaneState
@@ -448,7 +449,7 @@ internal fun DetailsScrollableContent(
             )
         }
         if (!preferLightweightFirstFrame &&
-            mediaStylePolicy.style == DetailsMediaStyle.NOVEL &&
+            resolveMediaFamily(resolvedContentType?.name) == DetailsMediaStyle.NOVEL &&
             !isWideAdaptiveLayout &&
             isWorkActionEnabled &&
             chapters.isNotEmpty()

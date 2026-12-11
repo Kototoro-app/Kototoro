@@ -61,6 +61,7 @@ import org.skepsun.kototoro.core.ui.compose.NovelEditorialSynopsisBody
 import org.skepsun.kototoro.core.ui.compose.NovelHeroHeaderContent
 import org.skepsun.kototoro.core.ui.compose.VideoHeroHeaderContent
 import org.skepsun.kototoro.core.ui.compose.detailsMediaStylePolicy
+import org.skepsun.kototoro.core.ui.compose.resolveMediaFamily
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusProperties
@@ -94,8 +95,6 @@ import org.skepsun.kototoro.core.image.tvboxSearchCoverModel
 import org.skepsun.kototoro.core.model.iconResId
 import org.skepsun.kototoro.core.model.titleResId
 import org.skepsun.kototoro.core.prefs.AppSettings
-import org.skepsun.kototoro.core.prefs.DetailsHeaderLayout
-import org.skepsun.kototoro.core.prefs.observeAsState
 import org.skepsun.kototoro.core.model.isNsfw
 import org.skepsun.kototoro.core.model.FavouriteCategory
 import org.skepsun.kototoro.core.ui.compose.sharedCoverMemoryCacheKey
@@ -377,9 +376,8 @@ fun DetailsHeader(
         }
     }
     val isNsfw = content?.isNsfw() == true
-    val headerLayout by settings.observeAsState(AppSettings.KEY_DETAILS_HEADER_LAYOUT) { detailsHeaderLayout }
-    val centeredHeader = mediaStylePolicy.style == DetailsMediaStyle.MANGA &&
-        headerLayout == DetailsHeaderLayout.CENTERED
+    val centeredHeader = mediaStylePolicy.centerCoverWithoutPanorama && !panoramaEnabled
+    val isVideoDetails = resolveMediaFamily(resolvedContentType?.name) == DetailsMediaStyle.VIDEO
     val headerTextAlignment = if (centeredHeader) TextAlign.Center else TextAlign.Start
     val renderCinemaHero = mediaStylePolicy.useCenteredHeroHeader && panoramaEnabled
     val authorClick: (() -> Unit)? = primaryAuthor?.let { name -> { onAuthorClick(name) } }
@@ -457,7 +455,7 @@ fun DetailsHeader(
                     }
                 },
                 primaryPlayAction = {
-                    if (showWorkActions) {
+                    if (showWorkActions && isVideoDetails) {
                         VideoDetailsPlayButtonRow(
                             playLabel = playActionLabel,
                             episodeSubtitle = currentEpisodeTitle.takeIf { historyInfo.canContinue },

@@ -2,10 +2,7 @@ package org.skepsun.kototoro.core.ui.compose
 
 import androidx.compose.runtime.Immutable
 
-/**
- * Distinct presentation for the three primary media families, chosen by the content type.
- * Android and desktop share these style decisions so Manga, Novel and Video details keep coherent visual identities.
- */
+/** The existing compact, editorial and centered cinema presentations, respectively. */
 enum class DetailsMediaStyle {
     MANGA,
     NOVEL,
@@ -31,15 +28,40 @@ data class DetailsMediaStylePolicy(
     val dominantBackgroundStrength: Float,
     val synopsisCollapsedMaxLines: Int,
     val synopsisLineHeightScale: Float,
+    val centerCoverWithoutPanorama: Boolean = false,
 )
 
-/**
- * The details presentation for a content type. It follows the content type alone: the per-type style choice was
- * removed, so a video is always shown as a video and a novel as a book (the panorama switch still decides whether a
- * video gets the centred cinema header).
- */
+/** Automatic presentation; callers without a custom selection retain the original behavior. */
 fun detailsMediaStylePolicy(contentTypeName: String?): DetailsMediaStylePolicy =
     detailsMediaStylePolicy(resolveMediaFamily(contentTypeName))
+
+/** Visual preference only. Media capabilities continue following the real content family. */
+@Immutable
+data class DetailsStyleSelection(
+    val custom: Boolean = false,
+    val manga: DetailsMediaStyle = DetailsMediaStyle.MANGA,
+    val novel: DetailsMediaStyle = DetailsMediaStyle.NOVEL,
+    val video: DetailsMediaStyle = DetailsMediaStyle.VIDEO,
+) {
+    fun styleFor(family: DetailsMediaStyle): DetailsMediaStyle = when (family) {
+        DetailsMediaStyle.MANGA -> manga
+        DetailsMediaStyle.NOVEL -> novel
+        DetailsMediaStyle.VIDEO -> video
+    }
+}
+
+fun detailsMediaStylePolicy(contentTypeName: String?, selection: DetailsStyleSelection): DetailsMediaStylePolicy {
+    val family = resolveMediaFamily(contentTypeName)
+    val media = detailsMediaStylePolicy(family)
+    if (!selection.custom || contentTypeName == null) return media
+    val visual = detailsMediaStylePolicy(selection.styleFor(family))
+    return visual.copy(
+        showPagesTab = media.showPagesTab,
+        showBookmarksTab = media.showBookmarksTab,
+        useInlineEpisodePreview = media.useInlineEpisodePreview,
+        centerCoverWithoutPanorama = visual.style == DetailsMediaStyle.VIDEO,
+    )
+}
 
 fun detailsMediaStylePolicy(style: DetailsMediaStyle): DetailsMediaStylePolicy = when (style) {
     DetailsMediaStyle.VIDEO -> DetailsMediaStylePolicy(

@@ -4366,9 +4366,10 @@
     <string name="details_rating_sync_to">同步到</string>
     <string name="details_rating_unavailable">开启社区评分或绑定追踪站以为此作品评分</string>
     <string name="details_start_playing">开始播放</string>
-    <string name="details_header_layout">漫画详情页布局</string>
-    <string name="details_header_layout_compact">紧凑</string>
-    <string name="details_header_layout_centered">居中</string>
+    <string name="details_style">详情页样式</string>
+    <string name="details_style_compact">紧凑</string>
+    <string name="details_style_editorial">书刊</string>
+    <string name="details_style_centered">居中</string>
     <string name="details_summary_cards">显示摘要卡片</string>
     <string name="details_summary_cards_summary">以圆角卡片显示作品的资料和简介</string>
     <string name="details_tracking_community_score">社区：%1$s</string>

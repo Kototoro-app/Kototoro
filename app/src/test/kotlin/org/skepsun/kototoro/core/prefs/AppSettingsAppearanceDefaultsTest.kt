@@ -14,6 +14,8 @@ import io.mockk.verify
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle
+import org.skepsun.kototoro.core.ui.compose.DetailsStyleSelection
 
 class AppSettingsAppearanceDefaultsTest {
 
@@ -50,23 +52,32 @@ class AppSettingsAppearanceDefaultsTest {
 	}
 
 	@Test
-	fun `manga details header defaults to compact`() {
-		AppSettings(context).detailsHeaderLayout shouldBe DetailsHeaderLayout.COMPACT
+	fun `details style defaults to automatic with one default per family`() {
+		AppSettings(context).detailsStyleSelection shouldBe DetailsStyleSelection()
 	}
 
 	@Test
-	fun `manga details header persists centered selection`() {
+	fun `mode and per-family style setters use independent keys`() {
 		val settings = AppSettings(context)
-		settings.detailsHeaderLayout = DetailsHeaderLayout.CENTERED
-		verify { editor.putString(AppSettings.KEY_DETAILS_HEADER_LAYOUT, "CENTERED") }
-		every { preferences.getString(AppSettings.KEY_DETAILS_HEADER_LAYOUT, any()) } returns "CENTERED"
-		AppSettings(context).detailsHeaderLayout shouldBe DetailsHeaderLayout.CENTERED
+		settings.customDetailsStylesEnabled = true
+		settings.setDetailsStyle(DetailsMediaStyle.MANGA, DetailsMediaStyle.VIDEO)
+		settings.setDetailsStyle(DetailsMediaStyle.NOVEL, DetailsMediaStyle.MANGA)
+		settings.setDetailsStyle(DetailsMediaStyle.VIDEO, DetailsMediaStyle.NOVEL)
+		verify { editor.putBoolean(AppSettings.KEY_DETAILS_STYLE_CUSTOM, true) }
+		verify { editor.putString(AppSettings.KEY_DETAILS_STYLE_MANGA, "VIDEO") }
+		verify { editor.putString(AppSettings.KEY_DETAILS_STYLE_NOVEL, "MANGA") }
+		verify { editor.putString(AppSettings.KEY_DETAILS_STYLE_VIDEO, "NOVEL") }
 	}
 
 	@Test
-	fun `unknown manga details header setting falls back to compact`() {
-		every { preferences.getString(AppSettings.KEY_DETAILS_HEADER_LAYOUT, any()) } returns "unsupported"
-		AppSettings(context).detailsHeaderLayout shouldBe DetailsHeaderLayout.COMPACT
+	fun `invalid per-family value falls back without changing the other families`() {
+		every { preferences.getBoolean(AppSettings.KEY_DETAILS_STYLE_CUSTOM, false) } returns true
+		every { preferences.getString(AppSettings.KEY_DETAILS_STYLE_MANGA, any()) } returns "unsupported"
+		every { preferences.getString(AppSettings.KEY_DETAILS_STYLE_NOVEL, any()) } returns "VIDEO"
+		AppSettings(context).detailsStyleSelection shouldBe DetailsStyleSelection(
+			custom = true,
+			novel = DetailsMediaStyle.VIDEO,
+		)
 	}
 
 	@Test

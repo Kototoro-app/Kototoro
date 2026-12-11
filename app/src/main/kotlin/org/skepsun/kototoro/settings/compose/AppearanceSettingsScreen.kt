@@ -35,7 +35,8 @@ import org.skepsun.kototoro.core.prefs.ColorScheme
 import org.skepsun.kototoro.core.prefs.HomeHeroBackground
 import org.skepsun.kototoro.core.prefs.HomeHeroContentLayout
 import org.skepsun.kototoro.core.prefs.HomeHeroMode
-import org.skepsun.kototoro.core.prefs.DetailsHeaderLayout
+import org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle
+import org.skepsun.kototoro.core.ui.compose.DetailsStyleSelection
 import org.skepsun.kototoro.core.prefs.ListToDetailsTransition
 import org.skepsun.kototoro.core.prefs.ListMode
 import org.skepsun.kototoro.core.prefs.InterfaceStyle
@@ -102,7 +103,7 @@ data class AppearanceSettingsUiState(
     val cardBadges: Set<String>,
     val mangaListBadges: Set<String>, // Keep for compatibility if needed, but we will use the others
     val isDescriptionExpanded: Boolean,
-    val detailsHeaderLayout: DetailsHeaderLayout,
+    val detailsStyle: DetailsStyleSelection,
     val isDetailsSummaryCardsEnabled: Boolean,
     val isPanoramaCoverEnabled: Boolean,
     val panoramaCoverSummary: String,
@@ -172,7 +173,8 @@ data class AppearanceSettingsOptions(
     val cardBadgeOptions: List<SettingsChoiceOption<String>>,
     val mangaListBadges: List<SettingsChoiceOption<String>>,
     val detailsTabs: List<SettingsChoiceOption<Int>>,
-    val detailsHeaderLayouts: List<SettingsChoiceOption<DetailsHeaderLayout>>,
+    val detailsStyleModes: List<SettingsChoiceOption<Boolean>>,
+    val detailsStyles: List<SettingsChoiceOption<DetailsMediaStyle>>,
     val searchSuggestionTypes: List<SettingsChoiceOption<SearchSuggestionType>>,
     val listToDetailsTransitionOptions: List<SettingsChoiceOption<ListToDetailsTransition>>,
     val navIndicatorStyleOptions: List<SettingsChoiceOption<NavIndicatorStyle>>,
@@ -238,7 +240,8 @@ fun AppearanceSettingsScreen(
     onCardBadgesChange: (Set<String>) -> Unit,
     onMangaListBadgesChange: (Set<String>) -> Unit,
     onDescriptionExpandedChange: (Boolean) -> Unit,
-    onDetailsHeaderLayoutChange: (DetailsHeaderLayout) -> Unit,
+    onDetailsStyleModeChange: (Boolean) -> Unit,
+    onDetailsStyleChange: (DetailsMediaStyle, DetailsMediaStyle) -> Unit,
     onDetailsSummaryCardsEnabledChange: (Boolean) -> Unit,
     onPanoramaCoverEnabledChange: (Boolean) -> Unit,
     onPanoramaSettingsClick: () -> Unit,
@@ -775,12 +778,29 @@ fun AppearanceSettingsScreen(
             ) {
                 item {
                     SettingsChoicePreference(
-                        title = stringResource(R.string.details_header_layout),
+                        title = stringResource(R.string.details_style),
                         iconRes = R.drawable.ic_images,
-                        value = state.detailsHeaderLayout,
-                        options = options.detailsHeaderLayouts,
-                        onValueChange = onDetailsHeaderLayoutChange,
+                        value = state.detailsStyle.custom,
+                        options = options.detailsStyleModes,
+                        onValueChange = onDetailsStyleModeChange,
                     )
+                }
+                if (state.detailsStyle.custom) {
+                    listOf(
+                        DetailsMediaStyle.MANGA to R.string.manga,
+                        DetailsMediaStyle.NOVEL to R.string.novel,
+                        DetailsMediaStyle.VIDEO to R.string.video,
+                    ).forEach { (family, title) ->
+                        item {
+                            SettingsChoicePreference(
+                                title = stringResource(title),
+                                iconRes = R.drawable.ic_images,
+                                value = state.detailsStyle.styleFor(family),
+                                options = options.detailsStyles,
+                                onValueChange = { onDetailsStyleChange(family, it) },
+                            )
+                        }
+                    }
                 }
                 item {
                     SettingsSwitchPreference(

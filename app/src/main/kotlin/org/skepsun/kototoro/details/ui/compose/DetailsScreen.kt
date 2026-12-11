@@ -6,7 +6,6 @@ package org.skepsun.kototoro.details.ui.compose
 import org.skepsun.kototoro.core.ui.adaptive.rememberAndroidTabletLayoutClass
 import org.skepsun.kototoro.core.ui.adaptive.TabletDetailsPanes
 import org.skepsun.kototoro.core.ui.adaptive.TabletLayoutClass
-import org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.runtime.derivedStateOf
 import android.os.Build
@@ -138,6 +137,8 @@ import org.skepsun.kototoro.core.ui.theme.LocalInterfaceStyle
 import org.skepsun.kototoro.core.ui.theme.LocalInterfaceStyleTokens
 import org.skepsun.kototoro.core.ui.theme.isDarkTheme
 import org.skepsun.kototoro.core.ui.compose.detailsMediaStylePolicy
+import org.skepsun.kototoro.core.ui.compose.resolveMediaFamily
+import org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import org.skepsun.kototoro.core.nav.ReaderIntent
@@ -400,7 +401,16 @@ private fun DetailsScreenContent(
         ?: content?.takeIf { it.canAutoDownloadNovelUpdates() }
     val novelAutoDownloadPolicies by viewModel.novelAutoDownloadPolicies.collectAsStateWithLifecycle()
     val contentType = resolvedMetadataContentType
-    val mediaStylePolicy = remember(contentType) { detailsMediaStylePolicy(contentType?.name) }
+    val detailsStyle by settings.observeAsState(
+        AppSettings.KEY_DETAILS_STYLE_CUSTOM,
+        AppSettings.KEY_DETAILS_STYLE_MANGA,
+        AppSettings.KEY_DETAILS_STYLE_NOVEL,
+        AppSettings.KEY_DETAILS_STYLE_VIDEO,
+    ) { detailsStyleSelection }
+    val mediaStylePolicy = remember(contentType, detailsStyle) {
+        detailsMediaStylePolicy(contentType?.name, detailsStyle)
+    }
+    val isVideoDetails = resolveMediaFamily(contentType?.name) == DetailsMediaStyle.VIDEO
     val chapters by viewModel.chapters.collectAsStateWithLifecycle(initialValue = emptyList())
     val selectedBranch by viewModel.selectedBranch.collectAsStateWithLifecycle(initialValue = null)
     LaunchedEffect(
@@ -1899,12 +1909,15 @@ private fun DetailsScreenContent(
                     }
                     val isVideoHeroPlayVisible by remember(
                         mediaStylePolicy,
+                        isVideoDetails,
                         panoramaPrefs.isEnabled,
                         isWideAdaptiveLayout,
                         density,
                     ) {
                         derivedStateOf {
-                            if (!mediaStylePolicy.useCenteredHeroHeader || !panoramaPrefs.isEnabled || isWideAdaptiveLayout) {
+                            if (!isVideoDetails || !mediaStylePolicy.useCenteredHeroHeader ||
+                                !panoramaPrefs.isEnabled || isWideAdaptiveLayout
+                            ) {
                                 false
                             } else {
                                 val thresholdPx = with(density) { 260.dp.toPx() }

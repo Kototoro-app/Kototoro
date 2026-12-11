@@ -34,7 +34,7 @@ import org.skepsun.kototoro.core.prefs.AppFontPreset
 import org.skepsun.kototoro.core.prefs.BackgroundArtworkSource
 import org.skepsun.kototoro.core.prefs.BackgroundStyle
 import org.skepsun.kototoro.core.prefs.ColorScheme
-import org.skepsun.kototoro.core.prefs.DetailsHeaderLayout
+import org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle
 import org.skepsun.kototoro.core.prefs.HomeHeroBackground
 import org.skepsun.kototoro.core.prefs.ListToDetailsTransition
 import org.skepsun.kototoro.core.prefs.HomeHeroContentLayout
@@ -194,8 +194,12 @@ fun AppearanceSettingsRoute(
     val favoritesTabsPosition = settings.observeAsState(AppSettings.KEY_FAVORITES_TABS_POSITION) { favoritesTabsPosition }.value
     val mangaListBadges = settings.observeAsState(AppSettings.KEY_MANGA_LIST_BADGES) { mangaListBadges }.value
     val isDescriptionExpanded = settings.observeAsState(AppSettings.KEY_COLLAPSE_DESCRIPTION) { isDescriptionExpanded }.value
-    val detailsHeaderLayout =
-        settings.observeAsState(AppSettings.KEY_DETAILS_HEADER_LAYOUT) { detailsHeaderLayout }.value
+    val detailsStyle = settings.observeAsState(
+        AppSettings.KEY_DETAILS_STYLE_CUSTOM,
+        AppSettings.KEY_DETAILS_STYLE_MANGA,
+        AppSettings.KEY_DETAILS_STYLE_NOVEL,
+        AppSettings.KEY_DETAILS_STYLE_VIDEO,
+    ) { detailsStyleSelection }.value
     val isDetailsSummaryCardsEnabled =
         settings.observeAsState(AppSettings.KEY_DETAILS_SUMMARY_CARDS) { isDetailsSummaryCardsEnabled }.value
     val isPanoramaCoverEnabled = settings.observeAsState(AppSettings.KEY_PANORAMA_ENABLED) { isPanoramaCoverEnabled }.value
@@ -391,9 +395,14 @@ fun AppearanceSettingsRoute(
         cardBadgeOptions = coordinator.buildCardBadgeOptions(),
         mangaListBadges = coordinator.buildMangaListBadgeOptions(),
         detailsTabs = coordinator.buildDetailsTabOptions(),
-        detailsHeaderLayouts = listOf(
-            SettingsChoiceOption(DetailsHeaderLayout.COMPACT, context.getString(R.string.details_header_layout_compact)),
-            SettingsChoiceOption(DetailsHeaderLayout.CENTERED, context.getString(R.string.details_header_layout_centered)),
+        detailsStyleModes = listOf(
+            SettingsChoiceOption(false, context.getString(R.string.automatic)),
+            SettingsChoiceOption(true, context.getString(R.string.custom)),
+        ),
+        detailsStyles = listOf(
+            SettingsChoiceOption(DetailsMediaStyle.MANGA, context.getString(R.string.details_style_compact)),
+            SettingsChoiceOption(DetailsMediaStyle.NOVEL, context.getString(R.string.details_style_editorial)),
+            SettingsChoiceOption(DetailsMediaStyle.VIDEO, context.getString(R.string.details_style_centered)),
         ),
         searchSuggestionTypes = coordinator.buildSearchSuggestionTypeOptions(),
         listToDetailsTransitionOptions = listToDetailsTransitionOptions,
@@ -452,7 +461,7 @@ fun AppearanceSettingsRoute(
         cardBadges = settings.observeAsState(AppSettings.KEY_CARD_BADGES) { cardBadges }.value,
         mangaListBadges = mangaListBadges,
         isDescriptionExpanded = isDescriptionExpanded,
-        detailsHeaderLayout = detailsHeaderLayout,
+        detailsStyle = detailsStyle,
         isDetailsSummaryCardsEnabled = isDetailsSummaryCardsEnabled,
         isPanoramaCoverEnabled = isPanoramaCoverEnabled,
         panoramaCoverSummary = panoramaCoverSummary,
@@ -554,7 +563,8 @@ fun AppearanceSettingsRoute(
         onCardBadgesChange = { settings.cardBadges = it },
         onMangaListBadgesChange = { settings.mangaListBadges = it },
         onDescriptionExpandedChange = { settings.isDescriptionExpanded = it },
-        onDetailsHeaderLayoutChange = { settings.detailsHeaderLayout = it },
+        onDetailsStyleModeChange = { settings.customDetailsStylesEnabled = it },
+        onDetailsStyleChange = settings::setDetailsStyle,
         onDetailsSummaryCardsEnabledChange = { settings.isDetailsSummaryCardsEnabled = it },
         onPanoramaCoverEnabledChange = { settings.isPanoramaCoverEnabled = it },
         onPanoramaSettingsClick = onOpenPanoramaSettings,
