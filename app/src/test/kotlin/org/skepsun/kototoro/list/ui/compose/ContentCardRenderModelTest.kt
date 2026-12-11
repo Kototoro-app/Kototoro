@@ -12,6 +12,14 @@ import org.skepsun.kototoro.parsers.model.ContentType
 class ContentCardRenderModelTest {
 
     @Test
+    fun `source subtitle preserves tags or alternate title and updates without remapping`() {
+        assertEquals("MangaDex", contentCardSubtitleWithSource(null, "MangaDex"))
+        assertEquals("Action · Mihon", contentCardSubtitleWithSource("Action", "Mihon"))
+        assertEquals("Action · MangaDex", contentCardSubtitleWithSource("Action", "MangaDex"))
+        assertEquals("Alternate title", contentCardSubtitleWithSource("Alternate title", " "))
+    }
+
+    @Test
     fun `detailed content is projected to immutable card text and badge values`() {
         val content = Content(
             id = 42L,

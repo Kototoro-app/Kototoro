@@ -85,12 +85,10 @@ class HistoryCardMapperTest {
     private fun request(
         row: HistoryCardEntry,
         mode: ListMode = ListMode.LIST,
-        sourceLabel: String? = "TEST",
     ) = HistoryCardModelRequest(
         row = row,
         mode = mode,
         progressMode = ProgressIndicatorMode.NONE,
-        sourceLabel = sourceLabel,
         brokenTitle = "(broken)",
         tagTint = { 0 },
     )
@@ -119,22 +117,24 @@ class HistoryCardMapperTest {
     }
 
     @Test
-    fun `list mode joins tags subtitle and source label`() {
-        val model = buildHistoryCardModel(request(row()))
+    fun `list mode keeps the tags separate from the dynamic source key`() {
+        val model = buildHistoryCardModel(request(row(sourceName = "MIHON_123")))
 
         assertTrue(model is ContentCompactListModel)
         model as ContentCompactListModel
-        assertEquals("Action, Comedy · TEST", model.subtitle)
+        assertEquals("Action, Comedy", model.subtitle)
+        assertEquals("MIHON_123", model.manga.source.name)
         assertEquals(row().uiId, model.id)
     }
 
     @Test
     fun `detailed mode uses alt title subtitle with chips`() {
-        val model = buildHistoryCardModel(request(row(), mode = ListMode.DETAILED_LIST))
+        val model = buildHistoryCardModel(request(row(sourceName = "TSUNDOKU_456"), mode = ListMode.DETAILED_LIST))
 
         assertTrue(model is ContentDetailedListModel)
         model as ContentDetailedListModel
-        assertEquals("Alpha Alt · TEST", model.subtitle)
+        assertEquals("Alpha Alt", model.subtitle)
+        assertEquals("TSUNDOKU_456", model.manga.source.name)
         assertEquals(listOf("Action", "Comedy"), model.tags.map { it.title })
     }
 

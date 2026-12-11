@@ -483,6 +483,7 @@ fun KototoroContentListScreen(
                                 if (listModel is ContentCompactListModel) {
                                     KototoroContentCardList(
                                         item = listModel,
+                                        showSourceInSubtitle = displaySection == ListDisplaySection.HISTORY,
                                         isSelected = listModel.id in selectedItemsIds,
                                         isHighlighted = listModel.id == highlightedItemId,
                                         sharedTransitionEnabled = sharedTransitionEnabled,
@@ -554,6 +555,7 @@ fun KototoroContentListScreen(
                                 if (listModel is ContentDetailedListModel) {
                                     KototoroContentCardDetailedList(
                                         item = listModel,
+                                        showSourceInSubtitle = displaySection == ListDisplaySection.HISTORY,
                                         isSelected = listModel.id in selectedItemsIds,
                                         isHighlighted = listModel.id == highlightedItemId,
                                         sharedTransitionEnabled = sharedTransitionEnabled,
