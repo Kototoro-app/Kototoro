@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.onStart
+import kotlinx.serialization.json.Json
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.image.AvifAnimationDeviceProfile
 import org.skepsun.kototoro.core.image.AvifAnimationPolicy
@@ -1069,6 +1070,22 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
     var tvBoxRepoUrls: Set<String>
         get() = prefs.getStringSet(KEY_TVBOX_REPOS, null) ?: emptySet()
         set(value) = prefs.edit { putStringSet(KEY_TVBOX_REPOS, value) }
+
+    /**
+     * User-given names of repositories that are persisted as a bare URL list (LNReader, Legado, TVBox),
+     * keyed by the unified repository id. Without an entry the name is derived from the URL.
+     */
+    val repositoryCustomNames: Map<String, String>
+        get() = prefs.getString(KEY_REPOSITORY_CUSTOM_NAMES, null)
+            ?.let { runCatching { Json.decodeFromString<Map<String, String>>(it) }.getOrNull() }
+            .orEmpty()
+
+    /** A blank or null [name] restores the derived one. */
+    fun setRepositoryCustomName(repositoryId: String, name: String?) {
+        val names = repositoryCustomNames.toMutableMap()
+        if (name.isNullOrBlank()) names.remove(repositoryId) else names[repositoryId] = name.trim()
+        prefs.edit { putString(KEY_REPOSITORY_CUSTOM_NAMES, Json.encodeToString<Map<String, String>>(names)) }
+    }
 
     var isReaderAutoscrollPauseOnUi: Boolean
         get() = prefs.getBoolean(KEY_READER_AUTOSCROLL_PAUSE_ON_UI, true)
@@ -3858,6 +3875,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_LNREADER_REPOS = "lnreader_repository_urls"
         const val KEY_LEGADO_REPOS = "legado_repository_urls"
         const val KEY_TVBOX_REPOS = "tvbox_repository_urls"
+        const val KEY_REPOSITORY_CUSTOM_NAMES = "repository_custom_names"
         const val KEY_SOURCES_GRID = "sources_grid"
         const val KEY_SHOW_SOURCE_ON_CARDS = "show_source_on_cards"
         const val KEY_SHARED_ELEMENT_TRANSITIONS = "shared_element_transitions"

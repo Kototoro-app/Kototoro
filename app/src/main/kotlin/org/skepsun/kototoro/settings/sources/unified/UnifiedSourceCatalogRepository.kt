@@ -162,13 +162,16 @@ class UnifiedSourceCatalogRepository @Inject constructor(
         val tvBoxRepos = settings.observeAsFlow(AppSettings.KEY_TVBOX_REPOS) {
             tvBoxRepoUrls
         }
+        val customNames = settings.observeAsFlow(AppSettings.KEY_REPOSITORY_CUSTOM_NAMES) {
+            repositoryCustomNames
+        }
         return combine(
-            externalRepos,
+            combine(externalRepos, customNames, ::Pair),
             lnReaderRepos,
             legadoRepos,
             tvBoxRepos,
             database.getJsonSourceDao().observeAll(),
-        ) { external, lnReader, legado, tvBox, jsonSources ->
+        ) { (external, names), lnReader, legado, tvBox, jsonSources ->
             val configured = external.map { it.toUnifiedRepositoryItem(isPreset = false) } +
                 lnReader.map { url ->
                     val preset = UnifiedRecommendedRepositories.all.firstOrNull { item ->
@@ -231,7 +234,9 @@ class UnifiedSourceCatalogRepository @Inject constructor(
                 } +
                 jsonSources.toJsonRepositoryItems()
 
-            configured.distinctBy { it.id }.withPresetRepositories()
+            configured.distinctBy { it.id }
+                .map { item -> names[item.id]?.let { item.copy(name = it) } ?: item }
+                .withPresetRepositories()
         }.catch { e ->
             Log.e("UnifiedSourceCatalog", "Error in observeRepositories flow", e)
             emit(emptyList())

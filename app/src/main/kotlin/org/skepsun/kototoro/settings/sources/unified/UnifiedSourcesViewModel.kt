@@ -893,6 +893,7 @@ class UnifiedSourcesViewModel @Inject constructor(
                     return false
                 }
                 val packageItem = fetchAvailableLegadoPackage(cleanUrl, title)
+                settings.setRepositoryCustomName(repositoryIdForAction(kind, cleanUrl), title)
                 settings.legadoRepoUrls = settings.legadoRepoUrls + cleanUrl
                 availableJsonPackages.update { packages ->
                     (packages.filterNot { it.repositoryId == packageItem.repositoryId } + packageItem)
@@ -916,6 +917,7 @@ class UnifiedSourcesViewModel @Inject constructor(
                     return false
                 }
                 val packageItem = fetchAvailableTvBoxPackage(cleanUrl, title)
+                settings.setRepositoryCustomName(repositoryIdForAction(kind, cleanUrl), title)
                 settings.tvBoxRepoUrls = settings.tvBoxRepoUrls + cleanUrl
                 availableJsonPackages.update { packages ->
                     (packages.filterNot { it.repositoryId == packageItem.repositoryId } + packageItem)
@@ -924,7 +926,7 @@ class UnifiedSourcesViewModel @Inject constructor(
                 emitMessage(appContext.getString(R.string.unified_sources_repository_added))
                 true
             }
-            UnifiedSourceKind.LNREADER -> addLnReaderRepository(cleanUrl)
+            UnifiedSourceKind.LNREADER -> addLnReaderRepository(cleanUrl, title)
             UnifiedSourceKind.CLOUDSTREAM,
             UnifiedSourceKind.MIHON,
             UnifiedSourceKind.ANIYOMI,
@@ -1044,6 +1046,7 @@ class UnifiedSourcesViewModel @Inject constructor(
             UnifiedSourceKind.LEGADO -> {
                 if (settings.legadoRepoUrls.containsRepositoryUrl(repository.url)) {
                     settings.legadoRepoUrls = settings.legadoRepoUrls.withoutRepositoryUrl(repository.url)
+                    settings.setRepositoryCustomName(repository.id, null)
                     availableJsonPackages.update { packages ->
                         packages.filterNot { it.repositoryId == repository.id }
                     }
@@ -1055,6 +1058,7 @@ class UnifiedSourcesViewModel @Inject constructor(
             UnifiedSourceKind.TVBOX -> {
                 if (settings.tvBoxRepoUrls.containsRepositoryUrl(repository.url)) {
                     settings.tvBoxRepoUrls = settings.tvBoxRepoUrls.withoutRepositoryUrl(repository.url)
+                    settings.setRepositoryCustomName(repository.id, null)
                     availableJsonPackages.update { packages ->
                         packages.filterNot { it.repositoryId == repository.id }
                     }
@@ -1068,6 +1072,7 @@ class UnifiedSourcesViewModel @Inject constructor(
             }
             UnifiedSourceKind.LNREADER -> {
                 settings.lnReaderRepoUrls = settings.lnReaderRepoUrls - repository.url
+                settings.setRepositoryCustomName(repository.id, null)
                 refreshAvailableLnReaderPackages()
                 emitMessage(appContext.getString(R.string.unified_sources_repository_deleted))
             }
@@ -1113,10 +1118,15 @@ class UnifiedSourcesViewModel @Inject constructor(
             // External repositories are only added after the trust dialog; keep the old one until then.
             pendingRepositoryEdit = if (awaitsTrust) oldRepository to ready else null
             val replacing = if (awaitsTrust && oldRepository.kind == newKind) externalBaseUrlFor(oldRepository) else null
+            // The dialog is prefilled with the current name. For a URL-list repository that never got a custom
+            // one, an untouched value is derived from the old URL and must not stick to the new one.
+            val keepsDerivedName = trimmedName == oldRepository.name &&
+                isUrlListRepository(oldRepository) &&
+                oldRepository.id !in settings.repositoryCustomNames
             val added = addRepositoryFromUrlImpl(
                 newKind,
                 trimmedUrl,
-                trimmedName.takeIf { it.isNotBlank() },
+                trimmedName.takeIf { it.isNotBlank() && !keepsDerivedName },
                 true,
                 replacingExternalBaseUrl = replacing,
             )
@@ -1137,21 +1147,8 @@ class UnifiedSourcesViewModel @Inject constructor(
         when (repository.kind) {
             UnifiedSourceKind.LEGADO,
             UnifiedSourceKind.TVBOX -> {
-                val isUrlListRepo = if (repository.kind == UnifiedSourceKind.LEGADO) {
-                    settings.legadoRepoUrls.containsRepositoryUrl(repository.url)
-                } else {
-                    settings.tvBoxRepoUrls.containsRepositoryUrl(repository.url)
-                }
-                if (isUrlListRepo) {
-                    val packageItem = if (repository.kind == UnifiedSourceKind.LEGADO) {
-                        fetchAvailableLegadoPackage(repository.url, newName)
-                    } else {
-                        fetchAvailableTvBoxPackage(repository.url, newName)
-                    }
-                    availableJsonPackages.update { packages ->
-                        (packages.filterNot { it.repositoryId == repository.id } + packageItem)
-                            .sortedBy { it.name.lowercase() }
-                    }
+                if (isUrlListRepository(repository)) {
+                    settings.setRepositoryCustomName(repository.id, newName)
                 } else {
                     jsonSourceManager.observeAllJsonSources()
                         .first()
@@ -1164,6 +1161,7 @@ class UnifiedSourcesViewModel @Inject constructor(
                         }
                 }
             }
+            UnifiedSourceKind.LNREADER -> settings.setRepositoryCustomName(repository.id, newName)
             UnifiedSourceKind.CLOUDSTREAM,
             UnifiedSourceKind.MIHON,
             UnifiedSourceKind.ANIYOMI,
@@ -1177,9 +1175,15 @@ class UnifiedSourcesViewModel @Inject constructor(
                 extensionRepoRepository.rename(type, baseUrl, newName)
             }
             UnifiedSourceKind.NATIVE,
-            UnifiedSourceKind.JS,
-            UnifiedSourceKind.LNREADER -> Unit
+            UnifiedSourceKind.JS -> Unit
         }
+    }
+
+    private fun isUrlListRepository(repository: UnifiedSourceRepositoryItem): Boolean = when (repository.kind) {
+        UnifiedSourceKind.LEGADO -> settings.legadoRepoUrls.containsRepositoryUrl(repository.url)
+        UnifiedSourceKind.TVBOX -> settings.tvBoxRepoUrls.containsRepositoryUrl(repository.url)
+        UnifiedSourceKind.LNREADER -> true
+        else -> false
     }
 
     private suspend fun restoreCapturedSourceState(newRepositoryId: String, captured: List<UnifiedSourceItem>) {
@@ -1804,12 +1808,13 @@ class UnifiedSourcesViewModel @Inject constructor(
         }
     }
 
-    private suspend fun addLnReaderRepository(url: String): Boolean {
+    private suspend fun addLnReaderRepository(url: String, title: String?): Boolean {
         val current = settings.lnReaderRepoUrls
         if (url in current) {
             emitMessage(appContext.getString(R.string.unified_sources_repository_already_exists))
             return false
         }
+        settings.setRepositoryCustomName(repositoryIdForAction(UnifiedSourceKind.LNREADER, url), title)
         settings.lnReaderRepoUrls = current + url
         refreshAvailableLnReaderPackages()
         emitMessage(appContext.getString(R.string.unified_sources_repository_added))
@@ -2212,6 +2217,7 @@ class UnifiedSourcesViewModel @Inject constructor(
         val installedBySourceId = installedLnReaderPackages.associateBy { it.id.substringAfterLast(':') }
         val handledPluginIds = LinkedHashSet<String>()
         val handledInstalledIds = LinkedHashSet<String>()
+        val repositoryNames = repositories.associate { it.id to it.name }
         val availablePackages = availablePlugins.map { available ->
             val plugin = available.plugin
             val installedPackage = installedByPluginId[plugin.id]
@@ -2220,10 +2226,11 @@ class UnifiedSourcesViewModel @Inject constructor(
                 handledPluginIds += plugin.id
                 handledInstalledIds += installedPackage.id
             }
-            available.toUnifiedPackageItem(
+            val item = available.toUnifiedPackageItem(
                 installedPackage = installedPackage,
                 isInstalling = installingPackageIds.contains(available.packageId),
             )
+            repositoryNames[item.repositoryId]?.let { item.copy(repositoryName = it) } ?: item
         }
         val installedWithoutCatalogMatch = packages.filterNot { item ->
             item.kind == UnifiedSourceKind.LNREADER && (item.packageName in handledPluginIds || item.id in handledInstalledIds)
@@ -2241,12 +2248,23 @@ class UnifiedSourcesViewModel @Inject constructor(
         val installedById = packages
             .filter { it.kind == UnifiedSourceKind.LEGADO || it.kind == UnifiedSourceKind.TVBOX }
             .associateBy { it.id }
+        val repositoryNames = repositories.associate { it.id to it.name }
         val mergedPackages = availablePackages.map { available ->
-            installedById[available.id]?.copy(
-                repositoryId = available.repositoryId,
-                repositoryName = available.repositoryName,
-                jsonPayload = available.jsonPayload,
-            ) ?: available
+            val name = repositoryNames[available.repositoryId]
+            val named = if (name == null) {
+                available
+            } else {
+                available.copy(
+                    name = name,
+                    repositoryName = name,
+                    jsonPayload = available.jsonPayload?.copy(sourceTitle = name),
+                )
+            }
+            installedById[named.id]?.copy(
+                repositoryId = named.repositoryId,
+                repositoryName = named.repositoryName,
+                jsonPayload = named.jsonPayload,
+            ) ?: named
         }
         val availableIds = availablePackages.mapTo(HashSet()) { it.id }
         return copy(
