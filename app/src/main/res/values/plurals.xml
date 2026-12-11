@@ -100,4 +100,12 @@
         <item quantity="one">Show %d more source</item>
         <item quantity="other">Show %d more sources</item>
     </plurals>
+    <plurals name="history_language_preset_hidden">
+        <item quantity="one">Language preset “%1$s” hides %2$d history entry</item>
+        <item quantity="other">Language preset “%1$s” hides %2$d history entries</item>
+    </plurals>
+    <plurals name="bulk_tracker_unbound_entries">
+        <item quantity="one">%d unlinked entry in the synced library</item>
+        <item quantity="other">%d unlinked entries in the synced library</item>
+    </plurals>
 </resources>

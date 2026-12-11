@@ -26,6 +26,9 @@ enum class SelectionAction {
 
     /** Favourites only: put the selected works into a folder of the category. */
     MOVE_TO_FOLDER,
+
+    /** Favourites only: preview tracker links for the selected works. */
+    BIND_TRACKING,
 }
 
 /** Hosts resolve labels/icons and capabilities; layout and action dispatch are shared. */

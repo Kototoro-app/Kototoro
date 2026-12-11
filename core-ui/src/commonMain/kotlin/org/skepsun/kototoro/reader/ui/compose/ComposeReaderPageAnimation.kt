@@ -111,32 +111,6 @@ private fun resolveCoverPageTransform(
 
 private const val COVER_PAGE_EPSILON = 0.001f
 
-fun resolveAdvancedNavigationProgress(
-    anchorPage: Int,
-    currentPage: Int,
-    currentPageOffsetFraction: Float,
-): Float = ((currentPage - anchorPage) + currentPageOffsetFraction).coerceIn(-1f, 1f)
-
-fun resolveAdvancedAnimationAnchor(
-    anchorPage: Int,
-    currentPage: Int,
-    currentPageOffsetFraction: Float,
-    isScrollInProgress: Boolean,
-): Int {
-    if (currentPage == anchorPage) return anchorPage
-    if (abs(currentPageOffsetFraction) < COVER_PAGE_EPSILON) return currentPage
-    if (!isScrollInProgress) return anchorPage
-
-    val unboundedProgress = (currentPage - anchorPage) + currentPageOffsetFraction
-    return if (abs(unboundedProgress) > 1f + COVER_PAGE_EPSILON) {
-        // A new navigation started before the previous Pager animation became
-        // idle. Commit the completed adjacent page as the next animation anchor.
-        currentPage
-    } else {
-        anchorPage
-    }
-}
-
 private fun resolveSimulationPageTransform(
     pageOffset: Float,
     isVertical: Boolean,

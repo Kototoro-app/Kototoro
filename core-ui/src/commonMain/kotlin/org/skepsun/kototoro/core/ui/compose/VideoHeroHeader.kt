@@ -52,9 +52,8 @@ private const val VideoCollapsedTitleMaxLines = 3
 private const val VideoExpandedTitleMaxLines = 6
 
 /**
- * Centered cinema hero header shared between Android and desktop video details pages.
- * Leaves a clear poster focal zone at the top (`heroClearanceHeight`), followed by centered title,
- * condensed metadata line, source/tracking chips, primary play button, progress bar and quick actions.
+ * Cinema hero header shared between Android and desktop. The clearance at the top leaves the backdrop
+ * visible. Callers can keep centered text or put a separate portrait poster beside the title.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -74,10 +73,12 @@ fun VideoHeroHeaderContent(
     sourceChips: @Composable () -> Unit = {},
     primaryPlayAction: @Composable () -> Unit = {},
     quickActions: @Composable () -> Unit = {},
+    sidePosterSlot: (@Composable () -> Unit)? = null,
 ) {
     var isTitleExpanded by rememberSaveable(title) { mutableStateOf(false) }
     var canExpandTitle by remember(title) { mutableStateOf(false) }
     val coverLabel = uiString("details_cover")
+    val titleAlignment = if (sidePosterSlot != null) TextAlign.Start else TextAlign.Center
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -97,11 +98,11 @@ fun VideoHeroHeaderContent(
                         .clip(RoundedCornerShape(16.dp))
                         .tvFocusable(
                             shape = RoundedCornerShape(16.dp),
-                            enabled = onCoverClick != null,
+                            enabled = onCoverClick != null && sidePosterSlot == null,
                             addFocusTarget = false,
                         )
                         .then(
-                            if (onCoverClick != null) {
+                            if (onCoverClick != null && sidePosterSlot == null) {
                                 Modifier
                                     .semantics { contentDescription = coverLabel }
                                     .clickable(role = Role.Button, onClick = onCoverClick)
@@ -109,108 +110,127 @@ fun VideoHeroHeaderContent(
                                 Modifier
                             },
                         )
-                        .testTag("video-hero-cover-tap"),
+                        .then(if (sidePosterSlot == null) Modifier.testTag("video-hero-cover-tap") else Modifier),
                     contentAlignment = Alignment.Center,
                 ) {
                     posterSlot?.invoke()
                 }
             }
 
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 560.dp)
-                    .then(
-                        if (onHeroBoundsChanged != null) {
-                            Modifier.onGloballyPositioned { coords ->
-                                val bounds = coords.boundsInRoot()
-                                onHeroBoundsChanged(bounds.top, bounds.bottom)
-                            }
-                        } else {
-                            Modifier
-                        },
-                    ),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                    color = titleColor,
-                    textAlign = TextAlign.Center,
-                    maxLines = if (isTitleExpanded) VideoExpandedTitleMaxLines else VideoCollapsedTitleMaxLines,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .animateContentSize()
-                        .then(
-                            if (canExpandTitle && !isTitleExpanded) {
-                                Modifier
-                                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                                    .drawWithContent {
-                                        drawContent()
-                                        drawRect(
-                                            brush = Brush.verticalGradient(
-                                                colors = listOf(Color.Black, Color.Transparent),
-                                                startY = size.height * 0.62f,
-                                                endY = size.height,
-                                            ),
-                                            blendMode = BlendMode.DstIn,
-                                        )
-                                    }
-                            } else {
-                                Modifier
-                            },
-                        )
-                        .tvFocusable(shape = RoundedCornerShape(8.dp), enabled = canExpandTitle, addFocusTarget = false)
-                        .clickable(enabled = canExpandTitle) { isTitleExpanded = !isTitleExpanded }
-                        .testTag("video-hero-title"),
-                    onTextLayout = { result ->
-                        val overflows = result.hasVisualOverflow || result.lineCount > VideoCollapsedTitleMaxLines
-                        if (canExpandTitle != overflows) canExpandTitle = overflows
-                    },
-                )
-
-                if (alternateTitlesText.isNotBlank()) {
+            val hasSidePoster = sidePosterSlot != null
+            val contentHorizontalAlignment = if (hasSidePoster) Alignment.Start else Alignment.CenterHorizontally
+            val titleBlock: @Composable (Modifier) -> Unit = { blockModifier ->
+                Column(
+                    modifier = blockModifier,
+                    horizontalAlignment = contentHorizontalAlignment,
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
                     Text(
-                        text = alternateTitlesText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = secondaryTextColor,
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-
-                if (metadataSummary.isNotBlank()) {
-                    Text(
-                        text = metadataSummary,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = secondaryTextColor,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
+                        text = title,
+                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                        color = titleColor,
+                        textAlign = titleAlignment,
+                        maxLines = if (isTitleExpanded) VideoExpandedTitleMaxLines else VideoCollapsedTitleMaxLines,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 2.dp)
+                            .animateContentSize()
                             .then(
-                                if (onMetadataClick != null) {
+                                if (canExpandTitle && !isTitleExpanded) {
                                     Modifier
-                                        .tvFocusable(shape = RoundedCornerShape(8.dp), addFocusTarget = false)
-                                        .clickable(role = Role.Button, onClick = onMetadataClick)
+                                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                                        .drawWithContent {
+                                            drawContent()
+                                            drawRect(
+                                                brush = Brush.verticalGradient(
+                                                    colors = listOf(Color.Black, Color.Transparent),
+                                                    startY = size.height * 0.62f,
+                                                    endY = size.height,
+                                                ),
+                                                blendMode = BlendMode.DstIn,
+                                            )
+                                        }
                                 } else {
                                     Modifier
                                 },
                             )
-                            .testTag("video-hero-metadata-line"),
+                            .tvFocusable(shape = RoundedCornerShape(8.dp), enabled = canExpandTitle, addFocusTarget = false)
+                            .clickable(enabled = canExpandTitle) { isTitleExpanded = !isTitleExpanded }
+                            .testTag("video-hero-title"),
+                        onTextLayout = { result ->
+                            val overflows = result.hasVisualOverflow || result.lineCount > VideoCollapsedTitleMaxLines
+                            if (canExpandTitle != overflows) canExpandTitle = overflows
+                        },
                     )
+
+                    if (alternateTitlesText.isNotBlank()) {
+                        Text(
+                            text = alternateTitlesText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = secondaryTextColor,
+                            textAlign = titleAlignment,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+
+                    if (metadataSummary.isNotBlank()) {
+                        Text(
+                            text = metadataSummary,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = secondaryTextColor,
+                            textAlign = titleAlignment,
+                            maxLines = if (hasSidePoster) 2 else 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 2.dp)
+                                .then(
+                                    if (onMetadataClick != null) {
+                                        Modifier
+                                            .tvFocusable(shape = RoundedCornerShape(8.dp), addFocusTarget = false)
+                                            .clickable(role = Role.Button, onClick = onMetadataClick)
+                                    } else {
+                                        Modifier
+                                    },
+                                )
+                                .testTag("video-hero-metadata-line"),
+                        )
+                    }
                 }
+            }
+            val titleRowModifier = Modifier
+                .widthIn(max = 560.dp)
+                .fillMaxWidth()
+                .then(
+                    if (onHeroBoundsChanged != null) {
+                        Modifier.onGloballyPositioned { coords ->
+                            val bounds = coords.boundsInRoot()
+                            onHeroBoundsChanged(bounds.top, bounds.bottom)
+                        }
+                    } else {
+                        Modifier
+                    },
+                )
+            if (sidePosterSlot != null) {
+                Row(
+                    modifier = titleRowModifier,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.testTag("video-hero-side-poster")) { sidePosterSlot() }
+                    titleBlock(Modifier.weight(1f))
+                }
+            } else {
+                titleBlock(titleRowModifier)
             }
 
             FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                modifier = Modifier
+                    .widthIn(max = 560.dp)
+                    .fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, contentHorizontalAlignment),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 sourceChips()

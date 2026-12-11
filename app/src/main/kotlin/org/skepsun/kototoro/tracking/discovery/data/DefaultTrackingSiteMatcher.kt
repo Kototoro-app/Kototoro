@@ -156,7 +156,7 @@ class DefaultTrackingSiteMatcher @Inject constructor(
         service: ScrobblerService,
         contentId: Long,
     ) {
-        db.getTrackingSiteDao().deleteLinksByManga(service.id, contentId)
+        db.getTrackingSiteDao().forgetBinding(service.id, contentId, System.currentTimeMillis())
     }
 
     private fun buildCandidateQueries(content: Content): List<String> {

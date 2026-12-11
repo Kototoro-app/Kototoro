@@ -52,6 +52,12 @@ class SharedMigrationTest {
             db.getPreferencesDao().upsert(prefs.copy(isChaptersReversed = true))
             assertTrue(db.getPreferencesDao().find(MANGA_ID)!!.isChaptersReversed)
 
+            // v93: an explicit unlink has durable state without changing any of the old library rows.
+            val tracking = db.getTrackingSiteDao()
+            assertTrue(tracking.findUnlinks().isEmpty())
+            tracking.forgetBinding(2, MANGA_ID, 111)
+            assertEquals(111L, tracking.findUnlink(2, MANGA_ID)?.removedAt)
+
             // v87: the schedule table exists and keeps a row for the work.
             val schedule = TrackScheduleEntity(MANGA_ID, fetchInterval = 3, nextCheckTime = 456, failCount = 1)
             db.getTrackScheduleDao().upsert(schedule)

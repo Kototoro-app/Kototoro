@@ -30,6 +30,8 @@ enum class BackupSection(
     WORK_HISTORY("work_history"),
     WORK_FAVOURITES("work_favourites"),
     WORK_STATS("work_stats"),
+    /** Optional Kototoro section; older readers ignore it without affecting other sections. */
+    TRACKING_BINDINGS("tracking_bindings"),
     ;
 
     companion object {
