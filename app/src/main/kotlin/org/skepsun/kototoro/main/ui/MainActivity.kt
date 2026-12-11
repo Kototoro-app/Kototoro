@@ -56,6 +56,7 @@ import org.skepsun.kototoro.main.ui.compose.ComposeAppNavBarDelegator
 import org.skepsun.kototoro.main.ui.compose.KototoroApp
 import org.skepsun.kototoro.main.ui.compose.MainAppState
 import org.skepsun.kototoro.parsers.model.Content
+import org.skepsun.kototoro.reader.ui.ReaderState
 import org.skepsun.kototoro.parsers.model.ContentType
 import org.skepsun.kototoro.search.domain.ALL_SEARCH_CONTENT_KINDS
 import org.skepsun.kototoro.search.domain.AdvancedSearchParams
@@ -490,10 +491,7 @@ class MainActivity : BaseComposeActivity(), SystemInstallLauncherHost {
 
         installSpaceResumeObserverIfEnabled()
         viewModel.onOpenReader.observeEvent(this) { request ->
-            router.openReader(
-                manga = request.content,
-                state = request.state,
-            )
+            openResumeDestination(request.content, request.state, request.localVideoUrl)
         }
         viewModel.onFirstStart.observeEvent(this) { this.router.showWelcomeSheet() }
         viewModel.isBottomNavPinned.observe(this, ::setNavbarPinned)
@@ -639,11 +637,22 @@ class MainActivity : BaseComposeActivity(), SystemInstallLauncherHost {
         if (spaceResumeObserverInstalled || !settings.isEntitySpaceEnabled) return
         spaceResumeObserverInstalled = true
         spaceResumeViewModel.onOpenReader.observeEvent(this) { request ->
-            router.openReader(
-                manga = request.content,
-                contentTypeOverride = request.contentType,
-                state = request.state,
-            )
+            openResumeDestination(request.content, request.state, request.localVideoUrl, request.contentType)
+        }
+    }
+
+    private fun openResumeDestination(
+        content: Content,
+        state: ReaderState?,
+        localVideoUrl: String?,
+        contentType: ContentType? = null,
+    ) {
+        if (localVideoUrl != null) {
+            // History cards don't carry episode lists. Open the indexed file directly,
+            // without requiring a remote details request before starting the player.
+            router.openVideo(localVideoUrl, manga = content, state = state)
+        } else {
+            router.openReader(manga = content, state = state, contentTypeOverride = contentType)
         }
     }
 

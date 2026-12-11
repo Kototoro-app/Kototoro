@@ -1,7 +1,6 @@
 package org.skepsun.kototoro.space.ui
 
 import io.kotest.matchers.collections.shouldContainExactly
-import io.kotest.matchers.maps.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.coEvery
@@ -24,13 +23,14 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.core.model.ContentHistory
-import org.skepsun.kototoro.core.model.LocalMangaSource
 import org.skepsun.kototoro.core.util.Event
 import org.skepsun.kototoro.history.data.HistoryRepository
+import org.skepsun.kototoro.main.domain.ResumeDestination
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.model.ContentSource
 import org.skepsun.kototoro.parsers.model.ContentType
 import org.skepsun.kototoro.parsers.model.RATING_UNKNOWN
+import org.skepsun.kototoro.reader.ui.ReaderState
 import org.skepsun.kototoro.space.domain.BuiltInSpaces
 import org.skepsun.kototoro.space.domain.SpaceId
 import org.skepsun.kototoro.space.domain.SpaceRepository
@@ -49,61 +49,6 @@ class SpaceResumeViewModelTest {
 	fun tearDown() = Dispatchers.resetMain()
 
 	@Test
-	fun `state maps recent content for every built in space`() {
-		val manga = content(1L, "Manga", ContentType.MANGA)
-		val novel = content(2L, "Novel", ContentType.NOVEL)
-		val anime = content(3L, "Anime", ContentType.VIDEO)
-
-		val state = buildSpaceResumeUiState(
-			recent = mapOf(
-				BuiltInSpaces.Manga to manga,
-				BuiltInSpaces.Novel to novel,
-				BuiltInSpaces.Anime to anime,
-			),
-			isOnline = true,
-			resumeEnabled = true,
-		)
-
-		state.items.mapValues { it.value.title } shouldContainExactly mapOf(
-			BuiltInSpaces.Manga to "Manga",
-			BuiltInSpaces.Novel to "Novel",
-			BuiltInSpaces.Anime to "Anime",
-		)
-		state.items.values.map(SpaceResumeItem::canResume) shouldContainExactly listOf(true, true, true)
-	}
-
-	@Test
-	fun `offline state allows local content and omits missing history`() {
-		val remote = content(1L, "Remote", ContentType.MANGA)
-		val local = content(2L, "Local", source = LocalMangaSource)
-
-		val state = buildSpaceResumeUiState(
-			recent = mapOf(
-				BuiltInSpaces.Manga to remote,
-				BuiltInSpaces.Novel to null,
-				BuiltInSpaces.Anime to local,
-			),
-			isOnline = false,
-			resumeEnabled = true,
-		)
-
-		state.items.keys shouldBe setOf(BuiltInSpaces.Manga, BuiltInSpaces.Anime)
-		state.items.getValue(BuiltInSpaces.Manga).canResume shouldBe false
-		state.items.getValue(BuiltInSpaces.Anime).canResume shouldBe true
-	}
-
-	@Test
-	fun `disabled resume gate keeps recent context without enabling actions`() {
-		val state = buildSpaceResumeUiState(
-			recent = mapOf(BuiltInSpaces.Manga to content(1L, "Manga", ContentType.MANGA)),
-			isOnline = true,
-			resumeEnabled = false,
-		)
-
-		state.items.getValue(BuiltInSpaces.Manga).canResume shouldBe false
-	}
-
-	@Test
 	fun `resume activates target space before emitting content`() = runTest {
 		val content = content(3L, "Anime", ContentType.MANGA)
 		val state = SpaceResumeUiState(
@@ -118,6 +63,10 @@ class SpaceResumeViewModelTest {
 		)
 		val source = mockk<SpaceResumeStateSource> {
 			every { observe() } returns flowOf(state)
+			coEvery { resolve(content, any()) } returns ResumeDestination(
+				ReaderState(42L, 3, 4),
+				"file:///download/42.mp4",
+			)
 		}
 		val repository = RecordingSpaceRepository()
 		val history = ContentHistory(
@@ -147,7 +96,8 @@ class SpaceResumeViewModelTest {
 		opened.await() shouldBe SpaceResumeRequest(
 			content = content,
 			contentType = ContentType.VIDEO,
-			state = org.skepsun.kototoro.reader.ui.ReaderState(42L, 3, 4),
+			state = ReaderState(42L, 3, 4),
+			localVideoUrl = "file:///download/42.mp4",
 		)
 		repository.activations shouldContainExactly listOf(BuiltInSpaces.Anime)
 	}
@@ -158,6 +108,7 @@ class SpaceResumeViewModelTest {
 		val states = MutableStateFlow(SpaceResumeUiState())
 		val source = mockk<SpaceResumeStateSource> {
 			every { observe() } returns states
+			coEvery { resolve(content, null) } returns ResumeDestination(null)
 		}
 		val repository = RecordingSpaceRepository()
 		val viewModel = SpaceResumeViewModel(

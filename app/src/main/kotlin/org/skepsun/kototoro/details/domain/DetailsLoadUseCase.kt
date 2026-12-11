@@ -68,7 +68,11 @@ class DetailsLoadUseCase @Inject constructor(
     private val mangaDatabase: org.skepsun.kototoro.core.db.MangaDatabase,
 ) {
 
-    operator fun invoke(intent: ContentIntent, force: Boolean): Flow<ContentDetails> = flow {
+    operator fun invoke(
+        intent: ContentIntent,
+        force: Boolean,
+        preferLocalWhenOffline: Boolean = false,
+    ): Flow<ContentDetails> = flow {
         val intentManga = requireNotNull(mangaDataRepository.resolveIntent(intent, withChapters = true)) {
             "Cannot resolve intent $intent"
         }
@@ -81,15 +85,19 @@ class DetailsLoadUseCase @Inject constructor(
                 "repaired=${repairedManga?.traceSummary()} resolvedManga=${manga.traceSummary()}",
         )
         val override = mangaDataRepository.getOverride(manga.id)
-        emit(
-            ContentDetails(
-                manga = manga,
-                localContent = null,
-                override = override,
-                description = manga.description?.parseAsHtml(withImages = false),
-                isLoaded = false,
-            ),
-        )
+        // A reader opened offline must not start fetching pages from the cached remote
+        // chapter list before the local downloads have been applied.
+        if (!preferLocalWhenOffline || !networkState.isOfflineOrRestricted()) {
+            emit(
+                ContentDetails(
+                    manga = manga,
+                    localContent = null,
+                    override = override,
+                    description = manga.description?.parseAsHtml(withImages = false),
+                    isLoaded = false,
+                ),
+            )
+        }
         if (manga.isLocal) {
             loadLocal(manga, override, force)
         } else {

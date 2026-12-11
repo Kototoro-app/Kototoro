@@ -111,31 +111,37 @@ private suspend fun updateIndex(rootKeys: Set<String>) {
 
     suspend fun get(mangaId: Long, withDetails: Boolean): LocalContent? {
         updateIfRequired()
-        var path = db.getLocalContentIndexDao().findPath(mangaId)
-        if (path == null && mutex.isLocked) { // wait for updating complete
-            path = mutex.withLock { db.getLocalContentIndexDao().findPath(mangaId) }
-        }
-        if (path == null) {
-            return null
-        }
-    return runCatchingCancellable {
-        val uri = path.toUri()
-        if (uri.scheme == null) {
-            val dir = File(path)
-            val novel = localNovelRepositoryProvider.get().getLocalNovel(dir, withDetails)
-            if (novel != null) return@runCatchingCancellable novel
-            LocalContentParser(dir).getContent(withDetails)
-        } else {
-            // A downloaded folder keeps the remote url in its manga, so the indexed path is the location.
-            (localContentRepositoryProvider.get().getLinkedVideoDirectoryContent(uri, withDetails)
-                ?: LocalContentParser(uri).getContent(withDetails)).copy(storageUri = uri)
-        }
-    }.onFailure {
-        it.printStackTraceDebug()
-    }.getOrNull()?.let { content ->
-        if (content.manga.id == mangaId) content else content.copy(manga = content.manga.copy(id = mangaId))
+        return getIndexed(mangaId, withDetails, waitForPendingUpdate = true)
     }
-}
+
+    /** Resolve an indexed root without starting a library scan or rewriting the index. */
+    internal suspend fun getIndexed(
+        mangaId: Long,
+        withDetails: Boolean,
+        waitForPendingUpdate: Boolean = false,
+    ): LocalContent? {
+        val dao = db.getLocalContentIndexDao()
+        val path = dao.findPath(mangaId)
+            ?: (if (waitForPendingUpdate && mutex.isLocked) mutex.withLock { dao.findPath(mangaId) } else null)
+            ?: return null
+        return runCatchingCancellable {
+            val uri = path.toUri()
+            if (uri.scheme == null) {
+                val dir = File(path)
+                val novel = localNovelRepositoryProvider.get().getLocalNovel(dir, withDetails)
+                if (novel != null) return@runCatchingCancellable novel
+                LocalContentParser(dir).getContent(withDetails)
+            } else {
+                // A downloaded folder keeps the remote url in its manga, so the indexed path is the location.
+                (localContentRepositoryProvider.get().getLinkedVideoDirectoryContent(uri, withDetails)
+                    ?: LocalContentParser(uri).getContent(withDetails)).copy(storageUri = uri)
+            }
+        }.onFailure {
+            it.printStackTraceDebug()
+        }.getOrNull()?.let { content ->
+            if (content.manga.id == mangaId) content else content.copy(manga = content.manga.copy(id = mangaId))
+        }
+    }
 
     suspend operator fun contains(mangaId: Long): Boolean {
         return db.getLocalContentIndexDao().findPath(mangaId) != null

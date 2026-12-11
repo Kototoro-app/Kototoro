@@ -1264,7 +1264,7 @@ class ReaderViewModel @Inject constructor(
                         skipBoundaryLoadOnce.set(true)
                         content.value = ReaderContent(getSplitPagesSnapshot(), readingState.value)
                 }
-                detailsLoadUseCase(intent, force = false).collect(collector)
+                detailsLoadUseCase(intent, force = false, preferLocalWhenOffline = true).collect(collector)
                 // A chapter opened from the subscriptions feed may be newer than the cached snapshot: refresh once.
                 val requestedChapterId = savedStateHandle.get<ReaderState>(ReaderIntent.EXTRA_STATE)?.chapterId
                 if (readingState.value == null && exception == null && requestedChapterId != null &&
