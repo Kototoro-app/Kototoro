@@ -1035,7 +1035,7 @@
     <string name="replace_rule_deleted">Aturan dihapus</string>
     <string name="replace_rule_imported">%d aturan diimpor</string>
     <string name="reader_settings_common_tab">Umum</string>
-    <string name="_continue_play">Lanjutkan pemutaran</string>
+    <string name="_continue_play">Lanjutkan menonton</string>
     <string name="clear_video_cache">Hapus singgahan video</string>
     <string name="clear_video_proxy_cache">Hapus singgahan proksi video</string>
     <string name="clear_torrent_cache">Hapus singgahan torrent</string>
