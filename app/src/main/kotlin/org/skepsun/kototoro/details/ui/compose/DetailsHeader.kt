@@ -89,6 +89,8 @@ import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.BackdropQuality
 import com.kyant.shapes.RoundedRectangle
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.cloudstream.model.CloudstreamSource
+import org.skepsun.kototoro.cloudstream.runtime.CloudstreamMetadataCodec
 import org.skepsun.kototoro.core.image.tvboxSearchCoverModel
 import org.skepsun.kototoro.core.model.iconResId
 import org.skepsun.kototoro.core.model.titleResId
@@ -319,9 +321,19 @@ fun DetailsHeader(
         metadataSourceOption?.trackingService != null &&
         visibleSupplementalMetadataProperties.isNotEmpty()
 
-    val normalizedCoverUrl = coverUrl?.takeIfUsableImageUri()
-    val normalizedFallbackCoverUrl = fallbackCoverUrl?.takeIfUsableImageUri()
-    var hasCoverLoadFailed by remember(normalizedCoverUrl) { mutableStateOf(false) }
+    // Video extensions can provide both a portrait poster and a separate panorama. Keep the
+    // portrait in the frame; the screen independently uses largeCoverUrl for its backdrop.
+    val posterCandidates = if (mediaStylePolicy.useVideoHeroBackdrop) {
+        listOf(fallbackCoverUrl, coverUrl)
+    } else {
+        listOf(coverUrl, fallbackCoverUrl)
+    }
+    val usablePosterUrls = remember(posterCandidates) {
+        posterCandidates.mapNotNull { it?.takeIfUsableImageUri() }.distinct()
+    }
+    val normalizedCoverUrl = usablePosterUrls.firstOrNull()
+    val normalizedFallbackCoverUrl = usablePosterUrls.getOrNull(1)
+    var hasCoverLoadFailed by remember(usablePosterUrls) { mutableStateOf(false) }
     val currentCoverUrl = if (hasCoverLoadFailed && normalizedFallbackCoverUrl != null) {
         normalizedFallbackCoverUrl
     } else {
@@ -380,12 +392,24 @@ fun DetailsHeader(
     val headerRating = metaRatingValue ?: ratingLabel
 
     val stateLabel = state?.let { stringResource(it.titleResId) } ?: stringResource(R.string.unknown)
-    val videoMetadataSummary = remember(stateLabel, chapterProgressLabel) {
-        listOfNotNull(
-            stateLabel,
-            chapterProgressLabel.takeIf { it != "-" },
-        ).joinToString(" · ")
+    val videoSourceMetadata = remember(renderCinemaHero, content?.source, content?.sourceData) {
+        content?.takeIf { renderCinemaHero && it.source is CloudstreamSource }
+            ?.let { CloudstreamMetadataCodec.decodeContent(it.sourceData) }
     }
+    val suppliedYear = videoSourceMetadata?.year?.takeIf { it > 0 }?.toString()
+    val suppliedRuntime = videoSourceMetadata?.durationMinutes?.takeIf { it > 0 }?.let { minutes ->
+        when {
+            minutes < 60 -> stringResource(R.string.stats_duration_minutes, minutes)
+            minutes % 60 == 0 -> stringResource(R.string.stats_duration_hours, minutes / 60)
+            else -> stringResource(R.string.stats_duration_hours_minutes, minutes / 60, minutes % 60)
+        }
+    }
+    val videoMetadataSummary = listOfNotNull(
+        suppliedYear,
+        suppliedRuntime,
+        stateLabel.takeIf { state != null },
+        chapterProgressLabel.takeIf { it != "-" },
+    ).joinToString(" · ")
     val playActionLabel = if (historyInfo.canContinue) {
         stringResource(R.string._continue_play)
     } else {
@@ -406,13 +430,41 @@ fun DetailsHeader(
                 title = titleForDisplay,
                 alternateTitlesText = alternateTitlesText,
                 metadataSummary = videoMetadataSummary,
-                heroClearanceHeight = if (isWideAdaptiveLayout) 128.dp else 164.dp,
+                heroClearanceHeight = when {
+                    coverModel == null && sharedElementKey == null -> 0.dp
+                    isWideAdaptiveLayout -> 96.dp
+                    else -> 116.dp
+                },
                 titleColor = immersiveTitleColor,
                 secondaryTextColor = immersiveTitleColor.copy(alpha = 0.78f),
                 progressPercent = historyInfo.percent.takeIf { historyInfo.history != null && it > 0f },
-                onCoverClick = { onCoverClick(currentCoverUrl) },
                 onMetadataClick = onOpenChapters,
                 onHeroBoundsChanged = onInfoCardBoundsSync,
+                sidePosterSlot = if (coverModel != null || sharedElementKey != null) {
+                    {
+                        DetailsCoverFrame(
+                            coverModel = coverModel,
+                            contentDescription = displayTitle,
+                            showNsfwBadge = isNsfw,
+                            sourceName = content?.source?.name,
+                            ownerKey = content?.url,
+                            coverUrl = currentCoverUrl,
+                            sharedElementKey = sharedElementKey,
+                            topBadgeText = headerRating,
+                            topBadgeIconRes = R.drawable.ic_star_small,
+                            onTopBadgeClick = onMetaRatingClick,
+                            onClick = { onCoverClick(currentCoverUrl) },
+                            onState = { state ->
+                                if (state is coil3.compose.AsyncImagePainter.State.Error) {
+                                    hasCoverLoadFailed = true
+                                }
+                            },
+                            modifier = Modifier.width(108.dp),
+                        )
+                    }
+                } else {
+                    null
+                },
                 sourceChips = {
                     if (metadataDisplayModel != null || readingDisplayModel != null) {
                         DetailsSourceSummaryRow(
