@@ -63,6 +63,7 @@ class SettingsSearchHelper @Inject constructor(
         ), SettingsDestination.AppearanceBadgesSettings, R.string.badges_in_lists)
         addAppearanceItems(listOf(
             "description_collapse" to R.string.collapse_long_description,
+            AppSettings.KEY_DETAILS_HEADER_LAYOUT to R.string.details_header_layout,
             AppSettings.KEY_DETAILS_SUMMARY_CARDS to R.string.details_summary_cards,
             "panorama_enabled" to R.string.pref_panorama_cover,
             "pages_tab" to R.string.show_pages_thumbs,

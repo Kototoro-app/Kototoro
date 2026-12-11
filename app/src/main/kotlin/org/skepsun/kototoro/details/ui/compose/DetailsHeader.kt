@@ -79,6 +79,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -93,6 +94,8 @@ import org.skepsun.kototoro.core.image.tvboxSearchCoverModel
 import org.skepsun.kototoro.core.model.iconResId
 import org.skepsun.kototoro.core.model.titleResId
 import org.skepsun.kototoro.core.prefs.AppSettings
+import org.skepsun.kototoro.core.prefs.DetailsHeaderLayout
+import org.skepsun.kototoro.core.prefs.observeAsState
 import org.skepsun.kototoro.core.model.isNsfw
 import org.skepsun.kototoro.core.model.FavouriteCategory
 import org.skepsun.kototoro.core.ui.compose.sharedCoverMemoryCacheKey
@@ -374,6 +377,10 @@ fun DetailsHeader(
         }
     }
     val isNsfw = content?.isNsfw() == true
+    val headerLayout by settings.observeAsState(AppSettings.KEY_DETAILS_HEADER_LAYOUT) { detailsHeaderLayout }
+    val centeredHeader = mediaStylePolicy.style == DetailsMediaStyle.MANGA &&
+        headerLayout == DetailsHeaderLayout.CENTERED
+    val headerTextAlignment = if (centeredHeader) TextAlign.Center else TextAlign.Start
     val renderCinemaHero = mediaStylePolicy.useCenteredHeroHeader && panoramaEnabled
     val authorClick: (() -> Unit)? = primaryAuthor?.let { name -> { onAuthorClick(name) } }
     // The score sits on the cover badge; the rating section below has the breakdown.
@@ -651,11 +658,7 @@ fun DetailsHeader(
                 },
             )
         } else {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.Top,
-        ) {
+        val cover: @Composable () -> Unit = {
             DetailsCoverFrame(
                 coverModel = coverModel,
                 contentDescription = displayTitle,
@@ -680,15 +683,16 @@ fun DetailsHeader(
                         alpha = (1f - coverCollapseProgress) * coverVisualAlphaProvider().coerceIn(0f, 1f)
                     },
             )
-
+        }
+        val titleAndActions: @Composable (Modifier) -> Unit = { modifier ->
             Column(
-                modifier = Modifier
-                    .weight(1f)
+                modifier = modifier
                     .graphicsLayer {
                         val textCollapseProgress = ((collapseProgressProvider() - 0.08f) / 0.44f).coerceIn(0f, 1f)
                         alpha = 1f - textCollapseProgress
                     },
                 verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalAlignment = if (centeredHeader) Alignment.CenterHorizontally else Alignment.Start,
             ) {
                 SelectionContainer(
                     modifier = Modifier
@@ -740,6 +744,7 @@ fun DetailsHeader(
                             .clickable(enabled = canExpandTitle) {
                                 isTitleExpanded = !isTitleExpanded
                             },
+                        textAlign = headerTextAlignment,
                         maxLines = detailsTitleMaxLines(isTitleExpanded),
                         overflow = TextOverflow.Ellipsis,
                         onTextLayout = { textLayoutResult ->
@@ -755,6 +760,7 @@ fun DetailsHeader(
                     Text(
                         text = alternateTitlesText,
                         style = MaterialTheme.typography.labelMedium.copy(lineHeight = 16.sp),
+                        textAlign = headerTextAlignment,
                         color = if (panoramaEnabled) {
                             immersiveTitleColor.copy(alpha = 0.82f)
                         } else {
@@ -843,6 +849,25 @@ fun DetailsHeader(
                         )
                     }
                 }
+            }
+        }
+        if (centeredHeader) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                cover()
+                titleAndActions(Modifier.fillMaxWidth())
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                cover()
+                titleAndActions(Modifier.weight(1f))
             }
         }
         }

@@ -10,6 +10,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
+import io.mockk.verify
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -46,6 +47,26 @@ class AppSettingsAppearanceDefaultsTest {
 		val settings = AppSettings(context)
 
 		settings.isModernDetailsDockEnabled shouldBe true
+	}
+
+	@Test
+	fun `manga details header defaults to compact`() {
+		AppSettings(context).detailsHeaderLayout shouldBe DetailsHeaderLayout.COMPACT
+	}
+
+	@Test
+	fun `manga details header persists centered selection`() {
+		val settings = AppSettings(context)
+		settings.detailsHeaderLayout = DetailsHeaderLayout.CENTERED
+		verify { editor.putString(AppSettings.KEY_DETAILS_HEADER_LAYOUT, "CENTERED") }
+		every { preferences.getString(AppSettings.KEY_DETAILS_HEADER_LAYOUT, any()) } returns "CENTERED"
+		AppSettings(context).detailsHeaderLayout shouldBe DetailsHeaderLayout.CENTERED
+	}
+
+	@Test
+	fun `unknown manga details header setting falls back to compact`() {
+		every { preferences.getString(AppSettings.KEY_DETAILS_HEADER_LAYOUT, any()) } returns "unsupported"
+		AppSettings(context).detailsHeaderLayout shouldBe DetailsHeaderLayout.COMPACT
 	}
 
 	@Test

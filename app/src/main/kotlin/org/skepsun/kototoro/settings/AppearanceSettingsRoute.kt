@@ -34,6 +34,7 @@ import org.skepsun.kototoro.core.prefs.AppFontPreset
 import org.skepsun.kototoro.core.prefs.BackgroundArtworkSource
 import org.skepsun.kototoro.core.prefs.BackgroundStyle
 import org.skepsun.kototoro.core.prefs.ColorScheme
+import org.skepsun.kototoro.core.prefs.DetailsHeaderLayout
 import org.skepsun.kototoro.core.prefs.HomeHeroBackground
 import org.skepsun.kototoro.core.prefs.ListToDetailsTransition
 import org.skepsun.kototoro.core.prefs.HomeHeroContentLayout
@@ -193,6 +194,8 @@ fun AppearanceSettingsRoute(
     val favoritesTabsPosition = settings.observeAsState(AppSettings.KEY_FAVORITES_TABS_POSITION) { favoritesTabsPosition }.value
     val mangaListBadges = settings.observeAsState(AppSettings.KEY_MANGA_LIST_BADGES) { mangaListBadges }.value
     val isDescriptionExpanded = settings.observeAsState(AppSettings.KEY_COLLAPSE_DESCRIPTION) { isDescriptionExpanded }.value
+    val detailsHeaderLayout =
+        settings.observeAsState(AppSettings.KEY_DETAILS_HEADER_LAYOUT) { detailsHeaderLayout }.value
     val isDetailsSummaryCardsEnabled =
         settings.observeAsState(AppSettings.KEY_DETAILS_SUMMARY_CARDS) { isDetailsSummaryCardsEnabled }.value
     val isPanoramaCoverEnabled = settings.observeAsState(AppSettings.KEY_PANORAMA_ENABLED) { isPanoramaCoverEnabled }.value
@@ -388,6 +391,10 @@ fun AppearanceSettingsRoute(
         cardBadgeOptions = coordinator.buildCardBadgeOptions(),
         mangaListBadges = coordinator.buildMangaListBadgeOptions(),
         detailsTabs = coordinator.buildDetailsTabOptions(),
+        detailsHeaderLayouts = listOf(
+            SettingsChoiceOption(DetailsHeaderLayout.COMPACT, context.getString(R.string.details_header_layout_compact)),
+            SettingsChoiceOption(DetailsHeaderLayout.CENTERED, context.getString(R.string.details_header_layout_centered)),
+        ),
         searchSuggestionTypes = coordinator.buildSearchSuggestionTypeOptions(),
         listToDetailsTransitionOptions = listToDetailsTransitionOptions,
         navIndicatorStyleOptions = coordinator.buildNavIndicatorStyleOptions(),
@@ -445,6 +452,7 @@ fun AppearanceSettingsRoute(
         cardBadges = settings.observeAsState(AppSettings.KEY_CARD_BADGES) { cardBadges }.value,
         mangaListBadges = mangaListBadges,
         isDescriptionExpanded = isDescriptionExpanded,
+        detailsHeaderLayout = detailsHeaderLayout,
         isDetailsSummaryCardsEnabled = isDetailsSummaryCardsEnabled,
         isPanoramaCoverEnabled = isPanoramaCoverEnabled,
         panoramaCoverSummary = panoramaCoverSummary,
@@ -546,6 +554,7 @@ fun AppearanceSettingsRoute(
         onCardBadgesChange = { settings.cardBadges = it },
         onMangaListBadgesChange = { settings.mangaListBadges = it },
         onDescriptionExpandedChange = { settings.isDescriptionExpanded = it },
+        onDetailsHeaderLayoutChange = { settings.detailsHeaderLayout = it },
         onDetailsSummaryCardsEnabledChange = { settings.isDetailsSummaryCardsEnabled = it },
         onPanoramaCoverEnabledChange = { settings.isPanoramaCoverEnabled = it },
         onPanoramaSettingsClick = onOpenPanoramaSettings,

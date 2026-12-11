@@ -35,6 +35,7 @@ import org.skepsun.kototoro.core.prefs.ColorScheme
 import org.skepsun.kototoro.core.prefs.HomeHeroBackground
 import org.skepsun.kototoro.core.prefs.HomeHeroContentLayout
 import org.skepsun.kototoro.core.prefs.HomeHeroMode
+import org.skepsun.kototoro.core.prefs.DetailsHeaderLayout
 import org.skepsun.kototoro.core.prefs.ListToDetailsTransition
 import org.skepsun.kototoro.core.prefs.ListMode
 import org.skepsun.kototoro.core.prefs.InterfaceStyle
@@ -101,6 +102,7 @@ data class AppearanceSettingsUiState(
     val cardBadges: Set<String>,
     val mangaListBadges: Set<String>, // Keep for compatibility if needed, but we will use the others
     val isDescriptionExpanded: Boolean,
+    val detailsHeaderLayout: DetailsHeaderLayout,
     val isDetailsSummaryCardsEnabled: Boolean,
     val isPanoramaCoverEnabled: Boolean,
     val panoramaCoverSummary: String,
@@ -170,6 +172,7 @@ data class AppearanceSettingsOptions(
     val cardBadgeOptions: List<SettingsChoiceOption<String>>,
     val mangaListBadges: List<SettingsChoiceOption<String>>,
     val detailsTabs: List<SettingsChoiceOption<Int>>,
+    val detailsHeaderLayouts: List<SettingsChoiceOption<DetailsHeaderLayout>>,
     val searchSuggestionTypes: List<SettingsChoiceOption<SearchSuggestionType>>,
     val listToDetailsTransitionOptions: List<SettingsChoiceOption<ListToDetailsTransition>>,
     val navIndicatorStyleOptions: List<SettingsChoiceOption<NavIndicatorStyle>>,
@@ -235,6 +238,7 @@ fun AppearanceSettingsScreen(
     onCardBadgesChange: (Set<String>) -> Unit,
     onMangaListBadgesChange: (Set<String>) -> Unit,
     onDescriptionExpandedChange: (Boolean) -> Unit,
+    onDetailsHeaderLayoutChange: (DetailsHeaderLayout) -> Unit,
     onDetailsSummaryCardsEnabledChange: (Boolean) -> Unit,
     onPanoramaCoverEnabledChange: (Boolean) -> Unit,
     onPanoramaSettingsClick: () -> Unit,
@@ -769,6 +773,15 @@ fun AppearanceSettingsScreen(
             SettingsPreferenceGroup(
                 title = stringResource(R.string.appearance_group_details_visual),
             ) {
+                item {
+                    SettingsChoicePreference(
+                        title = stringResource(R.string.details_header_layout),
+                        iconRes = R.drawable.ic_images,
+                        value = state.detailsHeaderLayout,
+                        options = options.detailsHeaderLayouts,
+                        onValueChange = onDetailsHeaderLayoutChange,
+                    )
+                }
                 item {
                     SettingsSwitchPreference(
                         title = stringResource(R.string.details_summary_cards),
