@@ -118,6 +118,7 @@ import org.skepsun.kototoro.details.ui.model.DetailsSourceDisplayStrings
 import org.skepsun.kototoro.details.ui.model.DetailsSourceRole
 import org.skepsun.kototoro.details.ui.model.DetailsSupplementAction
 import org.skepsun.kototoro.details.ui.model.HistoryInfo
+import org.skepsun.kototoro.details.ui.model.VideoDetailsPlayback
 import org.skepsun.kototoro.details.ui.model.LinkedTrackingItemUiModel
 import org.skepsun.kototoro.list.domain.ReadingProgress
 import org.skepsun.kototoro.parsers.model.ContentSource
@@ -152,7 +153,7 @@ internal fun detailsTitleMaxLines(isExpanded: Boolean): Int = if (isExpanded) {
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun DetailsHeader(
+internal fun DetailsHeader(
     mangaDetails: ContentDetails?,
     localSize: Long,
     historyInfo: HistoryInfo,
@@ -184,7 +185,8 @@ fun DetailsHeader(
     showWorkActions: Boolean = true,
     isWideAdaptiveLayout: Boolean = false,
     mediaStylePolicy: DetailsMediaStylePolicy = detailsMediaStylePolicy(resolvedContentType?.name),
-    currentEpisodeTitle: String? = null,
+    videoPlayback: VideoDetailsPlayback?,
+    videoPlaybackCardColor: Color,
     canPlayVideo: Boolean = false,
     canPlayFromFirst: Boolean = false,
     canPlayIncognito: Boolean = false,
@@ -411,7 +413,7 @@ fun DetailsHeader(
         stateLabel.takeIf { state != null },
         chapterProgressLabel.takeIf { it != "-" },
     ).joinToString(" · ")
-    val playActionLabel = if (historyInfo.canContinue) {
+    val playActionLabel = if (videoPlayback?.history != null) {
         stringResource(R.string._continue_play)
     } else {
         stringResource(R.string.details_start_playing)
@@ -440,7 +442,6 @@ fun DetailsHeader(
                 },
                 titleColor = immersiveTitleColor,
                 secondaryTextColor = immersiveTitleColor.copy(alpha = 0.78f),
-                progressPercent = historyInfo.percent.takeIf { historyInfo.history != null && it > 0f },
                 onMetadataClick = onOpenChapters,
                 onHeroBoundsChanged = onInfoCardBoundsSync,
                 sidePosterSlot = if (coverModel != null || sharedElementKey != null) {
@@ -506,16 +507,21 @@ fun DetailsHeader(
                 },
                 primaryPlayAction = {
                     if (showWorkActions) {
-                        VideoDetailsPlayButtonRow(
-                            playLabel = playActionLabel,
-                            episodeSubtitle = currentEpisodeTitle.takeIf { historyInfo.canContinue },
-                            enabled = canPlayVideo,
-                            showPlayFromFirst = historyInfo.canContinue && canPlayFromFirst,
-                            showIncognito = canPlayIncognito,
-                            onPlayClick = onPlayClick,
-                            onPlayFromFirstClick = onPlayFromFirstClick,
-                            onIncognitoClick = onPlayIncognitoClick,
-                        )
+                        VideoDetailsResumeCard(
+                            playback = videoPlayback,
+                            content = content,
+                            containerColor = videoPlaybackCardColor,
+                        ) {
+                            VideoDetailsPlayButtonRow(
+                                playLabel = playActionLabel,
+                                enabled = canPlayVideo,
+                                showPlayFromFirst = videoPlayback?.history != null && canPlayFromFirst,
+                                showIncognito = canPlayIncognito,
+                                onPlayClick = onPlayClick,
+                                onPlayFromFirstClick = onPlayFromFirstClick,
+                                onIncognitoClick = onPlayIncognitoClick,
+                            )
+                        }
                     }
                 },
                 quickActions = {

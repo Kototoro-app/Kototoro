@@ -140,6 +140,7 @@ import org.skepsun.kototoro.video.player.isAniyomiLocalHlsProxyUrl
 import org.skepsun.kototoro.video.player.VideoPlayerEngine
 import org.skepsun.kototoro.video.data.VideoLocalCacheProxy
 import org.skepsun.kototoro.video.data.VideoCache
+import org.skepsun.kototoro.video.data.VideoEpisodeTimingStore
 import org.skepsun.kototoro.video.data.ExternalPlayerHelper
 import org.skepsun.kototoro.video.data.TorrentStreamService
 import org.skepsun.kototoro.video.data.isTorrentLocator
@@ -5281,6 +5282,9 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         val mangaSeed = currentMangaContent() ?: return null
         val dur = exo.durationMs
         val pos = exo.positionMs
+        val canCaptureEpisodeTiming = hasCurrentMediaLoaded &&
+            !intent.getBooleanExtra(ReaderIntent.EXTRA_INCOGNITO, false) &&
+            !appSettings.isIncognitoModeEnabled(mangaSeed.isNsfw())
         // 当时长未知（直播或刚开始播放）时，也保存一个有效百分比以建立历史记?
         // Where playback actually is: history keeps it in `scroll` so that resuming is unaffected by the snap below.
         val playedFraction = when {
@@ -5367,6 +5371,13 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                     page = (if (completed && dur > 0L) dur else pos).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
                     scroll = episodePercentToScroll(playedFraction),
                 )
+                if (chapterExists && canCaptureEpisodeTiming && pos in 0L..Int.MAX_VALUE.toLong()) {
+                    // A URL-level media checkpoint can be an ad or another episode. Store timing
+                    // alongside the exact episode/position written as history, never by stream URL.
+                    VideoEpisodeTimingStore.save(
+                        this@VideoPlayerActivity, manga, timedState, if (isLikelyAd) 0L else dur,
+                    )
+                }
                 ensureReadingSession(timedState, overall)
                 if (requireHistory) {
                     historyUpdateUseCase(manga, timedState, overall)

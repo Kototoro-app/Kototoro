@@ -4612,4 +4612,5 @@
     <string name="search_preparing_sources">Menyiapkan sumber</string>
     <string name="search_see_all">Lihat semua</string>
     <string name="search_starting">Mencari di pustakamu…</string>
+    <string name="details_video_remaining_time">%1$s tersisa</string>
 </resources>

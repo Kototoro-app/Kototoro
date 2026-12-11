@@ -207,7 +207,6 @@ internal fun VideoDetailsBackdrop(
 @Composable
 internal fun VideoDetailsPlayButtonRow(
     playLabel: String,
-    episodeSubtitle: String?,
     enabled: Boolean,
     showPlayFromFirst: Boolean,
     showIncognito: Boolean,
@@ -250,17 +249,6 @@ internal fun VideoDetailsPlayButtonRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (!episodeSubtitle.isNullOrBlank()) {
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = episodeSubtitle,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-            }
         }
 
         if (hasSecondaryMenu) {

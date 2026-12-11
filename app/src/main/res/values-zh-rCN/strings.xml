@@ -4815,4 +4815,5 @@
     <string name="tts_voice_synthesis_timeout">语音引擎响应超时。</string>
     <string name="tts_voice_synthesis_failed">语音引擎无法生成音频。</string>
     <string name="video_auto_picture_in_picture">自动进入画中画</string>
+    <string name="details_video_remaining_time">剩余 %1$s</string>
 </resources>
