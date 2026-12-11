@@ -86,8 +86,15 @@ class DetailsLoadUseCase @Inject constructor(
         )
         val override = mangaDataRepository.getOverride(manga.id)
         // A reader opened offline must not start fetching pages from the cached remote
-        // chapter list before the local downloads have been applied.
-        if (!preferLocalWhenOffline || !networkState.isOfflineOrRestricted()) {
+        // chapter list before the local downloads have been applied. Without any download
+        // that cached list is still needed: its pages may be readable from the page cache.
+        val isOfflineReader = preferLocalWhenOffline && networkState.isOfflineOrRestricted()
+        val savedContent = if (isOfflineReader && !manga.isLocal) {
+            localContentRepository.findSavedContent(manga, withDetails = true)
+        } else {
+            null
+        }
+        if (!isOfflineReader || (!manga.isLocal && savedContent == null)) {
             emit(
                 ContentDetails(
                     manga = manga,
@@ -101,7 +108,7 @@ class DetailsLoadUseCase @Inject constructor(
         if (manga.isLocal) {
             loadLocal(manga, override, force)
         } else {
-            loadRemote(manga, override, force)
+            loadRemote(manga, override, force, savedContent)
         }
     }.distinctUntilChanged()
         .flowOn(Dispatchers.Default)
@@ -177,9 +184,10 @@ class DetailsLoadUseCase @Inject constructor(
     private suspend fun FlowCollector<ContentDetails>.loadRemote(
         manga: Content,
         override: ContentOverride?,
-        force: Boolean
+        force: Boolean,
+        savedContent: LocalContent?,
     ) = coroutineScope {
-        val localContent = localContentRepository.findSavedContent(manga, withDetails = true)
+        val localContent = savedContent ?: localContentRepository.findSavedContent(manga, withDetails = true)
         val cachedStoredContent = if (!force && manga.id != 0L) {
             mangaDataRepository.findContentById(manga.id, withChapters = true)
         } else {

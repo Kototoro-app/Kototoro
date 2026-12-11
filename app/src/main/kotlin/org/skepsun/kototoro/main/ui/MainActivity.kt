@@ -31,6 +31,7 @@ import kotlinx.coroutines.withContext
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.backups.domain.BackupStartupCoordinator
 import org.skepsun.kototoro.browser.AdListUpdateWorker
+import org.skepsun.kototoro.core.exceptions.resolve.SnackbarErrorObserver
 import org.skepsun.kototoro.core.nav.router
 import org.skepsun.kototoro.core.nav.SystemInstallLauncherHost
 import org.skepsun.kototoro.core.parser.ContentDataRepository
@@ -493,6 +494,7 @@ class MainActivity : BaseComposeActivity(), SystemInstallLauncherHost {
         viewModel.onOpenReader.observeEvent(this) { request ->
             openResumeDestination(request.content, request.state, request.localVideoUrl)
         }
+        viewModel.onError.observeEvent(this, SnackbarErrorObserver(window.decorView, exceptionResolver, null))
         viewModel.onFirstStart.observeEvent(this) { this.router.showWelcomeSheet() }
         viewModel.isBottomNavPinned.observe(this, ::setNavbarPinned)
 
@@ -636,6 +638,7 @@ class MainActivity : BaseComposeActivity(), SystemInstallLauncherHost {
     private fun installSpaceResumeObserverIfEnabled() {
         if (spaceResumeObserverInstalled || !settings.isEntitySpaceEnabled) return
         spaceResumeObserverInstalled = true
+        spaceResumeViewModel.onError.observeEvent(this, SnackbarErrorObserver(window.decorView, exceptionResolver, null))
         spaceResumeViewModel.onOpenReader.observeEvent(this) { request ->
             openResumeDestination(request.content, request.state, request.localVideoUrl, request.contentType)
         }

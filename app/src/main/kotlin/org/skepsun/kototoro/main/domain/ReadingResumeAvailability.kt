@@ -6,6 +6,7 @@ import com.hippo.unifile.UniFile
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
@@ -32,12 +33,14 @@ import org.skepsun.kototoro.reader.ui.ReaderState
 import org.skepsun.kototoro.video.data.VideoDownloadIndex
 import java.io.File
 import javax.inject.Inject
+import javax.inject.Singleton
 
 data class ResumeDestination(
     val state: ReaderState?,
     val localVideoUrl: String? = null,
 )
 
+@Singleton
 class ReadingResumeAvailability @Inject constructor(
     @ApplicationContext private val context: Context,
     private val networkState: NetworkState,
@@ -46,6 +49,9 @@ class ReadingResumeAvailability @Inject constructor(
     private val videoIndex: VideoDownloadIndex,
     private val localRepository: LocalMangaRepository,
 ) {
+    // A file removed outside the app emits no storage event; a failed tap asks observers to look again.
+    private val rechecks = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
     fun observe(content: Content): Flow<Boolean> = networkState.flatMapLatest { online ->
         if (online) {
             flowOf(true)
@@ -56,6 +62,7 @@ class ReadingResumeAvailability @Inject constructor(
             val storageChanges = merge(
                 localIndex.observeChanges(),
                 videoIndex.changes.filter { it == content.id }.map { Unit },
+                rechecks,
             ).onStart { emit(Unit) }
             combine(chapterId, storageChanges) { id, _ -> id }
                 .mapLatest { findOfflineDestination(content, it) != null }
@@ -65,7 +72,11 @@ class ReadingResumeAvailability @Inject constructor(
     suspend fun resolve(content: Content, history: ContentHistory?): ResumeDestination? {
         val state = history?.let(::ReaderState)
         if (networkState.value) return ResumeDestination(state)
-        val destination = findOfflineDestination(content, state?.chapterId) ?: return null
+        val destination = findOfflineDestination(content, state?.chapterId)
+        if (destination == null) {
+            rechecks.tryEmit(Unit)
+            return null
+        }
         return destination.copy(state = state)
     }
 

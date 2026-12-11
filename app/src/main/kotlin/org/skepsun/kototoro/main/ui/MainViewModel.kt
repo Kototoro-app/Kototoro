@@ -14,6 +14,7 @@ import kotlinx.coroutines.plus
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.skepsun.kototoro.core.exceptions.EmptyHistoryException
+import org.skepsun.kototoro.core.exceptions.ResumeUnavailableException
 import org.skepsun.kototoro.core.background.BackgroundArtwork
 import org.skepsun.kototoro.core.background.BackgroundArtworkRepository
 import org.skepsun.kototoro.core.github.AppUpdateRepository
@@ -159,7 +160,8 @@ class MainViewModel @Inject constructor(
                 excludeNsfw = settings.isHistoryExcludeNsfw,
             ) ?: throw EmptyHistoryException()
             val history = historyRepository.getOne(rawContent)
-            val destination = resumeAvailability.resolve(rawContent, history) ?: return@launchLoadingJob
+            val destination = resumeAvailability.resolve(rawContent, history)
+                ?: throw ResumeUnavailableException()
             val resolvedBase = rawContent
             val content = if (
                 resolvedBase.isLocal && resolvedBase.looksLikeLocalVideoContent() &&

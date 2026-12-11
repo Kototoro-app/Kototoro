@@ -4864,4 +4864,5 @@
     <string name="tts_voice_synthesis_timeout">The speech engine took too long to respond.</string>
     <string name="tts_voice_synthesis_failed">The speech engine could not generate audio.</string>
     <string name="video_auto_picture_in_picture">Auto Picture-in-Picture</string>
+    <string name="resume_unavailable_offline">This chapter is no longer available offline</string>
 </resources>

@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.withTimeoutOrNull
+import org.skepsun.kototoro.core.exceptions.ResumeUnavailableException
 import org.skepsun.kototoro.core.model.ContentHistory
 import org.skepsun.kototoro.core.model.LocalVideoSource
 import org.skepsun.kototoro.core.model.getContentType
@@ -129,7 +130,8 @@ class SpaceResumeViewModel @Inject constructor(
                 }
                 ?: return@launchLoadingJob
             val history = historyRepository.getOne(item.content)
-            val destination = stateSource.resolve(item.content, history) ?: return@launchLoadingJob
+            val destination = stateSource.resolve(item.content, history)
+                ?: throw ResumeUnavailableException()
             spaceRepository.activate(spaceId)
             onOpenReader.call(
                 SpaceResumeRequest(
