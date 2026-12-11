@@ -4655,4 +4655,7 @@
     <string name="search_starting">正在搜索书库…</string>
     <string name="video_download_no_streams">没有找到可下载的视频流，请重试或检查这一集能否播放。</string>
     <string name="backup_tracking_bindings">作品追踪绑定</string>
+    <string name="history_language_preset_ignored">历史页正在显示全部记录，未应用语言预设「%1$s」</string>
+    <string name="history_language_preset_apply">应用预设</string>
+    <string name="history_language_preset_show_all">显示全部</string>
 </resources>

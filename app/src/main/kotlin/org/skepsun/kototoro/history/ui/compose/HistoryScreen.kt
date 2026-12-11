@@ -17,11 +17,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.getValue
@@ -78,6 +82,8 @@ fun HistoryScreen(
     statsSummary: org.skepsun.kototoro.stats.domain.StatsDashboard? = null,
     libraryQuery: String = "",
     onClearLibraryQuery: () -> Unit = {},
+    sourcePresetNotice: org.skepsun.kototoro.history.ui.HistorySourcePresetNotice? = null,
+    onToggleSourcePreset: () -> Unit = {},
     onEmptyActionClick: () -> Unit = {},
     onHeaderToggle: (String) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -180,6 +186,8 @@ fun HistoryScreen(
                 statsSummary = statsSummary,
                 libraryQuery = libraryQuery,
                 onClearLibraryQuery = onClearLibraryQuery,
+                sourcePresetNotice = sourcePresetNotice,
+                onToggleSourcePreset = onToggleSourcePreset,
             )
         },
     )
@@ -194,6 +202,8 @@ private fun HistoryHeader(
     statsSummary: org.skepsun.kototoro.stats.domain.StatsDashboard?,
     libraryQuery: String,
     onClearLibraryQuery: () -> Unit,
+    sourcePresetNotice: org.skepsun.kototoro.history.ui.HistorySourcePresetNotice?,
+    onToggleSourcePreset: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -207,6 +217,41 @@ private fun HistoryHeader(
                 modifier = Modifier.padding(horizontal = AppLayoutTokens.screenHorizontalPadding),
             )
             Spacer(modifier = Modifier.height(8.dp))
+        }
+        if (sourcePresetNotice != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = AppLayoutTokens.screenHorizontalPadding)
+                    .testTag(HISTORY_PRESET_NOTICE_TAG),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = if (sourcePresetNotice.isBypassed) {
+                        stringResource(R.string.history_language_preset_ignored, sourcePresetNotice.presetTitle)
+                    } else {
+                        pluralStringResource(
+                            R.plurals.history_language_preset_hidden,
+                            sourcePresetNotice.hiddenCount,
+                            sourcePresetNotice.presetTitle,
+                            sourcePresetNotice.hiddenCount,
+                        )
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onToggleSourcePreset) {
+                    Text(
+                        stringResource(
+                            if (sourcePresetNotice.isBypassed) R.string.history_language_preset_apply
+                            else R.string.history_language_preset_show_all,
+                        ),
+                    )
+                }
+            }
         }
         // While searching, the stats card only pushes the matches down.
         val showStats = isStatsEnabled && libraryQuery.isEmpty()
@@ -284,3 +329,5 @@ private fun QuickFilter.withMacroOptionsFirst(): QuickFilter {
         },
     )
 }
+
+internal const val HISTORY_PRESET_NOTICE_TAG = "history_language_preset_notice"

@@ -1963,6 +1963,7 @@ internal fun HistoryTopLevelRouteContent(
     val selectedSourceTags by viewModel.currentSourceTags.collectAsStateWithLifecycle()
     // Includes cards of folded groups: a selection outlives folding.
     val historyCards by viewModel.allCards.collectAsStateWithLifecycle()
+    val historySourcePresetNotice by viewModel.sourcePresetNotice.collectAsStateWithLifecycle()
     LifecycleResumeEffect(viewModel) {
         viewModel.refreshDateEnvironment()
         onPauseOrDispose { }
@@ -2106,6 +2107,8 @@ internal fun HistoryTopLevelRouteContent(
 
     CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides animatedVisibilityScope) {
         org.skepsun.kototoro.history.ui.compose.HistoryScreen(
+            sourcePresetNotice = historySourcePresetNotice,
+            onToggleSourcePreset = viewModel::toggleSourcePresetForHistory,
             contentPadding = contentPadding,
             onEmptyActionClick = { viewModel.resetFilters() },
             onHeaderToggle = viewModel::toggleGroup,
