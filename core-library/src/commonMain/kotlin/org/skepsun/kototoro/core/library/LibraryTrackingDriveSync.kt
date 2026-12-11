@@ -5,6 +5,7 @@ import org.skepsun.kototoro.core.db.entity.MangaEntity
 import org.skepsun.kototoro.core.db.entity.MangaPrefsEntity
 import org.skepsun.kototoro.core.db.entity.TrackingSiteLinkEntity
 import org.skepsun.kototoro.core.db.entity.TrackingSiteUnlinkEntity
+import org.skepsun.kototoro.core.model.ContentIdentityKeys
 import org.skepsun.kototoro.sync.google.data.model.SyncContent
 import org.skepsun.kototoro.sync.google.data.model.SyncTrackingBinding
 import org.skepsun.kototoro.sync.google.data.model.SyncTrackingCatalogItem
@@ -52,8 +53,14 @@ suspend fun MangaDatabase.applyDriveTrackingBindings(
     val localIds = HashMap<String, Long>()
     for (row in GoogleDriveSyncMerger.compactTrackingBindings(rows)) {
         // Import this owner independently. The main snapshot may have reused its numeric id for a different work.
-        val localId = localIds[row.identity.first] ?: importSyncContent(listOf(row.owner), content)
-            .localIdOf(row.owner.id)?.also { localIds[row.identity.first] = it } ?: continue
+        // A removal never creates a work here: with no local row there is nothing to remove, and the merged
+        // snapshot keeps the marker for the next sync, so it must not leave an orphan row behind.
+        val localId = localIds[row.identity.first] ?: if (row.remoteId == null) {
+            content.findLocalOwner(row.owner)?.id?.also { localIds[row.identity.first] = it } ?: continue
+        } else {
+            importSyncContent(listOf(row.owner), content)
+                .localIdOf(row.owner.id)?.also { localIds[row.identity.first] = it } ?: continue
+        }
         val owner = content.findById(localId) ?: continue
         val localLink = tracking.findLinksByManga(row.service, localId)
             .filter(TrackingSiteLinkEntity::isManual).maxWithOrNull(compareBy({ it.updatedAt }, { it.remoteId }))
@@ -116,6 +123,11 @@ suspend fun MangaDatabase.applyBackupTrackingBindings(rows: List<SyncTrackingBin
     }
     applyDriveTrackingBindings(rows, store)
 }
+
+private suspend fun SyncContentStore.findLocalOwner(owner: SyncContent): MangaEntity? =
+    findByIdentity(owner) ?: findById(owner.id)?.takeIf {
+        ContentIdentityKeys.hasSameIdentity(it.source, it.url, it.publicUrl, owner.source, owner.url, owner.publicUrl)
+    }
 
 private fun MangaPrefsEntity.withDriveSelection(service: Int?, remoteId: Long?) = copy(
     metadataSourceKind = if (service != null && remoteId != null) "tracking" else "base",
