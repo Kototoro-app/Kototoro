@@ -103,6 +103,7 @@ data class UnifiedSourcePackageItem(
     val jsonPayload: UnifiedJsonPackagePayload? = null,
     val activeSourceCount: Int = 0,
     val shadowedSourceCount: Int = 0,
+    val sourceWebsites: List<UnifiedSourceWebsite> = emptyList(),
 )
 
 internal fun UnifiedSourcePackageItem.preferredInstallMode(): ExtensionInstallMode {

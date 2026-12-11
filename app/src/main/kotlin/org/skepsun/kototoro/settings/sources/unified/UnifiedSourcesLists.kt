@@ -1,7 +1,9 @@
 package org.skepsun.kototoro.settings.sources.unified
 
 
+import android.content.Intent
 import android.graphics.drawable.Drawable
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -71,6 +73,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -1319,6 +1322,7 @@ private fun MissingSourcesCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun UnifiedPackageRow(
     item: UnifiedSourcePackageItem,
@@ -1329,6 +1333,27 @@ private fun UnifiedPackageRow(
     coverageLabel: String? = null,
     isHighlighted: Boolean = false,
 ) {
+    val context = LocalContext.current
+    val canOpenWebsite = item.sourceWebsites.isNotEmpty() &&
+        item.state != UnifiedSourcePackageState.UNTRUSTED &&
+        item.state != UnifiedSourcePackageState.INCOMPATIBLE
+    var showWebsites by remember(item.id) { mutableStateOf(false) }
+    if (showWebsites && canOpenWebsite) {
+        UnifiedSelectionDialog(
+            title = stringResource(R.string.open_website),
+            options = item.sourceWebsites,
+            optionLabel = { website -> website.label },
+            onDismiss = { showWebsites = false },
+            onSelected = { website ->
+                showWebsites = false
+                val intent = Intent(Intent.ACTION_VIEW, website.url.toUri())
+                    .addCategory(Intent.CATEGORY_BROWSABLE)
+                runCatching { context.startActivity(intent) }.onFailure {
+                    Toast.makeText(context, R.string.operation_not_supported, Toast.LENGTH_SHORT).show()
+                }
+            },
+        )
+    }
     val expressive = LocalMaterialExpressiveComponentsEnabled.current
     val style = rememberUnifiedSourcesVisualStyle()
     ElevatedCard(
@@ -1467,9 +1492,8 @@ private fun UnifiedPackageRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Row(
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
             ) {
                 when (item.state) {
                     UnifiedSourcePackageState.AVAILABLE,
@@ -1509,18 +1533,24 @@ private fun UnifiedPackageRow(
                         }
                     UnifiedSourcePackageState.INSTALLED -> Unit
                 }
-                    if (item.isInstalled) {
-                        CompactActionChip(
-                            onClick = onUninstall,
-                            label = { Text(stringResource(R.string.remove)) },
-                        )
-                    }
-                    if (item.state == UnifiedSourcePackageState.INSTALLING) {
-                        CompactActionChip(
-                            onClick = onCancelInstall,
-                            label = { Text(stringResource(android.R.string.cancel)) },
-                        )
-                    }
+                if (item.isInstalled) {
+                    CompactActionChip(
+                        onClick = onUninstall,
+                        label = { Text(stringResource(R.string.remove)) },
+                    )
+                }
+                if (canOpenWebsite) {
+                    CompactActionChip(
+                        onClick = { showWebsites = true },
+                        label = { Text(stringResource(R.string.open_website)) },
+                    )
+                }
+                if (item.state == UnifiedSourcePackageState.INSTALLING) {
+                    CompactActionChip(
+                        onClick = onCancelInstall,
+                        label = { Text(stringResource(android.R.string.cancel)) },
+                    )
+                }
             }
         }
     }

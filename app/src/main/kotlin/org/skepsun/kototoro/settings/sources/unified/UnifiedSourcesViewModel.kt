@@ -2318,6 +2318,7 @@ class UnifiedSourcesViewModel @Inject constructor(
             installProgressPercent = downloadState?.progressPercent,
             installLocation = installedPackage?.installLocation,
             installPayload = this,
+            sourceWebsites = installedPackage?.sourceWebsites.orEmpty(),
         )
     }
 
@@ -2350,6 +2351,9 @@ class UnifiedSourcesViewModel @Inject constructor(
             state = state,
             installedVersionName = installedPackage?.versionName,
             lnReaderPayload = plugin,
+            sourceWebsites = installedPackage?.sourceWebsites ?: listOfNotNull(
+                declaredSourceWebsite(plugin.name) { plugin.site },
+            ),
         )
     }
 
