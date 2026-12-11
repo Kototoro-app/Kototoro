@@ -1627,6 +1627,9 @@ internal fun SuggestionsTopLevelRouteContent(
                         onSelect = viewModel::selectDirection,
                         onRefresh = viewModel::updateSuggestions,
                         onSettings = appRouter::openSuggestionsSettings,
+                        // Some Android palettes only override primary/secondary, leaving tertiary unchanged.
+                        actionAccent = MaterialTheme.colorScheme.primary,
+                        onActionAccent = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.padding(start = 12.dp, top = 8.dp, end = 12.dp),
                     )
                     // The quick-filter rail joins the header so summary, directions and filters share one
