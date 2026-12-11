@@ -47,6 +47,8 @@ class NovelStyledText(
     val paragraphs: List<NovelParagraphStyle>,
     val spans: List<NovelStyleSpan>,
     val rubies: List<NovelRubySpan>,
+    val tables: List<NovelLayoutTable> = emptyList(),
+    val dividers: List<Int> = emptyList(),
 ) {
     /** The paragraph holding [offset], if any. */
     fun paragraphAt(offset: Int): NovelParagraphStyle? {
