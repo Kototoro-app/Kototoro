@@ -4834,5 +4834,6 @@
     <string name="metadata_filter_year_next">Next year</string>
     <string name="metadata_filter_expanded">Expanded</string>
     <string name="metadata_filter_collapsed">Collapsed</string>
+    <string name="video_download_no_streams">No downloadable streams found. Try again or check whether this episode plays.</string>
     <string name="backup_tracking_bindings">Work tracking links</string>
 </resources>

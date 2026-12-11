@@ -4653,5 +4653,6 @@
     <string name="search_preparing_sources">正在准备来源</string>
     <string name="search_see_all">查看全部</string>
     <string name="search_starting">正在搜索书库…</string>
+    <string name="video_download_no_streams">没有找到可下载的视频流，请重试或检查这一集能否播放。</string>
     <string name="backup_tracking_bindings">作品追踪绑定</string>
 </resources>
