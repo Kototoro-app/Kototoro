@@ -104,6 +104,8 @@ abstract class ChaptersPagesViewModel(
         val qualities: List<String>,
         val subtitlesByQuality: Map<String?, List<VideoSubtitleOption>> = emptyMap(),
         val defaultQuality: String? = null,
+        val episodeTitle: String? = null,
+        val episodeLine: String? = null,
     )
     val onShowVideoQualityDialog = MutableEventFlow<QualityProbeResult>()
 
@@ -570,9 +572,10 @@ abstract class ChaptersPagesViewModel(
     fun probeAndDownload(snapshot: Set<Long>) {
         launchJob(Dispatchers.Default) {
             val manga = mangaDetails.value?.toContent() ?: return@launchJob
-            if (manga.source.getContentType() != ContentType.VIDEO) return@launchJob
+            val type = manga.source.getContentType()
+            if (type != ContentType.VIDEO && type != ContentType.HENTAI_VIDEO) return@launchJob
 
-            val chapterId = snapshot.firstOrNull() ?: return@launchJob
+            val chapterId = snapshot.singleOrNull() ?: return@launchJob
             val chapter = chapters.value.find { it.chapter.id == chapterId }?.chapter ?: return@launchJob
             val repo = mangaRepositoryFactory.create(manga.source)
 
@@ -603,7 +606,14 @@ abstract class ChaptersPagesViewModel(
                 emptyMap()
             }
             onShowVideoQualityDialog.call(
-                QualityProbeResult(snapshot, options.map { it.title.trim() }, subtitlesByQuality, defaultQuality),
+                QualityProbeResult(
+                    snapshot = snapshot,
+                    qualities = options.map { it.title.trim() },
+                    subtitlesByQuality = subtitlesByQuality,
+                    defaultQuality = defaultQuality,
+                    episodeTitle = chapter.title,
+                    episodeLine = chapter.branch,
+                ),
             )
             if (options.isNotEmpty()) {
                 videoQualitySizeJob = viewModelScope.launch(Dispatchers.IO) {

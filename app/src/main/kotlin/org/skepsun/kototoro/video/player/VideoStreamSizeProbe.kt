@@ -10,6 +10,7 @@ import okhttp3.Response
 import okio.Buffer
 import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import org.skepsun.kototoro.video.data.isTorrentLocator
+import org.skepsun.kototoro.video.domain.VideoDownloadManifest
 
 /**
  * Best-effort byte size of a playable stream.
@@ -71,7 +72,11 @@ internal class VideoStreamSizeProbe(
     }
 
     /** Reads a playlist body, giving up before the rest of the body when it does not start like one. */
-    private suspend fun fetchHlsText(url: String, headers: Map<String, String>): String? {
+    private suspend fun fetchHlsText(url: String, headers: Map<String, String>): String? =
+        readDownloadHls(url, headers)?.text
+
+    internal suspend fun readDownloadHls(url: String, headers: Map<String, String>): VideoDownloadManifest? {
+        if (!isHttpUrl(url)) return null
         val request = requestBuilder(url, headers).get().build()
         client.newCall(request).await().use { response ->
             if (!response.isSuccessful) return null
@@ -82,7 +87,7 @@ internal class VideoStreamSizeProbe(
             // A single read() only drains one buffered chunk (~8 KB), which would cut a long playlist before
             // its end marker and make it look like a live stream; request() buffers up to the limit or EOF.
             source.request(HLS_PLAYLIST_LIMIT_BYTES)
-            return source.buffer.readUtf8()
+            return VideoDownloadManifest(response.request.url.toString(), source.buffer.readUtf8())
         }
     }
 

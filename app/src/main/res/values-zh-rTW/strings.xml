@@ -4643,4 +4643,27 @@
     <string name="video_download_size_unknown">大小未知</string>
     <string name="video_download_size_estimated">預估大小：%1$s</string>
     <string name="video_download_external_subtitles">下載外掛字幕</string>
+    <string name="video_batch_title">下載集數</string>
+    <string name="video_batch_loading">正在載入集數…</string>
+    <string name="video_batch_episode_count">%1$d 集</string>
+    <string name="video_batch_source">來源：%1$s</string>
+    <string name="video_batch_multiple_lines">多條線路</string>
+    <string name="video_batch_default_line">預設線路</string>
+    <string name="video_batch_line">集數線路</string>
+    <string name="video_batch_all_lines">全部線路</string>
+    <string name="video_batch_range">下載範圍</string>
+    <string name="video_batch_first">前幾集</string>
+    <string name="video_batch_first_count">前 %1$d 集</string>
+    <string name="video_batch_from_progress">從上次進度開始</string>
+    <string name="video_batch_best">最佳畫質</string>
+    <string name="video_batch_up_to">最高 %1$dp</string>
+    <string name="video_batch_size_partial">已測 %1$d/%2$d 集大小</string>
+    <string name="video_batch_size_on_start">下載開始後顯示大小</string>
+    <string name="video_batch_subtitle_availability">僅在來源提供時儲存所選語言。內嵌字幕不受影響。</string>
+    <string name="video_batch_queue_only">加入佇列</string>
+    <string name="video_batch_missing_selection">部分所選集數已無法使用，請關閉視窗後重新選擇。</string>
+    <string name="video_batch_no_matching_quality">%2$s 沒有可確認的 %1$dp 以下影片串流，請變更畫質再試。</string>
+    <string name="video_batch_variant_unavailable">來源未提供 %1$dp 以下的 HLS 影片串流。</string>
+    <string name="video_batch_sample_no_match">已檢查的集數中，有 %1$d 集沒有符合上限的畫質。</string>
+    <string name="video_batch_size_checking">正在檢查大小…</string>
 </resources>

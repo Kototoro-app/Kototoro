@@ -6,6 +6,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -47,7 +49,10 @@ import org.skepsun.kototoro.core.util.ext.findActivity
 import org.skepsun.kototoro.core.util.ext.makeSnackbar
 import org.skepsun.kototoro.core.util.ext.printStackTraceDebug
 import org.skepsun.kototoro.core.util.ext.observeEvent
+import org.skepsun.kototoro.download.ui.compose.DownloadDialog
+import org.skepsun.kototoro.download.ui.compose.VideoBatchSummary
 import org.skepsun.kototoro.download.ui.worker.VideoDownloadSubtitleSelection
+import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.details.ui.DetailsViewModel
 import org.skepsun.kototoro.details.ui.model.ChapterListItem
 import org.skepsun.kototoro.details.ui.compose.state.DetailsPaneState
@@ -95,6 +100,7 @@ fun ChaptersScreenRoot(
         initialValue = emptySet(),
     )
     var qualityProbeResult by remember { mutableStateOf<ChaptersPagesViewModel.QualityProbeResult?>(null) }
+    var batchDownload by remember { mutableStateOf<Pair<Content, Set<Long>>?>(null) }
     var pendingRemoteTranslationConsent by remember { mutableStateOf<PendingRemoteTranslationConsent?>(null) }
 
     val appContext = context.applicationContext
@@ -206,8 +212,13 @@ fun ChaptersScreenRoot(
     val startDownload: (Set<Long>) -> Unit = remember(router, viewModel) {
         { chapterIds ->
             val manga = viewModel.mangaDetails.value?.toContent()
-            if (manga?.source?.getContentType() == ContentType.VIDEO) {
-                viewModel.probeAndDownload(chapterIds)
+            val type = manga?.source?.getContentType()
+            if (manga != null && (type == ContentType.VIDEO || type == ContentType.HENTAI_VIDEO)) {
+                if (chapterIds.size > 1) {
+                    batchDownload = manga to chapterIds.toSet()
+                } else if (chapterIds.size == 1) {
+                    viewModel.probeAndDownload(chapterIds)
+                }
             } else {
                 router.askForDownloadOverMeteredNetwork { allow ->
                     viewModel.download(chapterIds, allow)
@@ -361,6 +372,16 @@ fun ChaptersScreenRoot(
 
     SideEffect {
         onSelectionStateChange(selectionState)
+    }
+
+    batchDownload?.let { (work, ids) ->
+        DownloadDialog(
+            mangaList = listOf(work),
+            snackbarHostView = viewForSnackbar,
+            onOpenDownloads = router::openDownloads,
+            explicitChapterIds = ids,
+            onDismiss = { batchDownload = null },
+        )
     }
 
     qualityProbeResult?.let { result ->
@@ -567,6 +588,7 @@ private fun VideoQualityPanel(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun VideoDownloadChoices(
     result: ChaptersPagesViewModel.QualityProbeResult,
@@ -591,13 +613,18 @@ private fun VideoDownloadChoices(
                 measured.isEstimated -> stringResource(R.string.video_download_size_estimated, formatVideoSize(measured.bytes))
                 else -> formatVideoSize(measured.bytes)
             }
-            Text(
-                text = stringResource(
-                    R.string.video_download_episode_summary, quality ?: result.defaultQuality ?: defaultName, summarySize,
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            result.episodeTitle?.takeIf(String::isNotBlank)?.let {
+                Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                VideoBatchSummary(stringResource(R.string.video_batch_episode_count, 1))
+                result.episodeLine?.takeIf(String::isNotBlank)?.let { VideoBatchSummary(it) }
+                VideoBatchSummary(quality ?: result.defaultQuality ?: defaultName)
+                VideoBatchSummary(summarySize)
+            }
         }
         Column(modifier = Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             choices.forEach { option ->

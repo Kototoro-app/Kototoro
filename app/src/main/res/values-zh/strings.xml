@@ -4657,4 +4657,27 @@
     <string name="video_download_size_unknown">大小未知</string>
     <string name="video_download_size_estimated">预计大小：%1$s</string>
     <string name="video_download_external_subtitles">下载外置字幕</string>
+    <string name="video_batch_title">下载剧集</string>
+    <string name="video_batch_loading">正在加载剧集…</string>
+    <string name="video_batch_episode_count">%1$d 集</string>
+    <string name="video_batch_source">来源：%1$s</string>
+    <string name="video_batch_multiple_lines">多条线路</string>
+    <string name="video_batch_default_line">默认线路</string>
+    <string name="video_batch_line">章节线路</string>
+    <string name="video_batch_all_lines">全部线路</string>
+    <string name="video_batch_range">下载范围</string>
+    <string name="video_batch_first">前几集</string>
+    <string name="video_batch_first_count">前 %1$d 集</string>
+    <string name="video_batch_from_progress">从上次进度开始</string>
+    <string name="video_batch_best">最佳画质</string>
+    <string name="video_batch_up_to">最高 %1$dp</string>
+    <string name="video_batch_size_partial">已测 %1$d/%2$d 集大小</string>
+    <string name="video_batch_size_on_start">下载开始后显示大小</string>
+    <string name="video_batch_subtitle_availability">仅在来源提供时保存所选语言。内嵌字幕不受影响。</string>
+    <string name="video_batch_queue_only">加入队列</string>
+    <string name="video_batch_missing_selection">部分所选剧集已不可用，请关闭弹窗后重新选择。</string>
+    <string name="video_batch_no_matching_quality">%2$s 没有可确认的 %1$dp 及以下视频流，请更换画质重试。</string>
+    <string name="video_batch_variant_unavailable">来源未提供 %1$dp 及以下的 HLS 视频流。</string>
+    <string name="video_batch_sample_no_match">已检查的剧集中，有 %1$d 集没有符合上限的画质。</string>
+    <string name="video_batch_size_checking">正在检查大小…</string>
 </resources>
