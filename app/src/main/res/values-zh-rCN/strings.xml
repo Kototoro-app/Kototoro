@@ -2354,6 +2354,9 @@
     <string name="work_info">作品信息</string>
     <string name="show_more">展开更多</string>
     <string name="show_less">收起</string>
+    <string name="explore_source_rows">来源行数</string>
+    <string name="explore_source_rows_summary">超过此行数的来源收进「+N 更多」。</string>
+    <string name="explore_source_rows_all">全部</string>
     <string name="related_works">关联条目</string>
     <string name="you_may_like">猜你喜欢</string>
     <string name="reverse_order">反转顺序</string>

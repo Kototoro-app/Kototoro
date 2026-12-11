@@ -177,6 +177,7 @@ internal fun rememberSourceChipRows(
     isExpanded: Boolean,
     listMode: ListMode,
     gridScale: Float,
+    collapsedLines: Int = SOURCE_CHIPS_COLLAPSED_LINES,
 ): List<SourceChipRow> {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
@@ -189,7 +190,7 @@ internal fun rememberSourceChipRows(
     val showLess = stringResource(R.string.show_less)
 
     return remember(
-        groups, availableWidth, isExpanded, listMode, context, configuration, density,
+        groups, availableWidth, isExpanded, listMode, collapsedLines, context, configuration, density,
         measurer, style, toggleStyle, badgeStyle, emptyBadge, showLess,
     ) {
         if (groups.isEmpty() || availableWidth <= 0.dp) return@remember emptyList()
@@ -253,12 +254,12 @@ internal fun rememberSourceChipRows(
                 startsGroup = { it > 0 && it in groupStarts },
                 maxWidth = maxWidth,
                 spacing = spacing,
-                maxLines = if (isExpanded) Int.MAX_VALUE else SOURCE_CHIPS_COLLAPSED_LINES,
+                maxLines = if (isExpanded) Int.MAX_VALUE else collapsedLines,
                 expandToggleWidth = { toggleWidth(moreText(it)) },
                 collapseToggleWidth = if (isExpanded) toggleWidth(showLess) else null,
             )
             val showCollapse = isExpanded &&
-                (plan.chips.lastOrNull()?.line ?: -1) >= SOURCE_CHIPS_COLLAPSED_LINES
+                (plan.chips.lastOrNull()?.line ?: -1) >= collapsedLines
             val toggle = plan.toggle.takeIf { plan.isOverflowing || showCollapse }
             val lastLine = maxOf(plan.chips.lastOrNull()?.line ?: -1, toggle?.line ?: -1)
             var index = 0

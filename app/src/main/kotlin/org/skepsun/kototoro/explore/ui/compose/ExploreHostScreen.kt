@@ -7,6 +7,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -106,6 +107,7 @@ private data class ExploreScreenPrefs(
     val isBrowseTrackingRecommendationsEnabled: Boolean,
     val isBrowseMoreTrackingRecommendationsEnabled: Boolean,
     val panoramaCoverBlur: Int,
+    val sourceRows: Int,
 )
 
 internal data class SourceQuickAccessGroup(
@@ -270,6 +272,7 @@ fun KototoroExploreHostRoute(
         AppSettings.KEY_BROWSE_TRACKING_RECOMMENDATIONS,
         AppSettings.KEY_BROWSE_MORE_TRACKING_RECOMMENDATIONS,
         AppSettings.KEY_PANORAMA_BLUR,
+        AppSettings.KEY_EXPLORE_SOURCE_ROWS,
     ) {
         ExploreScreenPrefs(
             gridScale = gridSizeOf(org.skepsun.kototoro.list.ui.ListDisplaySection.BROWSE) / 100f,
@@ -278,7 +281,14 @@ fun KototoroExploreHostRoute(
             isBrowseTrackingRecommendationsEnabled = isBrowseTrackingRecommendationsEnabled,
             isBrowseMoreTrackingRecommendationsEnabled = isBrowseMoreTrackingRecommendationsEnabled,
             panoramaCoverBlur = panoramaCoverBlur,
+            sourceRows = exploreSourceRows,
         )
+    }
+    val sourceRowsLimit = screenPrefs.sourceRows
+    val sourceCollapsedLines = if (sourceRowsLimit == AppSettings.EXPLORE_SOURCE_ROWS_ALL) {
+        Int.MAX_VALUE
+    } else {
+        sourceRowsLimit
     }
     val gridScale = screenPrefs.gridScale
     val panoramaCoverBlur = screenPrefs.panoramaCoverBlur
@@ -295,6 +305,7 @@ fun KototoroExploreHostRoute(
     val browseHeroHeightPx = with(density) { browseHeroHeight.toPx() }
     // 实时读取 LazyColumn 第一个 item 的滚动偏移，驱动 Hero 跟随滚动
     var selectedSourceIds by rememberSaveable { mutableStateOf(emptySet<Long>()) }
+    var selectedShowcaseId by rememberSaveable { mutableStateOf<String?>(null) }
     val hapticFeedback = LocalHapticFeedback.current
     val browseSourceItems = remember(sourceItems) {
         prepareBrowseSourceItems(sourceItems)
@@ -364,7 +375,7 @@ fun KototoroExploreHostRoute(
     val sourceMetrics = remember(gridScale) { sourceQuickAccessMetrics(gridScale) }
     val sourceGridStartPadding = contentPadding.calculateStartPadding(layoutDirection) + SourceGridHorizontalPadding
     val sourceGridEndPadding = contentPadding.calculateEndPadding(layoutDirection) + SourceGridHorizontalPadding
-    var isSourcesExpanded by rememberSaveable(browseListMode.isGrid, isSourcesGroupedByLanguage) {
+    var isSourcesExpanded by rememberSaveable(browseListMode.isGrid, isSourcesGroupedByLanguage, sourceRowsLimit) {
         mutableStateOf(false)
     }
     val sourceGroups = remember(sources, isSourcesGroupedByLanguage, context) {
@@ -632,6 +643,7 @@ fun KototoroExploreHostRoute(
                 isExpanded = isSourcesExpanded,
                 listMode = browseListMode,
                 gridScale = gridScale,
+                collapsedLines = sourceCollapsedLines,
             )
             // ===== 内容流 =====
             LazyColumn(
@@ -718,39 +730,55 @@ fun KototoroExploreHostRoute(
                     }
                 }
 
-                items(
-                    items = showcaseRows,
-                    key = { "showcase_${it.row.category.id}" },
-                    contentType = { "showcase_row" },
-                ) { showcaseRow ->
-                    val row = showcaseRow.row
-                    if (showcaseRow.items.isNotEmpty()) {
-                        TrackingCategoryRow(
-                            rowKey = row.category.id,
-                            title = stringResource(row.category.nameResId),
-                            items = showcaseRow.items,
-                            posterStyle = posterStyle,
-                            modifier = Modifier.padding(horizontal = CompactTopBarHorizontalPadding, vertical = 5.dp),
-                            onItemClick = { item, sharedElementKey ->
-                                markBrowseDetailsNavigation()
-                                val didNavigate = openTrackingItem(
-                                    appRouter = appRouter,
-                                    discoverViewModel = discoverViewModel,
-                                    availableServices = availableServices,
-                                    item = item,
-                                    sharedElementKey = sharedElementKey,
-                                    onNavigateToDetails = onNavigateToDetails,
-                                )
-                                if (!didNavigate) {
-                                    shouldRestoreBrowseScroll = false
-                                }
-                            },
-                            onMoreClick = {
-                                activeService?.let { service ->
-                                    appRouter.openTrackingDiscoveryCategory(service, row.category.id, row.category.nameResId)
-                                }
-                            },
-                        )
+                if (showcaseRows.isNotEmpty()) {
+                    item(key = "showcase_tabs", contentType = "showcase_tabs") {
+                        val tabs = showcaseRows.map { row ->
+                            ExploreCategoryTab(row.row.category.id, stringResource(row.row.category.nameResId))
+                        }
+                        val activeRow = showcaseRows.firstOrNull { it.row.category.id == selectedShowcaseId }
+                            ?: showcaseRows.first()
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = CompactTopBarHorizontalPadding, vertical = 5.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            ExploreCategoryTabs(
+                                tabs = tabs,
+                                selectedId = activeRow.row.category.id,
+                                onSelect = { selectedShowcaseId = it },
+                            )
+                            TrackingCategoryRow(
+                                rowKey = activeRow.row.category.id,
+                                title = stringResource(activeRow.row.category.nameResId),
+                                showTitle = false,
+                                items = activeRow.items,
+                                posterStyle = posterStyle,
+                                onItemClick = { item, sharedElementKey ->
+                                    markBrowseDetailsNavigation()
+                                    val didNavigate = openTrackingItem(
+                                        appRouter = appRouter,
+                                        discoverViewModel = discoverViewModel,
+                                        availableServices = availableServices,
+                                        item = item,
+                                        sharedElementKey = sharedElementKey,
+                                        onNavigateToDetails = onNavigateToDetails,
+                                    )
+                                    if (!didNavigate) {
+                                        shouldRestoreBrowseScroll = false
+                                    }
+                                },
+                                onMoreClick = {
+                                    activeService?.let { service ->
+                                        appRouter.openTrackingDiscoveryCategory(
+                                            service,
+                                            activeRow.row.category.id,
+                                            activeRow.row.category.nameResId,
+                                        )
+                                    }
+                                },
+                            )
+                        }
                     }
                 }
 
@@ -769,7 +797,7 @@ fun KototoroExploreHostRoute(
                         val popularItemKey = "popular_${item.id}"
                         VerticalRailAnimatedVisibility(
                             animationKey = popularItemKey,
-                            index = index + showcaseRows.size + 1,
+                            index = index + (if (showcaseRows.isNotEmpty()) 1 else 0) + 1,
                             listState = listState,
                             enableScrollLinkedAnimation = false,
                             scaleFactor = 0f,

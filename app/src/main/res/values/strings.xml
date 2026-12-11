@@ -3465,6 +3465,9 @@
     <string name="work_info">Work Info</string>
     <string name="show_more">Show More</string>
     <string name="show_less">Show Less</string>
+    <string name="explore_source_rows">Source rows</string>
+    <string name="explore_source_rows_summary">Rows of sources shown before the rest collapse into “+N more”.</string>
+    <string name="explore_source_rows_all">All</string>
     <string name="related_works">Related Works</string>
     <string name="entity_graph_type_work">Work</string>
     <string name="entity_graph_type_character">Character</string>
