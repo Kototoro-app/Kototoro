@@ -4,7 +4,9 @@ package org.skepsun.kototoro.ios
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
 import kotlinx.coroutines.runBlocking
+import org.skepsun.kototoro.core.library.SourceTracking
 import org.skepsun.kototoro.core.source.*
+import org.skepsun.kototoro.sync.google.data.model.SyncTrackingCatalogItem
 import platform.Foundation.*
 import kotlin.io.encoding.Base64
 import kotlin.test.*
@@ -77,6 +79,46 @@ class IosBackupTest {
                 assertEquals(1, second.favourites().size)
                 assertEquals(2, second.categories().size)
             } finally { second.close() }
+        }
+    }
+
+    @Test
+    fun webDavZipPreservesWorkBindingsAndDoesNotReplayOlderLinks() = runBlocking {
+        withDirectory { dir ->
+            val first = IosLibrary("$dir/tracking-first.db")
+            val destination = IosLibrary("$dir/tracking-destination.db")
+            val item = IosSourceContent(content)
+            val firstPath = "$dir/tracking.zip"
+            val unlinkPath = "$dir/unlinked.zip"
+            try {
+                first.saveDetails(item)
+                val catalog = SyncTrackingCatalogItem(title = "Public match", updatedAt = 95L)
+                    .toEntity(service = 1, remoteId = 82L)
+                SourceTracking(first.database) { 100L }.bind(content, catalog, useMetadata = true)
+                // The WebDAV uploader uses this same ZIP writer, including for linkage-only works.
+                first.exportBackup(firstPath)
+                val preview = destination.previewBackup(firstPath)
+                assertEquals(1, preview.counts.single { it.section == "tracking_bindings" }.count)
+                assertFalse("tracking_bindings" in preview.skippedSections)
+                destination.restoreBackup(preview)
+                val tracking = SourceTracking(destination.database) { 200L }
+                assertEquals(82L, tracking.bindings(content.id).single().remoteId)
+                assertEquals(82L, tracking.selected(content.id)?.remoteId)
+
+                tracking.unbind(content, 1)
+                destination.restoreBackup(destination.previewBackup(firstPath))
+                assertTrue(tracking.bindings(content.id).isEmpty())
+                assertNull(tracking.selected(content.id))
+
+                // An archive containing only an unlink still transfers it back to the other database.
+                destination.exportBackup(unlinkPath)
+                first.restoreBackup(first.previewBackup(unlinkPath))
+                assertTrue(SourceTracking(first.database).bindings(content.id).isEmpty())
+                assertEquals(200L, first.database.getTrackingSiteDao().findUnlink(1, content.id)?.removedAt)
+            } finally {
+                destination.close()
+                first.close()
+            }
         }
     }
 

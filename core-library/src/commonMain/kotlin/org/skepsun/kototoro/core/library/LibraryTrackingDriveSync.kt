@@ -1,6 +1,7 @@
 package org.skepsun.kototoro.core.library
 
 import org.skepsun.kototoro.core.db.MangaDatabase
+import org.skepsun.kototoro.core.db.entity.MangaEntity
 import org.skepsun.kototoro.core.db.entity.MangaPrefsEntity
 import org.skepsun.kototoro.core.db.entity.TrackingSiteLinkEntity
 import org.skepsun.kototoro.core.db.entity.TrackingSiteUnlinkEntity
@@ -11,7 +12,7 @@ import org.skepsun.kototoro.sync.google.domain.GoogleDriveSyncMerger
 import org.skepsun.kototoro.sync.google.domain.SyncContentStore
 import org.skepsun.kototoro.sync.google.domain.importSyncContent
 
-/** Shared by both writers. Bookmarks, account tokens/lists, and automatic matches are not transferred. */
+/** Portable public bindings only: no bookmarks, account credentials/lists, or automatic matches. */
 suspend fun MangaDatabase.dumpDriveTrackingBindings(): List<SyncTrackingBinding> {
     val tracking = getTrackingSiteDao()
     val manual = tracking.findManualLinks()
@@ -89,6 +90,31 @@ suspend fun MangaDatabase.applyDriveTrackingBindings(
             replacedSelectedTarget && pref != null -> prefs.upsert(pref.withDriveSelection(null, null))
         }
     }
+}
+
+/**
+ * The ZIP section is self-contained. Its owner must be resolved by source/URL rather than an
+ * archive-local numeric ID. This reuses Drive's merge and explicit-unlink rules.
+ * Call within the caller's existing backup write transaction.
+ */
+suspend fun MangaDatabase.applyBackupTrackingBindings(rows: List<SyncTrackingBinding>) {
+    if (rows.isEmpty()) return
+    val dao = getMangaDao()
+    val store = object : SyncContentStore {
+        override suspend fun findByIdentity(content: SyncContent): MangaEntity? {
+            for (url in listOf(content.url, content.publicUrl).filter { it.isNotBlank() }.distinct()) {
+                dao.findBySourceAndUrl(content.source, url)?.manga?.let { return it }
+                dao.findBySourceAndPublicUrl(content.source, url)?.manga?.let { return it }
+            }
+            return null
+        }
+
+        override suspend fun findById(id: Long) = dao.find(id)?.manga
+        override suspend fun contains(id: Long) = dao.contains(id)
+        override suspend fun findMinId() = dao.findMinId()
+        override suspend fun upsert(entity: MangaEntity) = dao.upsert(entity)
+    }
+    applyDriveTrackingBindings(rows, store)
 }
 
 private fun MangaPrefsEntity.withDriveSelection(service: Int?, remoteId: Long?) = copy(

@@ -59,6 +59,10 @@ import org.skepsun.kototoro.backups.domain.BackupRestoreFormat
 import org.skepsun.kototoro.backups.domain.BackupSection
 import org.skepsun.kototoro.backups.domain.of
 import org.skepsun.kototoro.backups.domain.SourceOriginMaterializer
+import org.skepsun.kototoro.core.library.applyBackupTrackingBindings
+import org.skepsun.kototoro.core.library.dumpDriveTrackingBindings
+import org.skepsun.kototoro.core.model.ContentIdentityKeys
+import org.skepsun.kototoro.sync.google.data.model.SyncTrackingBinding
 import org.skepsun.kototoro.core.db.MangaDatabase
 import org.skepsun.kototoro.core.db.entity.ExternalExtensionRepoEntity
 import org.skepsun.kototoro.core.db.entity.RestoreCheckpointDao
@@ -462,6 +466,17 @@ class BackupRepository @Inject constructor(
                     serializer = serializer(),
                 )
 
+                BackupSection.TRACKING_BINDINGS -> {
+                    val bindings = database.withTransaction { database.dumpDriveTrackingBindings() }
+                    if (bindings.isNotEmpty()) {
+                        output.writeJsonArray(
+                            section = BackupSection.TRACKING_BINDINGS,
+                            data = bindings.asFlow(),
+                            serializer = SyncTrackingBinding.serializer(),
+                        )
+                    }
+                }
+
                 BackupSection.TRACK_LOGS -> output.writeJsonArray(
                     section = BackupSection.TRACK_LOGS,
                     data = database.getTrackLogsDao().dump().asFlow().map { TrackLogBackup(it) },
@@ -598,6 +613,9 @@ class BackupRepository @Inject constructor(
         try {
             suspend fun restoreSection(section: BackupSection?, sectionInput: InputStream): CompositeResult {
                 val sectionStartedAt = SystemClock.elapsedRealtime()
+                // This section is deliberately not deferred: resolve portable owner IDs before
+                // applying the numeric-ID based legacy content sections.
+                val portableTracking = BackupSection.TRACKING_BINDINGS in restoredSections
                 val sectionResult = when (section) {
                     BackupSection.INDEX -> {
                         backupIndex = sectionInput.readBackupIndex()
@@ -613,11 +631,11 @@ class BackupRepository @Inject constructor(
                     }
 
                     BackupSection.CONTENTS -> sectionInput.readJsonArray<ContentBackup>(serializer()).restoreToDb("CONTENTS") {
-                        upsertContent(it, restoreContext)
+                        upsertContent(it, restoreContext, protectOwnerIdentity = portableTracking)
                     }
 
                     BackupSection.HISTORY -> sectionInput.readJsonArray<HistoryBackup>(serializer()).restoreToDb("HISTORY") {
-                        upsertContent(it.manga, restoreContext)
+                        upsertContent(it.manga, restoreContext, protectOwnerIdentity = portableTracking)
                         val history = it.toEntity()
                         if (restoreMode == RestoreMode.MERGE) {
                             val local = getHistoryDao().find(history.mangaId)
@@ -630,7 +648,7 @@ class BackupRepository @Inject constructor(
                     }
 
                     BackupSection.FAVOURITES -> sectionInput.readJsonArray<FavouriteBackup>(serializer()).restoreToDb("FAVOURITES") {
-                        upsertContent(it.manga, restoreContext)
+                        upsertContent(it.manga, restoreContext, protectOwnerIdentity = portableTracking)
                         val candidate = it.toEntity()
                         val targetCategoryId = legacyCategoryIdMapping[candidate.categoryId] ?: candidate.categoryId
                         val mappedCandidate = candidate.copy(categoryId = targetCategoryId)
@@ -666,7 +684,7 @@ class BackupRepository @Inject constructor(
                     }
 
                     BackupSection.BOOKMARKS -> sectionInput.readJsonArray<BookmarkBackup>(serializer()).restoreToDb("BOOKMARKS") {
-                        upsertContent(it.manga, restoreContext, it.tags.ifEmpty { it.manga.tags })
+                        upsertContent(it.manga, restoreContext, it.tags.ifEmpty { it.manga.tags }, protectOwnerIdentity = portableTracking)
                         getBookmarksDao().upsert(it.bookmarks.map { b -> b.toEntity() })
                     }
 
@@ -728,6 +746,15 @@ class BackupRepository @Inject constructor(
                     BackupSection.TRACKS -> sectionInput.readJsonArray<TrackBackup>(serializer()).restoreToDb("TRACKS") {
                         mergeRestoredTrack(it.toEntity())
                     }
+
+                    // Always merge explicit links and unlinks, including in snapshot-replace mode.
+                    // An absent section in a legacy ZIP never clears local tracking state.
+                    BackupSection.TRACKING_BINDINGS -> sectionInput
+                        .readJsonArray(SyncTrackingBinding.serializer())
+                        .chunked(RESTORE_TRANSACTION_BATCH_SIZE)
+                        .restoreToDb("TRACKING_BINDINGS", batchSize = 1) { rows ->
+                            applyBackupTrackingBindings(rows)
+                        }
 
                     BackupSection.TRACK_LOGS -> sectionInput.readJsonArray<TrackLogBackup>(serializer()).restoreToDb("TRACK_LOGS") {
                         mergeRestoredTrackLog(it.toEntity())
@@ -990,10 +1017,20 @@ class BackupRepository @Inject constructor(
         manga: ContentBackup,
         restoreContext: RestoreSemanticContext,
         tags: Set<TagBackup> = manga.tags,
+        protectOwnerIdentity: Boolean = false,
     ) {
+        val entity = manga.toEntity()
+        if (protectOwnerIdentity || getTrackingSiteDao().hasExplicitTrackingState(entity.id)) {
+            val local = getMangaDao().find(entity.id)?.manga
+            require(local == null || ContentIdentityKeys.hasSameIdentity(
+                source = local.source, url = local.url, publicUrl = local.publicUrl,
+                otherSource = entity.source, otherUrl = entity.url, otherPublicUrl = entity.publicUrl,
+            )) {
+                "Backup content ID ${entity.id} conflicts with local tracking state"
+            }
+        }
         val tagEntities = tags.map { it.toEntity() }
         getTagsDao().upsert(tagEntities)
-        val entity = manga.toEntity()
         getMangaDao().upsert(entity, tagEntities)
     }
 

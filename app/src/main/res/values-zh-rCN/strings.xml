@@ -4785,4 +4785,5 @@
     <string name="metadata_filter_year_next">下一年</string>
     <string name="metadata_filter_expanded">已展开</string>
     <string name="metadata_filter_collapsed">已收起</string>
+    <string name="backup_tracking_bindings">作品追踪绑定</string>
 </resources>

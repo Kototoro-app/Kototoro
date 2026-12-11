@@ -66,6 +66,14 @@ abstract class TrackingSiteDao {
     @Query("SELECT * FROM tracking_site_links WHERE manga_id IN (:mangaIds)")
     abstract suspend fun findLinksByMangaIds(mangaIds: List<Long>): List<TrackingSiteLinkEntity>
 
+    @Query(
+        """
+        SELECT EXISTS(SELECT 1 FROM tracking_site_links WHERE manga_id = :mangaId AND is_manual = 1)
+            OR EXISTS(SELECT 1 FROM tracking_site_unlinks WHERE manga_id = :mangaId)
+        """,
+    )
+    abstract suspend fun hasExplicitTrackingState(mangaId: Long): Boolean
+
     @Query("SELECT * FROM tracking_site_links WHERE is_manual = 1")
     abstract suspend fun findManualLinks(): List<TrackingSiteLinkEntity>
 
