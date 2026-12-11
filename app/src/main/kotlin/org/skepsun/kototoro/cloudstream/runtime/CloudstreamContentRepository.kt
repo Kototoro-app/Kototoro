@@ -59,6 +59,10 @@ class CloudstreamContentRepository(
 
     override suspend fun getPageUrl(page: ContentPage): String = page.url
 
+    /** Complete snapshot for download preflight and the worker, not a best-effort UI event stream. */
+    internal suspend fun getPlaybackLinks(chapter: ContentChapter): List<CloudstreamPlaybackEvent.Link> =
+        catalog.getPlaybackLinks(chapter)
+
     internal fun getPlaybackEvents(
         chapter: ContentChapter,
         clearCache: Boolean = false,

@@ -278,6 +278,8 @@ class CloudstreamCatalog(
         val links = LinkedHashMap<String, ExtractorLink>().apply {
             snapshot.links.filterNot { it.url.isMissingCloudstreamUrl() }.forEach { put(it.url, it) }
         }
+        // Extractors may report links/subtitles concurrently (e.g. providers using amap).
+        val callbackLock = Any()
         fun SubtitleFile.toTrack() = ContentExternalTrack(url = url, lang = lang, headers = headers)
         fun ExtractorLink.resolveVideoInterceptor(): Interceptor? = runCatching {
             APIHolder.getApiFromNameNull(source)?.getVideoInterceptor(this)
@@ -296,8 +298,8 @@ class CloudstreamCatalog(
                 url = url,
                 preview = null,
                 headers = getAllHeaders().withDefaultUserAgent(),
-                externalSubtitleTracks = subtitles.values.map { it.toTrack() },
-                playbackLabel = name.takeIf { it.isNotBlank() },
+                externalSubtitleTracks = synchronized(callbackLock) { subtitles.values.map { it.toTrack() } },
+                playbackLabel = name.takeIf(String::isNotBlank) ?: source.takeIf(String::isNotBlank),
                 playbackQuality = quality.takeIf { it > 0 },
                 // ExtractorLink has its own `source` (a provider name).
                 source = this@CloudstreamCatalog.source,
@@ -324,7 +326,7 @@ class CloudstreamCatalog(
                     if (subtitle.url.isBlank() || !playbackCache.addSubtitle(cacheKey, subtitle.url, subtitle)) {
                         return@loadLinks
                     }
-                    subtitles[subtitle.url] = subtitle
+                    synchronized(callbackLock) { subtitles[subtitle.url] = subtitle }
                     onEvent?.invoke(CloudstreamPlaybackEvent.Subtitle(subtitle.toTrack()))
                 },
                 linkCallback = { link ->
@@ -333,7 +335,7 @@ class CloudstreamCatalog(
                         return@loadLinks
                     }
                     if (!playbackCache.addLink(cacheKey, link.url, link)) return@loadLinks
-                    links[link.url] = link
+                    synchronized(callbackLock) { links[link.url] = link }
                     if (link.type in PLAYABLE_LINK_TYPES) {
                         onEvent?.invoke(link.toPlaybackLink())
                     }

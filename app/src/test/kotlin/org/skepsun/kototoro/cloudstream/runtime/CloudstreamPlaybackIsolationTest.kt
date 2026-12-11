@@ -14,6 +14,10 @@ import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
 import com.lagradost.cloudstream3.utils.INFER_TYPE
 import com.lagradost.cloudstream3.utils.newExtractorLink
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
@@ -169,6 +173,55 @@ class CloudstreamPlaybackIsolationTest {
 
         assertEquals("${chapter.url}/video.m3u8", link.page.url)
         assertNull(link.videoInterceptor)
+    }
+
+    @Test
+    fun `download snapshot keeps parallel server results and late subtitles`() = runTest {
+        val api = object : MainAPI() {
+            override var name = "Parallel download servers"
+            override var mainUrl = "https://example.test"
+
+            override suspend fun loadLinks(
+                data: String,
+                isCasting: Boolean,
+                subtitleCallback: (SubtitleFile) -> Unit,
+                callback: (ExtractorLink) -> Unit,
+            ): Boolean = coroutineScope {
+                (1..96).map { index ->
+                    async(Dispatchers.Default) {
+                        callback(
+                            newExtractorLink(
+                                source = "Server $index",
+                                name = "",
+                                url = "$data/video-$index.m3u8",
+                                type = ExtractorLinkType.M3U8,
+                            ) {
+                                quality = if (index % 2 == 0) 1080 else 0
+                                referer = mainUrl
+                            },
+                        )
+                    }
+                }.awaitAll()
+                subtitleCallback(newSubtitleFile("English", "$data/english.vtt"))
+                true
+            }
+        }
+        val source = CloudstreamSource(api, "test.cs3", "test.parallel-download")
+        val chapter = animeChapters(api, source, "parallel").first()
+        val catalog = CloudstreamCatalog(source, object : CloudstreamPlatform {})
+        val links = catalog.getPlaybackLinks(chapter).associateBy { it.page.playbackLabel }
+
+        assertEquals((1..96).map { "Server $it" }.toSet(), links.keys)
+        assertNull(links.getValue("Server 1").page.playbackQuality)
+        assertEquals(1080, links.getValue("Server 2").page.playbackQuality)
+        assertEquals(
+            setOf("${chapter.url}/english.vtt"),
+            links.values.flatMap { it.page.externalSubtitleTracks.map(ContentExternalTrack::url) }.toSet(),
+        )
+        assertEquals(
+            96,
+            links.values.count { it.page.externalSubtitleTracks.size == 1 },
+        )
     }
 
     private suspend fun assertPlayback(catalog: CloudstreamCatalog, chapter: ContentChapter) {

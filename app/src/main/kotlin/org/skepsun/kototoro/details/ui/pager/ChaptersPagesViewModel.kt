@@ -26,6 +26,7 @@ import okio.FileNotFoundException
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.bookmarks.domain.Bookmark
 import org.skepsun.kototoro.bookmarks.domain.BookmarksRepository
+import org.skepsun.kototoro.cloudstream.runtime.CloudstreamContentRepository
 import org.skepsun.kototoro.core.model.getLocale
 import org.skepsun.kototoro.core.model.getPreferredBranch
 import org.skepsun.kototoro.core.model.isLocal
@@ -567,15 +568,18 @@ abstract class ChaptersPagesViewModel(
             val chapter = chapters.value.find { it.chapter.id == chapterId }?.chapter ?: return@launchJob
             val repo = mangaRepositoryFactory.create(manga.source)
 
-            val options = runCatchingCancellable {
+            val candidates = runCatchingCancellable {
                 repo.resolveVideoCandidates(chapter)
-                    .filter { it.title.trim().isNotEmpty() }
-                    .distinctBy { it.title.trim() }
             }.getOrNull().orEmpty()
 
             videoQualitySizeJob?.cancel()
             videoQualitySizes.value = emptyMap()
-            // An empty list falls back to the default flow without a specific quality.
+            if (repo is CloudstreamContentRepository && candidates.isEmpty()) {
+                onShowMessage.call(R.string.video_download_no_streams)
+                return@launchJob
+            }
+            val options = candidates.filter { it.title.isNotBlank() }.distinctBy { it.title.trim() }
+            // A real stream with no supplied quality/server label can still download as Default.
             onShowVideoQualityDialog.call(QualityProbeResult(snapshot, options.map { it.title.trim() }))
             if (options.isNotEmpty()) {
                 videoQualitySizeJob = viewModelScope.launch(Dispatchers.IO) {
