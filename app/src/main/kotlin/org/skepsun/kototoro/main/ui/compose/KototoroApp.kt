@@ -1011,6 +1011,8 @@ fun KototoroApp(
                 },
             )
         }
+    } else if (chromeTopLevelKey == ExploreNavKey) {
+        { _ -> org.skepsun.kototoro.explore.ui.compose.ExploreSourceRowsOption() }
     } else {
         null
     }

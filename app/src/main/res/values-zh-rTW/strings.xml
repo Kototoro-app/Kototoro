@@ -2175,6 +2175,9 @@
     <string name="show_extra_info_on_cards">額外資訊</string>
     <string name="show_floating_control_button">顯示浮動控制按鈕</string>
     <string name="show_less">收起</string>
+    <string name="explore_source_rows">來源行數</string>
+    <string name="explore_source_rows_summary">超過此行數的來源收進「+N 更多」。</string>
+    <string name="explore_source_rows_all">全部</string>
     <string name="show_more">展開更多</string>
     <string name="show_quick_filters">顯示快速篩選</string>
     <string name="show_slider">顯示滑塊</string>

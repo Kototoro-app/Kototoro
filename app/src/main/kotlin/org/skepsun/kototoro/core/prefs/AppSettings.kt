@@ -1939,6 +1939,12 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getBoolean(KEY_SOURCES_GROUPED_BY_LANGUAGE, false)
         set(value) = prefs.edit { putBoolean(KEY_SOURCES_GROUPED_BY_LANGUAGE, value) }
 
+    /** Rows of source chips the Explore page shows before collapsing the rest into "+N"; [EXPLORE_SOURCE_ROWS_ALL] shows all. */
+    var exploreSourceRows: Int
+        get() = prefs.getSafeInt(KEY_EXPLORE_SOURCE_ROWS, EXPLORE_SOURCE_ROWS_DEFAULT)
+            .let { if (it == EXPLORE_SOURCE_ROWS_ALL) it else it.coerceIn(1, 12) }
+        set(value) = prefs.edit { putInt(KEY_EXPLORE_SOURCE_ROWS, value) }
+
     var isSourcesGridMode: Boolean
         get() = prefs.getBoolean(KEY_SOURCES_GRID, true)
         set(value) = prefs.edit { putBoolean(KEY_SOURCES_GRID, value) }
@@ -3389,6 +3395,9 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_HIDDEN_SOURCE_TAG = "hidden_source_tag"
         const val KEY_ACTIVE_SOURCE_PRESET_ID = "active_source_preset_id"
         const val KEY_SOURCES_GROUPED_BY_LANGUAGE = "sources_grouped_by_language"
+        const val KEY_EXPLORE_SOURCE_ROWS = "explore_source_rows"
+        const val EXPLORE_SOURCE_ROWS_ALL = 0
+        const val EXPLORE_SOURCE_ROWS_DEFAULT = 2
         const val KEY_CUSTOM_GLASS_PRESETS = "custom_glass_presets"
         const val KEY_EXPLORE_HIDE_EMPTY_SOURCES = "explore_hide_empty_sources"
         const val KEY_EXPLORE_PAGE = "explore_page"
