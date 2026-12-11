@@ -64,6 +64,7 @@
     <string name="clear_history">Clear history</string>
     <string name="nothing_found">Nothing found</string>
     <string name="history_is_empty">No history yet</string>
+    <string name="resume_unavailable_offline">This chapter is no longer available offline</string>
     <string name="read">Read</string>
     <string name="you_have_not_favourites_yet">No favorites yet</string>
     <string name="add_to_favourites">Favorite this</string>
@@ -4864,5 +4865,4 @@
     <string name="tts_voice_synthesis_timeout">The speech engine took too long to respond.</string>
     <string name="tts_voice_synthesis_failed">The speech engine could not generate audio.</string>
     <string name="video_auto_picture_in_picture">Auto Picture-in-Picture</string>
-    <string name="resume_unavailable_offline">This chapter is no longer available offline</string>
 </resources>

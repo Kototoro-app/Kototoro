@@ -17,6 +17,7 @@
     <string name="try_again">Coba lagi</string>
     <string name="nothing_found">Tidak ditemukan</string>
     <string name="history_is_empty">Riwayat kosong</string>
+    <string name="resume_unavailable_offline">Bab ini tidak lagi tersedia secara offline</string>
     <string name="read">Baca</string>
     <string name="you_have_not_favourites_yet">Belum ada yang disukai</string>
     <string name="add_to_favourites">Favoritkan ini</string>
@@ -4612,5 +4613,4 @@
     <string name="search_preparing_sources">Menyiapkan sumber</string>
     <string name="search_see_all">Lihat semua</string>
     <string name="search_starting">Mencari di pustakamu…</string>
-    <string name="resume_unavailable_offline">Bab ini tidak lagi tersedia secara offline</string>
 </resources>
