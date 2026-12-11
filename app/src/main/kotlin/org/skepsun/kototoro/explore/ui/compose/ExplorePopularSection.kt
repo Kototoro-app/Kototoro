@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -22,9 +21,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -39,16 +35,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
-import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.model.getTitle
-import org.skepsun.kototoro.core.ui.buttons.TextButton
 import org.skepsun.kototoro.core.ui.compose.HorizontalRailAnimatedVisibility
 import org.skepsun.kototoro.core.ui.compose.rememberRailAnimationFactor
 import org.skepsun.kototoro.core.ui.compose.LocalHeroTransitionInProgress
@@ -74,7 +65,6 @@ internal fun TrackingCategoryRow(
     items: List<ContentListModel>,
     posterStyle: org.skepsun.kototoro.core.ui.compose.CompactPosterCardStyle,
     onItemClick: (ContentListModel, String) -> Unit,
-    onMoreClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (items.isEmpty()) return
@@ -83,72 +73,40 @@ internal fun TrackingCategoryRow(
     }
     val scrollIntensity = rememberHorizontalRailScrollIntensity(rowState)
     val isTvPresentation = LocalUiPresentationConfig.current.isTv
-
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+    val railAnimationFactor = rememberRailAnimationFactor()
+    LazyRow(
+        state = rowState,
+        modifier = modifier
+            .fillMaxWidth()
+            .keepHorizontalScrollInside()
+            .then(if (isTvPresentation) Modifier.focusGroup() else Modifier),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(horizontal = 2.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).semantics { heading() },
-            )
-            TextButton(
-                onClick = onMoreClick,
-                modifier = Modifier.tvFocusable(shape = RoundedCornerShape(999.dp), addFocusTarget = false),
-            ) {
-                Text(stringResource(R.string.more))
-                Spacer(Modifier.width(2.dp))
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
+        itemsIndexed(
+            items = items,
+            key = { _, item -> item.id },
+        ) { index, item ->
+            HorizontalRailAnimatedVisibility(
+                animationKey = "explore_${title}_${item.id}",
+                index = index,
+                listState = rowState,
+                scrollIntensity = scrollIntensity,
+                animationFactor = railAnimationFactor,
+                enableScrollLinkedAnimation = false,
+            ) { animatedModifier ->
+                val sharedElementKey = contentCoverSharedKey(
+                    item.manga.source.name,
+                    item.manga.coverUrl.orEmpty(),
+                    instanceKey = "explore_row_${title}_${item.id}_$index",
                 )
-            }
-        }
-        val railAnimationFactor = rememberRailAnimationFactor()
-        LazyRow(
-            state = rowState,
-            modifier = Modifier
-                .keepHorizontalScrollInside()
-                .then(if (isTvPresentation) Modifier.focusGroup() else Modifier),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(horizontal = 2.dp),
-        ) {
-            itemsIndexed(
-                items = items,
-                key = { _, item -> item.id },
-            ) { index, item ->
-                HorizontalRailAnimatedVisibility(
-                    animationKey = "explore_${title}_${item.id}",
-                    index = index,
-                    listState = rowState,
-                    scrollIntensity = scrollIntensity,
-                    animationFactor = railAnimationFactor,
-                    enableScrollLinkedAnimation = false,
-                ) { animatedModifier ->
-                    val sharedElementKey = contentCoverSharedKey(
-                        item.manga.source.name,
-                        item.manga.coverUrl.orEmpty(),
-                        instanceKey = "explore_row_${title}_${item.id}_$index",
-                    )
-                    TrackingCompactPoster(
-                        item = item,
-                        posterStyle = posterStyle,
-                        sharedElementKey = sharedElementKey,
-                        onClick = { onItemClick(item, sharedElementKey) },
-                        modifier = animatedModifier,
-                    )
-                }
+                TrackingCompactPoster(
+                    item = item,
+                    posterStyle = posterStyle,
+                    sharedElementKey = sharedElementKey,
+                    onClick = { onItemClick(item, sharedElementKey) },
+                    modifier = animatedModifier,
+                )
             }
         }
     }

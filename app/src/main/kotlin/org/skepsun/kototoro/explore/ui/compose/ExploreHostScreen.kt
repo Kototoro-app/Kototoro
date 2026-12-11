@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
@@ -741,13 +742,33 @@ fun KototoroExploreHostRoute(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = CompactTopBarHorizontalPadding, vertical = 5.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            ExploreCategoryTabs(
-                                tabs = tabs,
-                                selectedId = activeRow.row.category.id,
-                                onSelect = { selectedShowcaseId = it },
-                            )
+                            // The chips scroll under a pinned More pill; the selected list is already
+                            // named by its chip, so the rail needs no separate titled header.
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                ExploreCategoryTabs(
+                                    tabs = tabs,
+                                    selectedId = activeRow.row.category.id,
+                                    onSelect = { selectedShowcaseId = it },
+                                    modifier = Modifier.weight(1f),
+                                )
+                                ExploreCategoriesMoreChip(
+                                    onClick = {
+                                        activeService?.let { service ->
+                                            appRouter.openTrackingDiscoveryCategory(
+                                                service,
+                                                activeRow.row.category.id,
+                                                activeRow.row.category.nameResId,
+                                            )
+                                        }
+                                    },
+                                )
+                            }
                             TrackingCategoryRow(
                                 rowKey = activeRow.row.category.id,
                                 title = stringResource(activeRow.row.category.nameResId),
@@ -765,15 +786,6 @@ fun KototoroExploreHostRoute(
                                     )
                                     if (!didNavigate) {
                                         shouldRestoreBrowseScroll = false
-                                    }
-                                },
-                                onMoreClick = {
-                                    activeService?.let { service ->
-                                        appRouter.openTrackingDiscoveryCategory(
-                                            service,
-                                            activeRow.row.category.id,
-                                            activeRow.row.category.nameResId,
-                                        )
                                     }
                                 },
                             )
