@@ -7,6 +7,7 @@ internal data class VideoPipActionState(
     val canControlPlayback: Boolean,
     val episodeIndex: Int,
     val episodeCount: Int,
+    val autoEnter: Boolean = false,
 ) {
     fun commands(): List<VideoPipCommand> = listOf(
         VideoPipCommand.PREVIOUS,
@@ -34,3 +35,11 @@ internal fun videoPipSubtitleGeometry(fontSizeSp: Float, bottomDp: Int, inPip: B
     } else {
         VideoPipSubtitleGeometry(fontSizeSp, bottomDp, 32)
     }
+
+internal fun shouldAutoEnterVideoPip(
+    enabled: Boolean,
+    supported: Boolean,
+    playing: Boolean,
+    alreadyInPip: Boolean,
+    finishing: Boolean,
+): Boolean = enabled && supported && playing && !alreadyInPip && !finishing

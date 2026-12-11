@@ -7,6 +7,16 @@ import org.junit.jupiter.api.Test
 
 class VideoPipPolicyTest {
     @Test
+    fun `automatic entry requires opt in and active playback in a supported fullscreen player`() {
+        assertTrue(shouldAutoEnterVideoPip(true, true, true, false, false))
+        assertFalse(shouldAutoEnterVideoPip(false, true, true, false, false))
+        assertFalse(shouldAutoEnterVideoPip(true, false, true, false, false))
+        assertFalse(shouldAutoEnterVideoPip(true, true, false, false, false))
+        assertFalse(shouldAutoEnterVideoPip(true, true, true, true, false))
+        assertFalse(shouldAutoEnterVideoPip(true, true, true, false, true))
+    }
+
+    @Test
     fun `play pause action follows playback state and ignores stale commands`() {
         val paused = VideoPipActionState(playing = false, canControlPlayback = true, episodeIndex = 0, episodeCount = 2)
         assertEquals(listOf(VideoPipCommand.PREVIOUS, VideoPipCommand.PLAY, VideoPipCommand.NEXT), paused.commands())

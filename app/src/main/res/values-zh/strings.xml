@@ -4653,4 +4653,5 @@
     <string name="search_preparing_sources">正在准备来源</string>
     <string name="search_see_all">查看全部</string>
     <string name="search_starting">正在搜索书库…</string>
+    <string name="video_auto_picture_in_picture">自动进入画中画</string>
 </resources>

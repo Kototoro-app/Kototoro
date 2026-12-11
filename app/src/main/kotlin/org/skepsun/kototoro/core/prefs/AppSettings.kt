@@ -1460,6 +1460,10 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getBoolean(KEY_VIDEO_VOLUME_BOOST, false)
         set(value) = prefs.edit { putBoolean(KEY_VIDEO_VOLUME_BOOST, value) }
 
+    var videoAutoPictureInPicture: Boolean
+        get() = prefs.getBoolean(KEY_VIDEO_AUTO_PICTURE_IN_PICTURE, false)
+        set(value) = prefs.edit { putBoolean(KEY_VIDEO_AUTO_PICTURE_IN_PICTURE, value) }
+
     var videoAutoNextEnabled: Boolean
         get() = prefs.getBoolean(KEY_VIDEO_AUTO_NEXT, true)
         set(value) = prefs.edit { putBoolean(KEY_VIDEO_AUTO_NEXT, value) }
@@ -3776,6 +3780,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_VIDEO_SUBTITLE_ALIGN_X = "video_subtitle_align_x"
         const val KEY_VIDEO_SUBTITLE_POSITION = "video_subtitle_position"
         const val KEY_VIDEO_VOLUME_BOOST = "video_volume_boost"
+        const val KEY_VIDEO_AUTO_PICTURE_IN_PICTURE = "video_auto_picture_in_picture"
         const val KEY_VIDEO_AUTO_NEXT = "video_auto_next"
         const val KEY_VIDEO_LANDSCAPE_SENSOR = "video_landscape_sensor"
         const val KEY_VIDEO_ORIENTATION = "video_orientation"
