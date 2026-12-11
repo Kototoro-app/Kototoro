@@ -4810,4 +4810,5 @@
     <string name="tts_voice_network_failed">联网音色无法连接。请检查网络或选择本机音色。</string>
     <string name="tts_voice_synthesis_timeout">语音引擎响应超时。</string>
     <string name="tts_voice_synthesis_failed">语音引擎无法生成音频。</string>
+    <string name="video_auto_picture_in_picture">自动进入画中画</string>
 </resources>

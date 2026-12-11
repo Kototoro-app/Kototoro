@@ -18,7 +18,16 @@ import android.view.GestureDetector
 import android.view.MotionEvent
 import android.os.Handler
 import android.os.Looper
+import android.app.PendingIntent
 import android.app.PictureInPictureParams
+import android.app.RemoteAction
+import android.content.BroadcastReceiver
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.drawable.Icon
+import androidx.annotation.RequiresApi
+import androidx.core.content.ContextCompat
+import java.util.UUID
 import android.provider.MediaStore
 import android.util.Rational
 import android.util.Base64
@@ -249,6 +258,33 @@ import java.io.FileOutputStream
 
 @AndroidEntryPoint
 class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCallback {
+
+    private val pipBroadcastAction by lazy { "$packageName.video.PIP.${UUID.randomUUID()}" }
+    private var pipReceiverRegistered = false
+    private var lastPipParams: Pair<VideoPipActionState, Float>? = null
+    private var inVideoPip by mutableStateOf(false)
+    private var chapterSelectionJob: Job? = null
+    private val supportsVideoPip by lazy {
+        packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)
+    }
+    private val pipActionReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !isInPictureInPictureMode ||
+                intent.action != pipBroadcastAction
+            ) return
+
+            val command = VideoPipCommand.entries.getOrNull(intent.getIntExtra("command", -1)) ?: return
+            if (!currentPipActionState().isEnabled(command)) return
+            when (command) {
+                VideoPipCommand.PREVIOUS -> navigateChapter(-1)
+                VideoPipCommand.PLAY -> videoPlayer?.play()
+                VideoPipCommand.PAUSE -> videoPlayer?.pause()
+                VideoPipCommand.NEXT -> navigateChapter(1)
+            }
+            refreshPipParams()
+        }
+    }
+
     companion object {
         private const val CLOUDSTREAM_PLAYBACK_HEALTH_CHECK_DELAY_MS = 5_000L
         private const val CLOUDSTREAM_HLS_PROBE_TIMEOUT_MS = 10_000L
@@ -563,6 +599,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         override fun onFileLoaded() {
             runOnUiThread {
                 hasCurrentMediaLoaded = true
+                refreshPipParams()
                 autoNextTriggered = false
                 applySuperResolutionFromSettings()
                 danmakuController.start()
@@ -591,6 +628,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
 
         override fun onVideoAspectChanged(aspect: Float) {
             assVideoGeometry = assVideoGeometry.copy(aspect = aspect)
+            refreshPipParams()
         }
 
         override fun onSubtitleChanged(text: String?) {
@@ -899,6 +937,10 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                         ),
                         textureSurface = glassControls,
                     )
+                    if (inVideoPip) {
+                        VideoSubtitleOverlay(state = subtitleOverlayState)
+                        return@Box
+                    }
                     CompositionLocalProvider(
                         LocalFloatingPlayerControls provides true,
                         LocalPlayerGlass provides if (glassControls && !enhancementSessionEnabled) {
@@ -1225,7 +1267,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
 
     private fun onComposePlayerAction(action: VideoPlayerAction) {
         when (action) {
-            VideoPlayerAction.NavigateBack -> finishAfterTransition()
+            VideoPlayerAction.NavigateBack -> leaveVideoPlayer()
             VideoPlayerAction.TogglePlayback -> videoPlayer?.let { player ->
                 if (player.isPlaying) player.pause() else player.play()
             }
@@ -1285,9 +1327,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     }
 
     private fun syncComposeControlState() {
-        val chapters = chaptersViewModel.chapters.value.map { it.chapter }.ifEmpty {
-            currentMangaContent()?.chapters.orEmpty()
-        }
+        val chapters = navigationChapters()
         val currentId = readerState?.chapterId
         val currentIndex = chapters.indexOfFirst { it.id == currentId }.takeIf { it >= 0 } ?: 0
         val currentChapter = playerChapterList().find { it.id == currentId }
@@ -1312,6 +1352,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                 aspectRatioOptions[appSettings.videoAspectRatio.coerceIn(0, aspectRatioOptions.lastIndex)],
             ),
         )
+        refreshPipParams(chapters)
     }
 
     private fun initializePlayerRuntime(): Boolean {
@@ -1346,7 +1387,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                 if (tvPresentationEnabled) {
                     handleTvBackPressed()
                 } else {
-                    finishAfterTransition()
+                    leaveVideoPlayer()
                 }
             }
         })
@@ -1795,7 +1836,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                 }
             }
             playerUiState == PlayerUiState.ControlsVisible -> setUiIsVisible(false)
-            else -> finishAfterTransition()
+            else -> leaveVideoPlayer()
         }
         syncComposeControlState()
     }
@@ -3195,7 +3236,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                 VideoActionDialogItem(
                     title = getString(R.string.video_picture_in_picture),
                     iconRes = R.drawable.ic_picture_in_picture,
-                    onClick = ::enterPictureInPicture,
+                    onClick = { enterPictureInPicture(showUnsupported = true) },
                 ),
                 VideoActionDialogItem(
                     title = getString(R.string.ai_video_enhancement_settings),
@@ -3315,7 +3356,17 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                     appSettings.videoAutoNextEnabled = !appSettings.videoAutoNextEnabled
                 },
             ),
-        )
+            PlayerSettingsAction(
+                title = getString(R.string.video_auto_picture_in_picture),
+                subtitle = if (appSettings.videoAutoPictureInPicture) enabledText else disabledText,
+                iconRes = R.drawable.ic_picture_in_picture,
+                isChecked = appSettings.videoAutoPictureInPicture,
+                onClick = {
+                    appSettings.videoAutoPictureInPicture = !appSettings.videoAutoPictureInPicture
+                    refreshPipParams()
+                },
+            ).takeIf { supportsVideoPip },
+        ).filterNotNull()
     }
 
     private fun showChapterSelectionPanel(anchorBounds: IntRect) {
@@ -3582,8 +3633,11 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
 
     fun applySubtitleOverlayStyle() {
         val settings = appSettings
+        val geometry = videoPipSubtitleGeometry(
+            settings.videoSubtitleFontSize, settings.videoSubtitlePosition, inVideoPip,
+        )
         subtitleOverlayState = subtitleOverlayState.copy(
-            fontSizeSp = settings.videoSubtitleFontSize,
+            fontSizeSp = geometry.fontSizeSp,
             bold = settings.videoSubtitleBold,
             italic = settings.videoSubtitleItalic,
             fontFamily = SubtitleFontFamily.fromPrefValue(settings.videoSubtitleFontFamily),
@@ -3596,7 +3650,8 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             backgroundPaddingHorizontalDp = settings.videoSubtitleBackgroundPaddingHorizontal,
             backgroundPaddingVerticalDp = settings.videoSubtitleBackgroundPaddingVertical,
             alignX = settings.videoSubtitleAlignX,
-            bottomPositionDp = settings.videoSubtitlePosition,
+            bottomPositionDp = geometry.bottomDp,
+            horizontalMarginDp = geometry.horizontalDp,
             edgeStyle = SubtitleEdgeStyle.fromPrefValue(settings.videoSubtitleEdgeStyle),
             customFontPath = SubtitleFontStore.file(this, settings.videoSubtitleCustomFont)?.absolutePath,
         )
@@ -4417,12 +4472,12 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     override fun onResume() {
         super.onResume()
         if (::enhancementView.isInitialized) enhancementView.resumeVideoSurface()
+        refreshPipParams()
     }
 
     override fun onPause() {
         hideSeekFeedback()
         tvKeyDispatcher.reset()
-        if (::enhancementView.isInitialized) enhancementView.pauseVideoSurface()
         super.onPause()
     }
 
@@ -4439,6 +4494,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         finishReadingSession()
         videoLocalCacheProxy.logSessionStats("onStop")
         videoPlayer?.pause()
+        if (::enhancementView.isInitialized) enhancementView.pauseVideoSurface()
         torrentStreamService.pause(currentMediaUrl)
         setPlaybackKeepScreenOn(false)
         danmakuController.pause()
@@ -4491,6 +4547,10 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     }
 
     override fun onDestroy() {
+        if (pipReceiverRegistered) {
+            unregisterReceiver(pipActionReceiver)
+            pipReceiverRegistered = false
+        }
         hideSeekFeedback()
         clearCloudstreamLinkResolution()
         setPlaybackKeepScreenOn(false)
@@ -4685,24 +4745,112 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         }
     }
 
-    private fun enterPictureInPicture() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val pm = packageManager
-        if (!pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
-            showPlayerMessage(org.skepsun.kototoro.R.string.operation_not_supported)
-            return
+    private fun leaveVideoPlayer() {
+        if (!shouldAutoEnterPip() || !enterPictureInPicture()) {
+            finishAfterTransition()
         }
-        setUiIsVisible(false)
-        val paramsBuilder = PictureInPictureParams.Builder()
-        val pipWidth = videoPlayer?.getPropertyString("video-params/w")?.toIntOrNull()
-        val pipHeight = videoPlayer?.getPropertyString("video-params/h")?.toIntOrNull()
-        if (pipWidth != null && pipHeight != null && pipWidth > 0 && pipHeight > 0) {
-            paramsBuilder.setAspectRatio(Rational(pipWidth, pipHeight))
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && shouldAutoEnterPip()) {
+            enterPictureInPicture()
         }
+    }
+
+    private fun shouldAutoEnterPip(): Boolean = shouldAutoEnterVideoPip(
+        enabled = appSettings.videoAutoPictureInPicture,
+        supported = supportsVideoPip,
+        playing = videoPlayer?.isPlaying == true,
+        alreadyInPip = isInPictureInPictureMode,
+        finishing = isFinishing,
+    )
+
+    private fun ensurePipReceiver() {
+        if (pipReceiverRegistered) return
+        ContextCompat.registerReceiver(
+            this, pipActionReceiver, IntentFilter(pipBroadcastAction), ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        pipReceiverRegistered = true
+    }
+
+    private fun enterPictureInPicture(showUnsupported: Boolean = false): Boolean {
+        if (!supportsVideoPip) {
+            if (showUnsupported) showPlayerMessage(R.string.operation_not_supported)
+            return false
+        }
+        ensurePipReceiver()
+        val state = currentPipActionState()
+        val entered = try {
+            enterPictureInPictureMode(buildPipParams(state))
+        } catch (e: IllegalStateException) {
+            Log.w("VideoPlayerActivity", "Picture-in-picture entry was rejected", e)
+            false
+        }
+        if (!entered && showUnsupported) showPlayerMessage(R.string.operation_not_supported)
+        return entered
+    }
+
+    private fun currentPipActionState(chapters: List<ContentChapter> = navigationChapters()): VideoPipActionState {
+        val currentId = readerState?.chapterId ?: chapters.firstOrNull()?.id
+        return VideoPipActionState(
+            playing = videoPlayer?.isPlaying == true,
+            canControlPlayback = videoPlayer != null && hasCurrentMediaLoaded,
+            autoEnter = shouldAutoEnterPip(),
+            episodeIndex = if (chapterSelectionJob?.isActive == true) {
+                -1
+            } else {
+                chapters.indexOfFirst { it.id == currentId }
+            },
+            episodeCount = chapters.size,
+        )
+    }
+
+    private fun refreshPipParams(chapters: List<ContentChapter>? = null) {
+        if (!supportsVideoPip || isFinishing || isDestroyed) return
+        if (!inVideoPip && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        // API 31+ needs parameters before the Home gesture, including when the setting is disabled again.
+        if (!inVideoPip && lastPipParams == null && !shouldAutoEnterPip()) return
+        val state = currentPipActionState(chapters ?: navigationChapters())
+        val paramsKey = state to assVideoGeometry.aspect
+        if (paramsKey == lastPipParams) return
+        ensurePipReceiver()
+        setPictureInPictureParams(buildPipParams(state))
+        lastPipParams = paramsKey
+    }
+
+    @RequiresApi(Build.VERSION_CODES.O)
+    private fun buildPipParams(state: VideoPipActionState): PictureInPictureParams {
+        val builder = PictureInPictureParams.Builder()
+        val aspect = assVideoGeometry.aspect
+        if (aspect > 0f && aspect.isFinite()) {
+            // Android only accepts PiP ratios between 1:2.39 and 2.39:1.
+            builder.setAspectRatio(Rational((aspect.coerceIn(0.419f, 2.386f) * 1_000).toInt(), 1_000))
+        }
+        activeVideoSurface()?.let { surface ->
+            val bounds = android.graphics.Rect()
+            if (surface.getGlobalVisibleRect(bounds)) builder.setSourceRectHint(bounds)
+        }
+        val controls = state.commands()
+        builder.setActions(controls.map { command ->
+            val (icon, title) = when (command) {
+                VideoPipCommand.PREVIOUS -> android.R.drawable.ic_media_previous to R.string.prev_chapter
+                VideoPipCommand.PLAY -> android.R.drawable.ic_media_play to R.string.video_play
+                VideoPipCommand.PAUSE -> android.R.drawable.ic_media_pause to R.string.video_pause
+                VideoPipCommand.NEXT -> android.R.drawable.ic_media_next to R.string.next_chapter
+            }
+            val label = getString(title)
+            val intent = Intent(pipBroadcastAction).setPackage(packageName).putExtra("command", command.ordinal)
+            val pendingIntent = PendingIntent.getBroadcast(this, command.ordinal, intent, PendingIntent.FLAG_IMMUTABLE)
+            RemoteAction(Icon.createWithResource(this, icon), label, label, pendingIntent).apply {
+                isEnabled = state.isEnabled(command)
+            }
+        })
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            paramsBuilder.setSeamlessResizeEnabled(false)
+            builder.setAutoEnterEnabled(state.autoEnter)
+            builder.setSeamlessResizeEnabled(false)
         }
-        enterPictureInPictureMode(paramsBuilder.build())
+        return builder.build()
     }
 
     override fun onPictureInPictureModeChanged(
@@ -4710,12 +4858,17 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         newConfig: Configuration,
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        inVideoPip = isInPictureInPictureMode
+        danmakuController.setPipMode(inVideoPip)
+        lastPipParams = null
+        applySubtitleOverlayStyle()
         if (isInPictureInPictureMode) {
             setUiIsVisible(false)
             if (::videoZoomController.isInitialized) {
                 videoZoomController.reset()
             }
         }
+        refreshPipParams()
     }
 
     private fun captureCurrentFrame(callback: (Bitmap?) -> Unit) {
@@ -5381,7 +5534,8 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         saveHistoryProgressAsync()
 
         // Find the new chapter's video URL asynchronously
-        lifecycleScope.launch {
+        chapterSelectionJob?.cancel()
+        chapterSelectionJob = lifecycleScope.launch {
             try {
                 val repo = mangaRepositoryFactory.create(manga.source)
                 var resolved = false
@@ -5509,6 +5663,12 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             }
         }
 
+        chapterSelectionJob?.invokeOnCompletion {
+            // Refresh after the job finishes so the PiP actions are available again on success or failure.
+            playerRoot.post { refreshPipParams() }
+        }
+        refreshPipParams()
+
         return true // Indicate we handled the selection
     }
 
@@ -5516,10 +5676,11 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         syncComposeControlState()
     }
 
+    private fun navigationChapters(): List<ContentChapter> =
+        chaptersViewModel.chapters.value.map { it.chapter }.ifEmpty { currentMangaContent()?.chapters.orEmpty() }
+
     private fun navigateChapter(offset: Int) {
-        val chapters = chaptersViewModel.chapters.value.map { it.chapter }.ifEmpty {
-            currentMangaContent()?.chapters.orEmpty()
-        }
+        val chapters = navigationChapters()
         if (chapters.isEmpty()) return
         val currentId = readerState?.chapterId ?: chapters.first().id
         val currentIndex = chapters.indexOfFirst { it.id == currentId }

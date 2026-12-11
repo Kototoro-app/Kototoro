@@ -4859,4 +4859,5 @@
     <string name="tts_voice_network_failed">The network voice could not connect. Check your connection or choose an on-device voice.</string>
     <string name="tts_voice_synthesis_timeout">The speech engine took too long to respond.</string>
     <string name="tts_voice_synthesis_failed">The speech engine could not generate audio.</string>
+    <string name="video_auto_picture_in_picture">Auto Picture-in-Picture</string>
 </resources>
