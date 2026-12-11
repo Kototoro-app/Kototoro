@@ -6,6 +6,8 @@ import android.content.SharedPreferences
 import android.media.MediaPlayer
 import android.speech.tts.TextToSpeech
 import org.skepsun.kototoro.reader.novel.tts.engine.openSystemTextToSpeech
+import org.skepsun.kototoro.reader.novel.tts.engine.sortedSystemVoices
+import org.skepsun.kototoro.reader.novel.tts.engine.systemVoiceLabel
 import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
@@ -461,11 +463,11 @@ class TtsSettingsCoordinator(
 
             if (voices.isNotEmpty()) {
                 val options = voices
-                    .sortedBy { it.locale.displayName }
+                    .sortedSystemVoices()
                     .map { voice ->
                         SettingsChoiceOption(
                             value = voice.name,
-                            label = "${voice.locale.displayName} (${voice.name})",
+                            label = voice.systemVoiceLabel(context),
                         )
                     }
                 systemVoiceOptionsFlow.value = mergeCurrentSelection(

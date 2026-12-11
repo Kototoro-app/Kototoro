@@ -17,6 +17,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.skepsun.kototoro.backups.data.model.ContentBackup
 import org.skepsun.kototoro.backups.data.model.WorkFavouriteBackup
 import org.skepsun.kototoro.backups.data.model.WorkHistoryBackup
 import org.skepsun.kototoro.backups.domain.AppBackupAgent
@@ -30,6 +31,9 @@ import org.skepsun.kototoro.list.domain.ListSortOrder
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.model.ContentChapter
 import org.skepsun.kototoro.parsers.model.ContentTag
+import org.skepsun.kototoro.sync.google.data.model.SyncContent
+import org.skepsun.kototoro.sync.google.data.model.SyncTrackingBinding
+import org.skepsun.kototoro.sync.google.data.model.SyncTrackingCatalogItem
 import java.io.File
 import java.util.EnumSet
 import java.util.concurrent.atomic.AtomicLong
@@ -401,6 +405,87 @@ class RestoreCheckpointTest {
 		assertNull("a newer legacy tombstone must win on merge", historyRepository.getOne(content))
 		assertTrue(legacy.delete())
 		assertTrue(backup.delete())
+	}
+
+	@Test
+	fun webDavBindingArchiveMergesByWorkIdentityAndKeepsNewerUnlink() = runTest {
+		val origin = SyncContent(
+			id = 42L, title = "Incoming work", url = "/incoming", publicUrl = "https://test.example/incoming",
+			rating = 0f, isNsfw = false, coverUrl = "", source = "INCOMING", contentType = "MANGA",
+		)
+		val oldContents = ContentBackup(
+			id = origin.id, title = origin.title, url = origin.url, publicUrl = origin.publicUrl,
+			coverUrl = "", source = origin.source, contentType = "MANGA",
+		)
+		val occupying = SyncContent(
+			id = origin.id, title = "Existing work", url = "/existing", publicUrl = "https://test.example/existing",
+			rating = 0f, isNsfw = false, coverUrl = "", source = "EXISTING", contentType = "MANGA",
+		)
+		database.getMangaDao().upsert(occupying.toEntity())
+		val link = SyncTrackingBinding(
+			owner = origin, service = 1, remoteId = 55L, createdAt = 100L, updatedAt = 100L,
+			useMetadata = true,
+			item = SyncTrackingCatalogItem(title = "Public catalog entry", updatedAt = 90L),
+		)
+		val context = InstrumentationRegistry.getInstrumentation().targetContext
+		val backup = File.createTempFile("webdav_tracking_", ".zip", context.cacheDir)
+		val legacy = File.createTempFile("webdav_tracking_legacy_", ".zip", context.cacheDir)
+		try {
+			ZipOutputStream(backup.outputStream()).use { zip ->
+				for ((section, payload) in listOf(
+					BackupSection.CONTENTS to json.encodeToString(listOf(oldContents)),
+					BackupSection.TRACKING_BINDINGS to json.encodeToString(listOf(link)),
+				)) {
+					zip.putNextEntry(ZipEntry(section.entryName))
+					zip.write(payload.encodeToByteArray())
+					zip.closeEntry()
+				}
+			}
+			val selected = setOf(BackupSection.CONTENTS, BackupSection.TRACKING_BINDINGS)
+			val first = runRestore(backup, selected, BackupRepository.RestoreMode.MERGE, null)
+			// Preserve the unrelated work instead of silently overwriting the collided legacy row.
+			assertEquals(1, first.result.failures.size)
+			assertEquals(occupying.title, database.getMangaDao().find(origin.id)!!.manga.title)
+			assertTrue(database.getTrackingSiteDao().findLinksByManga(origin.id).isEmpty())
+			val localId = database.getMangaDao().findBySourceAndUrl(origin.source, origin.url)!!.manga.id
+			assertTrue(localId != origin.id)
+			assertEquals(55L, database.getTrackingSiteDao().findLinksByManga(localId).single().remoteId)
+			assertEquals(55L, database.getPreferencesDao().find(localId)?.metadataSourceRemoteId)
+
+			// The actual Android writer also emits portable rows usable by the iOS reader.
+			val exported = AppBackupAgent().createBackupFile(context, backupRepository)
+			try {
+				ZipInputStream(exported.inputStream()).use { zip ->
+					var entry = zip.nextEntry
+					while (entry != null && entry.name != BackupSection.TRACKING_BINDINGS.entryName) {
+						zip.closeEntry()
+						entry = zip.nextEntry
+					}
+					assertNotNull(entry)
+					val row = json.decodeFromString<List<SyncTrackingBinding>>(zip.readBytes().decodeToString()).single()
+					assertEquals(origin.url, row.owner.url)
+					assertEquals(55L, row.remoteId)
+				}
+			} finally {
+				exported.delete()
+			}
+
+			ZipOutputStream(legacy.outputStream()).use { zip ->
+				zip.putNextEntry(ZipEntry(BackupSection.CONTENTS.entryName))
+				zip.write("[]".encodeToByteArray())
+				zip.closeEntry()
+			}
+			runRestore(legacy, selected, BackupRepository.RestoreMode.SNAPSHOT_REPLACE, null)
+			assertEquals(55L, database.getTrackingSiteDao().findLinksByManga(localId).single().remoteId)
+
+			database.getTrackingSiteDao().forgetBinding(1, localId, 200L)
+			runRestore(backup, selected, BackupRepository.RestoreMode.SNAPSHOT_REPLACE, null)
+			assertTrue(database.getTrackingSiteDao().findLinksByManga(localId).isEmpty())
+			assertEquals(200L, database.getTrackingSiteDao().findUnlink(1, localId)?.removedAt)
+		} finally {
+			backup.delete()
+			legacy.delete()
+		}
 	}
 
 	private fun workHistory(

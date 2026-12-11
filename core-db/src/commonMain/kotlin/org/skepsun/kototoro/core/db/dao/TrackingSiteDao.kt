@@ -2,10 +2,13 @@ package org.skepsun.kototoro.core.db.dao
 
 import androidx.room.Dao
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
+import org.skepsun.kototoro.core.db.entity.MangaEntity
 import org.skepsun.kototoro.core.db.entity.TrackingSiteItemEntity
 import org.skepsun.kototoro.core.db.entity.TrackingSiteLinkEntity
+import org.skepsun.kototoro.core.db.entity.TrackingSiteUnlinkEntity
 
 @Dao
 abstract class TrackingSiteDao {
@@ -63,6 +66,55 @@ abstract class TrackingSiteDao {
 
     @Query("SELECT * FROM tracking_site_links WHERE manga_id IN (:mangaIds)")
     abstract suspend fun findLinksByMangaIds(mangaIds: List<Long>): List<TrackingSiteLinkEntity>
+
+    @Query(
+        """
+        SELECT EXISTS(SELECT 1 FROM tracking_site_links WHERE manga_id = :mangaId AND is_manual = 1)
+        """,
+    )
+    abstract suspend fun hasManualTrackingLink(mangaId: Long): Boolean
+
+    @Query("SELECT * FROM tracking_site_links WHERE is_manual = 1")
+    abstract suspend fun findManualLinks(): List<TrackingSiteLinkEntity>
+
+    @Query("SELECT * FROM tracking_site_unlinks")
+    abstract suspend fun findUnlinks(): List<TrackingSiteUnlinkEntity>
+
+    @Query("SELECT * FROM manga WHERE manga_id = :mangaId")
+    protected abstract suspend fun findOwner(mangaId: Long): MangaEntity?
+
+    suspend fun findUnlink(service: Int, mangaId: Long): TrackingSiteUnlinkEntity? =
+        findOwner(mangaId)?.let { findUnlink(service, it.source, it.url, it.publicUrl) }
+
+    @Query(
+        "SELECT * FROM tracking_site_unlinks WHERE " + MATCHING_UNLINK +
+            " ORDER BY removed_at DESC LIMIT 1",
+    )
+    abstract suspend fun findUnlink(service: Int, source: String, url: String, publicUrl: String): TrackingSiteUnlinkEntity?
+
+    @Upsert
+    abstract suspend fun upsertUnlink(entity: TrackingSiteUnlinkEntity)
+
+    suspend fun deleteUnlink(service: Int, mangaId: Long) {
+        findOwner(mangaId)?.let { deleteUnlink(service, it.source, it.url, it.publicUrl) }
+    }
+
+    @Query("DELETE FROM tracking_site_unlinks WHERE " + MATCHING_UNLINK)
+    abstract suspend fun deleteUnlink(service: Int, source: String, url: String, publicUrl: String)
+
+    @Transaction
+    open suspend fun forgetBinding(service: Int, mangaId: Long, now: Long) {
+        val owner = findOwner(mangaId) ?: return
+        val links = findLinksByManga(service, mangaId)
+        val latestLink = links.filter(TrackingSiteLinkEntity::isManual).maxOfOrNull(TrackingSiteLinkEntity::updatedAt)
+        val lastRemoval = findUnlink(service, owner.source, owner.url, owner.publicUrl)?.removedAt
+        val previousEdit = maxOf(latestLink ?: 0L, lastRemoval ?: 0L)
+        val removedAt = maxOf(now, previousEdit.coerceAtMost(Long.MAX_VALUE - 2L) + 1L)
+        if (owner.url.isNotBlank() || owner.publicUrl.isNotBlank()) {
+            upsertUnlink(TrackingSiteUnlinkEntity(service, owner.source, owner.url, owner.publicUrl, removedAt))
+        }
+        deleteLinksByManga(service, mangaId)
+    }
 
     @Query("SELECT * FROM tracking_site_links")
     abstract suspend fun findAllLinks(): List<TrackingSiteLinkEntity>
@@ -124,3 +176,6 @@ abstract class TrackingSiteDao {
     suspend fun deleteLinksByEntityIds(service: Int, entityIds: List<Long>) =
         deleteLinksByMangaIds(service, entityIds)
 }
+
+private const val MATCHING_UNLINK = "service = :service AND source = :source AND " +
+    "((:url != '' AND :url IN (url, public_url)) OR (:publicUrl != '' AND :publicUrl IN (url, public_url)))"

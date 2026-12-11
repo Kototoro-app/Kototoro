@@ -219,11 +219,13 @@ class IosTrackingTest {
         try {
             val work = sourceWork()
             library.saveDetails(work)
-            val store = SourceTracking(library.database)
+            var editedAt = 100L
+            val store = SourceTracking(library.database) { editedAt }
             val first = metadata(5, 201, "Bangumi 旧条目").toEntity().copy(updatedAt = 100, cachedAt = 100)
             store.bind(work.value, first)
             val prefs = library.database.getPreferencesDao().find(work.value.id)!!
             library.database.getPreferencesDao().upsert(prefs.copy(mode = 7, cfBrightness = 0.3f, titleOverride = "手动标题"))
+            editedAt = 200L
             store.bind(work.value, first.copy(updatedAt = 200))
             assertEquals(100L, library.database.getTrackingSiteDao().findLinksByManga(5, work.value.id).single().createdAt)
             store.bind(work.value, metadata(5, 202, "Bangumi 新条目").toEntity())

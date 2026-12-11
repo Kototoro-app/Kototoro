@@ -31,6 +31,9 @@ class GoogleDriveSyncSnapshot(
     @SerialName("favourites") val favourites: List<SyncFavourite> = emptyList(),
     @SerialName("stats") val stats: List<SyncStats> = emptyList(),
     @SerialName("feed") val feed: SyncFeedState = SyncFeedState(),
+    // Additive within schema 2: older clients ignore unknown keys and keep syncing. Each upgraded device
+    // re-publishes its own links/unlinks from its database, so a copy dropped by an old client is restored.
+    @SerialName("tracking_bindings") val trackingBindings: List<SyncTrackingBinding> = emptyList(),
     @SerialName("config") val config: SyncConfig? = null,
     @SerialName("repositories") val repositories: List<SyncExtensionRepo> = emptyList(),
     @SerialName("source_states") val sourceStates: List<SyncSourceState> = emptyList(),
@@ -102,6 +105,7 @@ class GoogleDriveSyncSnapshot(
             favourites = normalizedFavourites,
             stats = normalizedStats,
             feed = feed,
+            trackingBindings = trackingBindings,
             config = config,
             repositories = repositories,
             sourceStates = sourceStates,

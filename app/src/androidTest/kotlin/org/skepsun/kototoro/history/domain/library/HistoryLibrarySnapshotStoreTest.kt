@@ -1,12 +1,14 @@
 package org.skepsun.kototoro.history.domain.library
 
 import androidx.room.Room
+import androidx.room.withTransaction
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.produceIn
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -18,6 +20,10 @@ import org.junit.runner.RunWith
 import org.skepsun.kototoro.core.db.MangaDatabase
 import org.skepsun.kototoro.core.jsonsource.SourceGroupManager
 import org.skepsun.kototoro.favourites.data.FavouriteLibrarySeed
+import org.skepsun.kototoro.explore.data.SourcePreset
+import org.skepsun.kototoro.history.ui.HistorySourcePresetFilter
+import org.skepsun.kototoro.sync.google.data.model.SyncContent
+import org.skepsun.kototoro.sync.google.data.model.SyncHistory
 import javax.inject.Inject
 
 /**
@@ -140,6 +146,47 @@ class HistoryLibrarySnapshotStoreTest {
 
         sql.execSQL("UPDATE history SET deleted_at = 1 WHERE manga_id = 101")
         assertTrue(store.observe().first().isEmpty)
+    }
+
+    @Test
+    fun syncedRowsRefreshOpenHistoryAndCanBeShownWithoutChangingTheGlobalPreset() = runTest {
+        insertRead(101, "Local")
+        val snapshots = store.observe().produceIn(backgroundScope)
+        assertEquals(listOf(101L), snapshots.receive().rows.map { it.anchorMangaId })
+
+        val remote = SyncContent(
+            id = 202L, title = "Synced from another device", url = "/remote",
+            publicUrl = "https://example.org/remote", rating = 0f, isNsfw = false,
+            coverUrl = "", source = "MIHON_TEST_en", contentType = "MANGA",
+        )
+        val position = SyncHistory(
+            mangaId = remote.id, createdAt = 200L, updatedAt = 300L,
+            chapterId = 403L, page = 8, percent = 0.5f,
+        )
+        db.withTransaction {
+            db.getMangaDao().upsert(remote.toEntity())
+            db.getHistoryDao().upsertSync(position.toEntity())
+        }
+        val refreshed = snapshots.receive()
+        assertEquals(remote.id, db.getHistoryDao().findRecent(1).single().history.mangaId)
+
+        val preset = SourcePreset(7L, "Local sources", setOf("en"), setOf("TEST"), 0L, 0)
+        val filter = HistorySourcePresetFilter(preset)
+        fun visibleRows(value: HistorySourcePresetFilter) =
+            HistoryLibraryDeriver.derive(HistoryLibraryDeriver.Input(
+                snapshot = refreshed, presetSources = value.sources,
+            )).visibleRows
+
+        assertEquals(listOf(101L), visibleRows(filter).map { it.anchorMangaId })
+        val unfiltered = visibleRows(filter.copy(bypassedPresetId = preset.id))
+        assertEquals(listOf(remote.id, 101L), unfiltered.map { it.anchorMangaId })
+        assertEquals(position.chapterId, unfiltered.first().chapterId)
+        assertEquals(listOf(101L), visibleRows(filter).map { it.anchorMangaId })
+        assertEquals(
+            listOf(101L),
+            visibleRows(filter.copy(preset = preset.copy(id = 8L), bypassedPresetId = preset.id))
+                .map { it.anchorMangaId },
+        )
     }
 
     @Test
