@@ -18,7 +18,16 @@ import android.view.GestureDetector
 import android.view.MotionEvent
 import android.os.Handler
 import android.os.Looper
+import android.app.PendingIntent
 import android.app.PictureInPictureParams
+import android.app.RemoteAction
+import android.content.BroadcastReceiver
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.drawable.Icon
+import androidx.annotation.RequiresApi
+import androidx.core.content.ContextCompat
+import java.util.UUID
 import android.provider.MediaStore
 import android.util.Rational
 import android.util.Base64
@@ -249,6 +258,27 @@ import java.io.FileOutputStream
 
 @AndroidEntryPoint
 class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCallback {
+
+    private val pipBroadcastAction by lazy { "$packageName.video.PIP.${UUID.randomUUID()}" }
+    private var pipReceiverRegistered = false
+    private var lastPipActionState: VideoPipActionState? = null
+    private val pipActionReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !isInPictureInPictureMode ||
+                intent.action != pipBroadcastAction
+            ) return
+
+            val command = VideoPipCommand.entries.getOrNull(intent.getIntExtra("command", -1)) ?: return
+            if (!currentPipActionState().isEnabled(command)) return
+            when (command) {
+                VideoPipCommand.PREVIOUS -> navigateChapter(-1)
+                VideoPipCommand.PLAY -> videoPlayer?.play()
+                VideoPipCommand.PAUSE -> videoPlayer?.pause()
+                VideoPipCommand.NEXT -> navigateChapter(1)
+            }
+        }
+    }
+
     companion object {
         private const val CLOUDSTREAM_PLAYBACK_HEALTH_CHECK_DELAY_MS = 5_000L
         private const val CLOUDSTREAM_HLS_PROBE_TIMEOUT_MS = 10_000L
@@ -512,6 +542,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                 // Pausing parks the chrome on screen; resuming re-arms the auto-hide timer.
                 restartControlsAutoHide()
                 updateVideoDiscordRpc(isPlayingOverride = isPlaying)
+                refreshPipActions()
             }
         }
 
@@ -1312,6 +1343,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                 aspectRatioOptions[appSettings.videoAspectRatio.coerceIn(0, aspectRatioOptions.lastIndex)],
             ),
         )
+        refreshPipActions()
     }
 
     private fun initializePlayerRuntime(): Boolean {
@@ -3582,8 +3614,10 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
 
     fun applySubtitleOverlayStyle() {
         val settings = appSettings
+        val inPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && isInPictureInPictureMode
+        val geometry = videoPipSubtitleGeometry(settings.videoSubtitleFontSize, settings.videoSubtitlePosition, inPip)
         subtitleOverlayState = subtitleOverlayState.copy(
-            fontSizeSp = settings.videoSubtitleFontSize,
+            fontSizeSp = geometry.fontSizeSp,
             bold = settings.videoSubtitleBold,
             italic = settings.videoSubtitleItalic,
             fontFamily = SubtitleFontFamily.fromPrefValue(settings.videoSubtitleFontFamily),
@@ -3596,7 +3630,8 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             backgroundPaddingHorizontalDp = settings.videoSubtitleBackgroundPaddingHorizontal,
             backgroundPaddingVerticalDp = settings.videoSubtitleBackgroundPaddingVertical,
             alignX = settings.videoSubtitleAlignX,
-            bottomPositionDp = settings.videoSubtitlePosition,
+            bottomPositionDp = geometry.bottomDp,
+            horizontalMarginDp = geometry.horizontalDp,
             edgeStyle = SubtitleEdgeStyle.fromPrefValue(settings.videoSubtitleEdgeStyle),
             customFontPath = SubtitleFontStore.file(this, settings.videoSubtitleCustomFont)?.absolutePath,
         )
@@ -4491,6 +4526,10 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     }
 
     override fun onDestroy() {
+        if (pipReceiverRegistered) {
+            unregisterReceiver(pipActionReceiver)
+            pipReceiverRegistered = false
+        }
         hideSeekFeedback()
         clearCloudstreamLinkResolution()
         setPlaybackKeepScreenOn(false)
@@ -4687,22 +4726,74 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
 
     private fun enterPictureInPicture() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val pm = packageManager
-        if (!pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
-            showPlayerMessage(org.skepsun.kototoro.R.string.operation_not_supported)
+        if (!packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+            showPlayerMessage(R.string.operation_not_supported)
             return
         }
-        setUiIsVisible(false)
-        val paramsBuilder = PictureInPictureParams.Builder()
-        val pipWidth = videoPlayer?.getPropertyString("video-params/w")?.toIntOrNull()
-        val pipHeight = videoPlayer?.getPropertyString("video-params/h")?.toIntOrNull()
-        if (pipWidth != null && pipHeight != null && pipWidth > 0 && pipHeight > 0) {
-            paramsBuilder.setAspectRatio(Rational(pipWidth, pipHeight))
+        if (!pipReceiverRegistered) {
+            ContextCompat.registerReceiver(
+                this, pipActionReceiver, IntentFilter(pipBroadcastAction), ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+            pipReceiverRegistered = true
         }
+        val state = currentPipActionState()
+        if (enterPictureInPictureMode(buildPipParams(state))) {
+            lastPipActionState = state
+            setUiIsVisible(false)
+        }
+    }
+
+    private fun currentPipActionState(): VideoPipActionState {
+        val chapters = navigationChapters()
+        val currentId = readerState?.chapterId ?: chapters.firstOrNull()?.id
+        return VideoPipActionState(
+            playing = videoPlayer?.isPlaying == true,
+            canControlPlayback = videoPlayer != null,
+            episodeIndex = chapters.indexOfFirst { it.id == currentId },
+            episodeCount = chapters.size,
+        )
+    }
+
+    private fun refreshPipActions() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !isInPictureInPictureMode || !pipReceiverRegistered) {
+            return
+        }
+        val state = currentPipActionState()
+        if (state == lastPipActionState) return
+        setPictureInPictureParams(buildPipParams(state))
+        lastPipActionState = state
+    }
+
+    @RequiresApi(Build.VERSION_CODES.O)
+    private fun buildPipParams(state: VideoPipActionState): PictureInPictureParams {
+        val builder = PictureInPictureParams.Builder()
+        val width = videoPlayer?.getPropertyString("video-params/w")?.toIntOrNull()
+        val height = videoPlayer?.getPropertyString("video-params/h")?.toIntOrNull()
+        if (width != null && height != null && width > 0 && height > 0) {
+            // Android only accepts PiP ratios between 1:2.39 and 2.39:1.
+            if (width.toDouble() / height in (1.0 / 2.39)..2.39) {
+                builder.setAspectRatio(Rational(width, height))
+            }
+        }
+        val controls = state.commands()
+        builder.setActions(controls.map { command ->
+            val (icon, title) = when (command) {
+                VideoPipCommand.PREVIOUS -> android.R.drawable.ic_media_previous to R.string.prev_chapter
+                VideoPipCommand.PLAY -> android.R.drawable.ic_media_play to R.string.video_play
+                VideoPipCommand.PAUSE -> android.R.drawable.ic_media_pause to R.string.video_pause
+                VideoPipCommand.NEXT -> android.R.drawable.ic_media_next to R.string.next_chapter
+            }
+            val label = getString(title)
+            val intent = Intent(pipBroadcastAction).setPackage(packageName).putExtra("command", command.ordinal)
+            val pendingIntent = PendingIntent.getBroadcast(this, command.ordinal, intent, PendingIntent.FLAG_IMMUTABLE)
+            RemoteAction(Icon.createWithResource(this, icon), label, label, pendingIntent).apply {
+                isEnabled = state.isEnabled(command)
+            }
+        })
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            paramsBuilder.setSeamlessResizeEnabled(false)
+            builder.setSeamlessResizeEnabled(false)
         }
-        enterPictureInPictureMode(paramsBuilder.build())
+        return builder.build()
     }
 
     override fun onPictureInPictureModeChanged(
@@ -4710,11 +4801,15 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         newConfig: Configuration,
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        applySubtitleOverlayStyle()
         if (isInPictureInPictureMode) {
             setUiIsVisible(false)
             if (::videoZoomController.isInitialized) {
                 videoZoomController.reset()
             }
+            refreshPipActions()
+        } else {
+            lastPipActionState = null
         }
     }
 
@@ -5516,10 +5611,11 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         syncComposeControlState()
     }
 
+    private fun navigationChapters(): List<ContentChapter> =
+        chaptersViewModel.chapters.value.map { it.chapter }.ifEmpty { currentMangaContent()?.chapters.orEmpty() }
+
     private fun navigateChapter(offset: Int) {
-        val chapters = chaptersViewModel.chapters.value.map { it.chapter }.ifEmpty {
-            currentMangaContent()?.chapters.orEmpty()
-        }
+        val chapters = navigationChapters()
         if (chapters.isEmpty()) return
         val currentId = readerState?.chapterId ?: chapters.first().id
         val currentIndex = chapters.indexOfFirst { it.id == currentId }
