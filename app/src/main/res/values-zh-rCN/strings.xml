@@ -2319,6 +2319,7 @@
     <string name="simkl_category_movies_popular">人气电影</string>
     <!-- AniList discovery categories -->
     <string name="al_category_anime_trending">热门动画</string>
+    <string name="al_category_anime_recent">最近发布的动画</string>
     <string name="al_category_anime_popular">人气动画</string>
     <string name="al_category_anime_top">评分最高动画</string>
     <string name="al_category_anime_upcoming">即将上线动画</string>

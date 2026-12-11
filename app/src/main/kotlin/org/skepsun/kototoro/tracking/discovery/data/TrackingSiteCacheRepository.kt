@@ -125,7 +125,7 @@ class TrackingSiteCacheRepository @Inject constructor(
         nsfwRestricted: Boolean,
     ): String {
         val datedCategory = if (service == ScrobblerService.ANILIST &&
-            (category == "al_manga_recent" || category.startsWith("al_manga_recent_space_"))) {
+            isAniListRecentlyReleasedCategory(category.substringBefore("_space_"))) {
             "${category}_${java.time.LocalDate.now()}"
         } else category
         return if (nsfwRestricted) "${service.id}_${datedCategory}_sfw" else "${service.id}_$datedCategory"

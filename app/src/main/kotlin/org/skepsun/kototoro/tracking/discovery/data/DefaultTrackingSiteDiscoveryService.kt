@@ -205,6 +205,7 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
     private fun aniListAnimeCategoryOptions(): List<TrackingSiteSortOption> {
         return listOf(
             siblingCategorySortOption("al_anime_trending", org.skepsun.kototoro.R.string.al_category_anime_trending, "al_anime_trending"),
+            siblingCategorySortOption("al_anime_recent", org.skepsun.kototoro.R.string.al_category_anime_recent, "al_anime_recent"),
             siblingCategorySortOption("al_anime_popular", org.skepsun.kototoro.R.string.al_category_anime_popular, "al_anime_popular"),
             siblingCategorySortOption("al_anime_score", org.skepsun.kototoro.R.string.al_category_anime_top, "al_anime_score"),
             siblingCategorySortOption("al_anime_upcoming", org.skepsun.kototoro.R.string.al_category_anime_upcoming, "al_anime_upcoming"),
@@ -429,6 +430,12 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
                     nameResId = org.skepsun.kototoro.R.string.al_category_anime_trending,
                     sortOptions = aniListAnimeCategoryOptions(),
                     defaultSortOptionId = "al_anime_trending",
+                ),
+                TrackingSiteCategory(
+                    id = "al_anime_recent",
+                    nameResId = org.skepsun.kototoro.R.string.al_category_anime_recent,
+                    sortOptions = aniListAnimeCategoryOptions(),
+                    defaultSortOptionId = "al_anime_recent",
                 ),
                 TrackingSiteCategory(
                     id = "al_anime_popular",
@@ -1263,8 +1270,9 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
         }
 
         val mediaType = if (category.contains("manga")) "MANGA" else "ANIME"
+        val recentlyReleased = isAniListRecentlyReleasedCategory(category)
         val sort = catalog.trackingSortKey ?: when {
-            category == "al_manga_recent" -> "START_DATE_DESC"
+            recentlyReleased -> "START_DATE_DESC"
             category.contains("trending") -> "TRENDING_DESC"
             category.contains("popular") -> "POPULARITY_DESC"
             category.contains("score") -> "SCORE_DESC"
@@ -1295,7 +1303,7 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
             format = format,
             countryOfOrigin = countryOfOrigin,
             allowAdult = allowAdult,
-            releasedBeforeTomorrow = category == "al_manga_recent",
+            releasedBeforeTomorrow = recentlyReleased,
         )
             .map { it.toTrackingListItem(ScrobblerService.ANILIST) }
     }
