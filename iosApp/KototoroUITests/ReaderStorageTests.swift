@@ -106,7 +106,7 @@ final class ReaderStorageTests: XCTestCase {
         do {
             _ = try await store.stageRemoval(id)
             XCTFail("An extra file with a page-like name must block deletion")
-        } catch ReaderStorageError.invalidPath {}
+        } catch ReaderStorageError.editedFolder {}
         XCTAssertEqual(try Data(contentsOf: extra), bytes)
         XCTAssertTrue(FileManager.default.fileExists(atPath: privateFolder.path))
         try FileManager.default.removeItem(at: extra)
@@ -116,7 +116,7 @@ final class ReaderStorageTests: XCTestCase {
         do {
             _ = try await store.stageRemoval(id)
             XCTFail("A same-length page replacement must block deletion")
-        } catch ReaderStorageError.invalidPath {}
+        } catch ReaderStorageError.editedFolder {}
         XCTAssertEqual(try Data(contentsOf: page), edited)
         XCTAssertTrue(FileManager.default.fileExists(atPath: privateFolder.path))
         try bytes.write(to: page)
@@ -132,6 +132,40 @@ final class ReaderStorageTests: XCTestCase {
         let staged = try await reopened.stageRemoval(id)
         let token = try XCTUnwrap(staged)
         try await reopened.commitRemoval(token)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: privateFolder.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: publicFolder.path))
+    }
+
+    func testRemovalAfterAnInterruptedPublicationChecksPagesAgainstTheCheckpoint() async throws {
+        let fixture = try fixture()
+        let request = request()
+        let id = request.storageMetadata.directoryID
+        try await fixture.store.record(request.storageMetadata)
+        let privateFolder = fixture.downloads.appendingPathComponent(id)
+        let visible = fixture.root.appendingPathComponent("Documents")
+        let name = VisibleMangaStorage.name(title: "Story", chapter: "1", id: id)
+        let publicFolder = visible.appendingPathComponent(name)
+        try FileManager.default.createDirectory(at: publicFolder, withIntermediateDirectories: true)
+        try Data(name.utf8).write(to: privateFolder.appendingPathComponent(VisibleMangaStorage.marker))
+        let bytes = Data(repeating: 1, count: 16)
+        let hash = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+        let record = ReaderDownloadStore.ImageRecord(path: "\(hash).img", hash: hash, bytes: Int64(bytes.count))
+        try await ReaderDownloadStore().write(ReaderDownloadStore.Manifest(pages: "page context", images: [record]),
+                                              in: privateFolder, name: "partial.json")
+        let page = publicFolder.appendingPathComponent("001.png")
+        let store = ReaderStorageStore(downloads: fixture.downloads, caches: [], visibleManga: visible)
+
+        try Data(repeating: 2, count: bytes.count).write(to: page)
+        do {
+            _ = try await store.stageRemoval(id)
+            XCTFail("An edited page must block deletion")
+        } catch ReaderStorageError.editedFolder {}
+        XCTAssertTrue(FileManager.default.fileExists(atPath: page.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: privateFolder.path))
+
+        try bytes.write(to: page)
+        let staged = try await store.stageRemoval(id)
+        try await store.commitRemoval(try XCTUnwrap(staged))
         XCTAssertFalse(FileManager.default.fileExists(atPath: privateFolder.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: publicFolder.path))
     }

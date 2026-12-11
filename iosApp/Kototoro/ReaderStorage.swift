@@ -2,13 +2,14 @@ import CryptoKit
 import Foundation
 
 enum ReaderStorageError: LocalizedError, Equatable {
-    case busy, invalidPath, invalidMetadata, recoveryConflict
+    case busy, invalidPath, invalidMetadata, recoveryConflict, editedFolder
     var errorDescription: String? {
         switch self {
         case .busy: String(localized: "文件正在使用，请等待阅读或下载请求结束后再清理。")
         case .invalidPath: String(localized: "存储路径无法安全读取，原文件已保留。")
         case .invalidMetadata: String(localized: "离线文件信息无法读取，原文件已保留。")
         case .recoveryConflict: String(localized: "未完成的文件清理无法恢复，请先检查存储。")
+        case .editedFolder: String(localized: "本章文件夹在“文件”中被改动过，原文件已保留。请先把它移出下载文件夹，再删除。")
         }
     }
 }
@@ -304,9 +305,12 @@ actor ReaderStorageStore {
         guard files.fileExists(atPath: original.path) else { return nil }
         let visible = try VisibleMangaStorage.folder(for: original, root: visibleManga)
             .flatMap { files.fileExists(atPath: $0.path) ? $0 : nil }
-        let manifest: ReaderDownloadStore.Manifest? = try visible.map { _ in
-            try read(original.appendingPathComponent(DownloadManifests.chapter),
-                     maximumBytes: ReaderDownloadStore.maximumManifestBytes)
+        let manifest: ReaderDownloadStore.Manifest? = try visible.map { _ -> ReaderDownloadStore.Manifest in
+            // A stop right after publishing leaves only the download checkpoint behind.
+            let complete = original.appendingPathComponent(DownloadManifests.chapter)
+            let file = files.fileExists(atPath: complete.path)
+                ? complete : original.appendingPathComponent("partial.json")
+            return try read(file, maximumBytes: ReaderDownloadStore.maximumManifestBytes)
         }
         let token = UUID().uuidString
         let removal = Removal(version: 1, token: token, directoryID: id, committed: false,
@@ -323,7 +327,7 @@ actor ReaderStorageStore {
                 do {
                     try ReaderDownloadStore.validateVisibleRemoval(in: staged, manifest: manifest)
                 } catch ReaderDownloadStore.Failure.visibleFolderConflict {
-                    throw ReaderStorageError.invalidPath
+                    throw ReaderStorageError.editedFolder
                 }
             }
         } catch {

@@ -239,7 +239,21 @@ actor ReaderDownloadStore {
 
     static func validateVisibleRemoval(in folder: URL, manifest: Manifest) throws {
         try validate(manifest)
-        _ = try missingVisiblePages(in: folder, manifest: manifest, rejectExtras: true)
+        guard manifest.visiblePages == nil else {
+            _ = try missingVisiblePages(in: folder, manifest: manifest, rejectExtras: true)
+            return
+        }
+        // The filenames were not recorded yet: each published page must still match the record its number names.
+        for filename in try FileManager.default.contentsOfDirectory(atPath: folder.path) {
+            guard VisibleMangaStorage.validPage(filename),
+                  let number = Int(filename.prefix(while: { $0 != "." })),
+                  manifest.images.indices.contains(number - 1) else { throw Failure.visibleFolderConflict }
+            let record = manifest.images[number - 1]
+            do {
+                _ = try SourceImageFile.validatedData(directory: folder, relativePath: filename,
+                                                      sha256: record.hash, byteSize: record.bytes)
+            } catch { throw Failure.visibleFolderConflict }
+        }
     }
 
     // Completes cleanup if the process stopped just after committing the new layout.
