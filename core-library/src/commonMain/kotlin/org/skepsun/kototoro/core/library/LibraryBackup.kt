@@ -16,6 +16,7 @@ import org.skepsun.kototoro.core.db.MangaDatabase
 import org.skepsun.kototoro.favourites.data.FavouriteEntity
 import org.skepsun.kototoro.history.data.HistoryEntity
 import org.skepsun.kototoro.stats.data.StatsEntity
+import org.skepsun.kototoro.sync.google.data.model.SyncTrackingBinding
 import org.skepsun.kototoro.tracker.data.mergeRestoredTrack
 import org.skepsun.kototoro.tracker.data.mergeRestoredTrackLog
 
@@ -92,6 +93,10 @@ class LibraryBackup(
                     database.getMangaDao().findWithTagsByIds(chunk).forEach { emit(ContentBackup(it)) }
                 }
             }, ContentBackup.serializer())
+            val bindings = database.dumpDriveTrackingBindings()
+            if (bindings.isNotEmpty()) {
+                write(output, BackupSection.TRACKING_BINDINGS, bindings.asFlow(), SyncTrackingBinding.serializer())
+            }
         } }
     }
 
@@ -222,6 +227,16 @@ class LibraryBackup(
             archive.rows(BackupSection.TRACK_LOGS, TrackLogBackup.serializer()) {
                 if (it.mangaId in database.getMangaDao()) { database.mergeRestoredTrackLog(it.toEntity()); restored++ }
             }
+            val trackingRows = ArrayList<SyncTrackingBinding>(TRACKING_BINDINGS_BATCH_SIZE)
+            archive.rows(BackupSection.TRACKING_BINDINGS, SyncTrackingBinding.serializer()) { row ->
+                trackingRows.add(row)
+                if (trackingRows.size >= TRACKING_BINDINGS_BATCH_SIZE) {
+                    database.applyBackupTrackingBindings(trackingRows)
+                    trackingRows.clear()
+                }
+                restored++
+            }
+            database.applyBackupTrackingBindings(trackingRows)
             restored
         }
     }
@@ -258,12 +273,14 @@ class LibraryBackup(
 
     companion object {
         private const val PERCENT_OVERSHOOT = 0.1f
+        private const val TRACKING_BINDINGS_BATCH_SIZE = 100
         private val ERROR_ARGUMENT = Regex("%(?:1\\$)?@")
 
         val supportedSections = setOf(BackupSection.CONTENTS, BackupSection.CATEGORIES, BackupSection.FAVOURITES,
             BackupSection.HISTORY, BackupSection.SOURCES, BackupSection.WORK_FAVOURITES, BackupSection.WORK_HISTORY,
             BackupSection.BOOKMARKS, BackupSection.STATS, BackupSection.WORK_STATS, BackupSection.SOURCE_ORIGINS,
-            BackupSection.EXTENSION_REPOS, BackupSection.TRACKS, BackupSection.TRACK_LOGS)
+            BackupSection.EXTENSION_REPOS, BackupSection.TRACKS, BackupSection.TRACK_LOGS,
+            BackupSection.TRACKING_BINDINGS)
 
         fun requireSupported(index: BackupIndex, localizeError: (String) -> String = { it }) {
             require(index.semanticSchemaVersion in 1..BackupIndex.CURRENT_SYNC_SCHEMA_VERSION &&
@@ -297,6 +314,7 @@ class LibraryBackup(
             count(BackupSection.EXTENSION_REPOS, ExtensionRepoBackup.serializer())
             count(BackupSection.TRACKS, TrackBackup.serializer())
             count(BackupSection.TRACK_LOGS, TrackLogBackup.serializer())
+            count(BackupSection.TRACKING_BINDINGS, SyncTrackingBinding.serializer())
             require(counts.isNotEmpty()) { localizeError("备份没有可恢复的图书馆数据或来源节") }
             return counts
         }
