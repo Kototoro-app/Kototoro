@@ -46,6 +46,8 @@ class DesktopTrackingBindingSyncTest {
                 // The tablet already stores a different work under the same numeric id.
                 tablet.database.getMangaDao().upsert(uploaded.content.single().toEntity()
                     .copy(url = "/different", publicUrl = "https://source.invalid/different"))
+                tablet.database.getTrackingSiteDao().upsertItem(catalog.copy(title = "Cached title", updatedAt = 1)
+                    .toEntity(2, 91).copy(progressText = "Local progress", updatedAtText = "Local date"))
                 val tabletSync = LibraryDriveSync(tablet.database)
                 tabletSync.merge(uploaded, "tablet", 11)
                 val mapped = tablet.database.getMangaDao().findBySourceAndUrl(source.name, work.url)!!.manga.id
@@ -53,7 +55,10 @@ class DesktopTrackingBindingSyncTest {
                 assertTrue(tablet.database.getTrackingSiteDao().findLinksByManga(42).isEmpty())
                 val tracking = SourceTracking(tablet.database)
                 assertEquals(91L, tracking.bindings(mapped).single().remoteId)
-                assertEquals("Tracking title", tracking.selected(mapped)?.title)
+                val selected = tracking.selected(mapped)
+                assertEquals("Tracking title", selected?.title)
+                assertEquals("Local progress", selected?.progressText)
+                assertEquals("Local date", selected?.updatedAtText)
 
                 SourceTracking(tablet.database) { 15L }.unbind(work.copy(id = mapped), 2)
                 val afterRemoval = wire(tabletSync.merge(uploaded, "tablet", 20))
@@ -102,8 +107,22 @@ class DesktopTrackingBindingSyncTest {
             val result = LibraryDriveSync(desktop.database).merge(GoogleDriveSyncSnapshot(trackingBindings = listOf(removal)),
                 "desktop", 40)
             assertNull(desktop.database.getMangaDao().findBySourceAndUrl(source.name, unknown.url))
-            assertTrue(desktop.database.getTrackingSiteDao().findUnlinks().isEmpty())
+            assertEquals(30L, desktop.database.getTrackingSiteDao().findUnlinks().single().removedAt)
             assertNull(result.trackingBindings.single().remoteId, "the marker still protects other devices")
+
+            val stale = removal.copy(remoteId = 91, updatedAt = 20, item = catalog)
+            val oldArchive = directory.resolve("stale.zip")
+            DesktopRuntime.open(directory.resolve("stale-device")).use { staleDevice ->
+                LibraryDriveSync(staleDevice.database).merge(
+                    GoogleDriveSyncSnapshot(trackingBindings = listOf(stale)), "stale-device", 20,
+                )
+                DesktopLibraryBackup(staleDevice.database).export(oldArchive)
+            }
+            val backups = DesktopLibraryBackup(desktop.database)
+            backups.preview(oldArchive).use { backups.restore(it) }
+            assertNull(desktop.database.getMangaDao().findBySourceAndUrl(source.name, unknown.url))
+            val next = LibraryDriveSync(desktop.database).merge(null, "desktop", 50)
+            assertNull(next.trackingBindings.single().remoteId)
         }
     }
 

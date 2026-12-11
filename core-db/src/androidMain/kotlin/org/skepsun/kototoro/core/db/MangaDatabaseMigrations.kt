@@ -232,6 +232,5 @@ private class AndroidMigration90To91 : org.skepsun.kototoro.core.db.migrations.M
 private class AndroidMigration92To93 : org.skepsun.kototoro.core.db.migrations.Migration92To93() {
     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
         db.execSQL(CREATE_TABLE)
-        db.execSQL(CREATE_INDEX)
     }
 }

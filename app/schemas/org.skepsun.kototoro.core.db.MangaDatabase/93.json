@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 93,
-    "identityHash": "aae7003ca06db50f697434837db488d6",
+    "identityHash": "6267818f6e11499a0d98aaaf6608d1db",
     "entities": [
       {
         "tableName": "manga",
@@ -1798,7 +1798,7 @@
       },
       {
         "tableName": "tracking_site_unlinks",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`service` INTEGER NOT NULL, `manga_id` INTEGER NOT NULL, `removed_at` INTEGER NOT NULL, PRIMARY KEY(`service`, `manga_id`), FOREIGN KEY(`manga_id`) REFERENCES `manga`(`manga_id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`service` INTEGER NOT NULL, `source` TEXT NOT NULL, `url` TEXT NOT NULL, `public_url` TEXT NOT NULL, `removed_at` INTEGER NOT NULL, PRIMARY KEY(`service`, `source`, `url`, `public_url`))",
         "fields": [
           {
             "fieldPath": "service",
@@ -1807,9 +1807,21 @@
             "notNull": true
           },
           {
-            "fieldPath": "mangaId",
-            "columnName": "manga_id",
-            "affinity": "INTEGER",
+            "fieldPath": "source",
+            "columnName": "source",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "url",
+            "columnName": "url",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "publicUrl",
+            "columnName": "public_url",
+            "affinity": "TEXT",
             "notNull": true
           },
           {
@@ -1823,33 +1835,11 @@
           "autoGenerate": false,
           "columnNames": [
             "service",
-            "manga_id"
+            "source",
+            "url",
+            "public_url"
           ]
-        },
-        "indices": [
-          {
-            "name": "index_tracking_site_unlinks_manga_id",
-            "unique": false,
-            "columnNames": [
-              "manga_id"
-            ],
-            "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_tracking_site_unlinks_manga_id` ON `${TABLE_NAME}` (`manga_id`)"
-          }
-        ],
-        "foreignKeys": [
-          {
-            "table": "manga",
-            "onDelete": "CASCADE",
-            "onUpdate": "NO ACTION",
-            "columns": [
-              "manga_id"
-            ],
-            "referencedColumns": [
-              "manga_id"
-            ]
-          }
-        ]
+        }
       },
       {
         "tableName": "reading_sessions",
@@ -3114,7 +3104,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'aae7003ca06db50f697434837db488d6')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '6267818f6e11499a0d98aaaf6608d1db')"
     ]
   }
 }

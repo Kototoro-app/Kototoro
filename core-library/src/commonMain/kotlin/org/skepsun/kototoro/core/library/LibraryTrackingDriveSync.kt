@@ -18,12 +18,12 @@ suspend fun MangaDatabase.dumpDriveTrackingBindings(): List<SyncTrackingBinding>
     val tracking = getTrackingSiteDao()
     val manual = tracking.findManualLinks()
     val removals = tracking.findUnlinks()
-    val ids = (manual.map { it.mangaId } + removals.map { it.mangaId }).distinct()
+    val ids = manual.map { it.mangaId }.distinct()
     val owners = ids.chunked(500).flatMap { getMangaDao().findEntitiesByIds(it) }.associateBy { it.id }
     val prefs = manual.map { it.mangaId }.distinct().chunked(500)
         .flatMap { getPreferencesDao().findByIds(it) }.associateBy { it.mangaId }
     val items = manual.groupBy { it.service }.flatMap { (service, links) ->
-        tracking.findItems(service, links.map { it.remoteId }.distinct())
+        links.map { it.remoteId }.distinct().chunked(500).flatMap { tracking.findItems(service, it) }
     }.associateBy { it.service to it.remoteId }
     val links = manual.mapNotNull { link ->
         val owner = owners[link.mangaId] ?: return@mapNotNull null
@@ -36,9 +36,12 @@ suspend fun MangaDatabase.dumpDriveTrackingBindings(): List<SyncTrackingBinding>
             item = items[link.service to link.remoteId]?.let(::SyncTrackingCatalogItem),
         )
     }
-    val unlinks = removals.mapNotNull { removal ->
-        val owner = owners[removal.mangaId] ?: return@mapNotNull null
-        SyncTrackingBinding(owner = SyncContent(owner), service = removal.service, updatedAt = removal.removedAt)
+    val unlinks = removals.map { removal ->
+        val owner = SyncContent(
+            id = 0, title = "", url = removal.url, publicUrl = removal.publicUrl,
+            rating = 0f, isNsfw = false, coverUrl = "", source = removal.source,
+        )
+        SyncTrackingBinding(owner = owner, service = removal.service, updatedAt = removal.removedAt)
     }
     return GoogleDriveSyncMerger.compactTrackingBindings(links + unlinks)
 }
@@ -52,42 +55,65 @@ suspend fun MangaDatabase.applyDriveTrackingBindings(
     val prefs = getPreferencesDao()
     val localIds = HashMap<String, Long>()
     for (row in GoogleDriveSyncMerger.compactTrackingBindings(rows)) {
-        // Import this owner independently. The main snapshot may have reused its numeric id for a different work.
-        // A removal never creates a work here: with no local row there is nothing to remove, and the merged
-        // snapshot keeps the marker for the next sync, so it must not leave an orphan row behind.
-        val localId = localIds[row.identity.first] ?: if (row.remoteId == null) {
-            content.findLocalOwner(row.owner)?.id?.also { localIds[row.identity.first] = it } ?: continue
-        } else {
-            importSyncContent(listOf(row.owner), content)
-                .localIdOf(row.owner.id)?.also { localIds[row.identity.first] = it } ?: continue
+        val remoteOwner = row.owner
+        val localOwner = localIds[row.identity.first]?.let { content.findById(it) }
+            ?: content.findLocalOwner(remoteOwner)
+        val remoteIdentityRemoval = tracking.findUnlink(
+            row.service, remoteOwner.source, remoteOwner.url, remoteOwner.publicUrl,
+        )
+        // Persist the removal independently of a local work, without importing an empty placeholder.
+        if (localOwner == null && row.remoteId == null) {
+            if ((remoteIdentityRemoval?.removedAt ?: 0L) < row.updatedAt) {
+                tracking.upsertUnlink(TrackingSiteUnlinkEntity(
+                    row.service, remoteOwner.source, remoteOwner.url, remoteOwner.publicUrl, row.updatedAt,
+                ))
+            }
+            continue
         }
+        if ((remoteIdentityRemoval?.removedAt ?: 0L) >= row.updatedAt) continue
+        val remoteId = row.remoteId
+        val storedItem = remoteId?.let { tracking.findItem(row.service, it) }
+        val item = remoteId?.let { id ->
+            row.item?.takeIf { it.title.isNotBlank() }?.toEntity(row.service, id)
+        }
+        // Some sites reuse numeric catalog IDs across media kinds. Reject a conflicting item before importing its owner.
+        if (item != null && runCatching { requireTrackingCatalogIdentity(storedItem, item) }.isFailure) continue
+        // The main snapshot may have used the same numeric ID for a different work.
+        val localId = localOwner?.id ?: importSyncContent(listOf(remoteOwner), content)
+            .localIdOf(remoteOwner.id) ?: continue
+        localIds[row.identity.first] = localId
         val owner = content.findById(localId) ?: continue
         val localLink = tracking.findLinksByManga(row.service, localId)
             .filter(TrackingSiteLinkEntity::isManual).maxWithOrNull(compareBy({ it.updatedAt }, { it.remoteId }))
         val localRemoval = tracking.findUnlink(row.service, localId)
         if ((localRemoval?.removedAt ?: 0L) >= row.updatedAt || (localLink?.updatedAt ?: 0L) > row.updatedAt) continue
 
-        val remoteId = row.remoteId
         val pref = prefs.find(localId)
         val wasSelectedHere = pref?.metadataSourceKind == "tracking" && pref.metadataSourceService == row.service
         if (remoteId == null) {
             tracking.deleteLinksByManga(row.service, localId)
-            tracking.upsertUnlink(TrackingSiteUnlinkEntity(row.service, localId, row.updatedAt))
+            tracking.upsertUnlink(TrackingSiteUnlinkEntity(
+                row.service, owner.source, owner.url, owner.publicUrl, row.updatedAt,
+            ))
             if (wasSelectedHere && pref != null) prefs.upsert(pref.withDriveSelection(null, null))
             continue
         }
         if (localLink != null && localLink.updatedAt == row.updatedAt && localLink.remoteId > remoteId) continue
-        val storedItem = tracking.findItem(row.service, remoteId)
-        val item = row.item?.takeIf { it.title.isNotBlank() }?.toEntity(row.service, remoteId)
-        // MAL/Kitsu/Shikimori may reuse a catalog id across media kinds. Never replace a known different item.
-        if (item != null && runCatching { requireTrackingCatalogIdentity(storedItem, item) }.isFailure) continue
-        if (item != null && (storedItem == null || item.updatedAt > storedItem.updatedAt)) tracking.upsertItem(item)
+        if (item != null && (storedItem == null || item.updatedAt > storedItem.updatedAt)) {
+            tracking.upsertItem(item.copy(
+                progressText = storedItem?.progressText,
+                updatedAtText = storedItem?.updatedAtText,
+            ))
+        }
         if (localLink == null || localLink.remoteId != remoteId || localLink.updatedAt != row.updatedAt) {
             tracking.deleteLinksByManga(row.service, localId)
             tracking.upsertLink(TrackingSiteLinkEntity(row.service, remoteId, localId, owner.source, 1f, true,
                 row.createdAt.takeIf { it > 0 } ?: row.updatedAt, row.updatedAt))
         }
-        if (localRemoval != null) tracking.deleteUnlink(row.service, localId)
+        if (localRemoval != null) tracking.deleteUnlink(row.service, owner.source, owner.url, owner.publicUrl)
+        if (remoteIdentityRemoval != null) {
+            tracking.deleteUnlink(row.service, remoteOwner.source, remoteOwner.url, remoteOwner.publicUrl)
+        }
         val replacedSelectedTarget = wasSelectedHere && pref?.metadataSourceRemoteId != remoteId
         when {
             // Do not overwrite another explicit presentation choice (including source/base).

@@ -1020,7 +1020,7 @@ class BackupRepository @Inject constructor(
         protectOwnerIdentity: Boolean = false,
     ) {
         val entity = manga.toEntity()
-        if (protectOwnerIdentity || getTrackingSiteDao().hasExplicitTrackingState(entity.id)) {
+        if (protectOwnerIdentity || getTrackingSiteDao().hasManualTrackingLink(entity.id)) {
             val local = getMangaDao().find(entity.id)?.manga
             require(local == null || ContentIdentityKeys.hasSameIdentity(
                 source = local.source, url = local.url, publicUrl = local.publicUrl,

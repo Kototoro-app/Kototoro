@@ -2,23 +2,16 @@ package org.skepsun.kototoro.core.db.entity
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
-import androidx.room.ForeignKey
-import androidx.room.Index
 
-/** Explicit local removes must survive old snapshots that still carry the association. */
+/** A removal also protects devices that have yet to store the source work. */
 @Entity(
     tableName = "tracking_site_unlinks",
-    primaryKeys = ["service", "manga_id"],
-    foreignKeys = [ForeignKey(
-        entity = MangaEntity::class,
-        parentColumns = ["manga_id"],
-        childColumns = ["manga_id"],
-        onDelete = ForeignKey.CASCADE,
-    )],
-    indices = [Index(value = ["manga_id"])],
+    primaryKeys = ["service", "source", "url", "public_url"],
 )
 data class TrackingSiteUnlinkEntity(
     @ColumnInfo(name = "service") val service: Int,
-    @ColumnInfo(name = "manga_id") val mangaId: Long,
+    @ColumnInfo(name = "source") val source: String,
+    @ColumnInfo(name = "url") val url: String,
+    @ColumnInfo(name = "public_url") val publicUrl: String,
     @ColumnInfo(name = "removed_at") val removedAt: Long,
 )
