@@ -4785,4 +4785,7 @@
     <string name="metadata_filter_year_next">下一年</string>
     <string name="metadata_filter_expanded">已展开</string>
     <string name="metadata_filter_collapsed">已收起</string>
+    <string name="tts_voice_catalog_label">%1$s · %3$s (%2$s)</string>
+    <string name="tts_voice_network">联网</string>
+    <string name="tts_voice_on_device">本机</string>
 </resources>

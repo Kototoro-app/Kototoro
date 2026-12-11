@@ -4639,4 +4639,7 @@
     <string name="reader_scaling_upsampling">放大取樣</string>
     <string name="reader_scope_default">預設</string>
     <string name="reader_scope_this_title">僅目前作品</string>
+    <string name="tts_voice_catalog_label">%1$s · %3$s (%2$s)</string>
+    <string name="tts_voice_network">連線</string>
+    <string name="tts_voice_on_device">本機</string>
 </resources>

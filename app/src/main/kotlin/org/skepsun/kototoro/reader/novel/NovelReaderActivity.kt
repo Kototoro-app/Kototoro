@@ -74,6 +74,8 @@ import org.skepsun.kototoro.core.util.ext.isPageEbookChapter
 import org.skepsun.kototoro.bookmarks.domain.novelBookmarkProgress
 import org.skepsun.kototoro.core.util.ext.isTextEbookChapter
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.reader.novel.tts.engine.sortedSystemVoices
+import org.skepsun.kototoro.reader.novel.tts.engine.systemVoiceLabel
 import org.skepsun.kototoro.BuildConfig
 import org.skepsun.kototoro.core.model.isLocal
 import org.skepsun.kototoro.core.nav.AppRouter
@@ -2707,8 +2709,8 @@ class NovelReaderActivity :
 
                     runOnUiThread {
                         if (voices.isNotEmpty()) {
-                            val sortedVoices = voices.sortedBy { it.locale.displayName }
-                            val entries = sortedVoices.map { "${it.locale.displayName} (${it.name})" }
+                            val sortedVoices = voices.sortedSystemVoices()
+                            val entries = sortedVoices.map { it.systemVoiceLabel(this@NovelReaderActivity) }
                             val values = sortedVoices.map { it.name }
 
                             val currentVoice = prefs.getString("tts_system_voice", "default") ?: "default"

@@ -4834,4 +4834,7 @@
     <string name="metadata_filter_year_next">Next year</string>
     <string name="metadata_filter_expanded">Expanded</string>
     <string name="metadata_filter_collapsed">Collapsed</string>
+    <string name="tts_voice_catalog_label">%1$s · %3$s (%2$s)</string>
+    <string name="tts_voice_network">Network</string>
+    <string name="tts_voice_on_device">On-device</string>
 </resources>
