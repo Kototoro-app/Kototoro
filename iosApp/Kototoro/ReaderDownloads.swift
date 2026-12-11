@@ -33,8 +33,13 @@ enum ReaderDownloads {
                 guard !pages.isEmpty, pages.count == manifest.images.count else {
                     throw ReaderDownloadStore.Failure.invalidManifest
                 }
-                if manifest.visiblePages != nil { _ = try manifest.page(at: 0, in: dir) }
-                return pages
+                if manifest.visiblePages == nil {
+                    return pages
+                }
+                if let folder = try VisibleMangaStorage.folder(for: dir), VisibleMangaStorage.isDirectory(folder) {
+                    // Missing pages fall back individually, including when the first page was removed in Files.
+                    return pages
+                }
             }
         } catch {
             try Task.checkCancellation()
@@ -118,17 +123,36 @@ enum ReaderDownloads {
             return
         }
         let dir = try directory(content: content, chapter: chapter)
+        let store = try NativeSourceTransport.dataDirectory.appendingPathComponent("images", isDirectory: true)
         let partial = dir.appendingPathComponent("partial.json")
         var saved: Manifest? = nil
         var legacy = false
         if let complete = try? await ReaderDownloadStore.shared.read(in: dir) {
-            if complete.visiblePages != nil {
-                // A normal requeue can reuse the canonical chapter. If Files removed the
-                // folder, recreate it through the regular downloader from private staging.
-                if complete.images.indices.allSatisfy({ (try? complete.page(at: $0, in: dir)) != nil }) { return }
-            } else {
+            if complete.visiblePages == nil {
                 legacy = true
                 saved = complete
+            } else if let missing = try await ReaderDownloadStore.shared.visiblePagesToRestore(in: dir,
+                                                                                              manifest: complete) {
+                if missing.isEmpty { return }
+                let pages = try IosPageArchive().decode(json: complete.pages)
+                guard pages.count == complete.images.count else { throw ReaderDownloadStore.Failure.invalidManifest }
+                let available = pages.count - missing.count
+                try await progress(available, pages.count)
+                for (offset, index) in missing.enumerated() {
+                    try Task.checkCancellation()
+                    let delay = DownloadSettings.requestDelayMs
+                    if delay > 0, offset > 0 { try await Task.sleep(for: .milliseconds(delay)) }
+                    let artifact = try await DownloadSettings.withRetries {
+                        try await runtime.image(page: pages[index])
+                    }
+                    let record = ImageRecord(path: artifact.relativePath, hash: artifact.sha256,
+                                             bytes: artifact.byteSize)
+                    try await ReaderDownloadStore.shared.restoreVisiblePage(
+                        at: index, in: dir, expected: complete, sourceDirectory: store, replacement: record
+                    )
+                    try await progress(available + offset + 1, pages.count)
+                }
+                return
             }
         }
         if saved == nil, FileManager.default.fileExists(atPath: partial.path) {
@@ -145,7 +169,6 @@ enum ReaderDownloads {
         try Task.checkCancellation()
         guard !pages.isEmpty else { throw URLError(.zeroByteResource) }
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let store = try NativeSourceTransport.dataDirectory.appendingPathComponent("images", isDirectory: true)
         let archive = IosPageArchive().encode(pages: pages)
         if saved == nil {
             try await ReaderDownloadStore.shared.write(Manifest(pages: archive, images: []), in: dir, name: "partial.json")

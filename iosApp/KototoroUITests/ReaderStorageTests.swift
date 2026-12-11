@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import XCTest
 
@@ -86,13 +87,40 @@ final class ReaderStorageTests: XCTestCase {
         let publicFolder = visible.appendingPathComponent(name)
         try FileManager.default.createDirectory(at: publicFolder, withIntermediateDirectories: false)
         let page = publicFolder.appendingPathComponent("001.png")
-        try Data(repeating: 1, count: 16).write(to: page)
+        let bytes = Data(repeating: 1, count: 16)
+        let hash = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+        let record = ReaderDownloadStore.ImageRecord(path: "\(hash).img", hash: hash, bytes: Int64(bytes.count))
+        let manifest = ReaderDownloadStore.Manifest(pages: "page context", images: [record, record],
+                                                   visiblePages: ["001.png", "002.png"])
+        try await ReaderDownloadStore().write(manifest, in: privateFolder)
+        try bytes.write(to: page)
 
         let before = try await store.snapshot(known: [])
         try FileManager.default.removeItem(at: page)
         let missingPageBytes = try await store.snapshot(known: [])
         XCTAssertEqual(before.offlineBytes - missingPageBytes.offlineBytes, 16)
-        try Data(repeating: 1, count: 16).write(to: page)
+        try bytes.write(to: page)
+
+        let extra = publicFolder.appendingPathComponent("999.png")
+        try bytes.write(to: extra)
+        do {
+            _ = try await store.stageRemoval(id)
+            XCTFail("An extra file with a page-like name must block deletion")
+        } catch ReaderStorageError.invalidPath {}
+        XCTAssertEqual(try Data(contentsOf: extra), bytes)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: privateFolder.path))
+        try FileManager.default.removeItem(at: extra)
+
+        let edited = Data(repeating: 2, count: bytes.count)
+        try edited.write(to: page)
+        do {
+            _ = try await store.stageRemoval(id)
+            XCTFail("A same-length page replacement must block deletion")
+        } catch ReaderStorageError.invalidPath {}
+        XCTAssertEqual(try Data(contentsOf: page), edited)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: privateFolder.path))
+        try bytes.write(to: page)
+
         _ = try await store.stageRemoval(id)
         XCTAssertFalse(FileManager.default.fileExists(atPath: privateFolder.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: publicFolder.path))

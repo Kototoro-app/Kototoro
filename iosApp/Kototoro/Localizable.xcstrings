@@ -2323,6 +2323,22 @@
         }
       }
     },
+    "下载文件与原记录不符。请在“文件”中移走本章文件夹后重新下载。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The downloaded files differ from the original download. Move this chapter’s folder out of Downloads in Files, then download again."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下載檔案與原記錄不符。請在「檔案」中移走本章資料夾後重新下載。"
+          }
+        }
+      }
+    },
     "下载时间": {
       "localizations": {
         "en": {

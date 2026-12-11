@@ -33,7 +33,15 @@ actor ReaderDownloadStore {
 
     enum Failure: LocalizedError {
         case invalidManifest
-        var errorDescription: String? { String(localized: "离线章节清单无法读取，可重新下载。") }
+        case visibleFolderConflict
+
+        var errorDescription: String? {
+            switch self {
+            case .invalidManifest: String(localized: "离线章节清单无法读取，可重新下载。")
+            case .visibleFolderConflict:
+                String(localized: "下载文件与原记录不符。请在“文件”中移走本章文件夹后重新下载。")
+            }
+        }
     }
 
     private struct Snapshot {
@@ -45,7 +53,7 @@ actor ReaderDownloadStore {
     }
 
     private var cached: Snapshot?
-    private static let maximumManifestBytes = 32 * 1024 * 1024
+    static let maximumManifestBytes = 32 * 1024 * 1024
     private nonisolated static let invalidDirectories = OSAllocatedUnfairLock(initialState: Set<URL>())
 
     nonisolated static func isKnownInvalid(in directory: URL) -> Bool {
@@ -75,11 +83,11 @@ actor ReaderDownloadStore {
                 return cached.manifest
             }
             let manifest = try JSONDecoder().decode(Manifest.self, from: Data(contentsOf: file))
-            try validate(manifest)
+            try Self.validate(manifest)
             if manifest.visiblePages != nil, let folder = try VisibleMangaStorage.folder(for: directory),
                VisibleMangaStorage.isDirectory(folder),
                FileManager.default.fileExists(atPath: directory.appendingPathComponent("partial.json").path),
-               manifest.images.indices.allSatisfy({ (try? manifest.page(at: $0, in: directory)) != nil }) {
+               (try? Self.missingVisiblePages(in: folder, manifest: manifest))?.isEmpty == true {
                 Self.removePrivatePages(manifest, in: directory)
             }
             cached = Snapshot(file: file, size: size, modified: values.contentModificationDate,
@@ -95,7 +103,7 @@ actor ReaderDownloadStore {
     func write(_ manifest: Manifest, in directory: URL, name: String = "chapter.json") throws {
         try Task.checkCancellation()
         guard name == "chapter.json" || name == "partial.json" else { throw Failure.invalidManifest }
-        try validate(manifest)
+        try Self.validate(manifest)
         let data = try JSONEncoder().encode(manifest)
         guard data.count <= Self.maximumManifestBytes else { throw Failure.invalidManifest }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -111,7 +119,7 @@ actor ReaderDownloadStore {
     func finishVisibleManga(_ manifest: Manifest, in directory: URL, title: String, chapter: String,
                             root: URL = VisibleMangaStorage.root) throws {
         try Task.checkCancellation()
-        try validate(manifest)
+        try Self.validate(manifest)
         guard !manifest.images.isEmpty else { throw Failure.invalidManifest }
 
         let files = FileManager.default
@@ -156,12 +164,10 @@ actor ReaderDownloadStore {
         if files.fileExists(atPath: target.path) {
             // A stop between publishing and saving the manifest is recoverable. An edited
             // folder is not overwritten or deleted; move the old folder in Files before retrying.
-            guard VisibleMangaStorage.isDirectory(target),
-                  Set(try files.contentsOfDirectory(atPath: target.path)) == Set(names)
-            else { throw Failure.invalidManifest }
-            for (filename, record) in zip(names, manifest.images) {
-                _ = try SourceImageFile.validatedData(directory: target, relativePath: filename,
-                                                       sha256: record.hash, byteSize: record.bytes)
+            var published = manifest
+            published.visiblePages = names
+            guard try Self.missingVisiblePages(in: target, manifest: published, rejectExtras: true).isEmpty else {
+                throw Failure.visibleFolderConflict
             }
         } else {
             try files.moveItem(at: staging, to: target)
@@ -170,6 +176,70 @@ actor ReaderDownloadStore {
         complete.visiblePages = names
         try write(complete, in: directory)
         Self.removePrivatePages(complete, in: directory)
+    }
+
+    /// A missing chapter folder follows the regular download path. An existing one can be repaired in place.
+    func visiblePagesToRestore(in directory: URL, manifest: Manifest,
+                               root: URL = VisibleMangaStorage.root) throws -> [Int]? {
+        try Task.checkCancellation()
+        guard let folder = try VisibleMangaStorage.folder(for: directory, root: root),
+              FileManager.default.fileExists(atPath: folder.path) else { return nil }
+        return try Self.missingVisiblePages(in: folder, manifest: manifest)
+    }
+
+    private static func missingVisiblePages(in folder: URL, manifest: Manifest,
+                                            rejectExtras: Bool = false) throws -> [Int] {
+        guard VisibleMangaStorage.isDirectory(folder), let names = manifest.visiblePages else {
+            throw Failure.visibleFolderConflict
+        }
+        let present = Set(try FileManager.default.contentsOfDirectory(atPath: folder.path))
+        if rejectExtras, !present.isSubset(of: Set(names)) { throw Failure.visibleFolderConflict }
+        var missing: [Int] = []
+        for (index, filename) in names.enumerated() {
+            try Task.checkCancellation()
+            guard present.contains(filename) else {
+                missing.append(index)
+                continue
+            }
+            let record = manifest.images[index]
+            do {
+                _ = try SourceImageFile.validatedData(directory: folder, relativePath: filename,
+                                                       sha256: record.hash, byteSize: record.bytes)
+            } catch { throw Failure.visibleFolderConflict }
+        }
+        return missing
+    }
+
+    func restoreVisiblePage(at index: Int, in directory: URL, expected: Manifest, sourceDirectory: URL,
+                            replacement: ImageRecord, root: URL = VisibleMangaStorage.root) throws {
+        try Task.checkCancellation()
+        guard let current = try read(in: directory), current.pages == expected.pages,
+              current.images == expected.images, current.visiblePages == expected.visiblePages,
+              let names = current.visiblePages, names.indices.contains(index),
+              let folder = try VisibleMangaStorage.folder(for: directory, root: root),
+              VisibleMangaStorage.isDirectory(folder), current.images[index] == replacement else {
+            throw Failure.visibleFolderConflict
+        }
+        let data = try SourceImageFile.validatedData(directory: sourceDirectory, relativePath: replacement.path,
+                                                     sha256: replacement.hash, byteSize: replacement.bytes)
+        let staging = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: staging) }
+        try data.write(to: staging, options: .atomic)
+        try Task.checkCancellation()
+        // An exclusive link publishes the verified bytes and fails if Files recreated the page.
+        do {
+            try FileManager.default.linkItem(at: staging, to: folder.appendingPathComponent(names[index]))
+        } catch let error as CocoaError where error.code == .fileWriteFileExists {
+            do {
+                _ = try SourceImageFile.validatedData(directory: folder, relativePath: names[index],
+                                                       sha256: replacement.hash, byteSize: replacement.bytes)
+            } catch { throw Failure.visibleFolderConflict }
+        }
+    }
+
+    static func validateVisibleRemoval(in folder: URL, manifest: Manifest) throws {
+        try validate(manifest)
+        _ = try missingVisiblePages(in: folder, manifest: manifest, rejectExtras: true)
     }
 
     // Completes cleanup if the process stopped just after committing the new layout.
@@ -203,7 +273,7 @@ actor ReaderDownloadStore {
         return true
     }
 
-    private func validate(_ manifest: Manifest) throws {
+    private static func validate(_ manifest: Manifest) throws {
         guard !manifest.pages.isEmpty, manifest.images.allSatisfy({ record in
             record.hash.count == 64 && record.hash.allSatisfy { "0123456789abcdef".contains($0) } &&
                 record.path == "\(record.hash).img" && record.bytes > 0 && record.bytes <= 64 * 1024 * 1024

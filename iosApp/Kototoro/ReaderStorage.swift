@@ -304,14 +304,9 @@ actor ReaderStorageStore {
         guard files.fileExists(atPath: original.path) else { return nil }
         let visible = try VisibleMangaStorage.folder(for: original, root: visibleManga)
             .flatMap { files.fileExists(atPath: $0.path) ? $0 : nil }
-        if let visible {
-            // Refuse to delete a replaced folder or unrelated files added in Files.
-            guard VisibleMangaStorage.isDirectory(visible),
-                  try children(visible).allSatisfy({ url in
-                      guard VisibleMangaStorage.validPage(url.lastPathComponent) else { return false }
-                      let values = try url.resourceValues(forKeys: Self.keys)
-                      return values.isRegularFile == true && values.isSymbolicLink != true
-                  }) else { throw ReaderStorageError.invalidPath }
+        let manifest: ReaderDownloadStore.Manifest? = try visible.map { _ in
+            try read(original.appendingPathComponent(DownloadManifests.chapter),
+                     maximumBytes: ReaderDownloadStore.maximumManifestBytes)
         }
         let token = UUID().uuidString
         let removal = Removal(version: 1, token: token, directoryID: id, committed: false,
@@ -320,8 +315,16 @@ actor ReaderStorageStore {
         try writeJournal(removal)
         do {
             try files.moveItem(at: original, to: trash.appendingPathComponent(token, isDirectory: true))
-            if let visible {
-                try files.moveItem(at: visible, to: trash.appendingPathComponent(token + ".manga", isDirectory: true))
+            if let visible, let manifest {
+                let staged = trash.appendingPathComponent(token + ".manga", isDirectory: true)
+                // Check the folder that was actually moved before committing deletion.
+                guard VisibleMangaStorage.isDirectory(visible) else { throw ReaderStorageError.invalidPath }
+                try files.moveItem(at: visible, to: staged)
+                do {
+                    try ReaderDownloadStore.validateVisibleRemoval(in: staged, manifest: manifest)
+                } catch ReaderDownloadStore.Failure.visibleFolderConflict {
+                    throw ReaderStorageError.invalidPath
+                }
             }
         } catch {
             try rollback(removal)

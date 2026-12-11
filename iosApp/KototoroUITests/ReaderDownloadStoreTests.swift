@@ -100,8 +100,36 @@ final class ReaderDownloadStoreTests: XCTestCase {
         XCTAssertEqual(try SourceImageFile.validatedData(directory: folder, relativePath: filename,
                                                         sha256: hash, byteSize: record.bytes), png)
         XCTAssertTrue(FileManager.default.fileExists(atPath: source.appendingPathComponent("request.json").path))
+
+        let first = folder.appendingPathComponent(filename)
+        try FileManager.default.removeItem(at: first)
+        let missing = try await store.visiblePagesToRestore(in: source, manifest: complete, root: downloads)
+        XCTAssertEqual(missing, [0])
+        XCTAssertEqual(try complete.page(at: 1, in: source, root: downloads).1, "002.png")
+        try png.write(to: original)
+        try await store.restoreVisiblePage(at: 0, in: source, expected: complete, sourceDirectory: source,
+                                           replacement: record, root: downloads)
+        XCTAssertEqual(try Data(contentsOf: first), png)
+        let repaired = try await store.visiblePagesToRestore(in: source, manifest: complete, root: downloads)
+        XCTAssertEqual(repaired, [])
+
+        let edited = Data(repeating: 0, count: png.count)
+        try edited.write(to: first, options: .atomic)
+        do {
+            _ = try await store.visiblePagesToRestore(in: source, manifest: complete, root: downloads)
+            XCTFail("A same-length edit must prevent reuse")
+        } catch ReaderDownloadStore.Failure.visibleFolderConflict {}
+        do {
+            try await store.restoreVisiblePage(at: 0, in: source, expected: complete, sourceDirectory: source,
+                                               replacement: record, root: downloads)
+            XCTFail("Restoration must never overwrite a reappearing file")
+        } catch ReaderDownloadStore.Failure.visibleFolderConflict {}
+        XCTAssertEqual(try Data(contentsOf: first), edited)
+
         try FileManager.default.removeItem(at: folder)
         XCTAssertThrowsError(try complete.page(at: 0, in: source, root: downloads))
+        let moved = try await store.visiblePagesToRestore(in: source, manifest: complete, root: downloads)
+        XCTAssertNil(moved)
     }
 
     func testInterruptedPublicationDoesNotRemovePrivatePagesOrExposePartialChapter() async throws {
