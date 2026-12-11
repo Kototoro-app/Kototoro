@@ -58,7 +58,7 @@ data class SpaceResumeRequest(
 
 @Reusable
 class SpaceResumeStateSource @Inject constructor(
-    historyRepository: HistoryRepository,
+    private val historyRepository: HistoryRepository,
     catalogRepository: SpaceCatalogRepository,
     featureFlagsRepository: SpaceFeatureFlagsRepository,
     private val resumeAvailability: ReadingResumeAvailability,
