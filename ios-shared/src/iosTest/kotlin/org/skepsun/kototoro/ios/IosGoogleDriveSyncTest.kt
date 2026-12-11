@@ -302,7 +302,7 @@ class IosGoogleDriveSyncTest {
         }
         withLibrary { ios ->
             val wire = boundIPhoneSnapshot(ios)
-            assertEquals(GoogleDriveSyncSnapshot.TRACKING_SCHEMA_VERSION, wire.schemaVersion)
+            assertEquals(GoogleDriveSyncSnapshot.SCHEMA_VERSION, wire.schemaVersion)
             assertEquals(42L, wire.history.single().mangaId)
             assertEquals(91L, wire.trackingBindings.single().remoteId)
             withLibrary { receiver ->

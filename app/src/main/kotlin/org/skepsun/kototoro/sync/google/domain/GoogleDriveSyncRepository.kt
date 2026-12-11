@@ -584,7 +584,7 @@ class GoogleDriveSyncRepository @Inject constructor(
             json.decodeFromString(SchemaProbe.serializer(), text)
         }.getOrNull()
         val version = probe?.schemaVersion
-        if (version != null && version > GoogleDriveSyncSnapshot.TRACKING_SCHEMA_VERSION) {
+        if (version != null && version > GoogleDriveSyncSnapshot.SCHEMA_VERSION) {
             throw GoogleDriveSyncSchemaException(version)
         }
         return runCatching {
@@ -631,7 +631,7 @@ class GoogleDriveSyncRepository @Inject constructor(
     private fun GoogleDriveSyncSnapshot.copyForUpload(syncedAt: Long): GoogleDriveSyncSnapshot {
         val norm = normalizeToContentV3()
         return GoogleDriveSyncSnapshot(
-            schemaVersion = norm.schemaVersion,
+            schemaVersion = GoogleDriveSyncSnapshot.SCHEMA_VERSION,
             namespace = GoogleDriveSyncSnapshot.NAMESPACE_CONTENT_V3,
             semanticSchemaVersion = GoogleDriveSyncSnapshot.SEMANTIC_SCHEMA_VERSION,
             deviceId = settings.deviceId,

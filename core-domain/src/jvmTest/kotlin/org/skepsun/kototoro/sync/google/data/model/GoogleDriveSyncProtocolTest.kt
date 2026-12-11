@@ -5,13 +5,18 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.skepsun.kototoro.sync.google.domain.GoogleDriveSyncCodec
 import org.skepsun.kototoro.sync.google.domain.GoogleDriveSyncMerger
 
 class GoogleDriveSyncProtocolTest {
 
     @Test
-    fun `only snapshots with tracking state require the newer wire schema`() {
+    fun `tracking bindings stay an additive field of wire schema 2`() {
         val empty = GoogleDriveSyncSnapshot()
         assertEquals(2, GoogleDriveSyncCodec.decode(GoogleDriveSyncCodec.encode(empty)).schemaVersion)
         val owner = SyncContent(12, "Source title", url = "/entry", publicUrl = "/entry",
@@ -19,14 +24,28 @@ class GoogleDriveSyncProtocolTest {
         val manual = SyncTrackingBinding(owner, service = 2, remoteId = 91, updatedAt = 10,
             item = SyncTrackingCatalogItem("Linked title", updatedAt = 10))
         val snapshot = GoogleDriveSyncSnapshot(trackingBindings = listOf(manual))
-        val linked = GoogleDriveSyncCodec.decode(GoogleDriveSyncCodec.encode(snapshot))
-        assertEquals(3, linked.schemaVersion)
+        val encoded = GoogleDriveSyncCodec.encode(snapshot)
+        // A released client only accepts schema 2 and ignores unknown keys; bumping it would stop its sync entirely.
+        val probe = GoogleDriveSyncCodec.json.parseToJsonElement(encoded.decodeToString()).jsonObject
+        assertEquals(2, probe["schema"]?.jsonPrimitive?.intOrNull)
+        assertTrue(GoogleDriveSyncSnapshot.isSupportedProtocol(2, GoogleDriveSyncSnapshot.NAMESPACE_CONTENT_V3, 1))
+        val olderReader = GoogleDriveSyncCodec.json.decodeFromString(
+            GoogleDriveSyncSnapshot.serializer(),
+            JsonObject(probe - "tracking_bindings" + ("unknown_future_field" to JsonPrimitive(1))).toString(),
+        )
+        assertTrue(olderReader.trackingBindings.isEmpty())
+        val linked = GoogleDriveSyncCodec.decode(encoded)
+        assertEquals(2, linked.schemaVersion)
         assertEquals("Linked title", linked.trackingBindings.single().item?.title)
         val tombstone = manual.copy(remoteId = null)
         val merged = GoogleDriveSyncMerger.mergeSnapshots(linked, GoogleDriveSyncSnapshot(trackingBindings = listOf(tombstone)))
         assertNull(merged.trackingBindings.single().remoteId, "an explicit removal wins on the same millisecond")
         assertNull(merged.trackingBindings.single().item)
-        assertEquals(3, GoogleDriveSyncCodec.decode(GoogleDriveSyncCodec.encode(merged)).schemaVersion)
+        assertEquals(2, GoogleDriveSyncCodec.decode(GoogleDriveSyncCodec.encode(merged)).schemaVersion)
+        // A snapshot written by a client that dropped the field keeps the other side's bindings in the merge.
+        val strippedByOldClient = GoogleDriveSyncSnapshot(history = emptyList())
+        assertEquals(1, GoogleDriveSyncMerger.mergeSnapshots(linked, strippedByOldClient).trackingBindings.size)
+        assertFalse(GoogleDriveSyncSnapshot.isSupportedProtocol(3, GoogleDriveSyncSnapshot.NAMESPACE_CONTENT_V3, 1))
     }
 
 	@Test

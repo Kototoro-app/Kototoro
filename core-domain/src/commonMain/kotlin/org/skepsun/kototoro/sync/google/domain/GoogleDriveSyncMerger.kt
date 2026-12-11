@@ -44,7 +44,7 @@ object GoogleDriveSyncMerger {
         val config = mergeConfig(normLocal.config, normRemote.config)
         return compactSnapshot(
             GoogleDriveSyncSnapshot(
-                schemaVersion = maxOf(normLocal.schemaVersion, normRemote.schemaVersion),
+                schemaVersion = GoogleDriveSyncSnapshot.SCHEMA_VERSION,
                 namespace = GoogleDriveSyncSnapshot.NAMESPACE_CONTENT_V3,
                 semanticSchemaVersion = GoogleDriveSyncSnapshot.SEMANTIC_SCHEMA_VERSION,
                 deviceId = normLocal.deviceId,
@@ -192,7 +192,7 @@ object GoogleDriveSyncMerger {
             .map(::mergeExtensionPackages)
 
         return GoogleDriveSyncSnapshot(
-            schemaVersion = norm.schemaVersion,
+            schemaVersion = GoogleDriveSyncSnapshot.SCHEMA_VERSION,
             namespace = GoogleDriveSyncSnapshot.NAMESPACE_CONTENT_V3,
             semanticSchemaVersion = GoogleDriveSyncSnapshot.SEMANTIC_SCHEMA_VERSION,
             deviceId = norm.deviceId,

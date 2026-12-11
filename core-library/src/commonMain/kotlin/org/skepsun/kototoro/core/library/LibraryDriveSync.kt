@@ -38,7 +38,6 @@ class LibraryDriveSync(private val database: MangaDatabase, private val sourceEd
             val ids = (history.map { it.mangaId } + favourites.map { it.mangaId } + stats.map { it.mangaId } +
                 tracks.map { it.mangaId } + logs.map { it.mangaId }).toSet()
             GoogleDriveSyncSnapshot(
-                schemaVersion = snapshot?.schemaVersion ?: GoogleDriveSyncSnapshot.SCHEMA_VERSION,
                 deviceId = deviceId,
                 syncedAt = now,
                 content = ids.chunked(500).flatMap { database.getMangaDao().findEntitiesByIds(it) }.map(::SyncContent),
