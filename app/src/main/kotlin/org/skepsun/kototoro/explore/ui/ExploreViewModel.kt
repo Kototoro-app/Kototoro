@@ -158,6 +158,8 @@ class ExploreViewModel @Inject constructor(
         }
     }.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, getLoadingStateList())
 
+    val confirmedEmptySources = sourceAvailabilityRepository.confirmedEmptySources
+
     /**
      * Set the selected group tab and filter sources accordingly
      */
