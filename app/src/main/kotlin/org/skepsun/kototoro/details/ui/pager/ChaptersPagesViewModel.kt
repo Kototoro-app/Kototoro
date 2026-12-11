@@ -26,7 +26,6 @@ import okio.FileNotFoundException
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.bookmarks.domain.Bookmark
 import org.skepsun.kototoro.bookmarks.domain.BookmarksRepository
-import org.skepsun.kototoro.cloudstream.runtime.CloudstreamContentRepository
 import org.skepsun.kototoro.core.model.getLocale
 import org.skepsun.kototoro.core.model.getPreferredBranch
 import org.skepsun.kototoro.core.model.isLocal
@@ -66,7 +65,6 @@ import org.skepsun.kototoro.core.parser.ContentRepository
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.core.model.getContentType
 import org.skepsun.kototoro.parsers.model.ContentType
-import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 
 import org.skepsun.kototoro.parsers.model.ContentState
 import org.skepsun.kototoro.reader.ui.ReaderActivity
@@ -568,13 +566,12 @@ abstract class ChaptersPagesViewModel(
             val chapter = chapters.value.find { it.chapter.id == chapterId }?.chapter ?: return@launchJob
             val repo = mangaRepositoryFactory.create(manga.source)
 
-            val candidates = runCatchingCancellable {
-                repo.resolveVideoCandidates(chapter)
-            }.getOrNull().orEmpty()
-
             videoQualitySizeJob?.cancel()
             videoQualitySizes.value = emptyMap()
-            if (repo is CloudstreamContentRepository && candidates.isEmpty()) {
+            // A failure reaches the error snackbar (which can offer to solve a challenge) and an empty result
+            // gets its own message: offering a lone "Default" here would only queue a download that fails (#920).
+            val candidates = repo.resolveVideoCandidates(chapter)
+            if (candidates.isEmpty()) {
                 onShowMessage.call(R.string.video_download_no_streams)
                 return@launchJob
             }

@@ -278,8 +278,10 @@ class CloudstreamCatalog(
         val links = LinkedHashMap<String, ExtractorLink>().apply {
             snapshot.links.filterNot { it.url.isMissingCloudstreamUrl() }.forEach { put(it.url, it) }
         }
-        // Extractors may report links/subtitles concurrently (e.g. providers using amap).
+        // Extractors may report links/subtitles concurrently (e.g. providers using amap), and a late callback can
+        // still arrive after loadLinks returns, so every read and write of these two maps holds this lock.
         val callbackLock = Any()
+        fun playableLinks() = synchronized(callbackLock) { links.values.filter { it.type in PLAYABLE_LINK_TYPES } }
         fun SubtitleFile.toTrack() = ContentExternalTrack(url = url, lang = lang, headers = headers)
         fun ExtractorLink.resolveVideoInterceptor(): Interceptor? = runCatching {
             APIHolder.getApiFromNameNull(source)?.getVideoInterceptor(this)
@@ -315,7 +317,7 @@ class CloudstreamCatalog(
         snapshot.subtitles.forEach { onEvent?.invoke(CloudstreamPlaybackEvent.Subtitle(it.toTrack())) }
         if (snapshot.saturated) {
             platform.debug("loadLinks using saturated cache source=${source.displayName} chapterId=${chapter.id}")
-            return links.values.filter { it.type in PLAYABLE_LINK_TYPES }.map { it.toPlaybackLink() }
+            return playableLinks().map { it.toPlaybackLink() }
         }
         var detectedChallenge: Throwable? = null
         suspend fun loadLinksOnce(): Boolean {
@@ -373,7 +375,7 @@ class CloudstreamCatalog(
                 }
             }
         }
-        if (!challengeRetried && links.values.none { it.type in PLAYABLE_LINK_TYPES }) {
+        if (!challengeRetried && playableLinks().isEmpty()) {
             detectedChallenge?.let { challenge ->
                 platform.warn("loadLinks plugin fallbacks exhausted after a challenge source=${source.displayName}")
                 if (platform.resolveChallenge(challenge, chapter.url, "loadLinks fallback")) {
@@ -388,17 +390,17 @@ class CloudstreamCatalog(
             }
         }
         if (completed) playbackCache.finish(cacheKey)
-        val playbackLinks = links.values.filter { it.type in PLAYABLE_LINK_TYPES }.map { it.toPlaybackLink() }
+        val playbackLinks = playableLinks().map { it.toPlaybackLink() }
         // An empty list would only say "no links"; a plugin that needs NewPipe can never find any here.
         val missingNewPipe = lastError?.takeIf { it.isMissingNewPipe() }
         if (playbackLinks.isEmpty() && missingNewPipe != null && !chapter.url.isDirectPlayableUrl()) {
             throw CloudstreamMissingNewPipeException(missingNewPipe)
         }
         if (platform.isDebug) {
-            platform.debug(
-                "loadLinks done source=${source.displayName} success=$success links=${playbackLinks.size} " +
-                    "subtitles=${subtitles.size} rawLinks=${links.size} types=${links.values.groupingBy { it.type }.eachCount()}",
-            )
+            val counts = synchronized(callbackLock) {
+                "subtitles=${subtitles.size} rawLinks=${links.size} types=${links.values.groupingBy { it.type }.eachCount()}"
+            }
+            platform.debug("loadLinks done source=${source.displayName} success=$success links=${playbackLinks.size} $counts")
         }
         return playbackLinks
     }
