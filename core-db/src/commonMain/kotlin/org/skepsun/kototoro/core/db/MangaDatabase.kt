@@ -81,7 +81,7 @@ import org.skepsun.kototoro.community.data.CommunityOutboxEntity
 import org.skepsun.kototoro.community.data.CommunityRatingEntity
 import org.skepsun.kototoro.community.data.CommunityResolutionEntity
 
-const val DATABASE_VERSION = 92
+const val DATABASE_VERSION = 93
 
 @Database(
     entities = [
@@ -92,6 +92,7 @@ const val DATABASE_VERSION = 92
         MangaSourceEntity::class, StatsEntity::class, LocalContentIndexEntity::class, EpubChapterMappingEntity::class,
         JsonSourceEntity::class, ExternalExtensionRepoEntity::class,
         TrackingSiteItemEntity::class, TrackingSiteLinkEntity::class, SourcePresetEntity::class,
+        org.skepsun.kototoro.core.db.entity.TrackingSiteUnlinkEntity::class,
         ReadingRecordEntity::class, ReadingJumpPointEntity::class, RestoreCheckpointEntity::class,
         SpaceSessionEntity::class, SpaceNavigationEntryEntity::class, SpaceRoutePreferencesEntity::class,
         SpaceDefinitionEntity::class,

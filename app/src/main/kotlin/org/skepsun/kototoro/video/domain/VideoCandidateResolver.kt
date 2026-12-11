@@ -1,11 +1,9 @@
 package org.skepsun.kototoro.video.domain
 
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
-import kotlinx.coroutines.flow.collect
 import okhttp3.Headers
 import org.skepsun.kototoro.aniyomi.AniyomiAnimeRepository
 import org.skepsun.kototoro.cloudstream.runtime.CloudstreamContentRepository
-import org.skepsun.kototoro.cloudstream.runtime.CloudstreamPlaybackEvent
 import org.skepsun.kototoro.core.parser.ContentRepository
 import org.skepsun.kototoro.parsers.model.ContentChapter
 import org.skepsun.kototoro.parsers.model.ContentPage
@@ -51,43 +49,27 @@ suspend fun ContentRepository.resolveVideoCandidates(chapter: ContentChapter): L
     }
     val cloudstreamRepo = this as? CloudstreamContentRepository
     if (cloudstreamRepo != null) {
-        val candidates = LinkedHashMap<String, VideoCandidate>()
-        val subtitles = LinkedHashMap<String, PlaybackSubtitle>()
-        cloudstreamRepo.getPlaybackEvents(chapter).collect { event ->
-            when (event) {
-                is CloudstreamPlaybackEvent.Link -> {
-                    val page = event.page
-                    candidates.putIfAbsent(
-                        page.url,
-                        VideoCandidate(
-                            url = page.url,
-                            title = buildFallbackTitle(page),
-                            resolution = page.playbackQuality,
-                            headers = page.headers?.takeIf { it.isNotEmpty() },
-                            subtitleTracks = page.externalSubtitleTracks.map { it.toCloudstreamPlaybackSubtitle() },
-                            isTorrent = event.type == ExtractorLinkType.MAGNET ||
-                                event.type == ExtractorLinkType.TORRENT ||
-                                page.url.isTorrentLocator(),
-                            mediaKind = when (event.type) {
-                                ExtractorLinkType.M3U8 -> PlaybackMediaKind.HLS
-                                ExtractorLinkType.DASH -> PlaybackMediaKind.DASH
-                                ExtractorLinkType.MAGNET, ExtractorLinkType.TORRENT -> PlaybackMediaKind.TORRENT
-                                ExtractorLinkType.VIDEO -> PlaybackMediaKind.PROGRESSIVE
-                                else -> inferPlaybackMediaKind(page.url)
-                            },
-                        ),
-                    )
-                }
-                is CloudstreamPlaybackEvent.Subtitle -> {
-                    subtitles.putIfAbsent(
-                        event.track.url,
-                        event.track.toCloudstreamPlaybackSubtitle(),
-                    )
-                }
-            }
-        }
-        return candidates.values.map { candidate ->
-            candidate.copy(subtitleTracks = (candidate.subtitleTracks + subtitles.values).distinctBy(PlaybackSubtitle::id))
+        return cloudstreamRepo.getPlaybackLinks(chapter).map { link ->
+            val page = link.page
+            VideoCandidate(
+                url = page.url,
+                title = buildFallbackTitle(page),
+                resolution = page.playbackQuality,
+                headers = page.headers?.takeIf { it.isNotEmpty() },
+                subtitleTracks = page.externalSubtitleTracks
+                    .map { it.toCloudstreamPlaybackSubtitle() }
+                    .distinctBy(PlaybackSubtitle::id),
+                isTorrent = link.type == ExtractorLinkType.MAGNET ||
+                    link.type == ExtractorLinkType.TORRENT ||
+                    page.url.isTorrentLocator(),
+                mediaKind = when (link.type) {
+                    ExtractorLinkType.M3U8 -> PlaybackMediaKind.HLS
+                    ExtractorLinkType.DASH -> PlaybackMediaKind.DASH
+                    ExtractorLinkType.MAGNET, ExtractorLinkType.TORRENT -> PlaybackMediaKind.TORRENT
+                    ExtractorLinkType.VIDEO -> PlaybackMediaKind.PROGRESSIVE
+                    else -> inferPlaybackMediaKind(page.url)
+                },
+            )
         }
     }
     val pages = getPages(chapter, nextChapterUrl = null)
