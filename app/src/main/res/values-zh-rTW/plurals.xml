@@ -96,4 +96,7 @@
     <plurals name="history_language_preset_hidden">
         <item quantity="other">語言預設「%1$s」隱藏了 %2$d 筆歷史紀錄</item>
     </plurals>
+    <plurals name="bulk_tracker_unbound_entries">
+        <item quantity="other">已同步的作品庫中有 %d 個未綁定條目</item>
+    </plurals>
 </resources>

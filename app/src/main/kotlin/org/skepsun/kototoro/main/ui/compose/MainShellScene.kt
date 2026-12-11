@@ -2248,6 +2248,7 @@ internal fun FavoritesTopLevelRouteContent(
     var pendingFavoritesDialog by remember { mutableStateOf<PendingFavoritesDialog?>(null) }
     var favoritesSelectionDialog by remember { mutableStateOf<FavoritesSelectionDialogState?>(null) }
     var showSiteFavouritesChooser by remember { mutableStateOf(false) }
+    var bulkTrackerFavouriteIds by remember { mutableStateOf<Set<Long>?>(null) }
     // Per-Space category visibility is display state: null outside a Space, where every
     // category is listed anyway.
     val categoryVisibility by viewModel.categoryVisibility.collectAsStateWithLifecycle()
@@ -2394,6 +2395,13 @@ internal fun FavoritesTopLevelRouteContent(
         )
     }
 
+    bulkTrackerFavouriteIds?.let { ids ->
+        org.skepsun.kototoro.scrobbling.common.ui.config.BulkTrackerLinkDialog(
+            favouriteIds = ids,
+            onDismiss = { bulkTrackerFavouriteIds = null },
+        )
+    }
+
     if (showSiteFavouritesChooser) {
         AlertDialog(
             onDismissRequest = { showSiteFavouritesChooser = false },
@@ -2454,6 +2462,20 @@ internal fun FavoritesTopLevelRouteContent(
                     }
                     addAll(
                         listOf(
+                            KototoroTopBarMenuAction(
+                                org.skepsun.kototoro.R.string.bulk_tracker_link_title,
+                                org.skepsun.kototoro.R.drawable.ic_sync,
+                            ) {
+                                val visibleIds = viewModel.libraryState.value.visibleIdsByCategory[
+                                    org.skepsun.kototoro.core.model.FavouriteCategory.NO_ID
+                                ].orEmpty().toSet()
+                                val mangaIds = viewModel.resolveSelectionToMangaIds(visibleIds)
+                                if (mangaIds.isEmpty()) {
+                                    showToast(org.skepsun.kototoro.R.string.you_have_not_favourites_yet)
+                                } else {
+                                    bulkTrackerFavouriteIds = mangaIds
+                                }
+                            },
                             KototoroTopBarMenuAction(
                                 org.skepsun.kototoro.R.string.favourites_categories,
                                 org.skepsun.kototoro.R.drawable.ic_tag,
@@ -2566,6 +2588,9 @@ internal fun FavoritesTopLevelRouteContent(
             },
             registerFilterCallback = false,
             activeFavouritesHostRef = activeFavouritesHostRef,
+            onBulkTrackingLinkSelection = { ids ->
+                if (ids.isNotEmpty()) bulkTrackerFavouriteIds = ids
+            },
             onTopBarOverrideChanged = {
                 onExploreSourceSelectionTopBarChanged(
                     RouteScopedTopBarOverrideState(TOP_BAR_OWNER_FAVORITES, it),

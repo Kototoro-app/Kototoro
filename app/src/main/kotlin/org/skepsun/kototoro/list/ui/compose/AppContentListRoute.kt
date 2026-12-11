@@ -121,6 +121,7 @@ fun AppContentListRoute(
     expandSelectionIds: ((Set<Long>) -> Set<Long>)? = null,
     /** Favourites: offers "move to folder" for the selection. */
     onMoveToFolderSelection: ((Set<Long>) -> Unit)? = null,
+    onBindTrackingSelection: ((Set<Long>) -> Unit)? = null,
     preferredSelectionInlineActions: List<SelectionAction>? = null,
     removeSelectionActionIconRes: Int? = null,
     removeSelectionActionTitleRes: Int? = null,
@@ -309,6 +310,9 @@ fun AppContentListRoute(
                     if (onMoveToFolderSelection != null) {
                         add(SelectionAction.MOVE_TO_FOLDER)
                     }
+                    if (onBindTrackingSelection != null) {
+                        add(SelectionAction.BIND_TRACKING)
+                    }
                     add(SelectionAction.FAVOURITE)
                 }
                 onTopBarOverrideChanged(
@@ -410,6 +414,11 @@ fun AppContentListRoute(
 
                                 SelectionAction.MOVE_TO_FOLDER -> {
                                     onMoveToFolderSelection?.invoke(selectionWorkIds)
+                                    updateSelection(emptySet())
+                                }
+
+                                SelectionAction.BIND_TRACKING -> {
+                                    onBindTrackingSelection?.invoke(selectionWorkIds)
                                     updateSelection(emptySet())
                                 }
                             }
