@@ -622,47 +622,15 @@ fun ComposeDoublePageReader(
             },
         ) { spreadIndex ->
         val spread = spreads[spreadIndex]
-        val effectiveAdvancedAnchorSpread = if (
-            !pagerState.isScrollInProgress &&
-            abs(pagerState.currentPageOffsetFraction) < ADVANCED_PAGE_EPSILON
-        ) {
-            pagerState.currentPage
-        } else {
-            advancedAnchorSpread
-        }
-        val advancedNavigationProgress = if (pageAnimation == ReaderAnimation.ADVANCED) {
-            resolveAdvancedNavigationProgress(
-                anchorPage = effectiveAdvancedAnchorSpread,
-                currentPage = pagerState.currentPage,
-                currentPageOffsetFraction = pagerState.currentPageOffsetFraction,
-            )
-        } else {
-            0f
-        }
-        val advancedIncomingSpread = when {
-            advancedNavigationProgress > ADVANCED_PAGE_EPSILON -> effectiveAdvancedAnchorSpread + 1
-            advancedNavigationProgress < -ADVANCED_PAGE_EPSILON -> effectiveAdvancedAnchorSpread - 1
-            else -> null
-        }
-        val transform = if (pageAnimation == ReaderAnimation.DEFAULT) {
+        val transform = if (pageAnimation == ReaderAnimation.DEFAULT || pageAnimation == ReaderAnimation.ADVANCED) {
             ComposeReaderPageTransform()
         } else {
-            val pageOffset = if (pageAnimation == ReaderAnimation.ADVANCED) {
-                (effectiveAdvancedAnchorSpread - spreadIndex) + advancedNavigationProgress
-            } else {
-                val logicalOffset = (spreadIndex - pagerState.currentPage) - pagerState.currentPageOffsetFraction
-                if (reverseLayout) -logicalOffset else logicalOffset
-            }
+            val logicalOffset = (spreadIndex - pagerState.currentPage) - pagerState.currentPageOffsetFraction
             resolveComposeReaderPageTransform(
                 animation = pageAnimation,
-                pageOffset = pageOffset,
+                pageOffset = if (reverseLayout) -logicalOffset else logicalOffset,
                 isVertical = false,
                 isReversed = reverseLayout,
-                navigationProgress = advancedNavigationProgress,
-                isSettledPage = pageAnimation == ReaderAnimation.ADVANCED &&
-                    effectiveAdvancedAnchorSpread == spreadIndex,
-                isIncomingPage = pageAnimation == ReaderAnimation.ADVANCED &&
-                    advancedIncomingSpread == spreadIndex,
                 isCurlUnfolding = isSimulationCurlUnfolding,
             )
             }
@@ -700,11 +668,23 @@ fun ComposeDoublePageReader(
                 modifier = Modifier
                     .fillMaxSize()
                     .doublePageSpreadGestures(spreadIndex)
-                    .zIndex(transform.zIndex)
+                    .zIndex(if (pageAnimation == ReaderAnimation.ADVANCED) advancedPagerZIndex(spreadIndex) else transform.zIndex)
                     .graphicsLayer {
+                        val translation = if (pageAnimation == ReaderAnimation.ADVANCED) {
+                            advancedPagerPinOffset(
+                                page = spreadIndex,
+                                anchorPage = advancedAnchorSpread,
+                                currentPage = pagerState.currentPage,
+                                currentPageOffsetFraction = pagerState.currentPageOffsetFraction,
+                                isScrollInProgress = pagerState.isScrollInProgress,
+                                isReversed = reverseLayout,
+                            )
+                        } else {
+                            transform.translationFactor
+                        }
                         scaleX = currentTransform.scale
                         scaleY = currentTransform.scale
-                        translationX = currentTransform.offsetX + transform.translationFactor * size.width
+                        translationX = currentTransform.offsetX + translation * size.width
                         translationY = currentTransform.offsetY
                     },
             ) {
