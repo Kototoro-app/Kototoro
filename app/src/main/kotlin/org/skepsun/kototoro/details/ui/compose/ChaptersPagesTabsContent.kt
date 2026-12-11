@@ -346,7 +346,7 @@ private fun DetailsChapterPanels(
             ?: contentType
         readingContentType == ContentType.VIDEO || readingContentType == ContentType.HENTAI_VIDEO
     }
-    val readingChapterTitleRes = if (isPlayback) R.string.details_playback_chapters else R.string.details_reading_chapters
+    val readingChapterTitleRes = if (isPlayback) R.string.details_playback_episodes else R.string.details_reading_chapters
     // A work opened from a tracking site has metadata chapters but nothing to read them from: its own chapter list
     // is the metadata's again, and none of it opens.
     val hasNoReadingSource = readingChapterTabs.isEmpty() && metadataChapterTabs.isNotEmpty()
@@ -357,6 +357,7 @@ private fun DetailsChapterPanels(
                 availableModes = availableModes,
                 selectedMode = selectedMode,
                 readingChapterTitleRes = readingChapterTitleRes,
+                metadataChapterTitleRes = if (isPlayback) R.string.details_metadata_episodes else R.string.details_metadata_chapters,
                 onSelectMode = { chosenModeName = it.name },
                 dragModifier = dragModifier,
             )
@@ -497,6 +498,7 @@ private fun ChapterModeTabsRow(
     availableModes: List<ChapterPanelMode>,
     selectedMode: ChapterPanelMode,
     readingChapterTitleRes: Int,
+    metadataChapterTitleRes: Int,
     onSelectMode: (ChapterPanelMode) -> Unit,
     dragModifier: Modifier = Modifier,
 ) {
@@ -518,11 +520,11 @@ private fun ChapterModeTabsRow(
                     Text(
                         stringResource(
                             if (index == 0 && mode == ChapterPanelMode.METADATA) {
-                                R.string.details_metadata_chapters
+                                metadataChapterTitleRes
                             } else if (mode == ChapterPanelMode.READING) {
                                 readingChapterTitleRes
                             } else {
-                                R.string.details_metadata_chapters
+                                metadataChapterTitleRes
                             },
                         ),
                     )

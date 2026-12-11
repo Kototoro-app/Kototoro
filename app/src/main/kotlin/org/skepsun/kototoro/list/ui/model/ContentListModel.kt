@@ -4,12 +4,14 @@ import android.content.Context
 import androidx.core.text.bold
 import androidx.core.text.buildSpannedString
 import org.skepsun.kototoro.core.model.getTitle
+import org.skepsun.kototoro.core.model.getContentType
 import org.skepsun.kototoro.core.model.titleResId
 import org.skepsun.kototoro.core.model.withOverride
 import org.skepsun.kototoro.core.ui.model.ContentOverride
 import org.skepsun.kototoro.list.ui.ListModelDiffCallback.Companion.PAYLOAD_ANYTHING_CHANGED
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.model.ContentSource
+import org.skepsun.kototoro.parsers.model.ContentType
 import org.skepsun.kototoro.parsers.util.ifNullOrEmpty
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
@@ -94,7 +96,13 @@ fun ContentListModel.buildInfoText(context: Context): String? {
 
     val chapterCount = manga.chapters?.size
     if (chapterCount != null && chapterCount > 0) {
-        parts += context.getString(R.string.chapters_count_info, chapterCount)
+        val type = manga.source.getContentType()
+        val countRes = if (type == ContentType.VIDEO || type == ContentType.HENTAI_VIDEO) {
+            R.string.stats_episodes_count
+        } else {
+            R.string.chapters_count_info
+        }
+        parts += context.getString(countRes, chapterCount)
     }
 
     if (manga.tags.isNotEmpty()) {

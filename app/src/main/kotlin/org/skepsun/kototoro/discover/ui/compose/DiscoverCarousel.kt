@@ -211,7 +211,7 @@ private fun DiscoverPosterCard(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        val infoText = remember(model.manga.state, model.manga.chapters?.size, model.manga.tags, model.scoreText, context) {
+        val infoText = remember(model.manga.state, model.manga.chapters?.size, model.manga.tags, model.manga.source.contentType, model.scoreText, context) {
             model.buildInfoText(context)
         }
         infoText?.takeIf { it.isNotBlank() }?.let { info ->

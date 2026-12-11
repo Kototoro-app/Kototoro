@@ -2240,6 +2240,8 @@
     <string name="stats_kind_novel">Novel</string>
     <string name="stats_kind_video">Video</string>
     <string name="stats_total_time">Total waktu fokus</string>
+    <string name="stats_watch_time">Waktu menonton</string>
+    <string name="stats_read_watch_time">Waktu membaca / menonton</string>
     <string name="stats_active_days">Hari aktif</string>
     <string name="stats_sessions">Sesi</string>
     <string name="stats_works">Karya</string>
@@ -2312,6 +2314,8 @@
     <string name="details_open_review">Buka ulasan</string>
     <string name="details_review_reply_count">%1$d balasan</string>
     <string name="details_metadata_chapters">Bab metadata</string>
+    <string name="details_metadata_episodes">Episode metadata</string>
+    <string name="details_playback_episodes">Episode pemutaran</string>
     <string name="details_reading_chapters">Bab bacaan</string>
     <string name="details_playback_chapters">Bab pemutaran</string>
     <string name="details_metadata_chapter_hint">Bab metadata hanya untuk meninjau info dan halaman bab. Bab ini tidak membuka pembaca atau pemutar secara langsung.</string>

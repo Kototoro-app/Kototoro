@@ -108,7 +108,7 @@ fun StatsScreen(
     var showClearDialog by remember { mutableStateOf(false) }
 
     SettingsTopBarScaffold(
-        title = stringResource(R.string.reading_stats),
+        title = stringResource(R.string.statistics),
         onNavigateUp = onNavigateUp,
         actions = {
             SettingsTopBarIconButton(onClick = { showClearDialog = true }) {
@@ -389,6 +389,11 @@ private fun SummaryCard(
         activeDays = dashboard.activeDays,
         sessions = dashboard.sessionCount,
         works = dashboard.workCount,
+        durationLabel = when (selectedKind) {
+            StatsContentKind.VIDEO -> stringResource(R.string.stats_watch_time)
+            StatsContentKind.ALL -> stringResource(R.string.stats_read_watch_time)
+            else -> stringResource(R.string.stats_total_time)
+        },
     )
 }
 

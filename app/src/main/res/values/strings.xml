@@ -2148,6 +2148,8 @@
     <string name="stats_kind_novel">Novels</string>
     <string name="stats_kind_video">Video</string>
     <string name="stats_total_time">Total focused time</string>
+    <string name="stats_watch_time">Watch time</string>
+    <string name="stats_read_watch_time">Read / Watch time</string>
     <string name="stats_active_days">Active days</string>
     <string name="stats_sessions">Sessions</string>
     <string name="stats_works">Works</string>
@@ -2393,6 +2395,8 @@
     <string name="details_open_review">Open review</string>
     <string name="details_review_reply_count">%1$d replies</string>
     <string name="details_metadata_chapters">Metadata chapters</string>
+    <string name="details_metadata_episodes">Metadata episodes</string>
+    <string name="details_playback_episodes">Playback episodes</string>
     <string name="details_reading_chapters">Reading chapters</string>
     <string name="details_playback_chapters">Playback chapters</string>
     <string name="details_metadata_chapter_hint">Metadata chapters are for browsing info and chapter pages only. They do not open the reader or player directly.</string>
