@@ -128,6 +128,7 @@ import org.skepsun.kototoro.details.ui.model.ContentBranch
 import org.skepsun.kototoro.details.ui.model.DetailsSourceOption
 import org.skepsun.kototoro.details.ui.model.DetailsSupplementAction
 import org.skepsun.kototoro.details.ui.model.HistoryInfo
+import org.skepsun.kototoro.details.ui.model.resolveVideoDetailsPlayback
 import org.skepsun.kototoro.core.ui.chapters.VideoEpisodePreviewItem
 import org.skepsun.kototoro.core.ui.chapters.VideoEpisodePreviewSection
 import org.skepsun.kototoro.core.ui.chapters.VideoLineOption
@@ -169,6 +170,7 @@ internal fun DetailsScrollableContent(
     mangaDetails: org.skepsun.kototoro.details.data.ContentDetails?,
     localSize: Long,
     historyInfo: HistoryInfo,
+    videoPlaybackCardColor: androidx.compose.ui.graphics.Color,
     favouriteCategories: Set<org.skepsun.kototoro.core.model.FavouriteCategory>,
     linkedTrackingItems: List<org.skepsun.kototoro.details.ui.model.LinkedTrackingItemUiModel>,
     readingStatus: ScrobblingStatus,
@@ -278,14 +280,14 @@ internal fun DetailsScrollableContent(
                     .padding(horizontal = outerHorizontalPadding, vertical = 8.dp),
             )
         }
-        val currentEpisodeTitle = remember(chapters, historyInfo.history?.chapterId, selectedBranch, context) {
-            val targetId = historyInfo.history?.chapterId
-            val currentItem = if (targetId != null) {
-                chapters.firstOrNull { it.chapter.id == targetId }
+        val playback = remember(mangaDetails, selectedBranch, historyInfo, mediaStylePolicy, panoramaEnabled) {
+            if (mediaStylePolicy.useCenteredHeroHeader && panoramaEnabled && !historyInfo.isChapterMissing) {
+                resolveVideoDetailsPlayback(
+                    mangaDetails?.allChapters.orEmpty(), selectedBranch, historyInfo.history,
+                )
             } else {
-                chapters.firstOrNull { it.isCurrent }
+                null
             }
-            currentItem?.let { stripEpisodeLinePrefix(it.getTitle(context.resources), selectedBranch) }
         }
         val communityContent = remember(mangaDetails) { mangaDetails?.toContent() }
         val communityTrackerRefs = remember(linkedTrackingItems) {
@@ -339,7 +341,8 @@ internal fun DetailsScrollableContent(
             showWorkActions = isWorkActionEnabled,
             isWideAdaptiveLayout = isWideAdaptiveLayout,
             mediaStylePolicy = mediaStylePolicy,
-            currentEpisodeTitle = currentEpisodeTitle,
+            videoPlayback = playback,
+            videoPlaybackCardColor = videoPlaybackCardColor,
             canPlayVideo = isWorkActionEnabled && (chapters.isNotEmpty() || historyInfo.totalChapters > 0),
             canPlayFromFirst = isWorkActionEnabled && chapters.isNotEmpty(),
             canPlayIncognito = !historyInfo.isIncognitoMode,

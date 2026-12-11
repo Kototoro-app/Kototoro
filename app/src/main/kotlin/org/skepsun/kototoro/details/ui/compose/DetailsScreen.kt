@@ -1080,6 +1080,13 @@ private fun DetailsScreenContent(
             strength = mediaStylePolicy.dominantBackgroundStrength,
         )
     }
+    val videoPlaybackCardColor = CoverDominantColor.resolvePageBackground(
+        baseColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        dominantColor = dominantCoverColor,
+        isDarkTheme = isDetailsDark,
+        increasedContrast = reducedVisualEffects,
+        strength = 0.65f,
+    )
     val detailsBackgroundColor by animateColorAsState(
         targetValue = targetDetailsBackgroundColor,
         animationSpec = tween(durationMillis = 350),
@@ -1565,6 +1572,7 @@ private fun DetailsScreenContent(
                                                 },
                                             ),
                                         scrollState = landscapeLeftScrollState,
+                                        videoPlaybackCardColor = videoPlaybackCardColor,
                                         contentPadding = summaryPadding,
                                         outerHorizontalPadding = 0.dp,
                                         headerTopSpacing = landscapeHeaderTopSpacing + toolbarSpacing,
@@ -1789,6 +1797,7 @@ private fun DetailsScreenContent(
                                         }
                                     },
                                 scrollState = scrollState,
+                                videoPlaybackCardColor = videoPlaybackCardColor,
                                 contentPadding = paddingValues,
                                 headerTopSpacing = detailsHeaderTopSpacing,
                                 bottomSpacerHeight = if (isWorkDetails) compactPaneCollapsedHeight + 28.dp else 28.dp,

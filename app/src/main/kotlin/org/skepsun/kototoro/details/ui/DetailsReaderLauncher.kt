@@ -13,6 +13,7 @@ import org.skepsun.kototoro.core.model.unwrap
 import org.skepsun.kototoro.core.nav.AppRouter
 import org.skepsun.kototoro.core.nav.ReaderIntent
 import org.skepsun.kototoro.core.util.ext.makeSnackbar
+import org.skepsun.kototoro.details.ui.model.resolveVideoDetailsPlayback
 import org.skepsun.kototoro.parsers.model.ContentType
 import org.skepsun.kototoro.reader.ui.ReaderState
 
@@ -61,15 +62,8 @@ internal fun openDetailsReader(
         val contentType = source.getContentType()
 
         if ((contentType == ContentType.VIDEO || contentType == ContentType.HENTAI_VIDEO) && !manga.chapters.isNullOrEmpty()) {
-            val selectedBranch = viewModel.selectedBranchValue
-            val historyChapter = history?.let { hist -> manga.chapters?.find { it.id == hist.chapterId } }
-            val historyMatchesSelectedBranch = historyChapter?.branch == selectedBranch
-            val state = if (history != null && historyMatchesSelectedBranch) {
-                ReaderState(history)
-            } else {
-                ReaderState(manga, selectedBranch)
-            }
-            intentBuilder.state(state)
+            resolveVideoDetailsPlayback(manga.chapters.orEmpty(), viewModel.selectedBranchValue, history)
+                ?.let { intentBuilder.state(it.state) }
         } else if (history != null && !manga.chapters.isNullOrEmpty()) {
             val preferredBranch = viewModel.selectedBranchValue
             val useMerge = viewModel.isMergeRepeatedChapters.value && contentType.isManga()

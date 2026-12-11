@@ -10,6 +10,10 @@
 	<exclude
 		domain="sharedpref"
 		path="community_identity.xml" />
+	<!-- Timing is only useful next to the original local video history. -->
+	<exclude
+		domain="sharedpref"
+		path="video_episode_timing.xml" />
 	<exclude domain="database" />
 	<exclude domain="device_database" />
 	<exclude domain="external" />
