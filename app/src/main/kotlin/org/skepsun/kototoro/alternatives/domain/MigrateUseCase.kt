@@ -133,10 +133,7 @@ class MigrateUseCase @Inject constructor(
         for (scrobbler in scrobblers) {
             if (!scrobbler.isEnabled) continue
             val prevInfo = scrobbler.getScrobblingInfoOrNull(oldId) ?: continue
-            if (mode == MigrationMode.REPLACE) {
-                scrobbler.unregisterScrobbling(oldId)
-            }
-            scrobbler.linkContent(
+            val initializeFromLocal = scrobbler.linkContent(
                 stored.id,
                 ScrobblerContent(
                     id = prevInfo.targetId,
@@ -144,9 +141,13 @@ class MigrateUseCase @Inject constructor(
                     altName = null,
                     cover = prevInfo.coverUrl,
                     url = prevInfo.externalUrl,
+                    mediaType = prevInfo.mediaType,
                 ),
             )
-            if (scrobbler.preservesRemoteStateOnBinding) continue
+            if (mode == MigrationMode.REPLACE) {
+                scrobbler.unregisterScrobbling(oldId)
+            }
+            if (!initializeFromLocal) continue
             scrobbler.updateScrobblingInfo(
                 mangaId = stored.id,
                 rating = prevInfo.rating,

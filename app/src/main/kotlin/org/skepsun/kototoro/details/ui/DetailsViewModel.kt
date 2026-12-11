@@ -4167,7 +4167,7 @@ class DetailsViewModel @Inject constructor(
             ?: manga.filterNotNull().firstOrNull { it.id == mangaId }
             ?: return
         val previous = scrobbler.getScrobblingInfoOrNull(mangaId)
-        scrobbler.linkContent(
+        val initializeFromLocal = scrobbler.linkContent(
             mangaId,
             item.toScrobblerContent().copy(mediaType = contentType.toScrobblerMediaType()),
         )
@@ -4180,7 +4180,7 @@ class DetailsViewModel @Inject constructor(
             "Scrobbling info for manga $mangaId not found after linking target ${item.remoteId} " +
                 "(${item.service.name}, mediaType=${contentType.toScrobblerMediaType()})"
         }
-        if (scrobbler.preservesRemoteStateOnBinding) return
+        if (!initializeFromLocal) return
         val history = historyRepository.getOne(manga)
         scrobbler.updateScrobblingInfo(
             mangaId = mangaId,

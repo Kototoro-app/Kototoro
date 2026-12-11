@@ -6,6 +6,7 @@ import org.skepsun.kototoro.core.model.getContentType
 import org.skepsun.kototoro.core.parser.ContentRepository
 import org.skepsun.kototoro.scrobbling.common.data.ScrobblingEntity
 import org.skepsun.kototoro.scrobbling.common.domain.Scrobbler
+import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerContent
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerUser
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblingInfo
@@ -34,6 +35,9 @@ class MALScrobbler @Inject constructor(
 
     override suspend fun getContentInfo(entity: ScrobblingEntity) =
         repository.getContentPreview(entity.targetId, entity.mangaId, entity.mediaType)
+
+    override suspend fun linkContent(mangaId: Long, content: ScrobblerContent): Boolean =
+        repository.bindRate(mangaId, content)
 
     override suspend fun fallbackScrobblingInfo(entity: ScrobblingEntity): ScrobblingInfo? {
         val localManga = db.getMangaDao().find(entity.mangaId)?.manga
