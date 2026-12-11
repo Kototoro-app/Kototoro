@@ -4785,4 +4785,11 @@
     <string name="metadata_filter_year_next">下一年</string>
     <string name="metadata_filter_expanded">已展开</string>
     <string name="metadata_filter_collapsed">已收起</string>
+    <string name="card_badge_positions_title">封面徽标位置</string>
+    <string name="card_badge_position_auto">自动</string>
+    <string name="card_badge_position_start">顶部起始侧</string>
+    <string name="card_badge_position_end">顶部末尾侧</string>
+    <string name="card_badge_content_type">内容类型图标</string>
+    <string name="card_badge_prefer_community_score">优先显示已缓存的社区评分</string>
+    <string name="card_badge_community_score_description">社区评分：%1$s</string>
 </resources>

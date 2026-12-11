@@ -4639,4 +4639,11 @@
     <string name="reader_scaling_upsampling">放大取樣</string>
     <string name="reader_scope_default">預設</string>
     <string name="reader_scope_this_title">僅目前作品</string>
+    <string name="card_badge_positions_title">封面徽章位置</string>
+    <string name="card_badge_position_auto">自動</string>
+    <string name="card_badge_position_start">頂部起始側</string>
+    <string name="card_badge_position_end">頂部末端側</string>
+    <string name="card_badge_content_type">內容類型圖示</string>
+    <string name="card_badge_prefer_community_score">優先顯示已快取的社群評分</string>
+    <string name="card_badge_community_score_description">社群評分：%1$s</string>
 </resources>

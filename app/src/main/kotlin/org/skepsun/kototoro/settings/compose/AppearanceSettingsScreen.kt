@@ -26,6 +26,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.list.ui.compose.ContentCardBadgePosition
+import org.skepsun.kototoro.list.ui.compose.configuredCardBadgePosition
+import org.skepsun.kototoro.list.ui.compose.withCardBadgePosition
 import org.skepsun.kototoro.core.prefs.GlassBlurQuality
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.AppFontPreset
@@ -99,6 +102,7 @@ data class AppearanceSettingsUiState(
     val topBarStyle: TopBarStyle,
     val favoritesTabsPosition: FavoritesTabsPosition,
     val cardBadges: Set<String>,
+    val cardBadgePositions: Set<String> = emptySet(),
     val mangaListBadges: Set<String>, // Keep for compatibility if needed, but we will use the others
     val isDescriptionExpanded: Boolean,
     val isDetailsSummaryCardsEnabled: Boolean,
@@ -233,6 +237,7 @@ fun AppearanceSettingsScreen(
     onTopBarStyleChange: (TopBarStyle) -> Unit,
     onFavoritesTabsPositionChange: (FavoritesTabsPosition) -> Unit,
     onCardBadgesChange: (Set<String>) -> Unit,
+    onCardBadgePositionsChange: (Set<String>) -> Unit,
     onMangaListBadgesChange: (Set<String>) -> Unit,
     onDescriptionExpandedChange: (Boolean) -> Unit,
     onDetailsSummaryCardsEnabledChange: (Boolean) -> Unit,
@@ -333,6 +338,7 @@ fun AppearanceSettingsScreen(
                 options = options,
                 emptySelectionText = emptySelectionText,
                 onCardBadgesChange = onCardBadgesChange,
+                onCardBadgePositionsChange = onCardBadgePositionsChange,
             )
             return
         }
@@ -1252,8 +1258,8 @@ private fun AppearanceBadgesSettingsScreen(
     options: AppearanceSettingsOptions,
     emptySelectionText: String,
     onCardBadgesChange: (Set<String>) -> Unit,
+    onCardBadgePositionsChange: (Set<String>) -> Unit,
 ) = AppearanceSubpage {
-    // Only which badges show: their place is fixed by kind (origin top-start, state top-end).
     item {
         SettingsMultiChoicePreference(
             title = stringResource(R.string.badges_in_lists),
@@ -1263,6 +1269,29 @@ private fun AppearanceBadgesSettingsScreen(
             emptySelectionText = emptySelectionText,
             onValueChange = onCardBadgesChange,
         )
+    }
+    val visibleBadgePositions = options.cardBadgeOptions.filter {
+        it.value != "community_score" && (it.value == "score" || it.value in state.cardBadges)
+    }
+    item {
+        SettingsPreferenceGroup(title = stringResource(R.string.card_badge_positions_title)) {
+            visibleBadgePositions.forEach { badge ->
+                item {
+                    SettingsChoicePreference(
+                        title = badge.label,
+                        value = configuredCardBadgePosition(badge.value, state.cardBadgePositions),
+                        options = listOf(
+                            SettingsChoiceOption(ContentCardBadgePosition.AUTO, stringResource(R.string.card_badge_position_auto)),
+                            SettingsChoiceOption(ContentCardBadgePosition.TOP_START, stringResource(R.string.card_badge_position_start)),
+                            SettingsChoiceOption(ContentCardBadgePosition.TOP_END, stringResource(R.string.card_badge_position_end)),
+                        ),
+                        onValueChange = { position ->
+                            onCardBadgePositionsChange(withCardBadgePosition(state.cardBadgePositions, badge.value, position))
+                        },
+                    )
+                }
+            }
+        }
     }
 }
 

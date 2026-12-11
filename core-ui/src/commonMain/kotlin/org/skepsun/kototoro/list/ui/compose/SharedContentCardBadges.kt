@@ -304,13 +304,6 @@ fun ContentCardBadgeGroup(
 }
 
 /**
- * Card badge keys whose place is the top-start group: where the work comes from. Every other key
- * describes the work's state and sits in the top-end group. The user only picks which badges show;
- * like komikku, the place follows from the kind, so a badge is always found in the same spot.
- */
-val ContentCardStartGroupBadges: Set<String> = setOf("source", "language", "tracker")
-
-/**
  * Badges drawn bare, without the capsule's plate: source and tracker icons are app icons with
  * their own background, so a plate behind them only adds a grey frame (komikku draws them bare).
  * They stand in front of their group's capsule at the capsule's height.
@@ -334,18 +327,6 @@ fun contentCardBadgeHeight(metrics: ContentCardBadgeMetrics): Dp {
     return lineHeight + metrics.containerVerticalPadding * 2
 }
 
-/** Order of the items inside a group; the unread counter is the end group's own leading segment. */
-val ContentCardBadgeOrder: List<String> =
-    listOf("source", "language", "tracker", "folder", "reading_status", "favorite", "saved", "pin", "score", "nsfw")
-
-/** The keys of [badges] that go in the top-start group, in [ContentCardBadgeOrder]. */
-fun contentCardStartBadges(badges: Set<String>): List<String> =
-    ContentCardBadgeOrder.filter { it in badges && it in ContentCardStartGroupBadges }
-
-/** The keys of [badges] that go in the top-end group, in [ContentCardBadgeOrder]. */
-fun contentCardEndBadges(badges: Set<String>): List<String> =
-    ContentCardBadgeOrder.filter { it in badges && it !in ContentCardStartGroupBadges }
-
 /**
  * A cover's badges: [shown] (keys that have something to draw for this work) split into the
  * top-start and top-end capsules, [counter] leading the end one. Nothing goes to the bottom
@@ -363,43 +344,58 @@ fun BoxScope.ContentCardBadgeGroups(
     endModifier: Modifier = Modifier,
     counterModifier: Modifier = Modifier,
     endFooter: (@Composable () -> Unit)? = null,
+    positions: Set<String> = emptySet(),
     item: @Composable RowScope.(key: String, contentColor: Color) -> Unit,
 ) {
-    val start = contentCardStartBadges(shown)
-    val end = contentCardEndBadges(shown)
-    // Fallback for a narrow cover: the start group's icons without the language.
-    val compactStart = start.filter { it in ContentCardBareBadges }.takeIf { it.isNotEmpty() && it.size < start.size }
+    val start = contentCardStartBadges(shown, positions)
+    val end = contentCardEndBadges(shown, positions)
+    // The optional content type gives way before established badges. A narrow cover still gets the
+    // existing fallback: strip the start group's text, then omit it rather than overlapping.
+    val startCandidates = listOf(start, start - "content_type", start.filter { it in ContentCardBareBadges })
+        .distinct()
+    val endWithoutType = (end - "content_type").takeIf { it != end }
     Layout(
         modifier = Modifier.matchParentSize(),
         content = {
-            Box(startModifier) { ContentCardBadgeRow(start, null, Modifier, isIosStyle, metrics, item) }
-            if (compactStart != null) {
-                Box(startModifier) { ContentCardBadgeRow(compactStart, null, Modifier, isIosStyle, metrics, item) }
+            startCandidates.forEach { keys ->
+                Box(startModifier) { ContentCardBadgeRow(keys, null, Modifier, isIosStyle, metrics, item) }
             }
-            Column(
-                modifier = endModifier,
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(metrics.itemSpacing),
-            ) {
-                ContentCardBadgeRow(end, counter, counterModifier, isIosStyle, metrics, item)
-                endFooter?.invoke()
+            @Composable fun EndGroup(keys: List<String>) {
+                Column(
+                    modifier = endModifier,
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(metrics.itemSpacing),
+                ) {
+                    ContentCardBadgeRow(keys, counter, counterModifier, isIosStyle, metrics, item)
+                    endFooter?.invoke()
+                }
             }
+            EndGroup(end)
+            if (endWithoutType != null) EndGroup(endWithoutType)
         },
     ) { measurables, constraints ->
-        // The two groups share the top edge, so on a narrow cover they would overlap. The end
-        // group describes the work's state and keeps its place; the start group takes what is
-        // left: the full group, else its icons alone, else nothing.
         val edge = edgePadding.roundToPx()
         val gap = metrics.itemSpacing.roundToPx()
         val loose = constraints.copy(minWidth = 0, minHeight = 0).offset(horizontal = -2 * edge, vertical = -edge)
-        val endPlaceable = measurables.last().measure(loose)
-        val available = loose.maxWidth - if (endPlaceable.width > 0) endPlaceable.width + gap else 0
-        var startPlaceable: Placeable? = null
-        for (candidate in measurables.dropLast(1)) {
-            val placeable = candidate.measure(loose)
-            if (placeable.width <= available) {
-                startPlaceable = placeable
-                break
+        val fullStart = measurables.first().measure(loose)
+        val fullEnd = measurables[startCandidates.size].measure(loose)
+        fun spaceLeft(endWidth: Int): Int = loose.maxWidth - if (endWidth > 0) endWidth + gap else 0
+        val endPlaceable = if (endWithoutType != null &&
+            !keepEndContentType(fullStart.width, fullEnd.width, loose.maxWidth, gap)
+        ) {
+            measurables.last().measure(loose)
+        } else {
+            fullEnd
+        }
+        val available = spaceLeft(endPlaceable.width)
+        var startPlaceable: Placeable? = fullStart.takeIf { it.width <= available }
+        if (startPlaceable == null) {
+            for (index in 1 until startCandidates.size) {
+                val placeable = measurables[index].measure(loose)
+                if (placeable.width <= available) {
+                    startPlaceable = placeable
+                    break
+                }
             }
         }
         layout(constraints.maxWidth, constraints.maxHeight) {

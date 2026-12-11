@@ -4653,4 +4653,11 @@
     <string name="search_preparing_sources">正在准备来源</string>
     <string name="search_see_all">查看全部</string>
     <string name="search_starting">正在搜索书库…</string>
+    <string name="card_badge_positions_title">封面徽标位置</string>
+    <string name="card_badge_position_auto">自动</string>
+    <string name="card_badge_position_start">顶部起始侧</string>
+    <string name="card_badge_position_end">顶部末尾侧</string>
+    <string name="card_badge_content_type">内容类型图标</string>
+    <string name="card_badge_prefer_community_score">优先显示已缓存的社区评分</string>
+    <string name="card_badge_community_score_description">社区评分：%1$s</string>
 </resources>

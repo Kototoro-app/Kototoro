@@ -284,6 +284,7 @@ fun KototoroContentListScreen(
     val screenPrefs = settings.observeAsState(
         AppSettings.KEY_SHOW_SOURCE_ON_CARDS,
         AppSettings.KEY_CARD_BADGES,
+        AppSettings.KEY_CARD_BADGE_POSITIONS,
         *AppSettings.extraInfoKeysOf(displaySection).toTypedArray(),
         AppSettings.KEY_CARD_PROGRESS_STYLE,
     ) {
@@ -291,6 +292,7 @@ fun KototoroContentListScreen(
             showSourceOnCards = isShowSourceOnCards,
             cardUiPrefs = ContentCardUiPrefs(
                 badges = cardBadges,
+                badgePositions = cardBadgePositions,
                 showExtraInfo = showExtraInfoOf(displaySection),
                 cardProgressStyle = cardProgressStyle,
             ),
@@ -344,6 +346,19 @@ fun KototoroContentListScreen(
                     ListMode.COMPACT_MOVIE_GRID -> {
                         val posterStyle = listMode.gridPosterCardStyle(effectiveGridScale)
                         val actualGridState = gridState ?: rememberLazyGridState()
+                        val communityEnabled = settings.observeAsState(AppSettings.KEY_COMMUNITY_ENABLED) {
+                            isCommunityEnabled
+                        }.value
+                        val communityAdultEnabled = settings.observeAsState(AppSettings.KEY_COMMUNITY_NSFW) {
+                            isCommunityNsfwRatingEnabled
+                        }.value
+                        val communityRatings = visibleCommunityCoverRatings(
+                            enabled = communityEnabled && "community_score" in cardUiPrefs.badges,
+                            allowAdultRatings = communityAdultEnabled,
+                            gridState = actualGridState,
+                            hasHeader = listHeader != null,
+                            modelAt = { peekItem(it) as? ContentGridModel },
+                        )
                         ScrollToTopEffect {
                             scrollToTopAfterPagingSettles(pagingItems) {
                                 actualGridState.scrollToItem(0)
@@ -420,6 +435,7 @@ fun KototoroContentListScreen(
                                             cardStyle = effectivePosterStyle,
                                             compactOverlay = listMode.hasTitleOverlay,
                                             cellContentPadding = PaddingValues(0.dp),
+                                            communityScore = communityRatings[listModel.manga.id],
                                             uiPrefs = cardUiPrefs,
                                             focusRequester = firstContentFocusRequester.takeIf {
                                                 isTvPresentation && listModel.id == focusTargetId

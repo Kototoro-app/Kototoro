@@ -1721,13 +1721,17 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         set(value) = prefs.edit { putString(KEY_POPUP_RADIUS, value.takeIf { it in CORNER_RADIUS_ALLOWED_VALUES }?.toString() ?: "-1") }
 
     /**
-     * The badges a cover card shows. Only which ones: where each sits is fixed by its kind (see
-     * ContentCardBadgeGroups). Until this is first saved it reads as everything the four former
+     * The badges a cover card shows. Until this is first saved it reads as everything the four former
      * per-corner settings held, each with its old default, so earlier choices carry over.
      */
     var cardBadges: Set<String>
         get() = prefs.getStringSet(KEY_CARD_BADGES, null) ?: legacyCornerBadges()
         set(value) = prefs.edit { putStringSet(KEY_CARD_BADGES, value) }
+
+    /** Optional overrides for the two top corners, kept separate from badge visibility. */
+    var cardBadgePositions: Set<String>
+        get() = prefs.getStringSet(KEY_CARD_BADGE_POSITIONS, null).orEmpty()
+        set(value) = prefs.edit { putStringSet(KEY_CARD_BADGE_POSITIONS, value) }
 
     private fun legacyCornerBadges(): Set<String> = buildSet {
         addAll(prefs.getStringSet(KEY_BADGES_TOP_LEFT, null) ?: setOf("tracker"))
@@ -4052,6 +4056,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_BADGES_BOTTOM_RIGHT = "badges_bottom_right"
         /** Replaces the four per-corner badge keys above, which are only read to carry choices over. */
         const val KEY_CARD_BADGES = "card_badges"
+        const val KEY_CARD_BADGE_POSITIONS = "card_badge_positions"
         const val KEY_TAGS_WARNINGS = "tags_warnings"
         const val KEY_DISCORD_RPC = "discord_rpc"
         const val KEY_DISCORD_RPC_SKIP_NSFW = "discord_rpc_skip_nsfw"

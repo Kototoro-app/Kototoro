@@ -238,6 +238,7 @@ open class BaseApp : App(), Configuration.Provider, SingletonImageLoader.Factory
         fun activityLifecycleCallbacks(): Set<@JvmSuppressWildcards ActivityLifecycleCallbacks>
         fun database(): Provider<MangaDatabase>
         fun settings(): AppSettings
+        fun communitySuggestionsRepository(): org.skepsun.kototoro.community.domain.CommunitySuggestionsRepository
 
         fun settingsSyncStore(): org.skepsun.kototoro.sync.google.domain.SettingsSyncStore
 

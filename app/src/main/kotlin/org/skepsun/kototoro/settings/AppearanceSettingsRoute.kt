@@ -443,6 +443,7 @@ fun AppearanceSettingsRoute(
         topBarStyle = topBarStyle,
         favoritesTabsPosition = favoritesTabsPosition,
         cardBadges = settings.observeAsState(AppSettings.KEY_CARD_BADGES) { cardBadges }.value,
+        cardBadgePositions = settings.observeAsState(AppSettings.KEY_CARD_BADGE_POSITIONS) { cardBadgePositions }.value,
         mangaListBadges = mangaListBadges,
         isDescriptionExpanded = isDescriptionExpanded,
         isDetailsSummaryCardsEnabled = isDetailsSummaryCardsEnabled,
@@ -544,6 +545,7 @@ fun AppearanceSettingsRoute(
         onTopBarStyleChange = { settings.topBarStyle = it },
         onFavoritesTabsPositionChange = { settings.favoritesTabsPosition = it },
         onCardBadgesChange = { settings.cardBadges = it },
+        onCardBadgePositionsChange = { settings.cardBadgePositions = it },
         onMangaListBadgesChange = { settings.mangaListBadges = it },
         onDescriptionExpandedChange = { settings.isDescriptionExpanded = it },
         onDetailsSummaryCardsEnabledChange = { settings.isDetailsSummaryCardsEnabled = it },
@@ -954,12 +956,16 @@ private class AppearanceSettingsCoordinator(
         }
     }
 
-    /** Every card badge; where each one sits is fixed by its kind, so the user only picks which show. */
+    /** Android cover-card badge choices. */
     fun buildCardBadgeOptions(): List<SettingsChoiceOption<String>> {
         val labels = context.resources.getStringArray(R.array.badge_options)
         val values = context.resources.getStringArray(R.array.values_badge_options)
         return labels.zip(values).map { (label, value) -> SettingsChoiceOption(value, label) } +
-            SettingsChoiceOption("nsfw", context.getString(R.string.badge_nsfw))
+            listOf(
+                SettingsChoiceOption("nsfw", context.getString(R.string.badge_nsfw)),
+                SettingsChoiceOption("content_type", context.getString(R.string.card_badge_content_type)),
+                SettingsChoiceOption("community_score", context.getString(R.string.card_badge_prefer_community_score)),
+            )
     }
 
     fun buildMangaListBadgeOptions(): List<SettingsChoiceOption<String>> {

@@ -141,12 +141,14 @@ fun DiscoverScreen(
     val screenPrefs by settings.observeAsState(
         *(AppSettings.gridSizeKeysOf(org.skepsun.kototoro.list.ui.ListDisplaySection.BROWSE) + AppSettings.extraInfoKeysOf(org.skepsun.kototoro.list.ui.ListDisplaySection.BROWSE)).toTypedArray(),
         AppSettings.KEY_CARD_BADGES,
+        AppSettings.KEY_CARD_BADGE_POSITIONS,
         AppSettings.KEY_CARD_PROGRESS_STYLE,
     ) {
         DiscoverScreenPrefs(
             gridScale = gridSizeOf(org.skepsun.kototoro.list.ui.ListDisplaySection.BROWSE) / 100f,
             cardUiPrefs = ContentCardUiPrefs(
                 badges = cardBadges,
+                badgePositions = cardBadgePositions,
                 showExtraInfo = showExtraInfoOf(org.skepsun.kototoro.list.ui.ListDisplaySection.BROWSE),
                 cardProgressStyle = cardProgressStyle,
             ),

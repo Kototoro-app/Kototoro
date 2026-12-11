@@ -1,6 +1,9 @@
 package org.skepsun.kototoro.list.ui.compose
 
 import androidx.compose.runtime.Immutable
+import org.skepsun.kototoro.core.model.ContentTypeFamily
+import org.skepsun.kototoro.core.model.contentFamily
+import org.skepsun.kototoro.core.model.getContentType
 import org.skepsun.kototoro.core.model.isNsfw
 import org.skepsun.kototoro.list.domain.ReadingProgress
 import org.skepsun.kototoro.list.ui.model.ContentCompactListModel
@@ -34,6 +37,8 @@ data class ContentCardRenderModel(
     val folderSize: Int = 0,
     /** Up to 4 works whose covers form a collage for a favourites folder card. */
     val folderCoverItems: List<Content> = emptyList(),
+    val typeFamily: ContentTypeFamily = ContentTypeFamily.OTHER,
+    val communityScore: String? = null,
 )
 
 internal fun ContentListModel.toContentCardRenderModel(): ContentCardRenderModel = ContentCardRenderModel(
@@ -78,4 +83,5 @@ internal fun ContentListModel.toContentCardRenderModel(): ContentCardRenderModel
     readingStatus = readingStatus,
     folderSize = folderSize,
     folderCoverItems = folderCoverItems,
+    typeFamily = manga.source.getContentType().contentFamily(),
 )

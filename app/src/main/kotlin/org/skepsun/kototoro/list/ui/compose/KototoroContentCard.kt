@@ -64,6 +64,9 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.model.ContentTypeFamily
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import org.skepsun.kototoro.core.util.ext.mangaExtra
 import org.skepsun.kototoro.core.ui.compose.ContentSourceIcon
 import org.skepsun.kototoro.core.ui.compose.ContentSourceResolvedIcon
@@ -135,15 +138,12 @@ private fun rememberContentCardSourceMetadata(
     }
 }
 
-/**
- * Card display settings. [badges] only says which badges a card shows; where each one sits is
- * fixed by its kind in core-ui (ContentCardStartGroupBadges), shared with the desktop cards.
- */
 @Immutable
 data class ContentCardUiPrefs(
     val badges: Set<String>,
     val showExtraInfo: Boolean = false,
     val cardProgressStyle: CardProgressStyle = CardProgressStyle.BOTTOM_BAR,
+    val badgePositions: Set<String> = emptySet(),
 ) {
     fun requiresSourceMetadata(): Boolean = "source" in badges || "language" in badges
 }
@@ -151,6 +151,7 @@ data class ContentCardUiPrefs(
 /** Reads the current [ContentCardUiPrefs] from [AppSettings]. */
 fun AppSettings.contentCardUiPrefs(): ContentCardUiPrefs = ContentCardUiPrefs(
     badges = cardBadges,
+    badgePositions = cardBadgePositions,
     showExtraInfo = showExtraInfoOnCards,
     cardProgressStyle = cardProgressStyle,
 )
@@ -158,6 +159,7 @@ fun AppSettings.contentCardUiPrefs(): ContentCardUiPrefs = ContentCardUiPrefs(
 /** The preference keys a [ContentCardUiPrefs] is read from. */
 val ContentCardUiPrefKeys = arrayOf(
     AppSettings.KEY_CARD_BADGES,
+    AppSettings.KEY_CARD_BADGE_POSITIONS,
     AppSettings.KEY_SHOW_EXTRA_INFO_ON_CARDS,
     AppSettings.KEY_CARD_PROGRESS_STYLE,
 )
@@ -255,7 +257,8 @@ fun KototoroContentCardGrid(
     onFocused: (() -> Unit)? = null,
     onClick: (Rect?) -> Unit,
     onLongClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    communityScore: String? = null,
 ) {
     val context = LocalContext.current
     val resolvedUiPrefs = uiPrefs ?: run {
@@ -264,7 +267,9 @@ fun KototoroContentCardGrid(
     }
 
     val manga = item.manga
-    val renderModel = remember(item) { item.toContentCardRenderModel() }
+    val renderModel = remember(item, communityScore) {
+        item.toContentCardRenderModel().copy(communityScore = communityScore)
+    }
     val sourceMetadata = if (resolvedUiPrefs.requiresSourceMetadata()) {
         rememberContentCardSourceMetadata(manga.source)
     } else {
@@ -613,8 +618,8 @@ private fun ContentCardCornerBadges(
 
 /**
  * Android's cover badges on the shared two-group layout (core-ui ContentCardBadgeGroups): the
- * selected badges that have something to show for [item], placed by kind, with the unread counter
- * leading the end group and the score shown whenever the work has one. [endFooter] stacks under
+ * selected badges that have something to show for [item], with the unread counter
+ * leading the end group. [endFooter] stacks under
  * the end group, for the circular progress ring when the title sits on the cover.
  */
 @Composable
@@ -627,9 +632,14 @@ fun BoxScope.ContentCardCoverBadges(
     endFooter: (@Composable () -> Unit)? = null,
 ) {
     val isIosStyle = LocalInterfaceStyle.current == InterfaceStyle.IOS
-    val shown = remember(prefs, item, sourceMetadata) {
-        // The reading status belongs to the end group, so it is judged for the top-end corner.
-        shownCardBadges(prefs.badges + "score" + "folder", item, sourceMetadata, prefs.cardProgressStyle, ContentCardCorner.TOP_END)
+    val allowProviderScore = "score" in prefs.badges
+    val preferCommunityScore = "community_score" in prefs.badges
+    val badgeItem = remember(item, allowProviderScore) {
+        if (allowProviderScore) item else item.copy(scoreText = null)
+    }
+    val shown = remember(prefs, badgeItem, sourceMetadata) {
+        val selected = prefs.badges + "folder" + if (preferCommunityScore) setOf("score") else emptySet()
+        shownCardBadges(selected, badgeItem, sourceMetadata, prefs.cardProgressStyle, ContentCardCorner.TOP_END)
     }
     ContentCardBadgeGroups(
         shown = shown,
@@ -638,8 +648,9 @@ fun BoxScope.ContentCardCoverBadges(
         metrics = metrics,
         edgePadding = edgePadding,
         endFooter = endFooter,
+        positions = prefs.badgePositions,
     ) { key, color ->
-        ContentCardBadgeItem(key, item, sourceMetadata, metrics, color, isIosStyle)
+        ContentCardBadgeItem(key, badgeItem, sourceMetadata, metrics, color, isIosStyle, preferCommunityScore)
     }
 }
 
@@ -657,7 +668,8 @@ private fun shownCardBadges(
         "saved" -> item.isSaved
         "source" -> sourceMetadata?.resolvedSource != null
         "language" -> !sourceMetadata?.languageText.isNullOrBlank()
-        "score" -> !item.scoreText.isNullOrBlank()
+        "score" -> !selectContentCardScore("community_score" in badges, item.communityScore, item.scoreText).isNullOrBlank()
+        "content_type" -> item.folderSize == 0 && item.typeFamily != ContentTypeFamily.OTHER
         "pin" -> item.isPinned
         "folder" -> item.folderSize > 0
         "nsfw" -> item.isNsfw
@@ -686,6 +698,7 @@ private fun ContentCardBadgeItem(
     metrics: ContentCardBadgeMetrics,
     contentColor: Color,
     isIosStyle: Boolean,
+    preferCommunityScore: Boolean = false,
 ) {
     when (key) {
         // Source and tracker icons are drawn bare (ContentCardBareBadges), as tall as a capsule.
@@ -735,7 +748,33 @@ private fun ContentCardBadgeItem(
             }
         }
         "language" -> sourceMetadata?.languageText?.let { ContentCardBadgeText(it, contentColor, metrics) }
-        "score" -> item.scoreText?.let { ContentCardBadgeText(it, contentColor, metrics) }
+        "score" -> {
+            val community = preferCommunityScore && !item.communityScore.isNullOrBlank()
+            selectContentCardScore(preferCommunityScore, item.communityScore, item.scoreText)?.let { score ->
+                if (community) {
+                    val description = stringResource(R.string.card_badge_community_score_description, score)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp),
+                        modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
+                    ) {
+                        Icon(painterResource(R.drawable.ic_star_small), null, Modifier.size(metrics.iconSize))
+                        ContentCardBadgeText(score, contentColor, metrics)
+                    }
+                } else {
+                    ContentCardBadgeText(score, contentColor, metrics)
+                }
+            }
+        }
+        "content_type" -> {
+            val (icon, label) = when (item.typeFamily) {
+                ContentTypeFamily.MANGA -> R.drawable.ic_manga_source to R.string.manga
+                ContentTypeFamily.NOVEL -> R.drawable.ic_book_page to R.string.novel
+                ContentTypeFamily.VIDEO -> R.drawable.ic_play to R.string.video
+                ContentTypeFamily.OTHER -> return
+            }
+            Icon(painterResource(icon), stringResource(label), Modifier.size(metrics.iconSize), contentColor)
+        }
         // The NSFW mark is the app's NSFW glyph (the one on the rating filter), sized like the other
         // icon badges and kept in its warning colour. As text, "18+" was the widest item of the
         // capsule and read as a second number beside the unread counter.

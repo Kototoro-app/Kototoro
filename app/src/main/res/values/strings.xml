@@ -2466,6 +2466,13 @@
     <string name="pages_slider">Page switch slider</string>
     <string name="screen_rotation_locked">Screen rotation has been locked</string>
     <string name="screen_rotation_unlocked">Screen rotation has been unlocked</string>
+    <string name="card_badge_positions_title">Cover badge positions</string>
+    <string name="card_badge_position_auto">Automatic</string>
+    <string name="card_badge_position_start">Top start</string>
+    <string name="card_badge_position_end">Top end</string>
+    <string name="card_badge_content_type">Content type icon</string>
+    <string name="card_badge_prefer_community_score">Prefer cached community rating</string>
+    <string name="card_badge_community_score_description">Community rating: %1$s</string>
     <string name="badges_in_lists">Badges in lists</string>
     <string name="search_everywhere">Search everywhere</string>
     <string name="simple">Simple</string>

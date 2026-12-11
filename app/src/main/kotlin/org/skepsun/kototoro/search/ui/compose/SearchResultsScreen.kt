@@ -195,11 +195,13 @@ fun SearchResultsRoute(
     val settings = remember(context.applicationContext) { AppSettings(context.applicationContext) }
     val screenPrefs by settings.observeAsState(
         AppSettings.KEY_CARD_BADGES,
+        AppSettings.KEY_CARD_BADGE_POSITIONS,
         AppSettings.KEY_CARD_PROGRESS_STYLE,
     ) {
         SearchResultsScreenPrefs(
             cardUiPrefs = ContentCardUiPrefs(
                 badges = cardBadges,
+                badgePositions = cardBadgePositions,
                 cardProgressStyle = cardProgressStyle,
             ),
         )
