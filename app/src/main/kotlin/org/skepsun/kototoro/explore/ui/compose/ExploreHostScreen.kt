@@ -235,6 +235,7 @@ fun KototoroExploreHostRoute(
     onOpenSourceList: ((org.skepsun.kototoro.parsers.model.ContentSource) -> Unit)? = null,
 ) {
     val sourceItems by exploreViewModel.content.collectAsStateWithLifecycle()
+    val confirmedEmptySources by exploreViewModel.confirmedEmptySources.collectAsStateWithLifecycle()
     val tvBoxRepositorySelection by exploreViewModel.tvBoxRepositorySelection.collectAsStateWithLifecycle()
     val discoverItems by discoverViewModel.content.collectAsStateWithLifecycle()
     val isDiscoverLoading by discoverViewModel.isLoading.collectAsStateWithLifecycle()
@@ -638,12 +639,13 @@ fun KototoroExploreHostRoute(
                 (constraints.maxWidth - sourceGridStartPadding.roundToPx() - sourceGridEndPadding.roundToPx())
                     .coerceAtLeast(0).toDp()
             }
-            val sourceRows = rememberSourceChipRows(
+            val sourceSection = rememberSourceChipRows(
                 groups = sourceGroups,
                 availableWidth = sourceWidth,
                 isExpanded = isSourcesExpanded,
                 listMode = browseListMode,
                 gridScale = gridScale,
+                confirmedEmptySources = confirmedEmptySources,
                 collapsedLines = sourceCollapsedLines,
             )
             // ===== 内容流 =====
@@ -664,7 +666,8 @@ fun KototoroExploreHostRoute(
                 }
 
                 sourceQuickAccessItems(
-                    rows = sourceRows,
+                    section = sourceSection,
+                    isExpanded = isSourcesExpanded,
                     gridScale = gridScale,
                     selectedSourceIds = selectedSourceIds,
                     startPadding = sourceGridStartPadding,

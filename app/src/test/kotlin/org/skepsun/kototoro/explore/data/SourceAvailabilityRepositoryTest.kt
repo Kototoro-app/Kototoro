@@ -51,4 +51,30 @@ class SourceAvailabilityRepositoryTest {
 		repository.setAvailabilities(emptyMap())
 		assertEquals(false, prefs.contains(AppSettings.KEY_AVAILABLE_SOURCES))
 	}
+
+	@Test
+	fun `only a successful empty page confirms a badge and a new load clears it`() {
+		repository.setAvailability(TestContentSource, classifyAvailability(IOException("offline")))
+		assertEquals(emptySet<String>(), repository.confirmedEmptySources.value)
+
+		repository.markEmpty(TestContentSource)
+		assertEquals(setOf(TestContentSource.name), repository.confirmedEmptySources.value)
+
+		repository.clearConfirmedEmpty(TestContentSource)
+		assertEquals(emptySet<String>(), repository.confirmedEmptySources.value)
+		assertEquals(ContentSourceAvailability.EMPTY, repository.getAvailability(TestContentSource))
+	}
+
+	@Test
+	fun `a new verdict invalidates confirmed empty without changing legacy classification`() {
+		repository.markEmpty(TestContentSource)
+		repository.setAvailability(TestContentSource, classifyAvailability(IOException("offline")))
+		assertEquals(emptySet<String>(), repository.confirmedEmptySources.value)
+		assertEquals(ContentSourceAvailability.EMPTY, repository.getAvailability(TestContentSource))
+
+		repository.markEmpty(TestContentSource)
+		repository.markAvailable(TestContentSource)
+		assertEquals(emptySet<String>(), repository.confirmedEmptySources.value)
+		assertEquals(ContentSourceAvailability.AVAILABLE, repository.getAvailability(TestContentSource))
+	}
 }

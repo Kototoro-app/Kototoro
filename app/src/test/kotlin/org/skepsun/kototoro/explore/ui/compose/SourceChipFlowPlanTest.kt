@@ -1,113 +1,60 @@
 package org.skepsun.kototoro.explore.ui.compose
 
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class SourceChipFlowPlanTest {
-
-    private fun plan(
-        widths: List<Int>,
-        maxWidth: Int = 100,
-        maxLines: Int = 2,
-        groupStarts: Set<Int> = emptySet(),
-        expandWidth: (Int) -> Int = { 20 },
-        collapseWidth: Int? = null,
-        measured: MutableList<Int>? = null,
-    ) = planSourceChipFlow(
-        count = widths.size,
-        chipWidth = { index ->
-            measured?.add(index)
-            widths[index]
-        },
-        startsGroup = { it in groupStarts },
-        maxWidth = maxWidth,
-        spacing = 10,
-        maxLines = maxLines,
-        expandToggleWidth = expandWidth,
-        collapseToggleWidth = collapseWidth,
-    )
-
     @Test
-    fun `everything that fits two lines is shown without a toggle`() {
-        // 40+10+40 = 90 per line.
-        val result = plan(List(4) { 40 })
-        assertEquals(0, result.hiddenCount)
-        assertNull(result.toggle)
-        assertEquals(listOf(0, 0, 1, 1), result.chips.map { it.line })
+    fun `compact grid has three equal cells even at widths that do not divide evenly`() {
+        val width = 337
+        val columns = sourceChipColumnCount(width, spacing = 8, minCell = 104)
+        assertEquals(3, columns)
+        val cell = sourceChipCellWidth(width, spacing = 8, columns)
+        assertEquals(107, cell)
+        assertTrue(cell * columns + 16 <= width)
     }
 
     @Test
-    fun `toggle fits after making space on the second line`() {
-        // Lines: [30 30 30] [30 30 30] + 3 more; "+3" (20 wide) needs 10+20 after the last kept chip.
-        val result = plan(List(9) { 30 }, maxWidth = 120)
-        // 30+10+30+10+30 = 110; toggle would end at 140 > 120, so one chip on line 2 makes way: kept 5, hidden 4.
-        assertEquals(5, result.chips.size)
-        assertEquals(4, result.hiddenCount)
-        assertEquals(SourceChipSlot(1, 80), result.toggle)
+    fun `narrow widths and scaled text reduce the number of columns`() {
+        assertEquals(2, sourceChipColumnCount(320, 8, 104))
+        assertEquals(2, sourceChipColumnCount(360, 8, 156))
+        assertEquals(1, sourceChipColumnCount(300, 8, 156))
     }
 
     @Test
-    fun `hidden count includes chips dropped to make room for the toggle`() {
-        // Each chip fills a whole line, so the toggle replaces the second one entirely.
-        val result = plan(List(5) { 100 })
-        assertEquals(1, result.chips.size)
-        assertEquals(4, result.hiddenCount)
-        assertEquals(SourceChipSlot(1, 0), result.toggle)
-        assertEquals(5, result.chips.size + result.hiddenCount)
+    fun `header toggle does not take a slot in either collapsed row`() {
+        val plan = planSourceChipRows(listOf(9), columns = 3, collapsedLines = 2, expanded = false)
+        assertEquals(listOf(SourceChipRowSlice(0, 0, 3), SourceChipRowSlice(0, 3, 6)), plan.rows)
+        assertEquals(3, plan.hiddenCount)
+        assertTrue(plan.canToggle)
     }
 
     @Test
-    fun `toggle width follows the hidden count`() {
-        // A wider "+N" for two-digit counts can push one more chip off the line.
-        val widths = List(20) { 25 }
-        val narrow = plan(widths, maxWidth = 100, expandWidth = { 20 })
-        val wide = plan(widths, maxWidth = 100, expandWidth = { if (it >= 10) 40 else 20 })
-        assertEquals(widths.size, narrow.chips.size + narrow.hiddenCount)
-        assertEquals(widths.size, wide.chips.size + wide.hiddenCount)
-        assertEquals(15, narrow.hiddenCount)
-        assertEquals(16, wide.hiddenCount)
-        assertTrue(wide.toggle!!.x + 40 <= 100)
+    fun `groups start on separate rows and empty groups do not consume rows`() {
+        val groups = listOf(1, 0, 4, 2)
+        val collapsed = planSourceChipRows(groups, columns = 3, collapsedLines = 2, expanded = false)
+        assertEquals(listOf(SourceChipRowSlice(0, 0, 1), SourceChipRowSlice(2, 0, 3)), collapsed.rows)
+        assertEquals(3, collapsed.hiddenCount)
+        val full = planSourceChipRows(groups, columns = 3, collapsedLines = 2, expanded = true)
+        assertEquals(listOf(0, 2, 2, 3), full.rows.map { it.groupIndex })
+        assertTrue(full.canToggle)
+        assertEquals(0, full.hiddenCount)
     }
 
     @Test
-    fun `collapsed flow measures only up to the first chip past the limit`() {
-        val measured = mutableListOf<Int>()
-        plan(List(200) { 45 }, measured = measured)
-        assertEquals(listOf(0, 1, 2, 3, 4), measured)
+    fun `single-column mode keeps the selected collapsed row limit and source order`() {
+        val plan = planSourceChipRows(listOf(2, 2), columns = 1, collapsedLines = 3, expanded = false)
+        assertEquals(listOf(SourceChipRowSlice(0, 0, 1), SourceChipRowSlice(0, 1, 2), SourceChipRowSlice(1, 0, 1)), plan.rows)
+        assertEquals(1, plan.hiddenCount)
     }
 
     @Test
-    fun `group starts break the line and count towards the limit`() {
-        val result = plan(List(4) { 20 }, groupStarts = setOf(2))
-        assertEquals(listOf(0, 0, 1, 1), result.chips.map { it.line })
-        val overflow = plan(List(6) { 20 }, groupStarts = setOf(2, 4))
-        assertEquals(6, overflow.chips.size + overflow.hiddenCount)
-        assertTrue(overflow.toggle!!.line < 2)
-    }
-
-    @Test
-    fun `long names are capped at the line width`() {
-        val result = plan(listOf(500, 30))
-        assertEquals(listOf(0, 1), result.chips.map { it.line })
-        assertEquals(0, result.hiddenCount)
-    }
-
-    @Test
-    fun `expanded flow shows everything and ends with the collapse toggle`() {
-        val result = plan(List(9) { 30 }, maxWidth = 120, maxLines = Int.MAX_VALUE, collapseWidth = 40)
-        assertEquals(9, result.chips.size)
-        assertEquals(0, result.hiddenCount)
-        // Last line holds 3 chips ending at 110, so the toggle wraps onto a new line.
-        assertEquals(SourceChipSlot(3, 0), result.toggle)
-    }
-
-    @Test
-    fun `a toggle wider than the line still leaves a valid plan`() {
-        val result = plan(List(3) { 100 }, maxLines = 1, expandWidth = { 300 })
-        assertEquals(0, result.chips.size)
-        assertEquals(3, result.hiddenCount)
-        assertEquals(SourceChipSlot(0, 0), result.toggle)
+    fun `nothing to expand or collapse when all sources fit`() {
+        for (expanded in listOf(false, true)) {
+            assertFalse(planSourceChipRows(listOf(6), 3, 2, expanded).canToggle)
+            assertFalse(planSourceChipRows(emptyList(), 3, 2, expanded).canToggle)
+        }
     }
 }

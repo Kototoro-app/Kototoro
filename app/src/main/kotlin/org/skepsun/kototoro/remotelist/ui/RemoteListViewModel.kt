@@ -290,6 +290,7 @@ open class RemoteListViewModel @Inject constructor(
             }
         }
         return launchLoadingJob(Dispatchers.Default) {
+            if (shouldUpdateSourceAvailability(append)) sourceAvailabilityRepository.clearConfirmedEmpty(source)
             var autoResolveAttempted = false
             while (true) {
                 try {

@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -30,7 +31,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -115,7 +118,8 @@ internal fun BrowseHeroBlock(
 }
 
 internal fun LazyListScope.sourceQuickAccessItems(
-    rows: List<SourceChipRow>,
+    section: SourceChipSection,
+    isExpanded: Boolean,
     gridScale: Float,
     selectedSourceIds: Set<Long>,
     startPadding: androidx.compose.ui.unit.Dp,
@@ -133,6 +137,10 @@ internal fun LazyListScope.sourceQuickAccessItems(
             tvBoxRepositorySelection = tvBoxRepositorySelection,
             onTvBoxRepositorySelected = onTvBoxRepositorySelected,
             onManageClick = onManageClick,
+            canToggle = section.canToggle,
+            hiddenCount = section.hiddenCount,
+            isExpanded = isExpanded,
+            onToggleExpanded = onToggleExpanded,
             modifier = Modifier
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.background)
@@ -145,15 +153,14 @@ internal fun LazyListScope.sourceQuickAccessItems(
         )
     }
     itemsIndexed(
-        items = rows,
-        key = { _, row -> row.chips.firstOrNull()?.let { "source_row_${it.source.id}" } ?: "source_toggle" },
+        items = section.rows,
+        key = { _, row -> "source_row_${row.chips.first().source.id}" },
         contentType = { _, _ -> "source_row" },
     ) { index, row ->
         SourceChipRowContent(
             row = row,
             gridScale = gridScale,
             selectedSourceIds = selectedSourceIds,
-            onToggleExpanded = onToggleExpanded,
             onSourceClick = onSourceClick,
             onSourceLongClick = onSourceLongClick,
             modifier = Modifier
@@ -167,6 +174,10 @@ internal fun LazyListScope.sourceQuickAccessItems(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SourceQuickAccessHeader(
+    canToggle: Boolean,
+    hiddenCount: Int,
+    isExpanded: Boolean,
+    onToggleExpanded: () -> Unit,
     tvBoxRepositorySelection: TVBoxRepositorySelection,
     onTvBoxRepositorySelected: (String) -> Unit,
     onManageClick: () -> Unit,
@@ -205,15 +216,39 @@ private fun SourceQuickAccessHeader(
                     onRepositorySelected = onTvBoxRepositorySelected,
                 )
             }
-            TvTextButton(
-                onClick = onManageClick,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.extension_management),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TvTextButton(
+                    onClick = onManageClick,
+                    modifier = Modifier.weight(1f, fill = false),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.extension_management),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                if (canToggle) {
+                    TvTextButton(
+                        onClick = onToggleExpanded,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    ) {
+                        if (!isExpanded) {
+                            Text(
+                                text = stringResource(R.string.explore_sources_more_count, hiddenCount),
+                                modifier = Modifier.clearAndSetSemantics {},
+                            )
+                        }
+                        Icon(
+                            imageVector = if (isExpanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                            contentDescription = if (isExpanded) {
+                                stringResource(R.string.show_less)
+                            } else {
+                                pluralStringResource(R.plurals.explore_sources_show_more, hiddenCount, hiddenCount)
+                            },
+                        )
+                    }
+                }
             }
         }
     }
