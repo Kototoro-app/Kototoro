@@ -19,6 +19,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -426,7 +427,9 @@ fun DetailsHeader(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (renderCinemaHero) {
-            VideoHeroHeaderContent(
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val sidePosterWidth = (maxWidth * 0.29f).coerceIn(84.dp, 108.dp)
+                VideoHeroHeaderContent(
                 title = titleForDisplay,
                 alternateTitlesText = alternateTitlesText,
                 metadataSummary = videoMetadataSummary,
@@ -459,7 +462,7 @@ fun DetailsHeader(
                                     hasCoverLoadFailed = true
                                 }
                             },
-                            modifier = Modifier.width(108.dp),
+                            modifier = Modifier.width(sidePosterWidth),
                         )
                     }
                 } else {
@@ -544,7 +547,8 @@ fun DetailsHeader(
                         )
                     }
                 },
-            )
+                )
+            }
         } else if (mediaStylePolicy.style == DetailsMediaStyle.NOVEL) {
             val novelMetadataLine = remember(stateLabel, chapterProgressLabel) {
                 listOfNotNull(

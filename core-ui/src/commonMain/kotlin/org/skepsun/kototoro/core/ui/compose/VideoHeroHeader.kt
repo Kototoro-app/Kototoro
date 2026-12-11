@@ -117,9 +117,12 @@ fun VideoHeroHeaderContent(
                 }
             }
 
+            val hasSidePoster = sidePosterSlot != null
+            val contentHorizontalAlignment = if (hasSidePoster) Alignment.Start else Alignment.CenterHorizontally
             val titleBlock: @Composable (Modifier) -> Unit = { blockModifier ->
                 Column(
                     modifier = blockModifier,
+                    horizontalAlignment = contentHorizontalAlignment,
                     verticalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                     Text(
@@ -178,7 +181,7 @@ fun VideoHeroHeaderContent(
                             style = MaterialTheme.typography.bodyMedium,
                             color = secondaryTextColor,
                             textAlign = titleAlignment,
-                            maxLines = 1,
+                            maxLines = if (hasSidePoster) 2 else 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -214,7 +217,7 @@ fun VideoHeroHeaderContent(
                 Row(
                     modifier = titleRowModifier,
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalAlignment = Alignment.Top,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.testTag("video-hero-side-poster")) { sidePosterSlot() }
                     titleBlock(Modifier.weight(1f))
@@ -224,8 +227,10 @@ fun VideoHeroHeaderContent(
             }
 
             FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                modifier = Modifier
+                    .widthIn(max = 560.dp)
+                    .fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, contentHorizontalAlignment),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 sourceChips()
