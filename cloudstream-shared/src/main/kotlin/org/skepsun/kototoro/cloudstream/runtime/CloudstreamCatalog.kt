@@ -19,6 +19,7 @@ import com.lagradost.cloudstream3.TvType
 import com.lagradost.cloudstream3.USER_AGENT
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
+import com.lagradost.cloudstream3.utils.Qualities
 import com.lagradost.cloudstream3.utils.extractorApis
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -302,7 +303,7 @@ class CloudstreamCatalog(
                 headers = getAllHeaders().withDefaultUserAgent(),
                 externalSubtitleTracks = synchronized(callbackLock) { subtitles.values.map { it.toTrack() } },
                 playbackLabel = name.takeIf(String::isNotBlank) ?: source.takeIf(String::isNotBlank),
-                playbackQuality = quality.takeIf { it > 0 },
+                playbackQuality = quality.takeIf { it > 0 && it != Qualities.Unknown.value },
                 // ExtractorLink has its own `source` (a provider name).
                 source = this@CloudstreamCatalog.source,
             ),

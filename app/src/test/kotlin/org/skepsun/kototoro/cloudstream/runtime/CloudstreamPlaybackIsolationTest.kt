@@ -13,6 +13,7 @@ import com.lagradost.cloudstream3.newTvSeriesLoadResponse
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
 import com.lagradost.cloudstream3.utils.INFER_TYPE
+import com.lagradost.cloudstream3.utils.Qualities
 import com.lagradost.cloudstream3.utils.newExtractorLink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -196,7 +197,11 @@ class CloudstreamPlaybackIsolationTest {
                                 url = "$data/video-$index.m3u8",
                                 type = ExtractorLinkType.M3U8,
                             ) {
-                                quality = if (index % 2 == 0) 1080 else 0
+                                quality = when (index % 3) {
+                                    0 -> 0
+                                    1 -> Qualities.Unknown.value
+                                    else -> 1080
+                                }
                                 referer = mainUrl
                             },
                         )
@@ -214,6 +219,7 @@ class CloudstreamPlaybackIsolationTest {
         assertEquals((1..96).map { "Server $it" }.toSet(), links.keys)
         assertNull(links.getValue("Server 1").page.playbackQuality)
         assertEquals(1080, links.getValue("Server 2").page.playbackQuality)
+        assertNull(links.getValue("Server 3").page.playbackQuality)
         assertEquals(
             setOf("${chapter.url}/english.vtt"),
             links.values.flatMap { it.page.externalSubtitleTracks.map(ContentExternalTrack::url) }.toSet(),
