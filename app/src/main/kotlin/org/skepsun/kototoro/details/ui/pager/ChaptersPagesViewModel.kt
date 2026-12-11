@@ -53,6 +53,7 @@ import org.skepsun.kototoro.download.ui.worker.DownloadTask
 import org.skepsun.kototoro.download.ui.worker.DownloadTaskKind
 import org.skepsun.kototoro.download.ui.worker.DownloadWorker
 import org.skepsun.kototoro.download.ui.worker.ExecutionChapterRef
+import org.skepsun.kototoro.download.ui.worker.VideoDownloadSubtitleSelection
 import org.skepsun.kototoro.reader.translate.data.ChapterTranslationStore
 import org.skepsun.kototoro.reader.translate.data.TranslatedChapters
 import org.skepsun.kototoro.reader.translate.data.resolveChapterTranslationKey
@@ -70,6 +71,7 @@ import org.skepsun.kototoro.parsers.model.ContentState
 import org.skepsun.kototoro.reader.ui.ReaderActivity
 import org.skepsun.kototoro.reader.ui.ReaderState
 import org.skepsun.kototoro.reader.ui.ReaderViewModel
+import org.skepsun.kototoro.video.domain.resolveDownloadVideoCandidate
 import org.skepsun.kototoro.video.domain.resolveVideoCandidates
 import org.skepsun.kototoro.video.ui.VideoPlayerActivity
 import org.skepsun.kototoro.video.ui.VideoChaptersViewModel
@@ -94,7 +96,16 @@ abstract class ChaptersPagesViewModel(
     /** Furthest chapter in saved history, or 0 when unavailable. */
     val furthestReadChapterId = MutableStateFlow(0L)
 
-    data class QualityProbeResult(val snapshot: Set<Long>, val qualities: List<String>)
+    data class VideoSubtitleOption(val key: String, val label: String)
+
+    data class QualityProbeResult(
+        val snapshot: Set<Long>,
+        val qualities: List<String>,
+        val subtitlesByQuality: Map<String?, List<VideoSubtitleOption>> = emptyMap(),
+        val defaultQuality: String? = null,
+        /** The episode's title, shown only when a single episode is being downloaded. */
+        val episodeTitle: String? = null,
+    )
     val onShowVideoQualityDialog = MutableEventFlow<QualityProbeResult>()
 
     /** Sizes of the quality options of the open quality dialog, keyed by option title; filled in as they are measured. */
@@ -560,7 +571,8 @@ abstract class ChaptersPagesViewModel(
     fun probeAndDownload(snapshot: Set<Long>) {
         launchJob(Dispatchers.Default) {
             val manga = mangaDetails.value?.toContent() ?: return@launchJob
-            if (manga.source.getContentType() != ContentType.VIDEO) return@launchJob
+            val type = manga.source.getContentType()
+            if (type != ContentType.VIDEO && type != ContentType.HENTAI_VIDEO) return@launchJob
 
             val chapterId = snapshot.firstOrNull() ?: return@launchJob
             val chapter = chapters.value.find { it.chapter.id == chapterId }?.chapter ?: return@launchJob
@@ -577,10 +589,38 @@ abstract class ChaptersPagesViewModel(
             }
             val options = candidates.filter { it.title.isNotBlank() }.distinctBy { it.title.trim() }
             // A real stream with no supplied quality/server label can still download as Default.
-            onShowVideoQualityDialog.call(QualityProbeResult(snapshot, options.map { it.title.trim() }))
-            if (options.isNotEmpty()) {
+            val defaultCandidate = if (snapshot.size == 1) {
+                resolveDownloadVideoCandidate(candidates, null, settings.preferredDownloadVideoQuality)
+            } else {
+                null
+            }
+            val subtitlesByQuality = if (snapshot.size == 1) {
+                val selections = listOf<String?>(null) + options.map { it.title.trim() }
+                selections.associateWith { quality ->
+                    resolveDownloadVideoCandidate(candidates, quality, settings.preferredDownloadVideoQuality)
+                        ?.subtitleTracks.orEmpty().mapNotNull { subtitle ->
+                            if (subtitle.uri == null) return@mapNotNull null
+                            val key = VideoDownloadSubtitleSelection.key(subtitle.languageTag, subtitle.label)
+                                ?: return@mapNotNull null
+                            VideoSubtitleOption(key, subtitle.label.ifBlank { subtitle.languageTag.orEmpty() })
+                        }.distinctBy(VideoSubtitleOption::key)
+                }
+            } else {
+                emptyMap()
+            }
+            onShowVideoQualityDialog.call(
+                QualityProbeResult(
+                    snapshot = snapshot,
+                    qualities = options.map { it.title.trim() },
+                    subtitlesByQuality = subtitlesByQuality,
+                    defaultQuality = defaultCandidate?.title?.trim(),
+                    episodeTitle = chapter.title?.takeIf { snapshot.size == 1 },
+                ),
+            )
+            val measuredCandidates = options + listOfNotNull(defaultCandidate?.takeIf { it.title.isBlank() })
+            if (measuredCandidates.isNotEmpty()) {
                 videoQualitySizeJob = viewModelScope.launch(Dispatchers.IO) {
-                    videoQualitySizeProber.measureEach(options) { title, size ->
+                    videoQualitySizeProber.measureEach(measuredCandidates) { title, size ->
                         videoQualitySizes.update { it + (title to size) }
                     }
                 }
@@ -588,7 +628,12 @@ abstract class ChaptersPagesViewModel(
         }
     }
 
-    fun download(snapshot: Set<Long>, isMeteredNetworkAllowed: Boolean, preferredQuality: String? = null) {
+    fun download(
+        snapshot: Set<Long>,
+        isMeteredNetworkAllowed: Boolean,
+        preferredQuality: String? = null,
+        videoSubtitleSelection: String? = null,
+    ) {
         val manga = mangaDetails.value?.toContent() ?: return
         val items = chapters.value.filter { it.chapter.id in snapshot }
 
@@ -603,6 +648,7 @@ abstract class ChaptersPagesViewModel(
                 format = null,
                 allowMeteredNetwork = isMeteredNetworkAllowed,
                 preferredQuality = preferredQuality,
+                videoSubtitleSelection = videoSubtitleSelection,
         )
         launchJob(Dispatchers.Default) {
             downloadScheduler.schedule(setOf(manga to task))

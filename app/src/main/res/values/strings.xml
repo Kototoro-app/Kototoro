@@ -623,6 +623,10 @@
     <string name="video_aspect_ratio_stretch">Stretch</string>
     <string name="video_double_tap_seek">Double Tap Seek</string>
     <string name="video_quality">Quality</string>
+    <string name="video_download_episode_summary">1 episode · %1$s · %2$s</string>
+    <string name="video_download_size_unknown">Size unknown</string>
+    <string name="video_download_size_estimated">Estimated size: %1$s</string>
+    <string name="video_download_external_subtitles">External subtitles to download</string>
     <string name="video_quality_line">Line %1$d</string>
     <string name="video_super_resolution">Super resolution</string>
     <string name="video_enhancement_enabled">Enable for this video</string>

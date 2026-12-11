@@ -58,6 +58,7 @@ class DownloadTask(
      * settings.
      */
     val isRetranslation: Boolean = false,
+    val videoSubtitleSelection: String? = null,
 ) : Parcelable {
 
     /**
@@ -73,6 +74,7 @@ class DownloadTask(
             includeNovelImages == other.includeNovelImages &&
             allowMeteredNetwork == other.allowMeteredNetwork &&
             preferredQuality == other.preferredQuality &&
+            videoSubtitleSelection == other.videoSubtitleSelection &&
             isRetranslation == other.isRetranslation &&
             executionChapterIds.contentEqualsNullable(other.executionChapterIds)
     }
@@ -101,6 +103,7 @@ class DownloadTask(
         includeNovelImages = data.getBoolean(INCLUDE_NOVEL_IMAGES, true),
         allowMeteredNetwork = data.getBoolean(ALLOW_METERED, true),
         preferredQuality = data.getString(PREFERRED_QUALITY),
+        videoSubtitleSelection = data.getString(VIDEO_SUBTITLE_SELECTION),
         kind = data.getString(KIND)?.let { DownloadTaskKind.entries.find(it) } ?: DownloadTaskKind.DOWNLOAD,
         isRetranslation = data.getBoolean(IS_RETRANSLATION, false),
     )
@@ -143,6 +146,7 @@ class DownloadTask(
             .putBoolean(INCLUDE_NOVEL_IMAGES, includeNovelImages)
             .putBoolean(ALLOW_METERED, allowMeteredNetwork)
             .putString(PREFERRED_QUALITY, preferredQuality)
+            .apply { videoSubtitleSelection?.let { putString(VIDEO_SUBTITLE_SELECTION, it) } }
             .putString(KIND, kind.name)
             .putBoolean(IS_RETRANSLATION, isRetranslation)
     }
@@ -164,6 +168,7 @@ class DownloadTask(
         if (includeNovelImages != other.includeNovelImages) return false
         if (allowMeteredNetwork != other.allowMeteredNetwork) return false
         if (preferredQuality != other.preferredQuality) return false
+        if (videoSubtitleSelection != other.videoSubtitleSelection) return false
         if (kind != other.kind) return false
         if (isRetranslation != other.isRetranslation) return false
 
@@ -182,6 +187,7 @@ class DownloadTask(
         result = 31 * result + includeNovelImages.hashCode()
         result = 31 * result + allowMeteredNetwork.hashCode()
         result = 31 * result + (preferredQuality?.hashCode() ?: 0)
+        result = 31 * result + (videoSubtitleSelection?.hashCode() ?: 0)
         result = 31 * result + kind.hashCode()
         result = 31 * result + isRetranslation.hashCode()
         return result
@@ -210,6 +216,7 @@ class DownloadTask(
             preferredQuality: String? = null,
             kind: DownloadTaskKind = DownloadTaskKind.DOWNLOAD,
             isRetranslation: Boolean = false,
+            videoSubtitleSelection: String? = null,
         ): DownloadTask = DownloadTask(
             mangaId = executionMangaId,
             displayMangaId = displayMangaId,
@@ -224,6 +231,7 @@ class DownloadTask(
             preferredQuality = preferredQuality,
             kind = kind,
             isRetranslation = isRetranslation,
+            videoSubtitleSelection = videoSubtitleSelection,
         )
 
         const val MANGA_ID = "manga_id"
@@ -237,6 +245,7 @@ class DownloadTask(
         const val INCLUDE_NOVEL_IMAGES = "include_novel_images"
         const val ALLOW_METERED = "metered"
         const val PREFERRED_QUALITY = "preferred_quality"
+        private const val VIDEO_SUBTITLE_SELECTION = "video_subtitle_selection"
         const val KIND = "kind"
         const val IS_RETRANSLATION = "retranslation"
 

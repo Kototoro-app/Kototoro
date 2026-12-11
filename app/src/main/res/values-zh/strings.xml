@@ -2843,6 +2843,10 @@
     <string name="video_proxy_cache">视频代理缓存</string>
     <string name="video_proxy_cache_limit">视频代理缓存限制</string>
     <string name="video_quality">画质</string>
+    <string name="video_download_episode_summary">1 集 · %1$s · %2$s</string>
+    <string name="video_download_size_unknown">大小未知</string>
+    <string name="video_download_size_estimated">预计大小：%1$s</string>
+    <string name="video_download_external_subtitles">下载外置字幕</string>
     <string name="video_quality_line">线路%1$d</string>
     <string name="video_reload">重载</string>
     <string name="video_renderer_auto">自动（GPU）</string>

@@ -118,6 +118,7 @@ import org.skepsun.kototoro.local.domain.model.LocalContent
 import org.skepsun.kototoro.video.data.VideoDownloadIndex
 import org.skepsun.kototoro.video.data.TorrentResolvedStream
 import org.skepsun.kototoro.video.data.TorrentStreamService
+import org.skepsun.kototoro.video.domain.resolveDownloadVideoCandidate
 import org.skepsun.kototoro.video.domain.resolveVideoCandidates
 import org.skepsun.kototoro.video.player.PlaybackMediaKind
 import org.skepsun.kototoro.video.player.estimateHlsBytes
@@ -2470,26 +2471,19 @@ class DownloadWorker @AssistedInject constructor(
     ): VideoDownloadTarget? {
         val candidates = repo.resolveVideoCandidates(chapter)
         if (candidates.isNotEmpty()) {
-            var selected = selectVideoCandidate(candidates, task.preferredQuality)
-            if (selected == null) {
-                val globalPrefs = settings.preferredDownloadVideoQuality
-                    .split(',')
-                    .map { it.trim() }
-                    .filter { it.isNotEmpty() }
-                for (pref in globalPrefs) {
-                    selected = selectVideoCandidate(candidates, pref)
-                    if (selected != null) break
-                }
-            }
-            selected = selected ?: candidates.firstOrNull() ?: return null
+            val selected = resolveDownloadVideoCandidate(
+                candidates, task.preferredQuality, settings.preferredDownloadVideoQuality,
+            ) ?: return null
             return VideoDownloadTarget(
                 url = selected.url,
                 headers = selected.headers,
-                subtitles = selected.subtitleTracks.mapNotNull { subtitle ->
-                    subtitle.uri?.let { uri ->
-                        eu.kanade.tachiyomi.animesource.model.Track(uri.toString(), subtitle.label)
-                    }
-                },
+                subtitles = selected.subtitleTracks
+                    .filter { VideoDownloadSubtitleSelection.includes(task.videoSubtitleSelection, it.languageTag, it.label) }
+                    .mapNotNull { subtitle ->
+                        subtitle.uri?.let { uri ->
+                            eu.kanade.tachiyomi.animesource.model.Track(uri.toString(), subtitle.label)
+                        }
+                    },
                 audios = selected.audioTracks,
                 isTorrent = selected.isTorrent,
                 mediaKind = selected.mediaKind,
@@ -2982,17 +2976,6 @@ class DownloadWorker @AssistedInject constructor(
         }
     }
 
-    private fun selectVideoCandidate(
-        candidates: List<org.skepsun.kototoro.video.domain.VideoCandidate>,
-        preferredQuality: String?,
-    ): org.skepsun.kototoro.video.domain.VideoCandidate? {
-        val preferred = preferredQuality?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        return candidates.firstOrNull { candidate ->
-            candidate.title.contains(preferred, ignoreCase = true) ||
-                candidate.resolution?.let { "${it}p".contains(preferred, ignoreCase = true) } == true
-        }
-    }
-
     private suspend fun publishState(state: DownloadState) {
         val previousState = currentState
         lastPublishedState = state
@@ -3362,6 +3345,7 @@ class DownloadWorker @AssistedInject constructor(
                     includeNovelImages = task.includeNovelImages,
                     allowMeteredNetwork = task.allowMeteredNetwork,
                     preferredQuality = task.preferredQuality,
+                    videoSubtitleSelection = task.videoSubtitleSelection,
                     kind = task.kind,
                     isRetranslation = task.isRetranslation,
                 )

@@ -504,6 +504,7 @@ class DownloadsViewModel @Inject constructor(
             includeNovelImages = task.includeNovelImages,
             allowMeteredNetwork = task.allowMeteredNetwork,
             preferredQuality = task.preferredQuality,
+            videoSubtitleSelection = task.videoSubtitleSelection,
             kind = task.kind,
             isRetranslation = task.isRetranslation,
         )

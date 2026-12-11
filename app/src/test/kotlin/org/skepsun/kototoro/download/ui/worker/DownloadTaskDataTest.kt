@@ -140,4 +140,28 @@ class DownloadTaskDataTest {
 		assertEquals(DownloadTaskKind.TRANSLATE, restored.kind)
 		assertTrue(restored.isRetranslation)
 	}
+
+	@Test
+	fun `download subtitle selection persists and participates in deduplication`() {
+		fun task(selection: String?) = DownloadTask.createExecutionTask(
+			executionMangaId = 1L,
+			isPaused = false,
+			isSilent = false,
+			executionChapterIds = longArrayOf(7L),
+			destination = null,
+			format = null,
+			allowMeteredNetwork = true,
+			videoSubtitleSelection = selection,
+		)
+
+		val english = task("language:en")
+		val restored = DownloadTask(english.toData())
+
+		assertEquals("language:en", restored.videoSubtitleSelection)
+		assertEquals(english, restored)
+		assertTrue(english.hasSameRequestAs(restored))
+		assertFalse(english.hasSameRequestAs(task(VideoDownloadSubtitleSelection.NONE)))
+		assertEquals(null, DownloadTask(task(null).toData()).videoSubtitleSelection)
+		assertEquals(null, DownloadTask(Data.Builder().build()).videoSubtitleSelection)
+	}
 }

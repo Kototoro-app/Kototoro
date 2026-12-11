@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -47,6 +48,7 @@ import org.skepsun.kototoro.core.util.ext.findActivity
 import org.skepsun.kototoro.core.util.ext.makeSnackbar
 import org.skepsun.kototoro.core.util.ext.printStackTraceDebug
 import org.skepsun.kototoro.core.util.ext.observeEvent
+import org.skepsun.kototoro.download.ui.worker.VideoDownloadSubtitleSelection
 import org.skepsun.kototoro.details.ui.DetailsViewModel
 import org.skepsun.kototoro.details.ui.model.ChapterListItem
 import org.skepsun.kototoro.details.ui.compose.state.DetailsPaneState
@@ -205,7 +207,8 @@ fun ChaptersScreenRoot(
     val startDownload: (Set<Long>) -> Unit = remember(router, viewModel) {
         { chapterIds ->
             val manga = viewModel.mangaDetails.value?.toContent()
-            if (manga?.source?.getContentType() == ContentType.VIDEO) {
+            val type = manga?.source?.getContentType()
+            if (type == ContentType.VIDEO || (type == ContentType.HENTAI_VIDEO && chapterIds.size == 1)) {
                 viewModel.probeAndDownload(chapterIds)
             } else {
                 router.askForDownloadOverMeteredNetwork { allow ->
@@ -365,13 +368,13 @@ fun ChaptersScreenRoot(
     qualityProbeResult?.let { result ->
         val qualitySizes by viewModel.videoQualitySizes.collectAsStateWithLifecycle()
         VideoQualityDialog(
-            qualities = result.qualities,
+            result = result,
             sizes = qualitySizes,
             onDismissRequest = { qualityProbeResult = null },
-            onConfirm = { quality ->
+            onConfirm = { quality, subtitleSelection ->
                 qualityProbeResult = null
                 router.askForDownloadOverMeteredNetwork { allow ->
-                    viewModel.download(result.snapshot, allow, quality)
+                    viewModel.download(result.snapshot, allow, quality, subtitleSelection)
                 }
             },
         )
@@ -510,28 +513,27 @@ private fun resolveVisibleSelectionRange(
  */
 @Composable
 private fun VideoQualityDialog(
-    qualities: List<String>,
+    result: ChaptersPagesViewModel.QualityProbeResult,
     sizes: Map<String, MeasuredVideoSize>,
     onDismissRequest: () -> Unit,
-    onConfirm: (String?) -> Unit,
+    onConfirm: (String?, String?) -> Unit,
 ) {
     val activity = LocalContext.current.findActivity() as? BaseComposeActivity
     if (activity == null) {
-        VideoQualityAlertDialog(qualities, sizes, onDismissRequest, onConfirm)
+        VideoQualityAlertDialog(result, sizes, onDismissRequest, onConfirm)
         return
     }
-    // The modal outlives this call's arguments, so it reads the latest values through State.
     val latestSizes by rememberUpdatedState(sizes)
     val latestDismiss by rememberUpdatedState(onDismissRequest)
     val latestConfirm by rememberUpdatedState(onConfirm)
-    DisposableEffect(activity) {
+    DisposableEffect(activity, result) {
         val key = "video-quality-dialog"
         activity.showComposeModal(key) {
             VideoQualityPanel(
-                qualities = qualities,
+                result = result,
                 sizes = latestSizes,
                 onDismissRequest = { latestDismiss() },
-                onConfirm = { latestConfirm(it) },
+                onConfirm = { quality, subtitles -> latestConfirm(quality, subtitles) },
             )
         }
         onDispose { activity.dismissComposeModal(key) }
@@ -540,45 +542,104 @@ private fun VideoQualityDialog(
 
 @Composable
 private fun VideoQualityPanel(
-    qualities: List<String>,
+    result: ChaptersPagesViewModel.QualityProbeResult,
     sizes: Map<String, MeasuredVideoSize>,
     onDismissRequest: () -> Unit,
-    onConfirm: (String?) -> Unit,
+    onConfirm: (String?, String?) -> Unit,
 ) {
-    val options = remember(qualities) { listOf<String?>(null) + qualities }
-    var selectedIndex by remember(options) { mutableIntStateOf(0) }
+    var quality by remember(result) { mutableStateOf<String?>(null) }
+    var subtitleSelection by remember(result, quality) { mutableStateOf<String?>(null) }
     KototoroGlassDialog(onDismissRequest = onDismissRequest) {
         Text(
             text = stringResource(R.string.video_quality),
             style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.onSurface,
         )
-        Column(
-            modifier = Modifier
-                .padding(top = 16.dp)
-                .weight(1f, fill = false)
-                .verticalScroll(rememberScrollState())
-                .selectableGroup(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            options.forEachIndexed { index, option ->
-                VideoQualityOptionCard(
-                    label = option ?: stringResource(R.string.system_default),
-                    size = option?.let(sizes::get)?.let { (if (it.isEstimated) "~" else "") + formatVideoSize(it.bytes) },
-                    selected = index == selectedIndex,
-                    onClick = { selectedIndex = index },
-                )
-            }
-        }
+        VideoDownloadChoices(
+            result, sizes, quality, subtitleSelection, { quality = it }, { subtitleSelection = it },
+            modifier = Modifier.padding(top = 16.dp).weight(1f, fill = false),
+        )
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
             horizontalArrangement = Arrangement.End,
         ) {
-            TvTextButton(onClick = onDismissRequest) {
-                Text(text = stringResource(android.R.string.cancel))
+            TvTextButton(onClick = onDismissRequest) { Text(stringResource(android.R.string.cancel)) }
+            TvTextButton(onClick = { onConfirm(quality, subtitleSelection) }) { Text(stringResource(R.string.download)) }
+        }
+    }
+}
+
+@Composable
+private fun VideoDownloadChoices(
+    result: ChaptersPagesViewModel.QualityProbeResult,
+    sizes: Map<String, MeasuredVideoSize>,
+    quality: String?,
+    subtitleSelection: String?,
+    onQualityChange: (String?) -> Unit,
+    onSubtitleChange: (String?) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val defaultName = stringResource(R.string.system_default)
+    val choices = remember(result.qualities) { listOf<String?>(null) + result.qualities }
+    val subtitles = result.subtitlesByQuality[quality].orEmpty()
+    Column(
+        modifier = modifier.verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (result.snapshot.size == 1) {
+            val measured = (quality ?: result.defaultQuality)?.let(sizes::get)
+            val summarySize = when {
+                measured == null -> stringResource(R.string.video_download_size_unknown)
+                measured.isEstimated -> stringResource(R.string.video_download_size_estimated, formatVideoSize(measured.bytes))
+                else -> formatVideoSize(measured.bytes)
             }
-            TvTextButton(onClick = { onConfirm(options[selectedIndex]) }) {
-                Text(text = stringResource(R.string.download))
+            result.episodeTitle?.takeIf(String::isNotBlank)?.let { title ->
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = stringResource(
+                    R.string.video_download_episode_summary,
+                    (quality ?: result.defaultQuality)?.takeIf(String::isNotEmpty) ?: defaultName,
+                    summarySize,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Column(modifier = Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            choices.forEach { option ->
+                val measured = option?.let(sizes::get)
+                VideoQualityOptionCard(
+                    label = option ?: defaultName,
+                    size = measured?.let { (if (it.isEstimated) "~" else "") + formatVideoSize(it.bytes) },
+                    selected = quality == option,
+                    onClick = { onQualityChange(option) },
+                )
+            }
+        }
+        if (subtitles.isNotEmpty()) {
+            Text(
+                text = stringResource(R.string.video_download_external_subtitles),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Column(modifier = Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                VideoQualityOptionCard(stringResource(R.string.all), null, subtitleSelection == null) {
+                    onSubtitleChange(null)
+                }
+                VideoQualityOptionCard(
+                    stringResource(R.string.none), null, subtitleSelection == VideoDownloadSubtitleSelection.NONE,
+                ) { onSubtitleChange(VideoDownloadSubtitleSelection.NONE) }
+                subtitles.forEach { option ->
+                    VideoQualityOptionCard(option.label, null, subtitleSelection == option.key) {
+                        onSubtitleChange(option.key)
+                    }
+                }
             }
         }
     }
@@ -628,58 +689,23 @@ private fun VideoQualityOptionCard(
 
 @Composable
 private fun VideoQualityAlertDialog(
-    qualities: List<String>,
+    result: ChaptersPagesViewModel.QualityProbeResult,
     sizes: Map<String, MeasuredVideoSize>,
     onDismissRequest: () -> Unit,
-    onConfirm: (String?) -> Unit,
+    onConfirm: (String?, String?) -> Unit,
 ) {
-    val options = remember(qualities) { listOf<String?>(null) + qualities }
-    var selectedIndex by remember(options) { mutableIntStateOf(0) }
-
+    var quality by remember(result) { mutableStateOf<String?>(null) }
+    var subtitleSelection by remember(result, quality) { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = onDismissRequest,
         title = { Text(text = stringResource(R.string.video_quality)) },
         text = {
-            Column(modifier = Modifier.selectableGroup()) {
-                options.forEachIndexed { index, option ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .selectable(
-                                selected = index == selectedIndex,
-                                onClick = { selectedIndex = index },
-                                role = Role.RadioButton,
-                            )
-                            .padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(
-                            selected = index == selectedIndex,
-                            onClick = null,
-                        )
-                        Text(
-                            text = option ?: stringResource(R.string.system_default),
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.padding(start = 16.dp).weight(1f),
-                        )
-                        option?.let(sizes::get)?.let { size ->
-                            Text(
-                                text = (if (size.isEstimated) "~" else "") + formatVideoSize(size.bytes),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(start = 12.dp),
-                            )
-                        }
-                    }
-                }
-            }
+            VideoDownloadChoices(
+                result, sizes, quality, subtitleSelection, { quality = it }, { subtitleSelection = it },
+            )
         },
         confirmButton = {
-            TvTextButton(
-                onClick = {
-                    onConfirm(options[selectedIndex])
-                },
-            ) {
+            TvTextButton(onClick = { onConfirm(quality, subtitleSelection) }) {
                 Text(text = stringResource(R.string.download))
             }
         },
