@@ -82,6 +82,33 @@ class NovelTtsScrollHelperTest {
     }
 
     @Test
+    fun `resolveFirstVisibleNovelTextAnchor skips a table cell above the viewport in the same item`() {
+        val firstCell = VisibleNovelTextBlockSnapshot(
+            windowIndex = 0,
+            chapterId = 101L,
+            chapterIndex = 0,
+            isTextBlock = true,
+            sourceRange = 20..29,
+            originalLength = 10,
+            indentLength = 0,
+            itemOffsetPx = -55,
+            itemSizePx = 120,
+            textTopInItemPx = 10f,
+            textHeightPx = 30f,
+        )
+        val visibleCell = firstCell.copy(
+            sourceRange = 40..49,
+            textTopInItemPx = 45f,
+            firstVisibleRenderedOffset = { localY -> if (localY >= 10f) 4 else 0 },
+        )
+
+        assertEquals(
+            NovelTtsVisibleAnchor(chapterId = 101L, chapterIndex = 0, sourceOffset = 44),
+            resolveFirstVisibleNovelTextAnchor(listOf(firstCell, visibleCell)),
+        )
+    }
+
+    @Test
     fun `computeNovelTtsLocalHighlightRange accounts for paragraph indent`() {
         val local = computeNovelTtsLocalHighlightRange(
             sourceRange = 100..109,

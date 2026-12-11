@@ -146,12 +146,12 @@ class NovelContentLoader @Inject constructor(
 
             // 1. 网络抓取（支持 Flow）
             if (prefetchedPages != null) {
-                val html = concatPagesHtml(prefetchedPages)
-                val sourceText = htmlToPlainText(html)
+                val markup = collectPagesHtml(prefetchedPages, captureStyles = true)
+                val sourceText = htmlToPlainText(markup.plainHtml)
                 send(processChapterText(sourceText, chapter, scopeName, replaceRulesEnabled, disabledReplaceRuleIds))
                 if (sourceText.isNotBlank() && !isErrorContent(sourceText)) {
                     saveToCache(cacheKey, sourceText)
-                    saveStyleHtml(chapter, html)
+                    saveStyleHtml(chapter, markup.styleInput.orEmpty())
                 }
             } else {
                 repository.getChapterContent(chapter, nextChapterUrl)?.let { raw ->
@@ -165,42 +165,48 @@ class NovelContentLoader @Inject constructor(
                     }
                     return@withContext
                 }
-                var fullHtml = ""
+                var finalSourceText = ""
+                var finalStyleInput: String? = null
                 repository.getPagesFlow(chapter, nextChapterUrl).collect { currentPages ->
-                    val html = concatPagesHtml(currentPages)
-                    val sourceText = htmlToPlainText(html)
+                    val markup = collectPagesHtml(currentPages, captureStyles = true)
+                    val sourceText = htmlToPlainText(markup.plainHtml)
                     send(processChapterText(sourceText, chapter, scopeName, replaceRulesEnabled, disabledReplaceRuleIds))
-                    fullHtml = html
+                    finalSourceText = sourceText
+                    finalStyleInput = markup.styleInput
                 }
 
                 // 保存最终结果到缓存
-                val finalSourceText = htmlToPlainText(fullHtml)
                 if (finalSourceText.isNotBlank() && !isErrorContent(finalSourceText)) {
                     saveToCache(cacheKey, finalSourceText)
-                    saveStyleHtml(chapter, fullHtml)
+                    saveStyleHtml(chapter, finalStyleInput.orEmpty())
                 }
             }
         }
     }.flowOn(Dispatchers.IO)
 
-    private fun concatPagesHtml(pages: List<ContentPage>): String {
-        val sb = StringBuilder()
+    private data class ChapterPageMarkup(val plainHtml: String, val styleInput: String?)
+
+    private fun concatPagesHtml(pages: List<ContentPage>): String =
+        collectPagesHtml(pages, captureStyles = false).plainHtml
+
+    private fun collectPagesHtml(pages: List<ContentPage>, captureStyles: Boolean): ChapterPageMarkup {
+        val plain = StringBuilder()
+        val styleInput = if (captureStyles) StringBuilder() else null
         pages.forEach { page ->
-            val html = if (page.url.startsWith("data:", ignoreCase = true)) {
-                // T4A.3 在线安全边界：data: 页面内容同样先清洗再进纯文本出口
-                NovelHtmlNormalizer.sanitize(decodeChapterHtml(page.url))
+            val fromDataUrl = page.url.startsWith("data:", ignoreCase = true)
+            val original = if (fromDataUrl) {
+                decodeChapterHtml(page.url)
             } else {
                 runCatching {
                     val uri = java.net.URI(page.url)
-                    readLocalHtmlFromUri(uri)?.let { h ->
-                        rewriteLocalImageSrc(h, uri)
-                    }
-                }.getOrNull()
+                    readLocalHtmlFromUri(uri)?.let { rewriteLocalImageSrc(it, uri) }
+                }.getOrNull().orEmpty()
             }
-            sb.append(html ?: "")
-            sb.append("\n")
+            // Keep the plain-text path exactly as before; source markup goes only through the styles sanitizer.
+            plain.appendLine(if (fromDataUrl) NovelHtmlNormalizer.sanitize(original) else original)
+            styleInput?.appendLine(original)
         }
-        return sb.toString()
+        return ChapterPageMarkup(plain.toString(), styleInput?.toString())
     }
 
     private suspend fun loadLocalEpubChapter(
@@ -738,7 +744,9 @@ class NovelContentLoader @Inject constructor(
         val html = readTextFromFile(file)
         if (html.isBlank()) return@withContext null
         runCatching { novelHtmlToStyledText(html, keepImages = false) }.getOrNull()?.takeIf { styles ->
-            styles.spans.isNotEmpty() || styles.paragraphs.any { it.heading > 0 || it.align != NovelTextAlign.START || it.quote }
+            styles.tables.isNotEmpty() || styles.dividers.isNotEmpty() ||
+                styles.spans.isNotEmpty() ||
+                styles.paragraphs.any { it.heading > 0 || it.align != NovelTextAlign.START || it.quote }
         }
     }
 

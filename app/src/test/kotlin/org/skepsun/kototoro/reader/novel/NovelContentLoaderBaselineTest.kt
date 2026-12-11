@@ -19,6 +19,7 @@ import org.skepsun.kototoro.parsers.model.ContentChapter
 import org.skepsun.kototoro.parsers.model.ContentSource
 import org.skepsun.kototoro.parsers.model.ContentType
 import org.skepsun.kototoro.parsers.model.NovelChapterContent
+import org.skepsun.kototoro.reader.novel.compose.projectNovelBookStructure
 
 /**
  * T0.4 基线测试：characterization 测试，固定当前 NovelContentLoader 对小说正文 HTML 的处理行为。
@@ -234,6 +235,24 @@ class NovelContentLoaderBaselineTest {
             listOf(NovelParagraph(0, NovelParagraphType.TEXT, "第一段\n第二段")),
             NovelParagraphSplitter.split("第一段\n第二段"),
         )
+    }
+
+    @Test
+    fun `online quotes and dividers project within the original reading block`() {
+        val input = "<hr><p>Intro</p><blockquote><b>Quote</b></blockquote><hr><p>After</p>"
+        val content = convert(input)
+        val blocks = buildNovelDocument(content)
+        val styleHtml = NovelHtmlNormalizer.sanitizeForStyles(input)
+        val styles = novelHtmlToStyledText(styleHtml, keepImages = false)
+
+        assertEquals("Intro\nQuoteAfter\n", content)
+        assertEquals(1, blocks.size)
+        val layout = projectNovelBookStructure(content, blocks, styles).getValue("text-0")
+        assertTrue(layout.dividerBefore)
+        assertEquals(listOf("Intro", "Quote", "After"), layout.sections.map { content.substring(it.sourceRange) })
+        assertEquals(listOf(false, true, false), layout.sections.map { it.quote })
+        assertEquals(listOf(false, false, true), layout.sections.map { it.dividerBefore })
+        assertTrue(layout.sections[1].paragraph.spans.single().style.bold)
     }
 
     @Test

@@ -31,6 +31,7 @@ fun novelHtmlToStyledText(html: String, keepImages: Boolean = true): NovelStyled
             NovelParagraphStyle(start, start, style.heading, style.align, style.indentEm, style.quote, style.preformatted)
         },
     )
+    val structure = NovelHtmlStructure()
     var preDepth = 0
     var rubyBase = -1
     var i = 0
@@ -59,6 +60,7 @@ fun novelHtmlToStyledText(html: String, keepImages: Boolean = true): NovelStyled
                 val name = tag.name
                 when {
                     tag.closing -> {
+                        structure.close(name, out.length)
                         val open = stack.indexOfLast { it.name == name }
                         if (open >= 0) repeat(stack.size - open) { stack.removeAt(stack.lastIndex) }
                         when {
@@ -81,10 +83,13 @@ fun novelHtmlToStyledText(html: String, keepImages: Boolean = true): NovelStyled
                         i = end.second
                     }
                     name == "br" -> out.lineBreak()
-                    name == "img" || name == "image" -> if (keepImages) {
-                        val src = tag.attribute("src") ?: tag.attribute("data-src")
-                            ?: tag.attribute("xlink:href") ?: tag.attribute("href")
-                        if (!src.isNullOrBlank()) out.image(src.trim())
+                    name == "img" || name == "image" -> {
+                        structure.rejectTable()
+                        if (keepImages) {
+                            val src = tag.attribute("src") ?: tag.attribute("data-src")
+                                ?: tag.attribute("xlink:href") ?: tag.attribute("href")
+                            if (!src.isNullOrBlank()) out.image(src.trim())
+                        }
                     }
                     else -> {
                         val block = name in BLOCK_ELEMENTS || name == "pre"
@@ -97,6 +102,13 @@ fun novelHtmlToStyledText(html: String, keepImages: Boolean = true): NovelStyled
                             }
                         }
                         if (block) out.paragraph()
+                        structure.open(
+                            name, out.length, tag.selfClosing,
+                            simpleCell = name !in TABLE_CELL_ELEMENTS ||
+                                listOf("rowspan", "colspan").all { attr ->
+                                    tag.attribute(attr)?.trim()?.let { it == "1" } != false
+                                },
+                        )
                         if (!tag.selfClosing && name !in VOID_ELEMENTS) {
                             stack += NovelOpenElement(name, sheet.style(current(), name, tag))
                         }
@@ -107,7 +119,7 @@ fun novelHtmlToStyledText(html: String, keepImages: Boolean = true): NovelStyled
             }
         }
     }
-    return out.build()
+    return out.build(structure)
 }
 
 /** Decodes named and numeric character references once; unknown or malformed ones stay as written. */
@@ -283,7 +295,7 @@ private class NovelTextBuilder(
         if (annotation.isNotEmpty() && out.length > start) rubies += NovelRubySpan(start, out.length, annotation)
     }
 
-    fun build(): NovelStyledText {
+    fun build(structure: NovelHtmlStructure): NovelStyledText {
         closeParagraph()
         val text = out.toString().trimEnd('\n')
         return NovelStyledText(
@@ -291,6 +303,8 @@ private class NovelTextBuilder(
             paragraphs.filter { it.start < text.length },
             spans.mapNotNull { span -> span.takeIf { it.start < text.length }?.copy(end = minOf(span.end, text.length)) },
             rubies.filter { it.end <= text.length },
+            structure.tables(text),
+            structure.dividers.filter { it < text.length }.distinct(),
         )
     }
 

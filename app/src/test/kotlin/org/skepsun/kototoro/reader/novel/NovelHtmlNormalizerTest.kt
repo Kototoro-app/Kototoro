@@ -177,6 +177,43 @@ class NovelHtmlNormalizerTest {
     }
 
     @Test
+    fun `structural styles keep safe table and rule markup without changing the plain sanitizer`() {
+        val html = "<p>Before</p><hr onclick='ignore()'><table id='t'><tr>" +
+            "<th rowspan='2'>Head</th><td colspan='2'>Body<script>alert(1)</script></td></tr></table><p>After</p>"
+        val styled = NovelHtmlNormalizer.sanitizeForStyles(html)
+        for (tag in listOf("hr", "table", "tbody", "tr", "th", "td")) {
+            assertTrue(styled.contains("<$tag"), "expected <$tag> in: $styled")
+        }
+        assertTrue(styled.contains("rowspan=\"2\""))
+        assertTrue(styled.contains("colspan=\"2\""))
+        for (attribute in listOf("onclick", "id=", "script", "alert")) {
+            assertFalse(styled.contains(attribute))
+        }
+        assertEquals("<p>Before</p><hr>HeadBody<p>After</p>", NovelHtmlNormalizer.sanitize(html))
+        assertEquals("<hr>", NovelHtmlNormalizer.sanitizeForStyles("<hr>"))
+    }
+
+    @Test
+    fun `online style copy retains the native quote divider and data cells`() {
+        val html = "<blockquote><em>Quote</em></blockquote><hr>" +
+            "<table><thead><tr><th>Watch</th><th>Depth</th></tr></thead>" +
+            "<tbody><tr><td>Dawn</td><td>Low</td></tr></tbody></table><p>After</p>"
+        val styled = novelHtmlToStyledText(NovelHtmlNormalizer.sanitizeForStyles(html), keepImages = false)
+        val original = novelHtmlToStyledText(html, keepImages = false)
+        assertEquals(original.text, styled.text)
+        assertEquals(original.tables, styled.tables)
+        assertEquals(original.dividers, styled.dividers)
+        assertTrue(styled.paragraphs.first().quote)
+        assertEquals(1, styled.dividers.size)
+        val rows = styled.tables.single().rows
+        assertEquals(listOf(listOf("Watch", "Depth"), listOf("Dawn", "Low")), rows.map { row ->
+            row.map { cell -> styled.text.substring(cell.start, cell.end) }
+        })
+        assertTrue(rows.first().all { it.header })
+        assertFalse(rows.last().any { it.header })
+    }
+
+    @Test
     fun `style copy is blank for plain paragraphs`() {
         assertEquals("", NovelHtmlNormalizer.sanitizeForStyles("<p>一</p><p>二<br>三</p>"))
     }

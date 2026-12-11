@@ -79,7 +79,7 @@ class TsundokuNovelRepository(
         private const val MANGA_SNAPSHOT_CACHE_SIZE = 100
         private const val CHAPTER_SNAPSHOT_CACHE_SIZE = 500
         private val HTML_BODY_TAG = Regex(
-            "(?i)</?(p|br|div|span|h[1-6]|em|strong|b|i|u|blockquote|li|ul|ol|hr|img|section|article)\\b[^>]*>",
+            "(?i)</?(p|br|div|span|h[1-6]|em|strong|b|i|u|blockquote|li|ul|ol|hr|img|section|article|table)\\b[^>]*>",
         )
     }
 

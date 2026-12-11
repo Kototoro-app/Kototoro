@@ -384,6 +384,19 @@ class TsundokuNovelRepositoryTest {
         )
     }
 
+    @Test
+    fun `getChapterContent does not escape a table-only HTML page`() = runTest {
+        val upstream = mockUpstream(isNovel = true)
+        val source = newSource(upstream)
+        val html = "<table><tr><td>Body</td></tr></table>"
+        coEvery { upstream.getPageList(any()) } returns listOf(
+            Page(0, url = "/c1/p1", imageUrl = null).apply { text = html },
+        )
+        val repo = repository(source, mockk<SourceRefreshReporter>(relaxed = true))
+
+        assertEquals(html, repo.getChapterContent(chapter(source, 11L, "/c1", "Ch 1", 1f))?.html)
+    }
+
     // ==================== Error paths & refresh bookkeeping ====================
 
     @Test
