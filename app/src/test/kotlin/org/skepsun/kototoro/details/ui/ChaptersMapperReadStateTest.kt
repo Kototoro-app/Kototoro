@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.details.data.ContentDetails
 import org.skepsun.kototoro.details.ui.model.ChapterListItem
+import org.skepsun.kototoro.details.ui.pager.hideReadAndOrder
 import org.skepsun.kototoro.local.domain.model.LocalContent
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.model.ContentChapter
@@ -69,6 +70,42 @@ class ChaptersMapperReadStateTest {
         val chapters = details.map(current = 2, furthest = 0, downloadedOnly = true)
         assertEquals(listOf(1L, 3L, 4L, 5L, 6L), chapters.unreadIds())
         assertEquals(2L, chapters.single { it.isCurrent }.chapter.id)
+    }
+
+    @Test
+    fun `hiding read chapters keeps the same chapters in both list directions`() {
+        for (type in listOf(ContentType.MANGA, ContentType.NOVEL, ContentType.VIDEO)) {
+            val details = details(type)
+            for (grid in listOf(false, true)) {
+                for (keepDimmed in listOf(false, true)) {
+                    val chapters = details.map(current = 3, furthest = 5, grid = grid, keepDimmed = keepDimmed)
+
+                    val natural = chapters.hideReadAndOrder(hideRead = true, reversed = false)
+                    val reversed = chapters.hideReadAndOrder(hideRead = true, reversed = true)
+
+                    assertEquals(listOf(3L, 4L, 5L, 6L), natural.map { it.chapter.id })
+                    assertEquals(listOf(6L, 5L, 4L, 3L), reversed.map { it.chapter.id })
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `list direction alone does not drop read chapters`() {
+        val chapters = details(ContentType.MANGA).map(current = 3, furthest = 0)
+
+        val reversed = chapters.hideReadAndOrder(hideRead = false, reversed = true)
+
+        assertEquals((6L downTo 1L).toList(), reversed.map { it.chapter.id })
+    }
+
+    @Test
+    fun `hiding read chapters keeps everything without reading progress`() {
+        val chapters = details(ContentType.MANGA).map(current = 0, furthest = 0)
+
+        val reversed = chapters.hideReadAndOrder(hideRead = true, reversed = true)
+
+        assertEquals((6L downTo 1L).toList(), reversed.map { it.chapter.id })
     }
 
     @Test
