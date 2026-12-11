@@ -2320,6 +2320,7 @@
     <string name="al_category_anime_top">评分最高动画</string>
     <string name="al_category_anime_upcoming">即将上线动画</string>
     <string name="al_category_manga_trending">热门漫画</string>
+    <string name="al_category_manga_recent">最近发布</string>
     <string name="al_category_manga_popular">人气漫画</string>
     <string name="al_category_manga_top">评分最高漫画</string>
     <string name="al_category_manga_favourites">最多收藏漫画</string>

@@ -123,7 +123,13 @@ class TrackingSiteCacheRepository @Inject constructor(
         service: ScrobblerService,
         category: String,
         nsfwRestricted: Boolean,
-    ): String = if (nsfwRestricted) "${service.id}_${category}_sfw" else "${service.id}_$category"
+    ): String {
+        val datedCategory = if (service == ScrobblerService.ANILIST &&
+            (category == "al_manga_recent" || category.startsWith("al_manga_recent_space_"))) {
+            "${category}_${java.time.LocalDate.now()}"
+        } else category
+        return if (nsfwRestricted) "${service.id}_${datedCategory}_sfw" else "${service.id}_$datedCategory"
+    }
 
     fun readCategoryCacheInMemory(
         service: ScrobblerService,

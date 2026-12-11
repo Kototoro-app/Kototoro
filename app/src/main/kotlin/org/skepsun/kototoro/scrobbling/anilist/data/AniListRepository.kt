@@ -687,15 +687,17 @@ class AniListRepository @Inject constructor(
         format: String? = null,
         countryOfOrigin: String? = null,
         allowAdult: Boolean = true,
+        releasedBeforeTomorrow: Boolean = false,
     ): List<ScrobblerContent> {
         val formatFilter = format?.let { ", format: $it" }.orEmpty()
         val countryFilter = countryOfOrigin?.let { ", countryOfOrigin: ${JSONObject.quote(it)}" }.orEmpty()
         val adultFilter = if (!allowAdult) ", isAdult: false" else ""
+        val releaseFilter = if (releasedBeforeTomorrow) aniListReleasedDateFilter(LocalDate.now()) else ""
         val response = doRequest(
             REQUEST_QUERY,
             """
 			Page(page: $page, perPage: $perPage) {
-				media(type: $mediaType, sort: $sort$formatFilter$countryFilter$adultFilter) {
+				media(type: $mediaType, sort: $sort$formatFilter$countryFilter$adultFilter$releaseFilter) {
 					id
 					title {
 						userPreferred
@@ -1671,4 +1673,10 @@ class AniListRepository @Inject constructor(
         private fun MetadataSeason.toAniListSeason(): String = name
         private fun MetadataSourceMaterial.toAniListSource(): String = name
     }
+}
+
+internal fun aniListReleasedDateFilter(today: LocalDate): String {
+    val tomorrow = today.plusDays(1)
+    val date = tomorrow.year * 10000 + tomorrow.monthValue * 100 + tomorrow.dayOfMonth
+    return ", startDate_greater: 0, startDate_lesser: $date, status_not: NOT_YET_RELEASED"
 }
