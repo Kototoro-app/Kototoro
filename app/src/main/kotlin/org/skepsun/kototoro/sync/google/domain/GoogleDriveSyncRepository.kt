@@ -23,6 +23,8 @@ import kotlinx.serialization.json.Json
 import org.skepsun.kototoro.BuildConfig
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.library.GoogleDriveSyncCoordinator
+import org.skepsun.kototoro.core.library.applyDriveTrackingBindings
+import org.skepsun.kototoro.core.library.dumpDriveTrackingBindings
 import org.skepsun.kototoro.core.db.MangaDatabase
 import org.skepsun.kototoro.core.db.entity.ExternalExtensionRepoEntity
 import org.skepsun.kototoro.core.db.entity.JsonSourceEntity
@@ -433,6 +435,7 @@ class GoogleDriveSyncRepository @Inject constructor(
                 tracks = tracks.map(::SyncTrack),
                 logs = logs.map(::SyncTrackLog),
             ),
+            trackingBindings = database.dumpDriveTrackingBindings(),
             repositories = dumpRepositories(),
             sourceStates = dumpSourceStates(),
             jsonSources = dumpJsonSources(),
@@ -454,8 +457,12 @@ class GoogleDriveSyncRepository @Inject constructor(
         sourceStateModifiedStore.withStateLock {
             val appliedSourceStates = mutableListOf<SyncSourceState>()
             database.withTransaction {
+                val contentStore = database.syncContentStore()
                 val contentImport = runSyncStep("apply content") {
-                    importSyncContent(norm.content, database.syncContentStore())
+                    importSyncContent(norm.content, contentStore)
+                }
+                runSyncStep("apply tracking bindings") {
+                    database.applyDriveTrackingBindings(norm.trackingBindings, contentStore)
                 }
 
                 val categoryIdMapping = LinkedHashMap<Long, Long>()
@@ -577,7 +584,7 @@ class GoogleDriveSyncRepository @Inject constructor(
             json.decodeFromString(SchemaProbe.serializer(), text)
         }.getOrNull()
         val version = probe?.schemaVersion
-        if (version != null && version > GoogleDriveSyncSnapshot.SCHEMA_VERSION) {
+        if (version != null && version > GoogleDriveSyncSnapshot.TRACKING_SCHEMA_VERSION) {
             throw GoogleDriveSyncSchemaException(version)
         }
         return runCatching {
@@ -624,7 +631,7 @@ class GoogleDriveSyncRepository @Inject constructor(
     private fun GoogleDriveSyncSnapshot.copyForUpload(syncedAt: Long): GoogleDriveSyncSnapshot {
         val norm = normalizeToContentV3()
         return GoogleDriveSyncSnapshot(
-            schemaVersion = GoogleDriveSyncSnapshot.SCHEMA_VERSION,
+            schemaVersion = norm.schemaVersion,
             namespace = GoogleDriveSyncSnapshot.NAMESPACE_CONTENT_V3,
             semanticSchemaVersion = GoogleDriveSyncSnapshot.SEMANTIC_SCHEMA_VERSION,
             deviceId = settings.deviceId,
@@ -635,6 +642,7 @@ class GoogleDriveSyncRepository @Inject constructor(
             favourites = norm.favourites,
             stats = norm.stats,
             feed = norm.feed,
+            trackingBindings = norm.trackingBindings,
             config = norm.config,
             repositories = norm.repositories,
             sourceStates = norm.sourceStates,

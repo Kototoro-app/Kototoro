@@ -1,6 +1,8 @@
 package org.skepsun.kototoro.sync.google.domain
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -33,6 +35,14 @@ object GoogleDriveSyncCodec {
         throw DriveSyncProtocolException(error)
     }
 
-    fun encode(snapshot: GoogleDriveSyncSnapshot): ByteArray =
-        json.encodeToString(GoogleDriveSyncSnapshot.serializer(), snapshot).encodeToByteArray()
+    fun encode(snapshot: GoogleDriveSyncSnapshot): ByteArray {
+        val serializer = GoogleDriveSyncSnapshot.serializer()
+        if (snapshot.trackingBindings.isEmpty() || snapshot.schemaVersion == GoogleDriveSyncSnapshot.TRACKING_SCHEMA_VERSION) {
+            return json.encodeToString(serializer, snapshot).encodeToByteArray()
+        }
+        require(snapshot.namespace == GoogleDriveSyncSnapshot.NAMESPACE_CONTENT_V3)
+        val fields = json.encodeToJsonElement(serializer, snapshot).jsonObject
+        val withTrackingSchema = JsonObject(fields + ("schema" to JsonPrimitive(GoogleDriveSyncSnapshot.TRACKING_SCHEMA_VERSION)))
+        return json.encodeToString(JsonObject.serializer(), withTrackingSchema).encodeToByteArray()
+    }
 }

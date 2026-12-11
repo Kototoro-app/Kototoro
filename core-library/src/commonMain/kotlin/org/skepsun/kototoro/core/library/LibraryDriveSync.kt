@@ -9,6 +9,7 @@ import org.skepsun.kototoro.parsers.network.CloudFlareProtection
 import org.skepsun.kototoro.sync.google.data.applySyncStats
 import org.skepsun.kototoro.sync.google.data.dumpSyncStats
 import org.skepsun.kototoro.sync.google.data.model.*
+import org.skepsun.kototoro.sync.google.domain.GoogleDriveSyncMerger
 import org.skepsun.kototoro.sync.google.domain.SyncContentStore
 import org.skepsun.kototoro.sync.google.domain.importSyncContent
 import org.skepsun.kototoro.tracker.data.mergeRestoredTrack
@@ -37,6 +38,7 @@ class LibraryDriveSync(private val database: MangaDatabase, private val sourceEd
             val ids = (history.map { it.mangaId } + favourites.map { it.mangaId } + stats.map { it.mangaId } +
                 tracks.map { it.mangaId } + logs.map { it.mangaId }).toSet()
             GoogleDriveSyncSnapshot(
+                schemaVersion = snapshot?.schemaVersion ?: GoogleDriveSyncSnapshot.SCHEMA_VERSION,
                 deviceId = deviceId,
                 syncedAt = now,
                 content = ids.chunked(500).flatMap { database.getMangaDao().findEntitiesByIds(it) }.map(::SyncContent),
@@ -45,6 +47,8 @@ class LibraryDriveSync(private val database: MangaDatabase, private val sourceEd
                 favourites = favourites.map(::SyncFavourite),
                 stats = stats,
                 feed = SyncFeedState(tracks.map(::SyncTrack), logs.map(::SyncTrackLog)),
+                trackingBindings = GoogleDriveSyncMerger
+                    .compactTrackingBindings(database.dumpDriveTrackingBindings() + snapshot?.trackingBindings.orEmpty()),
                 config = snapshot?.config,
                 repositories = snapshot?.repositories.orEmpty(),
                 sourceStates = if (sourceEdits == null) snapshot?.sourceStates.orEmpty() else {
@@ -91,7 +95,9 @@ class LibraryDriveSync(private val database: MangaDatabase, private val sourceEd
             "云端分类编号超出支持范围，已停止同步"
         }
         // Import before merging state: the same numeric id can identify different works on two devices.
-        val imported = importSyncContent(snapshot.content, contentStore())
+        val store = contentStore()
+        val imported = importSyncContent(snapshot.content, store)
+        database.applyDriveTrackingBindings(snapshot.trackingBindings, store)
         val categories = database.getFavouriteCategoriesDao()
         for (remote in snapshot.categories) {
             val local = categories.findIncludingDeleted(remote.id)

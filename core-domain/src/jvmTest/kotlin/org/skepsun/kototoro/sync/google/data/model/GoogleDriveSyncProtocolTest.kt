@@ -1,10 +1,33 @@
 package org.skepsun.kototoro.sync.google.data.model
 
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.sync.google.domain.GoogleDriveSyncCodec
+import org.skepsun.kototoro.sync.google.domain.GoogleDriveSyncMerger
 
 class GoogleDriveSyncProtocolTest {
+
+    @Test
+    fun `only snapshots with tracking state require the newer wire schema`() {
+        val empty = GoogleDriveSyncSnapshot()
+        assertEquals(2, GoogleDriveSyncCodec.decode(GoogleDriveSyncCodec.encode(empty)).schemaVersion)
+        val owner = SyncContent(12, "Source title", url = "/entry", publicUrl = "/entry",
+            rating = 0f, isNsfw = false, coverUrl = "", source = "MIHON_123")
+        val manual = SyncTrackingBinding(owner, service = 2, remoteId = 91, updatedAt = 10,
+            item = SyncTrackingCatalogItem("Linked title", updatedAt = 10))
+        val snapshot = GoogleDriveSyncSnapshot(trackingBindings = listOf(manual))
+        val linked = GoogleDriveSyncCodec.decode(GoogleDriveSyncCodec.encode(snapshot))
+        assertEquals(3, linked.schemaVersion)
+        assertEquals("Linked title", linked.trackingBindings.single().item?.title)
+        val tombstone = manual.copy(remoteId = null)
+        val merged = GoogleDriveSyncMerger.mergeSnapshots(linked, GoogleDriveSyncSnapshot(trackingBindings = listOf(tombstone)))
+        assertNull(merged.trackingBindings.single().remoteId, "an explicit removal wins on the same millisecond")
+        assertNull(merged.trackingBindings.single().item)
+        assertEquals(3, GoogleDriveSyncCodec.decode(GoogleDriveSyncCodec.encode(merged)).schemaVersion)
+    }
 
 	@Test
 	fun `accepts current content v3 snapshots`() {

@@ -2,10 +2,12 @@ package org.skepsun.kototoro.core.db.dao
 
 import androidx.room.Dao
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 import org.skepsun.kototoro.core.db.entity.TrackingSiteItemEntity
 import org.skepsun.kototoro.core.db.entity.TrackingSiteLinkEntity
+import org.skepsun.kototoro.core.db.entity.TrackingSiteUnlinkEntity
 
 @Dao
 abstract class TrackingSiteDao {
@@ -63,6 +65,32 @@ abstract class TrackingSiteDao {
 
     @Query("SELECT * FROM tracking_site_links WHERE manga_id IN (:mangaIds)")
     abstract suspend fun findLinksByMangaIds(mangaIds: List<Long>): List<TrackingSiteLinkEntity>
+
+    @Query("SELECT * FROM tracking_site_links WHERE is_manual = 1")
+    abstract suspend fun findManualLinks(): List<TrackingSiteLinkEntity>
+
+    @Query("SELECT * FROM tracking_site_unlinks")
+    abstract suspend fun findUnlinks(): List<TrackingSiteUnlinkEntity>
+
+    @Query("SELECT * FROM tracking_site_unlinks WHERE service = :service AND manga_id = :mangaId")
+    abstract suspend fun findUnlink(service: Int, mangaId: Long): TrackingSiteUnlinkEntity?
+
+    @Upsert
+    abstract suspend fun upsertUnlink(entity: TrackingSiteUnlinkEntity)
+
+    @Query("DELETE FROM tracking_site_unlinks WHERE service = :service AND manga_id = :mangaId")
+    abstract suspend fun deleteUnlink(service: Int, mangaId: Long)
+
+    @Transaction
+    open suspend fun forgetBinding(service: Int, mangaId: Long, now: Long) {
+        val links = findLinksByManga(service, mangaId)
+        val latestLink = links.filter(TrackingSiteLinkEntity::isManual).maxOfOrNull(TrackingSiteLinkEntity::updatedAt)
+        val lastRemoval = findUnlink(service, mangaId)?.removedAt
+        val previousEdit = maxOf(latestLink ?: 0L, lastRemoval ?: 0L)
+        val removedAt = maxOf(now, previousEdit.coerceAtMost(Long.MAX_VALUE - 2L) + 1L)
+        upsertUnlink(TrackingSiteUnlinkEntity(service, mangaId, removedAt))
+        deleteLinksByManga(service, mangaId)
+    }
 
     @Query("SELECT * FROM tracking_site_links")
     abstract suspend fun findAllLinks(): List<TrackingSiteLinkEntity>

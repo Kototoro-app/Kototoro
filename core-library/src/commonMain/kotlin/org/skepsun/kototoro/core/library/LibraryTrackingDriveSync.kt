@@ -1,0 +1,105 @@
+package org.skepsun.kototoro.core.library
+
+import org.skepsun.kototoro.core.db.MangaDatabase
+import org.skepsun.kototoro.core.db.entity.MangaPrefsEntity
+import org.skepsun.kototoro.core.db.entity.TrackingSiteLinkEntity
+import org.skepsun.kototoro.core.db.entity.TrackingSiteUnlinkEntity
+import org.skepsun.kototoro.sync.google.data.model.SyncContent
+import org.skepsun.kototoro.sync.google.data.model.SyncTrackingBinding
+import org.skepsun.kototoro.sync.google.data.model.SyncTrackingCatalogItem
+import org.skepsun.kototoro.sync.google.domain.GoogleDriveSyncMerger
+import org.skepsun.kototoro.sync.google.domain.SyncContentStore
+import org.skepsun.kototoro.sync.google.domain.importSyncContent
+
+/** Shared by both writers. Bookmarks, account tokens/lists, and automatic matches are not transferred. */
+suspend fun MangaDatabase.dumpDriveTrackingBindings(): List<SyncTrackingBinding> {
+    val tracking = getTrackingSiteDao()
+    val manual = tracking.findManualLinks()
+    val removals = tracking.findUnlinks()
+    val ids = (manual.map { it.mangaId } + removals.map { it.mangaId }).distinct()
+    val owners = ids.chunked(500).flatMap { getMangaDao().findEntitiesByIds(it) }.associateBy { it.id }
+    val prefs = manual.map { it.mangaId }.distinct().chunked(500)
+        .flatMap { getPreferencesDao().findByIds(it) }.associateBy { it.mangaId }
+    val items = manual.groupBy { it.service }.flatMap { (service, links) ->
+        tracking.findItems(service, links.map { it.remoteId }.distinct())
+    }.associateBy { it.service to it.remoteId }
+    val links = manual.mapNotNull { link ->
+        val owner = owners[link.mangaId] ?: return@mapNotNull null
+        val pref = prefs[link.mangaId]
+        SyncTrackingBinding(
+            owner = SyncContent(owner), service = link.service, remoteId = link.remoteId,
+            createdAt = link.createdAt, updatedAt = link.updatedAt,
+            useMetadata = pref?.metadataSourceKind == "tracking" && pref.metadataSourceService == link.service &&
+                pref.metadataSourceRemoteId == link.remoteId,
+            item = items[link.service to link.remoteId]?.let(::SyncTrackingCatalogItem),
+        )
+    }
+    val unlinks = removals.mapNotNull { removal ->
+        val owner = owners[removal.mangaId] ?: return@mapNotNull null
+        SyncTrackingBinding(owner = SyncContent(owner), service = removal.service, updatedAt = removal.removedAt)
+    }
+    return GoogleDriveSyncMerger.compactTrackingBindings(links + unlinks)
+}
+
+/** Call inside the host's existing database write transaction. */
+suspend fun MangaDatabase.applyDriveTrackingBindings(
+    rows: List<SyncTrackingBinding>,
+    content: SyncContentStore,
+) {
+    val tracking = getTrackingSiteDao()
+    val prefs = getPreferencesDao()
+    val localIds = HashMap<String, Long>()
+    for (row in GoogleDriveSyncMerger.compactTrackingBindings(rows)) {
+        // Import this owner independently. The main snapshot may have reused its numeric id for a different work.
+        val localId = localIds[row.identity.first] ?: importSyncContent(listOf(row.owner), content)
+            .localIdOf(row.owner.id)?.also { localIds[row.identity.first] = it } ?: continue
+        val owner = content.findById(localId) ?: continue
+        val localLink = tracking.findLinksByManga(row.service, localId)
+            .filter(TrackingSiteLinkEntity::isManual).maxWithOrNull(compareBy({ it.updatedAt }, { it.remoteId }))
+        val localRemoval = tracking.findUnlink(row.service, localId)
+        if ((localRemoval?.removedAt ?: 0L) >= row.updatedAt || (localLink?.updatedAt ?: 0L) > row.updatedAt) continue
+
+        val remoteId = row.remoteId
+        val pref = prefs.find(localId)
+        val wasSelectedHere = pref?.metadataSourceKind == "tracking" && pref.metadataSourceService == row.service
+        if (remoteId == null) {
+            tracking.deleteLinksByManga(row.service, localId)
+            tracking.upsertUnlink(TrackingSiteUnlinkEntity(row.service, localId, row.updatedAt))
+            if (wasSelectedHere && pref != null) prefs.upsert(pref.withDriveSelection(null, null))
+            continue
+        }
+        if (localLink != null && localLink.updatedAt == row.updatedAt && localLink.remoteId > remoteId) continue
+        val storedItem = tracking.findItem(row.service, remoteId)
+        val item = row.item?.takeIf { it.title.isNotBlank() }?.toEntity(row.service, remoteId)
+        // MAL/Kitsu/Shikimori may reuse a catalog id across media kinds. Never replace a known different item.
+        if (item != null && runCatching { requireTrackingCatalogIdentity(storedItem, item) }.isFailure) continue
+        if (item != null && (storedItem == null || item.updatedAt > storedItem.updatedAt)) tracking.upsertItem(item)
+        if (localLink == null || localLink.remoteId != remoteId || localLink.updatedAt != row.updatedAt) {
+            tracking.deleteLinksByManga(row.service, localId)
+            tracking.upsertLink(TrackingSiteLinkEntity(row.service, remoteId, localId, owner.source, 1f, true,
+                row.createdAt.takeIf { it > 0 } ?: row.updatedAt, row.updatedAt))
+        }
+        if (localRemoval != null) tracking.deleteUnlink(row.service, localId)
+        val replacedSelectedTarget = wasSelectedHere && pref?.metadataSourceRemoteId != remoteId
+        when {
+            // Do not overwrite another explicit presentation choice (including source/base).
+            row.useMetadata && (item != null || storedItem != null) &&
+                (pref?.metadataSourceKind == null || replacedSelectedTarget) ->
+                prefs.upsert((pref ?: newDriveTrackingPrefs(localId)).withDriveSelection(row.service, remoteId))
+            replacedSelectedTarget && pref != null -> prefs.upsert(pref.withDriveSelection(null, null))
+        }
+    }
+}
+
+private fun MangaPrefsEntity.withDriveSelection(service: Int?, remoteId: Long?) = copy(
+    metadataSourceKind = if (service != null && remoteId != null) "tracking" else "base",
+    metadataSourceService = service, metadataSourceRemoteId = remoteId,
+)
+
+private fun newDriveTrackingPrefs(mangaId: Long) = MangaPrefsEntity(
+    mangaId = mangaId, mode = -1, cfBrightness = 0f, cfContrast = 0f, cfInvert = false,
+    cfGrayscale = false, cfBookEffect = false, titleOverride = null, coverUrlOverride = null,
+    contentRatingOverride = null, metadataSourceKind = null, metadataSourceService = null,
+    metadataSourceRemoteId = null, readingStatus = null, ignoredTrackingSuggestionService = null,
+    ignoredTrackingSuggestionRemoteId = null,
+)

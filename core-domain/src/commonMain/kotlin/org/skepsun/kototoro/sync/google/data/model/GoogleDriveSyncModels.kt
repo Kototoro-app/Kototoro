@@ -31,6 +31,7 @@ class GoogleDriveSyncSnapshot(
     @SerialName("favourites") val favourites: List<SyncFavourite> = emptyList(),
     @SerialName("stats") val stats: List<SyncStats> = emptyList(),
     @SerialName("feed") val feed: SyncFeedState = SyncFeedState(),
+    @SerialName("tracking_bindings") val trackingBindings: List<SyncTrackingBinding> = emptyList(),
     @SerialName("config") val config: SyncConfig? = null,
     @SerialName("repositories") val repositories: List<SyncExtensionRepo> = emptyList(),
     @SerialName("source_states") val sourceStates: List<SyncSourceState> = emptyList(),
@@ -102,6 +103,7 @@ class GoogleDriveSyncSnapshot(
             favourites = normalizedFavourites,
             stats = normalizedStats,
             feed = feed,
+            trackingBindings = trackingBindings,
             config = config,
             repositories = repositories,
             sourceStates = sourceStates,
@@ -112,6 +114,8 @@ class GoogleDriveSyncSnapshot(
 
     companion object {
         const val SCHEMA_VERSION = 2
+        /** Old clients reject this revision rather than overwrite bindings/tombstones they cannot preserve. */
+        const val TRACKING_SCHEMA_VERSION = 3
         const val NAMESPACE_CONTENT_V3 = "kototoro.content.v3"
         const val NAMESPACE_WORK_V2 = "kototoro.work.v2"
         const val SEMANTIC_SCHEMA_VERSION = 1
@@ -124,7 +128,7 @@ class GoogleDriveSyncSnapshot(
                 return false
             }
             return when (namespace) {
-                NAMESPACE_CONTENT_V3 -> schemaVersion == SCHEMA_VERSION
+                NAMESPACE_CONTENT_V3 -> schemaVersion == SCHEMA_VERSION || schemaVersion == TRACKING_SCHEMA_VERSION
                 NAMESPACE_WORK_V2 -> schemaVersion == WORK_V2_SCHEMA_VERSION || schemaVersion == SCHEMA_VERSION
                 else -> false
             }

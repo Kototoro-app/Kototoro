@@ -9,11 +9,13 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
 import kotlinx.coroutines.runBlocking
 import org.skepsun.kototoro.core.library.LibraryDriveSync
+import org.skepsun.kototoro.core.library.SourceTracking
 import org.skepsun.kototoro.core.source.SourceChapter
 import org.skepsun.kototoro.core.source.SourceContent
 import org.skepsun.kototoro.core.source.SourceRef
 import org.skepsun.kototoro.sync.google.data.GoogleDriveSyncApi
 import org.skepsun.kototoro.sync.google.data.model.*
+import org.skepsun.kototoro.sync.google.domain.GoogleDriveSyncCodec
 import org.skepsun.kototoro.sync.google.domain.GoogleDriveSyncMerger
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSTemporaryDirectory
@@ -282,6 +284,57 @@ class IosGoogleDriveSyncTest {
             assertEquals(imported.id, upload.history.single().mangaId)
             assertEquals(imported.id, upload.favourites.single().mangaId)
             assertEquals("/different", library.database.getMangaDao().find(content.id)!!.manga.url)
+        }
+    }
+
+    @Test
+    fun manualHistoryBindingRoundTripsAndUnlinkWinsOverTheStaleDevice() = runBlocking {
+        val source = SourceRef("MIHON_123", "zh", "MANGA")
+        val chapter = SourceChapter(99, "Chapter 1", 1f, 1, "/chapter", null, 1, "English", source)
+        val work = IosSourceContent(SourceContent(42, "Source title", emptySet(), "/original",
+            "https://source.invalid/original", 0f, null, null, emptySet(), null, emptySet(), source,
+            chapters = listOf(chapter)))
+        val catalog = SyncTrackingCatalogItem("Tracking title", siteUrl = "https://example.invalid/manga/91", updatedAt = 5)
+        suspend fun boundIPhoneSnapshot(ios: IosLibrary): GoogleDriveSyncSnapshot {
+            ios.recordPosition(work, IosSourceChapter(chapter), 3, 8, .5f)
+            SourceTracking(ios.database) { 10L }.bind(work.value, catalog.toEntity(2, 91), useMetadata = true)
+            return GoogleDriveSyncCodec.decode(GoogleDriveSyncCodec.encode(LibraryDriveSync(ios.database).merge(null, "ios", 10)))
+        }
+        withLibrary { ios ->
+            val wire = boundIPhoneSnapshot(ios)
+            assertEquals(GoogleDriveSyncSnapshot.TRACKING_SCHEMA_VERSION, wire.schemaVersion)
+            assertEquals(42L, wire.history.single().mangaId)
+            assertEquals(91L, wire.trackingBindings.single().remoteId)
+            withLibrary { receiver ->
+                // Models Android already storing a different work under the same numeric id.
+                receiver.database.getMangaDao().upsert(wire.content.single().toEntity()
+                    .copy(url = "/different", publicUrl = "https://source.invalid/different"))
+                val receivingSync = LibraryDriveSync(receiver.database)
+                val upload = receivingSync.merge(wire, "android", 11)
+                val mapped = upload.history.single().mangaId
+                assertTrue(mapped < 0)
+                assertTrue(receiver.database.getTrackingSiteDao().findLinksByManga(42).isEmpty())
+                val tracking = SourceTracking(receiver.database)
+                assertEquals(91L, tracking.bindings(mapped).single().remoteId)
+                assertEquals("Tracking title", tracking.selected(mapped)?.title)
+                SourceTracking(receiver.database) { 15L }.unbind(work.value.copy(id = mapped), 2)
+                assertNull(tracking.selected(mapped))
+                val afterRemoval = receivingSync.merge(wire, "android", 20)
+                assertTrue(tracking.bindings(mapped).isEmpty())
+                assertNull(afterRemoval.trackingBindings.single().remoteId)
+                assertEquals(15L, afterRemoval.trackingBindings.single().updatedAt)
+                // Old iPhone link returns in a snapshot; Android's deletion is not lost or resurrected.
+                val result = LibraryDriveSync(ios.database).merge(
+                    GoogleDriveSyncMerger.mergeSnapshots(wire, afterRemoval), "ios", 25)
+                assertTrue(SourceTracking(ios.database).bindings(42).isEmpty())
+                assertNull(SourceTracking(ios.database).selected(42))
+                assertNull(result.trackingBindings.single().remoteId)
+                // Local clock is behind the deletion already seen from Android. A new user edit still wins.
+                SourceTracking(ios.database) { 12L }.bind(work.value, catalog.copy(updatedAt = 9L).toEntity(2, 92))
+                val rebound = LibraryDriveSync(ios.database).merge(afterRemoval, "ios", 30)
+                assertEquals(92L, rebound.trackingBindings.single().remoteId)
+                assertEquals(16L, rebound.trackingBindings.single().updatedAt)
+            }
         }
     }
 
