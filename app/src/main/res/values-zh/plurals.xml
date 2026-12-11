@@ -100,4 +100,7 @@
         <item quantity="one">显示其余 %d 个来源</item>
         <item quantity="other">显示其余 %d 个来源</item>
     </plurals>
+    <plurals name="bulk_tracker_unbound_entries">
+        <item quantity="other">已同步的作品库中有 %d 个未绑定条目</item>
+    </plurals>
 </resources>

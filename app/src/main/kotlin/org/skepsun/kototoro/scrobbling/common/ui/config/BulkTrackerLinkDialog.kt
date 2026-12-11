@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -29,13 +30,16 @@ import org.skepsun.kototoro.core.ui.adaptive.TvTextButton
 
 @Composable
 internal fun BulkTrackerLinkDialog(
-    favouriteIds: Set<Long>?,
+    favouriteIds: Set<Long>,
     onDismiss: () -> Unit,
     viewModel: BulkTrackerLinkViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val preview = state as? BulkTrackerLinkState.Preview
-    var selected by remember(preview) { mutableStateOf(emptySet<BulkTrackerLink>()) }
+    // Pairs found through a link the user already confirmed start ticked; title matches do not.
+    var selected by remember(preview) {
+        mutableStateOf(preview?.matches.orEmpty().filter { it.viaSiteLink }.toSet())
+    }
     val applying = state == BulkTrackerLinkState.Applying
     val dismiss: () -> Unit = {
         if (!applying) {
@@ -67,18 +71,23 @@ internal fun BulkTrackerLinkDialog(
                     }
                 }
                 BulkTrackerLinkState.Finding -> Text(stringResource(R.string.bulk_tracker_finding))
+                BulkTrackerLinkState.Syncing -> Text(stringResource(R.string.bulk_tracker_syncing))
                 BulkTrackerLinkState.Applying -> Text(stringResource(R.string.bulk_tracker_applying))
                 is BulkTrackerLinkState.Finished -> Text(
                     stringResource(R.string.bulk_tracker_result, page.linked, page.requested),
                 )
                 BulkTrackerLinkState.Failed -> Text(stringResource(R.string.error_occurred))
                 is BulkTrackerLinkState.Preview -> {
+                    val libraryText = pluralStringResource(
+                        R.plurals.bulk_tracker_unbound_entries, page.unboundEntries, page.unboundEntries,
+                    )
                     if (page.matches.isEmpty()) {
-                        Text(stringResource(R.string.bulk_tracker_no_matches))
+                        Text(libraryText + "\n\n" + stringResource(R.string.bulk_tracker_no_matches))
                     } else {
                         LazyColumn(Modifier.heightIn(max = 380.dp)) {
                             item {
                                 Text(stringResource(R.string.bulk_tracker_review, stringResource(page.service.titleResId)))
+                                Text(libraryText, style = MaterialTheme.typography.bodySmall)
                                 val allSelected = selected.size == page.matches.size
                                 TvTextButton(onClick = {
                                     selected = if (allSelected) emptySet() else page.matches.toSet()
@@ -105,6 +114,13 @@ internal fun BulkTrackerLinkDialog(
                                             ),
                                             style = MaterialTheme.typography.bodySmall,
                                         )
+                                        if (pair.viaSiteLink) {
+                                            Text(
+                                                text = stringResource(R.string.bulk_tracker_via_link),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -125,8 +141,15 @@ internal fun BulkTrackerLinkDialog(
         },
         dismissButton = {
             if (!applying) {
-                TvTextButton(onClick = dismiss) {
-                    Text(stringResource(R.string.close))
+                Row {
+                    if (preview != null) {
+                        TvTextButton(onClick = { viewModel.syncAndPreview(preview.service, favouriteIds) }) {
+                            Text(stringResource(R.string.bulk_tracker_sync))
+                        }
+                    }
+                    TvTextButton(onClick = dismiss) {
+                        Text(stringResource(R.string.close))
+                    }
                 }
             }
         },

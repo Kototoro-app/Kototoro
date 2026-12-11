@@ -93,4 +93,7 @@
         <item quantity="one">顯示其餘 %d 個來源</item>
         <item quantity="other">顯示其餘 %d 個來源</item>
     </plurals>
+    <plurals name="bulk_tracker_unbound_entries">
+        <item quantity="other">已同步的作品庫中有 %d 個未綁定條目</item>
+    </plurals>
 </resources>

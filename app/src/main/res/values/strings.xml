@@ -4836,12 +4836,15 @@
     <string name="metadata_filter_collapsed">Collapsed</string>
     <string name="bulk_tracker_link_title">Link favorites to tracker</string>
     <string name="bulk_tracker_no_accounts">Sign in under Tracking services before linking your favorites.</string>
-    <string name="bulk_tracker_choose">Choose a tracker. This looks for unique title matches in the library already synced to this device.</string>
+    <string name="bulk_tracker_choose">Choose a tracker. Favorites are matched against the tracker library synced to this device: first by tracking-site links you already confirmed, then by titles and aliases that match exactly one entry.</string>
     <string name="bulk_tracker_finding">Looking for matching titles…</string>
     <string name="bulk_tracker_applying">Saving links…</string>
-    <string name="bulk_tracker_no_matches">No unambiguous matches. If your tracker library has not been synced, refresh it under Tracking services and try again.</string>
+    <string name="bulk_tracker_no_matches">No unambiguous matches. Refresh the library if it is out of date; works whose titles differ (for example, translated titles) can still be linked one by one from the tracker library or the details page.</string>
     <string name="bulk_tracker_review">Choose which matches in %1$s to link. Progress and status will not be updated.</string>
     <string name="bulk_tracker_pair_detail">%1$s → %2$s (#%3$d)</string>
     <string name="bulk_tracker_apply">Link selected (%1$d)</string>
     <string name="bulk_tracker_result">Linked %1$d of %2$d selected matches. Matches that changed since preview were skipped.</string>
+    <string name="bulk_tracker_syncing">Refreshing the tracker library…</string>
+    <string name="bulk_tracker_sync">Refresh library</string>
+    <string name="bulk_tracker_via_link">Already linked to this entry on the details page</string>
 </resources>
