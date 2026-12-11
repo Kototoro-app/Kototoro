@@ -73,6 +73,41 @@ final class ReaderStorageTests: XCTestCase {
         XCTAssertNil(withoutQueue.items.first { $0.id == legacy.storageMetadata.directoryID }?.metadata)
     }
 
+    func testCanonicalMangaRemovalRollsBackAndThenDeletesBothLocations() async throws {
+        let fixture = try fixture()
+        let visible = fixture.root.appendingPathComponent("Documents")
+        try FileManager.default.createDirectory(at: visible, withIntermediateDirectories: false)
+        let req = request()
+        let id = req.storageMetadata.directoryID
+        let store = ReaderStorageStore(downloads: fixture.downloads, caches: [], visibleManga: visible)
+        let privateFolder = try await completed(fixture, request: req)
+        let name = VisibleMangaStorage.name(title: "Story", chapter: "1", id: id)
+        try Data(name.utf8).write(to: privateFolder.appendingPathComponent(VisibleMangaStorage.marker))
+        let publicFolder = visible.appendingPathComponent(name)
+        try FileManager.default.createDirectory(at: publicFolder, withIntermediateDirectories: false)
+        let page = publicFolder.appendingPathComponent("001.png")
+        try Data(repeating: 1, count: 16).write(to: page)
+
+        let before = try await store.snapshot(known: [])
+        try FileManager.default.removeItem(at: page)
+        let missingPageBytes = try await store.snapshot(known: [])
+        XCTAssertEqual(before.offlineBytes - missingPageBytes.offlineBytes, 16)
+        try Data(repeating: 1, count: 16).write(to: page)
+        _ = try await store.stageRemoval(id)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: privateFolder.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: publicFolder.path))
+
+        let reopened = ReaderStorageStore(downloads: fixture.downloads, caches: [], visibleManga: visible)
+        try await reopened.recoverRemovals()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: page.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: privateFolder.path))
+        let staged = try await reopened.stageRemoval(id)
+        let token = try XCTUnwrap(staged)
+        try await reopened.commitRemoval(token)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: privateFolder.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: publicFolder.path))
+    }
+
     func testClearOnlyRemovesCacheFilesAndNeverFollowsSymbolicLinks() async throws {
         let fixture = try fixture()
         let chapter = try await completed(fixture, request: request())

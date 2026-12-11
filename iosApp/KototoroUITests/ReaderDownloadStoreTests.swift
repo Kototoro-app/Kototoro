@@ -73,44 +73,42 @@ final class ReaderDownloadStoreTests: XCTestCase {
         XCTAssertEqual(replacement?.pages, "BBBB")
     }
 
-    func testCompletedMangaCopyPublishesOnlyOrderedImagesAndPreservesUserEdits() async throws {
-        let documents = try directory()
-        defer { try? FileManager.default.removeItem(at: documents) }
-        let source = documents.appendingPathComponent(String(repeating: "a", count: 64))
+    func testVisibleFolderIsTheOnlyStoredPageDataAndOfflineReadsResolveToIt() async throws {
+        let sandbox = try directory()
+        defer { try? FileManager.default.removeItem(at: sandbox) }
+        let downloads = sandbox.appendingPathComponent("Downloads")
+        let id = String(repeating: "a", count: 64)
+        let source = sandbox.appendingPathComponent(id)
         try FileManager.default.createDirectory(at: source, withIntermediateDirectories: false)
         let hash = SHA256.hash(data: png).map { String(format: "%02x", $0) }.joined()
         let record = ReaderDownloadStore.ImageRecord(path: "\(hash).img", hash: hash, bytes: Int64(png.count))
-        try png.write(to: source.appendingPathComponent(record.path))
+        let original = source.appendingPathComponent(record.path)
+        try png.write(to: original)
         let store = ReaderDownloadStore()
-        let manifest = ReaderDownloadStore.Manifest(pages: "private page context", images: [record, record])
-        try await store.write(manifest, in: source)
+        let manifest = ReaderDownloadStore.Manifest(pages: "private context", images: [record, record])
+        try await store.write(manifest, in: source, name: "partial.json")
         try Data("private request".utf8).write(to: source.appendingPathComponent("request.json"))
 
-        let downloads = documents.appendingPathComponent("Downloads")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: downloads.path))
-        try await store.publishMangaCopy(manifest, from: source, documents: documents,
-                                         title: "../Story", chapter: "Chapter:1", staging: documents)
-        let chapter = try XCTUnwrap(FileManager.default.contentsOfDirectory(
-            at: downloads, includingPropertiesForKeys: nil
-        ).first)
-        XCTAssertEqual(chapter.lastPathComponent, "Story - Chapter 1 [aaaaaaaaaaaaaaaa]")
-        let entries = try FileManager.default.contentsOfDirectory(atPath: chapter.path).sorted()
-        XCTAssertEqual(entries, ["001.png", "002.png"])
-        let first = chapter.appendingPathComponent("001.png")
-        XCTAssertEqual(try Data(contentsOf: first), png)
-
-        let edit = Data("user edit".utf8)
-        try edit.write(to: first)
-        try await store.publishMangaCopy(manifest, from: source, documents: documents,
-                                         title: "../Story", chapter: "Chapter:1", staging: documents)
-        XCTAssertEqual(try Data(contentsOf: first), edit)
-        XCTAssertEqual(try Data(contentsOf: source.appendingPathComponent(record.path)), png)
+        try await store.finishVisibleManga(manifest, in: source, title: "../Story", chapter: "Chapter:1", root: downloads)
+        let persisted = try await ReaderDownloadStore().read(in: source)
+        let complete = try XCTUnwrap(persisted)
+        let (folder, filename) = try complete.page(at: 0, in: source, root: downloads)
+        XCTAssertEqual(folder.lastPathComponent, "Story - Chapter 1 [\(id)]")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted(), ["001.png", "002.png"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: original.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: source.appendingPathComponent("partial.json").path))
+        XCTAssertEqual(try SourceImageFile.validatedData(directory: folder, relativePath: filename,
+                                                        sha256: hash, byteSize: record.bytes), png)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: source.appendingPathComponent("request.json").path))
+        try FileManager.default.removeItem(at: folder)
+        XCTAssertThrowsError(try complete.page(at: 0, in: source, root: downloads))
     }
 
-    func testFailedMangaCopyLeavesNoVisiblePartialOrStagingDirectory() async throws {
-        let documents = try directory()
-        defer { try? FileManager.default.removeItem(at: documents) }
-        let source = documents.appendingPathComponent(String(repeating: "a", count: 64))
+    func testInterruptedPublicationDoesNotRemovePrivatePagesOrExposePartialChapter() async throws {
+        let sandbox = try directory()
+        defer { try? FileManager.default.removeItem(at: sandbox) }
+        let downloads = sandbox.appendingPathComponent("Downloads")
+        let source = sandbox.appendingPathComponent(String(repeating: "a", count: 64))
         try FileManager.default.createDirectory(at: source, withIntermediateDirectories: false)
         let hash = SHA256.hash(data: png).map { String(format: "%02x", $0) }.joined()
         let first = ReaderDownloadStore.ImageRecord(path: "\(hash).img", hash: hash, bytes: Int64(png.count))
@@ -119,19 +117,17 @@ final class ReaderDownloadStoreTests: XCTestCase {
         let missing = ReaderDownloadStore.ImageRecord(path: "\(missingHash).img", hash: missingHash, bytes: 1)
         let store = ReaderDownloadStore()
         let manifest = ReaderDownloadStore.Manifest(pages: "private page context", images: [first, missing])
-        try await store.write(manifest, in: source)
+        try await store.write(manifest, in: source, name: "partial.json")
 
         do {
-            try await store.publishMangaCopy(manifest, from: source, documents: documents,
-                                             title: "Story", chapter: "1", staging: documents)
-            XCTFail("A missing page must fail the Files copy")
+            try await store.finishVisibleManga(manifest, in: source, title: "Story", chapter: "1", root: downloads)
+            XCTFail("A missing page must prevent publishing the chapter")
         } catch {
-            let downloads = documents.appendingPathComponent("Downloads")
             XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: downloads.path), [])
-            XCTAssertFalse(try FileManager.default.contentsOfDirectory(atPath: documents.path)
-                .contains { $0.hasPrefix("manga-files-") })
+            XCTAssertFalse(FileManager.default.fileExists(atPath: source.appendingPathComponent(".visible-staging").path))
             let offline = try await store.read(in: source)
-            XCTAssertEqual(offline?.images, [first, missing])
+            XCTAssertNil(offline)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: source.appendingPathComponent("partial.json").path))
             XCTAssertEqual(try Data(contentsOf: source.appendingPathComponent(first.path)), png)
         }
     }
