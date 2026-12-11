@@ -175,6 +175,10 @@ enum ReaderDownloads {
         try Task.checkCancellation()
         let value = Manifest(pages: archive, images: records)
         try await ReaderDownloadStore.shared.write(value, in: dir)
+        if content.mediaKind == "MANGA" {
+            await ReaderDownloadStore.shared.publishMangaCopyIfAvailable(value, from: dir,
+                                                                          title: content.title, chapter: chapter.title)
+        }
     }
 }
 

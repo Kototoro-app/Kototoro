@@ -73,6 +73,69 @@ final class ReaderDownloadStoreTests: XCTestCase {
         XCTAssertEqual(replacement?.pages, "BBBB")
     }
 
+    func testCompletedMangaCopyPublishesOnlyOrderedImagesAndPreservesUserEdits() async throws {
+        let documents = try directory()
+        defer { try? FileManager.default.removeItem(at: documents) }
+        let source = documents.appendingPathComponent(String(repeating: "a", count: 64))
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: false)
+        let hash = SHA256.hash(data: png).map { String(format: "%02x", $0) }.joined()
+        let record = ReaderDownloadStore.ImageRecord(path: "\(hash).img", hash: hash, bytes: Int64(png.count))
+        try png.write(to: source.appendingPathComponent(record.path))
+        let store = ReaderDownloadStore()
+        let manifest = ReaderDownloadStore.Manifest(pages: "private page context", images: [record, record])
+        try await store.write(manifest, in: source)
+        try Data("private request".utf8).write(to: source.appendingPathComponent("request.json"))
+
+        let downloads = documents.appendingPathComponent("Downloads")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: downloads.path))
+        try await store.publishMangaCopy(manifest, from: source, documents: documents,
+                                         title: "../Story", chapter: "Chapter:1", staging: documents)
+        let chapter = try XCTUnwrap(FileManager.default.contentsOfDirectory(
+            at: downloads, includingPropertiesForKeys: nil
+        ).first)
+        XCTAssertEqual(chapter.lastPathComponent, "Story - Chapter 1 [aaaaaaaaaaaaaaaa]")
+        let entries = try FileManager.default.contentsOfDirectory(atPath: chapter.path).sorted()
+        XCTAssertEqual(entries, ["001.png", "002.png"])
+        let first = chapter.appendingPathComponent("001.png")
+        XCTAssertEqual(try Data(contentsOf: first), png)
+
+        let edit = Data("user edit".utf8)
+        try edit.write(to: first)
+        try await store.publishMangaCopy(manifest, from: source, documents: documents,
+                                         title: "../Story", chapter: "Chapter:1", staging: documents)
+        XCTAssertEqual(try Data(contentsOf: first), edit)
+        XCTAssertEqual(try Data(contentsOf: source.appendingPathComponent(record.path)), png)
+    }
+
+    func testFailedMangaCopyLeavesNoVisiblePartialOrStagingDirectory() async throws {
+        let documents = try directory()
+        defer { try? FileManager.default.removeItem(at: documents) }
+        let source = documents.appendingPathComponent(String(repeating: "a", count: 64))
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: false)
+        let hash = SHA256.hash(data: png).map { String(format: "%02x", $0) }.joined()
+        let first = ReaderDownloadStore.ImageRecord(path: "\(hash).img", hash: hash, bytes: Int64(png.count))
+        try png.write(to: source.appendingPathComponent(first.path))
+        let missingHash = String(repeating: "b", count: 64)
+        let missing = ReaderDownloadStore.ImageRecord(path: "\(missingHash).img", hash: missingHash, bytes: 1)
+        let store = ReaderDownloadStore()
+        let manifest = ReaderDownloadStore.Manifest(pages: "private page context", images: [first, missing])
+        try await store.write(manifest, in: source)
+
+        do {
+            try await store.publishMangaCopy(manifest, from: source, documents: documents,
+                                             title: "Story", chapter: "1", staging: documents)
+            XCTFail("A missing page must fail the Files copy")
+        } catch {
+            let downloads = documents.appendingPathComponent("Downloads")
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: downloads.path), [])
+            XCTAssertFalse(try FileManager.default.contentsOfDirectory(atPath: documents.path)
+                .contains { $0.hasPrefix("manga-files-") })
+            let offline = try await store.read(in: source)
+            XCTAssertEqual(offline?.images, [first, missing])
+            XCTAssertEqual(try Data(contentsOf: source.appendingPathComponent(first.path)), png)
+        }
+    }
+
     private func directory() throws -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)

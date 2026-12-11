@@ -1,5 +1,7 @@
 import Foundation
+import ImageIO
 import os
+import UniformTypeIdentifiers
 
 /// Serializes offline metadata I/O and repairs without putting whole-chapter JSON work on the UI actor.
 actor ReaderDownloadStore {
@@ -83,6 +85,81 @@ actor ReaderDownloadStore {
         if name == "chapter.json" {
             Self.invalidDirectories.withLock { _ = $0.remove(directory.standardizedFileURL) }
         }
+    }
+
+    private static let log = Logger(subsystem: "org.skepsun.kototoro.ios", category: "MangaFiles")
+
+    /// Publish only page images. The private manifest, request, queue and partial downloads
+    /// stay in Application Support; Files copies are independent of the offline cache.
+    func publishMangaCopy(_ manifest: Manifest, from directory: URL, documents: URL,
+                          title: String, chapter: String, staging: URL = FileManager.default.temporaryDirectory) throws {
+        try Task.checkCancellation()
+        try validate(manifest)
+        guard !manifest.images.isEmpty else { throw Failure.invalidManifest }
+        let id = directory.lastPathComponent
+        guard id.utf8.count == 64, id.allSatisfy({ "0123456789abcdef".contains($0) })
+        else { throw Failure.invalidManifest }
+
+        let files = FileManager.default
+        let downloads = documents.appendingPathComponent("Downloads", isDirectory: true)
+        if !files.fileExists(atPath: downloads.path) {
+            try files.createDirectory(at: downloads, withIntermediateDirectories: false)
+        }
+        let root = try downloads.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        guard root.isDirectory == true, root.isSymbolicLink != true else { throw Failure.invalidManifest }
+        let label = [title, chapter].map(Self.filesName).filter { !$0.isEmpty }.joined(separator: " - ")
+        let name = (label.isEmpty ? "Manga" : label) + " [" + String(id.prefix(16)) + "]"
+        let target = downloads.appendingPathComponent(name, isDirectory: true)
+        // Never overwrite a user's existing copy, even if they edited it in Files.
+        guard !files.fileExists(atPath: target.path) else { return }
+
+        let workspace = staging.appendingPathComponent("manga-files-" + UUID().uuidString, isDirectory: true)
+        try files.createDirectory(at: workspace, withIntermediateDirectories: false)
+        defer { try? files.removeItem(at: workspace) }
+        let width = max(3, String(manifest.images.count).count)
+        for (index, record) in manifest.images.enumerated() {
+            try Task.checkCancellation()
+            // The private directory is the only input; never read a user-edited Files copy.
+            let data = try SourceImageFile.validatedData(directory: directory, relativePath: record.path,
+                                                         sha256: record.hash, byteSize: record.bytes)
+            guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+                  let type = CGImageSourceGetType(source),
+                  let ext = UTType(type as String)?.preferredFilenameExtension,
+                  !ext.isEmpty, ext.utf8.count <= 10,
+                  ext.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) })
+            else { throw Failure.invalidManifest }
+            let page = String(index + 1)
+            let filename = String(repeating: "0", count: width - page.count) + page + "." + ext
+            try files.copyItem(at: directory.appendingPathComponent(record.path),
+                               to: workspace.appendingPathComponent(filename))
+        }
+        try Task.checkCancellation()
+        // A single move within the app container publishes the completed folder.
+        try files.moveItem(at: workspace, to: target)
+    }
+
+    func publishMangaCopyIfAvailable(_ manifest: Manifest, from directory: URL, title: String, chapter: String) {
+        do {
+            let documents = try FileManager.default.url(for: .documentDirectory, in: .userDomainMask,
+                                                        appropriateFor: nil, create: true)
+            try publishMangaCopy(manifest, from: directory, documents: documents, title: title, chapter: chapter)
+        } catch is CancellationError {
+            // The original offline chapter is already committed.
+        } catch {
+            Self.log.error("Could not publish a completed manga copy: \(error.localizedDescription, privacy: .private)")
+        }
+    }
+
+    private static func filesName(_ value: String) -> String {
+        // Strip separators, control characters and boundary dots; cap worst-case UTF-8 length
+        // for both labels plus the stable suffix (one Swift Character may have many scalars).
+        let excluded = CharacterSet.controlCharacters
+            .union(CharacterSet(charactersIn: "/\\:"))
+        var safe = ""
+        for scalar in value.unicodeScalars.prefix(26) {
+            safe.unicodeScalars.append(excluded.contains(scalar) ? " " : scalar)
+        }
+        return safe.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ".")))
     }
 
     /// Verify and copy the replacement before publishing its record.
