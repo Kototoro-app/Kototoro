@@ -480,9 +480,9 @@ class NovelReaderActivity :
                         ttsPlaybackChapterId = null
                         composeReaderViewModel.publishTtsHighlight(null, null)
                     } else if (state == org.skepsun.kototoro.reader.novel.tts.TtsState.ERROR) {
-                        // Nothing could be synthesized (no engine starts, or every request failed): say so and stop
-                        // instead of sitting on a silent "playing" session.
-                        showReaderMessage(getString(R.string.novel_reader_tts_engine_failed), 3500L)
+                        val message = ttsService?.getFailureMessage()
+                            ?: getString(R.string.novel_reader_tts_engine_failed)
+                        showReaderMessage(message, 3500L)
                         ttsService?.stopTts()
                     }
 
@@ -2710,8 +2710,9 @@ class NovelReaderActivity :
                     runOnUiThread {
                         if (voices.isNotEmpty()) {
                             val sortedVoices = voices.sortedSystemVoices()
-                            val entries = sortedVoices.map { it.systemVoiceLabel(this@NovelReaderActivity) }
-                            val values = sortedVoices.map { it.name }
+                            val entries = listOf(getString(R.string.tts_system_voice_default)) +
+                                sortedVoices.map { it.systemVoiceLabel(this@NovelReaderActivity) }
+                            val values = listOf("default") + sortedVoices.map { it.name }
 
                             val currentVoice = prefs.getString("tts_system_voice", "default") ?: "default"
                             val checkedItem = values.indexOf(currentVoice).takeIf { it >= 0 } ?: 0
@@ -2723,15 +2724,15 @@ class NovelReaderActivity :
                                 onSelected = { which ->
                                     prefs.edit().putString("tts_system_voice", values[which]).apply()
                                     dismissTtsVoiceDialog()
-                                    ttsService?.reloadEngine()
                                 },
                                 onDismiss = ::dismissTtsVoiceDialog,
                             ).withCleanup { localTts?.shutdown() }
                         } else {
                             val locales = try { localTts?.availableLanguages?.toList()?.sortedBy { it.displayName } } catch (e:Exception) { null } ?: emptyList()
                             if (locales.isNotEmpty()) {
-                                    val entries = locales.map { it.displayName }
-                                    val values = locales.map { it.toLanguageTag() }
+                                    val entries = listOf(getString(R.string.tts_system_voice_default)) +
+                                        locales.map { it.displayName }
+                                    val values = listOf("default") + locales.map { it.toLanguageTag() }
                                     val currentVoice = prefs.getString("tts_system_voice", "default") ?: "default"
                                     val checkedItem = values.indexOf(currentVoice).takeIf { it >= 0 } ?: 0
 
@@ -2742,7 +2743,6 @@ class NovelReaderActivity :
                                         onSelected = { which ->
                                             prefs.edit().putString("tts_system_voice", values[which]).apply()
                                             dismissTtsVoiceDialog()
-                                            ttsService?.reloadEngine()
                                         },
                                         onDismiss = ::dismissTtsVoiceDialog,
                                     ).withCleanup { localTts?.shutdown() }
@@ -2777,7 +2777,6 @@ class NovelReaderActivity :
                     onSelected = { which ->
                         prefs.edit().putString("tts_legado_voice", values[which]).apply()
                         dismissTtsVoiceDialog()
-                        ttsService?.reloadEngine()
                     },
                     onDismiss = ::dismissTtsVoiceDialog,
                     onManage = {

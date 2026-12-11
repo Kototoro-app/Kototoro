@@ -36,13 +36,13 @@ class TtsService : LifecycleService() {
     private var stateCollectionJob: kotlinx.coroutines.Job? = null
     private var isForegroundStarted = false
 
-    // Reader controls and TTS settings apply to the running playback without restarting synthesis.
-    private val speedListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
-        if (key == TtsPlaybackSpeed.KEY && ::ttsManager.isInitialized) {
-            ttsManager.setSpeed(TtsPlaybackSpeed.read(prefs))
-        }
-        if (key == TtsPlaybackPitch.KEY && ::ttsManager.isInitialized) {
-            ttsManager.setPitch(TtsPlaybackPitch.read(prefs))
+    // Apply speed and pitch live. Voice and provider changes start a new synthesis session.
+    private val ttsPreferencesListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
+        if (!::ttsManager.isInitialized) return@OnSharedPreferenceChangeListener
+        when (key) {
+            TtsPlaybackSpeed.KEY -> ttsManager.setSpeed(TtsPlaybackSpeed.read(prefs))
+            TtsPlaybackPitch.KEY -> ttsManager.setPitch(TtsPlaybackPitch.read(prefs))
+            "tts_engine_type", "tts_system_voice", "tts_legado_voice" -> reloadEngine()
         }
     }
 
@@ -57,7 +57,7 @@ class TtsService : LifecycleService() {
         ttsManager = createTtsManager()
         observeManagerState()
         androidx.preference.PreferenceManager.getDefaultSharedPreferences(this)
-            .registerOnSharedPreferenceChangeListener(speedListener)
+            .registerOnSharedPreferenceChangeListener(ttsPreferencesListener)
     }
 
     private fun observeManagerState() {
@@ -84,7 +84,7 @@ class TtsService : LifecycleService() {
 
     override fun onDestroy() {
         androidx.preference.PreferenceManager.getDefaultSharedPreferences(this)
-            .unregisterOnSharedPreferenceChangeListener(speedListener)
+            .unregisterOnSharedPreferenceChangeListener(ttsPreferencesListener)
         if (::ttsManager.isInitialized) {
             ttsManager.release()
         }
@@ -130,8 +130,11 @@ class TtsService : LifecycleService() {
 
     fun getTokens(): List<Token> = ttsManager.getTokens()
 
-    fun reloadEngine() {
-        val wasPlaying = ttsManager.state.value == TtsState.PLAYING
+    internal fun getFailureMessage(): String? = ttsManager.failureMessage
+
+    private fun reloadEngine() {
+        val previousState = ttsManager.state.value
+        val wasActive = previousState in setOf(TtsState.PLAYING, TtsState.BUFFERING, TtsState.PAUSED)
         val currentIndex = ttsManager.currentPlayingTokenIndex.value ?: 0
         val tokens = ttsManager.getTokens()
 
@@ -139,13 +142,8 @@ class TtsService : LifecycleService() {
         ttsManager = createTtsManager()
         observeManagerState()
 
-        // Ensure ExoPlayer is fully re-initialized before attempting to start playback again
-        if (wasPlaying && tokens.isNotEmpty()) {
-            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                if (::ttsManager.isInitialized) {
-                    startTts(tokens, currentIndex)
-                }
-            }, 300)
+        if (wasActive && tokens.isNotEmpty()) {
+            ttsManager.start(tokens, currentIndex, startPaused = previousState == TtsState.PAUSED)
         }
     }
 
@@ -175,7 +173,6 @@ class TtsService : LifecycleService() {
                 org.skepsun.kototoro.reader.novel.tts.engine.SystemTTSEngine(this)
             }
         } else {
-            val systemVoice = prefs.getString("tts_system_voice", "default") ?: "default"
             org.skepsun.kototoro.reader.novel.tts.engine.SystemTTSEngine(this)
         }
 

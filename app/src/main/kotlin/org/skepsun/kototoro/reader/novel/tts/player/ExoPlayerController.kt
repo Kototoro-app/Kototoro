@@ -4,10 +4,7 @@ import android.content.Context
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.exoplayer.ExoPlayer
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.skepsun.kototoro.reader.novel.tts.model.AudioData
@@ -22,6 +19,7 @@ class ExoPlayerController internal constructor(player: ExoPlayer) {
 
     private val _playbackCompleted = MutableStateFlow(false)
     val playbackCompleted = _playbackCompleted.asStateFlow()
+    private var inputComplete = false
 
     private val player = player.apply {
         // 允许在锁屏和后台持续播放，防止休眠
@@ -50,38 +48,39 @@ class ExoPlayerController internal constructor(player: ExoPlayer) {
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == androidx.media3.common.Player.STATE_ENDED) {
+                if (inputComplete && playbackState == androidx.media3.common.Player.STATE_ENDED) {
                     _playbackCompleted.value = true
                 }
             }
         })
     }
 
-    fun play(audioFlow: Flow<Pair<Int, AudioData>>) {
-        _playbackCompleted.value = false
-        CoroutineScope(Dispatchers.Main).launch {
-            audioFlow.collect { (index, audio) ->
-                val item = MediaItem.Builder()
-                    .setUri(audio.uri)
-                    .setMediaId(index.toString())
-                    .build()
+    suspend fun play(audioFlow: Flow<Pair<Int, AudioData>>, autoplay: Boolean) {
+        resetCompletion()
+        player.playWhenReady = autoplay
+        audioFlow.collect { (index, audio) ->
+            val item = MediaItem.Builder()
+                .setUri(audio.uri)
+                .setMediaId(index.toString())
+                .build()
 
-                player.addMediaItem(item)
+            player.addMediaItem(item)
 
-                if (player.mediaItemCount == 1) {
-                    // 第一次添加，直接准备并要求播放
-                    player.prepare()
+            if (player.mediaItemCount == 1) {
+                player.prepare()
+            } else if (player.playbackState == androidx.media3.common.Player.STATE_ENDED) {
+                // 如果因为网络慢导致已经播放完之前所有的音频而处于 ENDED 状态，此时来了新音频，如果并未被用户暂停则自动继续播放
+                if (player.playWhenReady) {
+                    player.seekToDefaultPosition(player.mediaItemCount - 1)
                     player.play()
-                } else if (player.playbackState == androidx.media3.common.Player.STATE_ENDED) {
-                    // 如果因为网络慢导致已经播放完之前所有的音频而处于 ENDED 状态，此时来了新音频，如果并未被用户暂停则自动继续播放
-                    if (player.playWhenReady) {
-                        player.seekToDefaultPosition(player.mediaItemCount - 1)
-                        player.play()
-                    }
                 }
-
-                trimQueueIfNeeded()
             }
+
+            trimQueueIfNeeded()
+        }
+        inputComplete = true
+        if (player.playbackState == androidx.media3.common.Player.STATE_ENDED) {
+            _playbackCompleted.value = true
         }
     }
 
@@ -100,10 +99,11 @@ class ExoPlayerController internal constructor(player: ExoPlayer) {
     fun stop() {
         player.stop()
         player.clearMediaItems()
-        _playbackCompleted.value = false
+        resetCompletion()
     }
 
     fun resetCompletion() {
+        inputComplete = false
         _playbackCompleted.value = false
     }
 

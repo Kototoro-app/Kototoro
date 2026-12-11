@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.map
+import org.skepsun.kototoro.reader.novel.tts.engine.SystemTTSEngine
+import org.skepsun.kototoro.reader.novel.tts.engine.SystemTtsFailure
 import org.skepsun.kototoro.reader.novel.tts.engine.TTSEngine
 import org.skepsun.kototoro.reader.novel.tts.model.AudioData
 import org.skepsun.kototoro.reader.novel.tts.model.Token
@@ -37,6 +39,8 @@ class TtsManager(
 
     private val _state = MutableStateFlow(TtsState.IDLE)
     val state = _state.asStateFlow()
+    var failureMessage: String? = null
+        private set
 
     val currentPlayingTokenIndex = playerController.currentItemIndex
 
@@ -58,7 +62,7 @@ class TtsManager(
 
     init {
         val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
-        engineId = prefs.getString("tts_engine_type", "SYSTEM") ?: "SYSTEM"
+        engineId = if (engine is SystemTTSEngine) "SYSTEM" else "LEGADO"
         voiceId = if (engineId == "LEGADO") {
             prefs.getString("tts_legado_voice", "default") ?: "default"
         } else {
@@ -80,7 +84,7 @@ class TtsManager(
         private const val TAG = "TtsManager"
     }
 
-    fun start(tokens: List<Token>, startIndex: Int) {
+    fun start(tokens: List<Token>, startIndex: Int, startPaused: Boolean = false) {
         Log.d(TAG, "start called with startIndex: $startIndex, tokens count: ${tokens.size}")
         // Cancel old operations
         shutdownCurrentSession()
@@ -93,7 +97,8 @@ class TtsManager(
         currentSession = session
         this.tokens = tokens
 
-        _state.value = TtsState.BUFFERING
+        failureMessage = null
+        _state.value = if (startPaused) TtsState.PAUSED else TtsState.BUFFERING
 
         // Create a new channel for the new session
         audioQueue = Channel(capacity = 10)
@@ -105,53 +110,53 @@ class TtsManager(
         Log.d(TAG, "Created new TtsSession with id: ${session.id}")
 
         startPrefetch(session, startIndex)
-        startPlayback(session)
+        startPlayback()
         watchPlaybackCompletion()
     }
 
     private fun startPrefetch(session: TtsSession, startIndex: Int) {
-        Log.d(TAG, "startPrefetch initiated for session ${session.id}")
+        val queue = audioQueue
+        val sessionTokens = tokens
         prefetchJob = scope.launch(Dispatchers.IO) {
             var queued = 0
-            prefetcher.prefetch(
-                session = session,
-                tokens = tokens,
-                startIndex = startIndex,
-                engineId = engineId,
-                voiceId = voiceId,
-                speed = speed,
-                pitch = pitch
-            ).collect { (index, audio) ->
-                // Crucial Race Condition Defense: Return if session has changed
-                if (session != currentSession) {
-                    Log.w(TAG, "Session mismatch detected in prefetch, discarding audio chunk for index: $index")
-                    return@collect
+            var failure: SystemTtsFailure? = null
+            try {
+                prefetcher.prefetch(
+                    session = session,
+                    tokens = sessionTokens,
+                    startIndex = startIndex,
+                    engineId = engineId,
+                    voiceId = voiceId,
+                    speed = speed,
+                    pitch = pitch,
+                ).collect { (index, audio) ->
+                    queue.send(index to audio)
+                    queued++
                 }
-
-                Log.d(TAG, "Prefetch sending chunk to audioQueue for index $index")
-                audioQueue.send(index to audio)
-                queued++
+            } catch (e: SystemTtsFailure) {
+                Log.w(TAG, "System TTS synthesis failed", e)
+                failure = e
             }
-            // Every request failed (no engine starts, or the engine rejects the text): the player would otherwise
-            // wait on an empty queue forever and the reader would sit on a silent session.
-            if (queued == 0 && session == currentSession) {
-                Log.w(TAG, "No audio synthesized for session ${session.id}; reporting an engine error")
+            if (queued == 0 || failure != null) {
                 withContext(Dispatchers.Main) {
                     if (session == currentSession) {
-                        playerController.stop()
+                        failureMessage = failure?.message
+                        shutdownCurrentSession()
                         _state.value = TtsState.ERROR
                     }
                 }
+            } else {
+                queue.close()
             }
         }
     }
 
-    private fun startPlayback(session: TtsSession) {
-        Log.d(TAG, "startPlayback initiated for session ${session.id}")
+    private fun startPlayback() {
+        val queue = audioQueue
         playbackJob = scope.launch(Dispatchers.Main) {
-            playerController.play(audioQueue.consumeAsFlow())
-            _state.value = TtsState.PLAYING
-            Log.d(TAG, "Playback flow consumption started.")
+            val autoplay = _state.value != TtsState.PAUSED
+            if (autoplay) _state.value = TtsState.PLAYING
+            playerController.play(queue.consumeAsFlow(), autoplay)
         }
     }
 
@@ -220,9 +225,7 @@ class TtsManager(
         prefetchJob?.cancel()
         playbackJob?.cancel()
         completionWatchJob?.cancel()
-        // Only close the channel — calling cancel() after close() throws
-        // CancellationException that propagates to the consumer coroutine
-        runCatching { audioQueue.close() }
+        audioQueue.cancel()
         playerController.stop()
     }
 

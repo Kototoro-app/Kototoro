@@ -1,15 +1,25 @@
 package org.skepsun.kototoro.reader.novel.tts
 
 import androidx.media3.common.PlaybackParameters
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.common.util.Util
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
+import io.mockk.slot
 import io.mockk.unmockkStatic
+import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.reader.novel.tts.player.ExoPlayerController
 
@@ -24,6 +34,27 @@ class TtsPlaybackPitchTest {
     @AfterEach
     fun tearDown() {
         unmockkStatic(Util::class)
+    }
+
+    @Test
+    fun `temporary empty playback queue cannot finish a page before synthesis finishes`() = runTest {
+        val player = mockk<ExoPlayer>(relaxed = true)
+        val listener = slot<Player.Listener>()
+        every { player.addListener(capture(listener)) } answers { }
+        every { player.playbackState } returns Player.STATE_ENDED
+        val controller = ExoPlayerController(player)
+        val synthesisFinished = CompletableDeferred<Unit>()
+        val playback = launch(start = CoroutineStart.UNDISPATCHED) {
+            controller.play(flow { synthesisFinished.await() }, autoplay = false)
+        }
+
+        verify { player.playWhenReady = false }
+        listener.captured.onPlaybackStateChanged(Player.STATE_ENDED)
+        assertFalse(controller.playbackCompleted.value)
+
+        synthesisFinished.complete(Unit)
+        playback.join()
+        assertTrue(controller.playbackCompleted.value)
     }
 
     @Test
