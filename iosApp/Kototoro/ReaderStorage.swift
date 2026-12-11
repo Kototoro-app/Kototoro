@@ -2,13 +2,14 @@ import CryptoKit
 import Foundation
 
 enum ReaderStorageError: LocalizedError, Equatable {
-    case busy, invalidPath, invalidMetadata, recoveryConflict
+    case busy, invalidPath, invalidMetadata, recoveryConflict, editedFolder
     var errorDescription: String? {
         switch self {
         case .busy: String(localized: "文件正在使用，请等待阅读或下载请求结束后再清理。")
         case .invalidPath: String(localized: "存储路径无法安全读取，原文件已保留。")
         case .invalidMetadata: String(localized: "离线文件信息无法读取，原文件已保留。")
         case .recoveryConflict: String(localized: "未完成的文件清理无法恢复，请先检查存储。")
+        case .editedFolder: String(localized: "本章文件夹在“文件”中被改动过，原文件已保留。请先把它移出下载文件夹，再删除。")
         }
     }
 }
@@ -167,6 +168,7 @@ actor ReaderStorageStore {
         let token: String
         let directoryID: String
         var committed: Bool
+        var visibleName: String? = nil
     }
 
     private struct FileRecord {
@@ -176,6 +178,7 @@ actor ReaderStorageStore {
     }
 
     private let downloads: URL
+    private let visibleManga: URL
     private let caches: [ReaderCacheLocation]
     private let files: FileManager
     private var cleanupFailure: String?
@@ -183,8 +186,10 @@ actor ReaderStorageStore {
         .isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey
     ]
 
-    init(downloads: URL, caches: [ReaderCacheLocation], files: FileManager = .default) {
+    init(downloads: URL, caches: [ReaderCacheLocation], files: FileManager = .default,
+         visibleManga: URL = VisibleMangaStorage.root) {
         self.downloads = downloads.standardizedFileURL
+        self.visibleManga = visibleManga.standardizedFileURL
         self.caches = caches
         self.files = files
     }
@@ -206,6 +211,7 @@ actor ReaderStorageStore {
             guard let metadata: ReaderStorageMetadata = try? read(folder.appendingPathComponent("download.json"),
                                                                  maximumBytes: 128 * 1024),
                   metadata.version == 1, metadata.directoryID == id else { continue }
+            guard visiblePagesPresent(in: folder) else { continue }
             let manifest = DownloadManifests.all.map { folder.appendingPathComponent($0) }
                 .first { files.fileExists(atPath: $0.path) }
             guard let manifest, let completed = try? manifest.resourceValues(forKeys: Self.keys).contentModificationDate
@@ -248,12 +254,16 @@ actor ReaderStorageStore {
             let stored: ReaderStorageMetadata? = try? read(folder.appendingPathComponent("download.json"),
                                                           maximumBytes: 128 * 1024)
             let metadata = stored.flatMap { $0.version == 1 && $0.directoryID == id ? $0 : nil } ?? known[id]
-            let completed = DownloadManifests.all.contains {
+            let completed = visiblePagesPresent(in: folder) && DownloadManifests.all.contains {
                 files.fileExists(atPath: folder.appendingPathComponent($0).path)
             }
+            let published = try? VisibleMangaStorage.folder(for: folder, root: visibleManga)
+            let visibleBytes = if let published, VisibleMangaStorage.isDirectory(published) {
+                try records(published).reduce(Int64(0)) { $0 + $1.bytes }
+            } else { Int64(0) }
             let status = completed ? String(localized: "已下载") : String(localized: "未完成的下载")
             items.append(ReaderStorageItem(
-                id: id, metadata: metadata, bytes: try records(folder).reduce(0) { $0 + $1.bytes },
+                id: id, metadata: metadata, bytes: try records(folder).reduce(visibleBytes) { $0 + $1.bytes },
                 modified: values.contentModificationDate, status: status
             ))
         }
@@ -293,14 +303,35 @@ actor ReaderStorageStore {
     func stageRemoval(_ id: String) throws -> Removal? {
         let original = try chapter(id)
         guard files.fileExists(atPath: original.path) else { return nil }
+        let visible = try VisibleMangaStorage.folder(for: original, root: visibleManga)
+            .flatMap { files.fileExists(atPath: $0.path) ? $0 : nil }
+        let manifest: ReaderDownloadStore.Manifest? = try visible.map { _ -> ReaderDownloadStore.Manifest in
+            // A stop right after publishing leaves only the download checkpoint behind.
+            let complete = original.appendingPathComponent(DownloadManifests.chapter)
+            let file = files.fileExists(atPath: complete.path)
+                ? complete : original.appendingPathComponent("partial.json")
+            return try read(file, maximumBytes: ReaderDownloadStore.maximumManifestBytes)
+        }
         let token = UUID().uuidString
-        let removal = Removal(version: 1, token: token, directoryID: id, committed: false)
+        let removal = Removal(version: 1, token: token, directoryID: id, committed: false,
+                              visibleName: visible?.lastPathComponent)
         let trash = try trashDirectory(create: true)
         try writeJournal(removal)
         do {
             try files.moveItem(at: original, to: trash.appendingPathComponent(token, isDirectory: true))
+            if let visible, let manifest {
+                let staged = trash.appendingPathComponent(token + ".manga", isDirectory: true)
+                // Check the folder that was actually moved before committing deletion.
+                guard VisibleMangaStorage.isDirectory(visible) else { throw ReaderStorageError.invalidPath }
+                try files.moveItem(at: visible, to: staged)
+                do {
+                    try ReaderDownloadStore.validateVisibleRemoval(in: staged, manifest: manifest)
+                } catch ReaderDownloadStore.Failure.visibleFolderConflict {
+                    throw ReaderStorageError.editedFolder
+                }
+            }
         } catch {
-            try? files.removeItem(at: trash.appendingPathComponent(token + ".json"))
+            try rollback(removal)
             throw error
         }
         return removal
@@ -315,6 +346,16 @@ actor ReaderStorageStore {
         if files.fileExists(atPath: staged.path) {
             guard !files.fileExists(atPath: original.path) else { throw ReaderStorageError.recoveryConflict }
             try files.moveItem(at: staged, to: original)
+        }
+        let stagedVisible = trash.appendingPathComponent(removal.token + ".manga", isDirectory: true)
+        if let name = removal.visibleName, files.fileExists(atPath: stagedVisible.path) {
+            if !files.fileExists(atPath: visibleManga.path) {
+                try files.createDirectory(at: visibleManga, withIntermediateDirectories: false)
+            }
+            guard VisibleMangaStorage.isDirectory(visibleManga) else { throw ReaderStorageError.invalidPath }
+            let visible = visibleManga.appendingPathComponent(name, isDirectory: true)
+            guard !files.fileExists(atPath: visible.path) else { throw ReaderStorageError.recoveryConflict }
+            try files.moveItem(at: stagedVisible, to: visible)
         }
         try files.removeItem(at: trash.appendingPathComponent(removal.token + ".json"))
     }
@@ -344,6 +385,10 @@ actor ReaderStorageStore {
         let trash = try trashDirectory()
         let staged = trash.appendingPathComponent(removal.token, isDirectory: true)
         if files.fileExists(atPath: staged.path) { try files.removeItem(at: staged) }
+        let stagedVisible = trash.appendingPathComponent(removal.token + ".manga", isDirectory: true)
+        if removal.visibleName != nil, files.fileExists(atPath: stagedVisible.path) {
+            try files.removeItem(at: stagedVisible)
+        }
         try files.removeItem(at: trash.appendingPathComponent(removal.token + ".json"))
     }
 
@@ -352,9 +397,18 @@ actor ReaderStorageStore {
               Self.isDirectoryID(removal.directoryID) else { throw ReaderStorageError.invalidMetadata }
         let current: Removal = try read(try trashDirectory().appendingPathComponent(removal.token + ".json"),
                                          maximumBytes: 4096)
-        guard current.version == 1, current.token == removal.token, current.directoryID == removal.directoryID
+        guard current.version == 1, current.token == removal.token, current.directoryID == removal.directoryID,
+              current.visibleName == removal.visibleName,
+              current.visibleName.map({ VisibleMangaStorage.valid($0, id: current.directoryID) }) ?? true
         else { throw ReaderStorageError.invalidMetadata }
         return current
+    }
+
+    private func visiblePagesPresent(in directory: URL) -> Bool {
+        guard files.fileExists(atPath: directory.appendingPathComponent(VisibleMangaStorage.marker).path)
+        else { return true }
+        guard let folder = try? VisibleMangaStorage.folder(for: directory, root: visibleManga) else { return false }
+        return VisibleMangaStorage.isDirectory(folder)
     }
 
     private func writeJournal(_ removal: Removal) throws {

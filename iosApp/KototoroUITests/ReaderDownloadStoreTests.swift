@@ -73,6 +73,93 @@ final class ReaderDownloadStoreTests: XCTestCase {
         XCTAssertEqual(replacement?.pages, "BBBB")
     }
 
+    func testVisibleFolderIsTheOnlyStoredPageDataAndOfflineReadsResolveToIt() async throws {
+        let sandbox = try directory()
+        defer { try? FileManager.default.removeItem(at: sandbox) }
+        let downloads = sandbox.appendingPathComponent("Downloads")
+        let id = String(repeating: "a", count: 64)
+        let source = sandbox.appendingPathComponent(id)
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: false)
+        let hash = SHA256.hash(data: png).map { String(format: "%02x", $0) }.joined()
+        let record = ReaderDownloadStore.ImageRecord(path: "\(hash).img", hash: hash, bytes: Int64(png.count))
+        let original = source.appendingPathComponent(record.path)
+        try png.write(to: original)
+        let store = ReaderDownloadStore()
+        let manifest = ReaderDownloadStore.Manifest(pages: "private context", images: [record, record])
+        try await store.write(manifest, in: source, name: "partial.json")
+        try Data("private request".utf8).write(to: source.appendingPathComponent("request.json"))
+
+        try await store.finishVisibleManga(manifest, in: source, title: "../Story", chapter: "Chapter:1", root: downloads)
+        let persisted = try await ReaderDownloadStore().read(in: source)
+        let complete = try XCTUnwrap(persisted)
+        let (folder, filename) = try complete.page(at: 0, in: source, root: downloads)
+        XCTAssertEqual(folder.lastPathComponent, "Story - Chapter 1 [\(id)]")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted(), ["001.png", "002.png"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: original.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: source.appendingPathComponent("partial.json").path))
+        XCTAssertEqual(try SourceImageFile.validatedData(directory: folder, relativePath: filename,
+                                                        sha256: hash, byteSize: record.bytes), png)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: source.appendingPathComponent("request.json").path))
+
+        let first = folder.appendingPathComponent(filename)
+        try FileManager.default.removeItem(at: first)
+        let missing = try await store.visiblePagesToRestore(in: source, manifest: complete, root: downloads)
+        XCTAssertEqual(missing, [0])
+        XCTAssertEqual(try complete.page(at: 1, in: source, root: downloads).1, "002.png")
+        try png.write(to: original)
+        try await store.restoreVisiblePage(at: 0, in: source, expected: complete, sourceDirectory: source,
+                                           replacement: record, root: downloads)
+        XCTAssertEqual(try Data(contentsOf: first), png)
+        let repaired = try await store.visiblePagesToRestore(in: source, manifest: complete, root: downloads)
+        XCTAssertEqual(repaired, [])
+
+        let edited = Data(repeating: 0, count: png.count)
+        try edited.write(to: first, options: .atomic)
+        do {
+            _ = try await store.visiblePagesToRestore(in: source, manifest: complete, root: downloads)
+            XCTFail("A same-length edit must prevent reuse")
+        } catch ReaderDownloadStore.Failure.visibleFolderConflict {}
+        do {
+            try await store.restoreVisiblePage(at: 0, in: source, expected: complete, sourceDirectory: source,
+                                               replacement: record, root: downloads)
+            XCTFail("Restoration must never overwrite a reappearing file")
+        } catch ReaderDownloadStore.Failure.visibleFolderConflict {}
+        XCTAssertEqual(try Data(contentsOf: first), edited)
+
+        try FileManager.default.removeItem(at: folder)
+        XCTAssertThrowsError(try complete.page(at: 0, in: source, root: downloads))
+        let moved = try await store.visiblePagesToRestore(in: source, manifest: complete, root: downloads)
+        XCTAssertNil(moved)
+    }
+
+    func testInterruptedPublicationDoesNotRemovePrivatePagesOrExposePartialChapter() async throws {
+        let sandbox = try directory()
+        defer { try? FileManager.default.removeItem(at: sandbox) }
+        let downloads = sandbox.appendingPathComponent("Downloads")
+        let source = sandbox.appendingPathComponent(String(repeating: "a", count: 64))
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: false)
+        let hash = SHA256.hash(data: png).map { String(format: "%02x", $0) }.joined()
+        let first = ReaderDownloadStore.ImageRecord(path: "\(hash).img", hash: hash, bytes: Int64(png.count))
+        try png.write(to: source.appendingPathComponent(first.path))
+        let missingHash = String(repeating: "b", count: 64)
+        let missing = ReaderDownloadStore.ImageRecord(path: "\(missingHash).img", hash: missingHash, bytes: 1)
+        let store = ReaderDownloadStore()
+        let manifest = ReaderDownloadStore.Manifest(pages: "private page context", images: [first, missing])
+        try await store.write(manifest, in: source, name: "partial.json")
+
+        do {
+            try await store.finishVisibleManga(manifest, in: source, title: "Story", chapter: "1", root: downloads)
+            XCTFail("A missing page must prevent publishing the chapter")
+        } catch {
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: downloads.path), [])
+            XCTAssertFalse(FileManager.default.fileExists(atPath: source.appendingPathComponent(".visible-staging").path))
+            let offline = try await store.read(in: source)
+            XCTAssertNil(offline)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: source.appendingPathComponent("partial.json").path))
+            XCTAssertEqual(try Data(contentsOf: source.appendingPathComponent(first.path)), png)
+        }
+    }
+
     private func directory() throws -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)

@@ -19,6 +19,10 @@ enum ReaderDownloads {
         guard let dir = try? directory(content: content, chapter: chapter) else { return false }
         let manifest = content.mediaKind == "NOVEL" ? NovelDownloads.manifestName : DownloadManifests.chapter
         if content.mediaKind != "NOVEL" && ReaderDownloadStore.isKnownInvalid(in: dir) { return false }
+        if FileManager.default.fileExists(atPath: dir.appendingPathComponent(VisibleMangaStorage.marker).path) {
+            guard let publicFolder = try? VisibleMangaStorage.folder(for: dir),
+                  VisibleMangaStorage.isDirectory(publicFolder) else { return false }
+        }
         return FileManager.default.fileExists(atPath: dir.appendingPathComponent(manifest).path)
     }
     static func pages(runtime: IosSources, content: IosSourceContent, chapter: IosSourceChapter) async throws -> [IosSourcePage] {
@@ -29,7 +33,13 @@ enum ReaderDownloads {
                 guard !pages.isEmpty, pages.count == manifest.images.count else {
                     throw ReaderDownloadStore.Failure.invalidManifest
                 }
-                return pages
+                if manifest.visiblePages == nil {
+                    return pages
+                }
+                if let folder = try VisibleMangaStorage.folder(for: dir), VisibleMangaStorage.isDirectory(folder) {
+                    // Missing pages fall back individually, including when the first page was removed in Files.
+                    return pages
+                }
             }
         } catch {
             try Task.checkCancellation()
@@ -46,7 +56,8 @@ enum ReaderDownloads {
         if let manifest, manifest.images.indices.contains(index) {
             let record = manifest.images[index]
             do {
-                return try await ReaderImageArtifact.load(directory: dir, relativePath: record.path,
+                let (folder, filename) = try manifest.page(at: index, in: dir)
+                return try await ReaderImageArtifact.load(directory: folder, relativePath: filename,
                                                          sha256: record.hash, byteSize: record.bytes,
                                                          cropMargins: cropMargins, displayLimit: displayLimit)
             } catch {
@@ -75,8 +86,9 @@ enum ReaderDownloads {
     static func sourceSize(content: IosSourceContent, chapter: IosSourceChapter, index: Int) async -> (width: Int, height: Int)? {
         guard let dir = try? directory(content: content, chapter: chapter),
               let manifest = try? await ReaderDownloadStore.shared.read(in: dir),
-              manifest.images.indices.contains(index) else { return nil }
-        return await ReaderImageArtifact.sourceSize(directory: dir, relativePath: manifest.images[index].path)
+              manifest.images.indices.contains(index),
+              let (folder, filename) = try? manifest.page(at: index, in: dir) else { return nil }
+        return await ReaderImageArtifact.sourceSize(directory: folder, relativePath: filename)
     }
 
     static func image(runtime: IosSources, content: IosSourceContent, chapter: IosSourceChapter,
@@ -93,7 +105,8 @@ enum ReaderDownloads {
             if let manifest = try? await ReaderDownloadStore.shared.read(in: dir), manifest.images.indices.contains(index) {
                 let record = manifest.images[index]
                 do {
-                    return try await ReaderImageArtifact.thumbnailImage(directory: dir, relativePath: record.path,
+                    let (folder, filename) = try manifest.page(at: index, in: dir)
+                    return try await ReaderImageArtifact.thumbnailImage(directory: folder, relativePath: filename,
                                                                         sha256: record.hash, byteSize: record.bytes)
                 } catch {
                     try Task.checkCancellation()
@@ -110,13 +123,41 @@ enum ReaderDownloads {
             return
         }
         let dir = try directory(content: content, chapter: chapter)
+        let store = try NativeSourceTransport.dataDirectory.appendingPathComponent("images", isDirectory: true)
         let partial = dir.appendingPathComponent("partial.json")
-        var saved: Manifest?
+        var saved: Manifest? = nil
+        var legacy = false
         if let complete = try? await ReaderDownloadStore.shared.read(in: dir) {
-            saved = complete
-        } else if FileManager.default.fileExists(atPath: partial.path) {
+            if complete.visiblePages == nil {
+                legacy = true
+                saved = complete
+            } else if let missing = try await ReaderDownloadStore.shared.visiblePagesToRestore(in: dir,
+                                                                                              manifest: complete) {
+                if missing.isEmpty { return }
+                let pages = try IosPageArchive().decode(json: complete.pages)
+                guard pages.count == complete.images.count else { throw ReaderDownloadStore.Failure.invalidManifest }
+                let available = pages.count - missing.count
+                try await progress(available, pages.count)
+                for (offset, index) in missing.enumerated() {
+                    try Task.checkCancellation()
+                    let delay = DownloadSettings.requestDelayMs
+                    if delay > 0, offset > 0 { try await Task.sleep(for: .milliseconds(delay)) }
+                    let artifact = try await DownloadSettings.withRetries {
+                        try await runtime.image(page: pages[index])
+                    }
+                    let record = ImageRecord(path: artifact.relativePath, hash: artifact.sha256,
+                                             bytes: artifact.byteSize)
+                    try await ReaderDownloadStore.shared.restoreVisiblePage(
+                        at: index, in: dir, expected: complete, sourceDirectory: store, replacement: record
+                    )
+                    try await progress(available + offset + 1, pages.count)
+                }
+                return
+            }
+        }
+        if saved == nil, FileManager.default.fileExists(atPath: partial.path) {
             saved = try? JSONDecoder().decode(Manifest.self, from: Data(contentsOf: partial))
-        } else { saved = nil }
+        }
         let pages: [IosSourcePage]
         if let checkpoint = saved, let restored = try? IosPageArchive().decode(json: checkpoint.pages),
            !restored.isEmpty, checkpoint.images.count <= restored.count {
@@ -128,7 +169,6 @@ enum ReaderDownloads {
         try Task.checkCancellation()
         guard !pages.isEmpty else { throw URLError(.zeroByteResource) }
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let store = try NativeSourceTransport.dataDirectory.appendingPathComponent("images", isDirectory: true)
         let archive = IosPageArchive().encode(pages: pages)
         if saved == nil {
             try await ReaderDownloadStore.shared.write(Manifest(pages: archive, images: []), in: dir, name: "partial.json")
@@ -174,7 +214,12 @@ enum ReaderDownloads {
         }
         try Task.checkCancellation()
         let value = Manifest(pages: archive, images: records)
-        try await ReaderDownloadStore.shared.write(value, in: dir)
+        if content.mediaKind == "MANGA", !legacy {
+            try await ReaderDownloadStore.shared.finishVisibleManga(value, in: dir,
+                                                                   title: content.title, chapter: chapter.title)
+        } else {
+            try await ReaderDownloadStore.shared.write(value, in: dir)
+        }
     }
 }
 

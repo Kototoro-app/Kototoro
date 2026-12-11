@@ -2323,6 +2323,38 @@
         }
       }
     },
+    "下载文件与原记录不符。请在“文件”中移走本章文件夹后重新下载。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The downloaded files differ from the original download. Move this chapter’s folder out of Downloads in Files, then download again."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下載檔案與原記錄不符。請在「檔案」中移走本章資料夾後重新下載。"
+          }
+        }
+      }
+    },
+    "本章文件夹在“文件”中被改动过，原文件已保留。请先把它移出下载文件夹，再删除。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This chapter’s folder was changed in Files, so it was kept. Move it out of Downloads, then delete again."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本章資料夾在「檔案」中被改動過，原檔案已保留。請先把它移出下載資料夾，再刪除。"
+          }
+        }
+      }
+    },
     "下载时间": {
       "localizations": {
         "en": {

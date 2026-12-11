@@ -184,14 +184,24 @@ enum SourceImageFile {
 
     static func validatedData(directory: URL, relativePath: String, sha256: String, byteSize: Int64) throws -> Data {
         guard sha256.utf8.count == 64, isHex64(sha256),
-              relativePath == "\(sha256).img", byteSize > 0, byteSize <= 64 * 1024 * 1024 else {
+              (relativePath == "\(sha256).img" || VisibleMangaStorage.validPage(relativePath)),
+              byteSize > 0, byteSize <= 64 * 1024 * 1024 else {
             throw failure(String(localized: "图片记录无效"))
         }
         let file = directory.appendingPathComponent(relativePath)
         let attributes = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
         guard attributes.isRegularFile == true, attributes.isSymbolicLink != true,
               attributes.fileSize.map(Int64.init) == byteSize else { throw failure(String(localized: "图片文件缺失或长度不符")) }
-        let data = try Data(contentsOf: file, options: .mappedIfSafe)
+        let data: Data
+        if VisibleMangaStorage.validPage(relativePath) {
+            // Files can edit its visible pages concurrently: do not mmap mutable files,
+            // and do not read more than the expected bounded size even if one grows.
+            let handle = try FileHandle(forReadingFrom: file)
+            defer { try? handle.close() }
+            data = try handle.read(upToCount: Int(byteSize) + 1) ?? Data()
+        } else {
+            data = try Data(contentsOf: file, options: .mappedIfSafe)
+        }
         guard Int64(data.count) == byteSize,
               hexDigest(data: data) == sha256 else {
             throw failure(String(localized: "图片文件校验失败"))
