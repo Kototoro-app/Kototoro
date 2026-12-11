@@ -4785,4 +4785,8 @@
     <string name="metadata_filter_year_next">下一年</string>
     <string name="metadata_filter_expanded">已展开</string>
     <string name="metadata_filter_collapsed">已收起</string>
+    <string name="video_download_episode_summary">1 集 · %1$s · %2$s</string>
+    <string name="video_download_size_unknown">大小未知</string>
+    <string name="video_download_size_estimated">预计大小：%1$s</string>
+    <string name="video_download_external_subtitles">下载外置字幕</string>
 </resources>

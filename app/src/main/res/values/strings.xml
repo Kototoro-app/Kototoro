@@ -4834,4 +4834,8 @@
     <string name="metadata_filter_year_next">Next year</string>
     <string name="metadata_filter_expanded">Expanded</string>
     <string name="metadata_filter_collapsed">Collapsed</string>
+    <string name="video_download_episode_summary">1 episode · %1$s · %2$s</string>
+    <string name="video_download_size_unknown">Size unknown</string>
+    <string name="video_download_size_estimated">Estimated size: %1$s</string>
+    <string name="video_download_external_subtitles">External subtitles to download</string>
 </resources>

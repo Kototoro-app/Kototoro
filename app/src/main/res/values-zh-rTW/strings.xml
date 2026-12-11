@@ -4639,4 +4639,8 @@
     <string name="reader_scaling_upsampling">放大取樣</string>
     <string name="reader_scope_default">預設</string>
     <string name="reader_scope_this_title">僅目前作品</string>
+    <string name="video_download_episode_summary">1 集 · %1$s · %2$s</string>
+    <string name="video_download_size_unknown">大小未知</string>
+    <string name="video_download_size_estimated">預估大小：%1$s</string>
+    <string name="video_download_external_subtitles">下載外掛字幕</string>
 </resources>

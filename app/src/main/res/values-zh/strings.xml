@@ -4653,4 +4653,8 @@
     <string name="search_preparing_sources">正在准备来源</string>
     <string name="search_see_all">查看全部</string>
     <string name="search_starting">正在搜索书库…</string>
+    <string name="video_download_episode_summary">1 集 · %1$s · %2$s</string>
+    <string name="video_download_size_unknown">大小未知</string>
+    <string name="video_download_size_estimated">预计大小：%1$s</string>
+    <string name="video_download_external_subtitles">下载外置字幕</string>
 </resources>

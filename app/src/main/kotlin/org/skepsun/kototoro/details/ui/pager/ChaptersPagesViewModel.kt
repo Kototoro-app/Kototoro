@@ -53,6 +53,7 @@ import org.skepsun.kototoro.download.ui.worker.DownloadTask
 import org.skepsun.kototoro.download.ui.worker.DownloadTaskKind
 import org.skepsun.kototoro.download.ui.worker.DownloadWorker
 import org.skepsun.kototoro.download.ui.worker.ExecutionChapterRef
+import org.skepsun.kototoro.download.ui.worker.VideoDownloadSubtitleSelection
 import org.skepsun.kototoro.reader.translate.data.ChapterTranslationStore
 import org.skepsun.kototoro.reader.translate.data.TranslatedChapters
 import org.skepsun.kototoro.reader.translate.data.resolveChapterTranslationKey
@@ -71,6 +72,7 @@ import org.skepsun.kototoro.parsers.model.ContentState
 import org.skepsun.kototoro.reader.ui.ReaderActivity
 import org.skepsun.kototoro.reader.ui.ReaderState
 import org.skepsun.kototoro.reader.ui.ReaderViewModel
+import org.skepsun.kototoro.video.domain.resolveDownloadVideoCandidate
 import org.skepsun.kototoro.video.domain.resolveVideoCandidates
 import org.skepsun.kototoro.video.ui.VideoPlayerActivity
 import org.skepsun.kototoro.video.ui.VideoChaptersViewModel
@@ -95,7 +97,14 @@ abstract class ChaptersPagesViewModel(
     /** Furthest chapter in saved history, or 0 when unavailable. */
     val furthestReadChapterId = MutableStateFlow(0L)
 
-    data class QualityProbeResult(val snapshot: Set<Long>, val qualities: List<String>)
+    data class VideoSubtitleOption(val key: String, val label: String)
+
+    data class QualityProbeResult(
+        val snapshot: Set<Long>,
+        val qualities: List<String>,
+        val subtitlesByQuality: Map<String?, List<VideoSubtitleOption>> = emptyMap(),
+        val defaultQuality: String? = null,
+    )
     val onShowVideoQualityDialog = MutableEventFlow<QualityProbeResult>()
 
     /** Sizes of the quality options of the open quality dialog, keyed by option title; filled in as they are measured. */
@@ -567,16 +576,35 @@ abstract class ChaptersPagesViewModel(
             val chapter = chapters.value.find { it.chapter.id == chapterId }?.chapter ?: return@launchJob
             val repo = mangaRepositoryFactory.create(manga.source)
 
-            val options = runCatchingCancellable {
-                repo.resolveVideoCandidates(chapter)
-                    .filter { it.title.trim().isNotEmpty() }
-                    .distinctBy { it.title.trim() }
-            }.getOrNull().orEmpty()
+            val candidates = runCatchingCancellable { repo.resolveVideoCandidates(chapter) }.getOrNull().orEmpty()
+            val options = candidates.filter { it.title.isNotBlank() }.distinctBy { it.title.trim() }
 
             videoQualitySizeJob?.cancel()
             videoQualitySizes.value = emptyMap()
             // An empty list falls back to the default flow without a specific quality.
-            onShowVideoQualityDialog.call(QualityProbeResult(snapshot, options.map { it.title.trim() }))
+            val defaultQuality = if (snapshot.size == 1) {
+                resolveDownloadVideoCandidate(candidates, null, settings.preferredDownloadVideoQuality)
+                    ?.title?.trim()?.takeIf(String::isNotEmpty)
+            } else {
+                null
+            }
+            val subtitlesByQuality = if (snapshot.size == 1) {
+                val selections = listOf<String?>(null) + options.map { it.title.trim() }
+                selections.associateWith { quality ->
+                    resolveDownloadVideoCandidate(candidates, quality, settings.preferredDownloadVideoQuality)
+                        ?.subtitleTracks.orEmpty().mapNotNull { subtitle ->
+                            if (subtitle.uri == null) return@mapNotNull null
+                            val key = VideoDownloadSubtitleSelection.key(subtitle.languageTag, subtitle.label)
+                                ?: return@mapNotNull null
+                            VideoSubtitleOption(key, subtitle.label.ifBlank { subtitle.languageTag.orEmpty() })
+                        }.distinctBy(VideoSubtitleOption::key)
+                }
+            } else {
+                emptyMap()
+            }
+            onShowVideoQualityDialog.call(
+                QualityProbeResult(snapshot, options.map { it.title.trim() }, subtitlesByQuality, defaultQuality),
+            )
             if (options.isNotEmpty()) {
                 videoQualitySizeJob = viewModelScope.launch(Dispatchers.IO) {
                     videoQualitySizeProber.measureEach(options) { title, size ->
@@ -587,7 +615,12 @@ abstract class ChaptersPagesViewModel(
         }
     }
 
-    fun download(snapshot: Set<Long>, isMeteredNetworkAllowed: Boolean, preferredQuality: String? = null) {
+    fun download(
+        snapshot: Set<Long>,
+        isMeteredNetworkAllowed: Boolean,
+        preferredQuality: String? = null,
+        videoSubtitleSelection: String? = null,
+    ) {
         val manga = mangaDetails.value?.toContent() ?: return
         val items = chapters.value.filter { it.chapter.id in snapshot }
 
@@ -602,6 +635,7 @@ abstract class ChaptersPagesViewModel(
                 format = null,
                 allowMeteredNetwork = isMeteredNetworkAllowed,
                 preferredQuality = preferredQuality,
+                videoSubtitleSelection = videoSubtitleSelection,
         )
         launchJob(Dispatchers.Default) {
             downloadScheduler.schedule(setOf(manga to task))

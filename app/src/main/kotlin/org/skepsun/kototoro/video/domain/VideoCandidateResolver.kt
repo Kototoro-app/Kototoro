@@ -146,3 +146,24 @@ fun VideoCandidate.toOkHttpHeaders(): Headers? {
     val headerMap = headers?.takeIf { it.isNotEmpty() } ?: return null
     return Headers.headersOf(*headerMap.flatMap { listOf(it.key, it.value) }.toTypedArray())
 }
+
+/** Shared by the single-episode preview and the download worker; order is the source fallback. */
+internal fun resolveDownloadVideoCandidate(
+    candidates: List<VideoCandidate>,
+    preferredQuality: String?,
+    globalPreferences: String,
+): VideoCandidate? {
+    fun match(preference: String?): VideoCandidate? {
+        val preferred = preference?.trim()?.takeIf(String::isNotEmpty) ?: return null
+        return candidates.firstOrNull { candidate ->
+            candidate.title.contains(preferred, ignoreCase = true) ||
+                candidate.resolution?.let { "${it}p".contains(preferred, ignoreCase = true) } == true
+        }
+    }
+    val exact = preferredQuality?.trim()?.takeIf(String::isNotEmpty)?.let { title ->
+        candidates.firstOrNull { it.title.trim().equals(title, ignoreCase = true) }
+    }
+    return exact ?: match(preferredQuality)
+        ?: globalPreferences.split(',').firstNotNullOfOrNull(::match)
+        ?: candidates.firstOrNull()
+}
