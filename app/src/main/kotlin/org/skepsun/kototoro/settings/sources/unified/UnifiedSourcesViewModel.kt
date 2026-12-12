@@ -46,6 +46,7 @@ import org.skepsun.kototoro.core.util.ext.getDisplayMessage
 import org.skepsun.kototoro.core.db.entity.JsonSourceEntity
 import org.skepsun.kototoro.core.db.entity.JsonSourceType
 import org.skepsun.kototoro.core.extensions.GlobalExtensionManager
+import org.skepsun.kototoro.extensions.repo.MAX_REPOSITORY_PROBE_BYTES
 import org.skepsun.kototoro.core.extensions.SourceInputIntent
 import org.skepsun.kototoro.core.extensions.countSourceEntries
 import org.skepsun.kototoro.core.extensions.detectSourceInput
@@ -776,50 +777,64 @@ class UnifiedSourcesViewModel @Inject constructor(
         }
     }
 
-    /**
-     * The daily add entry: one address, no kind question.
-     *
-     * [loadRepositoryText] fetches (or opens) the body, the shared rules say which format it is, and the screen then
-     * continues down the ordinary add path for that kind — same third-party notice, same install policy. An address
-     * whose body says nothing recognisable keeps the manual kind picker instead of a guess, because the wrong parser
-     * fails much later and much less clearly.
-     */
+    /** Recognition is read-only. The normal add flow still owns disclosure, trust and installation. */
     fun resolveSourceAddress(url: String, title: String? = null) {
         launchLoadingJob(Dispatchers.IO) {
-            val cleanUrl = url.trim()
-            if (cleanUrl.isBlank()) return@launchLoadingJob
+            val input = url.trim()
+            if (input.isBlank()) return@launchLoadingJob
+            val uri = Uri.parse(input)
+            val link = if (uri.host == "add-repo" && uri.scheme in setOf("kototoro", "tachiyomi", "aniyomi", "anikku")) {
+                UnifiedAddRepoDeepLinkParser.fromUri(uri)
+            } else null
+            val cleanUrl = link?.url ?: input
             if (detectSourceInput(cleanUrl) == SourceInputIntent.EXTENSION_FILE) {
                 emitMessage(appContext.getString(R.string.unified_sources_address_is_file))
                 return@launchLoadingJob
             }
-            // A protobuf index names its format by itself, and it is binary: reading it as text would only produce
-            // garbage for the sniffer to reject.
-            resolveSourceKindWithoutBody(cleanUrl)?.let { kind ->
-                _events.emit(UnifiedSourcesEvent.SourceAddressResolved(kind, cleanUrl, title))
+            if (cleanUrl.repositoryHttpUrl() == null) {
+                emitMessage(appContext.getString(R.string.extension_repo_invalid_url_message))
                 return@launchLoadingJob
             }
-            val body = runCatching { loadRepositoryText(cleanUrl) }
-                .getOrElse { error ->
-                    emitMessage(error.getDisplayMessage(appContext.resources))
-                    return@launchLoadingJob
+            val explicit = link?.kind ?: link?.let { UnifiedAddRepoDeepLinkParser.kindFromScheme(uri.scheme) }
+            var missingStatus: Int? = null
+            val result = try {
+                resolveRepositoryAddress(cleanUrl, explicit) { candidate ->
+                    legadoHttpClient.get(candidate).use { response ->
+                        missingStatus = response.code.takeIf { it == 404 || it == 410 }
+                        if (missingStatus != null) return@use null
+                        require(response.isSuccessful) {
+                            appContext.getString(R.string.unified_sources_http_error, response.code)
+                        }
+                        val source = response.body.source()
+                        require(!source.request(MAX_REPOSITORY_PROBE_BYTES + 1L)) {
+                            appContext.getString(R.string.unified_sources_address_unrecognised)
+                        }
+                        source.readByteArray()
+                    }
                 }
-            val kind = resolveSourceKindForBody(body)
-            if (kind == null) {
-                emitMessage(appContext.getString(R.string.unified_sources_address_unrecognised))
-                _events.emit(UnifiedSourcesEvent.SourceAddressUnrecognised)
-            } else {
-                val names = previewSourceNames(kind, body, cleanUrl)
-                val count = if (names.isNotEmpty()) names.size else countSourceEntries(body)
-                _events.emit(
-                    UnifiedSourcesEvent.SourceAddressResolved(
-                        kind = kind,
-                        url = cleanUrl,
-                        title = title,
-                        previewCount = count,
-                        previewNames = names,
-                    ),
-                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                emitMessage(e.getDisplayMessage(appContext.resources))
+                _events.emit(UnifiedSourcesEvent.SourceAddressUnrecognised(cleanUrl, title))
+                return@launchLoadingJob
             }
+            if (result == null) {
+                emitMessage(missingStatus?.let { appContext.getString(R.string.unified_sources_http_error, it) }
+                    ?: appContext.getString(R.string.unified_sources_address_unrecognised))
+                _events.emit(UnifiedSourcesEvent.SourceAddressUnrecognised(cleanUrl, title))
+                return@launchLoadingJob
+            }
+            val names = result.preview?.let { previewSourceNames(result.kind, it, result.url) }.orEmpty()
+            _events.emit(
+                UnifiedSourcesEvent.SourceAddressResolved(
+                    kind = result.kind,
+                    url = result.url,
+                    title = title,
+                    previewCount = if (names.isNotEmpty()) names.size else result.preview?.let { countSourceEntries(it) } ?: 0,
+                    previewNames = names,
+                ),
+            )
         }
     }
 
@@ -2964,18 +2979,7 @@ private fun normalizeRepositoryUrlForAction(url: String): String {
         .trimEnd('/')
 }
 
-private fun String.isMacCmsApiUrlForAction(): Boolean {
-    val uri = runCatching { Uri.parse(trim()) }.getOrNull() ?: return false
-    if (uri.scheme.isNullOrBlank() || uri.host.isNullOrBlank()) {
-        return false
-    }
-    val path = "/" + uri.path.orEmpty().trimStart('/').lowercase()
-    return path.startsWith("/api.php/provide/vod") ||
-        path.startsWith("/index.php/api/vod") ||
-        path.startsWith("/api/vod") ||
-        path.startsWith("/provide/vod") ||
-        path.contains(".php/provide/vod")
-}
+private fun String.isMacCmsApiUrlForAction() = resolveSourceKindWithoutBody(this) == UnifiedSourceKind.TVBOX
 
 private fun repositoryTitleForAction(url: String, fallback: String): String {
     val uri = runCatching { Uri.parse(url) }.getOrNull()
