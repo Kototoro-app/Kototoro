@@ -39,8 +39,8 @@ import org.skepsun.kototoro.core.util.ext.isFileUri
 import org.skepsun.kototoro.core.util.ext.isImage
 import org.skepsun.kototoro.core.util.ext.isRegularFile
 import org.skepsun.kototoro.core.util.ext.isZipUri
-import org.skepsun.kototoro.core.util.zip.ZipEntryNames
 import org.skepsun.kototoro.core.util.zip.ZIP_ROOT_PATH
+import org.skepsun.kototoro.core.util.zip.ZipEntryNames
 import org.skepsun.kototoro.core.util.zip.toZipEntryPath
 import org.skepsun.kototoro.core.util.zip.zipEntryName
 import org.skepsun.kototoro.core.util.ext.printStackTraceDebug
@@ -371,7 +371,9 @@ class LocalContentParser {
                         val relative = if (p.root == rootPath.root) p.relativeTo(rootPath) else p
                         val s = if (fileSystem == FileSystem.SYSTEM) {
                             relative.toString().removePrefix(Path.DIRECTORY_SEPARATOR)
-                        } else relative.zipEntryName()
+                        } else {
+                            relative.zipEntryName()
+                        }
                         val chapter = ContentChapter(
                             id = "$i$s".longHashCode(),
                             title = entryNames.value.display(p.name)
