@@ -1165,6 +1165,7 @@ private struct PluginMarketContent: View {
                                     Spacer()
                                     action(site).font(.subheadline).foregroundStyle(Color.accentColor)
                                 }
+                                .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain).accessibilityIdentifier("market.site.\(site.id)")
                         }
