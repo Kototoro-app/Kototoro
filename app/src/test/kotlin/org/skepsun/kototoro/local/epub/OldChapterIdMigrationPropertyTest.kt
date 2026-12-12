@@ -21,7 +21,7 @@ class OldChapterIdMigrationPropertyTest : StringSpec({
     
     val chapterIdGenerator = ChapterIdGeneratorImpl()
     
-    "migration can extract parent ID from old chapter ID using old formula".config(invocations = 100) {
+    "migration can extract parent ID from old chapter ID using old formula" {
         checkAll(
             Arb.long(1L..1_000_000L), // parentChapterId
             Arb.int(0..999) // chapterIndex (valid range)
@@ -40,7 +40,7 @@ class OldChapterIdMigrationPropertyTest : StringSpec({
         }
     }
     
-    "migration attempts to find equivalent chapter for any old chapter ID".config(invocations = 100) {
+    "migration attempts to find equivalent chapter for any old chapter ID" {
         checkAll(
             Arb.long(1L..999_999L), // parentChapterId (must be < 1,000,000)
             Arb.int(0..10) // chapterIndex
@@ -66,7 +66,7 @@ class OldChapterIdMigrationPropertyTest : StringSpec({
         }
     }
     
-    "migration handles chapter IDs with different formulas gracefully".config(invocations = 100) {
+    "migration handles chapter IDs with different formulas gracefully" {
         checkAll(
             Arb.long(1L..1_000_000L) // arbitrary chapter ID
         ) { arbitraryChapterId ->
@@ -84,7 +84,7 @@ class OldChapterIdMigrationPropertyTest : StringSpec({
         }
     }
     
-    "old formula and new formula produce different IDs for same inputs".config(invocations = 100) {
+    "old formula and new formula produce different IDs for same inputs" {
         checkAll(
             Arb.long(1L..999_999L), // Must be < 1,000,000
             Arb.int(0..999)
@@ -102,7 +102,7 @@ class OldChapterIdMigrationPropertyTest : StringSpec({
         }
     }
     
-    "migration can identify potential parent ID from old chapter ID".config(invocations = 100) {
+    "migration can identify potential parent ID from old chapter ID" {
         checkAll(
             Arb.long(1L..999_999L), // Must be < 1,000,000
             Arb.int(0..999)

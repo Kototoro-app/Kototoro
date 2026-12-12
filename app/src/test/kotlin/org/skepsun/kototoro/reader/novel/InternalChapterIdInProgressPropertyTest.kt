@@ -31,7 +31,7 @@ class InternalChapterIdInProgressPropertyTest : StringSpec({
      * This ensures that when the user returns to reading, they resume at the
      * correct internal chapter within the EPUB file.
      */
-    "saved progress uses internal chapter ID for EPUB internal chapters".config(invocations = 100) {
+    "saved progress uses internal chapter ID for EPUB internal chapters" {
         checkAll(
             Arb.long(1L..999_999L),  // parent chapter ID
             Arb.int(0..999),          // chapter index within EPUB
@@ -64,7 +64,7 @@ class InternalChapterIdInProgressPropertyTest : StringSpec({
      * This ensures we don't accidentally confuse parent and internal chapters
      * when restoring reading progress.
      */
-    "internal chapter ID is different from parent chapter ID".config(invocations = 100) {
+    "internal chapter ID is different from parent chapter ID" {
         checkAll(
             Arb.long(1L..999_999L),  // parent chapter ID
             Arb.int(1..999)           // chapter index (excluding 0 which might be close)

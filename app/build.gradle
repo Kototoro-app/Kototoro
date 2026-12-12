@@ -218,11 +218,20 @@ android {
 		checkReleaseBuilds false
 		disable 'MissingTranslation', 'PrivateResource', 'SetJavaScriptEnabled', 'SimpleDateFormat'
 	}
+	def extendedPropertyTests = providers.gradleProperty('kototoro.extendedPropertyTests')
+		.map { it.toBoolean() }
+		.getOrElse(false)
 	testOptions {
 		unitTests.includeAndroidResources true
 		unitTests.returnDefaultValues true
 		unitTests.all {
 			useJUnitPlatform()
+			systemProperty 'kotest.framework.classpath.scanning.autoscan.disable', 'true'
+			if (extendedPropertyTests) {
+				// Match the largest former 100 x 1,000 budget without repeating fixture setup.
+				systemProperty 'kotest.proptest.default.iteration.count', '100000'
+			}
+			maxParallelForks = Math.max(1, Math.min(2, Runtime.runtime.availableProcessors().intdiv(2)))
 		}
 		animationsDisabled = true
 	}
