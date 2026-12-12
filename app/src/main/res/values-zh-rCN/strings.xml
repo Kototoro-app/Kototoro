@@ -3289,6 +3289,7 @@
     <string name="trust_and_add">信任并添加</string>
     <string name="trust_extension_repository">信任仓库指纹</string>
     <string name="trust_extension_repository_message">仓库: %1$s\n网站: %2$s\nSHA-256 指纹:\n%3$s\n\n请在信任此仓库前与发布者核实该指纹。</string>
+    <string name="trust_extension_repository_without_fingerprint_message">仓库：%1$s\n仓库地址：%2$s\n\n此仓库未提供可供核对的 SHA-256 签名指纹。请确认你认识并信任这个地址后再添加。</string>
     <string name="tts_audio_cache">TTS 音频缓存</string>
     <string name="tts_audio_cache_limit">TTS 音频缓存限制</string>
     <string name="two_page_scroll_sensitivity">双页滚动灵敏度</string>

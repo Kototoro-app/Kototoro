@@ -64,6 +64,7 @@ import org.skepsun.kototoro.extensions.repo.ExternalExtensionRepo
 import org.skepsun.kototoro.settings.compose.SettingsAlertDialog
 import org.skepsun.kototoro.settings.compose.SettingsDialogActionButton
 import org.skepsun.kototoro.settings.sources.extensions.formatExtensionFingerprint
+import org.skepsun.kototoro.settings.sources.extensions.sha256FingerprintForTrustDialog
 
 @Composable
 internal fun <T> UnifiedSelectionDialog(
@@ -552,13 +553,22 @@ internal fun UnifiedTrustRepositoryDialog(
             )
         },
         text = {
+            val fingerprint = repo.type.sha256FingerprintForTrustDialog(repo.signingKeyFingerprint)
             Text(
-                text = stringResource(
-                    R.string.trust_extension_repository_message,
-                    repo.displayName,
-                    repo.website,
-                    repo.signingKeyFingerprint.formatExtensionFingerprint(),
-                ),
+                text = if (fingerprint != null) {
+                    stringResource(
+                        R.string.trust_extension_repository_message,
+                        repo.displayName,
+                        repo.website,
+                        fingerprint,
+                    )
+                } else {
+                    stringResource(
+                        R.string.trust_extension_repository_without_fingerprint_message,
+                        repo.displayName,
+                        repo.baseUrl,
+                    )
+                },
             )
         },
     )
