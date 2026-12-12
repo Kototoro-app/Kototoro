@@ -140,9 +140,8 @@ class KototoroImagePipelineAdapter(
     @Volatile
     private var desiredReadiness: Map<PageId, PrefetchReadiness>? = null
 
-    /** Camera scale of the last settle, fed into the decode plan so zoom resolves its own LOD. */
     @Volatile
-    private var cameraScale: Float = 1f
+    private var decodeCamera = ReaderDecodeCamera(1f)
 
     /**
      * Limits reported by the renderer that will draw these bitmaps.
@@ -432,8 +431,7 @@ class KototoroImagePipelineAdapter(
                 val trace = ReaderPhaseTrace.begin(ReaderPhaseTrace.DECODE_ASSET)
                 // A decode that hits the memory cache finishes in a few milliseconds, so publishing a
                 // loading state up front made every warm page turn flash the "加载中…" overlay over a
-                // page that was already decoded (the paged window only prefetches neighbours as
-                // SOURCE_READY, so the decode starts exactly at the turn). The state is therefore
+                // page that was already decoded (e.g. with reduced preloading). The state is therefore
                 // published only once the wait becomes perceptible; a genuinely slow page still gets
                 // its indicator, just not before it is worth showing.
                 // Progress reports go through the same gate as the initial publish. `observe` emits
@@ -511,6 +509,7 @@ class KototoroImagePipelineAdapter(
                                     orientationDegrees = initialSource.geometry.orientationDegrees,
                                 )
                                 val vpSize = viewportSizeProvider()
+                                val cameraScale = decodeCamera.scaleFor(pageId)
                                 val rasterFormat = if (bitmapConfig == Bitmap.Config.RGB_565) {
                                     RasterFormat.RGB_565
                                 } else {
@@ -979,7 +978,7 @@ class KototoroImagePipelineAdapter(
      * dropped when that level actually changes. Same intent, without rebuilding grids under a moving
      * camera - the experiment that did rebuild per frame launched 26k decodes for zero frame gain.
      */
-    private fun updateTileLadders(scale: Float) {
+    private fun updateTileLadders(camera: ReaderDecodeCamera) {
         val vpWidth = viewportSizeProvider().width.coerceAtLeast(100)
         for ((pageId, asset) in cachedAssets) {
             if (asset !is ReaderImageAsset.Tiled) continue
@@ -987,7 +986,7 @@ class KototoroImagePipelineAdapter(
             val ladder = resolveTileLadder(
                 sourceContentWidthPx = asset.grid.pageSize.width,
                 viewportWidthPx = vpWidth,
-                cameraScale = scale,
+                cameraScale = camera.scaleFor(pageId),
                 currentSampleSize = currentSampleSize,
             )
             var updated = asset
@@ -1022,13 +1021,17 @@ class KototoroImagePipelineAdapter(
         }
     }
 
-    fun onCameraSettled(snapshot: ReaderCameraSnapshot, scene: ReaderScene? = null) {
-        val scale = snapshot.scale
+    fun onCameraSettled(
+        snapshot: ReaderCameraSnapshot,
+        scene: ReaderScene? = null,
+        activePageIds: List<PageId>? = null,
+    ) {
+        val camera = ReaderDecodeCamera(snapshot.scale, activePageIds)
         val visibleBounds = snapshot.visibleBoundsInScene
         // The camera feeds the next decode plan (sampled pages re-acquire at their own LOD) and the
         // tile ladder, so a zoomed page is painted from its own level instead of the fit one.
-        cameraScale = scale
-        updateTileLadders(scale)
+        decodeCamera = camera
+        updateTileLadders(camera)
 
         // Sharp tiles for the magnified band start decoding at settle instead of waiting for the next
         // debounced visible-frame tick. Both layers are requested for every visible frame anyway
@@ -1057,6 +1060,7 @@ class KototoroImagePipelineAdapter(
                 is ReaderImageAsset.AndroidBitmap -> asset.bitmap.width
                 else -> continue
             }
+            val scale = camera.scaleFor(pageId)
             val lastAttempt = zoomReacquireTargets[pageId]
             if (shouldAttemptZoomReacquire(scale, decodedWidth, viewportWidth, lastAttempt)) {
                 zoomReacquireTargets[pageId] = (viewportWidth * scale).toInt()
@@ -1064,6 +1068,18 @@ class KototoroImagePipelineAdapter(
             }
         }
     }
+}
+
+/**
+ * A paged zoom belongs to one slot, which may contain two pages. Neighbours are prepared at fit
+ * scale so zooming cannot force a fresh load for a hidden page. Continuous readers share a camera.
+ */
+internal class ReaderDecodeCamera(
+    private val scale: Float,
+    private val activePageIds: List<PageId>? = null,
+) {
+    fun scaleFor(pageId: PageId): Float =
+        if (activePageIds == null || pageId in activePageIds) scale else 1f
 }
 
 /** Same grid at another level: the lattice, geometry and gutters describe the page, not the LOD. */

@@ -3,6 +3,7 @@ package org.skepsun.kototoro.reader.image
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.reader.core.PageId
 
 /**
  * Zoom must not silently present an upscaled bitmap.
@@ -15,6 +16,19 @@ import org.junit.jupiter.api.Test
 class ReaderZoomReacquirePolicyTest {
 
     private val viewportWidth = 1280
+
+    @Test
+    fun `only pages in the zoomed spread qualify for a higher resolution decode`() {
+        val spread = ReaderDecodeCamera(3f, listOf(PageId(1), PageId(2)))
+        fun needsDecode(camera: ReaderDecodeCamera, page: Long) =
+            shouldAttemptZoomReacquire(camera.scaleFor(PageId(page)), 1500, viewportWidth, null)
+
+        assertFalse(needsDecode(spread, 0))
+        assertTrue(needsDecode(spread, 1))
+        assertTrue(needsDecode(spread, 2))
+        assertFalse(needsDecode(spread, 3))
+        assertTrue(needsDecode(ReaderDecodeCamera(3f), 3))
+    }
 
     @Test
     fun `zooming past the decoded resolution asks for a new decode`() {

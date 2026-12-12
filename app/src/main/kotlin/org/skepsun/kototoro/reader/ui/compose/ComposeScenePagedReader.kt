@@ -121,7 +121,6 @@ import org.skepsun.kototoro.reader.render.compose.tileDrawBridge
 import org.skepsun.kototoro.reader.ui.pager.ReaderPage
 import org.skepsun.kototoro.reader.ui.pager.ReaderPageSplit
 import kotlin.math.abs
-import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 private const val PAGED_PULL_THRESHOLD_FRACTION = 0.18f
@@ -195,6 +194,7 @@ fun ComposeScenePagedReader(
     onPagesChanged: (lowerKey: Long, upperKey: Long, activeKey: Long) -> Unit,
     requestedPage: Int? = null,
     requestedPageSmooth: Boolean = false,
+    onPageRequestInterrupted: () -> Unit = {},
     zoomCommand: ComposeReaderZoomCommand? = null,
     isZoomEnabled: Boolean = true,
     defaultScale: Float = 1f,
@@ -337,11 +337,12 @@ fun ComposeScenePagedReader(
     // longer hand-rolls the prefetch request list. Lookahead narrows when the user enabled
     // preload reduction (battery/data saver).
     val transitionStyle = remember(pageAnimation) { resolveScenePageTransition(pageAnimation) }
-    val resourceWindowPlanner = remember(isPreloadReductionEnabled, transitionStyle, isDoublePage, adapter) {
+    val resourceWindowPlanner = remember(isPreloadReductionEnabled, transitionStyle) {
         PagedSceneResourceWindowStrategy(
             lookaheadSlots = if (isPreloadReductionEnabled) 1 else 2,
-            prepareAdjacentSlots = transitionStyle == ScenePageTransition.COVER ||
-                (isDoublePage && !isPreloadReductionEnabled),
+            // A tap can replace the entire viewport before a cached source can be decoded.
+            // Keep just the two neighbours drawable. Cover also needs them with reduced preload.
+            prepareAdjacentSlots = !isPreloadReductionEnabled || transitionStyle == ScenePageTransition.COVER,
         )
     }
     // Gesture and decode callbacks outlive recomposition when the animation preference or scaling adapter changes.
@@ -420,6 +421,7 @@ fun ComposeScenePagedReader(
     var canvasFlingJob by remember { mutableStateOf<Job?>(null) }
     // Pointer input is a long-lived coroutine. Keep the jobs behind updated state holders so a
     // gesture that starts after recomposition sees the current animation, not a stale captured job.
+    val currentOnPageRequestInterrupted by rememberUpdatedState(onPageRequestInterrupted)
     val currentSnapAnimationJob = rememberUpdatedState(snapAnimationJob)
     val currentZoomAnimationJob = rememberUpdatedState(zoomAnimationJob)
     val flingDecay = remember { FloatExponentialDecaySpec() }
@@ -659,6 +661,7 @@ fun ComposeScenePagedReader(
                 adapter.onCameraSettled(
                     SceneImagePresentationCoordinator.createCameraSnapshot(canvasScale * layoutScale, visibleBounds),
                     scene = scene,
+                    activePageIds = slot.pageIds,
                 )
                 val frame = scene.resolve(ReaderViewport(slot.bounds))
                 // Bound the request by the camera's visible region, not by the slot's own viewport.
@@ -901,6 +904,8 @@ fun ComposeScenePagedReader(
         val currentScene = scene ?: return
         if (primaryExtent <= 0f || targetSlot < 0 || targetSlot >= currentScene.slotCount) return
         val targetOffset = (targetSlot * primaryExtent).coerceIn(0f, scrollState.maxOffset)
+        snapAnimationJob?.cancel()
+        transitionAnchorSlot = (scrollState.offset / primaryExtent).roundToInt()
         saveSlotZoom(zoomedSlotIndex, canvasScale, canvasOffsetX, canvasOffsetY)
         val updateToTargetSlot = {
             val saved = getSlotZoom(targetSlot)
@@ -916,9 +921,9 @@ fun ComposeScenePagedReader(
                 canvasOffsetY = initY
             }
             zoomedSlotIndex = targetSlot
+            transitionAnchorSlot = targetSlot
         }
         if (smooth && shouldAnimate) {
-            snapAnimationJob?.cancel()
             snapAnimationJob = coroutineScope.launch {
                 scrollState.isFlinging = true
                 try {
@@ -942,11 +947,9 @@ fun ComposeScenePagedReader(
         }
     }
 
-    // Programmatic page request
-    var previousRequestedPage by remember { mutableStateOf<Int?>(null) }
+    // The controller clears a completed request. After a swipe, the same index is a new request.
     LaunchedEffect(requestedPage, scene) {
-        if (requestedPage != null && requestedPage != previousRequestedPage && scene != null && primaryExtent > 0f) {
-            previousRequestedPage = requestedPage
+        if (requestedPage != null && scene != null && primaryExtent > 0f) {
             val targetPage = pages.getOrNull(requestedPage)
             if (targetPage != null) {
                 val targetSlot = scene.slotIndexOf(PageId(targetPage.readerKey))
@@ -1207,6 +1210,9 @@ fun ComposeScenePagedReader(
                                 continue
                             }
                             waitingForTurnInterrupt = false
+                            // Release the pending target before the controller sees the swipe's landing.
+                            // A cancelled turn can return to the same page without another page report.
+                            currentOnPageRequestInterrupted()
                             snapAnimationJob?.cancel()
                             startOffset = scrollState.offset
                             initialSlot = (startOffset / pe).roundToInt().coerceIn(0, (scene?.slotCount ?: 1) - 1)
@@ -1259,18 +1265,18 @@ fun ComposeScenePagedReader(
                             }
                         } else if (pressedCount == 1 && !isZoomGesture) {
                             val change = event.changes.first { it.pressed }
-                            val pan = event.calculatePan()
                             val isVertical = readingDirection.isVertical
-
-                            if (hypot(change.position.x - down.position.x, change.position.y - down.position.y) > viewConfiguration.touchSlop) {
-                                if (!moved) {
-                                    // The drag takes the view over: stop the turn where it got to and
-                                    // continue from there, so grabbing a turning page does not snap it
-                                    // back to the offset the finger landed on.
-                                    snapAnimationJob?.cancel()
-                                    startOffset = scrollState.offset
-                                }
+                            val pan = if (!moved) {
+                                // Match the tap grid. Finger jitter must neither move the cover nor be
+                                // counted twice when a real drag takes over from a settling animation.
+                                val distance = change.position - down.position
+                                if (maxOf(abs(distance.x), abs(distance.y)) <= viewConfiguration.touchSlop) continue
+                                snapAnimationJob?.cancel()
+                                startOffset = scrollState.offset
                                 moved = true
+                                distance
+                            } else {
+                                event.calculatePan()
                             }
 
                             val (panX, panY) = getSlotPanRanges(initialSlot, canvasScale)
@@ -1362,7 +1368,12 @@ fun ComposeScenePagedReader(
                     handleReleasePull()
 
                     if (!isZoomGesture && scene != null && scene.slotCount > 0) {
-                        if (dragState.pageOffset != 0f) {
+                        // A takeover can end back at its starting touch position halfway between slots.
+                        val needsSettle = moved && scrollState.offset != initialSlot * pe
+                        if (dragState.pageOffset != 0f || needsSettle) {
+                            // Include the lift time. Otherwise a short drag held still before release
+                            // keeps its last movement velocity and commits as a fling.
+                            pageVelocityTracker.addPosition(eventTime, Offset(velocityPosition, 0f))
                             val targetSlot = dragState.resolveTargetSlot(
                                 currentSlot = initialSlot,
                                 pageExtent = pe,
@@ -1401,8 +1412,8 @@ fun ComposeScenePagedReader(
                                             canvasOffsetY = newInitY
                                         }
                                         zoomedSlotIndex = targetSlot
-                                        transitionAnchorSlot = targetSlot
                                     }
+                                    transitionAnchorSlot = targetSlot
                                 } finally {
                                     scrollState.isFlinging = false
                                 }
