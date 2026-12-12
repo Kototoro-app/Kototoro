@@ -1678,5 +1678,6 @@ class AniListRepository @Inject constructor(
 internal fun aniListReleasedDateFilter(today: LocalDate): String {
     val tomorrow = today.plusDays(1)
     val date = tomorrow.year * 10000 + tomorrow.monthValue * 100 + tomorrow.dayOfMonth
-    return ", startDate_greater: 0, startDate_lesser: $date, status_not: NOT_YET_RELEASED"
+    // AniList rejects zero because its FuzzyDateInt scalar serializes it as 00000000.
+    return ", startDate_greater: 1, startDate_lesser: $date, status_not: NOT_YET_RELEASED"
 }

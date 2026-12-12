@@ -3457,6 +3457,7 @@
     <string name="simkl_category_movies_popular">Popular Movies</string>
     <!-- AniList discovery categories -->
     <string name="al_category_anime_trending">Trending Anime</string>
+    <string name="al_category_anime_recent">Recently Released Anime</string>
     <string name="al_category_anime_airing">Airing Schedule</string>
     <string name="al_category_anime_popular">Popular Anime</string>
     <string name="al_category_anime_top">Top Rated Anime</string>
