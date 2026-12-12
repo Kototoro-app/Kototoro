@@ -344,8 +344,8 @@ class DiscoveryFeedRowLoaderTest {
 
         val repo = mockk<ContentRepository>()
         every { repo.source } returns source
-        every { repo.sortOrders } returns setOf(SortOrder.UPDATED)
-        every { repo.defaultSortOrder } returns SortOrder.UPDATED
+        every { repo.sortOrders } returns setOf(SortOrder.POPULARITY, SortOrder.UPDATED)
+        every { repo.defaultSortOrder } returns SortOrder.POPULARITY
         every { repo.filterCapabilities } returns ContentListFilterCapabilities()
         coEvery { repo.getList(0, SortOrder.UPDATED, filter) } returns listOf(
             testContent(id = 77L, source = source),
@@ -365,6 +365,7 @@ class DiscoveryFeedRowLoaderTest {
         val settings = mockk<AppSettings>()
         every { settings.isNsfwContentDisabled } returns false
         every { settings.globalTagBlacklist } returns emptySet()
+        every { settings.getSourceSortOrder(source) } returns SortOrder.UPDATED
 
         val fetcher = DefaultDiscoveryFeedRowFetcher(
             sourceResolutionPipeline = pipeline,
@@ -374,6 +375,7 @@ class DiscoveryFeedRowLoaderTest {
             ioDispatcher = dispatcher,
         )
 
+        // The cold repository still defaults to Popular; only source settings know the saved sort.
         val items = fetcher.fetch(testRow("r1", sourceName = "MANGADEX", savedFilterId = 42))
         assertEquals(listOf(77L), items.map { it.id })
 
