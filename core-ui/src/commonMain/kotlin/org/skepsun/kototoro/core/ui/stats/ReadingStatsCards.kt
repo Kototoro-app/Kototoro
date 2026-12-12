@@ -247,6 +247,7 @@ fun StatsTimeDistributionCard(
     hourlyActivity: List<Long>,
     periodLabel: String,
     modifier: Modifier = Modifier,
+    title: String? = null,
 ) {
     val buckets = hourlyActivity.chunked(3).map { it.sum() }
     if (buckets.isEmpty()) return
@@ -254,7 +255,7 @@ fun StatsTimeDistributionCard(
     val peakIndex = buckets.indices.maxByOrNull { buckets[it] } ?: 0
     StatsCard(modifier) {
         StatsCardHeader(
-            title = uiString("stats_time_distribution"),
+            title = title ?: uiString("stats_time_distribution"),
             subtitle = uiString("stats_time_distribution_subtitle", periodLabel),
             badge = uiString(
                 "stats_peak_period",
