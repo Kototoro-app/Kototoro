@@ -145,6 +145,7 @@ class MihonIosPlatform : SourceHostPreferenceUiPlatform, SourceHostRuntimePlatfo
             routes = listOf(RoutedSourceRuntime.Route(registry::owns, runtime)),
             titles = { registry.sources().associate { it.source.name to it.title } },
             sources = { registry.installed().associate { plugin -> plugin.id to plugin.sources.map { it.source } } },
+            activeSourceOwners = { registry.sources().associate { it.source.name to it.pluginId } },
             update = { next, publish -> updatePlugins(registry, next, publish) },
             owner = registry,
         )

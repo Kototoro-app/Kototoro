@@ -117,7 +117,8 @@ class SourceHostSession private constructor(
                 val ownedRegistry = registry
                 val ownedPreferences = preferences
                 val manager = SourceHostManagement(configurationDirectory, config.copy(plugins = seedPlugins), registry,
-                    { pluginTitles.get()() }, { pluginSources.get()() }) { next, publish ->
+                    { pluginTitles.get()() }, { pluginSources.get()() },
+                    { livePlugins.get()?.activeSourceOwners?.invoke().orEmpty() }) { next, publish ->
                     require(platform is SourceHostRuntimePlatform)
                     // Prefer changing the live plugin runtimes in place; a full reopen reloads every plugin.
                     if (livePlugins.get()?.update?.invoke(next, publish) == true) return@SourceHostManagement

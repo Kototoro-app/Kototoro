@@ -44,6 +44,8 @@ class SourceHostRuntimes(
      * install time and memory flat when large parser plugins are already loaded.
      */
     val update: ((List<SourceHostPlugin>, () -> Unit) -> Boolean)? = null,
+    /** Active resolution only, not all providers. Optional for compatibility with other host platforms. */
+    val activeSourceOwners: () -> Map<String, String> = { emptyMap() },
     private val owner: Closeable,
 ) : Closeable {
     override fun close() = owner.close()
