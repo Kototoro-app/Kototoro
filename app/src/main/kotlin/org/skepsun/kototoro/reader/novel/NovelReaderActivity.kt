@@ -61,6 +61,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import android.util.SparseArray
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.*
@@ -121,6 +122,7 @@ import org.skepsun.kototoro.core.util.ext.isAnimationsEnabled
 import org.skepsun.kototoro.core.util.ext.isNightMode
 import org.skepsun.kototoro.core.util.ext.performConfirmHapticFeedback
 import org.skepsun.kototoro.core.util.ext.performRejectHapticFeedback
+import org.skepsun.kototoro.core.util.ext.processLifecycleScope
 import org.skepsun.kototoro.core.util.ext.copyToClipboard
 import org.skepsun.kototoro.core.util.ShareHelper
 import org.skepsun.kototoro.parsers.model.Content
@@ -537,7 +539,8 @@ class NovelReaderActivity :
 
     override fun onStop() {
         super.onStop()
-        finishReadingSession()
+        // Back can destroy this Activity while the final Room transaction is still queued.
+        finishReadingSession(saveScope = processLifecycleScope)
         composeReaderViewModel.clearDiscordRpc()
         if (isFinishing) {
             ttsService?.stopTts()
@@ -4614,6 +4617,7 @@ class NovelReaderActivity :
     private fun finishReadingSession(
         allowShort: Boolean = false,
         continueFromEnd: Boolean = true,
+        saveScope: CoroutineScope = lifecycleScope,
     ): Job? {
         if (!::manga.isInitialized) return null
         val mangaWithChapters = manga.copy(chapters = chapters)
@@ -4633,12 +4637,14 @@ class NovelReaderActivity :
             sessionStartState = null
             sessionStartPercent = 0f
         }
-        return lifecycleScope.launch(
+        // Capture only the repository and the completed session, not this Activity.
+        val records = readingRecordRepository
+        return saveScope.launch(
             Dispatchers.Default + CoroutineExceptionHandler { _, error ->
                 android.util.Log.e("NovelReaderActivity", "Reading record save failed", error)
             },
         ) {
-            readingRecordRepository.recordSession(
+            records.recordSession(
                 manga = mangaWithChapters,
                 startAt = startAt,
                 endAt = endAt,
