@@ -52,19 +52,31 @@ final class SourcesModel: ObservableObject {
         ("TVBOX", String(localized: "苹果 CMS / TVBox 影视"), "play.tv"),
     ]
 
-    private var kindsCache: (key: String, kinds: Set<String>)?
-
-    /// Content types among the enabled sources (adult ones only when shown), derived once per catalog/settings
-    /// change: pages ask for it several times per pass, and each pass bridged every source's type out of Kotlin.
-    func availableKinds(showAdult: Bool) -> Set<String> {
-        let key = "\(revision)|\(showAdult)"
-        if let kindsCache, kindsCache.key == key { return kindsCache.kinds }
+    struct BrowseInventory {
         var kinds = Set<String>()
+        var pins: [IosSource] = []
+        var hasOnlineSource = false
+    }
+    private var inventoryCache: (key: String, inventory: BrowseInventory)?
+
+    /// One Kotlin catalog pass per settings/catalog revision, not per hero or recommendation refresh.
+    /// Global availability must not depend on the selected Space or the content-source page's filters.
+    func browseInventory(showAdult: Bool) -> BrowseInventory {
+        let key = "\(revision)|\(showAdult)"
+        if let inventoryCache, inventoryCache.key == key { return inventoryCache.inventory }
+        var inventory = BrowseInventory()
         for source in sources where isEnabled(source) && (showAdult || !source.isAdult) {
-            kinds.insert(source.mediaKind)
+            inventory.kinds.insert(source.mediaKind)
+            if !inventory.hasOnlineSource && source.kind != "local" { inventory.hasOnlineSource = true }
+            if isPinned(source) { inventory.pins.append(source) }
         }
-        kindsCache = (key, kinds)
-        return kinds
+        inventory.pins = ordered(inventory.pins)
+        inventoryCache = (key, inventory)
+        return inventory
+    }
+
+    func availableKinds(showAdult: Bool) -> Set<String> {
+        browseInventory(showAdult: showAdult).kinds
     }
 
     func isEnabled(_ source: IosSource) -> Bool { settings[source.name]?.enabled ?? Self.defaultEnabled(source) }
@@ -334,8 +346,11 @@ struct SourcesView: View {
             BrowseHomeView(model: model, onPreview: previewTracking)
                 // Value-based like the source route, so both live in one stack path; a closure link pushed from the
                 // home's toolbar was dropped and re-pushed when a source was opened from the catalog.
-                .navigationDestination(for: SourceCatalogRoute.self) { _ in
-                    SourceCatalogView(library: library, model: model)
+                .navigationDestination(for: SourceCatalogRoute.self) { route in
+                    switch route {
+                    case .catalog: SourceCatalogView(library: library, model: model)
+                    case .market: RepositoriesView()
+                    }
                 }
                 .navigationDestination(for: SourceRoute.self) { route in
                     if let runtime = model.runtime {
@@ -478,7 +493,7 @@ struct SourceCatalogView: View {
                     if spacesEnabled { SpaceMenu() }
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    NavigationLink { RepositoriesView() } label: {
+                    NavigationLink(value: SourceCatalogRoute.market) {
                         Label("插件市场", systemImage: "shippingbox")
                     }.accessibilityIdentifier("sources.repositories")
                     displayMenu
@@ -811,8 +826,8 @@ extension SourcesView {
     }
 }
 
-/// The browse home's push to the installed-source list.
-struct SourceCatalogRoute: Hashable {}
+/// A value push stays open when installing a site removes the home page's first-run link.
+enum SourceCatalogRoute: Hashable { case catalog, market }
 
 struct SourceRoute: Hashable {
     let source: IosSource
