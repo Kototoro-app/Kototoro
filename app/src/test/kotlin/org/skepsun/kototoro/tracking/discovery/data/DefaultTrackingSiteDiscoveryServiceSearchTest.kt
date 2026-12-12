@@ -26,7 +26,6 @@ import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.parsers.model.ContentType
 import org.skepsun.kototoro.scrobbling.anilist.data.AniListRepository
-import org.skepsun.kototoro.scrobbling.anilist.data.aniListReleasedDateFilter
 import org.skepsun.kototoro.scrobbling.bangumi.data.BangumiRepository
 import org.skepsun.kototoro.scrobbling.common.domain.ScrobblerRepositoryMap
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerContent
@@ -91,34 +90,17 @@ class DefaultTrackingSiteDiscoveryServiceSearchTest {
     )
 
     @Test
-    fun `anilist recent releases expose sibling entry and request paged manga`() = runBlocking {
+    fun `anilist offers popular after trending without recent release rows or sorts`() {
         val categories = service.getCapabilities(ScrobblerService.ANILIST).discoveryCategories
-        val recent = categories.single { it.id == "al_manga_recent" }
-        assertEquals("al_manga_recent", recent.defaultSortOptionId)
-        assertTrue(categories.single { it.id == "al_manga_trending" }.sortOptions.any { it.id == "al_manga_recent" })
-        coEvery {
-            aniListRepository.getTrending("MANGA", "START_DATE_DESC", 2, any(), null, null, true, true)
-        } returns listOf(item(1L, "Recent"))
-        assertEquals(listOf(1L), service.getTrending(TrackingSiteCatalog(ScrobblerService.ANILIST, category = "al_manga_recent", page = 1)).map { it.remoteId })
-        assertEquals(", startDate_greater: 1, startDate_lesser: 20270101, status_not: NOT_YET_RELEASED", aniListReleasedDateFilter(LocalDate.of(2026, 12, 31)))
-    }
-
-    @Test
-    fun `anilist recently released anime excludes future titles and keeps pagination and adult setting`() = runBlocking {
-        every { appSettings.isNsfwContentDisabled } returns true
-        val categories = service.getCapabilities(ScrobblerService.ANILIST).discoveryCategories
-        val recent = categories.single { it.id == "al_anime_recent" }
-        assertEquals("al_anime_recent", recent.defaultSortOptionId)
-        assertTrue(categories.single { it.id == "al_anime_trending" }.sortOptions.any { it.id == "al_anime_recent" })
-        coEvery {
-            aniListRepository.getTrending("ANIME", "START_DATE_DESC", 2, any(), null, null, false, true)
-        } returns listOf(item(2L, "Recent anime"))
-        assertEquals(
-            listOf(2L),
-            service.getTrending(
-                TrackingSiteCatalog(ScrobblerService.ANILIST, category = "al_anime_recent", page = 1),
-            ).map { it.remoteId },
-        )
+        for (type in listOf("anime", "manga")) {
+            val prefix = "al_${type}_"
+            val ids = categories.map { it.id }.filter { it.startsWith(prefix) }
+            val trending = ids.indexOf("${prefix}trending")
+            assertTrue(trending >= 0)
+            assertEquals("${prefix}popular", ids.getOrNull(trending + 1))
+            assertFalse("${prefix}recent" in ids)
+            assertFalse(categories.any { row -> row.sortOptions.any { it.id == "${prefix}recent" } })
+        }
     }
 
     @Test

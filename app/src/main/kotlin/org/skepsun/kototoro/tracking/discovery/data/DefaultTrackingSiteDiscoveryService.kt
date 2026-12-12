@@ -205,7 +205,6 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
     private fun aniListAnimeCategoryOptions(): List<TrackingSiteSortOption> {
         return listOf(
             siblingCategorySortOption("al_anime_trending", org.skepsun.kototoro.R.string.al_category_anime_trending, "al_anime_trending"),
-            siblingCategorySortOption("al_anime_recent", org.skepsun.kototoro.R.string.al_category_anime_recent, "al_anime_recent"),
             siblingCategorySortOption("al_anime_popular", org.skepsun.kototoro.R.string.al_category_anime_popular, "al_anime_popular"),
             siblingCategorySortOption("al_anime_score", org.skepsun.kototoro.R.string.al_category_anime_top, "al_anime_score"),
             siblingCategorySortOption("al_anime_upcoming", org.skepsun.kototoro.R.string.al_category_anime_upcoming, "al_anime_upcoming"),
@@ -218,7 +217,6 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
     private fun aniListMangaCategoryOptions(): List<TrackingSiteSortOption> {
         return listOf(
             siblingCategorySortOption("al_manga_trending", org.skepsun.kototoro.R.string.al_category_manga_trending, "al_manga_trending"),
-            siblingCategorySortOption("al_manga_recent", org.skepsun.kototoro.R.string.al_category_manga_recent, "al_manga_recent"),
             siblingCategorySortOption("al_manga_popular", org.skepsun.kototoro.R.string.al_category_manga_popular, "al_manga_popular"),
             siblingCategorySortOption("al_manga_score", org.skepsun.kototoro.R.string.al_category_manga_top, "al_manga_score"),
             siblingCategorySortOption("al_manga_favourites", org.skepsun.kototoro.R.string.al_category_manga_favourites, "al_manga_favourites"),
@@ -432,12 +430,6 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
                     defaultSortOptionId = "al_anime_trending",
                 ),
                 TrackingSiteCategory(
-                    id = "al_anime_recent",
-                    nameResId = org.skepsun.kototoro.R.string.al_category_anime_recent,
-                    sortOptions = aniListAnimeCategoryOptions(),
-                    defaultSortOptionId = "al_anime_recent",
-                ),
-                TrackingSiteCategory(
                     id = "al_anime_popular",
                     nameResId = org.skepsun.kototoro.R.string.al_category_anime_popular,
                     sortOptions = aniListAnimeCategoryOptions(),
@@ -478,12 +470,6 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
                     nameResId = org.skepsun.kototoro.R.string.al_category_manga_trending,
                     sortOptions = aniListMangaCategoryOptions(),
                     defaultSortOptionId = "al_manga_trending",
-                ),
-                TrackingSiteCategory(
-                    id = "al_manga_recent",
-                    nameResId = org.skepsun.kototoro.R.string.al_category_manga_recent,
-                    sortOptions = aniListMangaCategoryOptions(),
-                    defaultSortOptionId = "al_manga_recent",
                 ),
                 TrackingSiteCategory(
                     id = "al_manga_popular",
@@ -1270,9 +1256,7 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
         }
 
         val mediaType = if (category.contains("manga")) "MANGA" else "ANIME"
-        val recentlyReleased = isAniListRecentlyReleasedCategory(category)
         val sort = catalog.trackingSortKey ?: when {
-            recentlyReleased -> "START_DATE_DESC"
             category.contains("trending") -> "TRENDING_DESC"
             category.contains("popular") -> "POPULARITY_DESC"
             category.contains("score") -> "SCORE_DESC"
@@ -1303,7 +1287,6 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
             format = format,
             countryOfOrigin = countryOfOrigin,
             allowAdult = allowAdult,
-            releasedBeforeTomorrow = recentlyReleased,
         )
             .map { it.toTrackingListItem(ScrobblerService.ANILIST) }
     }
