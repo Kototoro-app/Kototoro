@@ -240,6 +240,7 @@ fun KototoroTopBar(
     onIncognitoToggle: () -> Unit = {},
     isCollapsedFullyTransparent: Boolean = false,
     sortOrders: List<ListSortOrder> = emptyList(),
+    videoSortLabels: Boolean = false,
     selectedSortOrder: ListSortOrder? = null,
     onSortOrderSelected: (ListSortOrder) -> Unit = {},
     displayOptionsExtraContent: (@Composable (() -> Unit) -> Unit)? = null,
@@ -1054,6 +1055,7 @@ fun KototoroTopBar(
                     onGridSizeChange(it)
                 },
                 sortOrders = sortOrders,
+                videoSortLabels = videoSortLabels,
                 selectedSortOrder = selectedSortOrder,
                 onSortOrderSelected = onSortOrderSelected,
                 extraContent = if (

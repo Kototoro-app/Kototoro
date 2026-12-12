@@ -84,6 +84,7 @@ fun DisplayOptionsSheet(
     supportsGridColumnsHint: Boolean = true,
     gridSizeIsSectionLocal: Boolean = false,
     sortOrders: List<ListSortOrder> = emptyList(),
+    videoSortLabels: Boolean = false,
     selectedSortOrder: ListSortOrder? = null,
     onSortOrderSelected: (ListSortOrder) -> Unit = {},
     supportsGrouping: Boolean = false,
@@ -251,6 +252,7 @@ fun DisplayOptionsSheet(
                         if (sortOrders.isNotEmpty()) {
                             SortOrderSection(
                                 sortOrders = sortOrders,
+                                videoSortLabels = videoSortLabels,
                                 selectedSortOrder = selectedSortOrder,
                                 onSortOrderSelected = onSortOrderSelected,
                             )
@@ -299,11 +301,13 @@ private fun DebugBoundsBox(
 @Composable
 private fun SortOrderSection(
     sortOrders: List<ListSortOrder>,
+    videoSortLabels: Boolean = false,
     selectedSortOrder: ListSortOrder?,
     onSortOrderSelected: (ListSortOrder) -> Unit,
 ) {
     SortOrderControl(
         sortOrders = sortOrders,
+        videoSortLabels = videoSortLabels,
         selectedSortOrder = selectedSortOrder,
         onSortOrderSelected = onSortOrderSelected,
         modifier = Modifier.fillMaxWidth(),
