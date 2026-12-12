@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
@@ -290,6 +291,7 @@ fun VideoPlayerTopControls(
     var subtitleAnchorBounds by remember { mutableStateOf(IntRect.Zero) }
     var audioAnchorBounds by remember { mutableStateOf(IntRect.Zero) }
     val floating = LocalFloatingPlayerControls.current
+    val isTvPresentation = LocalUiPresentationConfig.current.isTv
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -322,7 +324,7 @@ fun VideoPlayerTopControls(
             )
             @Composable
             fun TitleText(modifier: Modifier) {
-                Column(modifier = modifier) {
+                Column(modifier = modifier, verticalArrangement = Arrangement.Center) {
                     Text(
                         text = state.title,
                         style = MaterialTheme.typography.titleMedium,
@@ -347,7 +349,10 @@ fun VideoPlayerTopControls(
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     TitleText(
-                        Modifier.playerSurface(CircleShape).padding(horizontal = 20.dp, vertical = 6.dp),
+                        Modifier
+                            .heightIn(min = floatingPlayerButtonDiameter(isTvPresentation))
+                            .playerSurface(CircleShape)
+                            .padding(horizontal = 20.dp),
                     )
                 }
             } else {
@@ -739,6 +744,8 @@ fun VideoPlayerBottomControls(
 /** The one gap between floating buttons, on the top bar and the bottom row alike. */
 private val FloatingButtonGap = 12.dp
 
+private fun floatingPlayerButtonDiameter(isTvPresentation: Boolean) = if (isTvPresentation) 48.dp else 44.dp
+
 private val PlayerControlsForeground = Color.White
 private val PlayerPillShape = CircleShape
 private val PlayerPillBackground = Color.Black.copy(alpha = 0.35f)
@@ -834,7 +841,7 @@ private fun PlayerIconButton(
     if (floating && !isTvPresentation) {
         // The glass is drawn on a box of exactly the button's size. The IconButton inside keeps its larger touch
         // target but cannot widen the glass, so the gap between neighbouring buttons stays what the row asked for.
-        val diameter = size ?: 44.dp
+        val diameter = size ?: floatingPlayerButtonDiameter(isTvPresentation)
         Box(
             modifier = modifier
                 .size(diameter)
@@ -857,7 +864,7 @@ private fun PlayerIconButton(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier
-            .size(size ?: if (isTvPresentation) 48.dp else if (floating) 38.dp else 36.dp)
+            .size(size ?: if (isTvPresentation) floatingPlayerButtonDiameter(isTvPresentation) else 36.dp)
             .alpha(if (enabled) 1f else 0.4f)
             .then(if (floating) Modifier.playerSurface(CircleShape) else Modifier)
             .then(focusModifier)
