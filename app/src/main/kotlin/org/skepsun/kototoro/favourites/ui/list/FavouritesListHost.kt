@@ -83,8 +83,8 @@ class FavouritesListHost internal constructor(
         get() = container.onContentActionHostRequest
     override val isLoading: StateFlow<Boolean> get() = container.isLoading
 
-    private val isVideoContent: Flow<Boolean> = combine(container.isVideoScope, libraryState) { isVideoScope, library ->
-        isVideoScope || isVideoOnlyCategory(
+    val isVideoContent = combine(currentGroupTab, libraryState) { tab, library ->
+        tab == BrowseGroupTab.Video || tab == BrowseGroupTab.All && isVideoOnlyCategory(
             categoryId = categoryId,
             membershipsByCategory = library.membershipsByCategory,
             allEntityIds = library.allEntityIds,
@@ -92,6 +92,7 @@ class FavouritesListHost internal constructor(
         )
     }.distinctUntilChanged()
         .flowOn(Dispatchers.Default)
+        .stateIn(container.listScope, SharingStarted.WhileSubscribed(5_000), container.isVideoScope.value)
 
     /** Quick-filter chips of this category (inline tab bar). */
     val topQuickFilter: StateFlow<QuickFilter?> = quickFilter.appliedOptions

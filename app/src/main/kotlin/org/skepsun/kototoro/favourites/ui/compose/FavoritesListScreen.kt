@@ -64,6 +64,7 @@ fun KototoroFavoritesListScreen(
     // The state holder is the favourites container, handed in as a per-category slice:
     // there is no page-level ViewModel and no space binding to do here (Phase 6).
     val quickFilter by listHost.topQuickFilter.collectAsStateWithLifecycle()
+    val videoSortLabels by listHost.isVideoContent.collectAsStateWithLifecycle()
     val isTvPresentation = LocalUiPresentationConfig.current.isTv
     val shelf by listHost.shelf.collectAsStateWithLifecycle()
     val gridScale by listHost.gridScale.collectAsStateWithLifecycle()
@@ -107,6 +108,7 @@ fun KototoroFavoritesListScreen(
         {
             SortOrderControl(
                 sortOrders = sortOrders,
+                videoSortLabels = videoSortLabels,
                 selectedSortOrder = selectedSortOrder,
                 onSortOrderSelected = onSortOrderSelected,
                 compact = true,

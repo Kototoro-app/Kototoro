@@ -9,6 +9,7 @@ import org.skepsun.kototoro.favourites.domain.library.FavouriteMembership
 import org.skepsun.kototoro.list.domain.ListFilterOption
 import org.skepsun.kototoro.list.ui.model.QuickFilter
 import org.skepsun.kototoro.list.ui.model.QuickFilterGroup
+import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblingStatus
 
 internal fun buildFavoritesQuickFilter(chips: List<ChipModel>): QuickFilter {
     val groupedChips = LinkedHashMap<FavoritesMetaFilterGroup, MutableList<ChipModel>>()
@@ -57,13 +58,26 @@ internal fun isVideoOnlyCategory(
     }
 }
 
-/** Swaps the reading wording of the group titles for the watching one on video pages. */
+/** Only relabel chips, preserving the option identity and checked state shared between tabs. */
 internal fun QuickFilter.forVideoContent(isVideo: Boolean): QuickFilter {
     if (!isVideo) return this
     return copy(
+        items = items.map { chip ->
+            if (chip.data == ListFilterOption.Macro.NEW_CHAPTERS) chip.copy(titleResId = R.string.favourites_new_episodes)
+            else chip
+        },
         groups = groups.map { group ->
             if (group.key == FavoritesMetaFilterGroup.READING_STATUS.name) {
-                group.copy(titleResId = R.string.filter_group_watching_status)
+                group.copy(
+                    titleResId = R.string.filter_group_watching_status,
+                    items = group.items.map { chip ->
+                        when ((chip.data as? ListFilterOption.ReadingStatus)?.status) {
+                            ScrobblingStatus.READING -> chip.copy(titleResId = R.string.favourites_watching)
+                            ScrobblingStatus.RE_READING -> chip.copy(titleResId = R.string.favourites_rewatching)
+                            else -> chip
+                        }
+                    },
+                )
             } else {
                 group
             }

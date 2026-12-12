@@ -41,7 +41,6 @@ import androidx.compose.ui.unit.dp
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.ui.chips.CompactChoicePill
 import org.skepsun.kototoro.list.domain.ListSortOrder
-import org.skepsun.kototoro.list.domain.titleResId
 import org.skepsun.kototoro.main.ui.compose.CompactDropdownMenuItem
 import org.skepsun.kototoro.main.ui.compose.CompactDropdownMenuText
 import org.skepsun.kototoro.main.ui.compose.GlassDropdownMenu
@@ -62,9 +61,10 @@ internal fun SortOrderControl(
     compact: Boolean = false,
     onReorderClick: (() -> Unit)? = null,
     focusRequester: FocusRequester? = null,
+    videoSortLabels: Boolean = false,
 ) {
     val focusModifier = if (focusRequester == null) Modifier else Modifier.focusRequester(focusRequester)
-    val options = remember(sortOrders) { listSortOptions(sortOrders) }
+    val options = remember(sortOrders, videoSortLabels) { listSortOptions(sortOrders, videoSortLabels) }
     val supportsDirection = options.any { it.ascending != null && it.descending != null }
     val selected = options.firstOrNull { it.contains(selectedSortOrder) } ?: options.firstOrNull() ?: return
     val selectedOrder = selectedSortOrder?.takeIf { selected.contains(it) } ?: selected.orderFor(true)
