@@ -57,16 +57,18 @@ class VideoDownloadIndex @Inject constructor(
         }
     }
 
-    fun getDownloadedChapterIds(mangaId: Long): Set<Long> {
+    fun getDownloadedChapterIds(mangaId: Long): Set<Long> = getDownloadedChapterUris(mangaId).keys
+
+    internal fun getDownloadedChapterUris(mangaId: Long): Map<Long, String> {
         val prefix = "$mangaId:"
-        val result = LinkedHashSet<Long>()
+        val result = LinkedHashMap<Long, String>()
         prefs.all.forEach { (k, v) ->
             if (!k.startsWith(prefix)) return@forEach
             val chapterId = k.substringAfter(prefix).toLongOrNull() ?: return@forEach
             val value = v as? String ?: return@forEach
             val uri = toUriOrNull(value) ?: return@forEach
             if (exists(uri)) {
-                result.add(chapterId)
+                result[chapterId] = uri.toString()
             } else {
                 // 清理已失效的索引，避免误判为已下载
                 prefs.edit().remove(k).apply()

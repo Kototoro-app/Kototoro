@@ -379,11 +379,14 @@ abstract class ChaptersPagesViewModel(
                 keepReadChaptersDimmed = marks.keepDimmed,
             )
         }
-        expandEpubChaptersIfNeeded(baseChapters)
+        baseChapters
+    }.combine(downloadInvalidation) { chapters, _ ->
+        // Reread the index when a download changes, even if the source list is unchanged.
+        expandEpubChaptersIfNeeded(chapters)
     }
 
     val chapters = combine(
-        combine(baseChaptersFlow, downloadInvalidation, translatedChaptersFlow) { list, _, translated ->
+        combine(baseChaptersFlow, translatedChaptersFlow) { list, translated ->
             if (translated.isEmpty) {
                 list
             } else {
