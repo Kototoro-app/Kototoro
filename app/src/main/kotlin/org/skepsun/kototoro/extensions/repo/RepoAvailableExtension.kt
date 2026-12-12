@@ -27,4 +27,11 @@ data class RepoAvailableExtension(
     val repoName: String,
     val signatureHash: String,
     val isCompatible: Boolean,
+    /** Explicit index metadata only. IDs are optional and one package may serve many sites. */
+    val sourceHomepages: List<RepoSourceHomepage> = emptyList(),
+)
+
+data class RepoSourceHomepage(
+    val name: String,
+    val url: String,
 )
