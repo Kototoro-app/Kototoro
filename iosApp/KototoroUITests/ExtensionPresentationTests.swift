@@ -193,6 +193,25 @@ extension ExtensionPresentationTests {
         XCTAssertFalse(MarketSiteSafety.isAdult(site(nil), in: thirdParty, packageWarning: false))
     }
 
+    func testMarketIconLinksStayOnADeclaredOriginAndRejectUnsafeURLs() {
+        func resolve(_ value: String?, trusted: Bool = false) -> URL? {
+            MarketIconLink.resolve(value, homepage: "https://komiic.cc/",
+                repositoryBase: "https://example.org/owner/repo/", allowSiteOrigin: trusted)
+        }
+        XCTAssertEqual(resolve("icon/site.png")?.absoluteString, "https://example.org/owner/repo/icon/site.png")
+        XCTAssertEqual(resolve("https://komiic.cc/apple-touch-icon-180x180.png", trusted: true)?.host, "komiic.cc")
+        XCTAssertNil(resolve("https://komiic.cc/apple-touch-icon-180x180.png"))
+        XCTAssertNil(resolve("../other/site.png"))
+        XCTAssertNil(resolve("https://example.org/other/icon.png"))
+        XCTAssertNil(resolve("//komiic.cc/touch.png", trusted: true))
+        XCTAssertNil(resolve("http://komiic.cc/touch.png", trusted: true))
+        XCTAssertNil(resolve("https://komiic.cc:8443/touch.png", trusted: true))
+        XCTAssertNil(resolve("https://user@komiic.cc/touch.png", trusted: true))
+        XCTAssertNil(resolve("https://komiic.cc/touch.png?uid=123", trusted: true))
+        XCTAssertNil(resolve("https://komiic.cc/touch.svg", trusted: true))
+        XCTAssertNil(resolve(nil))
+    }
+
     func testRecommendationDeduplicatesLanguageAndBalancesKinds() {
         typealias Site = (String, String, MarketRecommendationEvidence?)
         let manga = MarketRecommendationEvidence(siteID: "shared", tier: 3, media: "MANGA")

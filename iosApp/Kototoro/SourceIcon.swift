@@ -76,6 +76,23 @@ final class SourceIconStore {
     /// View initialization only consults memory; a cold disk cache is loaded by the coalesced background task.
     func cached(_ source: IosSource) -> UIImage? { memory[Self.key(source)] }
 
+    /// Only reuse artwork that already exists; the market never starts a site or runtime lookup.
+    func cachedOnly(_ source: IosSource) async -> UIImage? {
+        if let image = cached(source) { return image }
+        let key = Self.key(source)
+        let group = source.group
+        let packaged = Self.isPackaged(source)
+        let directory = directory
+        let read = Task.detached(priority: .utility) { () -> UIImage? in
+            let build = packaged ? ExtensionArtifacts.extension(group)?.sha256 : nil
+            if packaged && build == nil { return nil }
+            guard let path = Self.file(key, build: build, in: directory),
+                  let data = try? Data(contentsOf: path) else { return nil }
+            return Self.decode(data)
+        }
+        return await read.value
+    }
+
     /// APK artwork belongs to the package, so all languages of one extension share a single entry and host call.
     private static func key(_ source: IosSource) -> String {
         isPackaged(source) ? "package.\(source.group)" : source.name

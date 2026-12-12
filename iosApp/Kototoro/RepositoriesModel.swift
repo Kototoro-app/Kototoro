@@ -55,6 +55,8 @@ final class RepositoriesModel: ObservableObject {
         var entries: [CatalogExtension] = []
         var byRepository: [String: [ExtensionSummary]] = [:]
         for (key, catalog) in catalogs {
+            let isCuratedSiteIconCatalog = MarketRecommendationEvidence.isOwnedParserIndex(
+                ecosystem: catalog.kind, packageName: "org.skepsun.kototoro.parsers", repositoryID: key)
             let available = catalog.extensions.map { item in
                 CatalogExtension(packageName: item.id, ecosystem: catalog.kind, title: item.title,
                                  version: item.version, versionCode: item.versionCode, languages: item.languages,
@@ -64,7 +66,11 @@ final class RepositoriesModel: ObservableObject {
                                  sourceKeys: item.sourceKeys(kind: catalog.kind),
                                  sites: item.catalogSources(kind: catalog.kind).map {
                                     MarketSiteMetadata(title: $0.name, locale: $0.locale, homeURL: $0.homeUrl,
-                                                       runtimeKey: $0.runtimeKey, contentType: $0.contentType)
+                                                       runtimeKey: $0.runtimeKey, contentType: $0.contentType,
+                                                       iconURL: MarketIconLink.resolve($0.iconUrl, homepage: $0.homeUrl,
+                                                           repositoryBase: catalog.resourceBaseUrl,
+                                                           allowSiteOrigin: isCuratedSiteIconCatalog &&
+                                                               item.id == "org.skepsun.kototoro.parsers"))
                                  })
             }
             entries += available

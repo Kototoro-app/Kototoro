@@ -52,6 +52,7 @@ data class ExtensionStoreIndex(
         // Kototoro JAR catalogs use the host's string key rather than a Mihon numeric source id.
         @ProtoNumber(501) val runtimeKey: String? = null,
         @ProtoNumber(502) val contentType: String? = null,
+        @ProtoNumber(503) val iconUrl: String? = null,
     )
 
     @Serializable

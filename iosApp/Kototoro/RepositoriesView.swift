@@ -489,7 +489,14 @@ private struct ExtensionIcon: View {
     var title: String = ""
     var url: URL? = nil
     var size: CGFloat = 44
+    var declaredURL: URL? = nil
+    var cachedSource: IosSource? = nil
     @State private var image: UIImage?
+    private struct ArtworkID: Equatable {
+        let package: URL?
+        let declared: URL?
+        let source: String?
+    }
     private var color: Color {
         switch ExtensionEcosystem(rawValue: ecosystem) {
         case .mihon: .blue
@@ -510,35 +517,114 @@ private struct ExtensionIcon: View {
             }
         }.frame(width: size, height: size).background(color.opacity(0.1), in: .rect(cornerRadius: size * 0.25))
             .accessibilityHidden(true)
-            .task(id: url) {
+            .task(id: ArtworkID(package: url, declared: declaredURL, source: cachedSource?.name)) {
                 image = nil
-                guard let url else { return }
-                let loaded = await ExtensionIconLoader.load(url)
+                var loaded: UIImage?
+                if let cachedSource { loaded = await SourceIconStore.shared.cachedOnly(cachedSource) }
+                if loaded == nil, let declaredURL, !Task.isCancelled {
+                    loaded = await MarketIconLoader.shared.load(declaredURL)
+                }
+                if loaded == nil, let url, !Task.isCancelled {
+                    loaded = await ExtensionIconLoader.load(url)
+                }
                 if !Task.isCancelled { image = loaded }
             }
     }
 }
 
-private enum ExtensionIconLoader {
-    static func load(_ url: URL) async -> UIImage? {
-        try? await withReaderStorage { await loadOwned(url) }
+/// Repeated rail copies and the list share one bounded request per declared image.
+@MainActor
+private final class MarketIconLoader {
+    static let shared = MarketIconLoader()
+    private let memory = NSCache<NSURL, UIImage>()
+    private let failures = NSCache<NSURL, NSDate>()
+    private var active: [URL: Task<UIImage?, Never>] = [:]
+
+    private init() {
+        memory.countLimit = 160
+        failures.countLimit = 160
     }
 
-    private static func loadOwned(_ url: URL) async -> UIImage? {
+    func load(_ url: URL) async -> UIImage? {
+        let key = url as NSURL
+        if let image = memory.object(forKey: key) { return image }
+        if let due = failures.object(forKey: key), Date() < (due as Date) { return nil }
+        if let task = active[url] { return await task.value }
+        let task = Task { await ExtensionIconLoader.load(url, declared: true) }
+        active[url] = task
+        let image = await task.value
+        active[url] = nil
+        if let image { memory.setObject(image, forKey: key) }
+        else { failures.setObject(Date().addingTimeInterval(3600) as NSDate, forKey: key) }
+        return image
+    }
+}
+
+private final class NoIconRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+                    completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
+private enum ExtensionIconLoader {
+    private static let declaredSession: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpShouldSetCookies = false
+        config.httpCookieStorage = nil
+        config.urlCredentialStorage = nil
+        config.timeoutIntervalForRequest = 8
+        config.timeoutIntervalForResource = 12
+        return URLSession(configuration: config, delegate: NoIconRedirect(), delegateQueue: nil)
+    }()
+
+    static func load(_ url: URL, declared: Bool = false) async -> UIImage? {
+        try? await withReaderStorage { await loadOwned(url, declared: declared) }
+    }
+
+    private static func loadOwned(_ url: URL, declared: Bool) async -> UIImage? {
         let key = SHA256.hash(data: Data(url.absoluteString.utf8)).map { String(format: "%02x", $0) }.joined()
-        let directory = URL.cachesDirectory.appendingPathComponent("extension-icons", isDirectory: true)
+        let directory = URL.cachesDirectory.appendingPathComponent(declared ? "market-site-icons" : "extension-icons",
+                                                                   isDirectory: true)
         let file = directory.appendingPathComponent(key)
         if let data = try? Data(contentsOf: file), let image = thumbnail(data) { return image }
         do {
-            let (data, response) = try await URLSession.shared.data(from: url)
+            let data: Data
+            if declared {
+                guard await RequestGate.icons.enter() else { return nil }
+                defer { Task { await RequestGate.icons.leave() } }
+                guard let bytes = try await readDeclared(url) else { return nil }
+                data = bytes
+            } else {
+                let (body, response) = try await URLSession.shared.data(from: url)
+                guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+                      body.count <= 4 * 1024 * 1024 else { return nil }
+                data = body
+            }
             try Task.checkCancellation()
-            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-                  data.count <= 4 * 1024 * 1024, let image = thumbnail(data) else { return nil }
+            guard let image = thumbnail(data) else { return nil }
             try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try? data.write(to: file, options: .atomic)
             return image
         } catch { return nil }
     }
+    private static func readDeclared(_ url: URL) async throws -> Data? {
+        let limit = 128 * 1024
+        var request = URLRequest(url: url)
+        request.setValue("image/png,image/x-icon,image/vnd.microsoft.icon,image/webp,image/jpeg", forHTTPHeaderField: "Accept")
+        let (bytes, response) = try await declaredSession.bytes(for: request)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+              response.mimeType?.hasPrefix("image/") == true,
+              response.expectedContentLength <= limit else { return nil }
+        var body = Data()
+        for try await byte in bytes {
+            if body.count == limit { return nil }
+            body.append(byte)
+        }
+        return body
+    }
+
     private static func thumbnail(_ data: Data) -> UIImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
@@ -900,6 +986,7 @@ private struct PluginMarketSite: Identifiable {
     let runtimeKeys: [String: String]
     let recommendation: MarketRecommendationEvidence?
     let isAdult: Bool
+    var declaredIcon: URL? = nil
 
     static func catalog(_ sources: [IosSource], _ rows: [ExtensionSummary], showAdult: Bool) -> [Self] {
         let active = Dictionary(sources.filter { $0.kind != "local" && (showAdult || !$0.isAdult) }
@@ -940,7 +1027,8 @@ private struct PluginMarketSite: Identifiable {
                     locale: site.locale, media: media, active: previous?.active ?? owned,
                     packages: providers.contains(where: { $0.id == row.id }) ? providers : providers + [row],
                     runtimeKeys: runtimeKeys, recommendation: previous?.recommendation ?? recommendation,
-                    isAdult: previous?.isAdult == true || siteIsAdult)
+                    isAdult: previous?.isAdult == true || siteIsAdult,
+                    declaredIcon: previous?.declaredIcon ?? site.iconURL)
                 if let owned { represented.insert(owned.name) }
             }
         }
@@ -1061,7 +1149,8 @@ private struct PluginMarketContent: View {
                         ForEach(visible) { site in
                             Button { open(site) } label: {
                                 HStack(spacing: 12) {
-                                    ExtensionIcon(ecosystem: site.icon.ecosystem, title: site.title, url: site.icon.url)
+                                    ExtensionIcon(ecosystem: site.icon.ecosystem, title: site.title, url: site.icon.url,
+                                                  declaredURL: site.declaredIcon, cachedSource: site.active)
                                     VStack(alignment: .leading, spacing: 3) {
                                         Text(site.title).font(.headline)
                                         let text = [site.media.isEmpty ? "" : SourcesView.kindName(site.media),
@@ -1241,7 +1330,8 @@ private struct PluginMarketRail: View {
             ForEach(sites) { site in
                 Button { onOpen(site) } label: {
                     HStack(spacing: 6) {
-                        ExtensionIcon(ecosystem: site.icon.ecosystem, title: site.title, size: 22)
+                        ExtensionIcon(ecosystem: site.icon.ecosystem, title: site.title, size: 22,
+                                      declaredURL: site.declaredIcon, cachedSource: site.active)
                         Text(site.title).font(.subheadline.weight(.medium)).lineLimit(1)
                     }.padding(.horizontal, 12).frame(minHeight: 40)
                         .background(.background, in: .capsule)

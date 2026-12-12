@@ -138,6 +138,9 @@ fun decodeLegacyExtensionIndex(bytes: ByteArray, repositoryName: String): Extens
                     runtimeKey = field("runtimeKey").takeIf { value ->
                         value.isNotEmpty() && value.length <= 256 && value.none { it.isISOControl() }
                     },
+                    iconUrl = (fields["iconUrl"] as? JsonPrimitive)?.contentOrNull?.takeIf {
+                        it.isNotEmpty() && it.length <= 1024 && it.none(Char::isISOControl)
+                    },
                     contentType = field("contentType").takeIf {
                         it in setOf("MANGA", "NOVEL", "VIDEO", "HENTAI_MANGA", "HENTAI_NOVEL", "HENTAI_VIDEO")
                     },

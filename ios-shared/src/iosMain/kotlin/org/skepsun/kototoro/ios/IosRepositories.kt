@@ -15,6 +15,7 @@ data class IosCatalogSource(
     val homeUrl: String,
     val runtimeKey: String?,
     val contentType: String?,
+    val iconUrl: String?,
 )
 class IosExtension internal constructor(internal val value: ExtensionStoreIndex.Extension) {
     val id: String get() = value.packageName
@@ -36,7 +37,7 @@ class IosExtension internal constructor(internal val value: ExtensionStoreIndex.
             "MIHON", "ANIYOMI", "TSUNDOKU" -> source.id.takeIf { it != 0L }?.let { "${kind}_$it" }
             else -> null
         }
-        IosCatalogSource(source.name, source.language, source.homeUrl, key, source.contentType)
+        IosCatalogSource(source.name, source.language, source.homeUrl, key, source.contentType, source.iconUrl)
     }
     val iconUrl: String get() = value.resources.iconUrl
     val artifactSha256: String? get() = value.artifactSha256

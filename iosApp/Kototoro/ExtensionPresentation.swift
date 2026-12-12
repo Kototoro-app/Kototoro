@@ -53,6 +53,7 @@ struct MarketSiteMetadata {
     let homeURL: String
     let runtimeKey: String?
     let contentType: String?
+    var iconURL: URL? = nil
 }
 struct CatalogExtension {
     let packageName: String
@@ -76,6 +77,39 @@ struct ExtensionDisplayMetadata: Codable, Equatable {
     let languages: [String]
     let sourceNames: [String]
     let iconURL: URL?
+}
+
+enum MarketIconLink {
+    /// A site icon must come from the imported repository or, for an owned index, the declared site.
+    /// Never infer a favicon endpoint or accept an unrelated destination from a third-party index.
+    static func resolve(_ value: String?, homepage: String, repositoryBase: String,
+                        allowSiteOrigin: Bool) -> URL? {
+        guard let value, !value.isEmpty, value.utf8.count <= 1024,
+              !value.hasPrefix("//"), !value.contains("\\"),
+              let base = https(repositoryBase),
+              let candidate = URL(string: value, relativeTo: base)?.absoluteURL,
+              let icon = https(candidate.absoluteString),
+              ["png", "ico", "webp", "jpg", "jpeg"].contains(icon.pathExtension.lowercased())
+        else { return nil }
+        let directory = base.hasDirectoryPath ? base : base.deletingLastPathComponent()
+        let folder = directory.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let prefix = folder.isEmpty ? "/" : "/" + folder + "/"
+        if icon.host?.lowercased() == base.host?.lowercased(), icon.standardized.path.hasPrefix(prefix) {
+            return icon
+        }
+        guard allowSiteOrigin, let site = https(homepage), site.host?.lowercased() == icon.host?.lowercased() else { return nil }
+        return icon
+    }
+
+    private static func https(_ raw: String) -> URL? {
+        guard let parts = URLComponents(string: raw), parts.scheme?.lowercased() == "https",
+              let host = parts.host?.lowercased(), host.contains("."), host.utf8.contains(where: { (97...122).contains($0) }),
+              parts.port == nil || parts.port == 443, parts.user == nil, parts.password == nil,
+              parts.fragment == nil, parts.query == nil, !parts.path.contains("\\"),
+              !parts.path.split(separator: "/").contains(where: { $0 == "." || $0 == ".." })
+        else { return nil }
+        return parts.url
+    }
 }
 
 enum MarketSiteSafety {
@@ -270,7 +304,7 @@ struct MarketRecommendationEvidence: Equatable {
         Entry("mangadex", "MANGA", 2, ["mangadex.org", "api.mangadex.org"], ["MANGADEX"]),
         Entry("komiic", "MANGA", 3, ["komiic.com", "komiic.cc"], ["KOMIIC"]),
         Entry("baozi", "MANGA", 3, ["cn.baozimhcn.com"], ["BAOZIMH"]),
-        Entry("goda", "MANGA", 2, [], ["GODA"]),
+        Entry("goda", "MANGA", 2, ["godamh.com"], ["GODA"]),
         Entry("rawkuma", "MANGA", 2, ["rawkuma.net"], ["RAWKUMA"]),
         Entry("novelarchive", "NOVEL", 3, [], ["NOVELARCHIVE"]),
         Entry("novelping", "NOVEL", 3, [], ["NOVELPING"]),
@@ -303,13 +337,18 @@ struct MarketRecommendationEvidence: Equatable {
     }
 
     static func isOwnedParserIndex(_ package: CatalogExtension) -> Bool {
-        guard package.ecosystem == "JAR", package.repositoryID.hasPrefix("JAR:"),
-              let url = URLComponents(string: String(package.repositoryID.dropFirst(4))),
+        isOwnedParserIndex(ecosystem: package.ecosystem, packageName: package.packageName, repositoryID: package.repositoryID)
+    }
+
+    static func isOwnedParserIndex(ecosystem: String, packageName: String, repositoryID: String) -> Bool {
+        guard ecosystem == "JAR", repositoryID.hasPrefix("JAR:"),
+              let url = URLComponents(string: String(repositoryID.dropFirst(4))),
               url.scheme == "https", url.host?.lowercased() == "raw.githubusercontent.com",
-              url.user == nil, url.password == nil else { return false }
+              url.user == nil, url.password == nil, url.port == nil || url.port == 443,
+              url.query == nil, url.fragment == nil else { return false }
         let projects = ["org.skepsun.kototoro.parsers": "kototoro-parsers",
                         "org.skepsun.kototoro.parsers.redo": "k-parsers-r"]
-        guard let project = projects[package.packageName] else { return false }
+        guard let project = projects[packageName] else { return false }
         let path = url.path.split(separator: "/").map(String.init)
         let branch = ["skepsun", project, "repo"]
         let refs = ["skepsun", project, "refs", "heads", "repo"]
