@@ -3099,6 +3099,8 @@
     <string name="trust_extension_repository">Trust repository fingerprint</string>
     <string name="trust_and_add">Trust and add</string>
     <string name="trust_extension_repository_message">Repository: %1$s\nWebsite: %2$s\nSHA-256 fingerprint:\n%3$s\n\nVerify this fingerprint with the publisher before trusting this repository.</string>
+    <string name="trust_extension_repository_address_title">Trust this repository?</string>
+    <string name="trust_extension_repository_without_fingerprint_message">Repository: %1$s\nRepository address: %2$s\n\nNo SHA-256 signing fingerprint is available. Only add this repository if you recognize and trust its address.</string>
     <string name="untrusted_extension_message">%1$s (%2$s) is installed, but its signature does not match the selected repository fingerprint.\n\nRepository fingerprint: %3$s\n\nRemove the installed package before reinstalling from this repository.</string>
     <string name="incompatible_extension_message">%1$s %2$s cannot be installed because its library version (%3$s) is outside Kototoro\'s supported range.</string>
     <string name="eighteen_plus">18+</string>
