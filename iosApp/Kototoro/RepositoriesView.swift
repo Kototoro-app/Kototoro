@@ -768,6 +768,7 @@ private struct RepositoryDetailsView: View {
 private struct ExtensionDetailsView: View {
     @ObservedObject var model: RepositoriesModel
     @EnvironmentObject private var sources: SourcesModel
+    @AppStorage("sources.showAdult") private var showAdult = false
     let extensionID: String
     var repositoryID: String? = nil
     var preferredRuntimeKey: String? = nil
@@ -809,7 +810,7 @@ private struct ExtensionDetailsView: View {
                         }
                     }
                     if let runtimeKey = preferredRuntimeKey, row.installed != nil,
-                       let source = sources.source(named: runtimeKey) {
+                       let source = sources.source(named: runtimeKey), showAdult || !source.isAdult {
                         if source.group == row.packageName, let runtime = sources.runtime {
                             Section {
                                 if sources.isEnabled(source) {
@@ -829,7 +830,17 @@ private struct ExtensionDetailsView: View {
                         }
                     }
                     let ids = Set(row.installed?.sourceIds ?? [])
-                    let provided = sources.sources.filter { ids.contains($0.name) && $0.group == row.packageName }
+                    let restrictToPublicSites = preferredRuntimeKey != nil && !showAdult
+                    let provided = sources.sources.filter {
+                        ids.contains($0.name) && $0.group == row.packageName &&
+                            (!restrictToPublicSites || !$0.isAdult)
+                    }
+                    let sourceNames = if restrictToPublicSites, let package = row.available {
+                        package.sites.filter { !MarketSiteSafety.isAdult($0, in: package, packageWarning: row.isAdult) }
+                            .map(\.title)
+                    } else {
+                        row.sourceNames
+                    }
                     if !provided.isEmpty {
                         // Installed extensions: switch each language / site on or off, as Android's source settings.
                         Section {
@@ -841,9 +852,9 @@ private struct ExtensionDetailsView: View {
                         } footer: {
                             Text("关闭的来源不会出现在浏览页；多语言扩展默认只开启系统语言的来源。")
                         }
-                    } else if !row.sourceNames.isEmpty {
-                        Section("包含的来源 · \(row.sourceNames.count)") {
-                            ForEach(Array(row.sourceNames.enumerated()), id: \.offset) { _, name in
+                    } else if !sourceNames.isEmpty {
+                        Section("包含的来源 · \(sourceNames.count)") {
+                            ForEach(Array(sourceNames.enumerated()), id: \.offset) { _, name in
                                 Label(name, systemImage: row.symbol)
                             }
                         }
@@ -888,6 +899,7 @@ private struct PluginMarketSite: Identifiable {
     let packages: [ExtensionSummary]
     let runtimeKeys: [String: String]
     let recommendation: MarketRecommendationEvidence?
+    let isAdult: Bool
 
     static func catalog(_ sources: [IosSource], _ rows: [ExtensionSummary], showAdult: Bool) -> [Self] {
         let active = Dictionary(sources.filter { $0.kind != "local" && (showAdult || !$0.isAdult) }
@@ -895,12 +907,13 @@ private struct PluginMarketSite: Identifiable {
         let owners = Dictionary(grouping: rows.filter { $0.installed != nil }, by: \.packageName)
         var entries = [String: Self]()
         var represented = Set<String>()
-        for row in rows where (showAdult || !row.isAdult) {
+        for row in rows {
             guard let catalog = row.available else { continue }
             for site in catalog.sites {
                 let type = site.contentType ?? (row.ecosystem == "ANIYOMI" ? "VIDEO" :
                     row.ecosystem == "TSUNDOKU" ? "NOVEL" : row.ecosystem == "MIHON" ? "MANGA" : "")
-                if !showAdult && type.hasPrefix("HENTAI_") { continue }
+                let siteIsAdult = MarketSiteSafety.isAdult(site, in: catalog, packageWarning: row.isAdult)
+                if !showAdult && siteIsAdult { continue }
                 let media = type.replacingOccurrences(of: "HENTAI_", with: "", options: .anchored)
                 let running = site.runtimeKey.flatMap { active[$0] }
                 // A provider shadowed by a different JAR is installed, but is not safe to open as this provider.
@@ -921,12 +934,13 @@ private struct PluginMarketSite: Identifiable {
                 let providers = previous?.packages ?? []
                 var runtimeKeys = previous?.runtimeKeys ?? [:]
                 if let runtimeKey = site.runtimeKey { runtimeKeys[row.id] = runtimeKey }
-                let recommendation = MarketRecommendationEvidence.match(homeURL: site.homeURL,
+                let recommendation = siteIsAdult ? nil : MarketRecommendationEvidence.match(homeURL: site.homeURL,
                     package: catalog, key: site.runtimeKey, media: media)
                 entries[key] = Self(id: key, title: previous?.title ?? site.title,
                     locale: site.locale, media: media, active: previous?.active ?? owned,
                     packages: providers.contains(where: { $0.id == row.id }) ? providers : providers + [row],
-                    runtimeKeys: runtimeKeys, recommendation: previous?.recommendation ?? recommendation)
+                    runtimeKeys: runtimeKeys, recommendation: previous?.recommendation ?? recommendation,
+                    isAdult: previous?.isAdult == true || siteIsAdult)
                 if let owned { represented.insert(owned.name) }
             }
         }
@@ -934,7 +948,7 @@ private struct PluginMarketSite: Identifiable {
             let id = "runtime:\(source.name)"
             entries[id] = Self(id: id, title: source.title, locale: source.locale, media: source.mediaKind,
                                active: source, packages: (owners[source.group] ?? []).filter { $0.ecosystem == source.ecosystem },
-                               runtimeKeys: [:], recommendation: nil)
+                               runtimeKeys: [:], recommendation: nil, isAdult: source.isAdult)
         }
         return entries.values.sorted {
             let order = $0.title.localizedStandardCompare($1.title)
@@ -986,7 +1000,7 @@ private struct PluginMarketContent: View {
     private var featured: [PluginMarketSite] {
         let eligible = catalog.filter { site in
             guard site.recommendation != nil, (media.isEmpty || site.media == media),
-                  site.active?.isAdult != true, !site.packages.contains(where: \.isAdult) else { return false }
+                  !site.isAdult, site.active?.isAdult != true else { return false }
             if let active = site.active { return !sources.isEnabled(active) }
             // An installed, inactive provider belongs in management, not a discovery rail.
             return site.packages.contains { $0.installed == nil && $0.permitsInstallation }

@@ -78,6 +78,18 @@ struct ExtensionDisplayMetadata: Codable, Equatable {
     let iconURL: URL?
 }
 
+enum MarketSiteSafety {
+    /// An owned mixed JAR keeps its package warning, but its typed public sites can be discovered.
+    /// Untyped entries and third-party warning-marked packages retain the conservative package rule.
+    static func isAdult(_ site: MarketSiteMetadata, in package: CatalogExtension, packageWarning: Bool) -> Bool {
+        if site.contentType?.hasPrefix("HENTAI_") == true { return true }
+        guard packageWarning || package.isAdult else { return false }
+        return !(MarketRecommendationEvidence.isOwnedParserIndex(package)
+            && site.runtimeKey != nil
+            && ["MANGA", "NOVEL", "VIDEO"].contains(site.contentType ?? ""))
+    }
+}
+
 struct ExtensionSummary: Identifiable {
     enum State { case available, installed, update, installing }
     let id: String
@@ -290,7 +302,7 @@ struct MarketRecommendationEvidence: Equatable {
         }?.evidence
     }
 
-    private static func isOwnedParserIndex(_ package: CatalogExtension) -> Bool {
+    static func isOwnedParserIndex(_ package: CatalogExtension) -> Bool {
         guard package.ecosystem == "JAR", package.repositoryID.hasPrefix("JAR:"),
               let url = URLComponents(string: String(package.repositoryID.dropFirst(4))),
               url.scheme == "https", url.host?.lowercased() == "raw.githubusercontent.com",

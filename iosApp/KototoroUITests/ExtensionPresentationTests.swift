@@ -179,6 +179,20 @@ extension ExtensionPresentationTests {
             package: original, key: "NOVELPING", media: "VIDEO"))
     }
 
+    func testAdultPackageWarningDoesNotHideTypedPublicSitesInOwnedJar() {
+        let official = rankedParser()
+        let thirdParty = rankedParser("https://example.test/skepsun/k-parsers-r/repo")
+        func site(_ type: String?, key: String? = "FIXTURE") -> MarketSiteMetadata {
+            MarketSiteMetadata(title: "Fixture", locale: "en", homeURL: "", runtimeKey: key, contentType: type)
+        }
+        XCTAssertFalse(MarketSiteSafety.isAdult(site("NOVEL"), in: official, packageWarning: true))
+        XCTAssertTrue(MarketSiteSafety.isAdult(site("NOVEL"), in: thirdParty, packageWarning: true))
+        XCTAssertTrue(MarketSiteSafety.isAdult(site("HENTAI_MANGA"), in: official, packageWarning: false))
+        XCTAssertTrue(MarketSiteSafety.isAdult(site(nil), in: official, packageWarning: true))
+        XCTAssertTrue(MarketSiteSafety.isAdult(site("MANGA", key: nil), in: official, packageWarning: true))
+        XCTAssertFalse(MarketSiteSafety.isAdult(site(nil), in: thirdParty, packageWarning: false))
+    }
+
     func testRecommendationDeduplicatesLanguageAndBalancesKinds() {
         typealias Site = (String, String, MarketRecommendationEvidence?)
         let manga = MarketRecommendationEvidence(siteID: "shared", tier: 3, media: "MANGA")
