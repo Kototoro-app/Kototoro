@@ -31,3 +31,18 @@ fun ContentChapter.toListItem(
         isDimmed = isDimmed,
     )
 }
+
+internal fun List<ChapterListItem>.withVideoDownloads(
+    indexedUris: Map<Long, String>,
+    downloadedOnly: Boolean,
+): List<ChapterListItem> {
+    if (indexedUris.isEmpty()) return this
+    return mapNotNull { item ->
+        val uri = indexedUris[item.chapter.id]
+        when {
+            uri != null -> item.copy(flags = item.flags or FLAG_DOWNLOADED, videoStatsUri = uri)
+            downloadedOnly && !item.isDownloaded -> null
+            else -> item
+        }
+    }
+}

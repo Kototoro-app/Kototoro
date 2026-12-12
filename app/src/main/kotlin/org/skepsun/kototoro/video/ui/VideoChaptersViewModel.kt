@@ -34,12 +34,11 @@ import org.skepsun.kototoro.reader.ui.ReaderState
 import org.skepsun.kototoro.reader.translate.data.ChapterTranslationStore
 import org.skepsun.kototoro.video.data.VideoDownloadIndex
 import org.skepsun.kototoro.details.ui.model.ChapterListItem
-import org.skepsun.kototoro.details.ui.model.ChapterListItem.Companion.FLAG_DOWNLOADED
+import org.skepsun.kototoro.details.ui.model.withVideoDownloads
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.model.ContentChapter
 import org.skepsun.kototoro.scrobbling.discord.ui.DiscordRpc
 import org.skepsun.kototoro.scrobbling.discord.ui.VideoRpcState
-import kotlin.experimental.or
 
 @HiltViewModel
 class VideoChaptersViewModel @Inject constructor(
@@ -146,19 +145,6 @@ class VideoChaptersViewModel @Inject constructor(
 
     override suspend fun expandEpubChaptersIfNeeded(chapters: List<ChapterListItem>): List<ChapterListItem> {
         val manga = mangaDetails.value?.toContent() ?: return chapters
-        val downloadedIds = videoDownloadIndex.getDownloadedChapterIds(manga.id)
-        if (downloadedIds.isEmpty()) return chapters
-        val downloadedOnly = isDownloadedOnly.value
-        return chapters.mapNotNull { item ->
-            val isDownloaded = item.chapter.id in downloadedIds || item.isDownloaded
-            if (downloadedOnly && !isDownloaded) {
-                return@mapNotNull null
-            }
-            if (isDownloaded && !item.isDownloaded) {
-                item.copy(flags = item.flags or FLAG_DOWNLOADED)
-            } else {
-                item
-            }
-        }
+        return chapters.withVideoDownloads(videoDownloadIndex.getDownloadedChapterUris(manga.id), isDownloadedOnly.value)
     }
 }

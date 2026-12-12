@@ -259,8 +259,9 @@ private fun ChapterListItem.downloadedStats(): LocalChapterStats? {
         EntryPointAccessors.fromApplication<ChapterThumbnailEntryPoint>(context.applicationContext)
             .localChapterStatsResolver
     }
-    val stats by produceState<LocalChapterStats?>(null, chapter.id, chapter.url) {
-        value = resolver.stats(chapter)
+    return androidx.compose.runtime.key(chapter.id, chapter.url, videoStatsUri) {
+        produceState<LocalChapterStats?>(null) {
+            value = resolver.stats(chapter, videoStatsUri)
+        }.value
     }
-    return stats
 }
