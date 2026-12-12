@@ -153,3 +153,45 @@ final class ExtensionPresentationTests: XCTestCase {
         XCTAssertNil(offline.available)
     }
 }
+
+extension ExtensionPresentationTests {
+    private func rankedParser(_ repository: String = "https://raw.githubusercontent.com/skepsun/k-parsers-r/repo") -> CatalogExtension {
+        CatalogExtension(packageName: "org.skepsun.kototoro.parsers.redo", ecosystem: "JAR", title: "Redo",
+                         version: "1", versionCode: 1, languages: ["en"], sourceNames: [],
+                         isAdult: false, repositoryID: "JAR:" + repository, repositoryTitle: "Redo", iconURL: nil)
+    }
+
+    func testRecommendationUsesCanonicalHostAndVerifiesOwnedJarFallback() {
+        let original = rankedParser()
+        XCTAssertEqual(MarketRecommendationEvidence.match(homeURL: "https://www.mangafire.to/"
+            , package: original, key: nil, media: "MANGA")?.siteID, "mangafire")
+        XCTAssertEqual(MarketRecommendationEvidence.match(homeURL: "",
+            package: original, key: "NOVELPING", media: "NOVEL")?.siteID, "novelping")
+        XCTAssertEqual(MarketRecommendationEvidence.match(homeURL: "",
+            package: original, key: "MANGABALL_ZH", media: "MANGA")?.siteID, "mangaball")
+        XCTAssertNil(MarketRecommendationEvidence.match(homeURL: "",
+            package: rankedParser("https://example.test/skepsun/k-parsers-r/repo"), key: "NOVELPING", media: "NOVEL"))
+        XCTAssertNil(MarketRecommendationEvidence.match(homeURL: "https://mangafire.to.example.test",
+            package: original, key: "MANGAFIRE", media: "MANGA"))
+        XCTAssertNil(MarketRecommendationEvidence.match(homeURL: "https://username@mangafire.to",
+            package: original, key: nil, media: "MANGA"))
+        XCTAssertNil(MarketRecommendationEvidence.match(homeURL: "",
+            package: original, key: "NOVELPING", media: "VIDEO"))
+    }
+
+    func testRecommendationDeduplicatesLanguageAndBalancesKinds() {
+        typealias Site = (String, String, MarketRecommendationEvidence?)
+        let manga = MarketRecommendationEvidence(siteID: "shared", tier: 3, media: "MANGA")
+        let tail = MarketRecommendationEvidence(siteID: "manga-low", tier: 1, media: "MANGA")
+        let novel = MarketRecommendationEvidence(siteID: "novel", tier: 2, media: "NOVEL")
+        let video = MarketRecommendationEvidence(siteID: "video", tier: 1, media: "VIDEO")
+        let values: [Site] = [("shared-en", "en", manga), ("shared-zh", "zh", manga),
+                             ("manga-low", "en", tail), ("novel", "en", novel),
+                             ("video", "en", video), ("unknown", "zh", nil)]
+        let actual = MarketRecommendationEvidence.ranked(values, language: "zh-Hans",
+            id: { $0.0 }, locale: { $0.1 }, evidence: { $0.2 })
+        XCTAssertEqual(actual.map { $0.0 }, ["shared-zh", "novel", "video", "manga-low"])
+        XCTAssertTrue(MarketRecommendationEvidence.ranked(Array(values.suffix(1)), language: "zh",
+            id: { $0.0 }, locale: { $0.1 }, evidence: { $0.2 }).isEmpty)
+    }
+}

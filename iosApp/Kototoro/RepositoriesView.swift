@@ -887,6 +887,7 @@ private struct PluginMarketSite: Identifiable {
     let active: IosSource?
     let packages: [ExtensionSummary]
     let runtimeKeys: [String: String]
+    let recommendation: MarketRecommendationEvidence?
 
     static func catalog(_ sources: [IosSource], _ rows: [ExtensionSummary], showAdult: Bool) -> [Self] {
         let active = Dictionary(sources.filter { $0.kind != "local" && (showAdult || !$0.isAdult) }
@@ -920,16 +921,20 @@ private struct PluginMarketSite: Identifiable {
                 let providers = previous?.packages ?? []
                 var runtimeKeys = previous?.runtimeKeys ?? [:]
                 if let runtimeKey = site.runtimeKey { runtimeKeys[row.id] = runtimeKey }
+                let recommendation = MarketRecommendationEvidence.match(homeURL: site.homeURL,
+                    package: catalog, key: site.runtimeKey, media: media)
                 entries[key] = Self(id: key, title: previous?.title ?? site.title,
                     locale: site.locale, media: media, active: previous?.active ?? owned,
-                    packages: providers.contains(where: { $0.id == row.id }) ? providers : providers + [row], runtimeKeys: runtimeKeys)
+                    packages: providers.contains(where: { $0.id == row.id }) ? providers : providers + [row],
+                    runtimeKeys: runtimeKeys, recommendation: previous?.recommendation ?? recommendation)
                 if let owned { represented.insert(owned.name) }
             }
         }
         for source in active.values where !represented.contains(source.name) {
             let id = "runtime:\(source.name)"
             entries[id] = Self(id: id, title: source.title, locale: source.locale, media: source.mediaKind,
-                               active: source, packages: (owners[source.group] ?? []).filter { $0.ecosystem == source.ecosystem }, runtimeKeys: [:])
+                               active: source, packages: (owners[source.group] ?? []).filter { $0.ecosystem == source.ecosystem },
+                               runtimeKeys: [:], recommendation: nil)
         }
         return entries.values.sorted {
             let order = $0.title.localizedStandardCompare($1.title)
@@ -979,11 +984,15 @@ private struct PluginMarketContent: View {
     }
 
     private var featured: [PluginMarketSite] {
-        Array(catalog.lazy.filter {
-            guard $0.active?.isAdult != true, !$0.packages.contains(where: \.isAdult) else { return false }
-            if let active = $0.active { return !sources.isEnabled(active) }
-            return !$0.media.isEmpty && $0.packages.contains { $0.ecosystem != "JAR" }
-        }.prefix(24))
+        let eligible = catalog.filter { site in
+            guard site.recommendation != nil, (media.isEmpty || site.media == media),
+                  site.active?.isAdult != true, !site.packages.contains(where: \.isAdult) else { return false }
+            if let active = site.active { return !sources.isEnabled(active) }
+            // An installed, inactive provider belongs in management, not a discovery rail.
+            return site.packages.contains { $0.installed == nil && $0.permitsInstallation }
+        }
+        return MarketRecommendationEvidence.ranked(eligible,
+            language: Locale.preferredLanguages.first ?? "", id: \.id, locale: \.locale, evidence: \.recommendation)
     }
 
     var body: some View {
@@ -1108,7 +1117,7 @@ private struct PluginMarketContent: View {
                 }
                 Spacer()
                 HStack(spacing: 4) {
-                    if !reduceMotion && !voiceOver && featured.count >= 12 {
+                    if !reduceMotion && !voiceOver && featured.count >= 9 {
                         Button { paused.toggle() } label: {
                             Image(systemName: paused ? "play.fill" : "pause.fill").frame(width: 44, height: 44)
                         }.accessibilityLabel(paused ? "继续动画" : "暂停动画")
@@ -1126,7 +1135,7 @@ private struct PluginMarketContent: View {
                     .background(.background, in: .capsule)
                     .overlay { Capsule().strokeBorder(.quaternary, lineWidth: 1).allowsHitTesting(false) }
             }.padding(.horizontal, 16)
-            if featured.count >= 12 {
+            if featured.count >= 9 {
                 ForEach(0..<3, id: \.self) { row in
                     let sites = featured.enumerated().filter { $0.offset % 3 == row }.map(\.element)
                     PluginMarketRail(sites: sites, right: row != 1,

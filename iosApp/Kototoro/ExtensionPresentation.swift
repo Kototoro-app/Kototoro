@@ -226,3 +226,115 @@ private extension String {
 private extension Array {
     var nonEmpty: Self? { isEmpty ? nil : self }
 }
+
+/// An app-owned editorial snapshot. These tiers are not live traffic or copied third-party rankings.
+struct MarketRecommendationEvidence: Equatable {
+    let siteID: String
+    let tier: Int
+    let media: String
+
+    private struct Entry {
+        let evidence: MarketRecommendationEvidence
+        let domains: [String]
+        let parserKeys: [String]
+        let languageVariants: [String]
+
+        init(_ id: String, _ media: String, _ tier: Int, _ domains: [String],
+             _ parserKeys: [String], languageVariants: [String] = []) {
+            evidence = MarketRecommendationEvidence(siteID: id, tier: tier, media: media)
+            self.domains = domains
+            self.parserKeys = parserKeys
+            self.languageVariants = languageVariants
+        }
+    }
+
+    // Review rationale and sources in docs/design/ios-plugin-market.md.
+    private static let snapshot: [Entry] = [
+        Entry("comix", "MANGA", 3, ["comix.to"], ["COMIX"]),
+        Entry("mangadot", "MANGA", 3, ["mangadot.net"], ["MANGADOTNET"]),
+        Entry("mangafire", "MANGA", 3, ["mangafire.to"], ["MANGAFIRE"], languageVariants: ["MANGAFIRE"]),
+        Entry("mangaball", "MANGA", 3, ["mangaball.com"], [], languageVariants: ["MANGABALL"]),
+        Entry("mangaplus", "MANGA", 2, ["mangaplus.shueisha.co.jp"], [], languageVariants: ["MANGAPLUSPARSER"]),
+        Entry("mangadex", "MANGA", 2, ["mangadex.org", "api.mangadex.org"], ["MANGADEX"]),
+        Entry("komiic", "MANGA", 3, ["komiic.com", "komiic.cc"], ["KOMIIC"]),
+        Entry("baozi", "MANGA", 3, ["cn.baozimhcn.com"], ["BAOZIMH"]),
+        Entry("goda", "MANGA", 2, [], ["GODA"]),
+        Entry("rawkuma", "MANGA", 2, ["rawkuma.net"], ["RAWKUMA"]),
+        Entry("novelarchive", "NOVEL", 3, [], ["NOVELARCHIVE"]),
+        Entry("novelping", "NOVEL", 3, [], ["NOVELPING"]),
+        Entry("chikari-novels", "NOVEL", 3, [], ["CHIKARI_NOVELS"]),
+        Entry("baka-tsuki", "NOVEL", 2, ["baka-tsuki.org"], ["BAKATSUKI"]),
+        Entry("royalroad", "NOVEL", 2, ["royalroad.com"], ["ROYALROAD"]),
+        Entry("acfun", "VIDEO", 2, ["acfun.cn"], ["ACFUN"]),
+        Entry("age", "VIDEO", 2, ["agedm.io", "age.tv"], ["AGEDM"]),
+        Entry("crunchyroll", "VIDEO", 3, ["crunchyroll.com"], []),
+        Entry("bilibili", "VIDEO", 3, ["bilibili.com", "bilibili.tv"], []),
+    ]
+
+    static func match(homeURL: String, package: CatalogExtension, key: String?, media: String) -> Self? {
+        // When a catalog gives an address, require an exact normalized host (never a title or suffix match).
+        if !homeURL.isEmpty {
+            guard let url = URLComponents(string: homeURL), ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+                  url.user == nil, url.password == nil, var host = url.host?.lowercased() else { return nil }
+            if host.hasPrefix("www.") { host = String(host.dropFirst(4)) }
+            return snapshot.first { $0.evidence.media == media && $0.domains.contains(host) }?.evidence
+        }
+        guard let key, isOwnedParserIndex(package) else { return nil }
+        return snapshot.first {
+            $0.evidence.media == media && ($0.parserKeys.contains(key) ||
+                $0.languageVariants.contains { prefix in
+                    guard key.hasPrefix(prefix + "_") else { return false }
+                    let language = key.dropFirst(prefix.count + 1)
+                    return (2...4).contains(language.count) && language.utf8.allSatisfy { (65...90).contains($0) }
+                })
+        }?.evidence
+    }
+
+    private static func isOwnedParserIndex(_ package: CatalogExtension) -> Bool {
+        guard package.ecosystem == "JAR", package.repositoryID.hasPrefix("JAR:"),
+              let url = URLComponents(string: String(package.repositoryID.dropFirst(4))),
+              url.scheme == "https", url.host?.lowercased() == "raw.githubusercontent.com",
+              url.user == nil, url.password == nil else { return false }
+        let projects = ["org.skepsun.kototoro.parsers": "kototoro-parsers",
+                        "org.skepsun.kototoro.parsers.redo": "k-parsers-r"]
+        guard let project = projects[package.packageName] else { return false }
+        let path = url.path.split(separator: "/").map(String.init)
+        let branch = ["skepsun", project, "repo"]
+        let refs = ["skepsun", project, "refs", "heads", "repo"]
+        return path == branch || path == branch + ["index.min.json"] ||
+               path == refs || path == refs + ["index.min.json"]
+    }
+
+    static func ranked<Value>(_ candidates: [Value], language: String, limit: Int = 24,
+                              id: (Value) -> String, locale: (Value) -> String,
+                              evidence: (Value) -> Self?) -> [Value] {
+        guard limit > 0 else { return [] }
+        func base(_ value: String) -> String {
+            value.lowercased().split(whereSeparator: { $0 == "-" || $0 == "_" }).first.map(String.init) ?? ""
+        }
+        let preferred = base(language)
+        let ranked = candidates.compactMap { value -> (Value, Self, Int, String)? in
+            guard let signal = evidence(value) else { return nil }
+            let lang = base(locale(value))
+            let relevance = (!preferred.isEmpty && lang == preferred) ? 2 : (lang.isEmpty || lang == "all" ? 1 : 0)
+            return (value, signal, relevance, id(value))
+        }.sorted {
+            if $0.1.tier != $1.1.tier { return $0.1.tier > $1.1.tier }
+            if $0.2 != $1.2 { return $0.2 > $1.2 }
+            if $0.1.siteID != $1.1.siteID { return $0.1.siteID < $1.1.siteID }
+            return $0.3 < $1.3
+        }
+        var seen = Set<String>()
+        let unique = ranked.filter { seen.insert($0.1.siteID).inserted }
+        // Reserve space for different content types rather than allowing a large manga index to fill the rail.
+        var perKind: [String: [Value]] = [:]
+        for (value, signal, _, _) in unique { perKind[signal.media, default: []].append(value) }
+        var result: [Value] = []
+        for offset in 0..<limit {
+            for kind in ["MANGA", "NOVEL", "VIDEO"] where result.count < limit {
+                if let bucket = perKind[kind], offset < bucket.count { result.append(bucket[offset]) }
+            }
+        }
+        return result
+    }
+}
