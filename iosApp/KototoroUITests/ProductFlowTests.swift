@@ -1,6 +1,46 @@
 import XCTest
 
 final class ProductFlowTests: XCTestCase {
+    /// No network or extension fixture is needed: a pinned local novel source exercises the same value route.
+    @MainActor
+    func testBrowsePinOpensSourceAndReturnsDirectlyToHome() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN",
+                               "-browse.local.choice", "local", "-space.enabled", "YES", "-space.kind", "NOVEL",
+                               "-sources.layout", "list", "-sources.newOnly", "NO",
+                               "-sources.hiddenEcosystems", "MIHON,TSUNDOKU,ANIYOMI,JAR,TVBOX"]
+        app.launch()
+        app.openSourceCatalog()
+        let source = app.buttons["source.LOCAL_NOVEL"]
+        XCTAssertTrue(source.waitForExistence(timeout: 30), app.debugDescription)
+        let previouslyPinned = source.label.contains("已置顶")
+        if !previouslyPinned {
+            source.swipeRight()
+            tapMenuItem(app, "置顶")
+            let pinned = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@",
+                                                          "source.LOCAL_NOVEL", "已置顶")).firstMatch
+            XCTAssertTrue(pinned.waitForExistence(timeout: 10), app.debugDescription)
+        }
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let pin = app.buttons["browse.pin.LOCAL_NOVEL"]
+        XCTAssertTrue(pin.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertFalse(app.buttons["browse.market"].exists)
+        pin.tap()
+        XCTAssertTrue(app.buttons["browse.importLocal"].waitForExistence(timeout: 15), app.debugDescription)
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(pin.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertFalse(app.navigationBars["内容源"].exists)
+        app.buttons["browse.pins.all"].tap()
+        XCTAssertTrue(source.waitForExistence(timeout: 15), app.debugDescription)
+        if !previouslyPinned {
+            source.swipeRight()
+            tapMenuItem(app, "取消置顶")
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+            XCTAssertTrue(pin.waitForNonExistence(timeout: 10), app.debugDescription)
+        }
+    }
+
     @MainActor
     func testEnglishRecordsAndDownloadsAreLocalized() {
         let app = XCUIApplication()

@@ -97,6 +97,7 @@ struct LocalHomeView: View {
         let historyItems = IosBrowseHome.shared.upNext(history: history, updates: [], limit: Int32(Self.historyLimit))
         LazyVStack(alignment: .leading, spacing: 22) {
             if let lead { heroPager(entries, current: lead) }
+            BrowseSourceShortcuts(kind: kind)
             if !updateItems.isEmpty { updatesSection(updateItems) }
             if !historyItems.isEmpty { historySection(historyItems) }
             if entries.isEmpty && updateItems.isEmpty && historyItems.isEmpty { emptyNotice }
