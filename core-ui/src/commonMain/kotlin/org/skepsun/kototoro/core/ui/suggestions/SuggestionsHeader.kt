@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,6 +45,8 @@ fun SuggestionsHeader(
     enabled: Boolean = true,
     refreshing: Boolean = false,
     hasCommunity: Boolean = false,
+    actionAccent: Color = MaterialTheme.colorScheme.tertiary,
+    onActionAccent: Color = MaterialTheme.colorScheme.onTertiary,
 ) {
     val colors = MaterialTheme.colorScheme
     val accent = colors.tertiary
@@ -71,21 +74,22 @@ fun SuggestionsHeader(
                             horizontalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 8.dp)) {
                             if (compact) {
                                 IconButton(onClick = onSettings, enabled = enabled,
+                                    colors = IconButtonDefaults.iconButtonColors(contentColor = actionAccent),
                                     modifier = Modifier.testTag("suggestions-settings")) {
-                                    Icon(ReaderPanelIcons.Settings, uiString("suggestion_preferences_action"), tint = accent)
+                                    Icon(ReaderPanelIcons.Settings, uiString("suggestion_preferences_action"))
                                 }
                                 FilledTonalIconButton(onClick = onRefresh, enabled = enabled && !refreshing,
                                     colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                        containerColor = accent, contentColor = colors.onTertiary),
+                                        containerColor = actionAccent, contentColor = onActionAccent),
                                     modifier = Modifier.testTag("suggestions-refresh")) {
                                     Icon(ReaderPanelIcons.Sync, uiString("suggestions_header_refresh"))
                                 }
                             } else {
                                 PageSummaryAction(text = uiString("suggestion_preferences_action"), imageVector = ReaderPanelIcons.Settings,
-                                    accent = accent, onClick = onSettings, enabled = enabled,
+                                    accent = actionAccent, onClick = onSettings, enabled = enabled,
                                     modifier = Modifier.testTag("suggestions-settings"))
                                 PageSummaryAction(text = uiString("suggestions_header_refresh"), imageVector = ReaderPanelIcons.Sync,
-                                    accent = accent, onClick = onRefresh, enabled = enabled && !refreshing, emphasized = true,
+                                    accent = actionAccent, onClick = onRefresh, enabled = enabled && !refreshing, emphasized = true,
                                     modifier = Modifier.testTag("suggestions-refresh"))
                             }
                         }
