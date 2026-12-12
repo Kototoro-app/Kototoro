@@ -537,8 +537,13 @@ internal fun UnifiedTrustRepositoryDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
+    val fingerprint = repo.type.sha256FingerprintForTrustDialog(repo.signingKeyFingerprint)
     SettingsAlertDialog(
-        title = stringResource(R.string.trust_extension_repository),
+        title = if (fingerprint != null) {
+            stringResource(R.string.trust_extension_repository)
+        } else {
+            stringResource(R.string.trust_extension_repository_address_title)
+        },
         onDismissRequest = onDismiss,
         confirmButton = {
             SettingsDialogActionButton(
@@ -553,7 +558,6 @@ internal fun UnifiedTrustRepositoryDialog(
             )
         },
         text = {
-            val fingerprint = repo.type.sha256FingerprintForTrustDialog(repo.signingKeyFingerprint)
             Text(
                 text = if (fingerprint != null) {
                     stringResource(
