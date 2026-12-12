@@ -495,9 +495,16 @@ final class RepositoriesModel: ObservableObject {
         }
         let candidates = link.indexCandidates
         var last: Error = URLError(.fileDoesNotExist)
+        var sawAmbiguousIndex = false
         for url in candidates {
+            let bytes: Data, actual: URL
             do {
-                let (bytes, actual) = try await indexData(url)
+                (bytes, actual) = try await indexData(url)
+            } catch let error as RepositoryHTTPError where error.status == 404 {
+                last = error
+                continue
+            }
+            do {
                 let normalizedUrl = Self.normalizeRepoURL(actual.absoluteString)
                 // One download, including externally referenced lists; only the shared decoder decides the type.
                 let resultFromIndex: IosRepositoryCatalog
@@ -523,8 +530,13 @@ final class RepositoriesModel: ObservableObject {
                     throw RepositoryDetectionError.ambiguous
                 }
                 return result
-            } catch let error as RepositoryHTTPError where error.status == 404 { last = error }
+            } catch RepositoryDetectionError.ambiguous {
+                // Some hosts return a placeholder with HTTP 200 for missing files. Only move to the
+                // next known candidate on inconclusive data, not on a transport or child-list error.
+                sawAmbiguousIndex = true
+            }
         }
+        if sawAmbiguousIndex { throw RepositoryDetectionError.ambiguous }
         throw last
     }
     private func indexData(_ url: URL) async throws -> (Data, URL) {

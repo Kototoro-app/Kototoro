@@ -73,13 +73,21 @@ class IosRepositories(private val library: IosLibrary) {
         return result
     }
 
+    private fun indexPayload(bytes: ByteArray, kind: String, protobuf: Boolean): ByteArray {
+        val data = if (kind == AUTO) requireNotNull(repositoryProbePayload(bytes)) else gunzipExtensionStoreBytes(bytes)
+        // Strip a JSON UTF-8 BOM before both legacy-array detection and decoding.
+        return if (!protobuf && data.size >= 3 && data[0] == 0xef.toByte() &&
+            data[1] == 0xbb.toByte() && data[2] == 0xbf.toByte()
+        ) data.copyOfRange(3, data.size) else data
+    }
+
     /** Check the same direct MacCMS paths as the importer without contacting a site. */
     fun isCmsEndpoint(url: String): Boolean = TvBoxImport.macCmsApiUrl(url) != null
 
     @Throws(Exception::class)
     fun decode(bytes: ByteArray, protobuf: Boolean, url: String, kind: String): IosRepositoryCatalog {
         require(kind == AUTO || kind in supported)
-        val payload = if (kind == AUTO) requireNotNull(repositoryProbePayload(bytes)) else gunzipExtensionStoreBytes(bytes)
+        val payload = indexPayload(bytes, kind, protobuf)
         val detected = if (kind == AUTO) detectRepositoryKind(bytes, protobuf) else null
         // This marker only asks Swift to confirm an import; no video source or child URL is opened here.
         if (detected == "TVBOX") return IosRepositoryCatalog(url, "TVBOX", "", "", null, "", emptyList())
@@ -99,7 +107,7 @@ class IosRepositories(private val library: IosLibrary) {
 
     @Throws(Exception::class)
     fun external(catalog: IosRepositoryCatalog, bytes: ByteArray, protobuf: Boolean, url: String): IosRepositoryCatalog {
-        val payload = if (catalog.kind == AUTO) requireNotNull(repositoryProbePayload(bytes)) else gunzipExtensionStoreBytes(bytes)
+        val payload = indexPayload(bytes, catalog.kind, protobuf)
         val legacy = !protobuf && payload.decodeToString().trimStart().startsWith("[")
         var signingKey = catalog.signingKey
         val rows = if (legacy) {

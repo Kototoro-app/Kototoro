@@ -57,6 +57,16 @@ final class RepositoryLinkTests: XCTestCase {
         XCTAssertEqual(document.indexCandidates, [document.url])
     }
 
+    func testExtensionlessEndpointsKeepQueryAndTryBarePathLast() throws {
+        for kind in [RepositoryLink.automatic, "ANIYOMI"] {
+            let api = try RepositoryLink.parse("https://example.org/api?key=a%2Fb&v=2", defaultKind: kind)
+            XCTAssertEqual(api.indexCandidates, [api.url])
+            let bare = try RepositoryLink.parse("https://example.org/feed", defaultKind: kind)
+            XCTAssertEqual(bare.indexCandidates.map { $0.lastPathComponent },
+                           ["index.pb", "repo.json", "index.json", "index.min.json", "feed"])
+        }
+    }
+
     func testMalformedAndUnsupportedLinksFailBeforeImport() {
         for link in [
             "kototoro://add-repo?url=https://example.org&kind=MIHON&kind=JAR",
