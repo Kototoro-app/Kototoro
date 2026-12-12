@@ -289,18 +289,82 @@
         }
       }
     },
-    "启用 %@": {
+    "安装插件": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enable %@"
+            "value": "Install Plugin"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "啟用 %@"
+            "value": "安裝外掛"
+          }
+        }
+      }
+    },
+    "将安装整个插件，安装后可在这里打开 %@。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This installs the entire plugin. You can then open %@ here."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將安裝整個外掛，安裝後可在這裡開啟 %@。"
+          }
+        }
+      }
+    },
+    "启用并打开 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enable and Open %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "啟用並開啟 %@"
+          }
+        }
+      }
+    },
+    "插件已安装，但当前找不到可用的目标网站。请在内容源中刷新后重试。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The plugin is installed, but the selected site is unavailable. Refresh Content Sources and try again."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外掛已安裝，但目前找不到可用的目標網站。請在內容來源中重新整理後再試一次。"
+          }
+        }
+      }
+    },
+    "未能启用此网站，请重试。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not enable this site. Try again."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法啟用此網站，請再試一次。"
           }
         }
       }

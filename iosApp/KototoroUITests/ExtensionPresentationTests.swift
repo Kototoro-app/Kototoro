@@ -15,6 +15,32 @@ final class ExtensionPresentationTests: XCTestCase {
                            bundled: false, displayName: "已安装书源", versionName: "1.1", isAdult: adult)
     }
 
+    func testMarketActionFollowsOnlyTheSelectedSitesEnabledState() {
+        let installed = installed(ecosystem: "JAR")
+        for enabled in [false, true] {
+            let source = ("KOMIIC", installed.packageName, installed.ecosystem, false, enabled)
+            XCTAssertEqual(MarketSiteAction.resolve(key: "KOMIIC", installed: installed,
+                                                    source: source, showAdult: false),
+                           enabled ? .open : .enableAndOpen)
+            XCTAssertEqual(MarketSiteAction.resolve(key: "OTHER", installed: installed,
+                                                    source: source, showAdult: false), .unavailable)
+        }
+    }
+
+    func testMissingHiddenAndShadowedMarketSitesNeverOfferToOpen() {
+        let installed = installed(ecosystem: "JAR")
+        XCTAssertEqual(MarketSiteAction.resolve(key: "A", installed: installed,
+                                                source: nil, showAdult: false), .unavailable)
+        XCTAssertEqual(MarketSiteAction.resolve(key: "A", installed: installed,
+            source: ("A", installed.packageName, "JAR", true, true), showAdult: false), .unavailable)
+        XCTAssertEqual(MarketSiteAction.resolve(key: "A", installed: installed,
+            source: ("A", installed.packageName, "JAR", true, true), showAdult: true), .open)
+        for owner in [("another.package", "JAR"), (installed.packageName, "MIHON")] {
+            XCTAssertEqual(MarketSiteAction.resolve(key: "A", installed: installed,
+                source: ("A", owner.0, owner.1, false, false), showAdult: false), .otherProvider)
+        }
+    }
+
     func testOlderHostReplyRemainsReadableWithoutDisplayMetadata() throws {
         let json = #"{"packageName":"test.extension","versionCode":1,"sha256":"hash","ecosystem":"MIHON","bundled":false}"#
         let local = try JSONDecoder().decode(InstalledExtension.self, from: Data(json.utf8))
