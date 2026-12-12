@@ -95,7 +95,7 @@ import org.skepsun.kototoro.details.ui.model.ContentBranch
 import org.skepsun.kototoro.details.ui.model.DetailsSourceOption
 import org.skepsun.kototoro.alternatives.domain.MigrateUseCase
 import org.skepsun.kototoro.details.ui.model.DetailsChapterSourceTab
-import org.skepsun.kototoro.details.ui.model.ChapterListItem.Companion.FLAG_DOWNLOADED
+import org.skepsun.kototoro.details.ui.model.withVideoDownloads
 import org.skepsun.kototoro.details.ui.model.findChapterByHistory
 import org.skepsun.kototoro.details.ui.pager.ChaptersPagesViewModel
 import org.skepsun.kototoro.discover.ui.details.LocalSearchState
@@ -143,7 +143,6 @@ import org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteItem
 import org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteItemDetails
 import org.skepsun.kototoro.core.parser.ContentDataRepository.MetadataSourceSelection as PersistedMetadataSourceSelection
 import javax.inject.Inject
-import kotlin.experimental.or
 import org.skepsun.kototoro.parsers.model.ContentType
 import org.skepsun.kototoro.details.ui.model.EntityRelationSection
 import org.skepsun.kototoro.details.ui.model.EntityRelationItem
@@ -4214,20 +4213,7 @@ class DetailsViewModel @Inject constructor(
         if (contentType != ContentType.VIDEO && contentType != ContentType.HENTAI_VIDEO) {
             return chapters
         }
-        val downloadedIds = videoDownloadIndex.getDownloadedChapterIds(manga.id)
-        if (downloadedIds.isEmpty()) return chapters
-        val downloadedOnly = isDownloadedOnly.value
-        return chapters.mapNotNull { item ->
-            val isDownloaded = item.chapter.id in downloadedIds || item.isDownloaded
-            if (downloadedOnly && !isDownloaded) {
-                return@mapNotNull null
-            }
-            if (isDownloaded && !item.isDownloaded) {
-                item.copy(flags = item.flags or FLAG_DOWNLOADED)
-            } else {
-                item
-            }
-        }
+        return chapters.withVideoDownloads(videoDownloadIndex.getDownloadedChapterUris(manga.id), isDownloadedOnly.value)
     }
 
     fun refreshLocalChapters() {
