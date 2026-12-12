@@ -9,6 +9,14 @@ import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
 
 data class IosRepository(val kind: String, val url: String, val title: String, val fingerprint: String)
+data class IosCatalogSource(
+    val name: String,
+    val locale: String,
+    val homeUrl: String,
+    val runtimeKey: String?,
+    val contentType: String?,
+    val iconUrl: String?,
+)
 class IosExtension internal constructor(internal val value: ExtensionStoreIndex.Extension) {
     val id: String get() = value.packageName
     val title: String get() = value.name
@@ -22,7 +30,17 @@ class IosExtension internal constructor(internal val value: ExtensionStoreIndex.
     fun sourceKeys(kind: String): List<String> = if (kind in setOf("MIHON", "ANIYOMI", "TSUNDOKU")) {
         value.sources.filter { it.id != 0L }.map { "${kind}_${it.id}" }
     } else emptyList()
+    fun catalogSources(kind: String): List<IosCatalogSource> = value.sources.mapNotNull { source ->
+        if (source.name.isBlank()) return@mapNotNull null
+        val key = when (kind) {
+            "JAR" -> source.runtimeKey
+            "MIHON", "ANIYOMI", "TSUNDOKU" -> source.id.takeIf { it != 0L }?.let { "${kind}_$it" }
+            else -> null
+        }
+        IosCatalogSource(source.name, source.language, source.homeUrl, key, source.contentType, source.iconUrl)
+    }
     val iconUrl: String get() = value.resources.iconUrl
+    val artifactSha256: String? get() = value.artifactSha256
 }
 class IosRepositoryCatalog internal constructor(
     val url: String, val kind: String, val title: String, val signingKey: String,

@@ -76,6 +76,23 @@ final class SourceIconStore {
     /// View initialization only consults memory; a cold disk cache is loaded by the coalesced background task.
     func cached(_ source: IosSource) -> UIImage? { memory[Self.key(source)] }
 
+    /// Only reuse artwork that already exists; the market never starts a site or runtime lookup.
+    func cachedOnly(_ source: IosSource) async -> UIImage? {
+        if let image = cached(source) { return image }
+        let key = Self.key(source)
+        let group = source.group
+        let packaged = Self.isPackaged(source)
+        let directory = directory
+        let read = Task.detached(priority: .utility) { () -> UIImage? in
+            let build = packaged ? ExtensionArtifacts.extension(group)?.sha256 : nil
+            if packaged && build == nil { return nil }
+            guard let path = Self.file(key, build: build, in: directory),
+                  let data = try? Data(contentsOf: path) else { return nil }
+            return Self.decode(data)
+        }
+        return await read.value
+    }
+
     /// APK artwork belongs to the package, so all languages of one extension share a single entry and host call.
     private static func key(_ source: IosSource) -> String {
         isPackaged(source) ? "package.\(source.group)" : source.name
@@ -233,7 +250,7 @@ final class SourceIconStore {
     }
 
     /// Some sites refuse the default CFNetwork agent outright (Cloudflare answers 403), so ask as Safari does.
-    private static let userAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 " +
+    nonisolated static let siteImageUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 " +
         "(KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
 
     /// The conventional root icons and the home page's declared icons are requested together, then chosen by how
@@ -262,7 +279,7 @@ final class SourceIconStore {
     private nonisolated static func image(_ url: URL) async -> UIImage? {
         var request = URLRequest(url: url, timeoutInterval: 5)
         request.setValue("image/*", forHTTPHeaderField: "Accept")
-        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue(siteImageUserAgent, forHTTPHeaderField: "User-Agent")
         guard let (data, response) = try? await URLSession.shared.data(for: request),
               let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
               let image = decode(data), image.size.width >= 16 else { return nil }
@@ -274,7 +291,7 @@ final class SourceIconStore {
     private nonisolated static func declaredIcons(_ origin: URL) async -> (touch: [URL], plain: [URL]) {
         var request = URLRequest(url: origin, timeoutInterval: 5)
         request.setValue("text/html", forHTTPHeaderField: "Accept")
-        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue(siteImageUserAgent, forHTTPHeaderField: "User-Agent")
         guard let (bytes, response) = try? await URLSession.shared.bytes(for: request),
               let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return ([], []) }
         var head = Data()
