@@ -140,9 +140,10 @@ internal fun UnifiedInstallChoiceDialog(
 internal fun UnifiedSourceAddressDialog(
     onDismiss: () -> Unit,
     onResolve: (String) -> Unit,
-    onChooseKind: () -> Unit,
+    onChooseKind: (String) -> Unit,
+    initialUrl: String = "",
 ) {
-    var value by rememberSaveable { mutableStateOf("") }
+    var value by rememberSaveable(initialUrl) { mutableStateOf(initialUrl) }
     val fieldExit = rememberTvFieldExit()
     SettingsAlertDialog(
         title = stringResource(R.string.add_repository),
@@ -158,7 +159,7 @@ internal fun UnifiedSourceAddressDialog(
         dismissButton = {
             SettingsDialogActionButton(
                 text = stringResource(R.string.unified_sources_choose_kind_manually),
-                onClick = onChooseKind,
+                onClick = { onChooseKind(value) },
             )
         },
         text = {

@@ -25,7 +25,7 @@ final class RepositoryLinkTests: XCTestCase {
     func testLegacySchemesImplyTheirKind() throws {
         let address = "https://raw.githubusercontent.com/LittleSurvival/copymanga-copy20/repo/index.min.json"
         let encoded = address.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
-        for (scheme, kind) in [("tachiyomi", "MIHON"), ("aniyomi", "ANIYOMI"), ("anikku", "ANIYOMI"), ("kototoro", "MIHON")] {
+        for (scheme, kind) in [("tachiyomi", "MIHON"), ("aniyomi", "ANIYOMI"), ("anikku", "ANIYOMI")] {
             let parsed = try RepositoryLink.parse("\(scheme)://add-repo?url=\(encoded)", defaultKind: "JAR")
             XCTAssertEqual(parsed.kind, kind, scheme)
             XCTAssertEqual(parsed.url.absoluteString, address)
@@ -35,11 +35,45 @@ final class RepositoryLinkTests: XCTestCase {
                        "TSUNDOKU")
     }
 
+    func testBareAndUntypedLinksUseAutomaticOrManualChoice() throws {
+        let address = "https://example.org/index.json?key=a%2Fb&x=1"
+        var link = URLComponents(string: "kototoro://add-repo")!
+        link.queryItems = [URLQueryItem(name: "url", value: address)]
+        for value in [address, link.string!] {
+            for choice in [RepositoryLink.automatic, "JAR"] {
+                let parsed = try RepositoryLink.parse(value, defaultKind: choice)
+                XCTAssertEqual(parsed.kind, choice)
+                XCTAssertEqual(parsed.url.absoluteString, address)
+                XCTAssertEqual(parsed.indexCandidates, [parsed.url])
+            }
+        }
+        XCTAssertFalse(RepositoryLink.kinds.contains(RepositoryLink.automatic))
+    }
+
+    func testAutomaticFolderDiscoveryAndDirectDocument() throws {
+        let folder = try RepositoryLink.parse("https://example.org/repo/", defaultKind: RepositoryLink.automatic)
+        XCTAssertEqual(folder.indexCandidates.map { $0.lastPathComponent }, ["index.pb", "repo.json", "index.json", "index.min.json"])
+        let document = try RepositoryLink.parse("https://example.org/tv.txt", defaultKind: RepositoryLink.automatic)
+        XCTAssertEqual(document.indexCandidates, [document.url])
+    }
+
+    func testExtensionlessEndpointsKeepQueryAndTryBarePathLast() throws {
+        for kind in [RepositoryLink.automatic, "ANIYOMI"] {
+            let api = try RepositoryLink.parse("https://example.org/api?key=a%2Fb&v=2", defaultKind: kind)
+            XCTAssertEqual(api.indexCandidates, [api.url])
+            let bare = try RepositoryLink.parse("https://example.org/feed", defaultKind: kind)
+            XCTAssertEqual(bare.indexCandidates.map { $0.lastPathComponent },
+                           ["index.pb", "repo.json", "index.json", "index.min.json", "feed"])
+        }
+    }
+
     func testMalformedAndUnsupportedLinksFailBeforeImport() {
         for link in [
             "kototoro://add-repo?url=https://example.org&kind=MIHON&kind=JAR",
             "kototoro://add-repo?url=https://example.org&url=https://other.org&kind=MIHON",
             "kototoro://add-repo?url=https://example.org&kind=CLOUDSTREAM",
+            "kototoro://add-repo?url=https://example.org&kind=AUTO",
+            "kototoro://add-repo?url=https://example.org&kind",
             "kototoro://other?url=https://example.org&kind=MIHON",
             "kototoro://add-repo?url=file:///private/data&kind=MIHON",
             "https://user:secret@example.org/index.json",
