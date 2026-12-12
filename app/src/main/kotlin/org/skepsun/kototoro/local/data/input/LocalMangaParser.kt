@@ -40,6 +40,9 @@ import org.skepsun.kototoro.core.util.ext.isImage
 import org.skepsun.kototoro.core.util.ext.isRegularFile
 import org.skepsun.kototoro.core.util.ext.isZipUri
 import org.skepsun.kototoro.core.util.zip.ZipEntryNames
+import org.skepsun.kototoro.core.util.zip.ZIP_ROOT_PATH
+import org.skepsun.kototoro.core.util.zip.toZipEntryPath
+import org.skepsun.kototoro.core.util.zip.zipEntryName
 import org.skepsun.kototoro.core.util.ext.printStackTraceDebug
 import org.skepsun.kototoro.core.util.ext.toFileNameSafe
 import org.skepsun.kototoro.core.util.ext.isNetworkUri
@@ -194,7 +197,7 @@ class LocalContentParser {
                 var extractedCoverUrl: String? = null
                 runCatching {
                     okio.FileSystem.SYSTEM.openZip(rootFile.absolutePath.toPath()).use { zipFs ->
-                        extractedCoverUrl = zipFs.findFirstImageUrl(okio.Path.Companion.DIRECTORY_SEPARATOR.toPath())
+                        extractedCoverUrl = zipFs.findFirstImageUrl(ZIP_ROOT_PATH)
                     }
                 }
                 val updatedContent = content.copy(
@@ -234,7 +237,7 @@ class LocalContentParser {
                         val tempParser = LocalContentParser(epubFile)
                         okio.FileSystem.SYSTEM.openZip(epubFile.absolutePath.toPath()).use { zipFs ->
                             extractedCoverUrl = with(tempParser) {
-                                zipFs.findFirstImageUrl(okio.Path.Companion.DIRECTORY_SEPARATOR.toPath())
+                                zipFs.findFirstImageUrl(ZIP_ROOT_PATH)
                             }
                         }
                     }
@@ -365,11 +368,10 @@ class LocalContentParser {
                             }
                         }.sortedWith(compareBy(org.skepsun.kototoro.core.util.AlphanumComparator()) { x -> x.toString() })
                     detectedChapters = chapters.mapIndexed { i, p ->
-                        val s = if (p.root == rootPath.root) {
-                            p.relativeTo(rootPath).toString()
-                        } else {
-                            p
-                        }.toString().removePrefix(okio.Path.DIRECTORY_SEPARATOR)
+                        val relative = if (p.root == rootPath.root) p.relativeTo(rootPath) else p
+                        val s = if (fileSystem == FileSystem.SYSTEM) {
+                            relative.toString().removePrefix(Path.DIRECTORY_SEPARATOR)
+                        } else relative.zipEntryName()
                         val chapter = ContentChapter(
                             id = "$i$s".longHashCode(),
                             title = entryNames.value.display(p.name)
@@ -378,7 +380,7 @@ class LocalContentParser {
                             volume = 0,
                             source = detectedSource,
                             uploadDate = 0L,
-                            url = buildChildUriString(p.relativeTo(rootPath), resolve = false),
+                            url = buildChildUriString(relative, resolve = false),
                             scanlator = null,
                             branch = null,
                         )
@@ -544,7 +546,7 @@ class LocalContentParser {
                 }
             }
             val fsAndPath = archive?.let {
-                FsAndPath(it.fileSystem, chapterUri.fragment.orEmpty().toRootedPath(), isCloseable = false)
+                FsAndPath(it.fileSystem, chapterUri.fragment.orEmpty().toZipEntryPath(), isCloseable = false)
             } ?: chapterUri.resolveFsAndPath()
             fsAndPath.use { (fileSystem, rootPath) ->
                 if (fileSystem.metadataOrNull(rootPath)?.isDirectory != true) {
@@ -859,7 +861,7 @@ class LocalContentParser {
         atRoot(rootPath) ?: list(rootPath)
             .filter { isRegularFile(it) && hasZipExtension(it.name) && this == FileSystem.SYSTEM }
             .minWithOrNull(compareBy(AlphanumComparator()) { it.name })
-            ?.let { archive -> openZip(archive).use { zip -> zip.atRoot(Path.DIRECTORY_SEPARATOR.toPath()) } }
+            ?.let { archive -> openZip(archive).use { zip -> zip.atRoot(ZIP_ROOT_PATH) } }
     }.onFailure { it.printStackTraceDebug() }.getOrNull()
 
     /** The same lookup for SAF folders; a chapter archive is streamed only up to its ComicInfo.xml. */
@@ -881,7 +883,7 @@ class LocalContentParser {
     private fun UniFile.readRootComicInfo(): String? {
         ContentZipArchive.open(App.getInstance().contentResolver, uri)?.use { archive ->
             val fileSystem = archive.fileSystem
-            return fileSystem.list(Path.DIRECTORY_SEPARATOR.toPath())
+            return fileSystem.list(ZIP_ROOT_PATH)
                 .firstOrNull { it.name.equals(ComicInfo.FILE_NAME, ignoreCase = true) && fileSystem.isRegularFile(it) }
                 ?.let { fileSystem.read(it) { readUtf8() } }
         }
@@ -1046,7 +1048,7 @@ class LocalContentParser {
     }
 
     private fun resolveFsAndPath(): FsAndPath {
-        archive?.let { return FsAndPath(it.fileSystem, "".toRootedPath(), isCloseable = false) }
+        archive?.let { return FsAndPath(it.fileSystem, ZIP_ROOT_PATH, isCloseable = false) }
         return uri?.resolveFsAndPath() ?: rootFile.resolveFsAndPath()
     }
 
@@ -1057,7 +1059,7 @@ class LocalContentParser {
             builder.scheme(URI_SCHEME_ZIP)
         }
         if (isZip) {
-            builder.fragment(path.toString().removePrefix(Path.DIRECTORY_SEPARATOR))
+            builder.fragment(path.zipEntryName())
         } else if (!resolve) {
             builder.fragment(path.entryNameUnder(file.toOkioPath()).ifEmpty { null })
         } else {
@@ -1080,13 +1082,13 @@ class LocalContentParser {
                 if (recursive && file.isZip() && this == FileSystem.SYSTEM) {
                     // Address the page inside the chapter archive, which is what CbzFetcher decodes.
                     val entry = openZip(file).use { zipFs ->
-                        zipFs.listRecursively(Path.DIRECTORY_SEPARATOR.toPath())
+                        zipFs.listRecursively(ZIP_ROOT_PATH)
                             .filter { zipFs.isRegularFile(it) && it.isImage() }
                             .minWithOrNull(compareBy(AlphanumComparator()) { it.toString() })
                     }
                     if (entry != null) {
                         return@runCatchingCancellable buildChildUriString(file, resolve = true).toUri()
-                            .toZipUri(entry.toString().removePrefix(Path.DIRECTORY_SEPARATOR))
+                            .toZipUri(entry.zipEntryName())
                             .toString()
                     }
                 }
@@ -1295,20 +1297,18 @@ class LocalContentParser {
          * under the directory a second time if kept whole; archive file systems (null) are rooted at "/".
          * The directory itself has an empty name.
          */
-        private fun Path.entryNameUnder(directory: Path?): String = if (
-            directory != null && isAbsolute && root == directory.root &&
-            segments.take(directory.segments.size) == directory.segments
-        ) {
-            segments.drop(directory.segments.size).joinToString(Path.DIRECTORY_SEPARATOR)
-        } else {
-            toString().removePrefix(Path.DIRECTORY_SEPARATOR)
+        private fun Path.entryNameUnder(directory: Path?): String = when {
+            directory == null -> zipEntryName()
+            isAbsolute && root == directory.root && segments.take(directory.segments.size) == directory.segments ->
+                segments.drop(directory.segments.size).joinToString(Path.DIRECTORY_SEPARATOR)
+            else -> toString().removePrefix(Path.DIRECTORY_SEPARATOR)
         }
 
         @Blocking
         private fun File.resolveFsAndPath(): FsAndPath = if (isZipArchive) {
             FsAndPath(
                 FileSystem.SYSTEM.openZip(absolutePath.toPath()),
-                "".toRootedPath(),
+                ZIP_ROOT_PATH,
                 isCloseable = true,
             )
         } else {
@@ -1321,7 +1321,7 @@ class LocalContentParser {
             return when {
                 resolved.isZipUri() -> FsAndPath(
                     FileSystem.SYSTEM.openZip((resolved.path ?: resolved.schemeSpecificPart).toPath()),
-                    resolved.fragment.orEmpty().toRootedPath(),
+                    resolved.fragment.orEmpty().toZipEntryPath(),
                     isCloseable = true,
                 )
 
@@ -1330,7 +1330,7 @@ class LocalContentParser {
                     if (file.isZipArchive) {
                         FsAndPath(
                             FileSystem.SYSTEM.openZip(file.toOkioPath()),
-                            fragment.orEmpty().toRootedPath(),
+                            fragment.orEmpty().toZipEntryPath(),
                             isCloseable = true,
                         )
                     } else {
@@ -1341,12 +1341,6 @@ class LocalContentParser {
                 else -> throw IllegalArgumentException("Unsupported uri $resolved")
             }
         }
-
-        private fun String.toRootedPath(): Path = if (startsWith(Path.DIRECTORY_SEPARATOR)) {
-            this
-        } else {
-            Path.DIRECTORY_SEPARATOR + this
-        }.toPath()
 
         private fun String.fileNameToTitle() = substringBeforeLast('.')
             .replace('_', ' ')

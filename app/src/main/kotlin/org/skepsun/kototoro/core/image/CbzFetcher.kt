@@ -18,6 +18,7 @@ import org.skepsun.kototoro.core.util.ContentZipArchive
 import org.skepsun.kototoro.core.util.MimeTypes
 import org.skepsun.kototoro.core.util.ext.isZipUri
 import org.skepsun.kototoro.core.util.ext.isContentZipUri
+import org.skepsun.kototoro.core.util.zip.toZipEntryPath
 import coil3.Uri as CoilUri
 
 class CbzFetcher(
@@ -40,7 +41,7 @@ class CbzFetcher(
         val filePath = (uri.path ?: uri.schemeSpecificPart).toPath()
         val fs = options.fileSystem.openZip(filePath)
         SourceFetchResult(
-            source = ImageSource(entryName.toPath(), fs),
+            source = ImageSource(entryName.toZipEntryPath(), fs),
             mimeType = MimeTypes.getMimeTypeFromExtension(entryName)?.toString(),
             dataSource = DataSource.DISK,
         )
