@@ -613,6 +613,7 @@ private enum ExtensionIconLoader {
         let limit = 128 * 1024
         var request = URLRequest(url: url)
         request.setValue("image/png,image/x-icon,image/vnd.microsoft.icon,image/webp,image/jpeg", forHTTPHeaderField: "Accept")
+        request.setValue(SourceIconStore.siteImageUserAgent, forHTTPHeaderField: "User-Agent")
         let (bytes, response) = try await declaredSession.bytes(for: request)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
               response.mimeType?.hasPrefix("image/") == true,
