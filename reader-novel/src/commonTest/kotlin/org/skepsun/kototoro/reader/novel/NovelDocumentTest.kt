@@ -7,6 +7,21 @@ import kotlin.test.assertIs
 class NovelDocumentTest {
 
 	@Test
+	fun singleBreaksAroundIllustrationsKeepTextAndTranslationInSync() {
+		val text = "Opening\ncontinued\n📷 [图片: cover.png]\nEnding"
+		val document = buildNovelDocument(text)
+
+		assertEquals(3, document.size)
+		assertEquals("Opening\ncontinued", assertIs<NovelDocumentBlock.Text>(document[0]).original)
+		assertEquals("cover.png", assertIs<NovelDocumentBlock.Image>(document[1]).path)
+		assertEquals("Ending", assertIs<NovelDocumentBlock.Text>(document[2]).original)
+		assertEquals(
+			listOf("Opening\ncontinued", "Ending"),
+			NovelParagraphSplitter.buildTranslationInput(NovelParagraphSplitter.split(text)),
+		)
+	}
+
+	@Test
 	fun formatsEverySourceLineAsAnIndentedParagraph() {
 		assertEquals(
 			"　　First paragraph\n　　Second paragraph",

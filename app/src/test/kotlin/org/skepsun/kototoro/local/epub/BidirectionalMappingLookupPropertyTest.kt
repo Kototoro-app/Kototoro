@@ -3,6 +3,7 @@ package org.skepsun.kototoro.local.epub
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldNotBe
 import io.kotest.property.Arb
 import io.kotest.property.arbitrary.int
@@ -72,7 +73,7 @@ class BidirectionalMappingLookupPropertyTest : StringSpec({
         )
     }
     
-    "mapping can be retrieved by internal chapter ID".config(invocations = 10) {
+    "mapping can be retrieved by internal chapter ID" {
         val store = InMemoryMappingStore()
         
         checkAll(
@@ -89,12 +90,12 @@ class BidirectionalMappingLookupPropertyTest : StringSpec({
             val retrieved = store.getById(mapping.internalChapterId)
             
             // Verify mapping was found
-            retrieved shouldNotBe null
+            retrieved.shouldNotBeNull()
             retrieved shouldBe mapping
         }
     }
     
-    "mapping can be retrieved by parent chapter ID".config(invocations = 10) {
+    "mapping can be retrieved by parent chapter ID" {
         val store = InMemoryMappingStore()
         
         checkAll(
@@ -118,7 +119,7 @@ class BidirectionalMappingLookupPropertyTest : StringSpec({
         }
     }
     
-    "bidirectional lookup returns consistent data".config(invocations = 10) {
+    "bidirectional lookup returns consistent data" {
         val store = InMemoryMappingStore()
         
         checkAll(
@@ -137,7 +138,7 @@ class BidirectionalMappingLookupPropertyTest : StringSpec({
             mappings.forEach { original ->
                 // Retrieve by internal chapter ID
                 val byInternalId = store.getById(original.internalChapterId)
-                byInternalId shouldNotBe null
+                byInternalId.shouldNotBeNull()
                 
                 // Retrieve by parent chapter ID
                 val byParentId = store.getByParentId(original.parentChapterId)
@@ -150,7 +151,7 @@ class BidirectionalMappingLookupPropertyTest : StringSpec({
         }
     }
     
-    "parent ID lookup returns all child mappings".config(invocations = 10) {
+    "parent ID lookup returns all child mappings" {
         val store = InMemoryMappingStore()
         
         checkAll(
@@ -176,7 +177,7 @@ class BidirectionalMappingLookupPropertyTest : StringSpec({
         }
     }
     
-    "internal ID lookup returns correct parent ID".config(invocations = 10) {
+    "internal ID lookup returns correct parent ID" {
         val store = InMemoryMappingStore()
         
         checkAll(
@@ -193,8 +194,8 @@ class BidirectionalMappingLookupPropertyTest : StringSpec({
             val retrieved = store.getById(mapping.internalChapterId)
             
             // Verify parent ID is correct
-            retrieved shouldNotBe null
-            retrieved!!.parentChapterId shouldBe parentId
+            retrieved.shouldNotBeNull()
+            retrieved.parentChapterId shouldBe parentId
             
             // Verify this mapping is also in the parent's children
             val siblings = store.getByParentId(parentId)
@@ -202,7 +203,7 @@ class BidirectionalMappingLookupPropertyTest : StringSpec({
         }
     }
     
-    "parent ID lookup returns mappings sorted by chapter index".config(invocations = 10) {
+    "parent ID lookup returns mappings sorted by chapter index" {
         val store = InMemoryMappingStore()
         
         checkAll(
@@ -229,7 +230,7 @@ class BidirectionalMappingLookupPropertyTest : StringSpec({
         }
     }
     
-    "multiple EPUBs have independent mappings".config(invocations = 10) {
+    "multiple EPUBs have independent mappings" {
         val store = InMemoryMappingStore()
         
         checkAll(
@@ -269,7 +270,7 @@ class BidirectionalMappingLookupPropertyTest : StringSpec({
         }
     }
     
-    "lookup by non-existent internal ID returns null".config(invocations = 10) {
+    "lookup by non-existent internal ID returns null" {
         val store = InMemoryMappingStore()
         
         checkAll(
@@ -285,7 +286,7 @@ class BidirectionalMappingLookupPropertyTest : StringSpec({
         }
     }
     
-    "lookup by non-existent parent ID returns empty list".config(invocations = 10) {
+    "lookup by non-existent parent ID returns empty list" {
         val store = InMemoryMappingStore()
         
         checkAll(

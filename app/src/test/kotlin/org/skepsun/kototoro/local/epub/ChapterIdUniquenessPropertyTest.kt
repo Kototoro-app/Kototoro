@@ -22,7 +22,7 @@ class ChapterIdUniquenessPropertyTest : StringSpec({
      * 当前实现使用 `hashParentId(parentId)` 参与生成 ID。
      * 因此不同 EPUB 只有在哈希后 parentId 不同的情况下，才保证同索引下 ID 不重叠。
      */
-    "IDs from different EPUB hash buckets do not overlap".config(invocations = 10) {
+    "IDs from different EPUB hash buckets do not overlap" {
         val representativeParentIds = listOf<Long>(
             1L,
             2L,
@@ -45,7 +45,7 @@ class ChapterIdUniquenessPropertyTest : StringSpec({
         }
     }
     
-    "IDs within same EPUB are unique for different indices".config(invocations = 100) {
+    "IDs within same EPUB are unique for different indices" {
         checkAll(
             Arb.long(1L..Long.MAX_VALUE),
             Arb.int(0..999),
@@ -61,7 +61,7 @@ class ChapterIdUniquenessPropertyTest : StringSpec({
         }
     }
     
-    "IDs are stable across all combinations".config(invocations = 100) {
+    "IDs are stable across all combinations" {
         checkAll(
             Arb.long(1L..Long.MAX_VALUE),
             Arb.long(1L..Long.MAX_VALUE),

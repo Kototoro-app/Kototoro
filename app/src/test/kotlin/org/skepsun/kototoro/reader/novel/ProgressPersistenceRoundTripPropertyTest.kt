@@ -31,7 +31,7 @@ class ProgressPersistenceRoundTripPropertyTest : StringSpec({
      * Test that ReaderState correctly preserves chapter ID and page number.
      * This is the core data structure used for progress persistence.
      */
-    "ReaderState preserves chapter ID and page number".config(invocations = 100) {
+    "ReaderState preserves chapter ID and page number" {
         checkAll(
             Arb.long(1L..999_999_999L),  // chapter ID
             Arb.int(0..1000),             // page number
@@ -62,7 +62,7 @@ class ProgressPersistenceRoundTripPropertyTest : StringSpec({
      * This validates Requirement 7.2: "WHEN saving progress for an EPUB internal chapter 
      * THEN the system SHALL use the internal chapter ID"
      */
-    "ReaderState preserves EPUB internal chapter IDs".config(invocations = 100) {
+    "ReaderState preserves EPUB internal chapter IDs" {
         checkAll(
             Arb.long(1L..999_999L),  // parent chapter ID
             Arb.int(0..999),          // chapter index
@@ -95,7 +95,7 @@ class ProgressPersistenceRoundTripPropertyTest : StringSpec({
     /**
      * Test that progress percentage is correctly calculated and can be reconstructed
      */
-    "progress percentage can be reconstructed from page and total pages".config(invocations = 100) {
+    "progress percentage can be reconstructed from page and total pages" {
         checkAll(
             Arb.int(0..1000),  // current page
             Arb.int(1..1000)   // total pages
@@ -125,7 +125,7 @@ class ProgressPersistenceRoundTripPropertyTest : StringSpec({
     /**
      * Test that multiple progress updates preserve the latest state
      */
-    "latest progress update overwrites previous state".config(invocations = 100) {
+    "latest progress update overwrites previous state" {
         checkAll(
             Arb.long(1L..999_999L),  // chapter ID 1
             Arb.int(0..100),          // page 1

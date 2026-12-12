@@ -44,8 +44,15 @@ jobs:
       # The debug build workflow proves the module compiles; this one proves the tests do, and that includes
       # compiling every test source - which is what catches a test that references something that does not exist.
       - name: Run unit tests
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TEST_FILTER: ${{ github.event.inputs.test_filter }}
         run: |
-          FILTER="${{ github.event.inputs.test_filter || 'org.skepsun.kototoro.reader.*' }}"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            FILTER="$INPUT_TEST_FILTER"
+          else
+            FILTER="org.skepsun.kototoro.reader.*"
+          fi
           echo "filter: $FILTER"
           if [ -n "$FILTER" ]; then
             ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace --tests "$FILTER"

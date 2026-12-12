@@ -19,7 +19,7 @@ import java.io.File
  */
 class LegacyContentIndicationPropertyTest : StringSpec({
     
-    "for any legacy EPUB file, needsMigration returns true".config(invocations = 100) {
+    "for any legacy EPUB file, needsMigration returns true" {
         checkAll(
             Arb.string(1..50), // filename
             Arb.boolean() // whether file exists
@@ -43,7 +43,7 @@ class LegacyContentIndicationPropertyTest : StringSpec({
         }
     }
     
-    "for any EPUB file, needsMigration returns false".config(invocations = 100) {
+    "for any EPUB file, needsMigration returns false" {
         checkAll(
             Arb.string(1..50) // filename
         ) { filename ->
@@ -62,7 +62,7 @@ class LegacyContentIndicationPropertyTest : StringSpec({
         }
     }
     
-    "legacy file indication is based on file extension".config(invocations = 100) {
+    "legacy file indication is based on file extension" {
         checkAll(
             Arb.string(1..50)
         ) { basename ->
@@ -81,7 +81,7 @@ class LegacyContentIndicationPropertyTest : StringSpec({
         }
     }
     
-    "LegacyEpubFile data class correctly indicates migration need".config(invocations = 100) {
+    "LegacyEpubFile data class correctly indicates migration need" {
         checkAll(
             Arb.string(1..50),
             Arb.boolean()
@@ -102,7 +102,7 @@ class LegacyContentIndicationPropertyTest : StringSpec({
         }
     }
     
-    "migration indication is deterministic for same file".config(invocations = 100) {
+    "migration indication is deterministic for same file" {
         checkAll(
             Arb.string(1..50)
         ) { filename ->

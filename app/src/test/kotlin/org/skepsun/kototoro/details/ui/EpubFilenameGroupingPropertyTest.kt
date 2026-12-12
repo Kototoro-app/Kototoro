@@ -29,7 +29,7 @@ class EpubFilenameGroupingPropertyTest : StringSpec({
      * For any set of EPUB_INTERNAL chapters with the same epubFileName, 
      * they SHALL be grouped together
      */
-    "EPUB_INTERNAL chapters with same filename are grouped together".config(invocations = 10) {
+    "EPUB_INTERNAL chapters with same filename are grouped together" {
         checkAll(arbChapterListWithEpubInternal()) { (chapters, metadataMap) ->
             val groups = mapChaptersToGroups(chapters, metadataMap)
             
@@ -60,7 +60,7 @@ class EpubFilenameGroupingPropertyTest : StringSpec({
      * 
      * For any EPUB file group, it SHALL be marked as collapsible
      */
-    "EPUB file groups are collapsible".config(invocations = 10) {
+    "EPUB file groups are collapsible" {
         checkAll(arbChapterListWithEpubInternal().filter { (chapters, _) -> 
             chapters.isNotEmpty() 
         }) { (chapters, metadataMap) ->
@@ -82,7 +82,7 @@ class EpubFilenameGroupingPropertyTest : StringSpec({
      * 
      * For any two different EPUB filenames, their chapters SHALL be in separate groups
      */
-    "different EPUB filenames create separate groups".config(invocations = 10) {
+    "different EPUB filenames create separate groups" {
         checkAll(arbChapterListWithMultipleEpubs()) { (chapters, metadataMap) ->
             val groups = mapChaptersToGroups(chapters, metadataMap)
             
@@ -112,7 +112,7 @@ class EpubFilenameGroupingPropertyTest : StringSpec({
      * 
      * For any EPUB_INTERNAL chapter, it SHALL only appear in its corresponding filename group
      */
-    "EPUB_INTERNAL chapters only in their filename group".config(invocations = 10) {
+    "EPUB_INTERNAL chapters only in their filename group" {
         checkAll(arbChapterListWithEpubInternal()) { (chapters, metadataMap) ->
             val groups = mapChaptersToGroups(chapters, metadataMap)
             

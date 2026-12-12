@@ -375,10 +375,20 @@ class ParserSourceRuntimeTest {
     }
 
     @Test
+    fun `kotatsu novel resolves its single chapter page through the plugin`() = runBlocking {
+        val source = "FIXTURE_KOTATSU_NOVEL"
+        assertTrue(runtime.describe(source).isChapterContentSupported)
+        val novel = runtime.getList(source, 0, null, null).first()
+        val chapter = requireNotNull(runtime.getDetails(novel, SourceDetailsFetchMode.ALLOW_CACHE).chapters).first()
+        assertEquals(chapter.url, runtime.getPages(chapter, null).single().url)
+        assertEquals("<p>本文 é</p>", runtime.getChapterContent(chapter, null)?.html)
+    }
+
+    @Test
     fun `the JSON endpoint serves the same runtime`() = runBlocking {
         val counter = AtomicLong()
         val client: SourceRuntime = SourceProtocolClient(SourceEndpoint(runtime)) { "parser-${counter.incrementAndGet()}" }
-        assertEquals(4, client.getSources().size)
+        assertEquals(5, client.getSources().size)
         val items = client.getList("FIXTURE_TSUKI_ONLY", 0, "UPDATED", SourceFilter(query = "x"))
         assertEquals(listOf(3_000L, 3_001L), items.map { it.id })
         val details = client.getDetails(items[0], SourceDetailsFetchMode.FORCE_REFRESH)
