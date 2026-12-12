@@ -938,7 +938,12 @@ private struct PluginMarketSite: Identifiable {
     }
 
     var icon: (ecosystem: String, url: URL?) {
-        (packages.first?.ecosystem ?? active?.ecosystem ?? "", packages.first?.iconURL)
+        let package = packages.first
+        // A multi-source package icon is not a website icon. In particular, a JAR index may not ship an icon.
+        let individualIcon = package.flatMap { row in
+            row.ecosystem != "JAR" && row.available?.sites.count == 1 ? row.iconURL : nil
+        }
+        return (package?.ecosystem ?? active?.ecosystem ?? "", individualIcon)
     }
 }
 
