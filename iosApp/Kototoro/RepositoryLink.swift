@@ -32,7 +32,12 @@ struct RepositoryLink {
     /// A direct index may have a custom name. Folder imports retain the existing bounded discovery order.
     var indexCandidates: [URL] {
         let ext = url.pathExtension.lowercased()
-        if ["json", "pb"].contains(ext) || (kind == Self.automatic && !ext.isEmpty) { return [url] }
-        return ["index.pb", "repo.json", "index.json", "index.min.json"].map { url.appendingPathComponent($0) }
+        // An API query belongs to this endpoint, not to guessed child paths. This also applies on refresh.
+        if url.query != nil || ["json", "pb"].contains(ext) || (kind == Self.automatic && !ext.isEmpty && !url.hasDirectoryPath) {
+            return [url]
+        }
+        let indexes = ["index.pb", "repo.json", "index.json", "index.min.json"].map { url.appendingPathComponent($0) }
+        // A bare path can itself serve the index, even without a file extension.
+        return !url.hasDirectoryPath && !url.path.isEmpty && ext.isEmpty ? indexes + [url] : indexes
     }
 }
