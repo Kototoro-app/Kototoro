@@ -47,6 +47,13 @@ struct InstalledExtension: Decodable, Identifiable {
     static func identity(ecosystem: String, package: String) -> String { ecosystem + ":" + package }
 }
 
+struct MarketSiteMetadata {
+    let title: String
+    let locale: String
+    let homeURL: String
+    let runtimeKey: String?
+    let contentType: String?
+}
 struct CatalogExtension {
     let packageName: String
     let ecosystem: String
@@ -60,6 +67,7 @@ struct CatalogExtension {
     let repositoryTitle: String
     let iconURL: URL?
     var sourceKeys: [String] = []
+    var sites: [MarketSiteMetadata] = []
     var id: String { InstalledExtension.identity(ecosystem: ecosystem, package: packageName) }
 }
 

@@ -128,12 +128,19 @@ fun decodeLegacyExtensionIndex(bytes: ByteArray, repositoryName: String): Extens
             versionName = version,
             contentWarning = if (text("nsfw") == "1") ExtensionStoreIndex.ContentWarning.NSFW
                 else ExtensionStoreIndex.ContentWarning.SAFE,
+            artifactSha256 = text("sha256").takeIf { it.matches(Regex("[0-9a-fA-F]{64}")) },
             sources = row["sources"]?.jsonArray.orEmpty().map { source ->
                 val fields = source.jsonObject
                 fun field(key: String) = fields[key]?.jsonPrimitive?.contentOrNull.orEmpty()
                 ExtensionStoreIndex.Source(
                     id = field("id").toLongOrNull() ?: 0, name = field("name"), language = field("lang"),
                     homeUrl = field("baseUrl"),
+                    runtimeKey = field("runtimeKey").takeIf { value ->
+                        value.isNotEmpty() && value.length <= 256 && value.none { it.isISOControl() }
+                    },
+                    contentType = field("contentType").takeIf {
+                        it in setOf("MANGA", "NOVEL", "VIDEO", "HENTAI_MANGA", "HENTAI_NOVEL", "HENTAI_VIDEO")
+                    },
                 )
             },
         )

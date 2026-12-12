@@ -31,6 +31,7 @@ data class ExtensionStoreIndex(
         @ProtoNumber(6) val versionName: String = "",
         @ProtoNumber(7) val contentWarning: ContentWarning = ContentWarning.UNSPECIFIED,
         @ProtoNumber(8) val sources: List<Source> = emptyList(),
+        @ProtoNumber(501) val artifactSha256: String? = null,
     )
 
     @Serializable
@@ -48,6 +49,9 @@ data class ExtensionStoreIndex(
         @ProtoNumber(4) val homeUrl: String = "",
         @ProtoNumber(5) val mirrorUrls: List<String> = emptyList(),
         @ProtoNumber(7) val message: String? = null,
+        // Kototoro JAR catalogs use the host's string key rather than a Mihon numeric source id.
+        @ProtoNumber(501) val runtimeKey: String? = null,
+        @ProtoNumber(502) val contentType: String? = null,
     )
 
     @Serializable

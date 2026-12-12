@@ -733,7 +733,7 @@ final class ProductFlowTests: XCTestCase {
         }
         let encoded = index.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
         app.open(URL(string: "kototoro://add-repo?url=\(encoded)&kind=\(kind)")!)
-        let tabs = app.segmentedControls["repository.tabs"]
+        let tabs = app.buttons["market.management"]
         XCTAssertTrue(tabs.waitForExistence(timeout: 30), "The link should open repositories: \(app.debugDescription)")
         let imported = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
             let status = app.staticTexts["repository.status"]
@@ -741,7 +741,8 @@ final class ProductFlowTests: XCTestCase {
         }, object: nil)
         wait(for: [imported], timeout: 90)
         XCTAssertFalse(app.descendants(matching: .any)["repository.error"].exists, app.debugDescription)
-        tabs.buttons["仓库"].tap()
+        app.openPluginManagement()
+        app.openPluginRepositories()
         let repositorySearch = app.pageSearchField()
         XCTAssertTrue(repositorySearch.waitForExistence(timeout: 10))
         repositorySearch.tap(); repositorySearch.typeText(repositoryQuery + "\n")
@@ -806,10 +807,11 @@ final class ProductFlowTests: XCTestCase {
         }
     }
 
+    @MainActor
     private func installJarRepository(_ app: XCUIApplication, index: String, name: String?) {
         let encoded = index.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
         app.open(URL(string: "kototoro://add-repo?url=\(encoded)&kind=JAR")!)
-        let tabs = app.segmentedControls["repository.tabs"]
+        let tabs = app.buttons["market.management"]
         XCTAssertTrue(tabs.waitForExistence(timeout: 30), app.debugDescription)
         let imported = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
             let status = app.staticTexts["repository.status"]
@@ -818,7 +820,10 @@ final class ProductFlowTests: XCTestCase {
         wait(for: [imported], timeout: 90)
         XCTAssertFalse(app.descendants(matching: .any)["repository.error"].exists, "\(index): \(app.debugDescription)")
         if let name { XCTAssertTrue(app.staticTexts["repository.status"].label.contains(name), app.staticTexts["repository.status"].label) }
-        tabs.buttons["仓库"].tap()
+        let later = app.buttons["稍后"]
+        if later.waitForExistence(timeout: 2) { later.tap() }
+        app.openPluginManagement()
+        app.openPluginRepositories()
         let repository = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "repository.row.JAR.\(index)")).firstMatch
         XCTAssertTrue(repository.waitForExistence(timeout: 30), "\(index): \(app.debugDescription)")
         repository.tap()
@@ -852,11 +857,10 @@ final class ProductFlowTests: XCTestCase {
             throw XCTSkip("Requires the real API JVM profile and the local repository fixture")
         }
         app.buttons["sources.repositories"].tap()
-        XCTAssertTrue(app.segmentedControls["repository.tabs"].waitForExistence(timeout: 30))
+        app.openPluginManagement()
         let refreshing = app.descendants(matching: .any)["repository.refreshing"]
         let refreshed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !refreshing.exists }, object: nil)
         wait(for: [refreshed], timeout: 90)
-        app.buttons["repository.actions"].tap()
         app.buttons["repository.add"].tap()
         let address = app.textFields["repository.address"]
         XCTAssertTrue(address.waitForExistence(timeout: 30))
@@ -865,7 +869,7 @@ final class ProductFlowTests: XCTestCase {
         app.buttons["repository.import"].tap()
         let added = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !address.exists }, object: nil)
         wait(for: [added], timeout: 30)
-        app.segmentedControls["repository.tabs"].buttons["仓库"].tap()
+        app.openPluginRepositories()
         let repository = app.buttons["repository.row.MIHON.http://127.0.0.1:8766/index.min.json"]
         XCTAssertTrue(repository.waitForExistence(timeout: 30), app.debugDescription)
         repository.tap()

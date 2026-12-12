@@ -19,6 +19,11 @@ struct BatchUpdateProgress: Equatable {
     let failedCount: Int
 }
 
+enum RepositoryImportResult {
+    case saved(kind: String, repositoryKey: String?, packageIDs: [String])
+    case directJar(URL)
+}
+
 @MainActor
 final class RepositoriesModel: ObservableObject {
     @Published private(set) var saved: [IosRepository] = []
@@ -56,7 +61,11 @@ final class RepositoriesModel: ObservableObject {
                                  sourceNames: item.sourceNames, isAdult: item.isAdult,
                                  repositoryID: key, repositoryTitle: catalog.title,
                                  iconURL: Self.resourceURL(item.iconUrl, catalog: catalog),
-                                 sourceKeys: item.sourceKeys(kind: catalog.kind))
+                                 sourceKeys: item.sourceKeys(kind: catalog.kind),
+                                 sites: item.catalogSources(kind: catalog.kind).map {
+                                    MarketSiteMetadata(title: $0.name, locale: $0.locale, homeURL: $0.homeUrl,
+                                                       runtimeKey: $0.runtimeKey, contentType: $0.contentType)
+                                 })
             }
             entries += available
             byRepository[key] = ExtensionIndex.summaries(installed: installed, available: available,
@@ -157,26 +166,66 @@ final class RepositoriesModel: ObservableObject {
         if let updatedSaved = try? await store?.saved() { saved = updatedSaved }
     }
     /// [title] names an Apple CMS site; TVBox configurations carry their own site names.
-    func importLink(_ text: String, kind: String, title: String = "") async {
-        guard !busy else { return }
+    func importLink(_ text: String, kind: String, title: String = "") async -> RepositoryImportResult? {
+        guard !busy else { return nil }
         busy = true; error = nil; status = nil
         defer { busy = false }
         do {
             let link = try RepositoryLink.parse(text, defaultKind: kind)
+            if link.url.pathExtension.lowercased() == "jar", link.kind != "TVBOX" {
+                return .directJar(link.url)
+            }
             if link.kind == "TVBOX" {
                 status = try await sources?.importSource(url: link.url.absoluteString,
                                                          title: title.trimmingCharacters(in: .whitespacesAndNewlines))
-                return
+                return status == nil ? nil : .saved(kind: link.kind, repositoryKey: nil, packageIDs: [])
             }
             let fetched = try await fetch(link)
             guard let store else { throw CancellationError() }
+            let key = Self.key(fetched)
+            let wasAlreadySaved = try await store.saved().contains { Self.key($0) == key }
             try await store.save(catalog: fetched, fingerprint: fingerprint(fetched))
-            catalogs[Self.key(fetched)] = fetched
-            repositoryErrors[Self.key(fetched)] = nil
+            catalogs[key] = fetched
+            repositoryErrors[key] = nil
             saved = try await store.saved()
             status = String(localized: "已添加 \(fetched.title)，共 \(fetched.extensions.count) 个扩展")
-        } catch { report(error) }
+            let candidates = (repositoryRows[key] ?? []).filter {
+                $0.installed == nil && $0.available?.sites.isEmpty == true
+            }
+            let shouldOfferInstall = !wasAlreadySaved && fetched.kind == "JAR" &&
+                !NativeSourceTransport.isFixtureRuntime && fetched.extensions.allSatisfy { $0.sourceNames.isEmpty }
+            return .saved(kind: fetched.kind, repositoryKey: key, packageIDs: shouldOfferInstall ? candidates.map(\.id) : [])
+        } catch {
+            report(error)
+            return nil
+        }
     }
+
+    func installDirectJar(_ url: URL) async {
+        guard !busy, !NativeSourceTransport.isFixtureRuntime else { return }
+        busy = true
+        do {
+            status = String(localized: "正在下载 \(url.lastPathComponent)…")
+            let (temporary, response) = try await URLSession.shared.download(from: GitHubMirror.rewrite(url))
+            defer { try? FileManager.default.removeItem(at: temporary) }
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+                throw InstallDownloadError(url: url, statusCode: (response as? HTTPURLResponse)?.statusCode)
+            }
+            let size = try temporary.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+            guard size > 0 && size <= 128 * 1024 * 1024 else { throw URLError(.dataLengthExceedsMaximum) }
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let file = folder.appendingPathComponent(url.lastPathComponent)
+            try FileManager.default.moveItem(at: temporary, to: file)
+            busy = false
+            await installFile(file)
+        } catch {
+            busy = false
+            report(error)
+        }
+    }
+
     func open(_ repository: IosRepository) async {
         guard !busy, !isRefreshing else { return }
         clearMessage()
@@ -235,6 +284,9 @@ final class RepositoriesModel: ObservableObject {
         let hash = try await Task.detached { () throws -> String in
             SHA256.hash(data: try Data(contentsOf: file, options: .mappedIfSafe)).map { String(format: "%02x", $0) }.joined()
         }.value
+        if let expected = extensionItem.artifactSha256, expected.lowercased() != hash {
+            throw RepositoryArtifactMismatch()
+        }
         // Android builds (APK or DEX-only plugin JAR) are converted to JVM bytecode on the device by the
         // interpreter-only embedded JVM: large parser plugins take minutes, so say so and keep the app awake.
         let megabytes = max(1, size / 1_048_576)
@@ -484,4 +536,9 @@ struct InstallDownloadError: LocalizedError {
         let code = statusCode.map(String.init) ?? "?"
         return String(localized: "下载失败（HTTP \(code)）：\(url.absoluteString)")
     }
+}
+
+
+private struct RepositoryArtifactMismatch: LocalizedError {
+    var errorDescription: String? { String(localized: "插件文件与仓库清单不一致。请刷新仓库后重试。") }
 }

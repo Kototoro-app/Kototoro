@@ -479,7 +479,7 @@ struct SourceCatalogView: View {
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     NavigationLink { RepositoriesView() } label: {
-                        Label("仓库与扩展", systemImage: "shippingbox")
+                        Label("插件市场", systemImage: "shippingbox")
                     }.accessibilityIdentifier("sources.repositories")
                     displayMenu
                 }
