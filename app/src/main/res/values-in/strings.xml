@@ -99,6 +99,7 @@
     <string name="all_favourites">Semua kesukaan</string>
     <string name="favourites_category_empty">Kategori kosong</string>
     <string name="read_later">Baca nanti</string>
+    <string name="favourites_category_later">Nanti</string>
     <string name="updates">Pembaruan</string>
     <string name="text_feed_holder">Bab baru dari apa yang Anda baca ditampilkan di sini</string>
     <string name="search_results">Hasil pencarian</string>
