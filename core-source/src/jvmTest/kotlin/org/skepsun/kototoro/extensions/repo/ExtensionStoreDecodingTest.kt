@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test
 
 class ExtensionStoreDecodingTest {
     @Test
-    fun \`legacy JAR rows carry optional string runtime keys and artifact hashes\`() {
+    fun `legacy JAR rows carry optional string runtime keys and artifact hashes`() {
         val hash = "0123456789abcdef".repeat(4)
         val input = """
             [{

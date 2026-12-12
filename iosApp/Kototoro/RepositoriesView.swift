@@ -934,7 +934,7 @@ private struct PluginMarketContent: View {
     @State private var lastRandom: String?
     @State private var selected: PluginMarketSite?
     @State private var opened: SourceRoute?
-    @State private var searching = false
+    @FocusState private var searching: Bool
     let rows: [ExtensionSummary]
     let repositoriesEmpty: Bool
     let resuming: Bool
@@ -960,6 +960,20 @@ private struct PluginMarketContent: View {
 
     var body: some View {
         List {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+                TextField("搜索网站", text: $query)
+                    .focused($searching).submitLabel(.search).onSubmit { searching = false }
+                    .accessibilityIdentifier("market.search")
+                    .accessibilityAddTraits(.isSearchField)
+                if !query.isEmpty {
+                    Button("清除", systemImage: "xmark.circle.fill") { query = "" }
+                        .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, 12).frame(minHeight: 40)
+            .background(Color(uiColor: .secondarySystemBackground), in: .capsule)
+            .listRowSeparator(.hidden)
             if model.error != nil || model.busy || model.status != nil {
                 Section { RepositoryStatusView(model: model) }
             }
@@ -1030,8 +1044,6 @@ private struct PluginMarketContent: View {
             }
         }
         .listStyle(.plain)
-        .searchable(text: $query, isPresented: $searching, placement: .navigationBarDrawer(displayMode: .always),
-                    prompt: "搜索网站")
         .navigationDestination(item: $opened) { source in
             if let runtime = sources.runtime { SourceBrowseView(runtime: runtime, source: source.source) }
         }

@@ -9,7 +9,7 @@ final class RepositoryManagementTests: XCTestCase {
         let market = app.buttons["sources.repositories"]
         XCTAssertTrue(market.waitForExistence(timeout: 30))
         market.tap()
-        let search = app.searchFields.firstMatch
+        let search = app.descendants(matching: .any)["market.search"]
         XCTAssertTrue(search.waitForExistence(timeout: 15))
         search.tap()
         search.typeText("Komiic\n")
