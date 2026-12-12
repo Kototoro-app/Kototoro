@@ -19,6 +19,7 @@ struct RepositoriesView: View {
     @State private var query = ""
     @State private var searching = false
     @State private var addingRepository = false
+    @State private var incomingReview: RepositoryImportResult?
     @State private var importingFile = false
     @State private var selection: ExtensionSelection?
     @State private var removingRepository: IosRepository?
@@ -95,8 +96,10 @@ struct RepositoriesView: View {
         mainContent.sheet(isPresented: $addingRepository, onDismiss: {
             installOffer = stagedImport
             stagedImport = nil
+            incomingReview = nil
         }) {
-            AddRepositoryView(model: model, initialAddress: incoming ?? "", initialKind: addKind ?? "MIHON") { result in
+            AddRepositoryView(model: model, initialAddress: incoming ?? "", initialKind: addKind ?? RepositoryLink.automatic,
+                              review: incomingReview) { result in
                 stagedImport = result
             }
         }
@@ -124,7 +127,13 @@ struct RepositoriesView: View {
             model.attach(library: library.library, sources: sources)
             if !incomingHandled, let incoming {
                 incomingHandled = true
-                installOffer = await model.importLink(incoming, kind: "MIHON")
+                let result = await model.importLink(incoming, kind: RepositoryLink.automatic)
+                switch result {
+                case .confirmVideo, .chooseKind:
+                    incomingReview = result
+                    addingRepository = true
+                default: installOffer = result
+                }
             }
             if !management { await model.load(preserveMessage: incoming != nil) }
         }
@@ -184,7 +193,7 @@ struct RepositoriesView: View {
         switch installOffer {
         case .directJar: return true
         case .saved(_, _, let ids): return !ids.isEmpty
-        case nil: return false
+        case .chooseKind, .confirmVideo, nil: return false
         }
     }
 
@@ -740,9 +749,20 @@ private struct AddRepositoryView: View {
     @State private var kind: String
     @State private var title = ""
     let onAdded: (RepositoryImportResult) -> Void
-    init(model: RepositoriesModel, initialAddress: String, initialKind: String, onAdded: @escaping (RepositoryImportResult) -> Void) {
-        self.model = model; _address = State(initialValue: initialAddress); _kind = State(initialValue: initialKind)
+    @State private var chooseKind = false
+    init(model: RepositoriesModel, initialAddress: String, initialKind: String,
+         review: RepositoryImportResult?, onAdded: @escaping (RepositoryImportResult) -> Void) {
+        self.model = model
         self.onAdded = onAdded
+        switch review {
+        case .confirmVideo(let url):
+            _address = State(initialValue: url.absoluteString); _kind = State(initialValue: "TVBOX")
+        case .chooseKind(let url):
+            _address = State(initialValue: url.absoluteString); _kind = State(initialValue: RepositoryLink.automatic)
+            _chooseKind = State(initialValue: true)
+        default:
+            _address = State(initialValue: initialAddress); _kind = State(initialValue: initialKind)
+        }
     }
     var body: some View {
         NavigationStack {
@@ -752,10 +772,15 @@ private struct AddRepositoryView: View {
                         .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                         .accessibilityIdentifier("repository.address")
                     Picker("仓库类型", selection: $kind) {
+                        Text("自动识别").tag(RepositoryLink.automatic)
                         ForEach(ExtensionEcosystem.allCases) { Text($0.title).tag($0.rawValue) }
                         Text("苹果 CMS / TVBox").tag("TVBOX")
                     }
                     .accessibilityIdentifier("repository.kind")
+                    if chooseKind {
+                        Text("无法确定仓库类型，请手动选择后再添加。").foregroundStyle(.secondary)
+                            .accessibilityIdentifier("repository.chooseKind")
+                    }
                     if kind == "TVBOX" {
                         TextField("站点名称（可选）", text: $title)
                             .accessibilityIdentifier("repository.title")
@@ -763,8 +788,11 @@ private struct AddRepositoryView: View {
                 } header: { Text("仓库信息") } footer: {
                     Text(kind == "TVBOX"
                          ? "支持苹果 CMS 接口（如 …/api.php/provide/vod/）、TVBox 配置或多仓地址；站点名称只用于单个苹果 CMS 接口。"
-                         : "添加链接会自动识别类型；直接输入地址时，请选择对应的仓库类型。")
+                         : "粘贴仓库地址或添加链接即可。若无法识别，可手动选择仓库类型。")
                 }
+                .disabled(model.busy)
+                .onChange(of: address) { chooseKind = false }
+                .onChange(of: kind) { chooseKind = false }
                 if model.error != nil || model.busy { Section { RepositoryStatusView(model: model) } }
                 Section {
                     Link("在 Repo Hub 查找仓库", destination: URL(string: "https://skepsun.github.io/kototoro-repo-hub/")!)
@@ -776,11 +804,19 @@ private struct AddRepositoryView: View {
                         Button("添加") {
                             Task {
                                 if let result = await model.importLink(address, kind: kind, title: title) {
-                                    onAdded(result)
-                                    dismiss()
+                                    switch result {
+                                    case .chooseKind:
+                                        chooseKind = true
+                                    case .confirmVideo(let url):
+                                        address = url.absoluteString
+                                        kind = "TVBOX"
+                                    default:
+                                        onAdded(result)
+                                        dismiss()
+                                    }
                                 }
                             }
-                        }.disabled(model.busy || address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        }.disabled(model.busy || chooseKind || address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                             .accessibilityIdentifier("repository.import")
                     }
                 }.interactiveDismissDisabled(model.busy)
