@@ -122,11 +122,11 @@ final class RepositoriesModel: ObservableObject {
         error is CancellationError || (error as? URLError)?.code == .cancelled
     }
     func clearMessage() { error = nil; status = nil }
-    func load() async {
+    func load(preserveMessage: Bool = false) async {
         guard !isRefreshing, !busy else { return }
         isRefreshing = true
         defer { isRefreshing = false }
-        error = nil
+        if !preserveMessage { error = nil }
         do {
             saved = try await store?.saved() ?? []
             if NativeSourceTransport.isAvailable { try await manage(["managementVersion": 1, "operation": "list"]) }

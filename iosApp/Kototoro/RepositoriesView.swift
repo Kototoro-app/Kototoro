@@ -100,21 +100,10 @@ struct RepositoriesView: View {
                 stagedImport = result
             }
         }
-        .confirmationDialog("安装解析器包？", isPresented: Binding(
+        .sheet(isPresented: Binding(
             get: { shouldPresentOffer }, set: { if !$0 { installOffer = nil } }
-        ), titleVisibility: .visible) {
-            switch installOffer {
-            case .directJar(let url):
-                Button("安装 \(url.lastPathComponent)") { Task { await model.installDirectJar(url) } }
-            case .saved(_, let key?, let ids):
-                ForEach((model.repositoryRows[key] ?? []).filter { ids.contains($0.id) }) { row in
-                    Button("安装 \(row.title)") { Task { await model.install(row) } }
-                }
-            default: EmptyView()
-            }
-            Button("稍后", role: .cancel) {}
-        } message: {
-            Text("安装后可查看并启用包内的网站。")
+        )) {
+            installOfferView
         }
         .sheet(item: $selection) { selected in
             ExtensionDetailsView(model: model, extensionID: selected.id, preferredRuntimeKey: selected.runtimeKey)
@@ -137,7 +126,7 @@ struct RepositoriesView: View {
                 incomingHandled = true
                 installOffer = await model.importLink(incoming, kind: "MIHON")
             }
-            if !management { await model.load() }
+            if !management { await model.load(preserveMessage: incoming != nil) }
         }
         .refreshable { await model.load() }
         .onAppear { if addKind != nil && !addingRepository && model.status == nil { addingRepository = true } }
@@ -154,6 +143,40 @@ struct RepositoriesView: View {
         } message: { _ in
             Text("站点的收藏与阅读记录会保留，重新导入后可继续使用。")
         }
+    }
+
+    private var installOfferView: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                Image(systemName: "shippingbox.circle")
+                    .font(.system(size: 36)).foregroundStyle(Color.accentColor)
+                    .accessibilityHidden(true)
+                Text("安装解析器包？").font(.title2.bold())
+                Text("安装后可查看并启用包内的网站。")
+                    .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                switch installOffer {
+                case .directJar(let url):
+                    Button("安装 \(url.lastPathComponent)") {
+                        installOffer = nil
+                        Task { await model.installDirectJar(url) }
+                    }.buttonStyle(.glassProminent)
+                case .saved(_, let key?, let ids):
+                    ForEach((model.repositoryRows[key] ?? []).filter { ids.contains($0.id) }) { row in
+                        Button("安装 \(row.title)") {
+                            installOffer = nil
+                            Task { await model.install(row) }
+                        }.buttonStyle(.glassProminent)
+                    }
+                default: EmptyView()
+                }
+                // Native confirmation dialogs may hide the cancel action in an iOS popover.
+                Button("稍后") { installOffer = nil }.buttonStyle(.glass)
+                    .accessibilityIdentifier("market.installLater")
+            }.frame(maxWidth: .infinity)
+                .padding(24)
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 
     private var shouldPresentOffer: Bool {
