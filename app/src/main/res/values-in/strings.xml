@@ -2829,6 +2829,7 @@
     <string name="trust_extension_repository">Percayai sidik jari repositori</string>
     <string name="trust_and_add">Percayai dan tambah</string>
     <string name="trust_extension_repository_message">Repositori: %1$s\nSitus web: %2$s\nSidik jari SHA-256:\n%3$s\n\nVerifikasi sidik jari ini dengan penerbit sebelum mempercayai repositori ini.</string>
+    <string name="trust_extension_repository_address_title">Percayai repositori ini?</string>
     <string name="trust_extension_repository_without_fingerprint_message">Repositori: %1$s\nAlamat repositori: %2$s\n\nSidik jari penandatangan SHA-256 tidak tersedia. Tambahkan repositori ini hanya jika Anda mengenali dan memercayai alamatnya.</string>
     <string name="untrusted_extension_message">%1$s (%2$s) terpasang, tetapi tanda tangannya tidak cocok dengan sidik jari repositori yang dipilih.\n\nSidik jari repositori: %3$s\n\nHapus paket yang terpasang sebelum memasang ulang dari repositori ini.</string>
     <string name="incompatible_extension_message">%1$s %2$s tidak dapat dipasang karena versi pustakanya (%3$s) berada di luar rentang yang didukung Kototoro.</string>
