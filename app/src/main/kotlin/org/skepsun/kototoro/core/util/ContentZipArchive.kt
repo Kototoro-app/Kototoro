@@ -15,6 +15,7 @@ import okio.openZip
 import org.jetbrains.annotations.Blocking
 import org.skepsun.kototoro.core.util.ext.toUnderlyingZipUri
 import org.skepsun.kototoro.core.util.zip.ZipEntryNames
+import org.skepsun.kototoro.core.util.zip.toZipEntryPath
 import java.io.Closeable
 import java.io.FileInputStream
 import java.io.FileNotFoundException
@@ -163,7 +164,7 @@ class ContentZipArchive private constructor(
             val entryName = uri.fragment ?: throw IOException("ZIP URI has no entry name: $uri")
             open(resolver, uri.toUnderlyingZipUri())?.let { archive ->
                 val stream = try {
-                    archive.fileSystem.source(entryName.toEntryPath()).buffer().inputStream()
+                    archive.fileSystem.source(entryName.toZipEntryPath()).buffer().inputStream()
                 } catch (e: Throwable) {
                     archive.close()
                     throw e
@@ -199,7 +200,7 @@ class ContentZipArchive private constructor(
         fun entrySize(resolver: ContentResolver, uri: Uri): Long? {
             val entryName = uri.fragment ?: return null
             open(resolver, uri.toUnderlyingZipUri())?.use { archive ->
-                return archive.fileSystem.metadataOrNull(entryName.toEntryPath())?.size
+                return archive.fileSystem.metadataOrNull(entryName.toZipEntryPath())?.size
             }
             val input = resolver.openInputStream(uri.toUnderlyingZipUri()) ?: return null
             return ZipInputStream(input.buffered()).use { zip ->
@@ -210,11 +211,5 @@ class ContentZipArchive private constructor(
                 entry?.size
             }
         }
-
-        private fun String.toEntryPath(): Path = if (startsWith(Path.DIRECTORY_SEPARATOR)) {
-            this
-        } else {
-            Path.DIRECTORY_SEPARATOR + this
-        }.toPath()
     }
 }
