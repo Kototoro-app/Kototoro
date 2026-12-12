@@ -83,14 +83,14 @@ class DefaultDiscoveryFeedRowFetcher internal constructor(
         val query = row.normalizedQuery
         val customFilter = row.customFilter
         if (customFilter != null && customFilter.isNotEmpty()) {
-            return (row.filterSortOrder ?: repository.defaultSortOrder) to
+            return listingSortOrder(repository, row) to
                 addQueryIfCompatible(repository, customFilter, query)
         }
         val savedFilterId = row.savedFilterId
         if (savedFilterId != null) {
             val savedFilter = savedFiltersRepository.find(repository.source, savedFilterId)
             if (savedFilter != null) {
-                return (row.filterSortOrder ?: repository.defaultSortOrder) to addQueryIfCompatible(
+                return listingSortOrder(repository, row) to addQueryIfCompatible(
                     repository,
                     savedFilter.filter,
                     query,
@@ -104,7 +104,14 @@ class DefaultDiscoveryFeedRowFetcher internal constructor(
         if (query != null) {
             return preferredQuerySortOrder(repository) to ContentListFilter(query = query)
         }
-        return repository.defaultSortOrder to ContentListFilter.EMPTY
+        return listingSortOrder(repository, row) to ContentListFilter.EMPTY
+    }
+
+    private fun listingSortOrder(repository: ContentRepository, row: DiscoveryFeedRow): SortOrder {
+        // Unlike FilterCoordinator, a cold Explore preview constructs no source filter UI.
+        val supported = repository.sortOrders
+        val saved = runCatching { settings.getSourceSortOrder(repository.source) }.getOrNull()
+        return resolveDiscoveryListingSort(row.filterSortOrder, saved, supported, repository.defaultSortOrder)
     }
 
     private fun addQueryIfCompatible(
