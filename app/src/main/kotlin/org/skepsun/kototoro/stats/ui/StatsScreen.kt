@@ -330,6 +330,11 @@ private fun StatsDashboardContent(
                 StatsTimeDistributionCard(
                     hourlyActivity = dashboard.hourlyActivity,
                     periodLabel = stringResource(period.titleResId),
+                    title = if (selectedKind == StatsContentKind.VIDEO) {
+                        stringResource(R.string.stats_watch_time)
+                    } else {
+                        null
+                    },
                 )
             }
         }
