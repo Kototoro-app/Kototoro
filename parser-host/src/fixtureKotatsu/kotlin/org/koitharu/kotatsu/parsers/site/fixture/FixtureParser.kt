@@ -49,7 +49,9 @@ internal class FixtureParser(context: MangaLoaderContext, source: MangaSource) :
         },
     )
 
-    override suspend fun getPages(chapter: MangaChapter): List<MangaPage> = if (chapter.title == "Chapter 2") {
+    override suspend fun getPages(chapter: MangaChapter): List<MangaPage> = if (source.contentType == ContentType.NOVEL) {
+        listOf(MangaPage(id = chapter.id * 100, url = chapter.url, preview = null, source = source))
+    } else if (chapter.title == "Chapter 2") {
         // Text-only chapters travel as HTML data: URLs; the host assembles them when there is no chapter body call.
         listOf("<p>First</p>", "<p>Second</p>").mapIndexed { index, html ->
             MangaPage(
@@ -60,6 +62,13 @@ internal class FixtureParser(context: MangaLoaderContext, source: MangaSource) :
         }
     } else (0 until 3).map { index ->
         MangaPage(id = chapter.id * 100 + index, url = "http://$domain/img/${chapter.id}/$index.png", preview = null, source = source)
+    }
+
+    override suspend fun getPageUrl(page: MangaPage): String = if (source.contentType == ContentType.NOVEL) {
+        "data:text/html;charset=utf-8;base64," +
+            java.util.Base64.getEncoder().encodeToString("<p>本文 é</p>".encodeToByteArray())
+    } else {
+        super.getPageUrl(page)
     }
 
     override suspend fun getFilterOptions() = MangaListFilterOptions(
