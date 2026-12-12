@@ -31,6 +31,7 @@ import org.skepsun.kototoro.core.source.SourcePreferenceUpdate
 import org.skepsun.kototoro.core.source.SourcePreferenceValue
 import org.skepsun.kototoro.core.source.SourceRef
 import org.skepsun.kototoro.core.source.SourceRuntime
+import org.skepsun.kototoro.core.source.resolveKotatsuNovelHtml
 import org.skepsun.kototoro.parsers.ContentParser
 import org.skepsun.kototoro.parsers.config.ConfigKey
 import org.skepsun.kototoro.parsers.model.ContentListFilter
@@ -121,8 +122,16 @@ class ParserSourceRuntime(
                 val url = handle.parser.getPageUrl(epub)
                 return@execute ParserEpubContent(requests, assets).load(handle.parser, url, chapter.title.orEmpty())
             }
-            pages.mapNotNull { dataHtml(it.url) }.joinToString("\n")
-                .takeIf(String::isNotBlank)?.let { SourceChapterContent(it) }
+            val inlineHtml = pages.mapNotNull { dataHtml(it.url) }.joinToString("\n")
+            if (inlineHtml.isNotBlank()) return@execute SourceChapterContent(inlineHtml)
+
+            if (handle.info.architecture != ParserPluginArchitecture.KOTATSU ||
+                handle.info.source.contentType !in TEXT_CONTENT_TYPES
+            ) return@execute null
+
+            val page = pages.singleOrNull() ?: return@execute null
+            resolveKotatsuNovelHtml(chapter.url, page.url) { handle.parser.getPageUrl(page) }
+                ?.let { SourceChapterContent(it) }
         }
 
     override suspend fun getRelated(content: SourceContent): List<SourceContent> = execute(content.source.name) { handle ->

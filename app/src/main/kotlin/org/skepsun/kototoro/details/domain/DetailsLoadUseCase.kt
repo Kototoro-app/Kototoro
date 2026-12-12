@@ -17,7 +17,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.runInterruptible
-import org.skepsun.kototoro.core.model.LocalNovelSource
 import org.skepsun.kototoro.core.model.getContentType
 import org.skepsun.kototoro.core.model.isManga
 import org.skepsun.kototoro.core.model.isLocal
@@ -34,7 +33,7 @@ import org.skepsun.kototoro.details.data.ContentDetails
 import org.skepsun.kototoro.explore.domain.RecoverContentUseCase
 import org.skepsun.kototoro.local.data.LocalMangaRepository
 import org.skepsun.kototoro.local.domain.model.LocalContent
-import org.skepsun.kototoro.local.epub.buildEpubChapterUrl
+import org.skepsun.kototoro.local.epub.expandDownloadedEpubChapters
 import org.skepsun.kototoro.parsers.exception.NotFoundException
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.util.nullIfEmpty
@@ -488,71 +487,8 @@ class DetailsLoadUseCase @Inject constructor(
         val epubChapterMappingDao = mangaDatabase.getEpubChapterMappingDao()
         val allMappings = epubChapterMappingDao.findByContentId(manga.id)
 
-        if (allMappings.isEmpty()) {
-            // 没有EPUB章节映射，返回原始章节
-            return manga
-        }
-
-        android.util.Log.d("DetailsLoadUseCase", "Found EPUB chapters, expanding internal chapters for manga ${manga.id}")
-
-        android.util.Log.d("DetailsLoadUseCase", "Found ${allMappings.size} EPUB chapter mappings")
-
-        // 按父章节ID分组
-        val mappingsByParent = allMappings.groupBy { it.parentChapterId }
-        val downloadedParentIds = mappingsByParent.keys
-
-        android.util.Log.d("DetailsLoadUseCase", "Downloaded parent chapter IDs: $downloadedParentIds")
-
-        // 构建新的章节列表
-        val expandedChapters = mutableListOf<org.skepsun.kototoro.parsers.model.ContentChapter>()
-
-        android.util.Log.d("DetailsLoadUseCase", "Processing ${chapters.size} chapters...")
-        for ((index, chapter) in chapters.withIndex()) {
-            android.util.Log.d("DetailsLoadUseCase", "  Chapter[$index]: id=${chapter.id}, title=${chapter.title}, isDownloaded=${chapter.id in downloadedParentIds}")
-
-            if (chapter.id in downloadedParentIds) {
-                // 这个EPUB已下载，用内部章节替换
-                val mappings = mappingsByParent[chapter.id] ?: continue
-
-                android.util.Log.d("DetailsLoadUseCase", "  -> Expanding with ${mappings.size} internal chapters")
-
-                // 生成内部章节
-                // IMPORTANT: Set branch to null for EPUB internal chapters
-                // This ensures they can be found when selectedBranch is null
-                val internalChapters = mappings
-                    .sortedBy { it.chapterIndex }
-                    .map { mapping ->
-                        org.skepsun.kototoro.parsers.model.ContentChapter(
-                            id = mapping.internalChapterId,
-                            title = mapping.chapterTitle,
-                            number = mapping.chapterIndex.toFloat(),
-                            volume = chapter.volume,  // 保留父章节的volume
-                            url = buildEpubChapterUrl(mapping.epubFilePath, mapping.chapterIndex),
-                            scanlator = mapping.epubFileName,
-                            uploadDate = mapping.createdAt,
-                            branch = null,  // EPUB internal chapters have no branch
-                            source = LocalNovelSource,
-                        )
-                    }
-
-                expandedChapters.addAll(internalChapters)
-            } else {
-                // 这个EPUB未下载，保留原始下载章节
-                // IMPORTANT: Set branch to null to match internal chapters
-                android.util.Log.d("DetailsLoadUseCase", "  -> Keeping as download link")
-                expandedChapters.add(chapter.copy(branch = null))
-            }
-        }
-
-        android.util.Log.d("DetailsLoadUseCase", "Expanded chapters: ${chapters.size} -> ${expandedChapters.size}")
-        android.util.Log.d("DetailsLoadUseCase", "Original chapters: ${chapters.take(3).map { "${it.id}:${it.title}" }}")
-        android.util.Log.d("DetailsLoadUseCase", "Expanded chapters (first 3): ${expandedChapters.take(3).map { "${it.id}:${it.title}" }}")
-        android.util.Log.d("DetailsLoadUseCase", "Expanded chapters (last 3): ${expandedChapters.takeLast(3).map { "${it.id}:${it.title}" }}")
-        android.util.Log.d("DetailsLoadUseCase", "Final chapter count: ${expandedChapters.size}")
-
-        val result = manga.copy(chapters = expandedChapters)
-        android.util.Log.d("DetailsLoadUseCase", "Returning manga with ${result.chapters?.size ?: 0} chapters")
-        return result
+        if (allMappings.isEmpty()) return manga
+        return manga.copy(chapters = chapters.expandDownloadedEpubChapters(allMappings))
     }
 
     private suspend fun String.parseAsHtml(withImages: Boolean): CharSequence? = if (withImages) {
