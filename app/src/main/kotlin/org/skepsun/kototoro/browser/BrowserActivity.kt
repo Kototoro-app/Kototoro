@@ -190,10 +190,43 @@ class BrowserActivity : BaseBrowserActivity() {
         return true
     }
 
+    override fun onHistoryChanged() {
+        super.onHistoryChanged()
+        invalidateOptionsMenu()
+    }
+
+    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
+        val prepared = super.onPrepareOptionsMenu(menu)
+        val showHistory = !isCloudflareVerificationSession()
+        menu.findItem(R.id.action_browser_back)?.apply {
+            isVisible = showHistory
+            isEnabled = showHistory && browserWebView.canGoBack()
+        }
+        menu.findItem(R.id.action_browser_forward)?.apply {
+            isVisible = showHistory
+            isEnabled = showHistory && browserWebView.canGoForward()
+        }
+        return prepared
+    }
+
     override fun onOptionsItemSelected(item: MenuItem): Boolean = when (item.itemId) {
         android.R.id.home -> {
             browserWebView.stopLoading()
             finishAfterTransition()
+            true
+        }
+
+        R.id.action_browser_back -> {
+            if (!isCloudflareVerificationSession() && browserWebView.canGoBack()) {
+                browserWebView.goBack()
+            }
+            true
+        }
+
+        R.id.action_browser_forward -> {
+            if (!isCloudflareVerificationSession() && browserWebView.canGoForward()) {
+                browserWebView.goForward()
+            }
             true
         }
 

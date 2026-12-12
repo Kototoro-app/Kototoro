@@ -4,6 +4,20 @@
 	xmlns:app="http://schemas.android.com/apk/res-auto">
 
 	<item
+		android:id="@+id/action_browser_back"
+		android:enabled="false"
+		android:icon="@drawable/ic_browser_arrow_back"
+		android:title="@string/browser_history_back"
+		app:showAsAction="ifRoom" />
+
+	<item
+		android:id="@+id/action_browser_forward"
+		android:enabled="false"
+		android:icon="@drawable/ic_arrow_forward"
+		android:title="@string/browser_history_forward"
+		app:showAsAction="ifRoom" />
+
+	<item
 		android:id="@+id/action_reload"
 		android:icon="@drawable/ic_sync"
 		android:title="@string/reload_page"
