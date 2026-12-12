@@ -21,7 +21,7 @@ internal fun planSourceChipRows(
     collapsedLines: Int,
     expanded: Boolean,
 ): SourceChipLayoutPlan {
-    require(columns in 1..3 && collapsedLines > 0)
+    require(columns > 0 && collapsedLines > 0)
     var visible = 0
     val rows = buildList {
         for ((groupIndex, size) in groupSizes.withIndex()) {

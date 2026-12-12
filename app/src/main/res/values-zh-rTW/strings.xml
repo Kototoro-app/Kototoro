@@ -2177,6 +2177,12 @@
     <string name="show_extra_info_on_cards">額外資訊</string>
     <string name="show_floating_control_button">顯示浮動控制按鈕</string>
     <string name="show_less">收起</string>
+    <string name="explore_source_layout">內容來源版面</string>
+    <string name="explore_source_icons">圖示</string>
+    <string name="explore_source_pills">精簡膠囊</string>
+    <string name="explore_category_layout">推薦版面</string>
+    <string name="explore_category_tabs">分頁</string>
+    <string name="explore_category_rows">分行顯示</string>
     <string name="explore_source_rows">來源行數</string>
     <string name="explore_source_rows_summary">超過此行數的來源收進「+N 更多」。</string>
     <string name="explore_source_rows_all">全部</string>

@@ -24,19 +24,34 @@ import org.skepsun.kototoro.core.ui.adaptive.tvFocusable
 
 private val SourceRowChoices = listOf(1, 2, 3, 4, 6, 8, 12, AppSettings.EXPLORE_SOURCE_ROWS_ALL)
 
-/**
- * Display-options row for the Explore source chips: how many rows show before the rest collapse into "+N".
- */
+/** Browse layout choices and the row limit shared by tiles and pills. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ExploreSourceRowsOption(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val settings = remember(context.applicationContext) { AppSettings(context.applicationContext) }
     val rows by settings.observeAsState(AppSettings.KEY_EXPLORE_SOURCE_ROWS) { exploreSourceRows }
+    val grid by settings.observeAsState(AppSettings.KEY_LIST_MODE_BROWSE) { browseListMode.isGrid }
+    val pills by settings.observeAsState(AppSettings.KEY_EXPLORE_SOURCE_PILLS) { exploreSourcePills }
+    val stacked by settings.observeAsState(AppSettings.KEY_EXPLORE_STACK_CATEGORIES) { exploreStackCategories }
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        if (grid) {
+            LayoutChoice(
+                stringResource(R.string.explore_source_layout),
+                stringResource(R.string.explore_source_icons),
+                stringResource(R.string.explore_source_pills),
+                pills,
+            ) { settings.exploreSourcePills = it }
+        }
+        LayoutChoice(
+            stringResource(R.string.explore_category_layout),
+            stringResource(R.string.explore_category_tabs),
+            stringResource(R.string.explore_category_rows),
+            stacked,
+        ) { settings.exploreStackCategories = it }
         Text(
             text = stringResource(R.string.explore_source_rows),
             style = MaterialTheme.typography.bodyMedium,
@@ -69,6 +84,29 @@ internal fun ExploreSourceRowsOption(modifier: Modifier = Modifier) {
                     modifier = Modifier.tvFocusable(shape = CircleShape, addFocusTarget = false),
                 )
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LayoutChoice(
+    title: String,
+    first: String,
+    second: String,
+    secondSelected: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    Text(title, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(first, second).forEachIndexed { index, label ->
+            FilterChip(
+                selected = secondSelected == (index == 1),
+                onClick = { onChange(index == 1) },
+                label = { Text(label) },
+                shape = CircleShape,
+                modifier = Modifier.tvFocusable(shape = CircleShape, addFocusTarget = false),
+            )
         }
     }
 }
