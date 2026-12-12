@@ -4818,4 +4818,6 @@
     <string name="tts_voice_synthesis_failed">语音引擎无法生成音频。</string>
     <string name="video_auto_picture_in_picture">自动进入画中画</string>
     <string name="details_video_remaining_time">剩余 %1$s</string>
+    <string name="browser_history_back">返回上一网页</string>
+    <string name="browser_history_forward">前往下一网页</string>
 </resources>
