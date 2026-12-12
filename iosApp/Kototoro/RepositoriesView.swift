@@ -861,10 +861,80 @@ private struct ExtensionDetailsView: View {
     var preferredRuntimeKey: String? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var confirmingUninstall = false
+    @State private var opened: SourceRoute?
+    @State private var enabling = false
+    @State private var enableError: String?
+
     private var row: ExtensionSummary? {
         let rows = repositoryID.map { model.repositoryRows[$0] ?? [] } ?? model.rows
         return rows.first { $0.id == extensionID }
     }
+    private func siteAction(key: String, installed: InstalledExtension) -> MarketSiteAction {
+        let source = sources.runtime == nil ? nil : sources.source(named: key)
+        return MarketSiteAction.resolve(key: key, installed: installed, source: source.map {
+            ($0.name, $0.group, $0.ecosystem, $0.isAdult, sources.isEnabled($0))
+        }, showAdult: showAdult)
+    }
+
+    private func installButton(_ row: ExtensionSummary) -> some View {
+        let title = switch row.state {
+        case .installed: String(localized: "重新安装")
+        case .available where preferredRuntimeKey != nil: String(localized: "安装插件")
+        default: row.stateTitle
+        }
+        return Button(title,
+               systemImage: row.state == .update ? "arrow.triangle.2.circlepath" : "arrow.down.circle") {
+            enableError = nil
+            Task { await model.install(row) }
+        }
+        .disabled(model.busy || enabling || NativeSourceTransport.isFixtureRuntime)
+    }
+
+    @ViewBuilder private func siteButton(key: String, installed: InstalledExtension) -> some View {
+        if model.busy || sources.isLoading {
+            ProgressView()
+        } else {
+            let action = siteAction(key: key, installed: installed)
+            if action == .otherProvider {
+                Text("此网站当前由另一插件提供。").foregroundStyle(.secondary)
+            } else if action == .unavailable {
+                Text("插件已安装，但当前找不到可用的目标网站。请在内容源中刷新后重试。")
+                    .foregroundStyle(.secondary)
+            } else if let source = sources.source(named: key) {
+                Button {
+                    guard !enabling else { return }
+                    enableError = nil
+                    if action == .open {
+                        opened = SourceRoute(source: source)
+                    } else {
+                        enabling = true
+                        Task {
+                            defer { enabling = false }
+                            await sources.setEnabled([source], true)
+                            // A reload can change the owner while the settings write is suspended.
+                            guard let current = row?.installed, !model.busy, !sources.isLoading,
+                                  siteAction(key: key, installed: current) == .open,
+                                  let enabled = sources.source(named: key) else {
+                                enableError = sources.error ?? String(localized: "未能启用此网站，请重试。")
+                                return
+                            }
+                            opened = SourceRoute(source: enabled)
+                        }
+                    }
+                } label: {
+                    if action == .open {
+                        Label("打开 \(source.title)", systemImage: "arrow.up.right.square")
+                    } else {
+                        Label("启用并打开 \(source.title)", systemImage: "checkmark.circle")
+                    }
+                }
+                .disabled(enabling)
+                .accessibilityIdentifier("market.openSelectedSite")
+                if let enableError { Text(enableError).foregroundStyle(.red) }
+            }
+        }
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -886,36 +956,22 @@ private struct ExtensionDetailsView: View {
                                 .accessibilityIdentifier("extension.repository")
                         }
                     }
-                    if model.busy || model.error != nil || model.status != nil { Section { RepositoryStatusView(model: model) } }
-                    if let available = row.available {
+                    if let key = preferredRuntimeKey, let installed = row.installed {
+                        Section { siteButton(key: key, installed: installed) }
+                    }
+                    if let available = row.available, preferredRuntimeKey == nil || row.state != .installed {
                         Section {
                             if row.state == .update { LabeledContent("可更新至", value: available.version) }
-                            Button(row.state == .installed ? String(localized: "重新安装") : row.stateTitle,
-                                   systemImage: row.state == .update ? "arrow.triangle.2.circlepath" : "arrow.down.circle") {
-                                Task { await model.install(row) }
-                            }.disabled(model.busy || NativeSourceTransport.isFixtureRuntime)
-                        }
-                    }
-                    if let runtimeKey = preferredRuntimeKey, row.installed != nil,
-                       let source = sources.source(named: runtimeKey), showAdult || !source.isAdult {
-                        if source.group == row.packageName, let runtime = sources.runtime {
-                            Section {
-                                if sources.isEnabled(source) {
-                                    NavigationLink {
-                                        SourceBrowseView(runtime: runtime, source: source)
-                                    } label: {
-                                        Label("打开 \(source.title)", systemImage: "arrow.up.right.square")
-                                    }
-                                } else {
-                                    Button("启用 \(source.title)", systemImage: "checkmark.circle") {
-                                        Task { await sources.setEnabled([source], true) }
-                                    }
-                                }
+                            installButton(row)
+                        } footer: {
+                            if let key = preferredRuntimeKey, row.installed == nil,
+                               let site = available.sites.first(where: { $0.runtimeKey == key }),
+                               showAdult || !MarketSiteSafety.isAdult(site, in: available, packageWarning: row.isAdult) {
+                                Text("将安装整个插件，安装后可在这里打开 \(site.title)。")
                             }
-                        } else {
-                            Section { Text("此网站当前由另一插件提供。").foregroundStyle(.secondary) }
                         }
                     }
+                    if model.busy || model.error != nil || model.status != nil { Section { RepositoryStatusView(model: model) } }
                     let ids = Set(row.installed?.sourceIds ?? [])
                     let restrictToPublicSites = preferredRuntimeKey != nil && !showAdult
                     let provided = sources.sources.filter {
@@ -949,12 +1005,15 @@ private struct ExtensionDetailsView: View {
                     if let installed = row.installed, !installed.bundled {
                         Section {
                             Button("卸载扩展", systemImage: "trash", role: .destructive) { confirmingUninstall = true }
-                                .disabled(model.busy)
+                                .disabled(model.busy || enabling)
                                 .accessibilityIdentifier("extension.uninstall")
                         } footer: { Text("卸载后，此扩展提供的来源将不可用；收藏和阅读记录会保留。") }
                     }
                     Section {
                         DisclosureGroup("扩展信息") {
+                            if preferredRuntimeKey != nil, row.state == .installed, row.permitsInstallation {
+                                installButton(row)
+                            }
                             LabeledContent("包名") { Text(row.packageName).font(.caption.monospaced()).textSelection(.enabled) }
                             if let installed = row.installed {
                                 LabeledContent("版本代码", value: String(installed.versionCode))
@@ -964,6 +1023,9 @@ private struct ExtensionDetailsView: View {
                     }
                 } else { ContentUnavailableView("扩展已移除", systemImage: "shippingbox") }
             }.navigationTitle("扩展详情").navigationBarTitleDisplayMode(.inline)
+                .navigationDestination(item: $opened) { route in
+                    if let runtime = sources.runtime { SourceBrowseView(runtime: runtime, source: route.source) }
+                }
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() }.accessibilityIdentifier("extension.close") } }
                 .confirmationDialog("卸载此扩展？", isPresented: $confirmingUninstall, titleVisibility: .visible) {
                     if let installed = row?.installed {

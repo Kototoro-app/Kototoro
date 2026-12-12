@@ -47,6 +47,22 @@ struct InstalledExtension: Decodable, Identifiable {
     static func identity(ecosystem: String, package: String) -> String { ecosystem + ":" + package }
 }
 
+/// The catalog describes a candidate. Only the active runtime may authorize opening it.
+enum MarketSiteAction: Equatable {
+    case open, enableAndOpen, otherProvider, unavailable
+
+    static func resolve(key: String, installed: InstalledExtension,
+                        source: (key: String, package: String, ecosystem: String, adult: Bool, enabled: Bool)?,
+                        showAdult: Bool) -> Self {
+        guard let source, !key.isEmpty, key == source.key, showAdult || !source.adult,
+              !source.package.isEmpty else { return .unavailable }
+        guard source.package == installed.packageName, source.ecosystem == installed.ecosystem else {
+            return .otherProvider
+        }
+        return source.enabled ? .open : .enableAndOpen
+    }
+}
+
 struct MarketSiteMetadata {
     let title: String
     let locale: String
