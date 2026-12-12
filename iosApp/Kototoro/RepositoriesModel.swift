@@ -22,6 +22,9 @@ struct BatchUpdateProgress: Equatable {
 enum RepositoryImportResult {
     case saved(kind: String, repositoryKey: String?, packageIDs: [String])
     case directJar(URL)
+    // TVBox imports can enable sites and fetch child repositories; detection must never do that on its own.
+    case confirmVideo(URL)
+    case chooseKind(URL)
 }
 
 @MainActor
@@ -181,13 +184,24 @@ final class RepositoriesModel: ObservableObject {
             if link.url.pathExtension.lowercased() == "jar", link.kind != "TVBOX" {
                 return .directJar(link.url)
             }
+            if link.kind == RepositoryLink.automatic, store?.isCmsEndpoint(url: link.url.absoluteString) == true {
+                return .confirmVideo(link.url)
+            }
             if link.kind == "TVBOX" {
                 status = try await sources?.importSource(url: link.url.absoluteString,
                                                          title: title.trimmingCharacters(in: .whitespacesAndNewlines))
                 return status == nil ? nil : .saved(kind: link.kind, repositoryKey: nil, packageIDs: [])
             }
-            let fetched = try await fetch(link)
+            let fetched: IosRepositoryCatalog
+            do {
+                fetched = try await fetch(link)
+            } catch RepositoryDetectionError.ambiguous {
+                return .chooseKind(link.url)
+            } catch RepositoryDetectionError.video {
+                return .confirmVideo(link.url)
+            }
             guard let store else { throw CancellationError() }
+            try Task.checkCancellation()
             let key = Self.key(fetched)
             let wasAlreadySaved = try await store.saved().contains { Self.key($0) == key }
             try await store.save(catalog: fetched, fingerprint: fingerprint(fetched))
@@ -466,25 +480,47 @@ final class RepositoriesModel: ObservableObject {
     private func fetch(_ link: RepositoryLink) async throws -> IosRepositoryCatalog {
         guard let store else { throw CancellationError() }
         let path = link.url.pathComponents.filter { $0 != "/" }
-        if link.kind == "JAR" && link.url.host == "github.com" && path.count == 2 {
-            let api = URL(string: "https://api.github.com/repos/\(path[0])/\(path[1])/releases/latest")!
+        let automatic = link.kind == RepositoryLink.automatic
+        if (link.kind == "JAR" || automatic) && link.url.host == "github.com" && path.count == 2 {
+            guard path.allSatisfy({ !$0.isEmpty && $0.range(of: #"^[A-Za-z0-9_.-]+$"#, options: .regularExpression) != nil }),
+                  let api = URL(string: "https://api.github.com/repos/\(path[0])/\(path[1])/releases/latest") else {
+                throw URLError(.badURL)
+            }
             let (bytes, _) = try await indexData(api)
-            return try store.release(json: String(decoding: bytes, as: UTF8.self), url: link.url.absoluteString)
+            do {
+                return try store.release(json: String(decoding: bytes, as: UTF8.self), url: link.url.absoluteString)
+            } catch where automatic {
+                throw RepositoryDetectionError.ambiguous
+            }
         }
-        let name = link.url.lastPathComponent.lowercased()
-        let candidates = name.hasSuffix(".pb") || name.hasSuffix(".json") ? [link.url] :
-            ["index.pb", "repo.json", "index.json", "index.min.json"].map { link.url.appendingPathComponent($0) }
+        let candidates = link.indexCandidates
         var last: Error = URLError(.fileDoesNotExist)
         for url in candidates {
             do {
                 let (bytes, actual) = try await indexData(url)
                 let normalizedUrl = Self.normalizeRepoURL(actual.absoluteString)
-                var result = try store.decode(bytes: kotlinBytes(bytes), protobuf: url.pathExtension.lowercased() == "pb",
-                                              url: normalizedUrl, kind: link.kind)
-                if let external = result.externalList, let target = URL(string: external, relativeTo: actual)?.absoluteURL {
+                // One download, including externally referenced lists; only the shared decoder decides the type.
+                let resultFromIndex: IosRepositoryCatalog
+                do {
+                    resultFromIndex = try store.decode(bytes: kotlinBytes(bytes), protobuf: url.pathExtension.lowercased() == "pb",
+                                                       url: normalizedUrl, kind: link.kind)
+                } catch where automatic {
+                    throw RepositoryDetectionError.ambiguous
+                }
+                if automatic && resultFromIndex.kind == "TVBOX" { throw RepositoryDetectionError.video }
+                var result = resultFromIndex
+                if let external = result.externalList {
+                    guard let target = URL(string: external, relativeTo: actual)?.absoluteURL else { throw URLError(.badURL) }
                     let (list, listURL) = try await indexData(target)
-                    result = try store.external(catalog: result, bytes: kotlinBytes(list), protobuf: target.pathExtension.lowercased() == "pb",
-                                                url: listURL.absoluteString)
+                    do {
+                        result = try store.external(catalog: result, bytes: kotlinBytes(list), protobuf: target.pathExtension.lowercased() == "pb",
+                                                    url: listURL.absoluteString)
+                    } catch where automatic {
+                        throw RepositoryDetectionError.ambiguous
+                    }
+                }
+                if automatic && (result.kind == RepositoryLink.automatic || result.extensions.isEmpty) {
+                    throw RepositoryDetectionError.ambiguous
                 }
                 return result
             } catch let error as RepositoryHTTPError where error.status == 404 { last = error }
@@ -528,6 +564,8 @@ final class RepositoriesModel: ObservableObject {
         return bytes
     }
 }
+private enum RepositoryDetectionError: Error { case ambiguous, video }
+
 private struct RepositoryHTTPError: LocalizedError {
     let status: Int
     var errorDescription: String? { String(localized: "仓库返回 HTTP \(status)") }

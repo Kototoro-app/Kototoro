@@ -1,6 +1,22 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "无法确定仓库类型，请手动选择后再添加。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t determine the repository type. Choose it manually before adding."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法確定儲存庫類型，請手動選擇後再新增。"
+          }
+        }
+      }
+    },
     "插件市场": {
       "localizations": {
         "en": {
@@ -21932,18 +21948,18 @@
         }
       }
     },
-    "添加链接会自动识别类型；直接输入地址时，请选择对应的仓库类型。": {
+    "粘贴仓库地址或添加链接即可。若无法识别，可手动选择仓库类型。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add links detect the type automatically; when entering a URL directly, choose the repository type."
+            "value": "Paste a repository address or add link. If detection fails, choose the type manually."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "新增連結會自動識別類型；直接輸入地址時，請選擇對應的倉庫類型。"
+            "value": "貼上儲存庫地址或新增連結即可。若無法識別，可手動選擇儲存庫類型。"
           }
         }
       }
