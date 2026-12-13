@@ -44,7 +44,7 @@ import org.skepsun.kototoro.core.ui.compose.ReorderDialog
 import org.skepsun.kototoro.core.ui.compose.ReorderItem
 import org.skepsun.kototoro.favourites.ui.list.FavouritesListHost
 import org.skepsun.kototoro.list.domain.ListSortOrder
-import org.skepsun.kototoro.list.domain.titleResId
+import org.skepsun.kototoro.list.ui.compose.sortTitleResId
 import org.skepsun.kototoro.list.ui.compose.KototoroContentCardGrid
 import org.skepsun.kototoro.list.ui.model.ContentGridModel
 import org.skepsun.kototoro.parsers.model.Content
@@ -61,6 +61,7 @@ internal fun FavoritesFolderWindow(
     onOpenDetails: (Content) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val videoSortLabels by listHost.isVideoContent.collectAsStateWithLifecycle()
     val cards by remember(listHost, folder) { listHost.observeFolderCards(folder) }
         .collectAsStateWithLifecycle(initialValue = null)
     val currentSortOrder by remember(listHost, folder) { listHost.observeFolderSortOrder(folder) }
@@ -119,7 +120,11 @@ internal fun FavoritesFolderWindow(
                             )
                             ListSortOrder.FAVORITES.sortedBy { it.ordinal }.forEach { order ->
                                 DropdownMenuItem(
-                                    text = { Text(stringResource(order.titleResId)) },
+                                    text = {
+                                        val label = stringResource(order.sortTitleResId(videoSortLabels))
+                                        val direction = order.remainingCountDirection()
+                                        Text(if (direction == null) label else "$label · ${stringResource(direction)}")
+                                    },
                                     trailingIcon = { RadioButton(selected = currentSortOrder == order, onClick = null) },
                                     onClick = {
                                         sortMenuOpen = false
@@ -233,4 +238,11 @@ private fun FolderWorkCell(card: ContentGridModel, onOpen: () -> Unit, onRemoveF
             )
         }
     }
+}
+
+// The folder menu exposes each order directly, unlike the shelf's grouped direction control.
+internal fun ListSortOrder.remainingCountDirection(): Int? = when (this) {
+    ListSortOrder.UNREAD_CHAPTERS -> R.string.sort_order_desc
+    ListSortOrder.UNREAD_CHAPTERS_ASC -> R.string.sort_order_asc
+    else -> null
 }

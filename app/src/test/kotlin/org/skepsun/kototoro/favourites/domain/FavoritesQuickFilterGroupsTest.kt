@@ -20,6 +20,29 @@ import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblingStatus
 
 class FavoritesQuickFilterGroupsTest {
 
+    @Test
+    fun `video labels preserve selected options and do not change the reading filter`() {
+        val reading = ListFilterOption.ReadingStatus(ScrobblingStatus.READING)
+        val again = ListFilterOption.ReadingStatus(ScrobblingStatus.RE_READING)
+        val planned = ListFilterOption.ReadingStatus(ScrobblingStatus.PLANNED)
+        val filter = buildFavoritesQuickFilter(
+            listOf(ListFilterOption.Macro.NEW_CHAPTERS, reading, again, planned).map { it.toChipModel(true) },
+        )
+
+        val video = filter.forVideoContent(true)
+        assertEquals(R.string.favourites_new_episodes, video.items.single().titleResId)
+        assertSame(ListFilterOption.Macro.NEW_CHAPTERS, video.items.single().data)
+        assertTrue(video.items.single().isChecked)
+        val statuses = video.groups.single().items
+        assertEquals(listOf(R.string.favourites_watching, R.string.favourites_rewatching, planned.titleResId),
+            statuses.map { it.titleResId })
+        assertTrue(statuses.all { it.isChecked })
+        assertSame(reading, statuses.first().data)
+        assertSame(again, statuses[1].data)
+        assertEquals(R.string.new_chapters, filter.items.single().titleResId)
+        assertEquals(R.string.reading_status_reading, filter.groups.single().items.first().titleResId)
+    }
+
 	@Test
 	fun `fixed meta filters and facets are grouped while independent filters stay independent`() {
 		val tagOption = ListFilterOption.Tag(
