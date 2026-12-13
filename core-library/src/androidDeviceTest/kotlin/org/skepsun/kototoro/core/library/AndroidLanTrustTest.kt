@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.core.library
 
+import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.net.InetAddress
@@ -12,15 +13,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.skepsun.kototoro.sync.lan.AuthenticatedLanPairingChannel
 import org.skepsun.kototoro.sync.lan.LanPairIdentity
 import org.skepsun.kototoro.sync.lan.LanPairingConsent
+import org.skepsun.kototoro.sync.lan.LanProgressExchange
 import org.skepsun.kototoro.sync.lan.LanProgressFrame
 
 @RunWith(AndroidJUnit4::class)
@@ -82,6 +86,39 @@ class AndroidLanTrustTest {
             store.deleteEntry(bAlias)
             Files.newDirectoryStream(dir).use { paths -> paths.forEach(Files::deleteIfExists) }
             Files.deleteIfExists(dir)
+        }
+    }
+
+    /** Test-only cross-runtime peer. Provisioned test pins are passed out of band using adb. */
+    @Test
+    fun exchangeWithExternalJvmPeer() {
+        val arguments = InstrumentationRegistry.getArguments()
+        val desktopPin = arguments.getString("lanFixturePin")
+        assumeTrue(desktopPin != null)
+        requireNotNull(desktopPin)
+        require(Regex("[a-f0-9]{64}").matches(desktopPin))
+        val port = requireNotNull(arguments.getString("lanFixturePort")).toInt()
+        require(port in 1024..65535)
+        val run = requireNotNull(arguments.getString("lanFixtureRun"))
+        require(Regex("[a-f0-9]{16}").matches(run))
+        runBlocking(Dispatchers.IO) {
+            val alias = "kototoro.lan-external-test.$run"
+            try {
+                val keys = AndroidLanDeviceIdentity.loadOrCreate(alias)
+                val devicePin = identity(keys, "Android fixture").certificateSha256
+                val transport = LanTlsPeerTransport(arrayOf(keys), desktopPin.hexToByteArray())
+                ServerSocket(port, 1, InetAddress.getByName("127.0.0.1")).use { server ->
+                    server.soTimeout = 35_000
+                    Log.i("KototoroLanFixture", "READY $run $devicePin")
+                    transport.authenticate(server.accept(), false).use { channel ->
+                        LanProgressExchange.exchange(channel, false, { listOf(byteArrayOf(4, 5, 6)) }) {
+                            assertArrayEquals(byteArrayOf(1, 2, 3), it.single())
+                        }
+                    }
+                }
+            } finally {
+                KeyStore.getInstance("AndroidKeyStore").apply { load(null); deleteEntry(alias) }
+            }
         }
     }
 
