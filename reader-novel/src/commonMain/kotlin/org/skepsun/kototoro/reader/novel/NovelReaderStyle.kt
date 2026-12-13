@@ -9,7 +9,7 @@ object NovelReaderLimits {
     const val LINE_SPACING_STEP = 0.1f
     const val PARAGRAPH_SPACING_STEP = 1f
     const val MARGIN_STEP = 4
-    val FONT_SIZE_RANGE = 14f..24f
+    val FONT_SIZE_RANGE = 12f..24f
 
     /** Line height as a multiple of the font size. */
     val LINE_SPACING_RANGE = 1.2f..2.0f
