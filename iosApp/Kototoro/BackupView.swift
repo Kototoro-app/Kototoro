@@ -77,6 +77,22 @@ struct BackupView: View {
             if let external { externalSection(external) }
             if let report { reportSection(report) }
             if busy { ContinuedWorkProgress(status: status) }
+            #if LAN_SYNC_AVAILABLE
+            Section {
+                NavigationLink { IosLanPairingSettings() } label: {
+                    Label("添加设备", systemImage: "dot.radiowaves.left.and.right")
+                }
+                .accessibilityIdentifier("settings.lanPairing")
+                NavigationLink { IosLanSyncSettings(model: library) } label: {
+                    Label("已配对设备", systemImage: "arrow.left.arrow.right")
+                }
+                .accessibilityIdentifier("settings.lanSync")
+            } header: {
+                Text("局域网同步（实验）")
+            } footer: {
+                Text("只同步阅读进度，不需要登录 Google Drive。")
+            }
+            #endif
             // Below a backup being previewed or imported, which belongs to the buttons above.
             Section {
                 NavigationLink { GoogleDriveSyncView(model: library.googleDrive) } label: {

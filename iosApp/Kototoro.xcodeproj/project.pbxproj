@@ -1009,10 +1009,13 @@
 					"-framework",
 					CoreText,
 					"$(KOTOTORO_JVM_LDFLAGS)",
+					"$(KOTOTORO_LAN_LDFLAGS)",
 				);
 				CODE_SIGN_ENTITLEMENTS = Kototoro/Kototoro.entitlements;
 				PRODUCT_BUNDLE_IDENTIFIER = org.skepsun.kototoro.ios;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) $(KOTOTORO_LAN_SWIFT_CONDITION)";
+				SWIFT_INCLUDE_PATHS = "$(inherited) $(KOTOTORO_LAN_HEADERS)";
 				SWIFT_OBJC_BRIDGING_HEADER = "$(SRCROOT)/Kototoro/Kototoro-Bridging-Header.h";
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -1068,10 +1071,13 @@
 					"-framework",
 					CoreText,
 					"$(KOTOTORO_JVM_LDFLAGS)",
+					"$(KOTOTORO_LAN_LDFLAGS)",
 				);
 				CODE_SIGN_ENTITLEMENTS = Kototoro/Kototoro.entitlements;
 				PRODUCT_BUNDLE_IDENTIFIER = org.skepsun.kototoro.ios;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) $(KOTOTORO_LAN_SWIFT_CONDITION)";
+				SWIFT_INCLUDE_PATHS = "$(inherited) $(KOTOTORO_LAN_HEADERS)";
 				SWIFT_OBJC_BRIDGING_HEADER = "$(SRCROOT)/Kototoro/Kototoro-Bridging-Header.h";
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};

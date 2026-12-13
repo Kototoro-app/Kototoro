@@ -1,6 +1,166 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "局域网同步（实验）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LAN Sync (Experimental)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "區域網路同步（實驗）"
+          }
+        }
+      }
+    },
+    "添加设备": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Device"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新增裝置"
+          }
+        }
+      }
+    },
+    "已配对设备": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paired Devices"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已配對裝置"
+          }
+        }
+      }
+    },
+    "只同步阅读进度，不需要登录 Google Drive。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Syncs reading progress only. No Google Drive sign-in is required."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只同步閱讀進度，不需要登入 Google Drive。"
+          }
+        }
+      }
+    },
+    "开始配对设置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set Up Pairing"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開始設定配對"
+          }
+        }
+      }
+    },
+    "局域网配对（实验）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LAN Pairing (Experimental)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "區域網路配對（實驗）"
+          }
+        }
+      }
+    },
+    "已配对设备（实验）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paired Devices (Experimental)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已配對裝置（實驗）"
+          }
+        }
+      }
+    },
+    "显示配对码和二维码": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Pairing Code and QR Code"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "顯示配對碼和 QR 碼"
+          }
+        }
+      }
+    },
+    "查找附近设备": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find Nearby Devices"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尋找附近裝置"
+          }
+        }
+      }
+    },
+    "同步阅读进度": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync Reading Progress"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同步閱讀進度"
+          }
+        }
+      }
+    },
     "无法确定仓库类型，请手动选择后再添加。": {
       "localizations": {
         "en": {

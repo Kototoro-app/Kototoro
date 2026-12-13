@@ -571,3 +571,12 @@
 -dontwarn javax.imageio.**
 -dontwarn javax.sound.**
 -dontwarn javax.tools.**
+
+# LAN PAKE JNI entry points and socket callbacks are referenced by exact string names.
+-keep,allowoptimization class org.skepsun.kototoro.core.library.LanPakeNative {
+    native <methods>;
+}
+-keepclassmembers class org.skepsun.kototoro.core.library.LanPakeSocketIo {
+    int sendBytes(byte[]);
+    int receiveBytes(byte[]);
+}
