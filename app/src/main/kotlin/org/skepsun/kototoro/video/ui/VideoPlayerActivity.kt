@@ -201,7 +201,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -212,6 +211,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.SnackbarDuration
@@ -253,6 +253,7 @@ import org.skepsun.kototoro.video.ui.compose.VideoSuperResolutionDialog
 import org.skepsun.kototoro.video.ui.compose.VideoSuperResolutionDialogState
 import org.skepsun.kototoro.video.ui.compose.DlnaDeviceDialog
 import org.skepsun.kototoro.video.ui.compose.DlnaDeviceDialogState
+import org.skepsun.kototoro.video.ui.compose.VideoPlaybackLayout
 import org.skepsun.kototoro.video.ui.compose.VideoPlayerRenderLayer
 import org.skepsun.kototoro.video.ui.compose.VideoAnnotationDialog
 import org.skepsun.kototoro.video.ui.compose.VideoAnnotationState
@@ -346,7 +347,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     private var tvPresentationEnabled = false
     private var autoNextTriggered: Boolean = false
     // Screen lock state
-    private var isScreenLocked: Boolean = false
+    private var isScreenLocked by mutableStateOf(false)
     // Intro/outro skip state (loaded per manga)
     private var currentMangaId: Long = 0L
     private var introEndMs: Long = 0L
@@ -502,8 +503,8 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     lateinit var bookNotesRepository: BookNotesRepository
 
     // ReaderState（用于历史保存时提供章节与页信息?
-    private var readerState: ReaderState? = null
-    private var mangaContent: Content? = null
+    private var readerState by mutableStateOf<ReaderState?>(null)
+    private var mangaContent by mutableStateOf<Content?>(null)
     private var sessionStartAt: Long = 0L
     private var sessionStartState: ReaderState? = null
     private var sessionStartPercent: Float = 0f
@@ -933,215 +934,230 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                 // which cannot be sampled, so the controls fall back to the drawn look while it is on.
                 val glassControls = remember { appSettings.isVideoGlassControlsEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S }
                 val videoBackdrop = rememberLayerBackdrop()
-                Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
-                    VideoPlayerRenderLayer(
-                        onPlayerViewCreated = ::onPlayerViewCreated,
-                        onEnhancementViewCreated = ::onEnhancementViewCreated,
-                        onDanmakuViewCreated = danmakuController::attach,
-                        onAssSubtitleViewCreated = { videoPlayer?.attachAssSubtitleView(it) },
-                        assVideoGeometry = assVideoGeometry,
-                        modifier = Modifier.fillMaxSize().then(
-                            if (glassControls) Modifier.layerBackdrop(videoBackdrop) else Modifier,
-                        ),
-                        textureSurface = glassControls,
-                    )
-                    if (inVideoPip) {
-                        VideoSubtitleOverlay(state = subtitleOverlayState)
-                        return@Box
-                    }
-                    CompositionLocalProvider(
-                        LocalFloatingPlayerControls provides true,
-                        LocalPlayerGlass provides if (glassControls && !enhancementSessionEnabled) {
-                            { m, shape ->
-                                m.drawBackdrop(
-                                    backdrop = videoBackdrop,
-                                    shape = { shape },
-                                    effects = {
-                                        vibrancy()
-                                        blur(10.dp.toPx())
-                                    },
-                                    onDrawSurface = { drawRect(Color.Black.copy(alpha = 0.18f)) },
-                                )
-                            }
-                        } else {
-                            null
-                        },
+                val details by chaptersViewModel.mangaDetails.collectAsState()
+                val chapters = remember(details, mangaContent) { playerChapterList() }
+                Box(modifier = Modifier.fillMaxSize()) {
+                    VideoPlaybackLayout(
+                        isPortrait = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT,
+                        isTv = presentationConfig.isTv,
+                        inPip = inVideoPip,
+                        screenLocked = isScreenLocked,
+                        title = details?.toContent()?.title,
+                        description = details?.description?.toString(),
+                        chapters = chapters,
+                        currentChapterId = readerState?.chapterId,
+                        onChapterSelected = ::onChapterSelected,
                     ) {
-                    VideoPlayerControls(
-                        state = composeControlState,
-                        onAction = ::onComposePlayerAction,
-                        onInteractionStart = ::pauseControlsAutoHide,
-                        onInteractionEnd = ::restartControlsAutoHide,
-                        noteButtonFocusRequester = noteButtonFocusRequester,
-                        modifier = if (presentationConfig.isTv) {
-                            Modifier.padding(horizontal = 12.dp)
-                        } else {
-                            Modifier
-                        },
-                    )
-                    }
-                    if (showStartupIndicator) {
-                        LinearProgressIndicator(
-                            modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
-                            color = Color.White,
-                            trackColor = Color.White.copy(alpha = 0.2f),
+                        VideoPlayerRenderLayer(
+                            onPlayerViewCreated = ::onPlayerViewCreated,
+                            onEnhancementViewCreated = ::onEnhancementViewCreated,
+                            onDanmakuViewCreated = danmakuController::attach,
+                            onAssSubtitleViewCreated = { videoPlayer?.attachAssSubtitleView(it) },
+                            assVideoGeometry = assVideoGeometry,
+                            modifier = Modifier.fillMaxSize().then(
+                                if (glassControls) Modifier.layerBackdrop(videoBackdrop) else Modifier,
+                            ),
+                            textureSurface = glassControls,
                         )
-                    }
-                    VideoGestureOverlays(state = gestureOverlayState)
-                    VideoSubtitleOverlay(state = subtitleOverlayState)
-                    VideoScreenLockOverlay(
-                        locked = isScreenLocked,
-                        unlockButtonVisible = unlockButtonVisible,
-                        onLockedAreaClick = ::showLockedUi,
-                        onUnlockClick = ::exitScreenLock,
-                    )
-                    seekFeedbackState?.let { VideoSeekFeedback(it) }
-                    actionDialogState?.let { state ->
-                        VideoActionDialog(
-                            state = state,
-                            hidden = presentationConfig.isTv && tvPanelCoveredByWindow,
-                            onDismissRequest = {
-                                actionDialogState = null
-                                closeSelectionDialog()
-                                superResolutionDialogVisible = false
-                            },
-                            onItemSelected = { item, itemBounds ->
-                                val selectedDialog = actionDialogState
-                                val backAction = selectedDialog?.onBack
-                                submenuAnchorBounds = itemBounds
-                                submenuPlacement = PlayerMenuPlacement.BesideAnchor
-                                item.onClick()
-                                if (item.checked != null) {
-                                    showVideoSettingsPanel(lastSettingsAnchorBounds, backAction)
-                                    return@VideoActionDialog
+                        if (inVideoPip) {
+                            VideoSubtitleOverlay(state = subtitleOverlayState)
+                            return@VideoPlaybackLayout
+                        }
+                        CompositionLocalProvider(
+                            LocalFloatingPlayerControls provides true,
+                            LocalPlayerGlass provides if (glassControls && !enhancementSessionEnabled) {
+                                { m, shape ->
+                                    m.drawBackdrop(
+                                        backdrop = videoBackdrop,
+                                        shape = { shape },
+                                        effects = {
+                                            vibrancy()
+                                            blur(10.dp.toPx())
+                                        },
+                                        onDrawSurface = { drawRect(Color.Black.copy(alpha = 0.18f)) },
+                                    )
                                 }
-                                if (
-                                    actionDialogState === selectedDialog &&
-                                    selectionDialogState == null &&
-                                    !superResolutionDialogVisible &&
-                                    videoInfoDialogText == null &&
-                                    dlnaDialogState == null &&
-                                    !videoAnnotationCapturePending
-                                ) {
+                            } else {
+                                null
+                            },
+                        ) {
+                        VideoPlayerControls(
+                            state = composeControlState,
+                            onAction = ::onComposePlayerAction,
+                            onInteractionStart = ::pauseControlsAutoHide,
+                            onInteractionEnd = ::restartControlsAutoHide,
+                            noteButtonFocusRequester = noteButtonFocusRequester,
+                            modifier = if (presentationConfig.isTv) {
+                                Modifier.padding(horizontal = 12.dp)
+                            } else {
+                                Modifier
+                            },
+                        )
+                        }
+                        if (showStartupIndicator) {
+                            LinearProgressIndicator(
+                                modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
+                                color = Color.White,
+                                trackColor = Color.White.copy(alpha = 0.2f),
+                            )
+                        }
+                        VideoGestureOverlays(state = gestureOverlayState)
+                        VideoSubtitleOverlay(state = subtitleOverlayState)
+                        VideoScreenLockOverlay(
+                            locked = isScreenLocked,
+                            unlockButtonVisible = unlockButtonVisible,
+                            onLockedAreaClick = ::showLockedUi,
+                            onUnlockClick = ::exitScreenLock,
+                        )
+                        seekFeedbackState?.let { VideoSeekFeedback(it) }
+                        actionDialogState?.let { state ->
+                            VideoActionDialog(
+                                state = state,
+                                hidden = presentationConfig.isTv && tvPanelCoveredByWindow,
+                                onDismissRequest = {
                                     actionDialogState = null
-                                }
-                            },
+                                    closeSelectionDialog()
+                                    superResolutionDialogVisible = false
+                                },
+                                onItemSelected = { item, itemBounds ->
+                                    val selectedDialog = actionDialogState
+                                    val backAction = selectedDialog?.onBack
+                                    submenuAnchorBounds = itemBounds
+                                    submenuPlacement = PlayerMenuPlacement.BesideAnchor
+                                    item.onClick()
+                                    if (item.checked != null) {
+                                        showVideoSettingsPanel(lastSettingsAnchorBounds, backAction)
+                                        return@VideoActionDialog
+                                    }
+                                    if (
+                                        actionDialogState === selectedDialog &&
+                                        selectionDialogState == null &&
+                                        !superResolutionDialogVisible &&
+                                        videoInfoDialogText == null &&
+                                        dlnaDialogState == null &&
+                                        !videoAnnotationCapturePending
+                                    ) {
+                                        actionDialogState = null
+                                    }
+                                },
+                            )
+                        }
+                        if (subtitleSettingsDialogVisible) {
+                            VideoSubtitleSettingsDialog(
+                                state = buildSubtitleSettingsDialogState(),
+                                onDismissRequest = { subtitleSettingsDialogVisible = false },
+                                onSubtitleTrackSelected = ::selectSubtitleTrack,
+                                onStyleChanged = { newState ->
+                                    appSettings.videoSubtitleFontSize = newState.fontSizeSp
+                                    appSettings.videoSubtitleBold = newState.bold
+                                    appSettings.videoSubtitleItalic = newState.italic
+                                    appSettings.videoSubtitleFontFamily = newState.fontFamily.prefValue
+                                    appSettings.videoSubtitleTextColor = newState.textColor
+                                    appSettings.videoSubtitleBorderColor = newState.borderColor
+                                    appSettings.videoSubtitleBorderSize = newState.borderSize
+                                    appSettings.videoSubtitleBgColor = newState.backgroundColor
+                                    appSettings.videoSubtitleBackgroundStyle = newState.backgroundStyle.prefValue
+                                    appSettings.videoSubtitleBackgroundCornerRadius = newState.backgroundCornerRadiusDp
+                                    appSettings.videoSubtitleBackgroundPaddingHorizontal =
+                                        newState.backgroundPaddingHorizontalDp
+                                    appSettings.videoSubtitleBackgroundPaddingVertical =
+                                        newState.backgroundPaddingVerticalDp
+                                    appSettings.videoSubtitleAlignX = newState.alignX
+                                    appSettings.videoSubtitlePosition = newState.position
+                                    appSettings.videoSubtitleEdgeStyle = newState.edgeStyle.prefValue
+                                    applySubtitleOverlayStyle()
+                                },
+                                onImportFont = {
+                                    // The panel keeps its own copy of the style, so it is reopened after the pick.
+                                    subtitleSettingsDialogVisible = false
+                                    subtitleFontPicker.launch(arrayOf("*/*"))
+                                },
+                            )
+                        }
+                        chapterDialogState?.let { state ->
+                            val bookmarks by chaptersViewModel.bookmarks.collectAsState()
+                            // Bookmarks belong to the loaded details; before they load there is nothing to attach one to.
+                            val bookmarkedChapterIds = remember(bookmarks) { bookmarks.mapTo(HashSet()) { it.chapterId } }
+                            VideoChapterDialog(
+                                state = state,
+                                onDismissRequest = { chapterDialogState = null },
+                                onChapterSelected = { chapter ->
+                                    chapterDialogState = null
+                                    onChapterSelected(chapter)
+                                },
+                                onGridViewChanged = chaptersViewModel::setChaptersInGridView,
+                                bookmarkedChapterIds = bookmarkedChapterIds,
+                                onBookmarkToggle = { chapter: ContentChapter ->
+                                    val bookmarked = chapter.id in bookmarkedChapterIds
+                                    chaptersViewModel.setBookmarksForChapters(setOf(chapter.id), removeExisting = bookmarked)
+                                    showPlayerMessage(if (bookmarked) R.string.bookmark_removed else R.string.bookmark_added)
+                                }.takeIf { details != null },
+                            )
+                        }
+                        videoInfoDialogText?.let { details ->
+                            VideoPlayerInfoDialog(
+                                details = details,
+                                onDismissRequest = { videoInfoDialogText = null },
+                            )
+                        }
+                        selectionDialogState?.let { dialogState ->
+                            VideoSelectionDialog(
+                                state = dialogState,
+                                onDismissRequest = { closeSelectionDialog() },
+                                onSelect = { index ->
+                                    closeSelectionDialog()
+                                    actionDialogState = null
+                                    dialogState.onSelect(index)
+                                },
+                            )
+                        }
+                        if (nativeInitErrorVisible) {
+                            VideoPlayerNativeInitErrorDialog(onDismissRequest = ::finishAfterTransition)
+                        }
+                        if (superResolutionDialogVisible) {
+                            @Suppress("UNUSED_EXPRESSION")
+                            superResolutionDialogVersion
+                            VideoSuperResolutionDialog(
+                                state = buildSuperResolutionDialogState(),
+                                onDismissRequest = { superResolutionDialogVisible = false },
+                                onEnabledChange = ::setVideoEnhancementEnabled,
+                                onAlgorithmSelected = ::selectVideoEnhancementAlgorithm,
+                                onAnime4KPresetSelected = ::selectAnime4KPreset,
+                                onFsrSharpnessChanged = ::setFsrSharpness,
+                                onRememberAcrossVideosChanged = ::setRememberVideoEnhancement,
+                            )
+                        }
+                        dlnaDialogState?.let { state ->
+                            DlnaDeviceDialog(
+                                state = state,
+                                onDismissRequest = { dlnaDialogState = null },
+                                onDeviceSelected = ::castToDlnaDevice,
+                            )
+                        }
+                        videoAnnotationState?.let { state ->
+                            VideoAnnotationDialog(
+                                state = state,
+                                onDismissRequest = { videoAnnotationState = null },
+                                onSave = { note ->
+                                    saveVideoAnnotation(state, note)
+                                    videoAnnotationState = null
+                                },
+                            )
+                        }
+                    }
+                    if (!inVideoPip) {
+                        spaceSwitcherDelegate.Fab(
+                            modifier = Modifier.fillMaxSize(),
                         )
-                    }
-                    if (subtitleSettingsDialogVisible) {
-                        VideoSubtitleSettingsDialog(
-                            state = buildSubtitleSettingsDialogState(),
-                            onDismissRequest = { subtitleSettingsDialogVisible = false },
-                            onSubtitleTrackSelected = ::selectSubtitleTrack,
-                            onStyleChanged = { newState ->
-                                appSettings.videoSubtitleFontSize = newState.fontSizeSp
-                                appSettings.videoSubtitleBold = newState.bold
-                                appSettings.videoSubtitleItalic = newState.italic
-                                appSettings.videoSubtitleFontFamily = newState.fontFamily.prefValue
-                                appSettings.videoSubtitleTextColor = newState.textColor
-                                appSettings.videoSubtitleBorderColor = newState.borderColor
-                                appSettings.videoSubtitleBorderSize = newState.borderSize
-                                appSettings.videoSubtitleBgColor = newState.backgroundColor
-                                appSettings.videoSubtitleBackgroundStyle = newState.backgroundStyle.prefValue
-                                appSettings.videoSubtitleBackgroundCornerRadius = newState.backgroundCornerRadiusDp
-                                appSettings.videoSubtitleBackgroundPaddingHorizontal =
-                                    newState.backgroundPaddingHorizontalDp
-                                appSettings.videoSubtitleBackgroundPaddingVertical =
-                                    newState.backgroundPaddingVerticalDp
-                                appSettings.videoSubtitleAlignX = newState.alignX
-                                appSettings.videoSubtitlePosition = newState.position
-                                appSettings.videoSubtitleEdgeStyle = newState.edgeStyle.prefValue
-                                applySubtitleOverlayStyle()
-                            },
-                            onImportFont = {
-                                // The panel keeps its own copy of the style, so it is reopened after the pick.
-                                subtitleSettingsDialogVisible = false
-                                subtitleFontPicker.launch(arrayOf("*/*"))
-                            },
+                        KototoroSnackbarHost(
+                            hostState = snackbarHostState,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .navigationBarsPadding()
+                                .padding(16.dp),
                         )
+                        spaceSwitcherDelegate.Overlays()
                     }
-                    chapterDialogState?.let { state ->
-                        val bookmarks by chaptersViewModel.bookmarks.collectAsState()
-                        // Bookmarks belong to the loaded details; before they load there is nothing to attach one to.
-                        val detailsLoaded = chaptersViewModel.mangaDetails.collectAsState().value != null
-                        val bookmarkedChapterIds = remember(bookmarks) { bookmarks.mapTo(HashSet()) { it.chapterId } }
-                        VideoChapterDialog(
-                            state = state,
-                            onDismissRequest = { chapterDialogState = null },
-                            onChapterSelected = { chapter ->
-                                chapterDialogState = null
-                                onChapterSelected(chapter)
-                            },
-                            onGridViewChanged = chaptersViewModel::setChaptersInGridView,
-                            bookmarkedChapterIds = bookmarkedChapterIds,
-                            onBookmarkToggle = { chapter: ContentChapter ->
-                                val bookmarked = chapter.id in bookmarkedChapterIds
-                                chaptersViewModel.setBookmarksForChapters(setOf(chapter.id), removeExisting = bookmarked)
-                                showPlayerMessage(if (bookmarked) R.string.bookmark_removed else R.string.bookmark_added)
-                            }.takeIf { detailsLoaded },
-                        )
-                    }
-                    videoInfoDialogText?.let { details ->
-                        VideoPlayerInfoDialog(
-                            details = details,
-                            onDismissRequest = { videoInfoDialogText = null },
-                        )
-                    }
-                    selectionDialogState?.let { dialogState ->
-                        VideoSelectionDialog(
-                            state = dialogState,
-                            onDismissRequest = { closeSelectionDialog() },
-                            onSelect = { index ->
-                                closeSelectionDialog()
-                                actionDialogState = null
-                                dialogState.onSelect(index)
-                            },
-                        )
-                    }
-                    if (nativeInitErrorVisible) {
-                        VideoPlayerNativeInitErrorDialog(onDismissRequest = ::finishAfterTransition)
-                    }
-                    if (superResolutionDialogVisible) {
-                        @Suppress("UNUSED_EXPRESSION")
-                        superResolutionDialogVersion
-                        VideoSuperResolutionDialog(
-                            state = buildSuperResolutionDialogState(),
-                            onDismissRequest = { superResolutionDialogVisible = false },
-                            onEnabledChange = ::setVideoEnhancementEnabled,
-                            onAlgorithmSelected = ::selectVideoEnhancementAlgorithm,
-                            onAnime4KPresetSelected = ::selectAnime4KPreset,
-                            onFsrSharpnessChanged = ::setFsrSharpness,
-                            onRememberAcrossVideosChanged = ::setRememberVideoEnhancement,
-                        )
-                    }
-                    dlnaDialogState?.let { state ->
-                        DlnaDeviceDialog(
-                            state = state,
-                            onDismissRequest = { dlnaDialogState = null },
-                            onDeviceSelected = ::castToDlnaDevice,
-                        )
-                    }
-                    videoAnnotationState?.let { state ->
-                        VideoAnnotationDialog(
-                            state = state,
-                            onDismissRequest = { videoAnnotationState = null },
-                            onSave = { note ->
-                                saveVideoAnnotation(state, note)
-                                videoAnnotationState = null
-                            },
-                        )
-                    }
-                    spaceSwitcherDelegate.Fab(
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    KototoroSnackbarHost(
-                        hostState = snackbarHostState,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .navigationBarsPadding()
-                            .padding(16.dp),
-                    )
-                    spaceSwitcherDelegate.Overlays()
                 }
             }
         }
