@@ -693,3 +693,31 @@ side wrote a second time after both databases reopened. The certificates
 were provisioned for this fixture, not negotiated through pairing. This
 does not test an iPhone's local network permission, its camera, a TV,
 or a live Drive account.
+
+## Mobile distribution opt-in
+
+The official Android Release and Nightly APK workflows and the official iOS
+unsigned IPA workflow now explicitly prepare the pairing component from the
+same checksum-pinned source. Bundled builds expose the settings entry;
+opening settings does not start a listener, request a camera, or upload data.
+Pairing remains an explicit action with two-sided confirmation; sync remains
+foreground, manual, progress-only, and separate from Drive. The UI remains
+labelled experimental during field verification.
+
+- Android: the official flag requires the complete Android artifact with
+  verified per-file SHA-256. The Release and Nightly manifest use a
+  camera-only overlay (no debug probe, no required camera on TV). The
+  paired build carries both upstream licenses and keeps JNI method names
+  through minification. Android builds without the artifact/flag and
+  benchmark builds do not expose the LAN entry.
+- iOS: the archive step accepts the static iOS device slice, not the
+  simulator slice. The explicit rollout condition requires the Clang
+  module at compile time, and the IPA carries both licenses. Ordinary
+  local builds with no package option remain unchanged.
+- Desktop distribution is independent; these mobile workflow changes
+  do not add the native component to Windows, macOS or Linux installers.
+  No release is published by merging this code alone.
+
+Physical mobile pairing, Android 17 and iPhone permission recovery,
+independent review of the pairing protocol, and real-account Drive
+coexistence are separate from build acceptance.

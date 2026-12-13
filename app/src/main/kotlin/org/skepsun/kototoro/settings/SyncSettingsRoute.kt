@@ -83,7 +83,7 @@ fun SyncSettingsRoute(
         onGoogleDriveSyncOnStartChange = { googleDriveSyncViewModel.setSyncOnStart(it) },
         onGoogleDriveSettingsSyncEnabledChange = { googleDriveSyncViewModel.setSettingsSyncEnabled(it) },
         modifier = modifier,
-        experimentalLanPairing = if (BuildConfig.DEBUG && BuildConfig.LAN_PAIRING_EXPERIMENTAL) {
+        experimentalLanPairing = if (BuildConfig.LAN_SYNC_AVAILABLE) {
             {
                 Column {
                     LanPairingSettingsEntry()

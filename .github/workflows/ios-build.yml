@@ -146,6 +146,14 @@ jobs:
       - name: Build OpenJDK Mobile (device)
         run: python3 iosApp/Scripts/build-jvm-preview.py --platform iphoneos --profile "$IOS_DIR/jvm-real-api"
 
+      - name: Build checked iOS LAN pairing component
+        run: |
+          set -euo pipefail
+          scratch="$(mktemp -d "$RUNNER_TEMP/kototoro-lan-ios.XXXXXX")"
+          bash tools/lan-sync/fetch-pake-archive.sh "$scratch/mbedtls.tar.bz2"
+          bash tools/lan-sync/build-ios-pake.sh "$scratch/mbedtls.tar.bz2" "$scratch/KototoroLanPakeNative.xcframework"
+          echo "KOTOTORO_LAN_SYNC_XCFRAMEWORK=$scratch/KototoroLanPakeNative.xcframework" >> "$GITHUB_ENV"
+
       - name: Archive unsigned IPA with embedded JVM
         env:
           MARKETING: ${{ steps.version.outputs.marketing }}

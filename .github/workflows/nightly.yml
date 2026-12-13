@@ -53,6 +53,9 @@ jobs:
           test -n "$KEYSTORE_BASE64"
           echo "$KEYSTORE_BASE64" | base64 --decode > release.keystore
 
+      - name: Prepare checked LAN pairing component
+        run: bash .github/scripts/prepare-android-lan-sync.sh
+
       - name: Build Nightly APK
         run: |
           ./gradlew :app:assembleNightly --no-daemon --stacktrace \
