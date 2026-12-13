@@ -258,4 +258,43 @@ private final class PairingByteIO {
         }
     }
 }
+#if canImport(KototoroShared)
+@preconcurrency import KototoroShared
+
+/** Used by the shared consent workflow after the caller selects a scoped endpoint. */
+final class IosNativeLanPairingPipe: IosLanPairingPipe {
+    private let connection: IosNativeLanPairing
+
+    init(_ connection: IosNativeLanPairing) { self.connection = connection }
+
+    func begin(initiator: Bool, discoveryId: String, method: Int32, secret: Data, reply: IosLanFrameReply) {
+        Task {
+            do {
+                try await connection.authenticate(initiator: initiator, discoveryID: discoveryId, method: method, secret: secret)
+                reply.completed(payload: nil)
+            } catch { reply.failed() }
+        }
+    }
+
+    func send(type: Int32, payload: Data, reply: IosLanFrameReply) {
+        Task {
+            do {
+                try await connection.send(type: type, bytes: payload)
+                reply.completed(payload: nil)
+            } catch { reply.failed() }
+        }
+    }
+
+    func receive(type: Int32, maxLength: Int32, reply: IosLanFrameReply) {
+        Task {
+            do {
+                let payload = try await connection.receive(type: type, maxLength: Int(maxLength))
+                reply.completed(payload: payload)
+            } catch { reply.failed() }
+        }
+    }
+
+    func close() { connection.cancel() }
+}
+#endif
 #endif
