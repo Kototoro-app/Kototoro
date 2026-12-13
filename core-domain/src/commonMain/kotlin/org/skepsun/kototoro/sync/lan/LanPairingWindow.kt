@@ -23,6 +23,7 @@ class LanPairingWindow(
     private var remaining = 0
 
     class Invitation internal constructor(
+        val discoveryId: String,
         val displayedCode: String,
         val qrSecret: String,
         internal val expiresAt: Long,
@@ -38,7 +39,8 @@ class LanPairingWindow(
     suspend fun show(): Invitation = lock.withLock {
         currentInvitation()?.let { return@withLock it }
         val random = randomBytes(16).also { require(it.size == 16) }
-        Invitation(createDisplayCode(), encodeHex(random), clockMillis() + INVITATION_MILLIS).also {
+        val discoveryId = randomBytes(16).also { require(it.size == 16) }.toHexString()
+        Invitation(discoveryId, createDisplayCode(), random.toHexString(), clockMillis() + INVITATION_MILLIS).also {
             invitation = it
             activeAttempt = null
             remaining = MAX_ATTEMPTS
@@ -50,9 +52,9 @@ class LanPairingWindow(
      * or cancelled handshakes must [finish] with false before another attempt can begin.
      * The handshakes and their timeouts are a responsibility of the transport adapter.
      */
-    suspend fun begin(method: LanPairingMethod): Attempt? = lock.withLock {
+    suspend fun begin(method: LanPairingMethod, discoveryId: String): Attempt? = lock.withLock {
         val current = currentInvitation() ?: return@withLock null
-        if (remaining == 0 || activeAttempt != null) return@withLock null
+        if (current.discoveryId != discoveryId || remaining == 0 || activeAttempt != null) return@withLock null
         remaining--
         Attempt(when (method) {
             LanPairingMethod.CODE -> current.displayedCode
@@ -91,14 +93,6 @@ class LanPairingWindow(
         error("Unable to sample a LAN pairing code")
     }
 
-    private fun encodeHex(bytes: ByteArray): String = buildString(bytes.size * 2) {
-        for (byte in bytes) {
-            val value = byte.toInt() and 0xff
-            append(HEX[value ushr 4])
-            append(HEX[value and 0xf])
-        }
-    }
-
     companion object {
         fun create(): LanPairingWindow {
             val origin = TimeSource.Monotonic.markNow()
@@ -107,7 +101,6 @@ class LanPairingWindow(
 
         const val MAX_ATTEMPTS = 5
         const val INVITATION_MILLIS = 5 * 60 * 1000L
-        private const val HEX = "0123456789abcdef"
     }
 }
 

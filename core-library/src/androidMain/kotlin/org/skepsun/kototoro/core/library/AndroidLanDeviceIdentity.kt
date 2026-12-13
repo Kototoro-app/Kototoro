@@ -22,11 +22,11 @@ internal object AndroidLanDeviceIdentity {
     private const val ALIAS = "kototoro.lan-peer.v1"
 
     @Synchronized
-    fun loadOrCreate(): X509ExtendedKeyManager {
+    fun loadOrCreate(alias: String = ALIAS): X509ExtendedKeyManager {
         val store = KeyStore.getInstance(PROVIDER).apply { load(null) }
-        if (!store.containsAlias(ALIAS)) {
+        if (!store.containsAlias(alias)) {
             val validUntil = Calendar.getInstance().apply { add(Calendar.YEAR, 10) }.time
-            val spec = KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_SIGN)
+            val spec = KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_SIGN)
                 .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
                 .setDigests(KeyProperties.DIGEST_NONE, KeyProperties.DIGEST_SHA256)
                 .setCertificateSubject(X500Principal("CN=Kototoro LAN Peer"))
@@ -38,34 +38,35 @@ internal object AndroidLanDeviceIdentity {
                 generateKeyPair()
             }
         }
-        val certificate = store.getCertificate(ALIAS) as X509Certificate
-        val key = store.getKey(ALIAS, null) as PrivateKey
+        val certificate = store.getCertificate(alias) as X509Certificate
+        val key = store.getKey(alias, null) as PrivateKey
         certificate.checkValidity()
-        return IdentityManager(key, certificate)
+        return IdentityManager(alias, key, certificate)
     }
 
     private class IdentityManager(
+        private val identityAlias: String,
         private val key: PrivateKey,
         private val certificate: X509Certificate,
     ) : X509ExtendedKeyManager() {
         override fun getClientAliases(keyType: String?, issuers: Array<out Principal>?): Array<String>? =
-            if (supports(keyType)) arrayOf(ALIAS) else null
+            if (supports(keyType)) arrayOf(identityAlias) else null
 
         override fun getServerAliases(keyType: String?, issuers: Array<out Principal>?): Array<String>? =
             getClientAliases(keyType, issuers)
 
         override fun chooseClientAlias(
             keyType: Array<out String>?, issuers: Array<out Principal>?, socket: Socket?,
-        ): String? = if (keyType?.any(::supports) == true) ALIAS else null
+        ): String? = if (keyType?.any(::supports) == true) identityAlias else null
 
         override fun chooseServerAlias(
             keyType: String?, issuers: Array<out Principal>?, socket: Socket?,
-        ): String? = if (supports(keyType)) ALIAS else null
+        ): String? = if (supports(keyType)) identityAlias else null
 
         override fun getCertificateChain(alias: String?): Array<X509Certificate>? =
-            if (alias == ALIAS) arrayOf(certificate) else null
+            if (alias == identityAlias) arrayOf(certificate) else null
 
-        override fun getPrivateKey(alias: String?): PrivateKey? = if (alias == ALIAS) key else null
+        override fun getPrivateKey(alias: String?): PrivateKey? = if (alias == identityAlias) key else null
 
         private fun supports(keyType: String?): Boolean = keyType == "EC" || keyType == "EC_EC"
     }

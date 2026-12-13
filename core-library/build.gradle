@@ -9,6 +9,12 @@ kotlin {
         namespace = 'org.skepsun.kototoro.core.library'
         compileSdk = 37
         minSdk = 26
+        enableCoreLibraryDesugaring = true
+        withDeviceTestBuilder {
+            sourceSetTreeName = "instrumentedTest"
+        }.configure {
+            instrumentationRunner = 'androidx.test.runner.AndroidJUnitRunner'
+        }
     }
     jvm { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11 } }
     iosArm64()
@@ -28,6 +34,10 @@ kotlin {
             implementation "org.jetbrains.kotlinx:kotlinx-coroutines-core:${libs.versions.coroutines.get()}"
             implementation "org.jetbrains.kotlinx:kotlinx-serialization-json:${libs.versions.serialization.get()}"
         }
+        androidDeviceTest.dependencies {
+            implementation libs.androidx.runner
+            implementation libs.androidx.junit
+        }
         commonTest.dependencies { implementation kotlin('test') }
         jvmTest.dependencies {
             implementation kotlin('test-junit5')
@@ -39,3 +49,7 @@ kotlin {
 }
 
 tasks.withType(Test).configureEach { useJUnitPlatform() }
+
+dependencies {
+    coreLibraryDesugaring libs.desugar.jdk.libs
+}
