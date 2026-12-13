@@ -78,4 +78,18 @@ class VideoStartupIndicatorTest {
         }
         assertFalse(visible)
     }
+
+    @Test
+    fun `rebuffering after startup is visible until the engine leaves buffering`() {
+        indicator.load {}
+        indicator.setBuffering(true)
+        indicator.finishLoad(ready = true)
+        assertTrue(visible)
+        indicator.setBuffering(false)
+        assertFalse(visible)
+        indicator.setBuffering(true)
+        assertTrue(visible)
+        indicator.setBuffering(false)
+        assertFalse(visible)
+    }
 }
