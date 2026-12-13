@@ -405,6 +405,8 @@ class DiscoverCategoryViewModel @Inject constructor(
 
     private suspend fun List<TrackingSiteItem>.toDiscoverModels(): List<ListModel> {
         val itemById = associateBy { it.remoteId }
+        // The synthetic TRACKING_ANILIST source is shared across anime and manga.
+        val isAnimeAiringSchedule = currentService == ScrobblerService.ANILIST && currentCategory == "al_anime_airing"
         val proxyContents = this.map { item ->
             Content(
                 id = item.remoteId,
@@ -445,6 +447,7 @@ class DiscoverCategoryViewModel @Inject constructor(
                     subtitle = secondaryTitle,
                     metadataTrackingService = item.service,
                     scoreText = scoreText,
+                    useEpisodeCount = isAnimeAiringSchedule,
                 )
             }
         }
