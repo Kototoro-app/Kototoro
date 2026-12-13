@@ -138,12 +138,21 @@ internal class AndroidLanDiscovery(context: Context, private val network: Networ
     }
 
     /** Bind before dialing so a VPN/default-network switch cannot route the pairing socket. Call off main. */
-    fun connect(endpoint: Endpoint): Socket {
-        val address = onLink(endpoint.address) ?: throw IOException("Pairing endpoint is no longer on-link")
+    fun connect(endpoint: Endpoint): Socket = connectOnLink(endpoint.address, endpoint.port)
+
+    /** Paired data is addressed explicitly and uses the same selected interface, never DNS. */
+    fun connectPaired(host: String, port: Int): Socket {
+        require(port in 1..65535)
+        val address = requireNotNull(LanLocalEndpointPolicy.parseIpv4(host)) { "Enter a numeric IPv4 address" }
+        return connectOnLink(address, port)
+    }
+
+    private fun connectOnLink(peer: InetAddress, port: Int): Socket {
+        val address = onLink(peer) ?: throw IOException("LAN endpoint is no longer on-link")
         val socket = Socket()
         try {
             network.bindSocket(socket)
-            socket.connect(InetSocketAddress(address, endpoint.port), 3_000)
+            socket.connect(InetSocketAddress(address, port), 3_000)
             return socket
         } catch (error: Throwable) {
             runCatching { socket.close() }

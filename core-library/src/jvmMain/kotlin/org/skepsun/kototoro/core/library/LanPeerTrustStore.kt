@@ -7,9 +7,16 @@ import java.nio.file.Path
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import javax.net.ssl.KeyManager
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.skepsun.kototoro.sync.lan.ApprovedLanPeer
+import org.skepsun.kototoro.sync.lan.LanProgressExchange
 
 /**
  * Atomic, device-local grants for one certificate. Supply an app-private, non-backed-up directory
@@ -25,6 +32,8 @@ internal class LanPeerTrustStore(
     }
 
     private val file = directory.resolve("peers-$localFingerprint.v1")
+    private class Transfer(val socket: Socket, val job: Job)
+    private val transfers = mutableMapOf<String, Transfer>()
 
     @Synchronized
     fun grant(peer: ApprovedLanPeer) {
@@ -37,12 +46,19 @@ internal class LanPeerTrustStore(
         write(current + pin)
     }
 
-    @Synchronized
     fun forget(peerFingerprint: String): Boolean {
         require(isFingerprint(peerFingerprint))
-        val current = read()
-        if (peerFingerprint !in current) return false
-        write(current - peerFingerprint)
+        val transfer = synchronized(this) {
+            val current = read()
+            if (peerFingerprint !in current) return false
+            write(current - peerFingerprint)
+            transfers.remove(peerFingerprint)
+        }
+        // Never hold the monitor across network shutdown or a coroutine callback.
+        transfer?.let {
+            it.job.cancel()
+            runCatching { it.socket.close() }
+        }
         return true
     }
 
@@ -72,6 +88,65 @@ internal class LanPeerTrustStore(
         } catch (error: Throwable) {
             runCatching { (secure ?: tcp).close() }
             throw error
+        }
+    }
+
+    /**
+     * Own a connected socket for one foreground exchange. This one store instance must also
+     * handle grants/revocation; no discovery record or certificate can create trust here.
+     */
+    suspend fun exchangeProgress(
+        tcp: Socket,
+        localIdentity: Array<out KeyManager>,
+        peerFingerprint: String,
+        initiator: Boolean,
+        library: LibraryLanProgressSync,
+        enabledOnlineSources: suspend () -> Set<String>,
+    ): LanProgressImportResult = tcp.use {
+        withContext(Dispatchers.IO) {
+            val transfer = Transfer(tcp, requireNotNull(currentCoroutineContext()[Job]))
+            synchronized(this@LanPeerTrustStore) {
+                check(trustedFingerprint(peerFingerprint) != null) { "No existing LAN grant" }
+                check(peerFingerprint !in transfers) { "A progress exchange is already active for this peer" }
+                transfers[peerFingerprint] = transfer
+            }
+            // A classic SSLSocket receive might not unblock from a thread interrupt alone.
+            val closeOnCancel = launch(start = CoroutineStart.UNDISPATCHED) {
+                try {
+                    awaitCancellation()
+                } finally {
+                    runCatching { tcp.close() }
+                }
+            }
+            try {
+                authenticate(tcp, localIdentity, peerFingerprint, initiator).use { channel ->
+                    val sources = enabledOnlineSources().toSet()
+                    var report = LanProgressImportResult(0, 0)
+                    LanProgressExchange.exchange(channel, initiator, export = {
+                        requireGrant(peerFingerprint, transfer)
+                        library.exportBatches(sources.intersect(enabledOnlineSources()))
+                    }, apply = { packets ->
+                        val permitted = sources.intersect(enabledOnlineSources())
+                        requireGrant(peerFingerprint, transfer)
+                        report = library.importBatches(packets, permitted)
+                    })
+                    report
+                }
+            } finally {
+                closeOnCancel.cancel()
+                synchronized(this@LanPeerTrustStore) {
+                    if (transfers[peerFingerprint] === transfer) transfers.remove(peerFingerprint)
+                }
+            }
+        }
+    }
+
+    private suspend fun requireGrant(pin: String, transfer: Transfer) {
+        currentCoroutineContext().ensureActive()
+        synchronized(this) {
+            check(transfers[pin] === transfer && trustedFingerprint(pin) != null) {
+                "LAN peer grant is no longer available"
+            }
         }
     }
 

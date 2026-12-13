@@ -79,7 +79,10 @@ internal class AndroidLanTrust(context: Context, alias: String? = null) {
     private val certificate = requireNotNull(keyManager.getServerAliases("EC", null))
         .single().let { requireNotNull(keyManager.getCertificateChain(it)).single() }
     private val localPin = LanTlsPeerTransport.fingerprint(certificate).toHexString()
-    private val trust = LanPeerTrustStore(context.noBackupFilesDir.toPath().resolve("lan-trust"), localPin)
+    private val trustDirectory = context.noBackupFilesDir.toPath().resolve("lan-trust")
+    private val trust = if (alias == null) synchronized(AndroidLanTrust::class.java) {
+        defaultStores.getOrPut(trustDirectory to localPin) { LanPeerTrustStore(trustDirectory, localPin) }
+    } else LanPeerTrustStore(trustDirectory, localPin)
 
     fun localIdentity(name: String) = LanPairIdentity(name, localPin)
 
@@ -91,4 +94,16 @@ internal class AndroidLanTrust(context: Context, alias: String? = null) {
 
     suspend fun authenticate(tcp: Socket, peerFingerprint: String, initiator: Boolean): TlsLanProgressChannel =
         trust.authenticate(tcp, arrayOf(keyManager), peerFingerprint, initiator)
+
+    suspend fun exchangeProgress(
+        tcp: Socket,
+        peerFingerprint: String,
+        initiator: Boolean,
+        library: LibraryLanProgressSync,
+        enabledOnlineSources: suspend () -> Set<String>,
+    ) = trust.exchangeProgress(tcp, arrayOf(keyManager), peerFingerprint, initiator, library, enabledOnlineSources)
+
+    private companion object {
+        val defaultStores = mutableMapOf<Pair<java.nio.file.Path, String>, LanPeerTrustStore>()
+    }
 }

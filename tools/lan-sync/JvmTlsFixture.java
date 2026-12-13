@@ -18,8 +18,8 @@ import javax.net.ssl.X509TrustManager;
 /** Standalone JDK 17+ fixture. Only loopback, with two pre-provisioned test certificates. */
 class JvmTlsFixture {
     public static void main(String[] args) throws Exception {
-        if (!(args.length == 2 && args[0].equals("pin")) && !(args.length == 3 || (args.length == 4 && (args[3].equals("oversized") || args[3].equals("idle")))))
-            throw new IllegalArgumentException("Use: pin <fixture.p12> or <fixture.p12> <peer-pin> <loopback-port> [oversized|idle]");
+        if (!(args.length == 2 && args[0].equals("pin")) && !(args.length == 3 || (args.length == 4 && (args[3].equals("oversized") || args[3].equals("idle") || args[3].equals("progress")))))
+            throw new IllegalArgumentException("Use: pin <fixture.p12> or <fixture.p12> <peer-pin> <loopback-port> [oversized|idle|progress]");
         char[] password = "testfixture".toCharArray();
         KeyStore identity = KeyStore.getInstance("PKCS12");
         try (var in = Files.newInputStream(Path.of(args[args.length == 2 ? 1 : 0]))) {
@@ -64,7 +64,7 @@ class JvmTlsFixture {
                 return;
             }
             var out = new DataOutputStream(socket.getOutputStream());
-            if (args.length == 4) {
+            if (args.length == 4 && args[3].equals("oversized")) {
                 out.writeInt(512 * 1024 + 1);
                 out.flush();
                 if (socket.getInputStream().read() != -1)
@@ -72,11 +72,18 @@ class JvmTlsFixture {
                 System.out.println("TLSv1.3: oversized frame rejected");
                 return;
             }
+            var in = new DataInputStream(socket.getInputStream());
+            if (args.length == 4 && args[3].equals("progress")) {
+                byte[] ready = { 0x4b, 0x4c, 0x50, 0x44, 1 };
+                if (in.readInt() != ready.length || !Arrays.equals(in.readNBytes(ready.length), ready))
+                    throw new IllegalStateException("Invalid readiness response");
+                out.writeInt(ready.length);
+                out.write(ready);
+            }
             out.writeInt(3);
             out.write(new byte[] { 1, 2, 3 });
             out.writeInt(0);
             out.flush();
-            var in = new DataInputStream(socket.getInputStream());
             if (in.readInt() != 3 || !Arrays.equals(in.readNBytes(3), new byte[] { 4, 5, 6 }) || in.readInt() != 0)
                 throw new IllegalStateException("Unexpected framed response");
             System.out.println(socket.getSession().getProtocol() + ": synthetic framed bytes passed in both directions");

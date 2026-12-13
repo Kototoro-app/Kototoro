@@ -308,3 +308,27 @@ activity stop. The optional debug APK builds successfully; default generated
 configuration has the flag off. Camera scanning, device management, paired
 data, permission-denial/recovery on real API 37 devices, and a complete
 D-pad-only TV / cross-OS smoke test are still required before release.
+
+## Paired progress: foreground reconnect checkpoint
+
+Android now has an internal one-shot listener/dialer for a previously paired
+peer: an explicit numeric IPv4 address and ephemeral port on the selected
+Wi-Fi/Ethernet link. It does not advertise a stable peer ID, resolve DNS,
+listen in the background, or use a Drive account. Both sides require a stored
+grant, and pinned mutual TLS is followed by a versioned readiness exchange
+before either side exports history. The readiness batch is fixed and is
+never passed to Room. An old or mismatched peer cannot advance to transfer.
+The change is wire-incompatible with earlier internal prototype exchanges;
+no production build uses them. Update both test endpoints together.
+
+One grant store coordinates active JVM/Android transfers. Forgetting a peer
+removes its grant and cancels/closes its active exchange; foreground
+cancellation closes the socket too. A cancelled or incomplete incoming
+transfer never reaches the atomic Room import. An import already committed
+before cancellation is not rolled back. Enabled online sources are checked
+against the initial scope again before both export and import.
+
+This is transport and storage integration, not a user-visible reconnect
+control. Persistent device selection UI, cross-device iOS↔Android/TV
+testing, desktop integration, and Drive coexistence on real devices are
+still required before enabling this feature.

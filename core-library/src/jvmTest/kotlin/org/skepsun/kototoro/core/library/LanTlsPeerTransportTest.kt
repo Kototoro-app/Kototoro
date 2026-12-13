@@ -10,7 +10,10 @@ import java.nio.file.Path
 import java.security.KeyStore
 import java.security.cert.X509Certificate
 import javax.net.ssl.KeyManagerFactory
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.runBlocking
@@ -26,6 +29,7 @@ import org.skepsun.kototoro.sync.lan.LanProgressFrame
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class LanTlsPeerTransportTest {
@@ -93,8 +97,15 @@ class LanTlsPeerTransportTest {
         try {
             val a = makeIdentity(dir.resolve("a.p12"))
             val b = makeIdentity(dir.resolve("b.p12"))
-            val aTransport = LanTlsPeerTransport(a.keyManagers, b.pin)
-            val bTransport = LanTlsPeerTransport(b.keyManagers, a.pin)
+            val aIdentity = LanPairIdentity("Phone", a.pin.toHexString())
+            val bIdentity = LanPairIdentity("TV", b.pin.toHexString())
+            val aStore = LanPeerTrustStore(dir, aIdentity.certificateSha256)
+            val bStore = LanPeerTrustStore(dir, bIdentity.certificateSha256)
+            val aToB = Channel<Any>()
+            val bToA = Channel<Any>()
+            val consent = async { LanPairingConsent.exchange(PairChannel(bToA, aToB), false, bIdentity) { true } }
+            aStore.grant(requireNotNull(LanPairingConsent.exchange(PairChannel(aToB, bToA), true, aIdentity) { true }))
+            val bGrant = requireNotNull(consent.await())
             val aStorage = LibraryLanProgressSync(aDb)
             val bStorage = LibraryLanProgressSync(bDb)
             val configured = setOf("ONLINE")
@@ -105,25 +116,65 @@ class LanTlsPeerTransportTest {
             aDb.getHistoryDao().upsertSync(SyncHistory(1, 10, 20, chapterId = 19).toEntity())
             bDb.getHistoryDao().upsertSync(SyncHistory(502, 10, 55, chapterId = 7).toEntity())
             val loopback = InetAddress.getLoopbackAddress()
-            ServerSocket(0, 4, loopback).use { server ->
-                server.soTimeout = 5000
+
+            // A has granted B, but B has not persisted the approval yet.
+            ServerSocket(0, 1, loopback).use { server ->
+                server.soTimeout = 5_000
+                val incoming = async(Dispatchers.IO) {
+                    runCatching {
+                        bStore.exchangeProgress(server.accept(), b.keyManagers, aIdentity.certificateSha256, false, bStorage) { configured }
+                    }
+                }
+                val outgoing = runCatching {
+                    aStore.exchangeProgress(Socket(loopback, server.localPort), a.keyManagers,
+                        bIdentity.certificateSha256, true, aStorage) { configured }
+                }
+                assertTrue(incoming.await().isFailure)
+                assertTrue(outgoing.isFailure)
+                assertNull(aDb.getHistoryDao().find(2))
+                assertNull(bDb.getHistoryDao().find(501))
+            }
+            bStore.grant(bGrant)
+
+            // Revoke B while its authenticated exchange is waiting to read the enabled source set.
+            // A is waiting for readiness and must not apply updates. Both sides close promptly.
+            ServerSocket(0, 1, loopback).use { server ->
+                server.soTimeout = 5_000
+                val suspended = CompletableDeferred<Unit>()
+                val accepted = async(Dispatchers.IO) {
+                    runCatching {
+                        bStore.exchangeProgress(server.accept(), b.keyManagers, aIdentity.certificateSha256, false, bStorage) {
+                            suspended.complete(Unit)
+                            awaitCancellation()
+                        }
+                    }
+                }
+                val dialed = async(Dispatchers.IO) {
+                    runCatching {
+                        aStore.exchangeProgress(Socket(loopback, server.localPort), a.keyManagers,
+                            bIdentity.certificateSha256, true, aStorage) { configured }
+                    }
+                }
+                withTimeout(8_000) {
+                    suspended.await()
+                    assertTrue(bStore.forget(aIdentity.certificateSha256))
+                    assertTrue(accepted.await().isFailure)
+                    assertTrue(dialed.await().isFailure)
+                }
+                assertNull(aDb.getHistoryDao().find(2))
+                assertNull(bDb.getHistoryDao().find(501))
+            }
+            bStore.grant(bGrant) // Reuse the synthetic consent grant for the independent positive case.
+
+            ServerSocket(0, 1, loopback).use { server ->
+                server.soTimeout = 5_000
                 val listener = async(Dispatchers.IO) {
-                    server.accept().use { raw ->
-                        bTransport.authenticate(raw, false).use { secure ->
-                            LanProgressExchange.exchange(secure, false, { bStorage.exportBatches(configured) }) {
-                                assertEquals(1, bStorage.importBatches(it, configured).changed)
-                            }
-                        }
-                    }
+                    bStore.exchangeProgress(server.accept(), b.keyManagers, aIdentity.certificateSha256, false, bStorage) { configured }
                 }
-                Socket(loopback, server.localPort).use { raw ->
-                    aTransport.authenticate(raw, true).use { secure ->
-                        LanProgressExchange.exchange(secure, true, { aStorage.exportBatches(configured) }) {
-                            assertEquals(1, aStorage.importBatches(it, configured).changed)
-                        }
-                    }
-                }
-                listener.await()
+                val outcome = aStore.exchangeProgress(Socket(loopback, server.localPort), a.keyManagers,
+                    bIdentity.certificateSha256, true, aStorage) { configured }
+                assertEquals(LanProgressImportResult(1, 0), outcome)
+                assertEquals(LanProgressImportResult(1, 0), listener.await())
             }
             assertEquals(7L, aDb.getHistoryDao().find(2)?.chapterId)
             assertEquals(55L, aDb.getHistoryDao().find(2)?.updatedAt)
@@ -132,6 +183,7 @@ class LanTlsPeerTransportTest {
         } finally {
             aDb.close()
             bDb.close()
+            Files.newDirectoryStream(dir, "peers-*.v1").use { paths -> paths.forEach(Files::deleteIfExists) }
             Files.deleteIfExists(dir.resolve("a.p12"))
             Files.deleteIfExists(dir.resolve("b.p12"))
             Files.deleteIfExists(dir)

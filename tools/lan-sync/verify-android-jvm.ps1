@@ -46,7 +46,7 @@ try {
         Start-Sleep -Milliseconds 400
     }
     if (!$androidPin) { throw 'Android fixture did not publish its test pin' }
-    & $Java $fixture $p12 $androidPin $localPort
+    & $Java $fixture $p12 $androidPin $localPort progress
     if ($LASTEXITCODE -ne 0) { throw 'JVM fixture exchange failed' }
     if (!$instrument.WaitForExit(10000)) { throw 'Android instrumentation did not finish' }
     $result = Get-Content -LiteralPath $out -Raw

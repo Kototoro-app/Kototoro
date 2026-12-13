@@ -27,16 +27,16 @@ class IosLanProgressSyncTest {
     fun sendsLocalProgressAndAppliesOnlyAllowedOnlineRowsUnderLocalIds() = runBlocking {
         withLibrary { library ->
             library.database.getHistoryDao().upsertSync(SyncHistory(1, 10, 20, chapterId = 12).toEntity())
-            val pipe = ScriptedPipe(listOf(remotePacket.data(), null))
+            val pipe = ScriptedPipe(listOf(readiness.data(), remotePacket.data(), null))
             val result = library.lanProgressSync.exchange(pipe, true, listOf("ONLINE", "OFFLINE"))
             assertEquals(1, result.changed)
             assertEquals(1, result.skipped)
             assertTrue(pipe.closed)
-            assertEquals(2, pipe.sent.size)
-            val data = requireNotNull(pipe.sent[0])
+            assertEquals(3, pipe.sent.size)
+            val data = requireNotNull(pipe.sent[1])
             val outgoing = LanProgressCodec.decode(requireNotNull(data.bytes).readBytes(data.length.toInt()))
             assertEquals(12L, outgoing.entries.single().progress.chapterId)
-            assertNull(pipe.sent[1])
+            assertNull(pipe.sent[2])
             assertEquals(19L, library.database.getHistoryDao().find(2)?.chapterId)
             assertNull(library.database.getHistoryDao().find(3))
             assertNull(library.database.getHistoryDao().find(91))
@@ -46,15 +46,17 @@ class IosLanProgressSyncTest {
     @Test
     fun truncatedTransferNeverTouchesRoomEvenAfterAValidBatch() = runBlocking {
         withLibrary { library ->
-            val pipe = ScriptedPipe(listOf(remotePacket.data()))
+            val pipe = ScriptedPipe(listOf(readiness.data(), remotePacket.data()))
             assertFailsWith<IllegalStateException> {
                 library.lanProgressSync.exchange(pipe, false, listOf("ONLINE"))
             }
             assertNull(library.database.getHistoryDao().find(2))
             assertTrue(pipe.closed)
-            assertTrue(pipe.sent.isEmpty())
+            assertEquals(1, pipe.sent.size) // Only readiness, no progress.
         }
     }
+
+    private val readiness = byteArrayOf(0x4b, 0x4c, 0x50, 0x44, 1)
 
     private val remotePacket = LanProgressCodec.encode(LanProgressBatch(LanProgressBatch.CURRENT_VERSION, listOf(
         LanProgressEntry("ONLINE", "https://example.org/incoming", SyncHistory(91, 10, 55, chapterId = 19)),

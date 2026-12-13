@@ -36,21 +36,44 @@ class LanProgressExchangeTest {
     fun truncatedOrOversizeIncomingTransferIsNeverApplied() {
         for (oversize in listOf(false, true)) {
             var applied = false
-            var sent = false
+            var sends = 0
             val channel = object : AuthenticatedLanProgressChannel {
                 private var reads = 0
-                override suspend fun send(frame: LanProgressFrame) { sent = true }
+                override suspend fun send(frame: LanProgressFrame) { sends++ }
                 override suspend fun receive(maxPayloadBytes: Int): LanProgressFrame =
-                    if (oversize) LanProgressFrame.Batch(ByteArray(maxPayloadBytes + 1))
-                    else if (reads++ == 0) LanProgressFrame.Batch(byteArrayOf(1))
-                    else error("transport closed without an end frame")
+                    when (reads++) {
+                        0 -> LanProgressFrame.Batch(byteArrayOf(0x4b, 0x4c, 0x50, 0x44, 1))
+                        1 -> LanProgressFrame.Batch(if (oversize) ByteArray(maxPayloadBytes + 1) else byteArrayOf(1))
+                        else -> error("transport closed without an end frame")
+                    }
             }
             assertThrows(RuntimeException::class.java) {
                 runBlocking { LanProgressExchange.exchange(channel, false, { emptyList() }) { applied = true } }
             }
             assertFalse(applied)
-            assertFalse(sent)
+            assertEquals(1, sends) // Only readiness, no history.
         }
+    }
+
+    @Test
+    fun requesterDoesNotExportOrSendWithoutAuthenticatedReadiness() {
+        var exported = false
+        var sent = false
+        for (frame in listOf(LanProgressFrame.End, LanProgressFrame.Batch(byteArrayOf(0x4b, 0x4c, 0x50, 0x44, 2)))) {
+            val channel = object : AuthenticatedLanProgressChannel {
+                override suspend fun send(frame: LanProgressFrame) { sent = true }
+                override suspend fun receive(maxPayloadBytes: Int) = frame
+            }
+            assertThrows(IllegalStateException::class.java) {
+                runBlocking {
+                    LanProgressExchange.exchange(channel, true, { exported = true; emptyList() }) {
+                        error("must not apply")
+                    }
+                }
+            }
+        }
+        assertFalse(exported)
+        assertFalse(sent)
     }
 
     private class ChannelDouble(
