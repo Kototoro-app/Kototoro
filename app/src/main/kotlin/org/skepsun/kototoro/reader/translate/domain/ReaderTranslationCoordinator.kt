@@ -349,7 +349,13 @@ internal class ReaderTranslationCoordinator(
                 settings.readerTranslationApiKey.trim(),
             )
             applyCustomHeaders(requestBuilder)
-            val response = okHttpClient.newCall(requestBuilder.build()).await()
+            val response = TranslationApiRetry.executeWithRetry(
+                okHttpClient = okHttpClient,
+                request = requestBuilder.build(),
+                onRetry = { attempt, maxAttempts, reason, delayMs ->
+                    log { "openai askBook retry $attempt/$maxAttempts after $reason (${delayMs}ms)" }
+                },
+            )
             response.use { resp ->
                 val rawBody = resp.body.readJsonTextUtf8()
                 check(resp.isSuccessful) { "HTTP ${resp.code}: ${resp.message}" }
@@ -552,7 +558,13 @@ internal class ReaderTranslationCoordinator(
                     apiKey,
                 )
                 applyCustomHeaders(requestBuilder)
-                val response = okHttpClient.newCall(requestBuilder.build()).await()
+                val response = TranslationApiRetry.executeWithRetry(
+                    okHttpClient = okHttpClient,
+                    request = requestBuilder.build(),
+                    onRetry = { attempt, maxAttempts, reason, delayMs ->
+                        log { "openai batch retry $attempt/$maxAttempts after $reason (${delayMs}ms)" }
+                    },
+                )
                 response.use { resp ->
                     val rawBody = resp.body.readJsonTextUtf8()
                     if (!resp.isSuccessful) {
@@ -628,7 +640,13 @@ internal class ReaderTranslationCoordinator(
                     apiKey,
                 )
                 applyCustomHeaders(requestBuilder)
-                val response = okHttpClient.newCall(requestBuilder.build()).await()
+                val response = TranslationApiRetry.executeWithRetry(
+                    okHttpClient = okHttpClient,
+                    request = requestBuilder.build(),
+                    onRetry = { attempt, maxAttempts, reason, delayMs ->
+                        log { "openai batch retry $attempt/$maxAttempts after $reason (${delayMs}ms)" }
+                    },
+                )
                 response.use { resp ->
                     val rawBody = resp.body.readJsonTextUtf8()
                     if (!resp.isSuccessful) {
@@ -865,7 +883,13 @@ internal class ReaderTranslationCoordinator(
         )
         applyCustomHeaders(requestBuilder)
         val request = requestBuilder.build()
-        val response = okHttpClient.newCall(request).await()
+        val response = TranslationApiRetry.executeWithRetry(
+            okHttpClient = okHttpClient,
+            request = request,
+            onRetry = { attempt, maxAttempts, reason, delayMs ->
+                log { "api translate retry $attempt/$maxAttempts after $reason (${delayMs}ms)" }
+            },
+        )
         response.use { resp ->
             if (!resp.isSuccessful) {
                 log { "api translate failed code=${resp.code} msg=${resp.message}" }

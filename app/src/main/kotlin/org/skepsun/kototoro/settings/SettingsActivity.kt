@@ -141,6 +141,7 @@ import org.skepsun.kototoro.settings.search.SettingsSearchMenuProvider
 import org.skepsun.kototoro.settings.search.SettingsSearchViewModel
 import org.skepsun.kototoro.settings.support.TranslationApiSettingsSupport
 import org.skepsun.kototoro.reader.translate.domain.TranslationApiProviderCatalog
+import org.skepsun.kototoro.reader.translate.domain.TranslationApiRetry
 import org.skepsun.kototoro.core.exceptions.resolve.SnackbarErrorObserver
 import org.skepsun.kototoro.settings.sources.SourceSettingsRoute
 import org.skepsun.kototoro.settings.sources.SourcesSettingsRoute
@@ -1922,7 +1923,7 @@ class SettingsActivity :
                 val models = withContext(Dispatchers.IO) {
                     val requestBuilder = Request.Builder().get().url(modelsUrl)
                     TranslationApiProviderCatalog.applyAuthentication(requestBuilder, providerId, key)
-                    okHttpClient.newCall(requestBuilder.build()).execute().use { response ->
+                    TranslationApiRetry.executeWithRetry(okHttpClient, requestBuilder.build()).use { response ->
                         if (!response.isSuccessful) return@withContext emptyList<String>()
                         TranslationApiSettingsSupport.parseModelIds(response.body?.string().orEmpty())
                     }
@@ -1963,17 +1964,23 @@ class SettingsActivity :
             return
         }
 
+        val modelsUrl = TranslationApiSettingsSupport.buildModelsUrl(endpoint)
+        if (modelsUrl.isBlank()) {
+            Toast.makeText(this, R.string.reader_translation_api_endpoint_missing, Toast.LENGTH_SHORT).show()
+            return
+        }
         val request = Request.Builder()
-            .url(endpoint.removeSuffix("/chat/completions").removeSuffix("/") + "/models")
+            .url(modelsUrl)
             .get()
             .header("Authorization", "Bearer $apiKey")
             .build()
 
         translationE2EApiFetchModelsJob = lifecycleScope.launch(Dispatchers.IO) {
             try {
-                val response = okHttpClient.newCall(request).execute()
-                val bodyStr = response.body?.string()
-                if (!response.isSuccessful || bodyStr == null) {
+                val (isSuccessful, bodyStr) = TranslationApiRetry.executeWithRetry(okHttpClient, request).use { response ->
+                    response.isSuccessful to response.body?.string()
+                }
+                if (!isSuccessful || bodyStr == null) {
                     withContext(Dispatchers.Main) {
                         Toast.makeText(this@SettingsActivity, R.string.reader_translation_api_models_fetch_failed, Toast.LENGTH_SHORT).show()
                     }

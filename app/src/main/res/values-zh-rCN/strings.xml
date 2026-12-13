@@ -2155,7 +2155,7 @@
     <string name="reader_translation_local_model_mlkit">ML Kit（设备端默认）</string>
     <string name="reader_translation_onnx_download_success">模型下载完成</string>
     <string name="reader_translation_api_endpoint">翻译 API Endpoint</string>
-    <string name="reader_translation_api_endpoint_summary">兼容 OpenAI/LibreTranslate 的地址，例如 https://example.com/translate</string>
+    <string name="reader_translation_api_endpoint_summary">兼容 OpenAI 的接口地址（如 https://example.com/v1，自动补全后续路径）或 LibreTranslate 地址</string>
     <string name="reader_translation_api_key">翻译 API Key</string>
     <string name="reader_translation_api_key_summary">可选，支持 Authorization 与 X-API-Key 请求头</string>
     <string name="reader_translation_api_model">在线翻译模型</string>

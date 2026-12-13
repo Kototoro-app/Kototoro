@@ -1922,7 +1922,7 @@
     <string name="reader_translation_open_api_settings">Online Translation Service</string>
     <string name="reader_translation_open_api_settings_summary">Configure endpoint, API key, provider preset, and remote translation model</string>
     <string name="reader_translation_api_endpoint">Translation API endpoint</string>
-    <string name="reader_translation_api_endpoint_summary">LibreTranslate-compatible endpoint, e.g. https://example.com/translate</string>
+    <string name="reader_translation_api_endpoint_summary">OpenAI-compatible base URL (e.g. https://example.com/v1) or LibreTranslate endpoint</string>
     <string name="reader_translation_api_key">Translation API key</string>
     <string name="reader_translation_api_key_summary">Optional, supports Authorization and X-API-Key headers</string>
     <string name="reader_translation_api_provider_preset">LLM provider preset</string>

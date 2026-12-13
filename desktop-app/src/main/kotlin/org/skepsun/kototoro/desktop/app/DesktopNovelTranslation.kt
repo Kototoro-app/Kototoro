@@ -1,5 +1,7 @@
 package org.skepsun.kototoro.desktop.app
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -36,6 +38,19 @@ import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+
+internal fun normalizeDesktopChatEndpoint(rawEndpoint: String): okhttp3.HttpUrl? {
+    val url = rawEndpoint.trim().toHttpUrlOrNull() ?: return null
+    val trimmedPath = url.encodedPath.trimEnd('/')
+    val lowerPath = trimmedPath.lowercase()
+    val normalizedPath = when {
+        lowerPath.endsWith("/chat/completions") -> trimmedPath
+        lowerPath.endsWith("/models") -> trimmedPath.dropLast("/models".length) + "/chat/completions"
+        trimmedPath.isEmpty() -> "/v1/chat/completions"
+        else -> "$trimmedPath/chat/completions"
+    }
+    return url.newBuilder().encodedPath(normalizedPath).build()
+}
 
 internal data class DesktopTranslationSettings(
     val endpoint: String = "",
@@ -199,6 +214,9 @@ internal class DesktopNovelTranslation(
 internal class DesktopTranslationClient(
     private val http: OkHttpClient = OkHttpClient.Builder().followRedirects(false)
         .callTimeout(120, TimeUnit.SECONDS).build(),
+    private val maxAttempts: Int = 3,
+    private val baseRetryDelayMs: Long = 600L,
+    private val delayFn: suspend (Long) -> Unit = { delay(it) },
 ) {
     suspend fun translate(
         paragraphs: List<DesktopTranslationParagraph>,
@@ -242,30 +260,59 @@ internal class DesktopTranslationClient(
                 })
             })
         }
-        val endpoint = requireNotNull(settings.endpoint.toHttpUrlOrNull())
+        val endpoint = requireNotNull(normalizeDesktopChatEndpoint(settings.endpoint))
         val request = Request.Builder().url(endpoint).apply {
             if (settings.apiKey.isNotBlank()) header("Authorization", "Bearer ${settings.apiKey}")
         }.post(payload.toString().toRequestBody("application/json".toMediaType())).build()
-        val body = suspendCancellableCoroutine { continuation ->
-            val call = http.newCall(request)
-            continuation.invokeOnCancellation { call.cancel() }
-            call.enqueue(object : Callback {
-                override fun onFailure(call: Call, e: IOException) = continuation.resumeWithException(e)
-                override fun onResponse(call: Call, response: Response) {
-                    response.use {
-                        try {
-                            if (!it.isSuccessful) throw IOException(AndroidStrings.format("desktop_translation_http", it.code))
-                            continuation.resume(it.body.string())
-                        } catch (e: IOException) {
-                            continuation.resumeWithException(e)
-                        }
-                    }
-                }
-            })
-        }
+        val body = executeWithRetry(request)
         return Json.parseToJsonElement(body).jsonObject["choices"]?.jsonArray?.firstOrNull()
             ?.jsonObject?.get("message")?.jsonObject?.get("content")?.jsonPrimitive?.contentOrNull
             ?: error(AndroidStrings["desktop_translation_invalid_response"])
+    }
+
+    private suspend fun executeWithRetry(request: Request): String {
+        val boundedAttempts = maxAttempts.coerceAtLeast(1)
+        var lastError: IOException? = null
+        for (attempt in 1..boundedAttempts) {
+            val response = try {
+                awaitResponse(request)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IOException) {
+                lastError = e
+                if (attempt >= boundedAttempts) throw e
+                val delayMs = (baseRetryDelayMs shl (attempt - 1).coerceIn(0, 10)).coerceIn(0L, 10_000L)
+                if (delayMs > 0L) delayFn(delayMs)
+                continue
+            }
+            val retryDelayMs = response.use { resp ->
+                if (resp.isSuccessful) {
+                    return resp.body.string()
+                }
+                val code = resp.code
+                val retryable = code == 408 || code == 429 || code in 500..599
+                if (!retryable || attempt >= boundedAttempts) {
+                    throw IOException(AndroidStrings.format("desktop_translation_http", code))
+                }
+                val retryAfterSeconds = resp.header("Retry-After")?.trim()?.toLongOrNull()
+                if (retryAfterSeconds != null && retryAfterSeconds >= 0L) {
+                    retryAfterSeconds.coerceAtMost(10L) * 1000L
+                } else {
+                    (baseRetryDelayMs shl (attempt - 1).coerceIn(0, 10)).coerceIn(0L, 10_000L)
+                }
+            }
+            if (retryDelayMs > 0L) delayFn(retryDelayMs)
+        }
+        throw lastError ?: IOException("Translation API request failed after $boundedAttempts attempts")
+    }
+
+    private suspend fun awaitResponse(request: Request): Response = suspendCancellableCoroutine { continuation ->
+        val call = http.newCall(request)
+        continuation.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) = continuation.resumeWithException(e)
+            override fun onResponse(call: Call, response: Response) = continuation.resume(response)
+        })
     }
 }
 

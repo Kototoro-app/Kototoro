@@ -13,6 +13,7 @@ struct AITranslationProvider: Identifiable, Equatable {
     let keyURL: String
 
     var chatURL: String { base.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/chat/completions" }
+    var modelsURL: String { base.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/models" }
 
     static let custom = "CUSTOM"
 
@@ -118,21 +119,38 @@ enum AITranslationSettings {
         return stored.isEmpty ? (AITranslationProvider.find(provider)?.model ?? "") : stored
     }
 
-    /// The chat endpoint: a preset's, or the typed one (a bare API root gets `/chat/completions`).
+    /// The chat endpoint: a preset's, or the typed one normalized to `/chat/completions`
+    /// (a bare origin without a path defaults to `/v1/chat/completions`).
     static func chatURL(provider: String, custom: String) -> URL? {
         if let preset = AITranslationProvider.find(provider) { return URL(string: preset.chatURL) }
-        var text = custom.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return nil }
-        while text.hasSuffix("/") { text.removeLast() }
-        if !text.hasSuffix("/chat/completions") { text += "/chat/completions" }
-        guard let url = URL(string: text), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
-              url.host != nil else { return nil }
-        return url
+        return normalizeCustomURL(custom, targetSuffix: "/chat/completions", alternateSuffix: "/models")
     }
 
     static func modelsURL(provider: String, custom: String) -> URL? {
-        guard let chat = chatURL(provider: provider, custom: custom) else { return nil }
-        return URL(string: chat.absoluteString.replacingOccurrences(of: "/chat/completions", with: "/models"))
+        if let preset = AITranslationProvider.find(provider) { return URL(string: preset.modelsURL) }
+        return normalizeCustomURL(custom, targetSuffix: "/models", alternateSuffix: "/chat/completions")
+    }
+
+    private static func normalizeCustomURL(_ custom: String, targetSuffix: String, alternateSuffix: String) -> URL? {
+        let text = custom.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty,
+              var components = URLComponents(string: text),
+              let scheme = components.scheme?.lowercased(), ["http", "https"].contains(scheme),
+              let host = components.host, !host.isEmpty else { return nil }
+        var path = components.path
+        while path.hasSuffix("/") { path.removeLast() }
+        let lower = path.lowercased()
+        if lower.hasSuffix(targetSuffix) {
+            // Keep existing path.
+        } else if lower.hasSuffix(alternateSuffix) {
+            path = String(path.dropLast(alternateSuffix.count)) + targetSuffix
+        } else if path.isEmpty {
+            path = "/v1" + targetSuffix
+        } else {
+            path += targetSuffix
+        }
+        components.path = path
+        return components.url
     }
 
     /// "Name: value" lines.
@@ -259,6 +277,9 @@ struct AITranslationClient {
 
     private static let batchLimit = 24
     private static let characterBudget = 4_000
+    private static let defaultMaxAttempts = 3
+    private static let baseRetryDelayNanoseconds: UInt64 = 600_000_000
+    private static let maxRetryDelayNanoseconds: UInt64 = 10_000_000_000
 
     /// Translations of [texts], in the same order; a text the model could not read comes back empty.
     func translate(_ texts: [String], source: Locale.Language?, target: Locale.Language,
@@ -296,7 +317,7 @@ struct AITranslationClient {
     static func models(url: URL, apiKey: String, headers: [(String, String)], bearerOnly: Bool) async throws -> [String] {
         var request = URLRequest(url: url, timeoutInterval: 30)
         authenticate(&request, apiKey: apiKey, headers: headers, bearerOnly: bearerOnly)
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await performWithRetry(session: .shared, request: request)
         try check(response, data)
         guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let items = root["data"] as? [[String: Any]] else { throw AITranslationError.badReply }
@@ -345,7 +366,7 @@ struct AITranslationClient {
         Self.authenticate(&request, apiKey: configuration.apiKey, headers: configuration.headers,
                           bearerOnly: configuration.bearerOnly)
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await Self.performWithRetry(session: session, request: request)
         try Self.check(response, data)
         guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let message = (root["choices"] as? [[String: Any]])?.first?["message"] as? [String: Any] else {
@@ -355,6 +376,58 @@ struct AITranslationClient {
         // Some providers answer with content parts.
         if let parts = message["content"] as? [[String: Any]] { return parts.compactMap { $0["text"] as? String }.joined() }
         throw AITranslationError.badReply
+    }
+
+    private static func isRetryableStatus(_ statusCode: Int) -> Bool {
+        statusCode == 408 || statusCode == 429 || (500...599).contains(statusCode)
+    }
+
+    private static func isRetryableError(_ error: Error) -> Bool {
+        if error is CancellationError { return false }
+        if let urlError = error as? URLError {
+            return urlError.code != .cancelled
+        }
+        return false
+    }
+
+    private static func retryDelayNanoseconds(attemptIndex: Int, response: HTTPURLResponse?) -> UInt64 {
+        if let header = response?.value(forHTTPHeaderField: "Retry-After")?.trimmingCharacters(in: .whitespaces),
+           let seconds = UInt64(header) {
+            let clampedSeconds = min(seconds, maxRetryDelayNanoseconds / 1_000_000_000)
+            return clampedSeconds * 1_000_000_000
+        }
+        let shift = min(max(attemptIndex, 0), 10)
+        return min(baseRetryDelayNanoseconds << shift, maxRetryDelayNanoseconds)
+    }
+
+    private static func performWithRetry(
+        session: URLSession,
+        request: URLRequest,
+        maxAttempts: Int = defaultMaxAttempts
+    ) async throws -> (Data, URLResponse) {
+        let boundedAttempts = max(1, maxAttempts)
+        var lastError: Error?
+        for attempt in 1...boundedAttempts {
+            try Task.checkCancellation()
+            do {
+                let (data, response) = try await session.data(for: request)
+                if let http = response as? HTTPURLResponse,
+                   isRetryableStatus(http.statusCode),
+                   attempt < boundedAttempts {
+                    let delay = retryDelayNanoseconds(attemptIndex: attempt - 1, response: http)
+                    if delay > 0 { try await Task.sleep(nanoseconds: delay) }
+                    continue
+                }
+                return (data, response)
+            } catch {
+                if error is CancellationError { throw error }
+                lastError = error
+                guard isRetryableError(error), attempt < boundedAttempts else { throw error }
+                let delay = retryDelayNanoseconds(attemptIndex: attempt - 1, response: nil)
+                if delay > 0 { try await Task.sleep(nanoseconds: delay) }
+            }
+        }
+        throw lastError ?? AITranslationError.badReply
     }
 
     private static func authenticate(_ request: inout URLRequest, apiKey: String, headers: [(String, String)],

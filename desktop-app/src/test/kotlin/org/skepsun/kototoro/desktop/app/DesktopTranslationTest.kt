@@ -61,6 +61,26 @@ class DesktopTranslationTest {
     }
 
     @Test
+    fun `chat endpoint normalization accepts bare host versioned base and full path`() {
+        assertEquals(
+            "https://example.com/v1/chat/completions",
+            normalizeDesktopChatEndpoint("https://example.com")?.toString(),
+        )
+        assertEquals(
+            "https://example.com/v1/chat/completions",
+            normalizeDesktopChatEndpoint("https://example.com/v1")?.toString(),
+        )
+        assertEquals(
+            "https://example.com/v2/chat/completions",
+            normalizeDesktopChatEndpoint("https://example.com/v2/chat/completions/")?.toString(),
+        )
+        assertEquals(
+            "https://example.com/v1/chat/completions",
+            normalizeDesktopChatEndpoint("https://example.com/v1/models")?.toString(),
+        )
+    }
+
+    @Test
     fun `manual edits survive a retranslation and reopening while repeated paragraphs remain independent`() = runBlocking<Unit> {
         val packets = CopyOnWriteArrayList<JsonElement>()
         val provider = client(packets) { """{"0":"机译一","1":"机译二"}""" }
