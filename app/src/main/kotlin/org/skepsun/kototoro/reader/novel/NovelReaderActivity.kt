@@ -61,6 +61,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import android.util.SparseArray
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.*
@@ -81,6 +82,8 @@ import org.skepsun.kototoro.core.model.isLocal
 import org.skepsun.kototoro.core.nav.AppRouter
 import org.skepsun.kototoro.core.nav.ContentIntent
 import org.skepsun.kototoro.core.parser.ContentRepository
+import org.skepsun.kototoro.core.parser.kotatsu.KotatsuParserRepository
+import org.skepsun.kototoro.core.parser.kotatsu.KotatsuParserSource
 import org.skepsun.kototoro.core.prefs.AppSettings
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.skepsun.kototoro.core.model.getLocale
@@ -110,6 +113,7 @@ import org.skepsun.kototoro.core.ui.compose.LocalLiquidGlassLayerBackdrop
 import org.skepsun.kototoro.local.epub.EpubError
 import org.skepsun.kototoro.local.epub.EpubException
 import org.skepsun.kototoro.local.epub.buildEpubChapterUrl
+import org.skepsun.kototoro.local.epub.expandDownloadedEpubChapters
 import org.skepsun.kototoro.core.prefs.InterfaceStyle
 import org.skepsun.kototoro.core.ui.theme.LocalInterfaceStyle
 import org.skepsun.kototoro.core.util.ext.getParcelableExtraCompat
@@ -118,6 +122,7 @@ import org.skepsun.kototoro.core.util.ext.isAnimationsEnabled
 import org.skepsun.kototoro.core.util.ext.isNightMode
 import org.skepsun.kototoro.core.util.ext.performConfirmHapticFeedback
 import org.skepsun.kototoro.core.util.ext.performRejectHapticFeedback
+import org.skepsun.kototoro.core.util.ext.processLifecycleScope
 import org.skepsun.kototoro.core.util.ext.copyToClipboard
 import org.skepsun.kototoro.core.util.ShareHelper
 import org.skepsun.kototoro.parsers.model.Content
@@ -534,7 +539,8 @@ class NovelReaderActivity :
 
     override fun onStop() {
         super.onStop()
-        finishReadingSession()
+        // Back can destroy this Activity while the final Room transaction is still queued.
+        finishReadingSession(saveScope = processLifecycleScope)
         composeReaderViewModel.clearDiscordRpc()
         if (isFinishing) {
             ttsService?.stopTts()
@@ -3051,7 +3057,10 @@ class NovelReaderActivity :
      *
      * 修复：改进章节ID查找逻辑，支持数据库映射的章节ID
      */
-    private suspend fun restoreReadingProgress(originalChapters: List<ContentChapter>) {
+    private suspend fun restoreReadingProgress(
+        originalChapters: List<ContentChapter>,
+        firstChapterByVolume: Map<Long, Long>,
+    ) {
         android.util.Log.d("NovelReaderActivity", "=== restoreReadingProgress() ===")
 
         // Get ReaderState from Intent
@@ -3077,6 +3086,9 @@ class NovelReaderActivity :
                 return targetIndex
             }
 
+            firstChapterByVolume[chapterId]?.let { firstId ->
+                return chapters.indexOfFirst { it.id == firstId }
+            }
             android.util.Log.d("NovelReaderActivity", "Chapter not found in expanded list, checking database mappings")
             val mapping = try {
                 epubChapterMappingDao.getById(chapterId)
@@ -3330,7 +3342,17 @@ class NovelReaderActivity :
                         url.contains(".epub") || url.contains("epub://")
                     }
                 }
-                if (hasLikelyEbook) {
+                // Kotatsu 仅在页面 preview 中标记 EPUB，卷地址可能只是站内路径。
+                val downloaded = if (originalChapters.any { it.source is KotatsuParserSource } &&
+                    originalChapters.none { it.url.contains("#chapter/") || it.url.startsWith("epub://") }
+                ) {
+                    epubChapterMappingDao.findByContentId(manga.id)
+                } else {
+                    emptyList()
+                }
+                if (downloaded.isNotEmpty()) {
+                    chapters = originalChapters.expandDownloadedEpubChapters(downloaded)
+                } else if (hasLikelyEbook) {
                     android.util.Log.d("NovelReaderActivity", "Expanding ebook chapters...")
                     chapters = expandEpubChapters(originalChapters)
                     android.util.Log.d("NovelReaderActivity", "After expansion: ${chapters.size} chapters")
@@ -3341,7 +3363,10 @@ class NovelReaderActivity :
 
                 // Restore reading progress (Requirements 7.5, 7.6)
                 // Priority: Intent parameters > History > First chapter
-                restoreReadingProgress(originalChapters)
+                restoreReadingProgress(
+                    originalChapters,
+                    downloaded.filter { it.chapterIndex == 0 }.associate { it.parentChapterId to it.internalChapterId },
+                )
                 displayChapters = processChapterTitles(chapters)
 
                 if (chapters.isEmpty()) {
@@ -3459,7 +3484,8 @@ class NovelReaderActivity :
                 if (!isLegadoSource) {
                     // Non-Legado sources: check for EPUB type
                     val pages = chapterRepo.getPages(chapter)
-                    prefetchedPages = pages
+                    // Kotatsu may return a chapter URL here. Let getChapterContent resolve it after ebook detection.
+                    if (chapterRepo !is KotatsuParserRepository) prefetchedPages = pages
 
                     android.util.Log.d("NovelReaderActivity", "Got ${pages.size} pages, first page preview: ${pages.firstOrNull()?.preview}, url: ${pages.firstOrNull()?.url?.take(100)}")
 
@@ -4591,6 +4617,7 @@ class NovelReaderActivity :
     private fun finishReadingSession(
         allowShort: Boolean = false,
         continueFromEnd: Boolean = true,
+        saveScope: CoroutineScope = lifecycleScope,
     ): Job? {
         if (!::manga.isInitialized) return null
         val mangaWithChapters = manga.copy(chapters = chapters)
@@ -4610,12 +4637,14 @@ class NovelReaderActivity :
             sessionStartState = null
             sessionStartPercent = 0f
         }
-        return lifecycleScope.launch(
+        // Capture only the repository and the completed session, not this Activity.
+        val records = readingRecordRepository
+        return saveScope.launch(
             Dispatchers.Default + CoroutineExceptionHandler { _, error ->
                 android.util.Log.e("NovelReaderActivity", "Reading record save failed", error)
             },
         ) {
-            readingRecordRepository.recordSession(
+            records.recordSession(
                 manga = mangaWithChapters,
                 startAt = startAt,
                 endAt = endAt,

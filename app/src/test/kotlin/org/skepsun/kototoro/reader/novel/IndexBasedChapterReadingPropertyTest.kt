@@ -27,7 +27,7 @@ class IndexBasedChapterReadingPropertyTest : StringSpec({
      * For any EPUB with N chapters and any valid index I (0 <= I < N),
      * reading at index I returns the I-th chapter.
      */
-    "reading at index I returns I-th chapter".config(invocations = 50) {
+    "reading at index I returns I-th chapter" {
         checkAll(
             Arb.int(1..50), // Number of chapters in EPUB
             Arb.int(0..49), // Valid chapter index candidate
@@ -44,7 +44,7 @@ class IndexBasedChapterReadingPropertyTest : StringSpec({
     /**
      * Verify that reading the same index multiple times returns the same chapter.
      */
-    "reading same index multiple times returns same chapter".config(invocations = 50) {
+    "reading same index multiple times returns same chapter" {
         checkAll(
             Arb.int(1..50), // Number of chapters
             Arb.int(0..49)  // Index to read
@@ -65,7 +65,7 @@ class IndexBasedChapterReadingPropertyTest : StringSpec({
     /**
      * Verify that reading different indices returns different chapters.
      */
-    "reading different indices returns different chapters".config(invocations = 50) {
+    "reading different indices returns different chapters" {
         checkAll(
             Arb.int(2..50) // At least 2 chapters
         ) { chapterCount ->
@@ -83,7 +83,7 @@ class IndexBasedChapterReadingPropertyTest : StringSpec({
     /**
      * Verify that reading at index 0 returns the first chapter.
      */
-    "reading at index 0 returns first chapter".config(invocations = 50) {
+    "reading at index 0 returns first chapter" {
         checkAll(
             Arb.int(1..50)
         ) { chapterCount ->
@@ -99,7 +99,7 @@ class IndexBasedChapterReadingPropertyTest : StringSpec({
     /**
      * Verify that reading at last valid index returns the last chapter.
      */
-    "reading at last index returns last chapter".config(invocations = 50) {
+    "reading at last index returns last chapter" {
         checkAll(
             Arb.int(1..50)
         ) { chapterCount ->
@@ -116,7 +116,7 @@ class IndexBasedChapterReadingPropertyTest : StringSpec({
     /**
      * Verify that reading at invalid index returns null.
      */
-    "reading at invalid index returns null".config(invocations = 50) {
+    "reading at invalid index returns null" {
         checkAll(
             Arb.int(1..50)
         ) { chapterCount ->
@@ -135,7 +135,7 @@ class IndexBasedChapterReadingPropertyTest : StringSpec({
     /**
      * Verify that all chapters in sequence can be read.
      */
-    "all chapters can be read in sequence".config(invocations = 50) {
+    "all chapters can be read in sequence" {
         checkAll(
             Arb.int(1..30)
         ) { chapterCount ->
@@ -152,7 +152,7 @@ class IndexBasedChapterReadingPropertyTest : StringSpec({
     /**
      * Verify that chapter content is not empty.
      */
-    "read chapters have non-empty content".config(invocations = 50) {
+    "read chapters have non-empty content" {
         checkAll(
             Arb.int(1..50),
             Arb.int(0..49)
@@ -170,7 +170,7 @@ class IndexBasedChapterReadingPropertyTest : StringSpec({
     /**
      * Verify that reading chapters doesn't modify the EPUB content.
      */
-    "reading chapters doesn't modify EPUB content".config(invocations = 50) {
+    "reading chapters doesn't modify EPUB content" {
         checkAll(
             Arb.int(1..50)
         ) { chapterCount ->

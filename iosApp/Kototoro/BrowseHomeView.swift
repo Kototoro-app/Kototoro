@@ -15,6 +15,66 @@ extension EnvironmentValues {
     }
 }
 
+/// One quiet row below the lead, shared by local and tracking homes. No discovery or package controls here.
+struct BrowseSourceShortcuts: View {
+    let kind: String?
+    @EnvironmentObject private var model: SourcesModel
+    @ObservedObject private var customSpaces = CustomSpaceStore.shared
+    @AppStorage(ContentSpace.key) private var space = ""
+    @AppStorage(ContentSpace.enabledKey) private var spacesEnabled = true
+    @AppStorage("sources.showAdult") private var showAdult = false
+    @AppStorage("sources.hiddenEcosystems") private var hiddenEcosystems = ""
+
+    var body: some View {
+        if model.runtime != nil, model.catalogRevision > 0 {
+            let inventory = model.browseInventory(showAdult: showAdult)
+            let custom = spacesEnabled && ContentSpace.isCustom(space)
+            let rule = custom ? customSpaces.space(space) : nil
+            let hidden = SourceFilterOption.decode(hiddenEcosystems)
+            let pins = inventory.pins.lazy.filter { source in
+                (kind == nil || source.mediaKind == kind) &&
+                    (!custom || rule?.admits(source: source) == true) &&
+                    !hidden.contains(SourceFilterOption.ecosystemKey(source))
+            }.prefix(6)
+            if !pins.isEmpty {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) {
+                        ForEach(Array(pins), id: \.name) { source in
+                            NavigationLink(value: SourceRoute(source: source)) {
+                                HStack(spacing: 7) {
+                                    SourceIcon(runtime: model.runtime, source: source, size: 24)
+                                    Text(source.title).lineLimit(1).frame(maxWidth: 150)
+                                }
+                                .padding(.leading, 8).padding(.trailing, 12).padding(.vertical, 7)
+                                .background(.background.secondary, in: .capsule)
+                                .frame(minHeight: 44)
+                                .contentShape(.capsule)
+                            }
+                            .accessibilityIdentifier("browse.pin.\(source.name)")
+                        }
+                        NavigationLink(value: SourceCatalogRoute.catalog) {
+                            Label("全部来源", systemImage: "chevron.forward").frame(minHeight: 44)
+                        }
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("browse.pins.all")
+                    }
+                    .font(.subheadline.weight(.medium))
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 16)
+                }
+                .scrollIndicators(.hidden)
+            } else if !inventory.hasOnlineSource && !model.isLoading && model.error == nil && model.extensionError == nil {
+                NavigationLink(value: SourceCatalogRoute.market) {
+                    Label("插件市场", systemImage: "shippingbox")
+                        .font(.subheadline.weight(.medium)).frame(minHeight: 44)
+                }
+                .padding(.horizontal, 16)
+                .accessibilityIdentifier("browse.market")
+            }
+        }
+    }
+}
+
 /// The browse tab's single home page, top to bottom: immersive selections from today's schedule or recent activity,
 /// the site's native discovery sections in varied immersive rails, the personal recommendations and the community.
 /// Everything here follows the selected tracking site; “接下来” lives on the records page and “为你推荐” on the library
@@ -427,6 +487,7 @@ struct BrowseHomeView: View {
                     .frame(maxWidth: 360, alignment: .leading)
                     .accessibilityIdentifier("browse.tmdb.mode")
                 }
+                BrowseSourceShortcuts(kind: siteKind)
                 status
                 releaseFailureNotice
                 ForEach(railItems(leading: items, personal: personal)) { rail in
@@ -476,7 +537,7 @@ struct BrowseHomeView: View {
                         onOpenConnection: site.id == 5 ? { showingBangumiConnection = true } : nil
                     )
                 }
-                NavigationLink(value: SourceCatalogRoute()) {
+                NavigationLink(value: SourceCatalogRoute.catalog) {
                     Label("内容源", systemImage: "square.stack.3d.up")
                 }
                 .accessibilityIdentifier("browse.sources")

@@ -344,6 +344,7 @@
     <string name="favourites_hidden_adult_title">Adult favorites are hidden</string>
     <string name="favourites_hidden_adult_subtitle">Disable "Hide adult content" in settings to show them</string>
     <string name="read_later">Read later</string>
+    <string name="favourites_category_later">Later</string>
     <string name="updates">Updates</string>
     <string name="text_feed_holder">New chapters of what you are reading are shown here</string>
     <string name="search_results">Search results</string>
@@ -3099,6 +3100,8 @@
     <string name="trust_extension_repository">Trust repository fingerprint</string>
     <string name="trust_and_add">Trust and add</string>
     <string name="trust_extension_repository_message">Repository: %1$s\nWebsite: %2$s\nSHA-256 fingerprint:\n%3$s\n\nVerify this fingerprint with the publisher before trusting this repository.</string>
+    <string name="trust_extension_repository_address_title">Trust this repository?</string>
+    <string name="trust_extension_repository_without_fingerprint_message">Repository: %1$s\nRepository address: %2$s\n\nNo SHA-256 signing fingerprint is available. Only add this repository if you recognize and trust its address.</string>
     <string name="untrusted_extension_message">%1$s (%2$s) is installed, but its signature does not match the selected repository fingerprint.\n\nRepository fingerprint: %3$s\n\nRemove the installed package before reinstalling from this repository.</string>
     <string name="incompatible_extension_message">%1$s %2$s cannot be installed because its library version (%3$s) is outside Kototoro\'s supported range.</string>
     <string name="eighteen_plus">18+</string>
@@ -4185,6 +4188,13 @@
     <string name="sort_by_added_date">Date added</string>
     <string name="sort_by_title">Title</string>
     <string name="sort_by_last_read">Last read</string>
+    <string name="favourites_watching">Watching</string>
+    <string name="favourites_rewatching">Rewatching</string>
+    <string name="favourites_unwatched">Unwatched</string>
+    <string name="favourites_new_episodes">New episodes</string>
+    <string name="favourites_last_watched">Last watched</string>
+    <string name="favourites_previously_watched">Previously watched</string>
+    <string name="favourites_episodes_left">Episodes left</string>
     <string name="sort_by_rating">Rating</string>
     <string name="export">Export</string>
     <string name="sort">Sort</string>
@@ -4873,4 +4883,6 @@
     <string name="tts_voice_synthesis_failed">The speech engine could not generate audio.</string>
     <string name="video_auto_picture_in_picture">Auto Picture-in-Picture</string>
     <string name="details_video_remaining_time">%1$s remaining</string>
+    <string name="browser_history_back">Go back a page</string>
+    <string name="browser_history_forward">Go forward a page</string>
 </resources>

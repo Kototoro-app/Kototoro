@@ -84,9 +84,9 @@ internal fun rememberUnifiedSourcesVisualStyle(): UnifiedSourcesVisualStyle {
 
 private sealed interface UnifiedSourcesDialogState {
     /** The daily entry: one address, and the body decides which kind it is. */
-    data object AddSourceAuto : UnifiedSourcesDialogState
+    data class AddSourceAuto(val prefillUrl: String = "") : UnifiedSourcesDialogState
 
-    data object AddRepositoryKind : UnifiedSourcesDialogState
+    data class AddRepositoryKind(val url: String? = null, val title: String? = null) : UnifiedSourcesDialogState
     data class AddRepositoryMode(
         val kind: UnifiedSourceKind,
         val prefillUrl: String? = null,
@@ -255,7 +255,7 @@ fun UnifiedSourcesRoute(
                     )
                 }
                 is UnifiedSourcesEvent.SourceAddressUnrecognised -> {
-                    activeDialog = UnifiedSourcesDialogState.AddRepositoryKind
+                    activeDialog = UnifiedSourcesDialogState.AddRepositoryKind(event.url, event.title)
                 }
                 is UnifiedSourcesEvent.SourceAddFailed -> {
                     activeDialog = UnifiedSourcesDialogState.AddFailed(
@@ -276,13 +276,15 @@ fun UnifiedSourcesRoute(
     }
 
     LaunchedEffect(initialAddRepositoryKind, initialAddRepositoryUrl, initialRepositoryHandled) {
-        if (initialRepositoryHandled || initialAddRepositoryKind == null) {
-            return@LaunchedEffect
+        if (initialRepositoryHandled) return@LaunchedEffect
+        activeDialog = when {
+            initialAddRepositoryKind != null -> UnifiedSourcesDialogState.UrlInput(
+                kind = initialAddRepositoryKind,
+                prefillUrl = initialAddRepositoryUrl,
+            )
+            !initialAddRepositoryUrl.isNullOrBlank() -> UnifiedSourcesDialogState.AddSourceAuto(initialAddRepositoryUrl)
+            else -> return@LaunchedEffect
         }
-        activeDialog = UnifiedSourcesDialogState.UrlInput(
-            kind = initialAddRepositoryKind,
-            prefillUrl = initialAddRepositoryUrl,
-        )
         initialRepositoryHandled = true
     }
 
@@ -394,7 +396,7 @@ fun UnifiedSourcesRoute(
                     prefillTitle = preset.name,
                 )
             } else {
-                UnifiedSourcesDialogState.AddSourceAuto
+                UnifiedSourcesDialogState.AddSourceAuto()
             }
         },
         onRefreshRepository = { item -> viewModel.refreshRepository(item.id) },
@@ -444,16 +446,17 @@ fun UnifiedSourcesRoute(
     }
 
     when (val dialog = activeDialog) {
-            UnifiedSourcesDialogState.AddSourceAuto -> UnifiedSourceAddressDialog(
+            is UnifiedSourcesDialogState.AddSourceAuto -> UnifiedSourceAddressDialog(
+                initialUrl = dialog.prefillUrl,
                 onDismiss = { activeDialog = null },
                 onResolve = { address ->
                     viewModel.resolveSourceAddress(address)
                     activeDialog = null
                 },
-                onChooseKind = { activeDialog = UnifiedSourcesDialogState.AddRepositoryKind },
+                onChooseKind = { activeDialog = UnifiedSourcesDialogState.AddRepositoryKind(it.trim()) },
             )
 
-            UnifiedSourcesDialogState.AddRepositoryKind -> UnifiedSelectionDialog(
+            is UnifiedSourcesDialogState.AddRepositoryKind -> UnifiedSelectionDialog(
                 title = stringResource(R.string.add_repository),
             options = listOf(
                 UnifiedSourceKind.CLOUDSTREAM,
@@ -463,13 +466,16 @@ fun UnifiedSourcesRoute(
                 UnifiedSourceKind.JAR,
                 UnifiedSourceKind.MIHON,
                 UnifiedSourceKind.ANIYOMI,
+                UnifiedSourceKind.TSUNDOKU,
                 UnifiedSourceKind.IREADER,
                 UnifiedSourceKind.JS,
             ),
                 optionLabel = { kind -> context.getString(kind.dialogLabelResId()) },
             onDismiss = { activeDialog = null },
             onSelected = { kind ->
-                activeDialog = if (kind.supportsJsonImport()) {
+                activeDialog = if (!dialog.url.isNullOrBlank()) {
+                    UnifiedSourcesDialogState.UrlInput(kind, dialog.url, dialog.title)
+                } else if (kind.supportsJsonImport()) {
                     UnifiedSourcesDialogState.AddRepositoryMode(kind)
                 } else {
                     UnifiedSourcesDialogState.UrlInput(kind = kind)
@@ -544,7 +550,7 @@ fun UnifiedSourcesRoute(
             dismissButton = {
                 SettingsDialogActionButton(
                     text = stringResource(R.string.unified_sources_choose_kind_manually),
-                    onClick = { activeDialog = UnifiedSourcesDialogState.AddRepositoryKind },
+                    onClick = { activeDialog = UnifiedSourcesDialogState.AddRepositoryKind(dialog.url, dialog.title) },
                 )
             },
             text = {
@@ -727,7 +733,7 @@ fun UnifiedSourcesRoute(
             item = dialog.item,
             onDismiss = { activeDialog = null },
             onManageRepositories = {
-                activeDialog = UnifiedSourcesDialogState.AddRepositoryKind
+                activeDialog = UnifiedSourcesDialogState.AddRepositoryKind()
             },
             onUninstall = {
                 viewModel.uninstallPackage(dialog.item.id)

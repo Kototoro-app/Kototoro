@@ -7,12 +7,13 @@ package org.skepsun.kototoro.reader.novel
  * - 以 \n\n（两个连续换行）作为段落边界
  * - 以 "📷 [图片:" 开头的行识别为 IMAGE 类型，跳过翻译
  * - 过短（< MIN_TEXT_LENGTH 字符）或纯空白的段落也跳过翻译
- * - 段落内的单换行（\n）保留，不拆分
+ * - 独占一行的插图单独成段，保留正文段落内的单换行
  */
 object NovelParagraphSplitter {
 
     private const val MIN_TEXT_LENGTH = 4
     private val IMAGE_PREFIX_PATTERN = Regex("""^📷\s*\[图片:""")
+    private val IMAGE_LINE = Regex("""(?m)^[ \t]*(?:📷[ \t]*\[图片:[^\n]+]|\[IMAGE_PLACEHOLDER_\d+])[ \t]*$""")
 
     /**
      * 将章节内容切分为段落列表。
@@ -23,6 +24,8 @@ object NovelParagraphSplitter {
         // 将多余空行折叠，避免正文出现人为撑开的留白。
         val normalized = content
             .replace("\r\n", "\n")
+            .replace(IMAGE_LINE) { "\n\n${it.value}\n\n" }
+            .trim('\n')
             .replace(Regex("""[ \t]+\n"""), "\n")
             .replace(Regex("""\n[ \t]+"""), "\n")
             .replace(Regex("\\n{3,}"), "\n\n")
@@ -32,7 +35,7 @@ object NovelParagraphSplitter {
         for ((i, raw) in rawParagraphs.withIndex()) {
             val trimmed = raw.trim()
             val type = when {
-                IMAGE_PREFIX_PATTERN.containsMatchIn(trimmed) -> NovelParagraphType.IMAGE
+                IMAGE_LINE.matches(trimmed) || IMAGE_PREFIX_PATTERN.containsMatchIn(trimmed) -> NovelParagraphType.IMAGE
                 trimmed.length < MIN_TEXT_LENGTH -> NovelParagraphType.IMAGE // 太短，视为跳过
                 else -> NovelParagraphType.TEXT
             }

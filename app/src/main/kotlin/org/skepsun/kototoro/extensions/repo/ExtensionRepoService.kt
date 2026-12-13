@@ -10,6 +10,8 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -479,6 +481,10 @@ class ExtensionRepoService @Inject constructor(
             sourceNamesById = sources.orEmpty().mapNotNull { source ->
                 source.id?.toLongOrNull()?.let { id -> id to source.name }
             }.toMap(),
+            sourceHomepages = sources.orEmpty().mapNotNull { source ->
+                (source.baseUrl as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }
+                    ?.let { RepoSourceHomepage(source.name, it.content) }
+            },
             archiveName = apk,
             archiveUrl = null,
             iconUrl = applyMirror(if (repo.type == ExternalExtensionType.IREADER) "${repo.baseUrl}/icon/${apk.replace(".apk", ".png")}" else "${repo.baseUrl}/icon/$pkg.png"),
@@ -566,6 +572,9 @@ class ExtensionRepoService @Inject constructor(
             isLanguageMetadataKnown = sources.isNotEmpty(),
             isNsfw = contentWarning >= ExtensionStoreIndex.ContentWarning.MIXED,
             sourceNames = sources.map { it.name },
+            sourceHomepages = sources.mapNotNull { source ->
+                source.homeUrl.takeIf(String::isNotBlank)?.let { RepoSourceHomepage(source.name, it) }
+            },
             sourceIds = sources.map { it.id },
             sourceNamesById = sources.associate { it.id to it.name },
             archiveName = archiveUrl.substringAfterLast('/').substringBefore('?').ifBlank { "$packageName.apk" },
@@ -914,6 +923,8 @@ class ExtensionRepoService @Inject constructor(
         val name: String,
         val id: String? = null,
         val lang: String? = null,
+        // Malformed optional metadata must not break a previously readable index.
+        val baseUrl: JsonElement? = null,
     )
 
     @Keep

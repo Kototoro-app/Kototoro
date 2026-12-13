@@ -135,7 +135,8 @@ class SourceHostSessionTest {
                     override suspend fun getRelated(content: SourceContent) = emptyList<SourceContent>()
                 }
                 return SourceHostRuntimes(listOf(RoutedSourceRuntime.Route({ it == pluginSource.name }, runtime)),
-                    { mapOf(pluginSource.name to "插件站点") }) {
+                    { mapOf(pluginSource.name to "插件站点") },
+                    activeSourceOwners = { mapOf(pluginSource.name to "site") }) {
                     events += "plugins"
                 }
             }
@@ -157,9 +158,10 @@ class SourceHostSessionTest {
             assertEquals("plugin item", client.getList("PLUGIN_SITE", 0, null, null).single().title)
             assertEquals(directory.resolve("plugins/site.jar").toString(), receivedPlugins.single().path)
             // Plugin titles reach the management reply that iOS uses for readable source names.
-            val titles = kotlinx.serialization.json.Json.parseToJsonElement(
-                session.exchange("""{"managementVersion":1,"operation":"list"}""")).jsonObject["sourceTitles"]!!.jsonObject
-            assertEquals("插件站点", titles["PLUGIN_SITE"]!!.jsonPrimitive.content)
+            val management = kotlinx.serialization.json.Json.parseToJsonElement(
+                session.exchange("""{"managementVersion":1,"operation":"list"}""")).jsonObject
+            assertEquals("插件站点", management.getValue("sourceTitles").jsonObject.getValue("PLUGIN_SITE").jsonPrimitive.content)
+            assertEquals("site", management.getValue("activePluginOwners").jsonObject.getValue("PLUGIN_SITE").jsonPrimitive.content)
         } finally {
             session.close()
         }

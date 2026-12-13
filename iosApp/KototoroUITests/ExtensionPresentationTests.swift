@@ -15,6 +15,32 @@ final class ExtensionPresentationTests: XCTestCase {
                            bundled: false, displayName: "已安装书源", versionName: "1.1", isAdult: adult)
     }
 
+    func testMarketActionFollowsOnlyTheSelectedSitesEnabledState() {
+        let installed = installed(ecosystem: "JAR")
+        for enabled in [false, true] {
+            let source = ("KOMIIC", installed.packageName, installed.ecosystem, false, enabled)
+            XCTAssertEqual(MarketSiteAction.resolve(key: "KOMIIC", installed: installed,
+                                                    source: source, showAdult: false),
+                           enabled ? .open : .enableAndOpen)
+            XCTAssertEqual(MarketSiteAction.resolve(key: "OTHER", installed: installed,
+                                                    source: source, showAdult: false), .unavailable)
+        }
+    }
+
+    func testMissingHiddenAndShadowedMarketSitesNeverOfferToOpen() {
+        let installed = installed(ecosystem: "JAR")
+        XCTAssertEqual(MarketSiteAction.resolve(key: "A", installed: installed,
+                                                source: nil, showAdult: false), .unavailable)
+        XCTAssertEqual(MarketSiteAction.resolve(key: "A", installed: installed,
+            source: ("A", installed.packageName, "JAR", true, true), showAdult: false), .unavailable)
+        XCTAssertEqual(MarketSiteAction.resolve(key: "A", installed: installed,
+            source: ("A", installed.packageName, "JAR", true, true), showAdult: true), .open)
+        for owner in [("another.package", "JAR"), (installed.packageName, "MIHON")] {
+            XCTAssertEqual(MarketSiteAction.resolve(key: "A", installed: installed,
+                source: ("A", owner.0, owner.1, false, false), showAdult: false), .otherProvider)
+        }
+    }
+
     func testOlderHostReplyRemainsReadableWithoutDisplayMetadata() throws {
         let json = #"{"packageName":"test.extension","versionCode":1,"sha256":"hash","ecosystem":"MIHON","bundled":false}"#
         let local = try JSONDecoder().decode(InstalledExtension.self, from: Data(json.utf8))
@@ -151,5 +177,80 @@ final class ExtensionPresentationTests: XCTestCase {
         XCTAssertEqual(offline.sourceNames, ["原有来源"])
         XCTAssertEqual(offline.state, .installed)
         XCTAssertNil(offline.available)
+    }
+}
+
+extension ExtensionPresentationTests {
+    private func rankedParser(_ repository: String = "https://raw.githubusercontent.com/skepsun/k-parsers-r/repo") -> CatalogExtension {
+        CatalogExtension(packageName: "org.skepsun.kototoro.parsers.redo", ecosystem: "JAR", title: "Redo",
+                         version: "1", versionCode: 1, languages: ["en"], sourceNames: [],
+                         isAdult: false, repositoryID: "JAR:" + repository, repositoryTitle: "Redo", iconURL: nil)
+    }
+
+    func testRecommendationUsesCanonicalHostAndVerifiesOwnedJarFallback() {
+        let original = rankedParser()
+        XCTAssertEqual(MarketRecommendationEvidence.match(homeURL: "https://www.mangafire.to/"
+            , package: original, key: nil, media: "MANGA")?.siteID, "mangafire")
+        XCTAssertEqual(MarketRecommendationEvidence.match(homeURL: "",
+            package: original, key: "NOVELPING", media: "NOVEL")?.siteID, "novelping")
+        XCTAssertEqual(MarketRecommendationEvidence.match(homeURL: "",
+            package: original, key: "MANGABALL_ZH", media: "MANGA")?.siteID, "mangaball")
+        XCTAssertNil(MarketRecommendationEvidence.match(homeURL: "",
+            package: rankedParser("https://example.test/skepsun/k-parsers-r/repo"), key: "NOVELPING", media: "NOVEL"))
+        XCTAssertNil(MarketRecommendationEvidence.match(homeURL: "https://mangafire.to.example.test",
+            package: original, key: "MANGAFIRE", media: "MANGA"))
+        XCTAssertNil(MarketRecommendationEvidence.match(homeURL: "https://username@mangafire.to",
+            package: original, key: nil, media: "MANGA"))
+        XCTAssertNil(MarketRecommendationEvidence.match(homeURL: "",
+            package: original, key: "NOVELPING", media: "VIDEO"))
+    }
+
+    func testAdultPackageWarningDoesNotHideTypedPublicSitesInOwnedJar() {
+        let official = rankedParser()
+        let thirdParty = rankedParser("https://example.test/skepsun/k-parsers-r/repo")
+        func site(_ type: String?, key: String? = "FIXTURE") -> MarketSiteMetadata {
+            MarketSiteMetadata(title: "Fixture", locale: "en", homeURL: "", runtimeKey: key, contentType: type)
+        }
+        XCTAssertFalse(MarketSiteSafety.isAdult(site("NOVEL"), in: official, packageWarning: true))
+        XCTAssertTrue(MarketSiteSafety.isAdult(site("NOVEL"), in: thirdParty, packageWarning: true))
+        XCTAssertTrue(MarketSiteSafety.isAdult(site("HENTAI_MANGA"), in: official, packageWarning: false))
+        XCTAssertTrue(MarketSiteSafety.isAdult(site(nil), in: official, packageWarning: true))
+        XCTAssertTrue(MarketSiteSafety.isAdult(site("MANGA", key: nil), in: official, packageWarning: true))
+        XCTAssertFalse(MarketSiteSafety.isAdult(site(nil), in: thirdParty, packageWarning: false))
+    }
+
+    func testMarketIconLinksStayOnADeclaredOriginAndRejectUnsafeURLs() {
+        func resolve(_ value: String?, trusted: Bool = false) -> URL? {
+            MarketIconLink.resolve(value, homepage: "https://komiic.cc/",
+                repositoryBase: "https://example.org/owner/repo/", allowSiteOrigin: trusted)
+        }
+        XCTAssertEqual(resolve("icon/site.png")?.absoluteString, "https://example.org/owner/repo/icon/site.png")
+        XCTAssertEqual(resolve("https://komiic.cc/apple-touch-icon-180x180.png", trusted: true)?.host, "komiic.cc")
+        XCTAssertNil(resolve("https://komiic.cc/apple-touch-icon-180x180.png"))
+        XCTAssertNil(resolve("../other/site.png"))
+        XCTAssertNil(resolve("https://example.org/other/icon.png"))
+        XCTAssertNil(resolve("//komiic.cc/touch.png", trusted: true))
+        XCTAssertNil(resolve("http://komiic.cc/touch.png", trusted: true))
+        XCTAssertNil(resolve("https://komiic.cc:8443/touch.png", trusted: true))
+        XCTAssertNil(resolve("https://user@komiic.cc/touch.png", trusted: true))
+        XCTAssertNil(resolve("https://komiic.cc/touch.png?uid=123", trusted: true))
+        XCTAssertNil(resolve("https://komiic.cc/touch.svg", trusted: true))
+        XCTAssertNil(resolve(nil))
+    }
+
+    func testRecommendationDeduplicatesLanguageAndBalancesKinds() {
+        typealias Site = (String, String, MarketRecommendationEvidence?)
+        let manga = MarketRecommendationEvidence(siteID: "shared", tier: 3, media: "MANGA")
+        let tail = MarketRecommendationEvidence(siteID: "manga-low", tier: 1, media: "MANGA")
+        let novel = MarketRecommendationEvidence(siteID: "novel", tier: 2, media: "NOVEL")
+        let video = MarketRecommendationEvidence(siteID: "video", tier: 1, media: "VIDEO")
+        let values: [Site] = [("shared-en", "en", manga), ("shared-zh", "zh", manga),
+                             ("manga-low", "en", tail), ("novel", "en", novel),
+                             ("video", "en", video), ("unknown", "zh", nil)]
+        let actual = MarketRecommendationEvidence.ranked(values, language: "zh-Hans",
+            id: { $0.0 }, locale: { $0.1 }, evidence: { $0.2 })
+        XCTAssertEqual(actual.map { $0.0 }, ["shared-zh", "novel", "video", "manga-low"])
+        XCTAssertTrue(MarketRecommendationEvidence.ranked(Array(values.suffix(1)), language: "zh",
+            id: { $0.0 }, locale: { $0.1 }, evidence: { $0.2 }).isEmpty)
     }
 }

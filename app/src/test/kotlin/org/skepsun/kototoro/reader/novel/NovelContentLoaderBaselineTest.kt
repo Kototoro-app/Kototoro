@@ -274,20 +274,21 @@ class NovelContentLoaderBaselineTest {
     }
 
     @Test
-    fun `text joined to an image placeholder by a single newline is swallowed into the IMAGE paragraph and short text is typed IMAGE`() {
-        // 现状：占位行后跟单换行 + 正文会把整块判为 IMAGE（正文从翻译输入中消失）；
-        // 少于 4 个字符的段落也一律判为 IMAGE（跳过翻译）。
+    fun `text joined to an image placeholder by a single newline is split into its own TEXT paragraph and short text is typed IMAGE`() {
+        // 占位行后跟单换行 + 正文时，占位行与正文拆成各自的段落，正文仍进入翻译输入；
+        // 少于 4 个字符的段落仍一律判为 IMAGE（跳过翻译）。
         val content = "这里是插图说明：\n\n📷 [图片: images/pic1.jpg]\n然后继续阅读正文。\n\n啊"
         val paragraphs = NovelParagraphSplitter.split(content)
         assertEquals(
             listOf(
                 NovelParagraph(0, NovelParagraphType.TEXT, "这里是插图说明："),
-                NovelParagraph(1, NovelParagraphType.IMAGE, "📷 [图片: images/pic1.jpg]\n然后继续阅读正文。"),
-                NovelParagraph(2, NovelParagraphType.IMAGE, "啊"),
+                NovelParagraph(1, NovelParagraphType.IMAGE, "📷 [图片: images/pic1.jpg]"),
+                NovelParagraph(2, NovelParagraphType.TEXT, "然后继续阅读正文。"),
+                NovelParagraph(3, NovelParagraphType.IMAGE, "啊"),
             ),
             paragraphs,
         )
-        assertEquals(listOf("这里是插图说明："), NovelParagraphSplitter.buildTranslationInput(paragraphs))
+        assertEquals(listOf("这里是插图说明：", "然后继续阅读正文。"), NovelParagraphSplitter.buildTranslationInput(paragraphs))
     }
 
     @Test

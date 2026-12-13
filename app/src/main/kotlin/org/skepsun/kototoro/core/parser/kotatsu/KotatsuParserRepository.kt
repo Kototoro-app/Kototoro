@@ -5,6 +5,7 @@ import okhttp3.Response
 import org.koitharu.kotatsu.parsers.MangaParser as KTMangaParser
 import org.skepsun.kototoro.core.cache.MemoryContentCache
 import org.skepsun.kototoro.core.parser.CachingContentRepository
+import org.skepsun.kototoro.core.source.resolveKotatsuNovelHtml
 import org.skepsun.kototoro.parsers.config.ConfigKey
 import org.skepsun.kototoro.parsers.model.Favicons
 import org.skepsun.kototoro.parsers.model.Content
@@ -13,6 +14,8 @@ import org.skepsun.kototoro.parsers.model.ContentListFilter
 import org.skepsun.kototoro.parsers.model.ContentListFilterCapabilities
 import org.skepsun.kototoro.parsers.model.ContentListFilterOptions
 import org.skepsun.kototoro.parsers.model.ContentPage
+import org.skepsun.kototoro.parsers.model.ContentType
+import org.skepsun.kototoro.parsers.model.NovelChapterContent
 import org.skepsun.kototoro.parsers.model.SortOrder
 
 class KotatsuParserRepository(
@@ -54,6 +57,19 @@ class KotatsuParserRepository(
             return page.url
         }
         return parser.getPageUrl(page.toKotatsu(kotatsuSource))
+    }
+
+    override suspend fun getChapterContent(chapter: ContentChapter, nextChapterUrl: String?): NovelChapterContent? {
+        if (source.contentType != ContentType.NOVEL ||
+            chapter.url.startsWith("file:", ignoreCase = true) ||
+            chapter.url.startsWith("zip:", ignoreCase = true) ||
+            chapter.url.startsWith("content:", ignoreCase = true) ||
+            chapter.url.startsWith("epub:", ignoreCase = true)
+        ) return null
+
+        val page = getPages(chapter, nextChapterUrl).singleOrNull() ?: return null
+        val html = resolveKotatsuNovelHtml(chapter.url, page.url) { getPageUrl(page) } ?: return null
+        return NovelChapterContent(html)
     }
 
     override suspend fun getFilterOptions(): ContentListFilterOptions =

@@ -1,6 +1,470 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "无法确定仓库类型，请手动选择后再添加。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t determine the repository type. Choose it manually before adding."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法確定儲存庫類型，請手動選擇後再新增。"
+          }
+        }
+      }
+    },
+    "插件市场": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plugin Market"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外掛市集"
+          }
+        }
+      }
+    },
+    "插件管理": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage Plugins"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理外掛"
+          }
+        }
+      }
+    },
+    "仓库管理": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage Repositories"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理儲存庫"
+          }
+        }
+      }
+    },
+    "找网站": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find Sites"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找網站"
+          }
+        }
+      }
+    },
+    "搜索网站": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search Sites"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜尋網站"
+          }
+        }
+      }
+    },
+    "%lld 个网站": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld sites"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 個網站"
+          }
+        }
+      }
+    },
+    "已在内容源": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already in Sources"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已在內容來源"
+          }
+        }
+      }
+    },
+    "选择版本": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a Version"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇版本"
+          }
+        }
+      }
+    },
+    "其他已安装": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other Installed Plugins"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他已安裝外掛"
+          }
+        }
+      }
+    },
+    "安装后查看网站": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Install to View Sites"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安裝後查看網站"
+          }
+        }
+      }
+    },
+    "添加你的第一个仓库": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Your First Repository"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新增第一個儲存庫"
+          }
+        }
+      }
+    },
+    "导入仓库后，就能查找其中的网站。不会自动安装扩展。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import a repository to find its sites. This does not install plugins."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匯入儲存庫後就能查找其中的網站，不會自動安裝外掛。"
+          }
+        }
+      }
+    },
+    "粘贴仓库链接": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste Repository Link"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "貼上儲存庫連結"
+          }
+        }
+      }
+    },
+    "安装解析器包？": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Install the Parser Package?"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安裝解析器套件？"
+          }
+        }
+      }
+    },
+    "安装后可查看并启用包内的网站。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Install to view and enable the sites in this package."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安裝後即可查看並啟用套件內的網站。"
+          }
+        }
+      }
+    },
+    "此网站当前由另一插件提供。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another plugin currently provides this site."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此網站目前由另一個外掛提供。"
+          }
+        }
+      }
+    },
+    "插件文件与仓库清单不一致。请刷新仓库后重试。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The plugin file does not match the repository index. Refresh the repository and try again."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外掛檔案與儲存庫清單不符。請重新整理儲存庫後再試一次。"
+          }
+        }
+      }
+    },
+    "%lld 项更新": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld updates"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 項更新"
+          }
+        }
+      }
+    },
+    "安装插件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Install Plugin"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安裝外掛"
+          }
+        }
+      }
+    },
+    "将安装整个插件，安装后可在这里打开 %@。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This installs the entire plugin. You can then open %@ here."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將安裝整個外掛，安裝後可在這裡開啟 %@。"
+          }
+        }
+      }
+    },
+    "启用并打开 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enable and Open %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "啟用並開啟 %@"
+          }
+        }
+      }
+    },
+    "插件已安装，但当前找不到可用的目标网站。请在内容源中刷新后重试。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The plugin is installed, but the selected site is unavailable. Refresh Content Sources and try again."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外掛已安裝，但目前找不到可用的目標網站。請在內容來源中重新整理後再試一次。"
+          }
+        }
+      }
+    },
+    "未能启用此网站，请重试。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not enable this site. Try again."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法啟用此網站，請再試一次。"
+          }
+        }
+      }
+    },
+    "打开 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開啟 %@"
+          }
+        }
+      }
+    },
+    "安装 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Install %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安裝 %@"
+          }
+        }
+      }
+    },
+    "暂停动画": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause Motion"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暫停動畫"
+          }
+        }
+      }
+    },
+    "继续动画": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resume Motion"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "繼續動畫"
+          }
+        }
+      }
+    },
+    "正在批量更新（%lld/%lld）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updating (%lld/%lld)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在批次更新（%lld/%lld）"
+          }
+        }
+      }
+    },
     "显示全部 %lld 条评论": {
       "localizations": {
         "en": {
@@ -21548,18 +22012,18 @@
         }
       }
     },
-    "添加链接会自动识别类型；直接输入地址时，请选择对应的仓库类型。": {
+    "粘贴仓库地址或添加链接即可。若无法识别，可手动选择仓库类型。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add links detect the type automatically; when entering a URL directly, choose the repository type."
+            "value": "Paste a repository address or add link. If detection fails, choose the type manually."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "新增連結會自動識別類型；直接輸入地址時，請選擇對應的倉庫類型。"
+            "value": "貼上儲存庫地址或新增連結即可。若無法識別，可手動選擇儲存庫類型。"
           }
         }
       }

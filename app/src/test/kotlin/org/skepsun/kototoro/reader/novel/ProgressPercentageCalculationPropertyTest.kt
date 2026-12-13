@@ -25,7 +25,7 @@ class ProgressPercentageCalculationPropertyTest : StringSpec({
      * The progress percentage must be calculated as currentPage / totalPages.
      * This ensures consistent progress tracking across all chapter types.
      */
-    "progress percentage equals currentPage divided by totalPages".config(invocations = 100) {
+    "progress percentage equals currentPage divided by totalPages" {
         checkAll(
             Arb.int(0..1000),  // current page (0-indexed)
             Arb.int(1..1000)   // total pages (must be at least 1)
@@ -51,7 +51,7 @@ class ProgressPercentageCalculationPropertyTest : StringSpec({
     /**
      * Verify edge cases for progress calculation
      */
-    "progress is 0 at first page".config(invocations = 100) {
+    "progress is 0 at first page" {
         checkAll(
             Arb.int(1..1000)  // total pages
         ) { totalPages ->
@@ -65,7 +65,7 @@ class ProgressPercentageCalculationPropertyTest : StringSpec({
     /**
      * Verify progress approaches 1.0 at last page
      */
-    "progress approaches 1.0 at last page".config(invocations = 100) {
+    "progress approaches 1.0 at last page" {
         checkAll(
             Arb.int(2..1000)  // total pages (at least 2 to ensure meaningful progress)
         ) { totalPages ->
@@ -88,7 +88,7 @@ class ProgressPercentageCalculationPropertyTest : StringSpec({
     /**
      * Verify progress is monotonically increasing
      */
-    "progress increases as page number increases".config(invocations = 100) {
+    "progress increases as page number increases" {
         checkAll(
             Arb.int(3..1000)  // total pages (at least 3 for meaningful comparison)
         ) { totalPages ->
@@ -128,7 +128,7 @@ class ProgressPercentageCalculationPropertyTest : StringSpec({
      * When calculating overall manga progress, we need:
      * progress = (completedChapters + currentChapterProgress) / totalChapters
      */
-    "overall progress calculation includes chapter progress".config(invocations = 100) {
+    "overall progress calculation includes chapter progress" {
         checkAll(
             Arb.int(1..100),   // total chapters
             Arb.int(0..99),    // current chapter index

@@ -728,14 +728,27 @@ class IosSources(
         val reply = Json.parseToJsonElement(manage("""{"managementVersion":1,"operation":"list"}""")).jsonObject
         val titles = reply["sourceTitles"]?.jsonObject?.mapValues { it.value.jsonPrimitive.content }.orEmpty()
         val groups = HashMap<String, Pair<String, Int>>()
+        val activeOwners = reply["activePluginOwners"]?.jsonObject.orEmpty()
+            .mapValues { it.value.jsonPrimitive.content }
+        val unresolvedPlugins = HashSet<String>()
         reply["installed"]?.jsonArray.orEmpty().forEach { element ->
             val item = element.jsonObject
             val packageName = item["packageName"]?.jsonPrimitive?.content ?: return@forEach
             val languages = item["languages"]?.jsonArray.orEmpty().map { it.jsonPrimitive.content }.distinct().size
-            item["sourceIds"]?.jsonArray.orEmpty().forEach { id ->
-                groups.getOrPut(id.jsonPrimitive.content) { packageName to maxOf(languages, 1) }
+            item["sourceIds"]?.jsonArray.orEmpty().forEach sources@ { id ->
+                val name = id.jsonPrimitive.content
+                if (item["ecosystem"]?.jsonPrimitive?.content == "JAR") {
+                    val active = activeOwners[name]
+                    if (active != null && active != packageName) return@sources
+                    if (active == null && groups[name]?.first?.let { it != packageName } == true) {
+                        // Older hosts enumerate all providers in install order, not in runtime priority order.
+                        unresolvedPlugins.add(name)
+                    }
+                }
+                groups.getOrPut(name) { packageName to maxOf(languages, 1) }
             }
         }
+        unresolvedPlugins.forEach(groups::remove)
         ManagementInfo(titles, groups)
     } catch (error: kotlin.coroutines.cancellation.CancellationException) {
         throw error

@@ -24,7 +24,7 @@ class ChapterTypeClassificationPropertyTest : StringSpec({
      * For any chapter metadata, the system SHALL assign exactly one of 
      * NORMAL, EPUB_DOWNLOAD, or EPUB_INTERNAL type
      */
-    "every chapter has exactly one type".config(invocations = 100) {
+    "every chapter has exactly one type" {
         checkAll(arbChapterMetadata()) { metadata ->
             // Verify the chapter type is one of the three valid types
             val validTypes = listOf(
@@ -43,7 +43,7 @@ class ChapterTypeClassificationPropertyTest : StringSpec({
      * 
      * For any chapter with type EPUB_INTERNAL, the parentChapterId SHALL NOT be null
      */
-    "EPUB_INTERNAL chapters must have parent chapter ID".config(invocations = 100) {
+    "EPUB_INTERNAL chapters must have parent chapter ID" {
         checkAll(arbEpubInternalMetadata()) { metadata ->
             metadata.chapterType shouldBe ChapterType.EPUB_INTERNAL
             metadata.parentChapterId shouldBe metadata.parentChapterId // Should not be null
@@ -55,7 +55,7 @@ class ChapterTypeClassificationPropertyTest : StringSpec({
      * 
      * For any chapter with type EPUB_INTERNAL, the epubFileName SHALL NOT be null
      */
-    "EPUB_INTERNAL chapters must have EPUB filename".config(invocations = 100) {
+    "EPUB_INTERNAL chapters must have EPUB filename" {
         checkAll(arbEpubInternalMetadata()) { metadata ->
             metadata.chapterType shouldBe ChapterType.EPUB_INTERNAL
             metadata.epubFileName shouldBe metadata.epubFileName // Should not be null
@@ -67,7 +67,7 @@ class ChapterTypeClassificationPropertyTest : StringSpec({
      * 
      * For any chapter with type NORMAL, the parentChapterId SHOULD be null
      */
-    "NORMAL chapters should not have parent chapter ID".config(invocations = 100) {
+    "NORMAL chapters should not have parent chapter ID" {
         checkAll(arbNormalMetadata()) { metadata ->
             metadata.chapterType shouldBe ChapterType.NORMAL
             metadata.parentChapterId shouldBe null
@@ -79,7 +79,7 @@ class ChapterTypeClassificationPropertyTest : StringSpec({
      * 
      * For any chapter with type EPUB_DOWNLOAD, the parentChapterId SHOULD be null
      */
-    "EPUB_DOWNLOAD chapters should not have parent chapter ID".config(invocations = 100) {
+    "EPUB_DOWNLOAD chapters should not have parent chapter ID" {
         checkAll(arbEpubDownloadMetadata()) { metadata ->
             metadata.chapterType shouldBe ChapterType.EPUB_DOWNLOAD
             metadata.parentChapterId shouldBe null

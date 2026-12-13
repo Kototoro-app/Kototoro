@@ -8,6 +8,34 @@ import org.junit.jupiter.api.Test
 
 class ExtensionStoreDecodingTest {
     @Test
+    fun `legacy JAR rows carry optional string runtime keys and artifact hashes`() {
+        val hash = "0123456789abcdef".repeat(4)
+        val input = """
+            [{
+                "name":"Parser package","pkg":"p.jar","apk":"plugin.jar","version":"1","code":1,
+                "sha256":"$hash","sources":[
+                    {"id":"12345","name":"Old","lang":"en","baseUrl":"https://old.example"},
+                    {"runtimeKey":"NOVELPING","name":"NovelPing","lang":"en","contentType":"NOVEL","iconUrl":"icon/site.png"},
+                    {"iconUrl":{},"runtimeKey":"BAD\u0001","name":"Malformed","contentType":"UNKNOWN"}
+                ]
+            }]
+        """.trimIndent()
+        val row = decodeLegacyExtensionIndex(input.encodeToByteArray(), "Parser repo").extensionList!!.extensions.single()
+        assertEquals(hash, row.artifactSha256)
+        assertEquals("apk/plugin.jar", row.resources.apkUrl)
+        assertEquals(12345L, row.sources[0].id)
+        assertNull(row.sources[0].runtimeKey)
+        assertNull(row.sources[0].iconUrl)
+        assertEquals("icon/site.png", row.sources[1].iconUrl)
+        assertNull(row.sources[2].iconUrl)
+        assertEquals("NOVELPING", row.sources[1].runtimeKey)
+        assertEquals("NOVEL", row.sources[1].contentType)
+        assertEquals(0L, row.sources[1].id)
+        assertNull(row.sources[2].runtimeKey)
+        assertNull(row.sources[2].contentType)
+    }
+
+    @Test
     fun `Aniyomi protobuf index and external list retain source metadata and skip torrent flags`() {
         val indexBytes = fixture("aniyomi-index.protobuf")
         val listBytes = fixture("aniyomi-extensions.protobuf")

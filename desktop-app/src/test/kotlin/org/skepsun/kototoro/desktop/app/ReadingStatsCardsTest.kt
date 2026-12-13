@@ -94,6 +94,24 @@ class ReadingStatsCardsTest {
     }
 
     @Test
+    fun `the hour split displays a host-supplied watch time title`() {
+        runDesktopComposeUiTest(width = 620, height = 420) {
+            val watchTitle = AndroidStrings["stats_watch_time"]
+            setContent {
+                DesktopTheme {
+                    StatsTimeDistributionCard(
+                        hourlyActivity = List(24) { 30L },
+                        periodLabel = "周",
+                        title = watchTitle,
+                    )
+                }
+            }
+            onNodeWithText(watchTitle).assertExists()
+            onNodeWithText(AndroidStrings["stats_time_distribution"]).assertDoesNotExist()
+        }
+    }
+
+    @Test
     fun `the kind breakdown names each kind with its share of the reading time`() {
         runDesktopComposeUiTest(width = 620, height = 420) {
             setContent {

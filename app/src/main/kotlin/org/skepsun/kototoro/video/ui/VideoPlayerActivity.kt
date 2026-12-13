@@ -66,6 +66,7 @@ import org.skepsun.kototoro.core.network.ContentHttpClient
 import org.skepsun.kototoro.core.exceptions.resolve.ExceptionResolver
 import org.skepsun.kototoro.core.network.webview.WebViewExecutor
 import org.skepsun.kototoro.core.parser.tvbox.TVBoxPlayback
+import org.skepsun.kototoro.core.ui.progress.LinearProgressIndicator
 import org.skepsun.kototoro.core.ui.BaseComposeFullscreenActivity
 import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
 import org.skepsun.kototoro.core.ui.adaptive.resolveUiPresentationConfig
@@ -203,6 +204,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -332,6 +334,8 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     private val shownFallbackHints = mutableSetOf<PlaybackFallbackReason>()
     private val shownPlaybackErrorHints = mutableSetOf<PlaybackFailureCategory>()
     private val playbackDiagnostics = PlaybackSessionDiagnostics()
+    private var showStartupIndicator by mutableStateOf(false)
+    private val startup = VideoStartupIndicator { showStartupIndicator = it }
     private var hasCurrentMediaLoaded = false
     private var playbackHealthCheckGeneration = 0L
     private var suspiciousAdRetryCount = 0
@@ -553,6 +557,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         }
 
         override fun onPlaybackEnded() {
+            startup.finishLoad()
             val dur = videoPlayer?.durationMs ?: 0L
             val isCloudstreamShortPlayback = currentVideoSource is CloudstreamSource &&
                 isSuspiciousCloudstreamPlaybackDuration(dur)
@@ -599,6 +604,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
 
         override fun onFileLoaded() {
             runOnUiThread {
+                startup.finishLoad(ready = true)
                 hasCurrentMediaLoaded = true
                 refreshPipParams()
                 autoNextTriggered = false
@@ -623,6 +629,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                     pendingSubtitleReload = null
                 }
                 setPlaybackKeepScreenOn(false)
+                startup.finishLoad()
                 handlePlaybackFallback("media3_playback_error", message)
             }
         }
@@ -972,6 +979,13 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                             Modifier
                         },
                     )
+                    }
+                    if (showStartupIndicator) {
+                        LinearProgressIndicator(
+                            modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
+                            color = Color.White,
+                            trackColor = Color.White.copy(alpha = 0.2f),
+                        )
                     }
                     VideoGestureOverlays(state = gestureOverlayState)
                     VideoSubtitleOverlay(state = subtitleOverlayState)
@@ -1429,8 +1443,8 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             },
             progressFlusher = SpaceProgressFlusher { flushForSpaceSwitch() },
         )
-        lifecycleScope.launch {
-            if (!playerReady.await()) return@launch
+        startup.launchResolution(lifecycleScope) {
+            if (!playerReady.await()) return@launchResolution
             mangaContent = resolveLaunchContent()
             // The content arrives after the first load of the markers (onCreate), so read them again for it.
             loadIntroOutroSettings()
@@ -1462,7 +1476,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             if (url.isNullOrEmpty()) {
                 // No URL provided ?nothing to play
                 finishAfterTransition()
-                return@launch
+                return@launchResolution
             }
 
             prepareAndPlay(url, source)
@@ -2045,7 +2059,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         }
 
         if (manga != null) {
-            lifecycleScope.launch {
+            startup.launchResolution(lifecycleScope) {
                 try {
                     val effectiveManga = if (!manga.chapters.isNullOrEmpty()) {
                         manga
@@ -2062,7 +2076,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                     if (chapters.isEmpty()) {
                         android.util.Log.e("VideoPlayer", "Cannot resolve non-direct URL without chapters")
                         showPlayerMessage(org.skepsun.kototoro.R.string.error_occurred, SnackbarDuration.Long)
-                        return@launch
+                        return@launchResolution
                     }
                     val repo = mangaRepositoryFactory.create(effectiveManga.source)
                     android.util.Log.d("VideoPlayer", "repo=${repo::class.simpleName} chapters=${chapters.size} source=${effectiveManga.source.name}")
@@ -2203,7 +2217,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                         } catch (e: Exception) {
                             android.util.Log.e("VideoPlayer", "Failed to get stream URL", e)
                             if (resolvePlaybackException(e, normalizedUrl, source, headers, startMs)) {
-                                return@launch
+                                return@launchResolution
                             }
                             false
                         }
@@ -2225,7 +2239,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                 } catch (e: Exception) {
                     android.util.Log.e("VideoPlayer", "Failed to load video", e)
                     if (resolvePlaybackException(e, normalizedUrl, source, headers, startMs)) {
-                        return@launch
+                        return@launchResolution
                     }
                     showPlayerMessage(org.skepsun.kototoro.R.string.error_occurred, SnackbarDuration.Long)
                 }
@@ -2268,7 +2282,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         source: ParsersContentSource?,
         headers: Map<String, String>?,
     ) {
-        lifecycleScope.launch {
+        startup.launchResolution(lifecycleScope) {
             val sniffed = runCatching {
                 webViewExecutor.sniffMediaUrl(
                     url = url,
@@ -2289,7 +2303,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                     source = source,
                     headers = mergeHeaders(headers, sniffed.headers),
                 )
-                return@launch
+                return@launchResolution
             }
 
             Log.d("VideoPlayer", "No playable media sniffed from web page, fallback to browser: $url")
@@ -2472,19 +2486,22 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         if (::videoZoomController.isInitialized) {
             videoZoomController.reset()
         }
-        videoPlayer?.load(
-            PlaybackRequest(
-                requestId = requestId,
-                uri = Uri.parse(playUrl),
-                mediaKind = mediaKind,
-                headers = playHeaders,
-                subtitles = activePlaybackSubtitles,
-                externalAudio = cloudstreamLink?.audioTracks
-                    ?: pendingExternalAudio.map { ContentExternalTrack(it.url, it.lang) },
-                startPositionMs = initialStartMs ?: 0L,
-                httpInterceptor = videoInterceptor,
-            ),
-        )
+        val player = videoPlayer ?: return
+        startup.load {
+            player.load(
+                PlaybackRequest(
+                    requestId = requestId,
+                    uri = Uri.parse(playUrl),
+                    mediaKind = mediaKind,
+                    headers = playHeaders,
+                    subtitles = activePlaybackSubtitles,
+                    externalAudio = cloudstreamLink?.audioTracks
+                        ?: pendingExternalAudio.map { ContentExternalTrack(it.url, it.lang) },
+                    startPositionMs = initialStartMs ?: 0L,
+                    httpInterceptor = videoInterceptor,
+                ),
+            )
+        }
         pendingExternalSubtitles = emptyList()
         pendingExternalAudio = emptyList()
         updateTitleAndSubtitle()
@@ -2504,7 +2521,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     ) {
         val resolveAndPlay = {
             torrentResolutionJob?.cancel()
-            torrentResolutionJob = lifecycleScope.launch {
+            torrentResolutionJob = startup.launchResolution(lifecycleScope) {
                 runCatching {
                     torrentStreamService.resolve(locator, headers.orEmpty())
                 }.onSuccess { streamUrl ->
@@ -3902,7 +3919,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             val probeClient = contentHttpClient.withPlaybackInterceptor(
                 cloudstreamPlaybackLinks[url]?.takeIf { it.page.source == source }?.videoInterceptor,
             )
-            cloudstreamFallbackJob = lifecycleScope.launch {
+            cloudstreamFallbackJob = startup.launchResolution(lifecycleScope) {
                 val isHls = runCatching {
                     withTimeoutOrNull(CLOUDSTREAM_HLS_PROBE_TIMEOUT_MS) {
                         HlsManifestProbe(probeClient).isHls(url, safeHeaders)
@@ -3911,7 +3928,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                     Log.d("VideoPlayer", "Cloudstream HLS probe failed url=$url", error)
                     false
                 }
-                if (currentMediaUrl != url || currentVideoSource !== source) return@launch
+                if (currentMediaUrl != url || currentVideoSource !== source) return@launchResolution
                 if (isHls) {
                     Log.d(
                         "VideoPlayer",
@@ -3944,7 +3961,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             showPlayerMessage(org.skepsun.kototoro.R.string.error_occurred, SnackbarDuration.Long)
             return false
         }
-        cloudstreamFallbackJob = lifecycleScope.launch {
+        cloudstreamFallbackJob = startup.launchResolution(lifecycleScope) {
             tryNextCloudstreamMirror(trigger, detail)
         }.also { job ->
             job.invokeOnCompletion {
@@ -5546,7 +5563,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
 
         // Find the new chapter's video URL asynchronously
         chapterSelectionJob?.cancel()
-        chapterSelectionJob = lifecycleScope.launch {
+        chapterSelectionJob = startup.launchResolution(lifecycleScope) {
             try {
                 val repo = mangaRepositoryFactory.create(manga.source)
                 var resolved = false

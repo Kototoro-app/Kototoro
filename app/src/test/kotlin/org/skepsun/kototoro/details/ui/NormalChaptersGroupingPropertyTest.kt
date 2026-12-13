@@ -28,7 +28,7 @@ class NormalChaptersGroupingPropertyTest : StringSpec({
      * For any chapter list containing NORMAL chapters, they SHALL all be 
      * grouped under "在线章节"
      */
-    "all NORMAL chapters are grouped under 在线章节".config(invocations = 10) {
+    "all NORMAL chapters are grouped under 在线章节" {
         checkAll(arbChapterListWithNormal()) { (chapters, metadataMap) ->
             val groups = mapChaptersToGroups(chapters, metadataMap)
             
@@ -60,7 +60,7 @@ class NormalChaptersGroupingPropertyTest : StringSpec({
      * 
      * For any normal chapters group, it SHALL be marked as non-collapsible
      */
-    "normal chapters group is not collapsible".config(invocations = 10) {
+    "normal chapters group is not collapsible" {
         checkAll(arbChapterListWithNormal().filter { (chapters, _) -> 
             chapters.isNotEmpty() 
         }) { (chapters, metadataMap) ->
@@ -78,7 +78,7 @@ class NormalChaptersGroupingPropertyTest : StringSpec({
      * 
      * For any chapter list, NORMAL chapters SHALL NOT appear in other groups
      */
-    "no NORMAL chapters outside normal chapters group".config(invocations = 10) {
+    "no NORMAL chapters outside normal chapters group" {
         checkAll(arbChapterListWithNormal()) { (chapters, metadataMap) ->
             val groups = mapChaptersToGroups(chapters, metadataMap)
             
@@ -101,7 +101,7 @@ class NormalChaptersGroupingPropertyTest : StringSpec({
      * 
      * For any chapter without metadata, it SHALL be grouped under "在线章节"
      */
-    "chapters without metadata are treated as NORMAL".config(invocations = 10) {
+    "chapters without metadata are treated as NORMAL" {
         checkAll(arbChapterListWithMissingMetadata()) { (chapters, metadataMap) ->
             val groups = mapChaptersToGroups(chapters, metadataMap)
             
@@ -127,7 +127,7 @@ class NormalChaptersGroupingPropertyTest : StringSpec({
      * For any chapter list with mixed types, NORMAL chapters SHALL be in "在线章节" 
      * and other types in their respective groups
      */
-    "mixed chapter types create separate groups".config(invocations = 10) {
+    "mixed chapter types create separate groups" {
         checkAll(arbMixedChapterList()) { (chapters, metadataMap) ->
             val groups = mapChaptersToGroups(chapters, metadataMap)
             

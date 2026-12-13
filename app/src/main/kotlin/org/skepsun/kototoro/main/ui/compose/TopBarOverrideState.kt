@@ -91,6 +91,7 @@ data class LayeredTopBarOverrideState(
     val keepTabsExpandedWhenCollapsed: Boolean = false,
     val keepTopBarPinned: Boolean = false,
     val sortOrders: List<ListSortOrder> = emptyList(),
+    val videoSortLabels: Boolean = false,
     val selectedSortOrder: ListSortOrder? = null,
     val onSortOrderSelected: (ListSortOrder) -> Unit = {},
 ) : TopBarOverrideState
@@ -138,6 +139,7 @@ internal fun overrideStateEquivalent(a: TopBarOverrideState?, b: TopBarOverrideS
             a.keepTopBarPinned == b.keepTopBarPinned &&
             (a.onClearFeed == null) == (b.onClearFeed == null) &&
             a.sortOrders == b.sortOrders &&
+            a.videoSortLabels == b.videoSortLabels &&
             a.selectedSortOrder == b.selectedSortOrder
 
         is TopBarSegmentedSwitcherState -> b is TopBarSegmentedSwitcherState &&

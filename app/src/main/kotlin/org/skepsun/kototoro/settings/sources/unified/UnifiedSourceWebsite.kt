@@ -39,3 +39,27 @@ internal fun declaredSourceWebsite(name: String, address: () -> String?): Unifie
 
 internal fun sourceWebsites(sites: Iterable<UnifiedSourceWebsite>): List<UnifiedSourceWebsite> =
     sites.distinctBy { it.url }.sortedWith(compareBy({ it.name.lowercase(Locale.ROOT) }, { it.url }))
+
+private val previewTld = Regex("[a-z]{2,63}")
+private val reservedSuffixes = setOf(
+    "localhost", "local", "localdomain", "internal", "lan", "home", "corp",
+    "arpa", "test", "invalid", "example", "onion", "example.com", "example.net", "example.org",
+)
+
+/** A conservative syntax filter for untrusted index metadata, not DNS/private network protection. */
+internal fun previewWebsite(name: String, address: String?): UnifiedSourceWebsite? {
+    val site = declaredSourceWebsite(name) { address } ?: return null
+    val uri = URI(site.url)
+    val host = uri.host ?: return null
+    if (uri.scheme != "https" || uri.port != -1 || '.' !in host || host.length > 253 ||
+        !previewTld.matches(host.substringAfterLast('.')) ||
+        reservedSuffixes.any { host == it || host.endsWith(".$it") }
+    ) return null
+    return site
+}
+
+internal fun UnifiedSourceWebsite.allowsPreviewRequest(address: String): Boolean {
+    val uri = runCatching { URI(address).parseServerAuthority() }.getOrNull() ?: return false
+    return uri.scheme.equals("https", ignoreCase = true) && uri.rawUserInfo == null &&
+        (uri.port == -1 || uri.port == 443) && URI(url).host.equals(uri.host, ignoreCase = true)
+}

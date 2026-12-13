@@ -2,6 +2,7 @@ package org.skepsun.kototoro.reader.novel
 
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldNotBe
 import io.kotest.property.Arb
 import io.kotest.property.arbitrary.int
@@ -26,7 +27,7 @@ class UrlIndexExtractionPropertyTest : StringSpec({
      * 
      * For any URL with format "...#chapter/N", extracting the index should return N.
      */
-    "extracting index from URL returns correct value".config(invocations = 100) {
+    "extracting index from URL returns correct value" {
         checkAll(
             Arb.int(0..999_999), // Chapter index
             Arb.stringPattern("[a-z]{5,10}") // Random filename
@@ -35,7 +36,7 @@ class UrlIndexExtractionPropertyTest : StringSpec({
             
             val extractedIndex = extractChapterIndexFromUrl(url)
             
-            extractedIndex shouldNotBe null
+            extractedIndex.shouldNotBeNull()
             extractedIndex shouldBe chapterIndex
         }
     }
@@ -43,7 +44,7 @@ class UrlIndexExtractionPropertyTest : StringSpec({
     /**
      * Verify extraction works with various path formats.
      */
-    "extraction works with different path formats".config(invocations = 100) {
+    "extraction works with different path formats" {
         checkAll(
             Arb.int(0..999_999)
         ) { chapterIndex ->
@@ -65,7 +66,7 @@ class UrlIndexExtractionPropertyTest : StringSpec({
     /**
      * Verify extraction handles edge cases.
      */
-    "extraction handles edge cases correctly".config(invocations = 100) {
+    "extraction handles edge cases correctly" {
         checkAll(
             Arb.int(0..999_999)
         ) { chapterIndex ->
@@ -82,7 +83,7 @@ class UrlIndexExtractionPropertyTest : StringSpec({
     /**
      * Verify extraction returns null for invalid URLs.
      */
-    "extraction returns null for invalid URLs".config(invocations = 50) {
+    "extraction returns null for invalid URLs" {
         val invalidUrls = listOf(
             "file:///path/to/file.epub",  // No fragment
             "file:///path/to/file.epub#",  // Empty fragment
@@ -97,8 +98,8 @@ class UrlIndexExtractionPropertyTest : StringSpec({
             val result = extractChapterIndexFromUrl(url)
             // For negative numbers, toIntOrNull() returns the number, but we should validate it
             if (url.contains("#chapter/-")) {
-                result shouldNotBe null  // toIntOrNull returns -1
-                (result!! < 0) shouldBe true  // But it's negative
+                result.shouldNotBeNull()  // toIntOrNull returns -1
+                (result < 0) shouldBe true  // But it's negative
             } else {
                 result shouldBe null
             }
@@ -108,7 +109,7 @@ class UrlIndexExtractionPropertyTest : StringSpec({
     /**
      * Verify extraction is consistent.
      */
-    "extracting same URL multiple times returns same result".config(invocations = 100) {
+    "extracting same URL multiple times returns same result" {
         checkAll(
             Arb.int(0..999_999)
         ) { chapterIndex ->
@@ -131,14 +132,14 @@ class UrlIndexExtractionPropertyTest : StringSpec({
         val url = "file:///path/to/file.epub#chapter/0"
         val extractedIndex = extractChapterIndexFromUrl(url)
         
-        extractedIndex shouldNotBe null
+        extractedIndex.shouldNotBeNull()
         extractedIndex shouldBe 0
     }
     
     /**
      * Verify extraction works with large indices.
      */
-    "extraction works with large indices".config(invocations = 50) {
+    "extraction works with large indices" {
         checkAll(
             Arb.int(100_000..999_999)
         ) { chapterIndex ->

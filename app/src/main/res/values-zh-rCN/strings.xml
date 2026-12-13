@@ -376,6 +376,7 @@
     <string name="source_migration_concurrency_label">并发数</string>
     <string name="favourites_category_empty">分类为空</string>
     <string name="read_later">稍后阅读</string>
+    <string name="favourites_category_later">稍后</string>
     <string name="updates">更新内容</string>
     <string name="text_feed_holder">在读作品的新章节将在这里显示</string>
     <string name="search_results">搜索结果</string>
@@ -3295,6 +3296,8 @@
     <string name="trust_and_add">信任并添加</string>
     <string name="trust_extension_repository">信任仓库指纹</string>
     <string name="trust_extension_repository_message">仓库: %1$s\n网站: %2$s\nSHA-256 指纹:\n%3$s\n\n请在信任此仓库前与发布者核实该指纹。</string>
+    <string name="trust_extension_repository_address_title">信任这个仓库？</string>
+    <string name="trust_extension_repository_without_fingerprint_message">仓库：%1$s\n仓库地址：%2$s\n\n此仓库未提供可供核对的 SHA-256 签名指纹。请确认你认识并信任这个地址后再添加。</string>
     <string name="tts_audio_cache">TTS 音频缓存</string>
     <string name="tts_audio_cache_limit">TTS 音频缓存限制</string>
     <string name="two_page_scroll_sensitivity">双页滚动灵敏度</string>
@@ -3906,6 +3909,13 @@
     <string name="sort_by_added_date">添加时间</string>
     <string name="sort_by_title">名称</string>
     <string name="sort_by_last_read">上次阅读</string>
+    <string name="favourites_watching">在看</string>
+    <string name="favourites_rewatching">重看</string>
+    <string name="favourites_unwatched">未观看</string>
+    <string name="favourites_new_episodes">新剧集</string>
+    <string name="favourites_last_watched">最近观看</string>
+    <string name="favourites_previously_watched">很久以前观看</string>
+    <string name="favourites_episodes_left">剩余集数</string>
     <string name="sort_by_rating">评分</string>
     <string name="export">导出</string>
     <string name="sort">排序</string>
@@ -4824,4 +4834,6 @@
     <string name="tts_voice_synthesis_failed">语音引擎无法生成音频。</string>
     <string name="video_auto_picture_in_picture">自动进入画中画</string>
     <string name="details_video_remaining_time">剩余 %1$s</string>
+    <string name="browser_history_back">返回上一网页</string>
+    <string name="browser_history_forward">前往下一网页</string>
 </resources>

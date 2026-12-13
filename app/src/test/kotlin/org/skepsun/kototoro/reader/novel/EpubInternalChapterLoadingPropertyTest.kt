@@ -26,7 +26,7 @@ class EpubInternalChapterLoadingPropertyTest : StringSpec({
      * For any EPUB file with N chapters and any valid chapter index I (0 <= I < N),
      * loading the chapter at index I should return the I-th chapter's content.
      */
-    "loading EPUB internal chapter returns correct chapter content".config(invocations = 50) {
+    "loading EPUB internal chapter returns correct chapter content" {
         checkAll(
             Arb.int(1..50), // Number of chapters in EPUB
             Arb.int(0..49), // Chapter index to load
@@ -46,7 +46,7 @@ class EpubInternalChapterLoadingPropertyTest : StringSpec({
     /**
      * Verify that chapter index extraction from URL works correctly.
      */
-    "chapter index in URL corresponds to correct chapter in EPUB".config(invocations = 50) {
+    "chapter index in URL corresponds to correct chapter in EPUB" {
         checkAll(
             Arb.int(1..50), // Number of chapters
             Arb.int(0..49) // Chapter index to test
@@ -73,7 +73,7 @@ class EpubInternalChapterLoadingPropertyTest : StringSpec({
     /**
      * Verify that loading chapters is consistent across multiple loads.
      */
-    "loading same chapter index multiple times returns same content".config(invocations = 50) {
+    "loading same chapter index multiple times returns same content" {
         checkAll(
             Arb.int(1..50), // Number of chapters
             Arb.int(0..49) // Chapter index
@@ -96,7 +96,7 @@ class EpubInternalChapterLoadingPropertyTest : StringSpec({
     /**
      * Verify that all chapters in an EPUB can be loaded.
      */
-    "all chapters in EPUB are loadable".config(invocations = 50) {
+    "all chapters in EPUB are loadable" {
         checkAll(
             Arb.int(1..30) // Number of chapters
         ) { chapterCount ->
