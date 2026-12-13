@@ -563,3 +563,20 @@ original timestamp under local IDs, and ignored an unmatched work. A
 second exchange after reopening both databases applied zero updates.
 This is a localhost test, not evidence of physical network permission,
 discovery, QR camera behavior, final packages or Drive coexistence.
+
+## Linux desktop identity restart check
+
+Use a built `desktop-app.jar`, JDK 17 or newer, and the runtime JARs for
+Kotlin stdlib, JNA, and Bouncy Castle (provider, PKIX and util). With the
+`dbus-run-session`, `gnome-keyring-daemon` and `secret-tool` commands
+available, run:
+
+    tools/lan-sync/verify-linux-desktop-keyring.sh '<absolute desktop and dependency classpath>'
+
+The fixture launches three JVMs against separate D-Bus sessions and Secret
+Service processes within the same throwaway home: create a LAN identity,
+reopen it and compare the certificate fingerprint, then clear that slot.
+It checks that the temporary app profile contains only an empty lock file.
+No normal login keyring, app profile, Drive credential, or network is used.
+This verifies the Linux credential backend across process restarts, not a
+desktop installer, discovery, or transfer to a separate machine.
