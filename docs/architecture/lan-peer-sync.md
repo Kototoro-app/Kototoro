@@ -352,3 +352,25 @@ accessed or changed by the LAN flow. Reconnect does not depend on the optional
 native pairing library. This remains an experimental manual path; the iOS
 and desktop reconnect UI, real-device pairing/discovery, and release
 packaging still require acceptance.
+
+## iOS paired-device settings
+
+The independent `LAN_SYNC_EXPERIMENTAL_UI` setting now also exposes paired
+devices without requiring the optional native PAKE module for reconnect.
+The page reads only device-local grants, shares the same prefix label as
+Android, and lets the user pick a peer and a Wi-Fi/Ethernet interface.
+It shows an ephemeral IPv4 address/port for a one-shot listener or connects
+to a manually entered on-link IPv4 address. The full pinned certificate and
+the bilateral readiness exchange still authorize all transfer, not the
+short label or address. Nothing is broadcast, and leaving the page,
+backgrounding the app, or forgetting the peer cancels its open transport.
+The iOS local-network dialog can appear while the scene is inactive;
+the attempt is cancelled on background rather than on this temporary state.
+
+The iOS app built for simulator with reconnect enabled, and an isolated
+simulator app rendered the real setting with a fresh device Keychain. A
+separate iOS Simulator ↔ JDK loopback fixture exercised the native pinned
+TLS connection and the versioned readiness exchange into Kotlin/Room using
+empty libraries. This is not a test of iOS ↔ Android on actual Wi-Fi; real
+non-empty transfers, OS permission denial/recovery, camera, desktop and
+production packaging remain required.

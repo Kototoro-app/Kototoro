@@ -54,6 +54,8 @@ final class IosLanPeerTrust {
         try write(pins)
     }
 
+    var localLabel: String { String(localPin.prefix(12)) }
+
     func approvedPeers() throws -> [String] { try read().sorted() }
 
     @discardableResult
@@ -92,7 +94,7 @@ final class IosLanPeerTrust {
     /** Listen for precisely one already approved peer; forget stops listening and closes its channels. */
     func withPairedListener<Value>(
         peer: String, on host: NWEndpoint.Host, port: NWEndpoint.Port = .any, interface: NWInterface,
-        onState: @escaping @MainActor (NWListener.State) -> Void,
+        onState: @escaping @MainActor (NWListener.State, NWEndpoint.Port?) -> Void,
         process: @escaping @MainActor (LanProgressTlsChannel) async -> Void,
         use: (NWListener) async throws -> Value
     ) async throws -> Value {
@@ -116,7 +118,9 @@ final class IosLanPeerTrust {
         defer { stop() }
         let token = try track(peer, stop)
         defer { untrack(peer, token: token) }
-        listener.stateUpdateHandler = { state in Task { @MainActor in onState(state) } }
+        listener.stateUpdateHandler = { [weak listener] state in
+            Task { @MainActor in onState(state, listener?.port) }
+        }
         listener.start(queue: transport.queue)
         let value = try await withTaskCancellationHandler { try await use(listener) } onCancel: { listener.cancel() }
         try Task.checkCancellation()

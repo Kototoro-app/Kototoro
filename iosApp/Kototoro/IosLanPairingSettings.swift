@@ -144,7 +144,7 @@ private struct LanPairingControls: View {
             Section("已配对设备") {
                 if flow.approvedPins.isEmpty { Text("暂无已配对设备").foregroundStyle(.secondary) }
                 ForEach(flow.approvedPins, id: \.self) { pin in
-                    LabeledContent("设备指纹", value: "…\(pin.suffix(12))")
+                    LabeledContent("设备编号", value: String(pin.prefix(12)))
                         .swipeActions {
                             Button("忘记", role: .destructive) {
                                 do { try flow.forget(pin) }
@@ -220,6 +220,206 @@ private struct LanPairingControls: View {
         filter.message = Data(text.utf8)
         guard let image = filter.outputImage else { return nil }
         return CIContext().createCGImage(image, from: image.extent)
+    }
+}
+#endif
+
+#if LAN_SYNC_EXPERIMENTAL_UI
+import KototoroShared
+import Network
+import SwiftUI
+
+/** Foreground reconnect is independent of the optional native pairing module. */
+struct IosLanSyncSettings: View {
+    @ObservedObject var model: LibraryModel
+    @ObservedObject var sources = SourcesModel.shared
+    @Environment(\.scenePhase) private var phase
+
+    @State private var trust: IosLanPeerTrust?
+    @State private var peers: [String] = []
+    @State private var peer: String?
+    @State private var confirmingForget = false
+    @State private var interfaces: [NWInterface] = []
+    @State private var selected: NWInterface?
+    @State private var monitor: NWPathMonitor?
+    @State private var address = ""
+    @State private var port = ""
+    @State private var listening: String?
+    @State private var job: Task<Void, Never>?
+    @State private var generation = UUID()
+    @State private var report: IosLanProgressReport?
+    @State private var message: String?
+
+    var body: some View {
+        Form {
+            deviceSection
+            if let peer, let trust, let library = model.library {
+                connectionSection(peer: peer, trust: trust, library: library)
+            }
+            if let report {
+                Text("同步完成：更新 \(report.changed) 条，未匹配 \(report.skipped) 条。")
+            }
+            if let message { Text(message).foregroundStyle(.secondary) }
+        }
+        .navigationTitle("已配对设备（实验）")
+        .confirmationDialog("忘记所选设备？", isPresented: $confirmingForget, titleVisibility: .visible) {
+            Button("忘记设备", role: .destructive) {
+                guard let trust, let peer else { return }
+                do {
+                    try trust.forget(peer)
+                    peers = try trust.approvedPeers()
+                    self.peer = nil
+                    report = nil
+                } catch { message = "无法保存撤销，请重试。" }
+            }
+        } message: {
+            Text("再次同步前，需要重新配对。")
+        }
+        .task {
+            do {
+                let current = try IosLanPeerTrust()
+                peers = try current.approvedPeers()
+                trust = current
+            } catch { message = "无法读取设备身份，请确认设备已解锁。" }
+            startMonitor()
+        }
+        .onChange(of: peer) { _, _ in stop(); report = nil; message = nil }
+        .onChange(of: selected?.index) { _, _ in stop(); report = nil }
+        .onChange(of: phase) { _, value in
+            if value == .active { startMonitor() }
+            else if value == .background { disappear() }
+        }
+        .onDisappear { disappear() }
+    }
+
+    private var deviceSection: some View {
+        Section("已配对设备") {
+            if let trust { LabeledContent("本机编号", value: trust.localLabel) }
+            if peers.isEmpty {
+                Text("暂无已配对设备。请先在「局域网配对」中配对。").foregroundStyle(.secondary)
+            } else {
+                Picker("选择设备", selection: $peer) {
+                    Text("请选择").tag(nil as String?)
+                    ForEach(peers, id: \.self) { pin in
+                        Text("设备 \(pin.prefix(12))").tag(Optional(pin))
+                    }
+                }
+                .disabled(job != nil)
+                if peer != nil && job == nil {
+                    Button("忘记设备", role: .destructive) { confirmingForget = true }
+                }
+            }
+        }
+    }
+
+    private func connectionSection(peer: String, trust: IosLanPeerTrust, library: IosLibrary) -> some View {
+        Section {
+            Picker("网络接口", selection: $selected) {
+                Text("请选择").tag(nil as NWInterface?)
+                ForEach(interfaces, id: \.index) { interface in
+                    Text(interface.type == .wifi ? "Wi-Fi（\(interface.name)）" : "以太网（\(interface.name)）")
+                        .tag(Optional(interface))
+                }
+            }
+            .disabled(job != nil)
+
+            if job != nil {
+                if let listening {
+                    LabeledContent("同步地址", value: listening)
+                    Text("在另一台设备选择本机，再输入这个地址和端口。").foregroundStyle(.secondary)
+                } else {
+                    ProgressView("正在连接已配对设备…")
+                }
+                Button("取消同步", role: .cancel) { stop() }
+            } else if let selected {
+                Button("显示本机同步地址") {
+                    run { ids, token in
+                        try await IosLanReconnect.listen(trust: trust, peer: peer, interface: selected,
+                            library: library, enabledOnlineSources: ids) { host, port in
+                            guard generation == token else { return }
+                            listening = "\(host):\(port)"
+                        }
+                    }
+                }
+                TextField("局域网 IPv4 地址", text: $address)
+                    .keyboardType(.numbersAndPunctuation).textInputAutocapitalization(.never).autocorrectionDisabled()
+                TextField("端口", text: $port).keyboardType(.numberPad)
+                Button("同步阅读进度") {
+                    guard let number = UInt16(port), number != 0 else { return }
+                    let host = address
+                    run { ids, _ in
+                        try await IosLanReconnect.connect(trust: trust, peer: peer, address: host, port: number,
+                            interface: selected, library: library, enabledOnlineSources: ids)
+                    }
+                }
+                .disabled(address.isEmpty || UInt16(port) == nil || UInt16(port) == 0)
+            } else if interfaces.isEmpty {
+                Text("请连接 Wi-Fi 或以太网，再尝试同步。").foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("局域网连接")
+        } footer: {
+            Text("只与选定的已配对设备同步阅读进度，不需要登录 Google Drive。")
+        }
+    }
+
+    private func run(
+        _ operation: @escaping @MainActor ([String], UUID) async throws -> IosLanProgressReport
+    ) {
+        guard job == nil else { return }
+        let token = UUID()
+        let enabled = sources.sources.filter { $0.kind != "local" && sources.isEnabled($0) }.map(\.name)
+        generation = token
+        report = nil
+        message = nil
+        job = Task { @MainActor in
+            defer {
+                if generation == token { job = nil; listening = nil }
+            }
+            do {
+                let result = try await operation(enabled, token)
+                guard generation == token, !Task.isCancelled else { return }
+                report = result
+                if result.changed > 0 { await model.refresh() }
+            } catch {
+                guard generation == token, !Task.isCancelled else { return }
+                message = "同步失败。请确认对方仍在等待、地址正确，并检查系统局域网权限。"
+            }
+        }
+    }
+
+    private func stop() {
+        generation = UUID()
+        job?.cancel()
+        job = nil
+        listening = nil
+        address = ""
+        port = ""
+    }
+
+    private func startMonitor() {
+        guard phase == .active, monitor == nil else { return }
+        let watcher = NWPathMonitor()
+        monitor = watcher
+        watcher.pathUpdateHandler = { path in
+            let eligible = path.availableInterfaces.filter {
+                if case .ipv4? = IosLanOnLink.localHost(on: $0) { return true }
+                return false
+            }
+            Task { @MainActor in
+                guard monitor === watcher else { return }
+                interfaces = eligible
+                if let selected, !eligible.contains(selected) { self.selected = nil }
+                if selected == nil, eligible.count == 1 { selected = eligible.first }
+            }
+        }
+        watcher.start(queue: DispatchQueue(label: "org.kototoro.lan.sync.interface"))
+    }
+
+    private func disappear() {
+        monitor?.cancel()
+        monitor = nil
+        stop()
     }
 }
 #endif

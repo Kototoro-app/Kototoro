@@ -1,5 +1,6 @@
 import Foundation
 import KototoroShared
+import Network
 
 /** Wraps only a channel built by the pinned TLS transport. No listener is started here. */
 private final class IosLanProgressSocket: IosLanProgressPipe {
@@ -55,5 +56,60 @@ enum IosLanPeerSync {
         } onCancel: {
             channel.cancel()
         }
+    }
+}
+
+/** An already-paired peer, numeric on-link IPv4 only. No service discovery or PAKE dependency. */
+@MainActor
+enum IosLanReconnect {
+    static func connect(
+        trust: IosLanPeerTrust, peer: String, address: String, port: UInt16,
+        interface: NWInterface, library: IosLibrary, enabledOnlineSources: [String]
+    ) async throws -> IosLanProgressReport {
+        guard let ip = IPv4Address(address), ip.rawValue.map(String.init).joined(separator: ".") == address,
+              let endpointPort = NWEndpoint.Port(rawValue: port), endpointPort != .any,
+              IosLanOnLink.permits(.ipv4(ip), on: interface) else { throw LanTlsError.nonLocalEndpoint }
+        return try await trust.withDialedChannel(peer: peer, host: .ipv4(ip), port: endpointPort,
+                                                 interface: interface) { channel in
+            try await IosLanPeerSync.exchange(channel: channel, library: library, initiator: true,
+                                             enabledOnlineSources: enabledOnlineSources)
+        }
+    }
+
+    static func listen(
+        trust: IosLanPeerTrust, peer: String, interface: NWInterface, library: IosLibrary,
+        enabledOnlineSources: [String], publish: @escaping @MainActor (String, UInt16) -> Void
+    ) async throws -> IosLanProgressReport {
+        guard case .ipv4(let ip)? = IosLanOnLink.localHost(on: interface) else { throw LanTlsError.nonLocalEndpoint }
+        let address = ip.rawValue.map(String.init).joined(separator: ".")
+        let (stream, reply) = AsyncThrowingStream<IosLanProgressReport, Error>.makeStream(bufferingPolicy: .bufferingOldest(1))
+        let deadline = Task {
+            do {
+                try await Task.sleep(for: .seconds(90))
+                reply.finish(throwing: LanTlsError.timedOut)
+            } catch { /* scoped to this listener */ }
+        }
+        defer { deadline.cancel(); reply.finish() }
+        return try await trust.withPairedListener(peer: peer, on: .ipv4(ip), interface: interface, onState: { state, port in
+            switch state {
+            case .ready:
+                if let port, port != .any { publish(address, port.rawValue) }
+                else { reply.finish(throwing: LanTlsError.closed) }
+            case .failed(let error): reply.finish(throwing: error)
+            case .cancelled: reply.finish(throwing: LanTlsError.closed)
+            default: break // The OS may be waiting for Local Network permission.
+            }
+        }, process: { channel in
+            do {
+                let report = try await IosLanPeerSync.exchange(channel: channel, library: library, initiator: false,
+                                                               enabledOnlineSources: enabledOnlineSources)
+                reply.yield(report)
+                reply.finish()
+            } catch { reply.finish(throwing: error) }
+        }, use: { _ in
+            var iterator = stream.makeAsyncIterator()
+            guard let result = try await iterator.next() else { throw LanTlsError.closed }
+            return result
+        })
     }
 }
