@@ -1,0 +1,31 @@
+# LAN peer sync (design and implementation checklist)
+
+This draft begins the shared implementation for Android (phone and TV), Windows, macOS, Linux and iOS. The checked-in codec and reconciliation policy are platform-neutral. It is not a user-visible sync feature yet. Do not merge before every platform has its device-pairing and sync paths.
+
+## User flow
+
+Settings → Sync → Nearby devices → Add device. Either peer can show an expiring QR code and a human-enterable six-digit code at the same time. The other peer can scan the QR or choose the nearby device and type the code. Show identities and require confirmation before granting access. Provide an address-entry fallback for networks that block discovery. No Google account or fixed listening device is required. Any two paired online peers can sync without a third device. Discovery/listening stops when the platform suspends the app; background execution is not promised.
+
+On platforms without a camera, generating a QR works unchanged and typing the code is the alternative. Android TV should support the whole flow with a remote. The iOS scanner must request camera access only when used; code entry must work without it. For local discovery, use compatible DNS-SD/Bonjour service advertisements across all peers; advertise only an ephemeral discovery identity, protocol version and port, not data or secrets. Add scoped Android networking permissions and the iOS local-network usage and service declarations.
+
+## Trust and transport
+
+- Use a reviewed PAKE implementation with explicit key confirmation for the six-digit code and bind its transcript to both peer keys and to the protocol version. A visible code must not be sent in cleartext or used as a bearer credential. QR can carry a high-entropy one-time secret and authenticated identity data, but must require the same local confirmation. Do not implement custom cryptographic primitives.
+- Limit both pairing attempts per session and concurrent handshakes, expire after five minutes, and consume the invitation on completion/cancellation. Store a per-device identity and pair authorization in secure storage. Forgetting a device revokes further exchange; it does not delete data imported earlier.
+- Only authenticated, authorized sessions may reach the wire codec. Enforce length limits before allocating or buffering; apply timeouts and validate every batch. Local-only means no port forwarding or internet relay; validate reachability/interface, not just the user-entered address. Untrusted discovery metadata cannot grant access. Do not use any Google or extension credential for LAN authorization.
+- Platform socket/discovery, QR/permissions, cryptographic dependency selection and interoperability tests are release gates, not implemented in this commit.
+
+## Data scope and Drive coexistence
+
+- V1 data is history and playback/reading progress, including deletion markers, for online items recognizable on the receiving device. The wire envelope is distinct from Drive and WebDAV. It does not accept entire backups, settings, local paths, extension packages/accounts, cookies, downloads or OAuth credentials. Treat identity text as data; never open peer-supplied URLs or use them to auto-install sources. Export only stable canonical public URLs and skip URLs that are signed, credentialed, private or otherwise unsafe; batch and bound payloads. Existing source identity resolution decides whether a record can be applied; unsupported items must not trigger a remote lookup.
+- Reuse the local library merge semantics shared with Drive and its identity mapping. Incoming record IDs are not local database keys. Serialize local reconciliation in a transaction per batch shared with Drive's apply path; use row-level timestamps, preserve delete markers and preserve any newer edit made between download and apply. Never use the arrival time as a progress timestamp. Do not use largest episode/page as newest. Do not let imported batches overwrite unrelated content metadata. Deterministic tie-breaking, interrupted transfers, and retries must be covered.
+- LAN has a separate opt-in and stays independent of Drive/WebDAV selection. If Drive is also enabled on a device, explicitly explain at setup that the normal Drive sync can upload progress received from other paired devices. LAN does not grant any peer Drive authority and does not change or trigger a new OAuth login. Existing devices can continue syncing while a peer is offline. Repeated exchanges of unchanged records must converge without dirtying rows.
+- V1 should prefer automatic synchronization on foreground/connection, with a manual sync action for diagnosis and fallback.
+
+## Release gates
+
+- [x] Shared bounded wire format and reconciliation tests, with original progress timestamps, deletion markers and 64-bit IDs.
+- [ ] Authenticated pairing and persistent trust, with QR and code paths, timeout/replay/wrong-code/revocation tests.
+- [ ] Shared bidirectional exchange integrated with platform storage, concurrent Drive apply, offline/reordering and peer retries.
+- [ ] Android phone/TV, Windows/macOS/Linux and iOS device discovery, address fallback, controls and packaging.
+- [ ] Real device round-trip: PC off, Android TV signed out, Android phone ↔ TV ↔ iOS, including first-pair denial and reconnect; bridge phone to Drive without regressions. Also verify desktop peers from each supported OS pair and exchange.
