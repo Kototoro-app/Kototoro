@@ -55,6 +55,9 @@ jobs:
             -dname "CN=Debug, OU=Debug, O=Debug, L=Debug, S=Debug, C=US"
         fi
     
+    - name: Prepare checked LAN pairing component
+      run: bash .github/scripts/prepare-android-lan-sync.sh
+
     - name: Build Release APK
       run: |
         ./gradlew :app:assembleRelease --no-daemon --stacktrace \

@@ -70,6 +70,26 @@ else
     jvm_settings=(KOTOTORO_JVM=0)
 fi
 
+lan_bundle="${KOTOTORO_LAN_SYNC_XCFRAMEWORK:-}"
+lan_settings=()
+if [[ -n "$lan_bundle" ]]; then
+    lan_bundle="$(cd "$lan_bundle" && pwd)"
+    slice="$lan_bundle/ios-arm64"
+    test -f "$slice/libKototoroLanPakeNative.a"
+    test -f "$slice/Headers/module.modulemap"
+    test -f "$slice/Headers/kototoro_lan_pake.h"
+    test -s "$lan_bundle/MbedTLS-LICENSE.txt"
+    test -s "$lan_bundle/TF-PSA-Crypto-LICENSE.txt"
+    platforms="$(otool -l "$slice/libKototoroLanPakeNative.a" | awk '$1 == "platform" { print $2 }' | sort -u)"
+    if [[ "$platforms" != "2" ]]; then
+        echo "Expected the iOS device LAN pairing slice; simulator archives are not accepted." >&2
+        exit 1
+    fi
+    lan_settings=(KOTOTORO_LAN_SWIFT_CONDITION=LAN_SYNC_AVAILABLE
+        "KOTOTORO_LAN_HEADERS=$slice/Headers" "KOTOTORO_LAN_LDFLAGS=$slice/libKototoroLanPakeNative.a")
+    derived="$derived-LAN"
+fi
+
 archive="iosApp/build/Kototoro-Release-$variant.xcarchive"
 # The JVM resource phase merges into the existing bundle, so a previous archive's files would survive.
 rm -rf "$archive" "$derived/Build/Intermediates.noindex/ArchiveIntermediates"
@@ -77,11 +97,15 @@ xcodebuild -project "$project" -scheme Kototoro \
     -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
     -derivedDataPath "$derived" -archivePath "$archive" \
     CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-    "${jvm_settings[@]}" MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$build_number" \
+    "${jvm_settings[@]}" ${lan_settings[@]+"${lan_settings[@]}"} MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$build_number" \
     KOTOTORO_UPDATE_CHANNEL="$update_channel" \
     archive
 
 app="$archive/Products/Applications/Kototoro.app"
+if [[ -n "$lan_bundle" ]]; then
+    mkdir -p "$app/Licenses/LanPairing"
+    cp "$lan_bundle/MbedTLS-LICENSE.txt" "$lan_bundle/TF-PSA-Crypto-LICENSE.txt" "$app/Licenses/LanPairing/"
+fi
 if [[ -n "$runtime" ]]; then
     if [[ ! -f "$app/jvm/java_bundle/lib/modules" || ! -f "$app/jvm/sources/config.json" ]]; then
         echo "JVM resources are missing from the app bundle." >&2

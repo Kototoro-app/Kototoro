@@ -1,4 +1,8 @@
-#if LAN_SYNC_EXPERIMENTAL_UI && canImport(KototoroLanPakeNative)
+#if LAN_SYNC_AVAILABLE && !canImport(KototoroLanPakeNative)
+#error("LAN sync requires the native pairing module")
+#endif
+
+#if (LAN_SYNC_AVAILABLE || LAN_SYNC_EXPERIMENTAL_UI) && canImport(KototoroLanPakeNative)
 import AVFoundation
 import CoreImage
 import CoreImage.CIFilterBuiltins
@@ -6,7 +10,7 @@ import Network
 import SwiftUI
 import VisionKit
 
-/** Opt-in development build only. This does not start LAN sync or modify Drive. */
+/** Pairing starts only from an explicit action and does not modify Drive. */
 struct IosLanPairingSettings: View {
     @Environment(\.scenePhase) private var phase
     @State private var coordinator: IosLanPairingFlow?
@@ -382,7 +386,7 @@ private struct LanPairingCamera: UIViewControllerRepresentable {
 }
 #endif
 
-#if LAN_SYNC_EXPERIMENTAL_UI
+#if LAN_SYNC_AVAILABLE || LAN_SYNC_EXPERIMENTAL_UI
 import KototoroShared
 import Network
 import SwiftUI
