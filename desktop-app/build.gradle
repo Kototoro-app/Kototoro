@@ -755,6 +755,56 @@ def prepareLinuxResources = tasks.register('prepareLinuxResources', Copy) {
     from(runtimePins) { into 'common' }
     into linuxResources
 }
+// Native pairing is an explicit distribution input, separate from the profile and library search path.
+def desktopLanArtifact = providers.gradleProperty('desktopLanPairingArtifact').map { file(it) }.orNull
+if (desktopLanArtifact != null) {
+    def name = System.mapLibraryName('kototoro_lan_pairing')
+    def os = System.getProperty('os.name').toLowerCase(Locale.ROOT)
+    def arch = System.getProperty('os.arch') in ['aarch64', 'arm64'] ? 'arm64' : 'x86_64'
+    def target = os.contains('mac') ? "macos-${arch}" : os.contains('win') ? 'windows-x86_64' : 'linux'
+    def output = layout.buildDirectory.dir('desktop-lan-native')
+    def nativeFile = new File(desktopLanArtifact, "lib/${name}")
+    def notices = ['licenses/MbedTLS-LICENSE.txt', 'licenses/TF-PSA-Crypto-LICENSE.txt']
+    def required = ["lib/${name}".toString(), 'BUILD-INFO.txt'] + notices
+    def stageDesktopLanNative = tasks.register('stageDesktopLanNative', Sync) {
+        inputs.dir(desktopLanArtifact)
+        inputs.property('target', target)
+        from(nativeFile)
+        from(notices.collect { new File(desktopLanArtifact, it) }) { into 'licenses' }
+        into output
+        doFirst {
+            def receipt = new File(desktopLanArtifact, 'SHA256SUMS')
+            def info = new File(desktopLanArtifact, 'BUILD-INFO.txt')
+            if (!receipt.isFile() || !info.isFile() || !info.readLines('UTF-8').contains("target=${target}".toString()) ||
+                    (os.contains('win') && arch != 'x86_64') ||
+                    (target == 'linux' && !info.readLines('UTF-8').contains(arch == 'arm64' ? 'aarch64' : arch))) {
+                throw new GradleException('Provide a complete LAN pairing artifact for this desktop architecture')
+            }
+            def entries = receipt.readLines('UTF-8')
+            for (def relative : required) {
+                def source = new File(desktopLanArtifact, relative)
+                if (!source.isFile() || !source.toPath().toRealPath().startsWith(desktopLanArtifact.toPath().toRealPath())) {
+                    throw new GradleException("Missing desktop LAN pairing artifact file: ${relative}")
+                }
+                def checksum = java.security.MessageDigest.getInstance('SHA-256').digest(source.bytes).encodeHex().toString()
+                if (!entries.contains("${checksum}  ./${relative}".toString())) {
+                    throw new GradleException("Invalid SHA-256 for desktop LAN pairing artifact: ${relative}")
+                }
+            }
+        }
+        doLast {
+            new File(output.get().asFile, 'SHA256').write(
+                java.security.MessageDigest.getInstance('SHA-256').digest(nativeFile.bytes).encodeHex().toString() + '\n', 'UTF-8')
+        }
+    }
+    [prepareWindowsResources, prepareMacosResources, prepareLinuxResources].each { resourcesTask ->
+        resourcesTask.configure {
+            dependsOn stageDesktopLanNative
+            from(output) { into 'common/lan-pairing' }
+        }
+    }
+}
+
 def prepareDistributionResources = bundleLinuxRuntime ? prepareLinuxResources :
     (bundleMacosRuntime ? prepareMacosResources : prepareWindowsResources)
 
@@ -839,6 +889,31 @@ tasks.matching { it.name == 'createDistributable' }.configureEach {
             def (signed, signOutput) = codesign(['--force', '--deep', '--sign', '-', app.absolutePath])
             def (verified, verifyOutput) = codesign(['--verify', '--deep', '--strict', app.absolutePath])
             if (signed != 0 || verified != 0) throw new GradleException("Cannot ad-hoc sign ${app}: ${signOutput}${verifyOutput}")
+        }
+        if (desktopLanArtifact != null) {
+            def lan = new File(app, 'Contents/app/resources/lan-pairing')
+            def library = new File(lan, 'libkototoro_lan_pairing.dylib')
+            def receipt = new File(lan, 'SHA256')
+            if (!library.isFile() || !receipt.isFile()) {
+                throw new GradleException('The packaged macOS app is missing the LAN library or its receipt')
+            }
+            // jpackage/codesign rewrites the Mach-O signature. The loader checks the shipped bytes, not the
+            // unsigned input. Reseal only the outer app after updating the receipt; --deep would rewrite the dylib.
+            def digest = { java.security.MessageDigest.getInstance('SHA-256').digest(library.bytes).encodeHex().toString() }
+            def signedDigest = digest()
+            if (receipt.getText('UTF-8').trim() != signedDigest) {
+                def (infoStatus, signatureInfo) = codesign(['--display', '--verbose=2', app.absolutePath])
+                if (infoStatus != 0 || !signatureInfo.readLines().contains('Signature=adhoc')) {
+                    throw new GradleException('Cannot reseal a non-ad-hoc macOS app; generate its LAN receipt before final signing')
+                }
+                receipt.write(signedDigest + '\n', 'UTF-8')
+                def (resealed, sealOutput) = codesign(['--force', '--sign', '-', app.absolutePath])
+                if (resealed != 0) throw new GradleException("Cannot reseal the LAN receipt: ${sealOutput}")
+            }
+            def (verified, verifyOutput) = codesign(['--verify', '--deep', '--strict', app.absolutePath])
+            if (verified != 0 || digest() != signedDigest) {
+                throw new GradleException("Cannot verify the signed LAN library and app: ${verifyOutput}")
+            }
         }
     }
 }
