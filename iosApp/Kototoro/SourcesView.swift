@@ -350,6 +350,7 @@ struct SourcesView: View {
                     switch route {
                     case .catalog: SourceCatalogView(library: library, model: model)
                     case .market: RepositoriesView()
+                    case .marketSources: RepositoriesView(opensInstalledSources: true)
                     }
                 }
                 .navigationDestination(for: SourceRoute.self) { route in
@@ -470,7 +471,9 @@ struct SourceCatalogView: View {
         return DisplaySources(sections: result, newSourceCount: newCount)
     }
 
-    private var disabledCount: Int { model.sources.reduce(0) { !model.isEnabled($1) ? $0 + 1 : $0 } }
+    private var disabledCount: Int {
+        model.sources.filter { $0.kind != "local" && (showAdult || !$0.isAdult) && !model.isEnabled($0) }.count
+    }
     private var isKindSelected: Bool { kind != nil }
 
     /// Grouping by content type only means something while every kind is shown; a single kind groups by source
@@ -726,7 +729,7 @@ struct SourceCatalogView: View {
     }
 
     private var disabledFooter: some View {
-        NavigationLink { RepositoriesView(startTab: 2) } label: {
+        NavigationLink(value: SourceCatalogRoute.marketSources) {
             Label("\(disabledCount) 个来源未启用 · 管理来源", systemImage: "slider.horizontal.3")
                 .font(.footnote)
         }
@@ -827,7 +830,7 @@ extension SourcesView {
 }
 
 /// A value push stays open when installing a site removes the home page's first-run link.
-enum SourceCatalogRoute: Hashable { case catalog, market }
+enum SourceCatalogRoute: Hashable { case catalog, market, marketSources }
 
 struct SourceRoute: Hashable {
     let source: IosSource

@@ -193,7 +193,7 @@ struct MissingSourcesView: View {
                     }
                 }
                 Section {
-                    NavigationLink("添加仓库或站点配置") { RepositoriesView(startTab: 1) }
+                    NavigationLink("添加仓库或站点配置") { RepositoriesView(repositoryList: true) }
                     ForEach(repositories.repositoryErrors.keys.sorted(), id: \.self) { key in
                         Text("仓库读取失败：\(repositories.repositoryErrors[key] ?? "")")
                             .font(.footnote).foregroundStyle(.red)

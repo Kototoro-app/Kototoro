@@ -15,7 +15,6 @@ struct RepositoriesView: View {
     @State private var stagedImport: RepositoryImportResult?
     @State private var installOffer: RepositoryImportResult?
     @State private var incomingHandled = false
-    @State private var tab = 0
     @State private var query = ""
     @State private var searching = false
     @State private var addingRepository = false
@@ -23,26 +22,27 @@ struct RepositoriesView: View {
     @State private var importingFile = false
     @State private var selection: ExtensionSelection?
     @State private var removingRepository: IosRepository?
-    @AppStorage("extensions.filter.languages") private var storedLanguages = Data()
-    @AppStorage("extensions.filter.ecosystem") private var ecosystem = ""
     @AppStorage("sources.showAdult") private var showAdult = false
     @State private var removingSite: IosSource?
     let incoming: String?
     private let management: Bool
-    private var isMarket: Bool { tab == 0 && !management }
+    private let repositoryList: Bool
+    private let opensInstalledSources: Bool
+    private var isMarket: Bool { !repositoryList && !management }
     /// Opens the add sheet with this repository kind preselected (the browse tab's "add site" entry uses TVBOX).
     let addKind: String?
 
-    @State private var sourceScope = 0
-    init(incoming: String? = nil, addKind: String? = nil, startTab: Int = 0, management: Bool = false) {
+    init(incoming: String? = nil, addKind: String? = nil, repositoryList: Bool = false,
+         management: Bool = false, opensInstalledSources: Bool = false) {
         self.incoming = incoming; self.addKind = addKind; self.management = management
-        _tab = State(initialValue: startTab)
+        self.repositoryList = repositoryList; self.opensInstalledSources = opensInstalledSources
     }
 
     private var mainContent: some View {
         Group {
             if isMarket {
                 PluginMarketContent(rows: model.rows, repositoriesEmpty: model.saved.isEmpty,
+                                    opensInstalledSources: opensInstalledSources,
                                     resuming: !showingManagement && !addingRepository && !shouldPresentOffer && selection == nil,
                                     onAdd: { addingRepository = true },
                                     onInspect: { row, key in selection = ExtensionSelection(id: row.id, runtimeKey: key) })
@@ -50,7 +50,7 @@ struct RepositoriesView: View {
                 maintenanceList
             }
         }
-        .navigationTitle(isMarket ? "插件市场" : management ? "插件管理" : tab == 1 ? "仓库管理" : "管理来源")
+        .navigationTitle(isMarket ? "插件市场" : management ? "插件管理" : "仓库管理")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(management)
         .toolbar {
@@ -199,54 +199,6 @@ struct RepositoriesView: View {
 
     private var maintenanceList: some View {
         List {
-            if !management && tab == 2 {
-                Section {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Picker("来源状态", selection: $sourceScope) {
-                            Text("全部").tag(0); Text("已启用").tag(1); Text("未启用").tag(2)
-                        }
-                        .pickerStyle(.segmented)
-                        .accessibilityIdentifier("source.scope")
-                        GlassEffectContainer(spacing: 8) {
-                            HStack(spacing: 8) {
-                                Menu {
-                                    Button("全部语言") { setLanguages([]) }
-                                        .accessibilityIdentifier("extension.language.all")
-                                    Section("可多选，匹配任一种语言") {
-                                        ForEach(languages, id: \.self) { code in
-                                            Toggle(ExtensionLanguage.title(code), isOn: languageBinding(code))
-                                                .accessibilityIdentifier("extension.language.option.\(code)")
-                                        }
-                                    }
-                                } label: {
-                                    Label(languageSelectionTitle, systemImage: "globe")
-                                }.menuActionDismissBehavior(.disabled)
-                                    .buttonStyle(.glass).controlSize(.small)
-                                    .accessibilityLabel(String(localized: "筛选语言，当前") + (selectedLanguageTitles.isEmpty
-                                        ? String(localized: "全部语言") : selectedLanguageTitles.joined(separator: "、")))
-                                    .accessibilityIdentifier("extension.language")
-                                if !selectedLanguages.isEmpty {
-                                    Button("重置") { setLanguages([]) }
-                                        .font(.subheadline).accessibilityIdentifier("extension.language.reset")
-                                }
-                                // The ecosystem choice lives in the toolbar menu and persists; show it here so a list
-                                // narrowed to one ecosystem never looks like missing extensions.
-                                if let selected = ExtensionEcosystem(rawValue: ecosystem) {
-                                    Button { ecosystem = "" } label: {
-                                        Label(selected.title, systemImage: "xmark.circle.fill")
-                                    }
-                                    .buttonStyle(.glass).controlSize(.small)
-                                    .accessibilityLabel("仅显示\(selected.title)，点按清除")
-                                    .accessibilityIdentifier("extension.ecosystem.clear")
-                                }
-                                Spacer()
-                            }
-                        }
-                    }
-                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-                    .listRowBackground(Color.clear)
-                }
-            }
             if !library.missingSources.isEmpty {
                 Section {
                     NavigationLink { MissingSourcesView() } label: {
@@ -266,15 +218,13 @@ struct RepositoriesView: View {
             }
             if management {
                 managementSections
-            } else if tab == 2 {
-                sourceSections
             } else {
                 repositorySections
             }
         }
         .listStyle(.insetGrouped)
         .searchable(text: $query, isPresented: $searching, placement: .navigationBarDrawer(displayMode: .automatic),
-                    prompt: management ? "搜索已安装插件" : tab == 2 ? "搜索来源" : "搜索仓库")
+                    prompt: management ? "搜索已安装插件" : "搜索仓库")
     }
 
     @ViewBuilder private var managementSections: some View {
@@ -317,89 +267,10 @@ struct RepositoriesView: View {
                 Button("从文件安装", systemImage: "doc.badge.plus") { importingFile = true }
                     .disabled(model.busy || NativeSourceTransport.isFixtureRuntime)
                     .accessibilityIdentifier("repository.importFile")
-                NavigationLink { RepositoriesView(startTab: 1) } label: {
+                NavigationLink { RepositoriesView(repositoryList: true) } label: {
                     Label("仓库管理", systemImage: "square.stack")
                 }.accessibilityIdentifier("market.repositories")
-                NavigationLink { RepositoriesView(startTab: 2) } label: {
-                    Label("管理来源", systemImage: "list.bullet")
-                }.accessibilityIdentifier("market.sources")
                 Toggle("显示成人内容", isOn: $showAdult)
-            }
-        }
-    }
-
-    private var selectedLanguages: Set<String> {
-        (try? JSONDecoder().decode(Set<String>.self, from: storedLanguages)) ?? []
-    }
-    private func setLanguages(_ codes: Set<String>) {
-        if let data = try? JSONEncoder().encode(codes.sorted()) { storedLanguages = data }
-    }
-    private var selectedLanguageTitles: [String] {
-        selectedLanguages.sorted().map(ExtensionLanguage.title)
-    }
-    private var languageSelectionTitle: String {
-        if selectedLanguages.isEmpty { return String(localized: "全部语言") }
-        if selectedLanguages.count > 2 { return String(localized: "已选 \(selectedLanguages.count) 种语言") }
-        return selectedLanguageTitles.joined(separator: "、")
-    }
-    private func languageBinding(_ code: String) -> Binding<Bool> {
-        Binding(get: { selectedLanguages.contains(code) }, set: { selected in
-            var codes = selectedLanguages
-            if selected { codes.insert(code) }
-            else { codes.remove(code) }
-            setLanguages(codes)
-        })
-    }
-    private var languages: [String] {
-        let codes = Set(model.availableLanguages).union(selectedLanguages)
-        let preferred = ["zh", "en", "ja", "ko", "all"]
-        return preferred.filter(codes.contains) + codes.subtracting(preferred).sorted {
-            ExtensionLanguage.title($0).localizedStandardCompare(ExtensionLanguage.title($1)) == .orderedAscending
-        }
-    }
-    /// Every source with its switch, grouped by the extension or plugin providing it (native sites together),
-    /// filtered by the same search, language, ecosystem and adult settings as the extension list.
-    @ViewBuilder private var sourceSections: some View {
-        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        // Installed rows carry the readable title (repository name for plugins, whose host reply has none).
-        let titles = Dictionary(model.rows.filter { $0.installed != nil }.map { ($0.packageName, $0.title) },
-                                uniquingKeysWith: { first, _ in first })
-        let visible = sources.sources.filter { source in
-            let key = SourceFilterOption.ecosystemKey(source)
-            let languageMatches = selectedLanguages.isEmpty || source.kind == "video" ||
-                selectedLanguages.contains { SourceLanguage.code(of: $0) == SourceLanguage.code(of: source.locale) } ||
-                SourceLanguage.title(source.locale) == String(localized: "多语言")
-            let state = sources.isEnabled(source)
-            return (ecosystem.isEmpty || key == ecosystem || (ecosystem == "JAR" && key == "JAR")) &&
-                (showAdult || !source.isAdult) && languageMatches &&
-                (sourceScope == 0 || (sourceScope == 1) == state) &&
-                (text.isEmpty || source.title.localizedCaseInsensitiveContains(text) ||
-                 source.name.localizedCaseInsensitiveContains(text) ||
-                 SourceLanguage.title(source.locale).localizedCaseInsensitiveContains(text))
-        }
-        let groups = Dictionary(grouping: visible) { source in
-            source.kind == "video" ? "TVBOX" : source.group.isEmpty ? source.ecosystem : source.group
-        }
-        let keys = groups.keys.sorted { lhs, rhs in
-            let left = lhs == "TVBOX" ? String(localized: "苹果 CMS / TVBox 站点") : titles[lhs] ?? lhs
-            let right = rhs == "TVBOX" ? String(localized: "苹果 CMS / TVBox 站点") : titles[rhs] ?? rhs
-            return left.localizedStandardCompare(right) == .orderedAscending
-        }
-        if sources.sources.isEmpty {
-            ContentUnavailableView("还没有来源", systemImage: "list.bullet.rectangle",
-                                   description: Text("安装扩展或添加影视站点后，可在这里逐个开启或关闭来源。"))
-                .listRowBackground(Color.clear)
-        } else if keys.isEmpty {
-            ContentUnavailableView.search(text: text).listRowBackground(Color.clear)
-        }
-        ForEach(keys, id: \.self) { key in
-            let members = (groups[key] ?? []).sorted {
-                ($0.locale, $0.title.lowercased()) < ($1.locale, $1.title.lowercased())
-            }
-            Section {
-                ForEach(members, id: \.name) { SourceToggleRow(source: $0) }
-            } header: {
-                SourceGroupHeader(title: key == "TVBOX" ? String(localized: "苹果 CMS / TVBox 站点") : titles[key] ?? key, members: members)
             }
         }
     }
@@ -1153,6 +1024,123 @@ private struct PluginMarketSite: Identifiable {
     }
 }
 
+// The website catalogue and the switchboard have independent searches and filters.
+private struct MarketInstalledSources: View {
+    @EnvironmentObject private var sources: SourcesModel
+    @AppStorage("sources.showAdult") private var showAdult = false
+    @AppStorage("extensions.filter.languages") private var storedLanguages = Data()
+    @State private var expanded: Bool
+    @State private var groupOverrides = [String: Bool]()
+    @State private var query = ""
+    @State private var sourceScope = 0
+    let rows: [ExtensionSummary]
+    let isVisible: Bool
+
+    init(rows: [ExtensionSummary], initiallyExpanded: Bool, isVisible: Bool) {
+        self.rows = rows
+        self.isVisible = isVisible
+        _expanded = State(initialValue: initiallyExpanded)
+    }
+
+    private var languages: Set<String> {
+        (try? JSONDecoder().decode(Set<String>.self, from: storedLanguages)) ?? []
+    }
+
+    private func languageBinding(_ code: String) -> Binding<Bool> {
+        Binding(get: { languages.contains(code) }, set: { enabled in
+            var next = languages
+            if enabled { next.insert(code) } else { next.remove(code) }
+            if let value = try? JSONEncoder().encode(next.sorted()) { storedLanguages = value }
+        })
+    }
+
+    var body: some View {
+        let installed = sources.sources.filter { $0.kind != "local" && (showAdult || !$0.isAdult) }
+        if isVisible && !installed.isEmpty {
+            Section {
+                Button {
+                    withAnimation(.snappy) { expanded.toggle() }
+                } label: {
+                    HStack(spacing: 10) {
+                        Label("已安装来源", systemImage: "switch.2")
+                            .font(.subheadline.weight(.semibold))
+                        Spacer()
+                        Text("\(installed.filter(sources.isEnabled).count)/\(installed.count)")
+                            .monospacedDigit().foregroundStyle(.secondary)
+                        Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                            .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("market.installedSources")
+                .accessibilityValue(expanded ? String(localized: "已展开") : String(localized: "已折叠"))
+                if expanded { controls(installed) }
+            }
+        }
+    }
+
+    @ViewBuilder private func controls(_ installed: [IosSource]) -> some View {
+        HStack(spacing: 12) {
+            TextField("搜索来源", text: $query)
+                .submitLabel(.done)
+                .onChange(of: query) { _, _ in groupOverrides = [:] }
+                .accessibilityIdentifier("market.installedSources.search")
+            if !query.isEmpty {
+                Button("清除", systemImage: "xmark.circle.fill") { query = "" }
+                    .labelStyle(.iconOnly).buttonStyle(.plain)
+            }
+            Menu {
+                Button("全部语言") { storedLanguages = Data() }
+                ForEach(Set(installed.compactMap { SourceLanguage.code(of: $0.locale) }).union(languages).sorted(),
+                        id: \.self) { code in
+                    Toggle(ExtensionLanguage.title(code), isOn: languageBinding(code))
+                }
+            } label: {
+                Label(languages.isEmpty ? "全部语言" : "已选 \(languages.count) 种语言", systemImage: "globe")
+                    .labelStyle(.iconOnly)
+            }
+            .accessibilityIdentifier("extension.language")
+        }
+        Picker("来源状态", selection: $sourceScope) {
+            Text("全部").tag(0); Text("已启用").tag(1); Text("未启用").tag(2)
+        }
+        .pickerStyle(.segmented)
+        .accessibilityIdentifier("source.scope")
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let filtered = installed.filter { source in
+            let languageMatches = languages.isEmpty || source.kind == "video" ||
+                (SourceLanguage.code(of: source.locale).map { languages.contains($0) } ?? false) ||
+                SourceLanguage.title(source.locale) == String(localized: "多语言")
+            return languageMatches && (sourceScope == 0 || (sourceScope == 1) == sources.isEnabled(source)) &&
+                (text.isEmpty || source.title.localizedCaseInsensitiveContains(text) ||
+                 source.name.localizedCaseInsensitiveContains(text))
+        }
+        let titles = Dictionary(rows.filter { $0.installed != nil }.map { ($0.packageName, $0.title) },
+                                uniquingKeysWith: { first, _ in first })
+        let groups = Dictionary(grouping: filtered) {
+            $0.kind == "video" ? "TVBOX" : $0.group.isEmpty ? $0.ecosystem : $0.group
+        }
+        let title: (String) -> String = { key in
+            key == "TVBOX" ? String(localized: "苹果 CMS / TVBox 站点") : titles[key] ?? key
+        }
+        if groups.isEmpty { ContentUnavailableView.search(text: text) }
+        ForEach(groups.keys.sorted { title($0).localizedStandardCompare(title($1)) == .orderedAscending },
+                id: \.self) { key in
+            let members = (groups[key] ?? []).sorted { ($0.locale, $0.title.lowercased()) < ($1.locale, $1.title.lowercased()) }
+            let defaultExpanded = !text.isEmpty || (groups.count == 1 && members.count <= 8)
+            DisclosureGroup(isExpanded: Binding(
+                get: { groupOverrides[key] ?? defaultExpanded },
+                set: { groupOverrides[key] = $0 }
+            )) {
+                ForEach(members, id: \.name) { SourceToggleRow(source: $0) }
+            } label: {
+                SourceGroupHeader(title: title(key), members: members)
+            }
+        }
+    }
+}
+
 private struct PluginMarketContent: View {
     @EnvironmentObject private var sources: SourcesModel
     @EnvironmentObject private var model: RepositoriesModel
@@ -1171,6 +1159,7 @@ private struct PluginMarketContent: View {
     @FocusState private var searching: Bool
     let rows: [ExtensionSummary]
     let repositoriesEmpty: Bool
+    let opensInstalledSources: Bool
     let resuming: Bool
     let onAdd: () -> Void
     let onInspect: (ExtensionSummary, String?) -> Void
@@ -1212,6 +1201,8 @@ private struct PluginMarketContent: View {
             .padding(.horizontal, 12).frame(minHeight: 40)
             .background(Color(uiColor: .secondarySystemBackground), in: .capsule)
             .listRowSeparator(.hidden)
+            MarketInstalledSources(rows: rows, initiallyExpanded: opensInstalledSources,
+                                   isVisible: query.isEmpty && !searching)
             if model.error != nil || model.busy || model.status != nil {
                 Section { RepositoryStatusView(model: model) }
             }

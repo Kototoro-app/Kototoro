@@ -19,6 +19,7 @@ final class RepositoryManagementTests: XCTestCase {
         XCTAssertTrue(close.waitForExistence(timeout: 15))
         XCTAssertTrue(app.buttons["repository.add"].exists)
         XCTAssertTrue(app.buttons["repository.importFile"].exists)
+        XCTAssertFalse(app.buttons["market.installedSources"].exists)
         close.tap()
         XCTAssertTrue(search.waitForExistence(timeout: 15))
         XCTAssertEqual(search.value as? String, "Komiic")

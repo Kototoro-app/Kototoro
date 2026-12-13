@@ -484,14 +484,13 @@ final class ExtensionEcosystemTests: XCTestCase {
         try readFirstAvailable(["MANGAKAKALOT", "MANGANATO", "MANGABUDDY", "COMICEXTRA"], enabling: true)
     }
 
-    /// Switches sources on in extension management (来源 tab), as a user would for another language.
+    /// Switches on installed sources from the market, as a user would for another language.
     private func enableSources(_ names: [String]) {
         app.buttons["sources.repositories"].tap()
-        app.openPluginManagement()
-        app.buttons["market.sources"].tap()
-        let clearEcosystem = app.buttons["extension.ecosystem.clear"]
-        if clearEcosystem.exists { clearEcosystem.tap() }
-        let field = app.pageSearchField()
+        let installed = app.buttons["market.installedSources"]
+        XCTAssertTrue(installed.waitForExistence(timeout: 15), app.debugDescription)
+        installed.tap()
+        let field = app.textFields["market.installedSources.search"]
         for name in names {
             XCTAssertTrue(field.waitForExistence(timeout: 10), app.debugDescription)
             field.tap()
@@ -952,19 +951,22 @@ final class ExtensionEcosystemTests: XCTestCase {
     }
 
     /// Per-source switches (Android's source settings): a disabled source leaves the browse list, the management
-    /// tab shows it, and the browse layout/filters work on what remains. Multilingual plugins start with only the
+    /// controls show it, and the browse layout/filters work on what remains. Multilingual plugins start with only the
     /// system language's sources enabled.
     @MainActor
     func testSourceSwitchesLayoutAndFiltersInBrowse() throws {
         let browseSource = app.buttons["source.MANGADEX"]
         let toggle = app.switches["source.toggle.MANGADEX"]
-        /// Opens the 来源 tab searched for MangaDex and sets its switch.
+        /// Opens the market's installed sources, searches for MangaDex and sets its switch.
         func setMangaDex(_ enabled: Bool) {
             dismissSearch()
             app.buttons["sources.repositories"].tap()
-            app.openPluginManagement()
-            app.buttons["market.sources"].tap()
-            let search = app.pageSearchField()
+            let installed = app.buttons["market.installedSources"]
+            XCTAssertTrue(installed.waitForExistence(timeout: 15), app.debugDescription)
+            let search = app.textFields["market.installedSources.search"]
+            XCTAssertFalse(search.exists, "Market starts with installed sources collapsed")
+            installed.tap()
+            XCTAssertTrue(search.waitForExistence(timeout: 10), app.debugDescription)
             search.tap()
             search.typeText("MANGADEX")
             XCTAssertTrue(toggle.waitForExistence(timeout: 10), app.debugDescription)
@@ -972,8 +974,6 @@ final class ExtensionEcosystemTests: XCTestCase {
             XCTAssertEqual(toggle.value as? String, enabled ? "1" : "0")
             attach("Source switches \(enabled)")
             dismissSearch()
-            app.navigationBars.buttons.element(boundBy: 0).tap()
-            app.buttons["market.management.close"].tap()
             app.navigationBars.buttons.element(boundBy: 0).tap()
         }
         func searchBrowse() {
@@ -990,14 +990,14 @@ final class ExtensionEcosystemTests: XCTestCase {
         XCTAssertTrue(app.buttons["sources.manage"].waitForExistence(timeout: 10), app.debugDescription)
         // A multilingual parser plugin starts with only some of its sources (system language) enabled.
         dismissSearch()
-        app.buttons["sources.repositories"].tap()
-        app.openPluginManagement()
-        app.buttons["market.sources"].tap()
-        let header = app.descendants(matching: .any).matching(NSPredicate(format: "label MATCHES %@", ".*[0-9]+/[0-9]+.*")).firstMatch
-        XCTAssertTrue(header.waitForExistence(timeout: 10), app.debugDescription)
+        let shortcut = app.buttons["sources.manage"]
+        for _ in 0..<5 where !shortcut.isHittable { app.swipeUp() }
+        XCTAssertTrue(shortcut.isHittable, app.debugDescription)
+        shortcut.tap()
+        let search = app.textFields["market.installedSources.search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 10), "The disabled-sources shortcut should expand controls")
+        XCTAssertFalse(app.switches["source.toggle.LOCAL"].exists)
         attach("Source groups")
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        app.buttons["market.management.close"].tap()
         app.navigationBars.buttons.element(boundBy: 0).tap()
         setMangaDex(true)
         searchBrowse()
