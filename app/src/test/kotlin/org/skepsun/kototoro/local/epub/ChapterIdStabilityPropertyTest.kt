@@ -33,7 +33,7 @@ class ChapterIdStabilityPropertyTest : StringSpec({
      * - Chapter references remain valid
      * - Database mappings stay consistent
      */
-    "parsing same EPUB multiple times generates identical chapter IDs".config(invocations = 100) {
+    "parsing same EPUB multiple times generates identical chapter IDs" {
         checkAll(
             Arb.long(1L..Long.MAX_VALUE),  // parentChapterId
             Arb.int(1..50)            // number of chapters in EPUB
@@ -71,7 +71,7 @@ class ChapterIdStabilityPropertyTest : StringSpec({
      * Even if chapters are processed in different orders,
      * the same chapter index should always produce the same ID.
      */
-    "chapter IDs are stable regardless of processing order".config(invocations = 100) {
+    "chapter IDs are stable regardless of processing order" {
         checkAll(
             Arb.long(1L..Long.MAX_VALUE),  // parentChapterId
             Arb.int(5..20)            // number of chapters in EPUB
@@ -105,7 +105,7 @@ class ChapterIdStabilityPropertyTest : StringSpec({
      * If an EPUB is updated and has more/fewer chapters,
      * the existing chapter IDs should remain stable.
      */
-    "existing chapter IDs remain stable when EPUB chapter count changes".config(invocations = 100) {
+    "existing chapter IDs remain stable when EPUB chapter count changes" {
         checkAll(
             Arb.long(1L..Long.MAX_VALUE),  // parentChapterId
             Arb.int(5..20),           // initial chapter count
@@ -146,7 +146,7 @@ class ChapterIdStabilityPropertyTest : StringSpec({
      * The same inputs should always produce the same output,
      * regardless of when or where the code runs.
      */
-    "ID generation is deterministic and reproducible".config(invocations = 100) {
+    "ID generation is deterministic and reproducible" {
         checkAll(
             Arb.long(1L..Long.MAX_VALUE),  // parentChapterId
             Arb.int(0..999)           // chapterIndex

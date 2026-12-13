@@ -3,6 +3,7 @@ package org.skepsun.kototoro.core.util.ext
 import android.net.Uri
 import androidx.core.net.toUri
 import okio.Path
+import org.skepsun.kototoro.core.util.zip.zipEntryName
 import java.io.File
 
 const val URI_SCHEME_ZIP = "file+zip"
@@ -47,7 +48,7 @@ fun File.toZipUri(entryPath: String): Uri = toUri().buildUpon()
     .build()
 
 fun File.toZipUri(entryPath: Path?): Uri =
-    toZipUri(entryPath?.toString()?.removePrefix(Path.DIRECTORY_SEPARATOR).orEmpty())
+    toZipUri(entryPath?.zipEntryName().orEmpty())
 
 fun String.toUriOrNull() = if (isEmpty()) null else this.toUri()
 

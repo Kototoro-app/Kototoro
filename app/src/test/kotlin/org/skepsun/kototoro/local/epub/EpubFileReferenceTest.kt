@@ -77,13 +77,24 @@ class EpubFileReferenceTest {
 	@Test
 	fun `encodes special characters in local EPUB file paths and resolves back to file`() {
 		val dir = File(tempDir, "Series Name (Book 1) #1").apply { mkdirs() }
-		val epub = File(dir, "Series Name: Book 1 (Special) #1 100%.epub").apply { writeText("epub") }
+		val epub = File(dir, "Series Name - Book 1 (Special) #1 100%.epub").apply { writeText("epub") }
 
 		val chapterUrl = buildEpubChapterUrl(epub.absolutePath, 11)
 		val reference = requireNotNull(parseEpubChapterReference(chapterUrl))
 
 		assertEquals(11, reference.chapterIndex)
 		assertEquals(epub.canonicalFile, resolveLocalEpubFile(reference.fileReference)?.canonicalFile)
+	}
+
+	@Test
+	fun `encodes colons and special characters in POSIX EPUB paths`() {
+		val posixPath = "/storage/emulated/0/Books/Series Name: Book 1 (Special) #1 100%.epub"
+
+		val chapterUrl = buildEpubChapterUrl(posixPath, 11)
+		val reference = requireNotNull(parseEpubChapterReference(chapterUrl))
+
+		assertEquals(11, reference.chapterIndex)
+		assertEquals(File(posixPath).absoluteFile, resolveLocalEpubFile(reference.fileReference)?.absoluteFile)
 	}
 
 	@Test

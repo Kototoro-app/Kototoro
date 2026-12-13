@@ -29,7 +29,7 @@ class ChapterIdGeneratorPropertyTest : StringSpec({
      * This test now uses the full range of Long values to ensure the hash-based
      * approach works with real-world chapter IDs.
      */
-    "generated ID follows hash-based formula for all inputs".config(invocations = 100) {
+    "generated ID follows hash-based formula for all inputs" {
         checkAll(
             Arb.long(1L..Long.MAX_VALUE),  // Test with full range of Long values
             Arb.int(0..999)
@@ -44,7 +44,7 @@ class ChapterIdGeneratorPropertyTest : StringSpec({
     /**
      * Test with specific real-world chapter ID that was failing before
      */
-    "works with real-world large chapter ID from Novelia".config(invocations = 1) {
+    "works with real-world large chapter ID from Novelia" {
         val realWorldParentId = 7925123592942842239L
         val index = 0
         
@@ -61,7 +61,7 @@ class ChapterIdGeneratorPropertyTest : StringSpec({
         extractedHashedParentId shouldBe expectedHashedParentId
     }
     
-    "extractParentId returns correct hashed parent ID".config(invocations = 100) {
+    "extractParentId returns correct hashed parent ID" {
         checkAll(
             Arb.long(1L..Long.MAX_VALUE),
             Arb.int(0..999)
@@ -73,7 +73,7 @@ class ChapterIdGeneratorPropertyTest : StringSpec({
         }
     }
     
-    "extractChapterIndex returns correct chapter index".config(invocations = 100) {
+    "extractChapterIndex returns correct chapter index" {
         checkAll(
             Arb.long(1L..Long.MAX_VALUE),
             Arb.int(0..999)
@@ -84,7 +84,7 @@ class ChapterIdGeneratorPropertyTest : StringSpec({
         }
     }
     
-    "round trip: generate then extract returns hashed parent ID and original index".config(invocations = 100) {
+    "round trip: generate then extract returns hashed parent ID and original index" {
         checkAll(
             Arb.long(1L..Long.MAX_VALUE),
             Arb.int(0..999)
@@ -99,7 +99,7 @@ class ChapterIdGeneratorPropertyTest : StringSpec({
         }
     }
     
-    "hash function is deterministic".config(invocations = 100) {
+    "hash function is deterministic" {
         checkAll(Arb.long(1L..Long.MAX_VALUE)) { parentId ->
             val hash1 = generator.hashParentId(parentId)
             val hash2 = generator.hashParentId(parentId)
@@ -107,7 +107,7 @@ class ChapterIdGeneratorPropertyTest : StringSpec({
         }
     }
     
-    "hash function produces values less than 1,000,000".config(invocations = 100) {
+    "hash function produces values less than 1,000,000" {
         checkAll(Arb.long(1L..Long.MAX_VALUE)) { parentId ->
             val hash = generator.hashParentId(parentId)
             assert(hash >= 0 && hash < 1_000_000) {

@@ -406,6 +406,7 @@
     <string name="popular">熱門</string>
     <string name="updated">已更新</string>
     <string name="read_later">稍後閱讀</string>
+    <string name="favourites_category_later">稍後</string>
     <string name="updates">更新</string>
     <string name="genres">類型</string>
     <string name="state_finished">已完結</string>
@@ -2329,6 +2330,8 @@
     <string name="trust_and_add">信任並添加</string>
     <string name="trust_extension_repository">信任倉庫指紋</string>
     <string name="trust_extension_repository_message">倉庫: %1$s\n網站: %2$s\nSHA-256 指紋:\n%3$s\n\n請在信任此倉庫前與發佈者覈實該指紋。</string>
+    <string name="trust_extension_repository_address_title">信任這個儲存庫？</string>
+    <string name="trust_extension_repository_without_fingerprint_message">儲存庫：%1$s\n儲存庫網址：%2$s\n\n此儲存庫未提供可供核對的 SHA-256 簽章指紋。請確認你認得並信任這個網址後再加入。</string>
     <string name="tts_audio_cache">TTS 音頻緩存</string>
     <string name="tts_audio_cache_limit">TTS 音頻緩存限制</string>
     <string name="tts_clipboard_empty">剪貼板爲空</string>

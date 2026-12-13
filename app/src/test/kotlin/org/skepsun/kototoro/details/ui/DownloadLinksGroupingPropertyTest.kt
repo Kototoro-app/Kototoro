@@ -29,7 +29,7 @@ class DownloadLinksGroupingPropertyTest : StringSpec({
      * For any chapter list containing EPUB_DOWNLOAD chapters, they SHALL all be 
      * grouped under "下载链接"
      */
-    "all EPUB_DOWNLOAD chapters are grouped under 下载链接".config(invocations = 10) {
+    "all EPUB_DOWNLOAD chapters are grouped under 下载链接" {
         checkAll(arbChapterListWithDownloads()) { (chapters, metadataMap) ->
             val groups = mapChaptersToGroups(chapters, metadataMap)
             
@@ -60,7 +60,7 @@ class DownloadLinksGroupingPropertyTest : StringSpec({
      * 
      * For any download links group, it SHALL be marked as collapsible
      */
-    "download links group is collapsible".config(invocations = 10) {
+    "download links group is collapsible" {
         checkAll(arbChapterListWithDownloads().filter { (chapters, _) -> 
             chapters.isNotEmpty() 
         }) { (chapters, metadataMap) ->
@@ -78,7 +78,7 @@ class DownloadLinksGroupingPropertyTest : StringSpec({
      * 
      * For any chapter list, EPUB_DOWNLOAD chapters SHALL NOT appear in other groups
      */
-    "no EPUB_DOWNLOAD chapters outside download links group".config(invocations = 10) {
+    "no EPUB_DOWNLOAD chapters outside download links group" {
         checkAll(arbChapterListWithDownloads()) { (chapters, metadataMap) ->
             val groups = mapChaptersToGroups(chapters, metadataMap)
             

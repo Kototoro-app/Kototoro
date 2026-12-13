@@ -124,6 +124,12 @@ class ScenePagedCoverCacheTest {
                     SystemClock.sleep(2_500)
                 }
                 repeat(2) { attempt ->
+                    // Fit centre leaves side margins on wide screens. Reveal a strip of the
+                    // 600 x 900 image itself, then sample halfway through that strip.
+                    val imageWidth = minOf(width.toFloat(), height * (600f / 900f))
+                    val margin = (width - imageWidth) / 2f
+                    val reveal = imageWidth * 0.2f
+                    val drag = margin + reveal
                     val downAt = SystemClock.uptimeMillis()
                     fun touch(action: Int, x: Float) {
                         val event = MotionEvent.obtain(
@@ -135,16 +141,16 @@ class ScenePagedCoverCacheTest {
                     touch(MotionEvent.ACTION_DOWN, width * 0.8f)
                     try {
                         SystemClock.sleep(40)
-                        touch(MotionEvent.ACTION_MOVE, width * 0.7f)
+                        touch(MotionEvent.ACTION_MOVE, width * 0.8f - drag / 2f)
                         SystemClock.sleep(40)
-                        touch(MotionEvent.ACTION_MOVE, width * 0.6f)
+                        touch(MotionEvent.ACTION_MOVE, width * 0.8f - drag)
                         SystemClock.sleep(80)
                         val shot = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
                         try {
                             File(context.cacheDir, "scene-cover-cache-turn-$attempt.png").outputStream().use {
                                 shot.compress(Bitmap.CompressFormat.PNG, 100, it)
                             }
-                            val pixel = shot.getPixel((width * 0.95f).toInt(), height / 2)
+                            val pixel = shot.getPixel((width - margin - reveal / 2f).toInt(), height / 2)
                             assertTrue(
                                 "cached incoming page flashed a placeholder on turn $attempt: " +
                                     "pixel=${Integer.toHexString(pixel)}",

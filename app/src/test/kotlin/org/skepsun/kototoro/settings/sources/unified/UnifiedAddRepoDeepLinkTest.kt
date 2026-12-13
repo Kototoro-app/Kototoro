@@ -86,7 +86,7 @@ class UnifiedAddRepoDeepLinkTest {
         assertEquals(UnifiedSourceKind.ANIYOMI, UnifiedAddRepoDeepLinkParser.kindFromScheme("aniyomi"))
         assertEquals(UnifiedSourceKind.ANIYOMI, UnifiedAddRepoDeepLinkParser.kindFromScheme("anikku"))
         assertEquals(UnifiedSourceKind.MIHON, UnifiedAddRepoDeepLinkParser.kindFromScheme("tachiyomi"))
-        assertEquals(UnifiedSourceKind.MIHON, UnifiedAddRepoDeepLinkParser.kindFromScheme("kototoro"))
+        assertNull(UnifiedAddRepoDeepLinkParser.kindFromScheme("kototoro"))
         assertNull(UnifiedAddRepoDeepLinkParser.kindFromScheme("tvbox"))
         assertNull(UnifiedAddRepoDeepLinkParser.kindFromScheme(null))
     }

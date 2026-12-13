@@ -14,7 +14,7 @@ class DatabasePrePopulateCallback(private val resources: Resources) : RoomDataba
             arrayOf<Any?>(
                 System.currentTimeMillis(),
                 1,
-                resources.getString(R.string.read_later),
+                resources.getString(R.string.favourites_category_later),
                 SortOrder.NEWEST.name,
                 1,
                 1,

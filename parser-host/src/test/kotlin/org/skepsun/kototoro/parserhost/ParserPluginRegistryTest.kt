@@ -49,7 +49,10 @@ class ParserPluginRegistryTest {
     fun `a shared source name is served by the highest priority plugin`() {
         loadAll()
         assertEquals(
-            listOf("FIXTURE_KOTATSU_ONLY", "FIXTURE_KOTOTORO_ONLY", "FIXTURE_SHARED", "FIXTURE_TSUKI_ONLY"),
+            listOf(
+                "FIXTURE_KOTATSU_NOVEL", "FIXTURE_KOTATSU_ONLY", "FIXTURE_KOTOTORO_ONLY",
+                "FIXTURE_SHARED", "FIXTURE_TSUKI_ONLY",
+            ),
             sourceNames(),
         )
         assertEquals("en", sharedLocale())

@@ -3,12 +3,21 @@ package org.skepsun.kototoro.ios
 import kotlinx.serialization.json.*
 import org.skepsun.kototoro.core.db.entity.ExternalExtensionRepoEntity
 import org.skepsun.kototoro.extensions.repo.*
+import org.skepsun.kototoro.tvbox.TvBoxImport
 
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
 
 data class IosRepository(val kind: String, val url: String, val title: String, val fingerprint: String)
+data class IosCatalogSource(
+    val name: String,
+    val locale: String,
+    val homeUrl: String,
+    val runtimeKey: String?,
+    val contentType: String?,
+    val iconUrl: String?,
+)
 class IosExtension internal constructor(internal val value: ExtensionStoreIndex.Extension) {
     val id: String get() = value.packageName
     val title: String get() = value.name
@@ -22,7 +31,17 @@ class IosExtension internal constructor(internal val value: ExtensionStoreIndex.
     fun sourceKeys(kind: String): List<String> = if (kind in setOf("MIHON", "ANIYOMI", "TSUNDOKU")) {
         value.sources.filter { it.id != 0L }.map { "${kind}_${it.id}" }
     } else emptyList()
+    fun catalogSources(kind: String): List<IosCatalogSource> = value.sources.mapNotNull { source ->
+        if (source.name.isBlank()) return@mapNotNull null
+        val key = when (kind) {
+            "JAR" -> source.runtimeKey
+            "MIHON", "ANIYOMI", "TSUNDOKU" -> source.id.takeIf { it != 0L }?.let { "${kind}_$it" }
+            else -> null
+        }
+        IosCatalogSource(source.name, source.language, source.homeUrl, key, source.contentType, source.iconUrl)
+    }
     val iconUrl: String get() = value.resources.iconUrl
+    val artifactSha256: String? get() = value.artifactSha256
 }
 class IosRepositoryCatalog internal constructor(
     val url: String, val kind: String, val title: String, val signingKey: String,
@@ -54,23 +73,41 @@ class IosRepositories(private val library: IosLibrary) {
         return result
     }
 
+    private fun indexPayload(bytes: ByteArray, kind: String, protobuf: Boolean): ByteArray {
+        val data = if (kind == AUTO) requireNotNull(repositoryProbePayload(bytes)) else gunzipExtensionStoreBytes(bytes)
+        // Strip a JSON UTF-8 BOM before both legacy-array detection and decoding.
+        return if (!protobuf && data.size >= 3 && data[0] == 0xef.toByte() &&
+            data[1] == 0xbb.toByte() && data[2] == 0xbf.toByte()
+        ) data.copyOfRange(3, data.size) else data
+    }
+
+    /** Check the same direct MacCMS paths as the importer without contacting a site. */
+    fun isCmsEndpoint(url: String): Boolean = TvBoxImport.macCmsApiUrl(url) != null
+
     @Throws(Exception::class)
     fun decode(bytes: ByteArray, protobuf: Boolean, url: String, kind: String): IosRepositoryCatalog {
-        require(kind in supported)
-        val payload = gunzipExtensionStoreBytes(bytes)
+        require(kind == AUTO || kind in supported)
+        val payload = indexPayload(bytes, kind, protobuf)
+        val detected = if (kind == AUTO) detectRepositoryKind(bytes, protobuf) else null
+        // This marker only asks Swift to confirm an import; no video source or child URL is opened here.
+        if (detected == "TVBOX") return IosRepositoryCatalog(url, "TVBOX", "", "", null, "", emptyList())
         val legacy = !protobuf && payload.decodeToString().trimStart().startsWith("[")
         val index = if (legacy) decodeLegacyExtensionIndex(payload, repositoryName(url))
             else decodeExtensionStoreIndex(payload, protobuf)
         require(index.name.isNotBlank())
         val norm = normalizeRepoUrl(url)
-        return IosRepositoryCatalog(norm, kind, index.name, index.signingKey, index.extensionListUrl,
+        // An external list may carry the only useful evidence. Do not freeze a metadata-only guess.
+        val resolved = if (kind == AUTO && index.extensionListUrl == null) {
+            detected?.takeIf { it in supported } ?: AUTO
+        } else kind
+        return IosRepositoryCatalog(norm, resolved, index.name, index.signingKey, index.extensionListUrl,
             index.contact.website, index.extensionList?.extensions.orEmpty(),
             ExtensionRepoUrls.resourceBase(norm))
     }
 
     @Throws(Exception::class)
     fun external(catalog: IosRepositoryCatalog, bytes: ByteArray, protobuf: Boolean, url: String): IosRepositoryCatalog {
-        val payload = gunzipExtensionStoreBytes(bytes)
+        val payload = indexPayload(bytes, catalog.kind, protobuf)
         val legacy = !protobuf && payload.decodeToString().trimStart().startsWith("[")
         var signingKey = catalog.signingKey
         val rows = if (legacy) {
@@ -87,7 +124,10 @@ class IosRepositories(private val library: IosLibrary) {
         }
         val norm = normalizeRepoUrl(catalog.url)
         // As on Android, apk/ and icon/ resolve against the repository base, never against the list file.
-        return IosRepositoryCatalog(norm, catalog.kind, catalog.title, signingKey, null, catalog.website,
+        val resolved = if (catalog.kind == AUTO) {
+            (detectRepositoryKind(bytes, protobuf) ?: detectRepositoryKind(rows))?.takeIf { it in supported } ?: AUTO
+        } else catalog.kind
+        return IosRepositoryCatalog(norm, resolved, catalog.title, signingKey, null, catalog.website,
             rows, ExtensionRepoUrls.resourceBase(norm))
     }
 
@@ -113,6 +153,7 @@ class IosRepositories(private val library: IosLibrary) {
 
     @Throws(Exception::class)
     suspend fun save(catalog: IosRepositoryCatalog, fingerprint: String) {
+        require(catalog.kind in supported) // Never persist AUTO, TVBOX or a platform-specific unsupported type.
         val normalizedUrl = normalizeRepoUrl(catalog.url)
         require(fingerprint.matches(Regex("[a-f0-9]{64}")))
         require(catalog.extensions.size <= 20000 && catalog.extensions.map { it.id }.distinct().size == catalog.extensions.size)
@@ -159,6 +200,7 @@ class IosRepositories(private val library: IosLibrary) {
     }
 
     internal companion object {
+        private const val AUTO = "AUTO"
         private val supported = setOf("MIHON", "ANIYOMI", "TSUNDOKU", "JAR")
 
         internal fun normalizeRepoUrl(url: String): String = ExtensionRepoUrls.repositoryBase(url)

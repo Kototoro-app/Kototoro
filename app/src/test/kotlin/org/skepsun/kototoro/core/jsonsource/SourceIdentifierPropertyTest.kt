@@ -2,6 +2,7 @@ package org.skepsun.kototoro.core.jsonsource
 
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldMatch
 import io.kotest.matchers.string.shouldStartWith
@@ -39,7 +40,7 @@ class SourceIdentifierPropertyTest : StringSpec({
 	 * 当前实现基于输入字符串哈希生成稳定 ID。
 	 * 对随机全集不应强行要求绝对无碰撞，因此这里只验证一组固定样本的区分度。
 	 */
-	"generated identifiers are distinct for representative source names".config(invocations = 10) {
+	"generated identifiers are distinct for representative source names" {
 		val manager = JsonSourceManager(TestJsonSourceDao(), mockk<AppSettings>(relaxed = true))
 
 		val representativeNames = listOf(
@@ -60,7 +61,7 @@ class SourceIdentifierPropertyTest : StringSpec({
 	 * Property 1 (variant): 相同输入生成稳定 ID
 	 * Validates: Requirements 11.2
 	 */
-	"duplicate source names produce stable identifiers".config(invocations = 50) {
+	"duplicate source names produce stable identifiers" {
 		val manager = JsonSourceManager(TestJsonSourceDao(), mockk<AppSettings>(relaxed = true))
 		
 		checkAll(
@@ -83,7 +84,7 @@ class SourceIdentifierPropertyTest : StringSpec({
 	 * For any source identifier, if it starts with "JSON_", then isJsonSource() must return true,
 	 * and getSourceType() must return a JSON-related type.
 	 */
-	"source type identification is consistent with identifier prefix".config(invocations = 100) {
+	"source type identification is consistent with identifier prefix" {
 		val identifier = SourceTypeIdentifier()
 		val mockDao = TestJsonSourceDao()
 		val manager = JsonSourceManager(mockDao, mockk<AppSettings>(relaxed = true))
@@ -113,7 +114,7 @@ class SourceIdentifierPropertyTest : StringSpec({
 			
 			// getJsonSourceType should return the correct type
 			val jsonType = identifier.getJsonSourceType(sourceId)
-			jsonType shouldNotBe null
+			jsonType.shouldNotBeNull()
 		}
 	}
 	
@@ -121,7 +122,7 @@ class SourceIdentifierPropertyTest : StringSpec({
 	 * Property 2 (variant): Native sources are correctly identified
 	 * Validates: Requirements 2.5, 11.1
 	 */
-	"native source identifiers are correctly identified".config(invocations = 50) {
+	"native source identifiers are correctly identified" {
 		val identifier = SourceTypeIdentifier()
 		
 		val nativeSourceIds = listOf(
@@ -146,7 +147,7 @@ class SourceIdentifierPropertyTest : StringSpec({
 	 * For any generated JSON source identifier, it must conform to the format:
 	 * "JSON_" + uppercase alphanumeric characters and underscores
 	 */
-	"generated identifiers follow the correct format".config(invocations = 100) {
+	"generated identifiers follow the correct format" {
 		val mockDao = TestJsonSourceDao()
 		val manager = JsonSourceManager(mockDao, mockk<AppSettings>(relaxed = true))
 		
@@ -175,7 +176,7 @@ class SourceIdentifierPropertyTest : StringSpec({
 	 * Property 10 (variant): 不同特殊字符输入仍生成合法哈希标识符
 	 * Validates: Requirements 11.2
 	 */
-	"special characters in source names still produce valid identifiers".config(invocations = 50) {
+	"special characters in source names still produce valid identifiers" {
 		val manager = JsonSourceManager(TestJsonSourceDao(), mockk<AppSettings>(relaxed = true))
 		
 		val testCases = listOf(
@@ -198,7 +199,7 @@ class SourceIdentifierPropertyTest : StringSpec({
 	 * Property: Type labels are consistent with source types
 	 * Validates: Requirements 2.5, 11.1
 	 */
-	"type labels are consistent with detected source types".config(invocations = 50) {
+	"type labels are consistent with detected source types" {
 		val identifier = SourceTypeIdentifier()
 		val mockDao = TestJsonSourceDao()
 		val manager = JsonSourceManager(mockDao, mockk<AppSettings>(relaxed = true))

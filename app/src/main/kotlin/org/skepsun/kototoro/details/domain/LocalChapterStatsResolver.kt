@@ -58,15 +58,20 @@ class LocalChapterStatsResolver @Inject constructor(
     fun supports(chapter: ContentChapter): Boolean =
         chapter.isVideo() || chapter.isNovel() || chapter.source.getContentType().isManga()
 
-    suspend fun stats(chapter: ContentChapter): LocalChapterStats? {
+    suspend fun stats(chapter: ContentChapter, videoStatsUri: String? = null): LocalChapterStats? {
         if (!supports(chapter)) return null
-        val key = "${chapter.id}:${chapter.url}"
+        val isVideo = chapter.isVideo()
+        val statsUrl = if (isVideo) videoStatsUri ?: chapter.url else chapter.url
+        val key = "${chapter.id}:$statsUrl"
         cache[key]?.let { return it }
         return permits.withPermit {
             runCatchingCancellable {
                 withContext(Dispatchers.IO) {
                     if (chapter.isNovel()) return@withContext LocalChapterStats(null, null, novelWords(chapter))
-                    if (chapter.isVideo()) return@withContext LocalChapterStats(null, videoSize(chapter.url.toUri()))
+                    if (isVideo) {
+                        val bytes = videoSize(statsUrl.toUri())?.takeIf { it > 0 } ?: return@withContext null
+                        return@withContext LocalChapterStats(null, bytes)
+                    }
                     val pages = LocalContentParser(chapter.url.toUri()).getPages(chapter)
                     LocalChapterStats(pages.size, measure(pages))
                 }

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="download_episode_count">
+        <item quantity="other">%1$d episode</item>
+    </plurals>
+    <plurals name="download_first_episodes">
+        <item quantity="other">%1$d episode pertama</item>
+    </plurals>
+    <plurals name="download_next_unwatched_episodes">
+        <item quantity="other">%1$d episode berikutnya yang belum ditonton</item>
+    </plurals>
+    <string name="download_all_unwatched_episodes">Semua episode yang belum ditonton</string>
+    <string name="download_all_branch_episodes">Semua episode (%1$s)</string>
+    <string name="download_episode_selection_hint">Tekan lama episode dalam daftar untuk memilihnya agar dapat diunduh.</string>
+    <string name="download_episode_selection_hint_tv">Gunakan tombol unduh pada baris episode untuk memilih episode satu per satu.</string>
+    <string name="content_override_hint">Perubahan ini akan memengaruhi cara konten ditampilkan di aplikasi.</string>
+</resources>

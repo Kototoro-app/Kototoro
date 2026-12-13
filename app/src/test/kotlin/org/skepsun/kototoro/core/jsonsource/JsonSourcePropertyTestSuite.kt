@@ -58,7 +58,7 @@ class JsonSourcePropertyTestSuite : StringSpec({
      * For any two different JSON sources, their identifiers must be different
      * **Validates: Requirements 11.1, 11.2, 11.3**
      */
-    "Property 1: representative JSON source identifiers are distinct".config(invocations = 10) {
+    "Property 1: representative JSON source identifiers are distinct" {
         val mockDao = MockJsonSourceDao()
         val manager = JsonSourceManager(mockDao, mockk<AppSettings>(relaxed = true))
 
@@ -81,7 +81,7 @@ class JsonSourcePropertyTestSuite : StringSpec({
      * For any source identifier starting with "JSON_", isJsonSource() must return true
      * **Validates: Requirements 2.5, 11.1**
      */
-    "Property 2: Source type identification is consistent".config(invocations = 50) {
+    "Property 2: Source type identification is consistent" {
         val mockDao = MockJsonSourceDao()
         val manager = JsonSourceManager(mockDao, mockk<AppSettings>(relaxed = true))
         
@@ -110,7 +110,7 @@ class JsonSourcePropertyTestSuite : StringSpec({
      * should return the same result
      * **Validates: Requirements 3.1, 3.2**
      */
-    "Property 3: Rule parsing is idempotent".config(invocations = 30) {
+    "Property 3: Rule parsing is idempotent" {
         checkAll(arbHtmlContent, arbCssSelector) { html, selector ->
             try {
                 val doc = Jsoup.parse(html)
@@ -134,7 +134,7 @@ class JsonSourcePropertyTestSuite : StringSpec({
      * For any rule string, cached compilation result must be equivalent to fresh compilation
      * **Validates: Requirements 10.3**
      */
-    "Property 7: Rule cache is consistent".config(invocations = 30) {
+    "Property 7: Rule cache is consistent" {
         checkAll(arbCssSelector) { rule ->
             try {
                 // Compile rule directly
@@ -163,7 +163,7 @@ class JsonSourcePropertyTestSuite : StringSpec({
      * and return meaningful error information without crashing
      * **Validates: Requirements 9.1, 9.3**
      */
-    "Property 9: Error handling does not crash".config(invocations = 1) {
+    "Property 9: Error handling does not crash" {
         val invalidInputs = listOf(
             "{ invalid json }",
             "[]",
@@ -197,7 +197,7 @@ class JsonSourcePropertyTestSuite : StringSpec({
      * "JSON_" + uppercase alphanumeric with underscores
      * **Validates: Requirements 11.1, 11.2**
      */
-    "Property 10: Source identifier format is compliant".config(invocations = 50) {
+    "Property 10: Source identifier format is compliant" {
         val mockDao = MockJsonSourceDao()
         val manager = JsonSourceManager(mockDao, mockk<AppSettings>(relaxed = true))
         

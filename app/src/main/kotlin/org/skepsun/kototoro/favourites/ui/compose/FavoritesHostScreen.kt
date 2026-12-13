@@ -218,6 +218,7 @@ fun KototoroFavoritesHostRoute(
     // doubles as this page's main-content anchor; without it their DOWN fell to the navigation rail.
     PublishMainContentFocusAnchor(requester = contentTopFocusRequester)
     val activeListHost = activeCategoryId?.let { categoryId -> viewModel.listHost(categoryId) }
+    val videoSortLabels = activeListHost?.isVideoContent?.collectAsStateWithLifecycle()?.value ?: isVideoScope
     LaunchedEffect(activeListHost) {
         if (activeListHost != null && resolvedActiveFavouritesHostRef.value !== activeListHost) {
             resolvedActiveFavouritesHostRef.value = activeListHost
@@ -282,6 +283,7 @@ fun KototoroFavoritesHostRoute(
         compactTabsState,
         effectiveChildTopBarOverrideState,
         selectedSortOrder,
+        videoSortLabels,
         activeCategoryId,
     ) {
         LayeredTopBarOverrideState(
@@ -289,6 +291,7 @@ fun KototoroFavoritesHostRoute(
             contextualOverrideState = effectiveChildTopBarOverrideState,
             keepTabsExpandedWhenCollapsed = true,
             sortOrders = ListSortOrder.favourites(activeCategoryId ?: NO_ID),
+            videoSortLabels = videoSortLabels,
             selectedSortOrder = selectedSortOrder,
             onSortOrderSelected = { order ->
                 viewModel.setSortOrder(activeCategoryId ?: NO_ID, order)

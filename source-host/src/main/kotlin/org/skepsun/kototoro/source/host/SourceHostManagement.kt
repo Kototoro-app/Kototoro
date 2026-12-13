@@ -22,6 +22,7 @@ internal data class HostManagementResult(
     val managementVersion: Int = 1,
     val installed: List<HostInstalled> = emptyList(),
     val sourceTitles: Map<String, String> = emptyMap(),
+    val activePluginOwners: Map<String, String> = emptyMap(),
     val icon: String? = null,
 )
 @Serializable
@@ -38,6 +39,7 @@ internal class SourceHostManagement(
     private val registry: MihonJarRegistry,
     private val pluginTitles: () -> Map<String, String> = { emptyMap() },
     private val pluginSources: () -> Map<String, List<SourceRef>> = { emptyMap() },
+    private val activePluginOwners: () -> Map<String, String> = { emptyMap() },
     private val installPlugins: (List<SourceHostPlugin>, beforePublish: () -> Unit) -> Unit,
 ) {
     private val json = Json { ignoreUnknownKeys = false; encodeDefaults = true }
@@ -80,7 +82,8 @@ internal class SourceHostManagement(
                     languages = provided.map { source -> source.locale }.distinct(), sourceIds = provided.map { source -> source.name })
             }
         },
-            sourceTitles = pluginTitles() + registry.installed().flatMap { it.sources }.associate { it.source.name to it.displayName }))
+            sourceTitles = pluginTitles() + registry.installed().flatMap { it.sources }.associate { it.source.name to it.displayName },
+            activePluginOwners = activePluginOwners()))
     }
 
     private fun install(input: HostManagementRequest) {

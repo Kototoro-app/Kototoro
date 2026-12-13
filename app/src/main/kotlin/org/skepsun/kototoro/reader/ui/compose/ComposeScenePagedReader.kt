@@ -121,7 +121,6 @@ import org.skepsun.kototoro.reader.render.compose.tileDrawBridge
 import org.skepsun.kototoro.reader.ui.pager.ReaderPage
 import org.skepsun.kototoro.reader.ui.pager.ReaderPageSplit
 import kotlin.math.abs
-import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 private const val PAGED_PULL_THRESHOLD_FRACTION = 0.18f
@@ -195,6 +194,7 @@ fun ComposeScenePagedReader(
     onPagesChanged: (lowerKey: Long, upperKey: Long, activeKey: Long) -> Unit,
     requestedPage: Int? = null,
     requestedPageSmooth: Boolean = false,
+    onPageRequestInterrupted: () -> Unit = {},
     zoomCommand: ComposeReaderZoomCommand? = null,
     isZoomEnabled: Boolean = true,
     defaultScale: Float = 1f,
@@ -337,11 +337,12 @@ fun ComposeScenePagedReader(
     // longer hand-rolls the prefetch request list. Lookahead narrows when the user enabled
     // preload reduction (battery/data saver).
     val transitionStyle = remember(pageAnimation) { resolveScenePageTransition(pageAnimation) }
-    val resourceWindowPlanner = remember(isPreloadReductionEnabled, transitionStyle, isDoublePage, adapter) {
+    val resourceWindowPlanner = remember(isPreloadReductionEnabled, transitionStyle) {
         PagedSceneResourceWindowStrategy(
             lookaheadSlots = if (isPreloadReductionEnabled) 1 else 2,
-            prepareAdjacentSlots = transitionStyle == ScenePageTransition.COVER ||
-                (isDoublePage && !isPreloadReductionEnabled),
+            // A tap can replace the entire viewport before a cached source can be decoded.
+            // Keep just the two neighbours drawable. Cover also needs them with reduced preload.
+            prepareAdjacentSlots = !isPreloadReductionEnabled || transitionStyle == ScenePageTransition.COVER,
         )
     }
     // Gesture and decode callbacks outlive recomposition when the animation preference or scaling adapter changes.
@@ -420,6 +421,7 @@ fun ComposeScenePagedReader(
     var canvasFlingJob by remember { mutableStateOf<Job?>(null) }
     // Pointer input is a long-lived coroutine. Keep the jobs behind updated state holders so a
     // gesture that starts after recomposition sees the current animation, not a stale captured job.
+    val currentOnPageRequestInterrupted by rememberUpdatedState(onPageRequestInterrupted)
     val currentSnapAnimationJob = rememberUpdatedState(snapAnimationJob)
     val currentZoomAnimationJob = rememberUpdatedState(zoomAnimationJob)
     val flingDecay = remember { FloatExponentialDecaySpec() }
@@ -565,13 +567,11 @@ fun ComposeScenePagedReader(
             statusPageId = activeId
         }
 
-        val transitionMotion = resolveSceneTransitionMotion(
-            currentOffset = currentOffset,
-            primaryExtentPx = pe,
-            anchorSlot = transitionAnchorSlot,
-            isScrollInProgress = scrollState.isScrollInProgress,
-        )
-        val coverPinnedSlot = resolveActiveSceneCoverPinnedSlot(transitionStyle, transitionMotion)
+        val coverPinnedSlot = if (transitionStyle == ScenePageTransition.COVER) {
+            sceneCoverPinnedSlot(transitionAnchorSlot, currentOffset, pe)
+        } else {
+            null
+        }
 
         // Request intersecting lattice tiles for visible tiled pages.
         // The screen viewport is the bound: a neighbour slot rendered at scale 1 would otherwise
@@ -661,6 +661,7 @@ fun ComposeScenePagedReader(
                 adapter.onCameraSettled(
                     SceneImagePresentationCoordinator.createCameraSnapshot(canvasScale * layoutScale, visibleBounds),
                     scene = scene,
+                    activePageIds = slot.pageIds,
                 )
                 val frame = scene.resolve(ReaderViewport(slot.bounds))
                 // Bound the request by the camera's visible region, not by the slot's own viewport.
@@ -903,6 +904,8 @@ fun ComposeScenePagedReader(
         val currentScene = scene ?: return
         if (primaryExtent <= 0f || targetSlot < 0 || targetSlot >= currentScene.slotCount) return
         val targetOffset = (targetSlot * primaryExtent).coerceIn(0f, scrollState.maxOffset)
+        snapAnimationJob?.cancel()
+        transitionAnchorSlot = (scrollState.offset / primaryExtent).roundToInt()
         saveSlotZoom(zoomedSlotIndex, canvasScale, canvasOffsetX, canvasOffsetY)
         val updateToTargetSlot = {
             val saved = getSlotZoom(targetSlot)
@@ -918,9 +921,9 @@ fun ComposeScenePagedReader(
                 canvasOffsetY = initY
             }
             zoomedSlotIndex = targetSlot
+            transitionAnchorSlot = targetSlot
         }
         if (smooth && shouldAnimate) {
-            snapAnimationJob?.cancel()
             snapAnimationJob = coroutineScope.launch {
                 scrollState.isFlinging = true
                 try {
@@ -944,11 +947,9 @@ fun ComposeScenePagedReader(
         }
     }
 
-    // Programmatic page request
-    var previousRequestedPage by remember { mutableStateOf<Int?>(null) }
+    // The controller clears a completed request. After a swipe, the same index is a new request.
     LaunchedEffect(requestedPage, scene) {
-        if (requestedPage != null && requestedPage != previousRequestedPage && scene != null && primaryExtent > 0f) {
-            previousRequestedPage = requestedPage
+        if (requestedPage != null && scene != null && primaryExtent > 0f) {
             val targetPage = pages.getOrNull(requestedPage)
             if (targetPage != null) {
                 val targetSlot = scene.slotIndexOf(PageId(targetPage.readerKey))
@@ -1209,6 +1210,9 @@ fun ComposeScenePagedReader(
                                 continue
                             }
                             waitingForTurnInterrupt = false
+                            // Release the pending target before the controller sees the swipe's landing.
+                            // A cancelled turn can return to the same page without another page report.
+                            currentOnPageRequestInterrupted()
                             snapAnimationJob?.cancel()
                             startOffset = scrollState.offset
                             initialSlot = (startOffset / pe).roundToInt().coerceIn(0, (scene?.slotCount ?: 1) - 1)
@@ -1261,18 +1265,18 @@ fun ComposeScenePagedReader(
                             }
                         } else if (pressedCount == 1 && !isZoomGesture) {
                             val change = event.changes.first { it.pressed }
-                            val pan = event.calculatePan()
                             val isVertical = readingDirection.isVertical
-
-                            if (hypot(change.position.x - down.position.x, change.position.y - down.position.y) > viewConfiguration.touchSlop) {
-                                if (!moved) {
-                                    // The drag takes the view over: stop the turn where it got to and
-                                    // continue from there, so grabbing a turning page does not snap it
-                                    // back to the offset the finger landed on.
-                                    snapAnimationJob?.cancel()
-                                    startOffset = scrollState.offset
-                                }
+                            val pan = if (!moved) {
+                                // Match the tap grid. Finger jitter must neither move the cover nor be
+                                // counted twice when a real drag takes over from a settling animation.
+                                val distance = change.position - down.position
+                                if (maxOf(abs(distance.x), abs(distance.y)) <= viewConfiguration.touchSlop) continue
+                                snapAnimationJob?.cancel()
+                                startOffset = scrollState.offset
                                 moved = true
+                                distance
+                            } else {
+                                event.calculatePan()
                             }
 
                             val (panX, panY) = getSlotPanRanges(initialSlot, canvasScale)
@@ -1364,7 +1368,12 @@ fun ComposeScenePagedReader(
                     handleReleasePull()
 
                     if (!isZoomGesture && scene != null && scene.slotCount > 0) {
-                        if (dragState.pageOffset != 0f) {
+                        // A takeover can end back at its starting touch position halfway between slots.
+                        val needsSettle = moved && scrollState.offset != initialSlot * pe
+                        if (dragState.pageOffset != 0f || needsSettle) {
+                            // Include the lift time. Otherwise a short drag held still before release
+                            // keeps its last movement velocity and commits as a fling.
+                            pageVelocityTracker.addPosition(eventTime, Offset(velocityPosition, 0f))
                             val targetSlot = dragState.resolveTargetSlot(
                                 currentSlot = initialSlot,
                                 pageExtent = pe,
@@ -1403,8 +1412,8 @@ fun ComposeScenePagedReader(
                                             canvasOffsetY = newInitY
                                         }
                                         zoomedSlotIndex = targetSlot
-                                        transitionAnchorSlot = targetSlot
                                     }
+                                    transitionAnchorSlot = targetSlot
                                 } finally {
                                     scrollState.isFlinging = false
                                 }
@@ -1533,17 +1542,26 @@ fun ComposeScenePagedReader(
                         // The slide style resolves zIndex 0 everywhere, which keeps plain slot order.
                         // The candidate set comes from the scene's O(1) range location on the fixed
                         // slot stride, so long chapters no longer pay a full linear scan per frame.
-                        val coverPinnedSlot = resolveActiveSceneCoverPinnedSlot(transitionStyle, motion)
-                        val coverInFlight = coverPinnedSlot != null
+                        val coverPinnedSlot = if (transitionStyle == ScenePageTransition.COVER) {
+                            sceneCoverPinnedSlot(transitionAnchorSlot, currentOffset, primaryExtentPx)
+                        } else {
+                            null
+                        }
                         val drawableSlots = scene.slotsIntersecting(vp.bounds)
                             .map { slot ->
-                                slot to resolveSceneSlotTransition(
-                                    slotIndex = slot.slotIndex,
-                                    motion = motion,
-                                    style = transitionStyle,
-                                    readingDirection = readingDirection,
-                                    isCurlUnfolding = isCurlUnfolding,
-                                )
+                                val transition = if (transitionStyle == ScenePageTransition.COVER) {
+                                    // The earlier slot stays in front even at the end of a canceled turn.
+                                    ScenePageTransform(zIndex = advancedPagerZIndex(slot.slotIndex))
+                                } else {
+                                    resolveSceneSlotTransition(
+                                        slotIndex = slot.slotIndex,
+                                        motion = motion,
+                                        style = transitionStyle,
+                                        readingDirection = readingDirection,
+                                        isCurlUnfolding = isCurlUnfolding,
+                                    )
+                                }
+                                slot to transition
                             }
                             .sortedBy { (_, transition) -> transition.zIndex }
 
@@ -1570,17 +1588,14 @@ fun ComposeScenePagedReader(
                             // tracks the finger over it - forward reveals the entering page beneath
                             // the departing one, backward slides the entering page over the page
                             // being left. SLIDE resolves zero like the renderer.
-                            val travelFraction = motion.currentSlot - motion.settledSlot + motion.offsetFraction
                             val slotShiftPx = when (transitionStyle) {
                                 ScenePageTransition.SLIDE -> 0f
                                 ScenePageTransition.CURL -> transition.translationFactor * primaryExtentPx
-                                ScenePageTransition.COVER -> ScenePageTransitionRenderer.resolveSceneCoverPinShift(
-                                    slotIndex = slotIndex,
-                                    settledSlot = motion.settledSlot,
-                                    travelFraction = travelFraction,
-                                    baseScreenOffset = if (isVerticalAxis) baseScreenY else baseScreenX,
-                                    inFlight = coverInFlight,
-                                )
+                                ScenePageTransition.COVER -> if (slotIndex == coverPinnedSlot) {
+                                    if (isVerticalAxis) -baseScreenY else -baseScreenX
+                                } else {
+                                    0f
+                                }
                             }
                             val slotScreenX = baseScreenX + if (isVerticalAxis) 0f else slotShiftPx
                             val slotScreenY = baseScreenY + if (isVerticalAxis) slotShiftPx else 0f
@@ -1746,11 +1761,17 @@ fun ComposeScenePagedReader(
             } == true
         }
         val observedPagingOffset = if (hasPendingPageAssets) scrollState.offset else 0f
+        val observedAnchorSlot = if (hasPendingPageAssets) transitionAnchorSlot else 0
+        val observedScrolling = hasPendingPageAssets && scrollState.isScrollInProgress
 
         val loadingPlacements = remember(
             scene,
             sceneRevision,
+            hasPendingPageAssets,
             observedPagingOffset,
+            transitionStyle,
+            observedAnchorSlot,
+            observedScrolling,
             viewportWidthPx,
             viewportHeightPx,
             retainedAssets,
@@ -1759,7 +1780,7 @@ fun ComposeScenePagedReader(
             canvasOffsetY,
             zoomedSlotIndex,
         ) {
-            if (viewportWidthPx <= 0f || viewportHeightPx <= 0f || scene == null) {
+            if (!hasPendingPageAssets || viewportWidthPx <= 0f || viewportHeightPx <= 0f || scene == null) {
                 emptyList()
             } else {
                 val currentOffset = observedPagingOffset
@@ -1767,6 +1788,18 @@ fun ComposeScenePagedReader(
                     ReaderViewport(FloatRect.fromLtwh(currentOffset, 0f, viewportWidthPx, viewportHeightPx))
                 } else {
                     ReaderViewport(FloatRect.fromLtwh(0f, currentOffset, viewportWidthPx, viewportHeightPx))
+                }
+                val primaryExtentPx = if (readingDirection.isVertical) viewportHeightPx else viewportWidthPx
+                val loadingMotion = resolveSceneTransitionMotion(
+                    currentOffset = currentOffset,
+                    primaryExtentPx = primaryExtentPx,
+                    anchorSlot = observedAnchorSlot,
+                    isScrollInProgress = observedScrolling,
+                )
+                val coverPinnedSlot = if (transitionStyle == ScenePageTransition.COVER) {
+                    sceneCoverPinnedSlot(observedAnchorSlot, currentOffset, primaryExtentPx)
+                } else {
+                    null
                 }
                 val items = mutableListOf<Triple<PageId, Float, Float>>()
                 // The scene's range query bounds the loop to the visible window: long chapters
@@ -1782,37 +1815,21 @@ fun ComposeScenePagedReader(
                     // moves it, so a slow page does not report progress from the wrong position.
                     // The shift rule mirrors the draw-phase slot loop so the overlays stay glued
                     // to the same edge as the page content.
-                    val loadingMotion = resolveSceneTransitionMotion(
-                        currentOffset = currentOffset,
-                        primaryExtentPx = if (readingDirection.isVertical) viewportHeightPx else viewportWidthPx,
-                        anchorSlot = transitionAnchorSlot,
-                        isScrollInProgress = scrollState.isScrollInProgress,
-                    )
                     val loadingTransition = resolveSceneSlotTransition(
                         slotIndex = slotIndex,
                         motion = loadingMotion,
                         style = transitionStyle,
                         readingDirection = readingDirection,
                     )
-                    val loadingTravel = loadingMotion.currentSlot - loadingMotion.settledSlot + loadingMotion.offsetFraction
-                    val loadingCoverInFlight = when (transitionStyle) {
-                        ScenePageTransition.COVER -> {
-                            loadingMotion.isScrollInProgress ||
-                                abs(loadingTravel) > ScenePageTransitionRenderer.COVER_PROGRESS_EPSILON
-                        }
-                        else -> false
-                    }
                     val loadingShiftPx = when (transitionStyle) {
                         ScenePageTransition.SLIDE -> 0f
                         ScenePageTransition.CURL -> loadingTransition.translationFactor *
                             (if (readingDirection.isVertical) viewportHeightPx else viewportWidthPx)
-                        ScenePageTransition.COVER -> ScenePageTransitionRenderer.resolveSceneCoverPinShift(
-                            slotIndex = slotIndex,
-                            settledSlot = loadingMotion.settledSlot,
-                            travelFraction = loadingTravel,
-                            baseScreenOffset = if (readingDirection.isVertical) baseScreenY else baseScreenX,
-                            inFlight = loadingCoverInFlight,
-                        )
+                        ScenePageTransition.COVER -> if (slotIndex == coverPinnedSlot) {
+                            if (readingDirection.isVertical) -baseScreenY else -baseScreenX
+                        } else {
+                            0f
+                        }
                     }
                     val slotScreenX = baseScreenX + if (readingDirection.isVertical) 0f else loadingShiftPx
                     val slotScreenY = baseScreenY + if (readingDirection.isVertical) loadingShiftPx else 0f
@@ -1902,22 +1919,6 @@ private fun resolveSceneTransitionMotion(
         targetSlot = nearestSlot,
         offsetFraction = position - nearestSlot,
         isScrollInProgress = isScrollInProgress,
-    )
-}
-
-/** Slot visually fixed to the viewport by an active Cover transition, if any. */
-private fun resolveActiveSceneCoverPinnedSlot(
-    style: ScenePageTransition,
-    motion: PagedMotionSnapshot,
-): Int? {
-    if (style != ScenePageTransition.COVER) return null
-    val travel = motion.currentSlot - motion.settledSlot + motion.offsetFraction
-    val inFlight = motion.isScrollInProgress ||
-        abs(travel) > ScenePageTransitionRenderer.COVER_PROGRESS_EPSILON
-    if (!inFlight) return null
-    return ScenePageTransitionRenderer.resolveSceneCoverPinnedSlot(
-        settledSlot = motion.settledSlot,
-        travelFraction = travel,
     )
 }
 

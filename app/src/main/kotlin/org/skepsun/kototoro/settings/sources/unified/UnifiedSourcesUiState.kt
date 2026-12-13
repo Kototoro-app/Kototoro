@@ -34,7 +34,7 @@ sealed interface UnifiedSourcesEvent {
     ) : UnifiedSourcesEvent
 
     /** The body named no known format, so the screen reopens the kind list rather than leaving the user to retry. */
-    data object SourceAddressUnrecognised : UnifiedSourcesEvent
+    data class SourceAddressUnrecognised(val url: String, val title: String?) : UnifiedSourcesEvent
 
     /**
      * Sources just landed in the list, so the screen can offer to browse them instead of ending the flow on a toast.
