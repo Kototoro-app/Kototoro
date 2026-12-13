@@ -1461,6 +1461,7 @@ fun KototoroApp(
                         showSourceSettingsEntry = showBrowseSourceSettingsEntry,
                         contextualMenuActions = contextualMenuActions,
                         sortOrders = sortOrders,
+                        videoSortLabels = isFavoritesRoute && layeredTopBarOverrideState?.videoSortLabels == true,
                         selectedSortOrder = selectedSortOrder,
                         onSortOrderSelected = onDisplaySortOrderSelected,
                         displayOptionsExtraContent = displayOptionsExtraContent,

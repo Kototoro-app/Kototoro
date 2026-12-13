@@ -4182,6 +4182,13 @@
     <string name="sort_by_added_date">Date added</string>
     <string name="sort_by_title">Title</string>
     <string name="sort_by_last_read">Last read</string>
+    <string name="favourites_watching">Watching</string>
+    <string name="favourites_rewatching">Rewatching</string>
+    <string name="favourites_unwatched">Unwatched</string>
+    <string name="favourites_new_episodes">New episodes</string>
+    <string name="favourites_last_watched">Last watched</string>
+    <string name="favourites_previously_watched">Previously watched</string>
+    <string name="favourites_episodes_left">Episodes left</string>
     <string name="sort_by_rating">Rating</string>
     <string name="export">Export</string>
     <string name="sort">Sort</string>
