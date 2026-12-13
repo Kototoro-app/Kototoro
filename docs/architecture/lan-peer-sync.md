@@ -488,3 +488,28 @@ The Gradle guard checks the expected inventory and individual checksums before a
 Two separate builds on the same Linux host (CMake 3.22.1, Android NDK r28c, GCC for host Linux) produced identical Android and Linux checksums. The four Android libraries identify as the intended architectures, and the 64-bit Android LOAD segments align to 16 KiB. Both ELF targets expose only the five JNI entry points. Three Linux tests used the newly built JNI library for code/QR pairing, wrong-code rejection and cancellation; none were skipped. The arm64 debug APK was assembled directly by Gradle, retained the native library and upstream license, and preserved 16 KiB ELF segment alignment. An invalid archive and corrupted artifact failed the integrity guards; a control release merge omitted the camera permission and local JNI and license files.
 
 Do not use these debug packages as release artifacts. The 3.6.x line's upstream support is scheduled to end March 28, 2027; moving to a maintained upstream branch and retesting the exact pairing protocol is a separate release gate. Windows desktop JNI packaging, platform signing, physical camera tests and real multi-platform LAN tests remain open.
+
+### Windows x64 JNI test package
+
+On Linux, point the Windows builder at a local x86-64 MinGW C compiler
+and the include directory from a Windows JDK (including the win32
+JNI header). The same verified upstream archive is required:
+
+    WINDOWS_CC=/path/to/x86_64-w64-mingw32-gcc \
+      WINDOWS_JNI_INCLUDE=/path/to/windows-jdk/include \
+      tools/lan-sync/build-windows-pake.sh /path/to/mbedtls-3.6.8.tar.bz2 /tmp/lan-windows
+    (cd /tmp/lan-windows && sha256sum -c SHA256SUMS)
+
+For an isolated local test, copy the verified DLL to a dedicated directory
+and provide that directory as the JVM library path. The file retains the
+unprefixed name expected by the desktop JVM loader. The existing
+JvmLanNativePairingTest can also load the absolute DLL path using
+KOTOTORO_LAN_JNI_FIXTURE; set it only for the fixture invocation.
+
+Two separate CMake/GCC 13 MinGW builds matched byte-for-byte. The PE x64
+DLL exports the five JNI methods and does not import additional MinGW
+runtime DLLs. A separate Windows x64 JDK 25 process loaded it by library
+name, and the real Kotlin JNI suite passed all three tests on Windows:
+code and QR pairing with wrong-code rejection, cancellation while reading,
+and stale invitation rejection. These were local loopback tests and do
+not verify a Windows installer, ARM64 desktop, or physical LAN transfer.
