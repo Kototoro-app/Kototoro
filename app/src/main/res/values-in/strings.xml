@@ -80,7 +80,7 @@
     <string name="open_in_browser">Buka di peramban web</string>
     <string name="notifications">Notifikasi</string>
     <string name="enabled_d_of_d">%1$d dari %2$d diaktifkan</string>
-    <string name="new_chapters">Rilis baru</string>
+    <string name="new_chapters">Bab baru</string>
     <string name="download">Unduh</string>
     <string name="notifications_settings">Pengaturan notifikasi</string>
     <string name="notification_sound">Suara notifikasi</string>
@@ -511,7 +511,7 @@
     <string name="color_correction_apply_text">Pengaturan ini dapat diterapkan secara menyeluruh atau hanya pada manga saat ini. Jika diterapkan secara menyeluruh, pengaturan pada manga tidak akan ditimpa.</string>
     <string name="source_enabled">Sumber yang diaktifkan</string>
     <string name="disable_nsfw_summary">Nonaktifkan sumber dewasa dan sembunyikan manga dewasa dari daftar jika memungkinkan</string>
-    <string name="content_rating">Peringkat konten</string>
+    <string name="content_rating">Rating</string>
     <string name="backup_date_">Tanggal dicadangkan %s</string>
     <string name="available_d">Tersedia:%1$d</string>
     <string name="state">Status</string>
