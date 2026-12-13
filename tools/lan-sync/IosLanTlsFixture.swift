@@ -21,6 +21,36 @@ private func readIdentity(at path: String) throws -> (SecIdentity, Data) {
     return (identity, LanPeerTlsTransport.fingerprint(certificate))
 }
 
+#if LAN_GENERATED_IDENTITY_FIXTURE
+private func generatedIdentity() throws -> (SecIdentity, Data) {
+    let attrs: [String: Any] = [kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
+                                kSecAttrKeySizeInBits as String: 256]
+    guard let key = SecKeyCreateRandomKey(attrs as CFDictionary, nil),
+          let other = SecKeyCreateRandomKey(attrs as CFDictionary, nil) else { throw FixtureError.badIdentity }
+    let der = try IosLanLocalCertificate.make(key: key)
+    let identity = try IosLanDeviceIdentity.bind(der, to: key)
+    let reopened = try IosLanDeviceIdentity.bind(der, to: key)
+    var cert: SecCertificate?
+    guard SecIdentityCopyCertificate(reopened, &cert) == errSecSuccess, let cert,
+          SecCertificateCopyData(cert) as Data == der else { throw FixtureError.badIdentity }
+    do {
+        _ = try IosLanDeviceIdentity.bind(der, to: other)
+        throw FixtureError.badIdentity
+    } catch IosLanDeviceIdentityError.invalidCertificate {}
+    do {
+        _ = try IosLanDeviceIdentity.bind(Data(der.prefix(8)), to: key)
+        throw FixtureError.badIdentity
+    } catch IosLanDeviceIdentityError.invalidCertificate {}
+    let expired = Date(timeIntervalSinceNow: -4_000 * 86_400)
+    do {
+        let old = try IosLanLocalCertificate.make(key: key, at: expired)
+        _ = try IosLanDeviceIdentity.bind(old, to: key)
+        throw FixtureError.badIdentity
+    } catch IosLanDeviceIdentityError.invalidCertificate {}
+    return (identity, LanPeerTlsTransport.fingerprint(cert))
+}
+#endif
+
 private func hex(_ bytes: Data) -> String { bytes.map { String(format: "%02x", $0) }.joined() }
 
 private func decodePin(_ text: String) -> Data? {
@@ -69,7 +99,11 @@ struct IosLanTlsFixture {
     static func main() throws {
         let args = CommandLine.arguments
         guard args.count == 3 || (args.count == 4 && args[3] == "cancel") else { throw FixtureError.badIdentity }
+        #if LAN_GENERATED_IDENTITY_FIXTURE
+        let (identity, pin) = try args[1] == "generate" ? generatedIdentity() : readIdentity(at: args[1])
+        #else
         let (identity, pin) = try readIdentity(at: args[1])
+        #endif
         guard let clientPin = decodePin(args[2]) else { throw FixtureError.badPin }
         let transport = try LanPeerTlsTransport(loopbackIdentity: identity, trustedPeerPin: clientPin)
         var done = false

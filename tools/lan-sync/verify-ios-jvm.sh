@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # One already booted test simulator, localhost only. No users' existing certificates or data.
 set -euo pipefail
-if [[ $# -ne 1 || ! "$1" =~ ^[A-Fa-f0-9-]{36}$ ]]; then
-  echo "Use: $0 <booted-simulator-uuid>" >&2
+if [[ $# -lt 1 || $# -gt 2 || ! "$1" =~ ^[A-Fa-f0-9-]{36}$ ]]; then
+  echo "Use: $0 <booted-simulator-uuid> [<directory-containing-KototoroShared.framework>]" >&2
   exit 2
 fi
 udid="$1"
@@ -15,9 +15,15 @@ cleanup() {
   rmdir "$scratch"
 }
 trap cleanup EXIT
-xcrun --sdk iphonesimulator swiftc -swift-version 5 -target arm64-apple-ios26.0-simulator \
-  -D LAN_TLS_LOOPBACK_TEST -parse-as-library \
-  "$fixture_dir/../../iosApp/Kototoro/LanPeerTls.swift" "$fixture_dir/IosLanTlsFixture.swift" -o "$scratch/ios-fixture"
+swift_args=(-swift-version 5 -target arm64-apple-ios26.0-simulator -D LAN_TLS_LOOPBACK_TEST -parse-as-library)
+server_mode="$scratch/server.p12"
+src="$fixture_dir/../../iosApp/Kototoro"
+if [[ $# -eq 2 ]]; then
+  swift_args+=(-D LAN_GENERATED_IDENTITY_FIXTURE -F "$2" -framework KototoroShared
+               -lsqlite3 -Xlinker -dead_strip "$src/IosLanPeerTrust.swift" "$src/IosLanDeviceIdentity.swift")
+  server_mode=generate
+fi
+xcrun --sdk iphonesimulator swiftc "${swift_args[@]}" "$src/LanPeerTls.swift"   "$fixture_dir/IosLanTlsFixture.swift" -o "$scratch/ios-fixture"
 for identity in server client; do
   keytool -genkeypair -alias peer -keyalg EC -groupname secp256r1 -dname "CN=Kototoro $identity fixture" \
     -validity 1 -storetype PKCS12 -keystore "$scratch/$identity.p12" -storepass testfixture
@@ -35,7 +41,7 @@ for case in good wrong-client-pin wrong-server-pin expired-client-pin oversized-
     expect_client="$expired_pin"
     client_identity="$scratch/expired.p12"
   fi
-  ios_args=("$scratch/server.p12" "$expect_client")
+  ios_args=("$server_mode" "$expect_client")
   if [[ "$case" == cancel ]]; then ios_args+=(cancel); fi
   xcrun simctl spawn "$udid" "$scratch/ios-fixture" "${ios_args[@]}" >"$scratch/ios.log" 2>&1 &
   pid="$!"

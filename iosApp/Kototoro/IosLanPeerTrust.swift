@@ -20,6 +20,10 @@ final class IosLanPeerTrust {
     private let localPin: String
     private let storage: any IosLanTrustPersistence
 
+    convenience init() throws {
+        try self.init(identity: IosLanDeviceIdentity.loadOrCreate())
+    }
+
     convenience init(identity: SecIdentity) throws {
         try self.init(identity: identity, storage: IosLanTrustKeychain(service: Self.service))
     }

@@ -203,3 +203,35 @@ This did not verify actual Keychain access in the signed app or deletion during
 an active physical connection. The adapter takes an externally supplied identity;
 local long-lived key and certificate provisioning, Keychain rollout, and settings
 remain before the feature can ship.
+
+## iOS long-lived device identity checkpoint
+
+The app can now provision a dedicated P-256 key and an application-only
+self-signed leaf certificate. Key generation, CSPRNG and ECDSA signatures
+use Security.framework. The narrow DER writer only encodes a fixed TLS
+leaf profile (both client and server use, digital signature, not a CA).
+The private key is held in the application's unlocked-device-only Keychain;
+the certificate is saved separately. Loading reconstructs the same
+SecIdentity and certificate pin. A missing key with an existing certificate,
+invalid certificate, expired certificate, or inaccessible Keychain stops
+setup instead of silently changing identity. The app still needs an explicit
+reset/re-pair flow and UI for these failures. The app does not assume Secure
+Enclave backing, and neither item is shared with Drive or other devices.
+
+A separate SwiftUI simulator fixture (no Kototoro data) exercised real
+Keychain storage over two app process launches. The second launch presented
+the same pin, and a separate JDK 24 client pinned to the first launch's
+certificate negotiated mutual TLS 1.3 and exchanged both frames. The general
+iOS/JVM TLS fixture also passed all seven cases with freshly provisioned
+Apple certificates, including mismatched/expired/malformed certificate checks.
+
+To rerun the isolated app restart check, add LanPeerTls, IosLanPeerTrust,
+IosLanDeviceIdentity and tools/lan-sync/IosLanIdentityAppFixture.swift to a
+standalone SwiftUI simulator target with a bundle ID beginning with
+`org.kototoro.lanidentityfixture`, the simulator KototoroShared framework,
+and only in that fixture set `LAN_TLS_LOOPBACK_TEST`. Launch with `write`,
+then relaunch with `read <fixture-client-certificate-pin>`. The resulting
+Documents trust-probe-write/read files must have equal pins; use
+trust-probe-port and the first pin for the JVM TLS fixture. No production
+settings, physical Keychain behavior, pairing UI, or real LAN exchange was
+verified in this test.
