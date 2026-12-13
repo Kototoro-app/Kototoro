@@ -93,6 +93,7 @@ interface VideoPlayerEngine {
         fun onPositionChanged(positionMs: Long) = Unit
         fun onDurationChanged(durationMs: Long) = Unit
         fun onIsPlayingChanged(isPlaying: Boolean) = Unit
+        fun onBufferingChanged(isBuffering: Boolean) = Unit
         fun onPlaybackEnded() = Unit
         fun onFileLoaded() = Unit
         fun onPlaybackFailed(message: String?) = Unit

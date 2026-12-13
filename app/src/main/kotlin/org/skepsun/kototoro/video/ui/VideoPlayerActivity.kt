@@ -66,7 +66,7 @@ import org.skepsun.kototoro.core.network.ContentHttpClient
 import org.skepsun.kototoro.core.exceptions.resolve.ExceptionResolver
 import org.skepsun.kototoro.core.network.webview.WebViewExecutor
 import org.skepsun.kototoro.core.parser.tvbox.TVBoxPlayback
-import org.skepsun.kototoro.core.ui.progress.LinearProgressIndicator
+import org.skepsun.kototoro.core.ui.progress.CircularProgressIndicator
 import org.skepsun.kototoro.core.ui.BaseComposeFullscreenActivity
 import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
 import org.skepsun.kototoro.core.ui.adaptive.resolveUiPresentationConfig
@@ -525,6 +525,9 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     private var subtitlePanelSelectedIndex by mutableIntStateOf(0)
     private var subtitleCatalogVersion by mutableIntStateOf(0)
     private val playerListener = object : VideoPlayerEngine.Listener {
+        override fun onBufferingChanged(isBuffering: Boolean) {
+            runOnUiThread { startup.setBuffering(isBuffering) }
+        }
         override fun onDurationChanged(durationMs: Long) {
             runOnUiThread {
                 syncComposeControlState()
@@ -981,8 +984,8 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                     )
                     }
                     if (showStartupIndicator) {
-                        LinearProgressIndicator(
-                            modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
+                        CircularProgressIndicator(
+                            modifier = Modifier.align(Alignment.Center),
                             color = Color.White,
                             trackColor = Color.White.copy(alpha = 0.2f),
                         )
