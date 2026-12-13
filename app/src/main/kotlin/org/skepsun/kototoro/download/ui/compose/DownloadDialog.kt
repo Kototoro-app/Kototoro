@@ -56,6 +56,7 @@ import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.model.getContentType
 import org.skepsun.kototoro.core.model.getSaveTitleResId
 import org.skepsun.kototoro.core.model.getWholeWorkOptionResId
+import org.skepsun.kototoro.core.model.looksLikeLocalVideoContent
 import org.skepsun.kototoro.core.nav.router
 import org.skepsun.kototoro.core.prefs.DownloadFormat
 import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
@@ -171,12 +172,17 @@ fun DownloadDialog(
     }
 
     val firstManga = mangaList.firstOrNull()
+    // A mixed batch must not label its manga/novel chapters as episodes.
+    val onlyVideos = mangaList.isNotEmpty() && mangaList.all { it.looksLikeLocalVideoContent() }
     val contentType = firstManga?.source?.getContentType() ?: ContentType.MANGA
+    val displayType = if (onlyVideos) ContentType.VIDEO else contentType
+    val countResId = if (onlyVideos) R.plurals.download_episode_count else R.plurals.chapters
+    val allUnreadResId = if (onlyVideos) R.string.download_all_unwatched_episodes else R.string.download_option_all_unread
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text(text = stringResource(id = contentType.getSaveTitleResId()))
+            Text(text = stringResource(id = displayType.getSaveTitleResId()))
         },
         text = {
             Column(
@@ -199,9 +205,9 @@ fun DownloadDialog(
 
                 // Whole Manga
                 SelectableListItem(
-                    title = stringResource(id = contentType.getWholeWorkOptionResId()),
+                    title = stringResource(id = displayType.getWholeWorkOptionResId()),
                     subtitle = if (chaptersSelectOptions.wholeContent.chaptersCount > 0) {
-                        pluralStringResource(id = R.plurals.chapters, count = chaptersSelectOptions.wholeContent.chaptersCount, chaptersSelectOptions.wholeContent.chaptersCount)
+                        pluralStringResource(id = countResId, count = chaptersSelectOptions.wholeContent.chaptersCount, chaptersSelectOptions.wholeContent.chaptersCount)
                     } else null,
                     selected = selectedMode == SelectedMode.WHOLE_MANGA,
                     onClick = { selectedMode = SelectedMode.WHOLE_MANGA }
@@ -212,11 +218,11 @@ fun DownloadDialog(
                     val branchOptions = chaptersSelectOptions.wholeBranch!!
                     SelectableDropdownItem(
                         title = stringResource(
-                            id = R.string.download_option_all_chapters,
+                            id = if (onlyVideos) R.string.download_all_branch_episodes else R.string.download_option_all_chapters,
                             branchOptions.selectedBranch ?: stringResource(id = R.string.system_default),
                         ),
                         subtitle = if (branchOptions.chaptersCount > 0) {
-                            pluralStringResource(id = R.plurals.chapters, count = branchOptions.chaptersCount, branchOptions.chaptersCount)
+                            pluralStringResource(id = countResId, count = branchOptions.chaptersCount, branchOptions.chaptersCount)
                         } else null,
                         selected = selectedMode == SelectedMode.WHOLE_BRANCH,
                         onClick = { selectedMode = SelectedMode.WHOLE_BRANCH },
@@ -257,7 +263,16 @@ fun DownloadDialog(
                 if (chaptersSelectOptions.firstChapters != null) {
                     val firstOptions = chaptersSelectOptions.firstChapters!!
                     SelectableDropdownItem(
-                        title = stringResource(id = R.string.download_option_first_n_chapters, pluralStringResource(id = R.plurals.chapters, count = firstOptions.chaptersCount, firstOptions.chaptersCount)),
+                        title = if (onlyVideos) {
+                            pluralStringResource(
+                                R.plurals.download_first_episodes, firstOptions.chaptersCount, firstOptions.chaptersCount,
+                            )
+                        } else {
+                            stringResource(
+                                R.string.download_option_first_n_chapters,
+                                pluralStringResource(countResId, firstOptions.chaptersCount, firstOptions.chaptersCount),
+                            )
+                        },
                         subtitle = firstOptions.branch ?: stringResource(id = R.string.system_default),
                         selected = selectedMode == SelectedMode.FIRST_CHAPTERS,
                         onClick = { selectedMode = SelectedMode.FIRST_CHAPTERS },
@@ -273,7 +288,7 @@ fun DownloadDialog(
                                     text = {
                                         Text(
                                             text = pluralStringResource(
-                                                id = R.plurals.chapters,
+                                                id = countResId,
                                                 count = count,
                                                 count,
                                             ),
@@ -294,9 +309,18 @@ fun DownloadDialog(
                 if (chaptersSelectOptions.unreadChapters != null) {
                     val unreadOptions = chaptersSelectOptions.unreadChapters!!
                     val title = if (unreadOptions.chaptersCount == Int.MAX_VALUE) {
-                        stringResource(id = R.string.download_option_all_unread)
+                        stringResource(allUnreadResId)
+                    } else if (onlyVideos) {
+                        pluralStringResource(
+                            R.plurals.download_next_unwatched_episodes,
+                            unreadOptions.chaptersCount,
+                            unreadOptions.chaptersCount,
+                        )
                     } else {
-                        stringResource(id = R.string.download_option_next_unread_n_chapters, pluralStringResource(id = R.plurals.chapters, count = unreadOptions.chaptersCount, unreadOptions.chaptersCount))
+                        stringResource(
+                            R.string.download_option_next_unread_n_chapters,
+                            pluralStringResource(countResId, unreadOptions.chaptersCount, unreadOptions.chaptersCount),
+                        )
                     }
                     SelectableDropdownItem(
                         title = title,
@@ -315,7 +339,7 @@ fun DownloadDialog(
                                     text = {
                                         Text(
                                             text = pluralStringResource(
-                                                id = R.plurals.chapters,
+                                                id = countResId,
                                                 count = count,
                                                 count,
                                             ),
@@ -330,7 +354,7 @@ fun DownloadDialog(
                             }
                             if (unreadOptions.maxAvailableCount > 0) {
                                 TvDropdownMenuItem(
-                                    text = { Text(text = stringResource(id = R.string.download_option_all_unread)) },
+                                    text = { Text(text = stringResource(allUnreadResId)) },
                                     onClick = {
                                         viewModel.setUnreadChaptersCount(Int.MAX_VALUE)
                                         selectedMode = SelectedMode.UNREAD_CHAPTERS
@@ -354,7 +378,12 @@ fun DownloadDialog(
                         Icon(painterResource(id = R.drawable.ic_tap), contentDescription = null, modifier = Modifier.padding(end = 8.dp))
                         Text(
                             text = stringResource(
-                                id = if (isTv) R.string.chapter_selection_hint_tv else R.string.chapter_selection_hint,
+                                id = when {
+                                    onlyVideos && isTv -> R.string.download_episode_selection_hint_tv
+                                    onlyVideos -> R.string.download_episode_selection_hint
+                                    isTv -> R.string.chapter_selection_hint_tv
+                                    else -> R.string.chapter_selection_hint
+                                },
                             ),
                             style = if (isTv) {
                                 MaterialTheme.typography.bodyMedium
