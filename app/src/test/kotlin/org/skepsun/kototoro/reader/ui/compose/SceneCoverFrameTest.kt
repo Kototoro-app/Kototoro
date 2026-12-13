@@ -33,6 +33,16 @@ class SceneCoverFrameTest {
     }
 
     @Test
+    fun `a second turn pins the later visible slot even before the first turn settles`() {
+        val extent = 1080f
+        for (anchor in listOf(0, 5)) {
+            assertEquals(3, sceneCoverPinnedSlot(anchor, Math.nextUp(2 * extent), extent))
+            assertEquals(3, sceneCoverPinnedSlot(anchor, Math.nextDown(3 * extent), extent))
+            assertEquals(3, sceneCoverPinnedSlot(anchor, 2.5f * extent, extent))
+        }
+    }
+
+    @Test
     fun `unmeasured viewport has no pinned slot`() {
         assertNull(sceneCoverPinnedSlot(anchorSlot = 2, offsetPx = 0f, extentPx = 0f))
     }

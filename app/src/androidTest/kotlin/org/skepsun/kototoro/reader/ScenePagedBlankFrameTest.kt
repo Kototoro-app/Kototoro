@@ -11,15 +11,23 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import coil3.ImageLoader
+import coil3.intercept.Interceptor
+import coil3.request.CachePolicy
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import java.io.File
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -29,10 +37,12 @@ import org.skepsun.kototoro.core.model.LocalMangaSource
 import org.skepsun.kototoro.core.prefs.ReaderAnimation
 import org.skepsun.kototoro.reader.core.SceneReadingDirection
 import org.skepsun.kototoro.reader.core.ZoomMode
+import org.skepsun.kototoro.reader.image.ReaderScalingConfig
 import org.skepsun.kototoro.reader.ui.compose.ComposeReaderImagePipeline
 import org.skepsun.kototoro.reader.ui.compose.ComposeReaderImageState
 import org.skepsun.kototoro.reader.ui.compose.ComposeScenePagedReader
 import org.skepsun.kototoro.reader.ui.pager.ReaderPage
+import org.skepsun.kototoro.reader.ui.scaling.ReaderDownsamplingMode
 
 /**
  * The promotion checklist's "no reproducible blank or flicker", turned into an assertion.
@@ -51,6 +61,98 @@ class ScenePagedBlankFrameTest {
 
     @get:Rule
     val hiltRule = HiltAndroidRule(this)
+
+    @Test
+    fun instantTurnsShowDecodedNeighbours() = verifyAdjacentTurns(ReaderAnimation.NONE)
+
+    @Test
+    fun defaultTurnsShowDecodedNeighbours() = verifyAdjacentTurns(ReaderAnimation.DEFAULT)
+
+    private fun verifyAdjacentTurns(animation: ReaderAnimation) {
+        hiltRule.inject()
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val colors = listOf(Color.RED, Color.GREEN, Color.BLUE, Color.YELLOW)
+        val pages = colors.mapIndexed { index, color ->
+            // Exercise downsampling on the unfolded display, too.
+            val file = createFixture(context, index, color, width = 1800)
+            ReaderPage(index.toLong(), file.absolutePath, null, null, 1, index, LocalMangaSource)
+        }
+        val states = pages.associate {
+            it.readerKey to ComposeReaderImageState.OriginalReady(Uri.fromFile(File(it.url)))
+        }
+        val pipeline = object : ComposeReaderImagePipeline {
+            override fun observe(page: ReaderPage, force: Boolean) = flowOf(states.getValue(page.readerKey))
+            override fun cachedState(pageKey: Long) = states[pageKey]
+        }
+        // Separate a warm source from a warm bitmap. A decode started on demand will still be
+        // pending when the pager settles, even with the default 220 ms animation.
+        val loader = ImageLoader.Builder(context)
+            .memoryCachePolicy(CachePolicy.DISABLED)
+            .components {
+                add(Interceptor { chain ->
+                    delay(700)
+                    chain.proceed()
+                })
+            }
+            .build()
+        val active = AtomicLong(Long.MIN_VALUE)
+        var requested by mutableStateOf<Int?>(null)
+        try {
+            ActivityScenario.launch<IdleProbeActivity>(
+                Intent(context, IdleProbeActivity::class.java)
+                    .putExtra("scene_recovery", true)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            ).use { scenario ->
+                scenario.onActivity { activity ->
+                    activity.setContent {
+                        MaterialTheme {
+                            ComposeScenePagedReader(
+                                pages = pages,
+                                initialPage = 0,
+                                imageLoader = loader,
+                                imagePipeline = pipeline,
+                                onPagesChanged = { _, _, key -> active.set(key) },
+                                requestedPage = requested,
+                                requestedPageSmooth = true,
+                                isAnimationEnabled = animation != ReaderAnimation.NONE,
+                                pageAnimation = animation,
+                                bitmapConfig = Bitmap.Config.ARGB_8888,
+                                scalingConfig = ReaderScalingConfig(downsampling = ReaderDownsamplingMode.LANCZOS3),
+                            )
+                        }
+                    }
+                }
+                SystemClock.sleep(2_000)
+                for (target in listOf(1, 2, 3, 2, 1, 0)) {
+                    scenario.onActivity { requested = target }
+                    val deadline = SystemClock.uptimeMillis() + 2_000
+                    while (active.get() != pages[target].readerKey && SystemClock.uptimeMillis() < deadline) {
+                        SystemClock.sleep(10)
+                    }
+                    assertEquals("turn to $target", pages[target].readerKey, active.get())
+                    SystemClock.sleep(60)
+                    checkCentreColor(colors[target], "$animation page $target")
+                    SystemClock.sleep(900)
+                }
+            }
+        } finally {
+            loader.shutdown()
+        }
+    }
+
+    private fun checkCentreColor(expected: Int, label: String) {
+        val shot = checkNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
+        try {
+            val pixel = shot.getPixel(shot.width / 2, shot.height / 2)
+            assertTrue(
+                "$label flashed #${Integer.toHexString(pixel)}",
+                nearestFixtureDistance(pixel, listOf(expected)) < 100,
+            )
+        } finally {
+            shot.recycle()
+        }
+    }
 
     @Test
     fun aPageTurnNeverShowsABlankViewport() {
@@ -199,8 +301,8 @@ class ScenePagedBlankFrameTest {
             dr * dr + dg * dg + db * db
         }
 
-    private fun createFixture(context: android.content.Context, index: Int, color: Int): File {
-        val bitmap = Bitmap.createBitmap(600, 900, Bitmap.Config.ARGB_8888)
+    private fun createFixture(context: android.content.Context, index: Int, color: Int, width: Int = 600): File {
+        val bitmap = Bitmap.createBitmap(width, width * 3 / 2, Bitmap.Config.ARGB_8888)
         Canvas(bitmap).drawColor(color, android.graphics.PorterDuff.Mode.SRC)
         val file = File(context.cacheDir, "scene-blank-frame-$index.png")
         file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }

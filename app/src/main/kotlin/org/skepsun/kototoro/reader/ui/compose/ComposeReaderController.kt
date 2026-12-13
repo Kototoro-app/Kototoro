@@ -198,6 +198,7 @@ internal class ComposeReaderController(
                     imagePipeline = imagePipeline,
                     requestedPageKey = requestedPageKey,
                     requestedPageSmooth = requestedPositionSmooth,
+                    onPageRequestInterrupted = { requestedPageKey = null },
                     webtoonScrollRequest = scrollRequest,
                     webtoonPageTurnRequest = webtoonPageTurnRequest,
                     zoomCommand = zoomCommand,
