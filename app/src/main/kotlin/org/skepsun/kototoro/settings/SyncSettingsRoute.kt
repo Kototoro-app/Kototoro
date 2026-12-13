@@ -8,15 +8,15 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import org.skepsun.kototoro.R
+import org.skepsun.kototoro.BuildConfig
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.observeAsState
+import org.skepsun.kototoro.settings.compose.LanPairingSettingsEntry
 import org.skepsun.kototoro.settings.compose.SyncSettingsScreen
 import org.skepsun.kototoro.settings.compose.SyncSettingsUiState
 import org.skepsun.kototoro.sync.google.ui.GoogleDriveSyncSettingsViewModel
@@ -81,5 +81,8 @@ fun SyncSettingsRoute(
         onGoogleDriveSyncOnStartChange = { googleDriveSyncViewModel.setSyncOnStart(it) },
         onGoogleDriveSettingsSyncEnabledChange = { googleDriveSyncViewModel.setSettingsSyncEnabled(it) },
         modifier = modifier,
+        experimentalLanPairing = if (BuildConfig.DEBUG && BuildConfig.LAN_PAIRING_EXPERIMENTAL) {
+            { LanPairingSettingsEntry() }
+        } else null,
     )
 }

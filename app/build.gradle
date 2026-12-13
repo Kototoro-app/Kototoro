@@ -84,6 +84,7 @@ android {
 			localProperties.load(new FileInputStream(localPropertiesFile))
 		}
 		resValue 'string', 'tg_backup_bot_token', localProperties.getProperty('tg_backup_bot_token', '')
+		buildConfigField 'boolean', 'LAN_PAIRING_EXPERIMENTAL', providers.gradleProperty('kototoroLanPairingExperimental').getOrElse('false') == 'true' ? 'true' : 'false'
 		buildConfigField 'String', 'MANGABAKA_CLIENT_ID', groovy.json.JsonOutput.toJson(
 			providers.gradleProperty('mangabakaClientId').getOrElse(
 				localProperties.getProperty('mangabaka_client_id', 'vCGYJtdnDzunRzShmuaKlkjwVKkMIwcA')

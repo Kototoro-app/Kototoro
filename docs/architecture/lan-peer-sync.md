@@ -284,3 +284,27 @@ cancellation during confirmation; both synthetic sides reloaded their mutual
 grants, and each forget removed its own grant. This is not a real Android-to-iOS
 LAN test or a validation of the Android settings screen; the Android DNS-SD
 runtime was checked separately above.
+
+## Android and TV experimental settings
+
+The normal Synchronization settings route can present a foreground pairing
+dialog in a debug build with `-PkototoroLanPairingExperimental=true`. The
+default is off, and the flag does not package or load the optional native
+engine automatically. A missing engine is a visible error after the user
+starts the flow. The app does not enable Drive or do any background LAN work.
+
+The UI requests local-network access only from the explicit pairing dialog
+on Android 17+. It enumerates eligible Wi-Fi/Ethernet networks on explicit
+start and requires an unambiguous network during this experiment. The TV can
+display a QR code and short code without a camera. Another device can enter a
+nearby short code, paste QR text for a matching nearby invite, or use numeric
+IPv4 and the short code when discovery is unavailable. The nearby label is
+only an ephemeral invitation suffix; a QR match still requires the full
+resolved ID and handshake. Both devices must explicitly approve.
+
+The dialog is secure against ordinary screenshots, keeps credentials out of
+saved-state bundles, and releases its operation and discovery on dismissal or
+activity stop. The optional debug APK builds successfully; default generated
+configuration has the flag off. Camera scanning, device management, paired
+data, permission-denial/recovery on real API 37 devices, and a complete
+D-pad-only TV / cross-OS smoke test are still required before release.
