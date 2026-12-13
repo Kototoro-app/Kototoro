@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -58,8 +59,11 @@ import org.jetbrains.skia.Image as SkiaImage
 
 @Composable
 internal fun DesktopLanSyncSettings(controller: DesktopController, enabled: Boolean) {
+    val native = remember { DesktopLanNative.installed() }
+    val available by produceState(false, native) { value = withContext(Dispatchers.IO) { native.available() } }
     DesktopLanEntry(
-        experimental = java.lang.Boolean.getBoolean("kototoro.lan.experimental"),
+        experimental = available,
+        loadNative = native::load,
         enabled = enabled,
         openSession = {
             val desktop = controller.session
@@ -84,6 +88,7 @@ internal fun DesktopLanEntry(
     enabled: Boolean,
     openSession: () -> DesktopLanPeerSession,
     refresh: suspend () -> Unit,
+    loadNative: () -> Unit = { DesktopLanNative.installed().load() },
 ) {
     if (!experimental) return
     var open by remember { mutableStateOf(false) }
@@ -95,14 +100,19 @@ internal fun DesktopLanEntry(
             }
         }
     }
-    if (open) DesktopLanDialog(openSession, refresh) { open = false }
+    if (open) DesktopLanDialog(openSession, refresh, loadNative) { open = false }
 }
 
 private enum class LanEditor { Code, Qr, Sync, Forget }
 private class PendingConsent(val name: String, val answer: CompletableDeferred<Boolean>)
 
 @Composable
-private fun DesktopLanDialog(openSession: () -> DesktopLanPeerSession, refresh: suspend () -> Unit, close: () -> Unit) {
+private fun DesktopLanDialog(
+    openSession: () -> DesktopLanPeerSession,
+    refresh: suspend () -> Unit,
+    loadNative: () -> Unit,
+    close: () -> Unit,
+) {
     val scope = rememberCoroutineScope()
     var session by remember { mutableStateOf<DesktopLanPeerSession?>(null) }
     var interfaces by remember { mutableStateOf(emptyList<DesktopLanLocalLink>()) }
@@ -153,7 +163,7 @@ private fun DesktopLanDialog(openSession: () -> DesktopLanPeerSession, refresh: 
         message = null
         job = scope.launch(start = CoroutineStart.LAZY) {
             try {
-                if (pairing) withContext(Dispatchers.IO) { System.loadLibrary("kototoro_lan_pairing") }
+                if (pairing) withContext(Dispatchers.IO) { loadNative() }
                 block()
             } catch (_: UnsatisfiedLinkError) { message = "lan_pairing_no_engine" }
             catch (_: TimeoutCancellationException) { message = "lan_sync_failed" }
