@@ -4122,8 +4122,8 @@
     <string name="community_picks_empty_title">No community picks yet</string>
     <string name="community_popular">Community favourites</string>
     <string name="community_popular_supporting">%1$s · %2$d ratings</string>
-    <string name="community_rated">Rated by readers</string>
-    <string name="community_rated_note">Too few ratings for a chart yet; these are all the works readers have rated</string>
+    <string name="community_rated">Rated by users</string>
+    <string name="community_rated_note">Too few ratings for a chart yet; here are all titles rated by users</string>
     <string name="community_rating_be_first">Be the first to rate it</string>
     <string name="community_rating_count">%1$d ratings</string>
     <string name="community_rating_dialog_title">Rate this work</string>
@@ -4358,7 +4358,7 @@
     <string name="space_categories_in_use">With favourites in this Space</string>
     <string name="space_categories_shown_summary">%1$d of %2$d shown</string>
     <string name="startup_page_restore">Restore last page</string>
-    <string name="suggestion_description_all">A blend of familiar favourites, popular stories and new discoveries.</string>
+    <string name="suggestion_description_all">A blend of familiar favourites, popular titles and new discoveries.</string>
     <string name="suggestion_description_explore">Step beyond familiar genres and try a different kind of story.</string>
     <string name="suggestion_description_new">New arrivals and stories that have recently been updated.</string>
     <string name="suggestion_description_popular">Discover what is popular across your sources.</string>
