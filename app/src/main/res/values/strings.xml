@@ -4533,7 +4533,7 @@
     <string name="cloudstream_plugin_settings_unavailable">This plugin has no settings screen available</string>
     <string name="details_episodes">Episodes</string>
     <string name="details_all_episodes">All %1$d</string>
-    <string name="details_start_playing">Start playing</string>
+    <string name="details_start_playing">Start watching</string>
     <string name="details_play_from_first">Play from Episode 1</string>
     <string name="details_no_episodes">No episodes</string>
     <string name="details_cover">Cover</string>

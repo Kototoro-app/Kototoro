@@ -4256,7 +4256,7 @@
     <string name="details_progress_below_one_percent">&lt;1%</string>
     <string name="details_rating_sync_to">Sinkronkan ke</string>
     <string name="details_rating_unavailable">Aktifkan komunitas atau hubungkan pelacak untuk memberi peringkat karya ini</string>
-    <string name="details_start_playing">Mulai memutar</string>
+    <string name="details_start_playing">Mulai menonton</string>
     <string name="details_summary_cards">Tampilkan kartu ringkasan</string>
     <string name="details_summary_cards_summary">Tampilkan fakta dan deskripsi judul dalam kartu bersudut bulat</string>
     <string name="details_tracking_community_score">Komunitas: %1$s</string>
