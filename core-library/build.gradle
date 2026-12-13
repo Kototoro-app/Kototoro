@@ -66,3 +66,14 @@ tasks.register('runIosLanRoomPeer', JavaExec) {
     classpath(jvm.compilations.getByName('main').output.allOutputs, test.output.allOutputs, test.runtimeDependencyFiles)
     mainClass = 'org.skepsun.kototoro.core.library.IosLanRoomPeerFixture'
 }
+
+// Optional local smoke-test fixture. Exports test classes/runtime, never an app package or debug credentials.
+tasks.register('stageDesktopLanRoomFixture', Sync) {
+    def jvm = kotlin.targets.getByName('jvm')
+    def test = jvm.compilations.getByName('test')
+    dependsOn tasks.named('jvmTestClasses')
+    into layout.buildDirectory.dir('lan-room-fixture')
+    from(jvm.compilations.getByName('main').output.allOutputs) { into 'main' }
+    from(test.output.allOutputs) { into 'test' }
+    from(test.runtimeDependencyFiles) { into 'lib' }
+}

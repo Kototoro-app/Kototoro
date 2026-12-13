@@ -642,3 +642,33 @@ and resolved the other side's temporary invitation after switching to
 JmDNS 3.6.5. The previous 3.6.4 runs did not find the peer. This is
 two-host discovery only, not a check of PAKE, history, Drive, desktop
 installers, or mobile interoperation.
+
+## Physical desktop pairing and non-empty Room exchange
+
+The local `:core-library:stageDesktopLanRoomFixture` task stages an optional
+JVM fixture, never an application or identity. On two computers on a trusted
+test LAN, make separate private `kototoro-desktop-room-fixture-*` directories.
+Put a locally built PAKE library (under its JDK platform filename) and a new
+EC PKCS#12 `identity.p12` with the fixture-only password `testfixture` in each.
+Use only test identities; do not point the fixture at a Kototoro data directory.
+Use the staged `main`, `test`, and `lib/*` as the Java classpath and invoke
+`org.skepsun.kototoro.core.library.DesktopLanRoomFixture`:
+- Listener: `<fixture-dir> <local-IPv4> listen seed`. Give its synthetic
+  `pair-reference` to the dialer out of band, never in a shared log.
+- Dialer: `<fixture-dir> <local-IPv4> dial seed <path-to-pair-reference>`.
+  When the listener writes its `sync-reference`, copy it atomically to
+  the dialer's fixture directory. Only these manual connection details
+  are copied; the encrypted sockets transfer the progress.
+- Restart both JVMs and repeat with `listen replay` / `dial replay`, with
+  no pair reference. Remove or move the old sync-reference files before
+  obtaining a new listener address. The existing isolated grants and
+  databases are kept for this step.
+
+On macOS arm64 and Windows x64 connected directly over Wi-Fi, the actual
+desktop session completed mutual short-code pairing via Mbed TLS 4.1.2.
+Verified pinned TLS 1.3 progress exchange between separate synthetic Room
+databases, with two updates each, newer intentional rewind, propagated
+tombstone and native local work IDs. After restarting both peer processes,
+the same history converged with zero changes and no re-pairing. This
+does not verify desktop installer UI, physical mobile devices, QR capture,
+or real Google Drive coexistence.
