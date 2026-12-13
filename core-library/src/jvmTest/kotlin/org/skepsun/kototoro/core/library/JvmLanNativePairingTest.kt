@@ -19,6 +19,7 @@ import org.skepsun.kototoro.sync.lan.LanPairIdentity
 import org.skepsun.kototoro.sync.lan.LanPairingContext
 import org.skepsun.kototoro.sync.lan.LanPairingCredential
 import org.skepsun.kototoro.sync.lan.LanPairingMethod
+import org.skepsun.kototoro.sync.lan.LanPairingPrelude
 import org.skepsun.kototoro.sync.lan.LanPairingSession
 import org.skepsun.kototoro.sync.lan.LanPairingWindow
 import org.skepsun.kototoro.sync.lan.LanPairingQr
@@ -39,7 +40,6 @@ class JvmLanNativePairingTest {
                 coroutineScope {
                     val window = LanPairingWindow.create()
                     val invite = window.show()
-                    val context = LanPairingContext(invite.discoveryId, method)
                     val credential = when (method) {
                         LanPairingMethod.CODE -> requireNotNull(LanPairingCredential.fromCode(invite.discoveryId,
                             if (wrong) (if (invite.displayedCode == "123456") "123457" else "123456") else invite.displayedCode))
@@ -47,14 +47,14 @@ class JvmLanNativePairingTest {
                     }
                     val received = async(Dispatchers.IO) {
                         listener.accept().use {
-                            LanPairingSession.respond(context, window, JvmLanPakeAuthenticator(it), tv) { peer ->
+                            JvmLanPairingConnection.respond(it, window, tv) { peer ->
                                 assertEquals(desktop, peer)
                                 true
                             }
                         }
                     }
                     val granted = Socket(address, listener.localPort).use {
-                        LanPairingSession.initiate(credential, JvmLanPakeAuthenticator(it), desktop) { peer ->
+                        JvmLanPairingConnection.initiate(it, credential, desktop) { peer ->
                             assertEquals(tv, peer)
                             true
                         }
@@ -68,6 +68,26 @@ class JvmLanNativePairingTest {
                     }
                 }
             }
+        }
+    }
+
+    @Test
+    fun stalePrefaceClosesWithoutLoadingPakeOrPrompting() = runBlocking {
+        val address = InetAddress.getLoopbackAddress()
+        val window = LanPairingWindow({ 0L }) { n -> ByteArray(n) { 1 } }
+        window.show()
+        ServerSocket(0, 2, address).use { listener ->
+            listener.soTimeout = 5_000
+            val received = async(Dispatchers.IO) {
+                JvmLanPairingConnection.respond(listener.accept(), window, tv) { error("Unexpected prompt") }
+            }
+            Socket(address, listener.localPort).use {
+                val context = LanPairingContext("0".repeat(32), LanPairingMethod.QR)
+                it.getOutputStream().apply { write(LanPairingPrelude.encode(context)); flush() }
+                it.soTimeout = 3_000
+                assertEquals(-1, it.getInputStream().read())
+            }
+            assertNull(received.await())
         }
     }
 

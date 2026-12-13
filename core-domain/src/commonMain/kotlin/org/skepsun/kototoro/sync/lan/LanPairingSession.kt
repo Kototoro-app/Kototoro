@@ -5,11 +5,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Public transcript selector. A real PAKE must bind the version, invite ID and method. */
-private fun validDiscoveryId(value: String): Boolean =
-    value.length == 32 && value.all { it in '0'..'9' || it in 'a'..'f' }
-
 class LanPairingContext(val discoveryId: String, val method: LanPairingMethod) {
-    init { require(validDiscoveryId(discoveryId)) }
+    init { require(validPairingDiscoveryId(discoveryId)) }
     val protocolLabel: String get() = "kototoro-lan/pair/v1:$discoveryId:${method.name}"
 }
 
@@ -20,7 +17,7 @@ class LanPairingCredential private constructor(val context: LanPairingContext, p
 
     companion object {
         fun fromCode(discoveryId: String, code: String): LanPairingCredential? =
-            if (validDiscoveryId(discoveryId) && isLanPairingCode(code)) {
+            if (validPairingDiscoveryId(discoveryId) && isLanPairingCode(code)) {
                 LanPairingCredential(LanPairingContext(discoveryId, LanPairingMethod.CODE), code)
             } else null
 
