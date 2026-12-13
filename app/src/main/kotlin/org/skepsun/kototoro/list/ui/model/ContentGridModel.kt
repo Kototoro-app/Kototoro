@@ -24,6 +24,7 @@ data class ContentGridModel(
     val recommendationReason: String? = null,
     override val folderSize: Int = 0,
     override val folderCoverItems: List<Content> = emptyList(),
+    val useEpisodeCount: Boolean = false,
 ) : ContentListModel() {
 
     override fun getChangePayload(previousState: ListModel): Any? = when {
@@ -35,6 +36,7 @@ data class ContentGridModel(
             previousState.isSaved != isSaved ||
             previousState.metadataTrackingService != metadataTrackingService ||
             previousState.scoreText != scoreText ||
+            previousState.useEpisodeCount != useEpisodeCount ||
             previousState.readingStatus != readingStatus -> PAYLOAD_ANYTHING_CHANGED
 
         else -> super.getChangePayload(previousState)
