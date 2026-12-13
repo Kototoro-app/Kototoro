@@ -37,6 +37,15 @@ object LanProgressCodec {
     private val urlPattern = Regex("""https?://[A-Za-z0-9.-]+(?::[0-9]{1,5})?/(?:[^\s?#\\%]|%[a-fA-F0-9]{2})*""")
     private val sourcePattern = Regex("[A-Za-z0-9_.:-]{1,200}")
 
+    fun isSupportedIdentity(source: String, publicUrl: String): Boolean =
+        sourcePattern.matches(source) && publicUrl.length in 1..2048 &&
+            urlPattern.matches(publicUrl) && publicUrl.all { it in '!'..'~' }
+
+    fun isSupportedProgress(progress: SyncHistory): Boolean =
+        progress.updatedAt > 0 && progress.createdAt >= 0 && progress.deletedAt >= 0 &&
+            progress.page >= 0 && progress.chaptersCount >= 0 &&
+            progress.scroll.isFinite() && progress.percent.isFinite()
+
     fun encode(batch: LanProgressBatch): ByteArray {
         validate(batch)
         return json.encodeToString(LanProgressBatch.serializer(), batch).encodeToByteArray()
@@ -54,13 +63,9 @@ object LanProgressCodec {
         require(batch.entries.size <= MAX_ENTRIES)
         val keys = HashSet<Pair<String, String>>()
         batch.entries.forEach { entry ->
-            require(sourcePattern.matches(entry.source))
-            require(entry.publicUrl.length in 1..2048 && urlPattern.matches(entry.publicUrl))
+            require(isSupportedIdentity(entry.source, entry.publicUrl))
             require(keys.add(entry.source to entry.publicUrl))
-            val progress = entry.progress
-            require(progress.updatedAt > 0 && progress.createdAt >= 0 && progress.deletedAt >= 0)
-            require(progress.page >= 0 && progress.chaptersCount >= 0)
-            require(progress.scroll.isFinite() && progress.percent.isFinite())
+            require(isSupportedProgress(entry.progress))
         }
     }
 }

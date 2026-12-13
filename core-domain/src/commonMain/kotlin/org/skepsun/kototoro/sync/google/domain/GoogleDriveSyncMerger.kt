@@ -15,6 +15,7 @@ import org.skepsun.kototoro.sync.google.data.model.SyncTrackLog
 import org.skepsun.kototoro.sync.google.data.model.SyncTrack
 import org.skepsun.kototoro.sync.google.data.model.SyncStats
 import org.skepsun.kototoro.sync.google.data.model.SyncFavourite
+import org.skepsun.kototoro.history.domain.HistorySyncReconciler
 import org.skepsun.kototoro.sync.google.data.model.SyncHistory
 import org.skepsun.kototoro.sync.google.data.model.SyncTrackingBinding
 import org.skepsun.kototoro.tracker.data.isNewerThan
@@ -112,7 +113,7 @@ object GoogleDriveSyncMerger {
             .groupBy { it.mangaId }
             .values
             .map { items ->
-                items.maxWithOrNull(compareBy({ it.updatedAt }, { it.deletedAt })) ?: items.first()
+                items.maxWith(HistorySyncReconciler.chronology)
             }
             .sortedByDescending { it.updatedAt }
 

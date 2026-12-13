@@ -1,6 +1,6 @@
 # LAN peer sync (design and implementation checklist)
 
-This draft begins the shared implementation for Android (phone and TV), Windows, macOS, Linux and iOS. The checked-in codec and reconciliation policy are platform-neutral. It is not a user-visible sync feature yet. Do not merge before every platform has its device-pairing and sync paths.
+This draft begins the shared implementation for Android (phone and TV), Windows, macOS, Linux and iOS. The checked-in codec, Room adapter and reconciliation policy are platform-neutral. It is not a user-visible sync feature yet. Do not merge before every platform has its device-pairing and sync paths.
 
 ## User flow
 
@@ -17,7 +17,7 @@ On platforms without a camera, generating a QR works unchanged and typing the co
 
 ## Data scope and Drive coexistence
 
-- V1 data is history and playback/reading progress, including deletion markers, for online items recognizable on the receiving device. The wire envelope is distinct from Drive and WebDAV. It does not accept entire backups, settings, local paths, extension packages/accounts, cookies, downloads or OAuth credentials. Treat identity text as data; never open peer-supplied URLs or use them to auto-install sources. Export only stable canonical public URLs and skip URLs that are signed, credentialed, private or otherwise unsafe; batch and bound payloads. Existing source identity resolution decides whether a record can be applied; unsupported items must not trigger a remote lookup.
+- V1 data is history and playback/reading progress, including deletion markers, for online items recognizable on the receiving device. The wire envelope is distinct from Drive and WebDAV. It does not accept entire backups, settings, local paths, extension packages/accounts, cookies, downloads or OAuth credentials. Treat identity text as data; never open peer-supplied URLs or use them to auto-install sources. Export only stable canonical public URLs and skip URLs that are signed, credentialed, private or otherwise unsafe; batch and bound payloads. The current adapter requires a host-provided set of configured online sources and a unique existing row matching exact source and canonical public URL. Unknown/ambiguous rows are skipped and never trigger a lookup on the network. Before release, define how a paired device first learns about a work it has never opened, without allowing a peer to install extensions or to turn peer-supplied URLs into network requests.
 - Reuse the local library merge semantics shared with Drive and its identity mapping. Incoming record IDs are not local database keys. Serialize local reconciliation in a transaction per batch shared with Drive's apply path; use row-level timestamps, preserve delete markers and preserve any newer edit made between download and apply. Never use the arrival time as a progress timestamp. Do not use largest episode/page as newest. Do not let imported batches overwrite unrelated content metadata. Deterministic tie-breaking, interrupted transfers, and retries must be covered.
 - LAN has a separate opt-in and stays independent of Drive/WebDAV selection. If Drive is also enabled on a device, explicitly explain at setup that the normal Drive sync can upload progress received from other paired devices. LAN does not grant any peer Drive authority and does not change or trigger a new OAuth login. Existing devices can continue syncing while a peer is offline. Repeated exchanges of unchanged records must converge without dirtying rows.
 - V1 should prefer automatic synchronization on foreground/connection, with a manual sync action for diagnosis and fallback.
@@ -26,6 +26,7 @@ On platforms without a camera, generating a QR works unchanged and typing the co
 
 - [x] Shared bounded wire format and reconciliation tests, with original progress timestamps, deletion markers and 64-bit IDs.
 - [ ] Authenticated pairing and persistent trust, with QR and code paths, timeout/replay/wrong-code/revocation tests.
-- [ ] Shared bidirectional exchange integrated with platform storage, concurrent Drive apply, offline/reordering and peer retries.
+- [x] Shared local import/export integrated with Room. LAN and the existing Drive paths use the same progress-write policy, including tombstones. The initial round-trip test uses local fixture databases, not a Drive account.
+- [ ] Network exchange, first-seen works, concurrent transfer and retry behavior across actual peers.
 - [ ] Android phone/TV, Windows/macOS/Linux and iOS device discovery, address fallback, controls and packaging.
 - [ ] Real device round-trip: PC off, Android TV signed out, Android phone ↔ TV ↔ iOS, including first-pair denial and reconnect; bridge phone to Drive without regressions. Also verify desktop peers from each supported OS pair and exchange.

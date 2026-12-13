@@ -24,6 +24,7 @@ import org.skepsun.kototoro.BuildConfig
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.library.GoogleDriveSyncCoordinator
 import org.skepsun.kototoro.core.library.applyDriveTrackingBindings
+import org.skepsun.kototoro.core.library.applySyncedHistory
 import org.skepsun.kototoro.core.library.dumpDriveTrackingBindings
 import org.skepsun.kototoro.core.db.MangaDatabase
 import org.skepsun.kototoro.core.db.entity.ExternalExtensionRepoEntity
@@ -480,10 +481,7 @@ class GoogleDriveSyncRepository @Inject constructor(
                     norm.history.forEach { remote ->
                         val localMangaId = contentImport.localIdOf(remote.mangaId) ?: return@forEach
                         if (!database.getMangaDao().contains(localMangaId)) return@forEach
-                        val local = database.getHistoryDao().find(localMangaId)
-                        if (local == null || remote.updatedAt >= local.updatedAt) {
-                            database.getHistoryDao().upsertSync(remote.toEntity(localMangaId))
-                        }
+                        database.applySyncedHistory(localMangaId, remote)
                     }
                 }
 
