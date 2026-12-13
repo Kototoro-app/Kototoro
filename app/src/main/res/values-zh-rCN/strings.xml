@@ -4867,6 +4867,7 @@
     <string name="lan_pairing_failed">未完成配对，请检查邀请后重试。</string>
     <string name="lan_pairing_no_engine">此测试版未包含配对组件。</string>
     <string name="lan_sync_devices">已配对设备（实验）</string>
+    <string name="lan_sync_drive_notice">局域网同步不需要 Google Drive。如果你也使用 Drive 同步，从局域网收到的进度可能会在下次 Drive 同步时上传。</string>
     <string name="lan_sync_this_device">本机编号：%1$s</string>
     <string name="lan_sync_peer">设备 %1$s</string>
     <string name="lan_sync_no_devices">还没有已配对设备。请先在「局域网配对」中配对。</string>

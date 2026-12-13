@@ -411,6 +411,11 @@ struct IosLanSyncSettings: View {
     var body: some View {
         Form {
             deviceSection
+            Section {
+                Text("局域网同步不需要 Google Drive。如果你也使用 Drive 同步，从局域网收到的进度可能会在下次 Drive 同步时上传。")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
             if let peer, let trust, let library = model.library {
                 connectionSection(peer: peer, trust: trust, library: library)
             }
@@ -517,7 +522,7 @@ struct IosLanSyncSettings: View {
         } header: {
             Text("局域网连接")
         } footer: {
-            Text("只与选定的已配对设备同步阅读进度，不需要登录 Google Drive。")
+            Text("只与选定的已配对设备同步阅读进度。")
         }
     }
 

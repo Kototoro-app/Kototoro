@@ -4916,6 +4916,7 @@
     <string name="lan_pairing_failed">Pairing was not completed. Check the invite and try again.</string>
     <string name="lan_pairing_no_engine">This test build does not include the pairing engine.</string>
     <string name="lan_sync_devices">Paired devices (experimental)</string>
+    <string name="lan_sync_drive_notice">LAN sync works without Google Drive. If you also use Drive sync, progress received over LAN can be uploaded the next time Drive sync runs.</string>
     <string name="lan_sync_this_device">This device: %1$s</string>
     <string name="lan_sync_peer">Device %1$s</string>
     <string name="lan_sync_no_devices">No paired devices. Pair a device first in Local network pairing.</string>

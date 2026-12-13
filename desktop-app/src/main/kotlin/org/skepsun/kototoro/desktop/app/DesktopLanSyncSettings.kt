@@ -86,7 +86,7 @@ internal fun DesktopLanEntry(
     var open by remember { mutableStateOf(false) }
     SettingsSectionHeader(AndroidStrings["lan_pairing_experimental"])
     SettingsGroup {
-        SettingsActionRow(AndroidStrings["lan_sync_devices"], summary = null) {
+        SettingsActionRow(AndroidStrings["lan_sync_devices"], summary = AndroidStrings["lan_sync_drive_notice"]) {
             Button(onClick = { open = true }, enabled = enabled, modifier = Modifier.testTag("desktop-lan-open")) {
                 Text(AndroidStrings["lan_sync_devices"])
             }

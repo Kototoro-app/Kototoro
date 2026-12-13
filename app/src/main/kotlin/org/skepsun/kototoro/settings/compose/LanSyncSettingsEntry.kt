@@ -152,6 +152,11 @@ private fun LanSyncDialog(onClose: () -> Unit, viewModel: LanSyncSettingsViewMod
                     LaunchedEffect(loading, active, peer, action, busy, granted, peers.size) { focus.requestFocus() }
                 }
                 Text(stringResource(R.string.lan_sync_devices), style = MaterialTheme.typography.titleLarge)
+                Text(
+                    stringResource(R.string.lan_sync_drive_notice),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 if (active != null) Text(stringResource(R.string.lan_sync_this_device, active.localLabel))
                 report?.let { Text(stringResource(R.string.lan_sync_complete, it.changed, it.skipped)) }
                 message?.let { Text(stringResource(it)) }

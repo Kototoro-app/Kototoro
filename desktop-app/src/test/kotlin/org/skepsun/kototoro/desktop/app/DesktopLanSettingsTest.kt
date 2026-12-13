@@ -44,9 +44,12 @@ class DesktopLanSettingsTest {
                         }, refresh = {})
                     }
                 }
+                val driveNotice = AndroidStrings["lan_sync_drive_notice"]
                 onNodeWithTag("desktop-lan-open").assertDoesNotExist()
+                onNodeWithText(driveNotice).assertDoesNotExist()
                 runOnIdle { assertEquals(0, starts.get()); experimental.value = true }
                 onNodeWithTag("desktop-lan-open").assertIsDisplayed()
+                onNodeWithText(driveNotice).assertIsDisplayed()
                 runOnIdle { assertEquals(0, starts.get()) }
                 onNodeWithTag("desktop-lan-open").performClick()
                 val empty = AndroidStrings["lan_sync_no_devices"]
