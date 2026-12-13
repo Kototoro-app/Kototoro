@@ -3480,6 +3480,12 @@
     <string name="work_info">Work Info</string>
     <string name="show_more">Show More</string>
     <string name="show_less">Show Less</string>
+    <string name="explore_source_layout">Source layout</string>
+    <string name="explore_source_icons">Icons</string>
+    <string name="explore_source_pills">Compact pills</string>
+    <string name="explore_category_layout">Recommendation layout</string>
+    <string name="explore_category_tabs">Tabs</string>
+    <string name="explore_category_rows">Separate rows</string>
     <string name="explore_source_rows">Source rows</string>
     <string name="explore_source_rows_summary">Rows of sources shown before the rest collapse into “+N more”.</string>
     <string name="explore_source_rows_all">All</string>

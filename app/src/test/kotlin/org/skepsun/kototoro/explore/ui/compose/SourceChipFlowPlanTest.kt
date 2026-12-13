@@ -7,6 +7,14 @@ import org.junit.jupiter.api.Test
 
 class SourceChipFlowPlanTest {
     @Test
+    fun `wide icon rows retain the same collapse and expand rules`() {
+        val collapsed = planSourceChipRows(listOf(5, 12), 7, 2, false)
+        assertEquals(5, collapsed.hiddenCount)
+        assertEquals(listOf(5, 7), collapsed.rows.map { it.end - it.start })
+        assertEquals(0, planSourceChipRows(listOf(5, 12), 7, 2, true).hiddenCount)
+    }
+
+    @Test
     fun `compact grid has three equal cells even at widths that do not divide evenly`() {
         val width = 337
         val columns = sourceChipColumnCount(width, spacing = 8, minCell = 104)

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -47,6 +48,12 @@ import org.skepsun.kototoro.core.prefs.ListMode
 import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
 import org.skepsun.kototoro.core.ui.adaptive.tvFocusable
 import org.skepsun.kototoro.core.ui.compose.ContentSourceResolvedIcon
+import org.skepsun.kototoro.core.ui.compose.LocalArtworkBackdrop
+import org.skepsun.kototoro.core.ui.glass.GlassComponentRole
+import org.skepsun.kototoro.core.ui.glass.GlassDefaults
+import org.skepsun.kototoro.core.ui.glass.GlassSurface
+import org.skepsun.kototoro.core.ui.source.TabletSourceTile
+import org.skepsun.kototoro.core.ui.theme.LocalMaterialExpressiveComponentsEnabled
 import org.skepsun.kototoro.explore.ui.model.ContentSourceItem
 
 /** Collapsed height of the explore source chips; the issue (#908) asks for a compact two-row default. */
@@ -64,6 +71,7 @@ internal data class SourceChipEntry(
 internal data class SourceChipRow(
     val heading: String?,
     val chips: List<SourceChipEntry>,
+    val tileMetrics: SourceQuickAccessMetrics?,
 )
 
 internal data class SourceChipSection(
@@ -88,6 +96,7 @@ internal fun rememberSourceChipRows(
     listMode: ListMode,
     gridScale: Float,
     confirmedEmptySources: Set<String>,
+    tileMetrics: SourceQuickAccessMetrics?,
     collapsedLines: Int = SOURCE_CHIPS_COLLAPSED_LINES,
 ): SourceChipSection {
     val context = LocalContext.current
@@ -98,7 +107,7 @@ internal fun rememberSourceChipRows(
 
     return remember(
         groups, availableWidth, isExpanded, listMode, gridScale, collapsedLines, confirmedEmptySources,
-        context, density, measurer, badgeStyle, emptyBadge,
+        tileMetrics, context, density, measurer, badgeStyle, emptyBadge,
     ) {
         if (groups.isEmpty() || availableWidth <= 0.dp) return@remember SourceChipSection(emptyList(), 0, false)
         with(density) {
@@ -106,9 +115,13 @@ internal fun rememberSourceChipRows(
             val textScale = (resolveSourceQuickAccessTitleTextSize(gridScale).value /
                 resolveSourceQuickAccessTitleTextSize(1f).value).coerceAtLeast(1f)
             val minCell = (104.dp * fontScale.coerceAtLeast(1f) * textScale).roundToPx()
-            val spacing = SourceChipSpacing.roundToPx()
+            val spacing = (tileMetrics?.gridSpacing ?: SourceChipSpacing).roundToPx()
             val maxWidth = availableWidth.roundToPx()
-            val columns = if (listMode.isGrid) sourceChipColumnCount(maxWidth, spacing, minCell) else 1
+            val columns = when {
+                tileMetrics != null -> calculateSourceGridColumns(availableWidth, tileMetrics, listMode, fontScale)
+                listMode.isGrid -> sourceChipColumnCount(maxWidth, spacing, minCell)
+                else -> 1
+            }
             val cellWidth = sourceChipCellWidth(maxWidth, spacing, columns)
             val plan = planSourceChipRows(groups.map { it.sources.size }, columns, collapsedLines, isExpanded)
             val contentSpacing = SourceChipContentSpacing.roundToPx()
@@ -121,6 +134,7 @@ internal fun rememberSourceChipRows(
             val rows = plan.rows.map { row ->
                 val group = groups[row.groupIndex]
                 SourceChipRow(
+                    tileMetrics = tileMetrics,
                     heading = group.title.takeIf { row.start == 0 },
                     chips = group.sources.subList(row.start, row.end).map { source ->
                         val confirmedEmpty = source.source.mangaSource.name in confirmedEmptySources
@@ -163,7 +177,7 @@ internal fun SourceChipRowContent(
             )
         }
         Row(
-            horizontalArrangement = Arrangement.spacedBy(SourceChipSpacing),
+            horizontalArrangement = Arrangement.spacedBy(row.tileMetrics?.gridSpacing ?: SourceChipSpacing),
             verticalAlignment = Alignment.CenterVertically,
             modifier = if (LocalUiPresentationConfig.current.isTv) Modifier.focusGroup() else Modifier,
         ) {
@@ -172,6 +186,7 @@ internal fun SourceChipRowContent(
                 key(entry.source.id) {
                     SourceChip(
                         entry = entry,
+                        tileMetrics = row.tileMetrics,
                         titleStyle = titleStyle,
                         isSelected = entry.source.id in selectedSourceIds,
                         selectionActive = selectedSourceIds.isNotEmpty(),
@@ -196,6 +211,7 @@ private fun chipMinHeight() = if (LocalUiPresentationConfig.current.isTv) 48.dp 
 @Composable
 private fun SourceChip(
     entry: SourceChipEntry,
+    tileMetrics: SourceQuickAccessMetrics?,
     titleStyle: TextStyle,
     isSelected: Boolean,
     selectionActive: Boolean,
@@ -213,66 +229,126 @@ private fun SourceChip(
         null
     }
     val pinned = if (source.isPinned) stringResource(R.string.source_pinned) else null
-    Row(
-        modifier = Modifier
-            .width(entry.width)
-            .heightIn(min = chipMinHeight())
-            .clip(CircleShape)
-            .background(if (isSelected) colors.secondaryContainer else colors.surfaceContainerHigh)
-            .tvFocusable(shape = CircleShape, borderWidth = 2.dp, addFocusTarget = false)
-            .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onLongClick)
-            .semantics {
-                if (selectionActive) selected = isSelected
-                contentDescription = listOfNotNull(entry.title, empty, pinned).joinToString(", ")
-            }
-            .padding(start = SourceChipStartPadding, end = SourceChipEndPadding, top = 4.dp, bottom = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(SourceChipContentSpacing),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(SourceChipIconSize)
-                .clip(CircleShape)
-                .then(if (showsArtwork) Modifier else Modifier.background(colors.surfaceVariant)),
-            contentAlignment = Alignment.Center,
-        ) {
-            ContentSourceResolvedIcon(
-                source = actualSource,
-                modifier = if (showsArtwork) Modifier.fillMaxSize() else Modifier.size(16.dp),
-                styleResId = R.style.FaviconDrawable_SourceIcon,
-                throttleNetworkLoad = true,
-                contentDescription = null,
-                onArtworkChange = { showsArtwork = it },
-            )
-        }
-        Text(
-            text = entry.title,
-            style = titleStyle,
-            color = if (isSelected) colors.onSecondaryContainer else colors.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).clearAndSetSemantics { },
+    val expressive = LocalMaterialExpressiveComponentsEnabled.current
+    val semantics = Modifier.semantics {
+        if (selectionActive) selected = isSelected
+        contentDescription = listOfNotNull(entry.title, empty, pinned).joinToString(", ")
+    }
+    @Composable
+    fun SourceIcon(modifier: Modifier) {
+        ContentSourceResolvedIcon(
+            source = actualSource,
+            modifier = modifier,
+            styleResId = R.style.FaviconDrawable_SourceIcon,
+            throttleNetworkLoad = true,
+            contentDescription = null,
+            onArtworkChange = { showsArtwork = it },
         )
-        if (entry.showEmptyBadge && empty != null) {
+    }
+
+    @Composable
+    fun EmptyBadge(modifier: Modifier = Modifier) {
+        if (empty != null) {
             Text(
                 text = empty,
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.onError,
                 maxLines = 1,
-                modifier = Modifier
+                modifier = modifier
                     .clip(CircleShape)
                     .background(colors.error)
                     .padding(horizontal = SourceChipBadgePadding, vertical = 1.dp)
                     .clearAndSetSemantics { },
             )
         }
-        if (entry.showPin) {
-            Icon(
-                painter = painterResource(R.drawable.ic_pin_small),
-                contentDescription = null,
-                tint = colors.primary,
-                modifier = Modifier.size(SourceChipPinSize),
+    }
+
+    if (tileMetrics != null) {
+        val shape = RoundedCornerShape(if (expressive) 20.dp else 14.dp)
+        TabletSourceTile(
+            title = entry.title,
+            cardHeight = tileMetrics.cardHeight,
+            iconContainerSize = tileMetrics.iconContainerSize,
+            iconSize = tileMetrics.iconSize,
+            titleTextSize = tileMetrics.titleTextSize,
+            modifier = Modifier.width(entry.width).then(semantics),
+            selected = isSelected,
+            expressive = expressive,
+            cardShape = shape,
+            focusModifier = Modifier.tvFocusable(shape = shape, borderWidth = 3.dp, addFocusTarget = false),
+            onClick = onClick,
+            onLongClick = onLongClick,
+            iconPlate = !showsArtwork,
+            icon = { SourceIcon(it) },
+            badges = {
+                EmptyBadge(Modifier.align(Alignment.TopEnd))
+                if (source.isPinned) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_pin_small),
+                        contentDescription = null,
+                        tint = colors.primary,
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp)
+                            .background(colors.surface, CircleShape).padding(3.dp).size(SourceChipPinSize),
+                    )
+                }
+            },
+        )
+        return
+    }
+
+    val shape = if (expressive && isSelected) RoundedCornerShape(14.dp) else CircleShape
+    val action = Modifier.width(entry.width)
+        .tvFocusable(shape = shape, borderWidth = 2.dp, addFocusTarget = false)
+        .clip(shape)
+        .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onLongClick)
+        .then(semantics)
+    val content: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier.width(entry.width)
+                .heightIn(min = chipMinHeight())
+                .padding(start = SourceChipStartPadding, end = SourceChipEndPadding, top = 4.dp, bottom = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(SourceChipContentSpacing),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier.size(SourceChipIconSize)
+                    .clip(CircleShape)
+                    .then(if (showsArtwork) Modifier else Modifier.background(colors.surfaceVariant)),
+                contentAlignment = Alignment.Center,
+            ) {
+                SourceIcon(if (showsArtwork) Modifier.fillMaxSize() else Modifier.size(16.dp))
+            }
+            Text(
+                text = entry.title,
+                style = titleStyle,
+                color = if (isSelected) colors.onSecondaryContainer else colors.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).clearAndSetSemantics { },
             )
+            if (entry.showEmptyBadge) EmptyBadge()
+            if (entry.showPin) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_pin_small),
+                    contentDescription = null,
+                    tint = colors.primary,
+                    modifier = Modifier.size(SourceChipPinSize),
+                )
+            }
+        }
+    }
+    if (isSelected || expressive) {
+        val fill = if (isSelected) colors.secondaryContainer else colors.surfaceContainerHigh
+        Box(action.background(fill)) { content() }
+    } else {
+        GlassSurface(
+            modifier = action,
+            shape = shape,
+            style = GlassDefaults.subtleStyle(),
+            componentRole = GlassComponentRole.PillControl,
+            backdropOverride = LocalArtworkBackdrop.current,
+        ) {
+            content()
         }
     }
 }
