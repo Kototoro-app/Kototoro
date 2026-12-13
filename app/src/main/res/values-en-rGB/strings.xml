@@ -4214,7 +4214,7 @@
     <string name="details_play_from_first">Play from Episode 1</string>
     <string name="details_rating_sync_to">Sync to</string>
     <string name="details_rating_unavailable">Turn on the community or bind a tracker to rate this work</string>
-    <string name="details_start_playing">Start playing</string>
+    <string name="details_start_playing">Start watching</string>
     <string name="details_summary_cards">Show summary cards</string>
     <string name="details_summary_cards_summary">Show the title’s facts and description in rounded cards</string>
     <string name="details_tracking_community_score">Community: %1$s</string>
