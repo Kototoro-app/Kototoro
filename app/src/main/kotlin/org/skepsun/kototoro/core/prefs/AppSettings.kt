@@ -1961,7 +1961,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         set(value) = prefs.edit { putBoolean(KEY_SOURCES_GROUPED_BY_LANGUAGE, value) }
 
     var exploreSourcePills: Boolean
-        get() = prefs.getBoolean(KEY_EXPLORE_SOURCE_PILLS, false)
+        get() = prefs.getBoolean(KEY_EXPLORE_SOURCE_PILLS, true)
         set(value) = prefs.edit { putBoolean(KEY_EXPLORE_SOURCE_PILLS, value) }
 
     var exploreStackCategories: Boolean
