@@ -21,7 +21,7 @@ import org.skepsun.kototoro.sync.lan.LanPairingQr
  * creates or exports a private key, remembers routing addresses, or accepts an untrusted pin
  * for a progress exchange.
  */
-internal class DesktopLanPeerSession(
+class DesktopLanPeerSession(
     identity: KeyStore,
     password: CharArray,
     trustDirectory: Path,
@@ -40,6 +40,15 @@ internal class DesktopLanPeerSession(
     private val pairing = JvmLanForegroundPairing(local, trust::grant)
     private val active = Mutex()
 
+    class Invite internal constructor(display: JvmLanForegroundPairing.InvitationDisplay) {
+        val code = display.code
+        val qrText = display.qrText
+        val address = display.address.hostAddress
+        val port = display.port
+        val id = display.id
+        override fun toString(): String = "LanInvite(redacted)"
+    }
+
     val localLabel: String get() = local.certificateSha256.take(12)
 
     suspend fun pairedPins(): List<String> = withContext(Dispatchers.IO) { trust.pairedPins() }
@@ -47,11 +56,11 @@ internal class DesktopLanPeerSession(
 
     suspend fun showInvite(
         link: DesktopLanLocalLink,
-        publish: suspend (JvmLanForegroundPairing.InvitationDisplay) -> Unit,
+        publish: suspend (Invite) -> Unit,
         consent: suspend (LanPairIdentity) -> Boolean,
     ): Boolean = once {
         withLanResource(link::bindListener) { server ->
-            pairing.invite(requireNotNull(server), link::allowsPeer, publish, consent) != null
+            pairing.invite(requireNotNull(server), link::allowsPeer, { publish(Invite(it)) }, consent) != null
         }
     }
 

@@ -120,6 +120,7 @@ internal fun DesktopBackupsPanel(controller: DesktopController, closing: Boolean
                 }
             }
         }
+        DesktopLanSyncSettings(controller, enabled)
         DesktopGoogleDriveSection(controller, drive, webDav.settings.configured, enabled)
         DesktopWebDavSection(controller, webDav, enabled && !drive.enabled)
     }

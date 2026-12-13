@@ -396,3 +396,32 @@ temporary EC test identity could not listen/dial for an unapproved peer.
 The desktop runtime and Android compilation passed. Secure OS-specific
 identity provisioning, device UI, discovery, and actual Windows/macOS/Linux
 cross-device tests are still open.
+
+## Desktop credential and settings integration
+
+Desktop's Backup & Sync page exposes an opt-in LAN section when launched with
+`-Dkototoro.lan.experimental=true`; it is not enabled by the packaged app by
+default. The foreground dialog shows the local device label, allows manual
+code or QR-text pairing against a chosen IPv4 link, displays QR/code for a
+remote device, and supports manual progress sync and confirmed forgetting.
+It uses the existing Room library, checks only enabled online sources, and
+never signs into or changes Drive. Closing the dialog drops its session and
+cancels owned work. For pairing, an audited optional native module must be
+available to the JVM (`kototoro_lan_pairing`); reconnect itself does not use it.
+
+Desktop's ECDSA/X.509 certificate is built with a pinned desktop-only
+Bouncy Castle dependency. The encrypted PKCS#12 record and its random
+password live together in a dedicated, per-profile OS credential item:
+Windows Credential Manager, macOS Keychain, or Linux Secret Service. The
+profile directory holds only a zero-length initialization lock and separate
+public peer grants; there is no plaintext fallback or silent repair of a
+corrupt credential. This is OS credential-store protection, not a claim that
+the desktop TPM or Secure Enclave holds a nonexportable private key.
+
+The Linux desktop app compiled using repository-pinned compatibility
+artifacts, and JVM tests verified certificate use, persistence, corruption
+and unavailable-store failure. A separate Windows fixture generated an
+identity in an isolated Credential Manager item, reopened it in a second
+JVM with the same fingerprint, and removed the fixture. This does not certify
+macOS/Linux system keyrings, actual desktop-to-mobile LAN transfers, or
+production native packaging.

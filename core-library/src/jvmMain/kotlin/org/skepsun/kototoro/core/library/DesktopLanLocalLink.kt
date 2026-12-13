@@ -10,14 +10,14 @@ import java.net.Socket
 import java.util.Collections
 
 /** A caller-selected JVM interface/address snapshot; rechecked before opening or using a socket. */
-internal class DesktopLanLocalLink private constructor(
+class DesktopLanLocalLink private constructor(
     val interfaceName: String,
     private val local: Inet4Address,
     private val prefix: Int,
 ) {
     val address: String get() = local.hostAddress
 
-    fun bindListener(): ServerSocket {
+    internal fun bindListener(): ServerSocket {
         requireCurrent()
         return ServerSocket().also { socket ->
             try {
@@ -29,7 +29,7 @@ internal class DesktopLanLocalLink private constructor(
         }
     }
 
-    fun connect(ipv4: String, port: Int): Socket {
+    internal fun connect(ipv4: String, port: Int): Socket {
         require(port in 1..65535)
         val remote = requireNotNull(LanLocalEndpointPolicy.parseIpv4(ipv4)) { "Enter a numeric IPv4 address" }
         require(allowsPeer(remote)) { "Peer is not on the selected local IPv4 link" }
@@ -45,7 +45,7 @@ internal class DesktopLanLocalLink private constructor(
         }
     }
 
-    fun allowsPeer(remote: InetAddress): Boolean =
+    internal fun allowsPeer(remote: InetAddress): Boolean =
         stillPresent() && LanLocalEndpointPolicy.permits(remote, local, prefix) &&
             NetworkInterface.getByInetAddress(remote) == null
 
