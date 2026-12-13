@@ -620,7 +620,7 @@ acceptance checks.
 ## Desktop nearby pairing
 
 The experimental desktop dialog can publish and find the same
-`_kototoro-pair._tcp` invitations as Android and iOS, using JmDNS 3.6.4
+`_kototoro-pair._tcp` invitations as Android and iOS, using JmDNS 3.6.5
 on the explicitly selected multicast-capable IPv4 interface. Publishing
 stops with the invitation. Only the ephemeral selector, protocol version
 and port are announced; the mDNS host label is random instead of the
@@ -635,5 +635,10 @@ Manual address/code and QR-text routes remain available if multicast is
 blocked. Sync after pairing remains manual in this checkpoint.
 
 Linux desktop settings, record validation (including real library TXT
-encoding), and existing local-link unit tests passed. This does not
-verify two-host multicast or OS firewall behavior on Windows/macOS.
+encoding), and existing local-link unit tests passed. A dedicated JVM
+fixture used the actual desktop adapter on two physical computers on
+the same Wi-Fi. macOS arm64/JDK 24 and Windows x64/JDK 25 both discovered
+and resolved the other side's temporary invitation after switching to
+JmDNS 3.6.5. The previous 3.6.4 runs did not find the peer. This is
+two-host discovery only, not a check of PAKE, history, Drive, desktop
+installers, or mobile interoperation.
