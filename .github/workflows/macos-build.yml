@@ -177,6 +177,7 @@ jobs:
           cp "desktop-app/build/compose/binaries/main/update/$stem.dmg" "desktop-app/build/compose/binaries/main/update/$stem.sha256" release-macos/
           # The DMG is ad-hoc signed and not notarized: Gatekeeper asks the user to confirm the first launch.
           codesign --verify --deep --strict 'desktop-app/build/compose/binaries/main/app/Kototoro.app'
+          bash .github/scripts/verify-macos-lan-dmg.sh "release-macos/$stem.dmg" "$ARCH"
 
       - name: Upload macOS package
         uses: actions/upload-artifact@v6

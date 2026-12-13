@@ -890,6 +890,31 @@ tasks.matching { it.name == 'createDistributable' }.configureEach {
             def (verified, verifyOutput) = codesign(['--verify', '--deep', '--strict', app.absolutePath])
             if (signed != 0 || verified != 0) throw new GradleException("Cannot ad-hoc sign ${app}: ${signOutput}${verifyOutput}")
         }
+        if (desktopLanArtifact != null) {
+            def lan = new File(app, 'Contents/app/resources/lan-pairing')
+            def library = new File(lan, 'libkototoro_lan_pairing.dylib')
+            def receipt = new File(lan, 'SHA256')
+            if (!library.isFile() || !receipt.isFile()) {
+                throw new GradleException('The packaged macOS app is missing the LAN library or its receipt')
+            }
+            // jpackage/codesign rewrites the Mach-O signature. The loader checks the shipped bytes, not the
+            // unsigned input. Reseal only the outer app after updating the receipt; --deep would rewrite the dylib.
+            def digest = { java.security.MessageDigest.getInstance('SHA-256').digest(library.bytes).encodeHex().toString() }
+            def signedDigest = digest()
+            if (receipt.getText('UTF-8').trim() != signedDigest) {
+                def (infoStatus, signatureInfo) = codesign(['--display', '--verbose=2', app.absolutePath])
+                if (infoStatus != 0 || !signatureInfo.readLines().contains('Signature=adhoc')) {
+                    throw new GradleException('Cannot reseal a non-ad-hoc macOS app; generate its LAN receipt before final signing')
+                }
+                receipt.write(signedDigest + '\n', 'UTF-8')
+                def (resealed, sealOutput) = codesign(['--force', '--sign', '-', app.absolutePath])
+                if (resealed != 0) throw new GradleException("Cannot reseal the LAN receipt: ${sealOutput}")
+            }
+            def (verified, verifyOutput) = codesign(['--verify', '--deep', '--strict', app.absolutePath])
+            if (verified != 0 || digest() != signedDigest) {
+                throw new GradleException("Cannot verify the signed LAN library and app: ${verifyOutput}")
+            }
+        }
     }
 }
 
