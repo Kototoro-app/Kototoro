@@ -1,5 +1,7 @@
 package org.skepsun.kototoro.settings.compose
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -38,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.google.zxing.BarcodeFormat
@@ -75,6 +78,17 @@ private fun LanPairingDialog(onClose: () -> Unit) {
     var invite by remember { mutableStateOf<AndroidLanPairingSettingsSession.Invite?>(null) }
     var approval by remember { mutableStateOf<Pair<String, CompletableDeferred<Boolean>>?>(null) }
     var scanning by remember { mutableStateOf(false) }
+    val cameraAvailable = remember(context, isTv) { !isTv && supportsLanPairingCamera(context) }
+    var cameraOpen by remember { mutableStateOf(false) }
+    var cameraRequestPending by remember { mutableStateOf(false) }
+    var cameraDenied by remember { mutableStateOf(false) }
+    val requestCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (cameraRequestPending && scanning && job == null && permissionGranted) {
+            cameraOpen = granted
+            cameraDenied = !granted
+        }
+        cameraRequestPending = false
+    }
     var nearby by remember { mutableStateOf(emptyList<AndroidLanPairingSettingsSession.Nearby>()) }
     var selected by remember { mutableStateOf<AndroidLanPairingSettingsSession.Nearby?>(null) }
     var manual by remember { mutableStateOf(false) }
@@ -124,6 +138,15 @@ private fun LanPairingDialog(onClose: () -> Unit) {
             }
         }
         job?.start()
+    }
+
+    LaunchedEffect(scanning, permissionGranted) {
+        if (!scanning || !permissionGranted) {
+            cameraOpen = false
+            cameraRequestPending = false
+            cameraDenied = false
+            qr = ""
+        }
     }
 
     fun pair(block: suspend () -> Boolean) {
@@ -185,6 +208,15 @@ private fun LanPairingDialog(onClose: () -> Unit) {
                         Button(onClick = { pending.second.complete(true) }) { Text(stringResource(R.string.lan_pairing_accept)) }
                     }
                     displayed != null -> LanInviteDetails(displayed)
+                    scanning && cameraOpen && job == null -> LanPairingCamera(
+                        onScan = { payload ->
+                            if (cameraOpen && scanning && job == null && permissionGranted) {
+                                qr = payload
+                                cameraOpen = false
+                            }
+                        },
+                        onCancel = { cameraOpen = false },
+                    )
                     job != null -> Text(stringResource(R.string.lan_pairing_wait))
                     active == null -> Button(modifier = primaryFocusModifier, onClick = {
                         runStep {
@@ -203,6 +235,26 @@ private fun LanPairingDialog(onClose: () -> Unit) {
                                 Text(stringResource(R.string.lan_pairing_find))
                             }
                             if (scanning) {
+                                if (cameraAvailable) {
+                                    Button(enabled = !cameraRequestPending, onClick = {
+                                        qr = ""
+                                        cameraDenied = false
+                                        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                                            PackageManager.PERMISSION_GRANTED
+                                        ) {
+                                            cameraOpen = true
+                                        } else {
+                                            cameraRequestPending = true
+                                            requestCamera.launch(Manifest.permission.CAMERA)
+                                        }
+                                    }) { Text(stringResource(R.string.lan_pairing_scan_camera)) }
+                                    if (cameraDenied) {
+                                        Text(stringResource(R.string.lan_pairing_camera_denied))
+                                        Button(onClick = {
+                                            context.startActivity(LocalNetworkPermissionHelper.createAppSettingsIntent(context))
+                                        }) { Text(stringResource(R.string.settings)) }
+                                    }
+                                }
                                 nearby.forEach { item ->
                                     Button(onClick = { selected = item }, enabled = selected?.label != item.label) {
                                         Text(item.label)
@@ -215,6 +267,9 @@ private fun LanPairingDialog(onClose: () -> Unit) {
                                     label = { Text(stringResource(R.string.lan_pairing_qr_text)) },
                                     visualTransformation = PasswordVisualTransformation(),
                                 )
+                                if (qrLabel != null && qrPeer == null) {
+                                    Text(stringResource(R.string.lan_pairing_scan_no_match))
+                                }
                                 Button(enabled = qrPeer != null, onClick = {
                                     val payload = qr
                                     qr = ""

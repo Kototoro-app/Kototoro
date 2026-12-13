@@ -36,6 +36,7 @@ def requestedTaskNames = gradle.startParameter.taskNames.collect { it.toLowerCas
 def debugOnlyAbiBuild = !requestedTaskNames.isEmpty() &&
 	requestedTaskNames.any { it.contains('debug') } &&
 	requestedTaskNames.every { !it.contains('release') && !it.contains('nightly') }
+def lanPairingExperimental = providers.gradleProperty('kototoroLanPairingExperimental').getOrElse('false') == 'true'
 def activeAbiFilters = debugOnlyAbiBuild ? ['arm64-v8a'] : allAbiFilters
 
 android {
@@ -84,7 +85,7 @@ android {
 			localProperties.load(new FileInputStream(localPropertiesFile))
 		}
 		resValue 'string', 'tg_backup_bot_token', localProperties.getProperty('tg_backup_bot_token', '')
-		buildConfigField 'boolean', 'LAN_PAIRING_EXPERIMENTAL', providers.gradleProperty('kototoroLanPairingExperimental').getOrElse('false') == 'true' ? 'true' : 'false'
+		buildConfigField 'boolean', 'LAN_PAIRING_EXPERIMENTAL', lanPairingExperimental ? 'true' : 'false'
 		buildConfigField 'String', 'MANGABAKA_CLIENT_ID', groovy.json.JsonOutput.toJson(
 			providers.gradleProperty('mangabakaClientId').getOrElse(
 				localProperties.getProperty('mangabaka_client_id', 'vCGYJtdnDzunRzShmuaKlkjwVKkMIwcA')
@@ -180,6 +181,13 @@ android {
 	sourceSets {
 		androidTest.assets.srcDirs += files("$projectDir/schemas".toString())
 		main.java.srcDirs += 'src/main/kotlin/'
+		debug.kotlin.srcDir(lanPairingExperimental ? 'src/lanPairing/kotlin' : 'src/noLanCamera/kotlin')
+		release.kotlin.srcDir('src/noLanCamera/kotlin')
+		benchmark.kotlin.srcDir('src/noLanCamera/kotlin')
+		nightly.kotlin.srcDir('src/noLanCamera/kotlin')
+		if (lanPairingExperimental) {
+			debug.manifest.srcFile('src/lanPairing/AndroidManifest.xml')
+		}
 		benchmark.kotlin.srcDirs += 'src/release/kotlin/'
 		benchmark.res.srcDirs += 'src/release/res/'
 		test.java.srcDirs += 'src/test/kotlin/'
@@ -536,6 +544,11 @@ dependencies {
 	implementation libs.gson
 	// TVBox spider settings commonly render login/cookie QR codes through the host ABI.
 	implementation libs.zxing.core
+	if (lanPairingExperimental) {
+		debugImplementation libs.camerax.camera2
+		debugImplementation libs.camerax.lifecycle
+		debugImplementation libs.camerax.view
+	}
 	implementation libs.google.play.services.auth
 
 	// Foldable/Window layout

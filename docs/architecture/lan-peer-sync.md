@@ -445,3 +445,25 @@ a separate Mac PAKE test process passed eight QR/code cases including
 envelope validation, wrong secrets, refusal and cancellation. This does not
 exercise a physical camera or its permission settings; those remain device
 acceptance checks alongside Android capture and cross-platform LAN transfer.
+
+## Android camera checkpoint
+
+With the debug-only pairing opt-in, Android 14 and newer phones with a
+camera can scan an invitation from the nearby-device form. CameraX and the
+camera permission are present only in that opted-in debug variant. The
+camera is not required for app installation or TV; TVs retain the display
+and code paths. Older Android versions retain the numeric-address/code
+path. Capture opens only on request and stops on cancellation, leaving the
+dialog, or the first valid envelope. Camera access denial still permits
+manual pairing. The QR-only decoder processes bounded luma planes locally
+and never stores a frame. A validated QR populates the secure text field
+rather than dialing; matching discovery, the existing full-ID check and
+mutual consent still apply.
+
+The enabled Android app compiled and an isolated x86_64 APK was assembled.
+Three JVM tests used synthetic padded camera data to check valid QR,
+non-pairing/wrong-version QR and input bounds. The default debug app compiled
+with neither the camera permission nor the camera dependency. A Windows
+API 35 emulator installed the isolated APK, but its host QEMU process
+crashed before the settings UI became ready. Camera and camera-permission
+end-to-end operation remain unverified. No production package was created.

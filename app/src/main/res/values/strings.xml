@@ -4896,6 +4896,12 @@
     <string name="lan_pairing_one_network">Connect to one Wi-Fi or Ethernet network and retry.</string>
     <string name="lan_pairing_show_invite">Show pairing code and QR</string>
     <string name="lan_pairing_find">Find nearby invitations</string>
+    <string name="lan_pairing_scan_camera">Scan pairing QR code</string>
+    <string name="lan_pairing_scan_instructions">Point the camera at the other device’s Kototoro pairing QR code.</string>
+    <string name="lan_pairing_camera_unavailable">Camera scanning is unavailable. You can still enter the six-digit pairing code.</string>
+    <string name="lan_pairing_camera_denied">Camera access was not granted. Enter a pairing code or allow camera access in Settings.</string>
+    <string name="lan_pairing_close_camera">Close camera</string>
+    <string name="lan_pairing_scan_no_match">Matching invitation not found yet. Keep the QR visible, or use the pairing code.</string>
     <string name="lan_pairing_qr_text">Paste pairing QR text</string>
     <string name="lan_pairing_join_qr">Pair with QR</string>
     <string name="lan_pairing_manual">Enter address manually</string>
