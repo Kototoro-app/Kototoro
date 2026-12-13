@@ -73,8 +73,9 @@ internal object AndroidLanDeviceIdentity {
 }
 
 /** Host boundary for pairing and new TLS sessions. Construct once per process, off the main thread. */
-internal class AndroidLanTrust(context: Context) {
-    private val keyManager = AndroidLanDeviceIdentity.loadOrCreate()
+internal class AndroidLanTrust(context: Context, alias: String? = null) {
+    private val keyManager = if (alias == null) AndroidLanDeviceIdentity.loadOrCreate()
+        else AndroidLanDeviceIdentity.loadOrCreate(alias)
     private val certificate = requireNotNull(keyManager.getServerAliases("EC", null))
         .single().let { requireNotNull(keyManager.getCertificateChain(it)).single() }
     private val localPin = LanTlsPeerTransport.fingerprint(certificate).toHexString()
@@ -85,6 +86,8 @@ internal class AndroidLanTrust(context: Context) {
     fun grant(approved: ApprovedLanPeer) = trust.grant(approved)
 
     fun forget(peerFingerprint: String) = trust.forget(peerFingerprint)
+
+    fun isPaired(peerFingerprint: String) = trust.trustedFingerprint(peerFingerprint) != null
 
     suspend fun authenticate(tcp: Socket, peerFingerprint: String, initiator: Boolean): TlsLanProgressChannel =
         trust.authenticate(tcp, arrayOf(keyManager), peerFingerprint, initiator)

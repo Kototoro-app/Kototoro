@@ -8,6 +8,7 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Build
 import java.io.IOException
+import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -149,6 +150,18 @@ internal class AndroidLanDiscovery(context: Context, private val network: Networ
             throw error
         }
     }
+
+    /** No wildcard listener: bind only the chosen Wi-Fi/Ethernet network's concrete local address. */
+    fun bindListener(): ServerSocket {
+        check(usable())
+        val host = connectivity.getLinkProperties(network)?.linkAddresses?.asSequence()
+            ?.map { it.address }?.filterIsInstance<Inet4Address>()
+            ?.firstOrNull { !it.isLoopbackAddress && LanTlsPeerTransport.isAllowedAddress(it) }
+            ?: throw IOException("Selected network has no private IPv4 address")
+        return ServerSocket(0, 1, host)
+    }
+
+    fun allowsPeer(address: InetAddress): Boolean = onLink(address) != null
 
     private fun usable(): Boolean {
         val caps = connectivity.getNetworkCapabilities(network) ?: return false

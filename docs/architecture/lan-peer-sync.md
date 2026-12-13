@@ -261,3 +261,26 @@ Approved cases checked persistence/forget through the trust adapter with an
 injected store. Live service selection and peer exchange on physical Wi-Fi,
 privacy permission recovery, end-to-end progress sync, and restart from the
 settings UI remain later acceptance checks.
+
+## Android foreground pairing host checkpoint
+
+The JVM foreground session controls one hosting or outgoing attempt at a time.
+It retains and closes any accepted socket even if a blocking factory completes
+just after the coroutine is cancelled. The invitation expires with the shared
+window, not per attempt. Only a typed mutual PAKE grant goes to the Android
+Keystore-bound device trust adapter. Cancellation, invalid selectors or
+credentials and refusal cannot produce a saved grant.
+
+The Android host ties this to the selected Wi-Fi/Ethernet interface: concrete
+private IPv4 listener (no wildcard), on-link checks before accepting peers,
+scoped DNS-SD publish/selected resolve on API 34+, and manual numeric fallback.
+It does not start automatically or load native code in an ordinary build. The
+app still needs a module-safe UI entry, platform permissions, camera and
+D-pad controls, a scoped paired-data host and release packaging.
+
+A test-only native APK verified the JVM coordinator using Android Keystore
+identities on x86_64 loopback. It covered code, QR, wrong code, refusal and
+cancellation during confirmation; both synthetic sides reloaded their mutual
+grants, and each forget removed its own grant. This is not a real Android-to-iOS
+LAN test or a validation of the Android settings screen; the Android DNS-SD
+runtime was checked separately above.
