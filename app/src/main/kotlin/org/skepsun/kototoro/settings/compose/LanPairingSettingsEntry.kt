@@ -27,6 +27,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -60,6 +62,9 @@ internal fun LanPairingSettingsEntry() {
 @Composable
 private fun LanPairingDialog(onClose: () -> Unit) {
     val context = LocalContext.current
+    val isTv = remember(context) { context.packageManager.hasSystemFeature("android.software.leanback") }
+    val primaryFocus = remember { FocusRequester() }
+    val primaryFocusModifier = if (isTv) Modifier.focusRequester(primaryFocus) else Modifier
     var permissionGranted by remember { mutableStateOf(LocalNetworkPermissionHelper.isGranted(context)) }
     val requestPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         permissionGranted = LocalNetworkPermissionHelper.isGranted(context)
@@ -159,9 +164,15 @@ private fun LanPairingDialog(onClose: () -> Unit) {
                 val pending = approval
                 val displayed = invite
                 val active = session
+                val focusCancel = permissionGranted && pending == null && (displayed != null || job != null)
+                if (isTv) {
+                    LaunchedEffect(permissionGranted, pending, displayed, job, active) {
+                        primaryFocus.requestFocus()
+                    }
+                }
                 when {
                     !permissionGranted -> {
-                        Button(onClick = { requestPermission.launch(LocalNetworkPermissionHelper.PERMISSION) }) {
+                        Button(modifier = primaryFocusModifier, onClick = { requestPermission.launch(LocalNetworkPermissionHelper.PERMISSION) }) {
                             Text(stringResource(R.string.lan_pairing_allow_network))
                         }
                         Button(onClick = { context.startActivity(LocalNetworkPermissionHelper.createAppSettingsIntent(context)) }) {
@@ -170,22 +181,20 @@ private fun LanPairingDialog(onClose: () -> Unit) {
                     }
                     pending != null -> {
                         Text(stringResource(R.string.lan_pairing_confirm_name, pending.first))
-                        Button(onClick = { pending.second.complete(false) }) { Text(stringResource(R.string.lan_pairing_decline)) }
+                        Button(modifier = primaryFocusModifier, onClick = { pending.second.complete(false) }) { Text(stringResource(R.string.lan_pairing_decline)) }
                         Button(onClick = { pending.second.complete(true) }) { Text(stringResource(R.string.lan_pairing_accept)) }
                     }
                     displayed != null -> LanInviteDetails(displayed)
                     job != null -> Text(stringResource(R.string.lan_pairing_wait))
-                    active == null -> Button(onClick = {
+                    active == null -> Button(modifier = primaryFocusModifier, onClick = {
                         runStep {
-                            val label = (if (context.packageManager.hasSystemFeature("android.software.leanback")) {
-                                "Kototoro TV"
-                            } else "Kototoro Android")
+                            val label = if (isTv) "Kototoro TV" else "Kototoro Android"
                             session = AndroidLanPairingSettingsSession.open(context, label)
                             if (session == null) message = R.string.lan_pairing_one_network
                         }
                     }) { Text(stringResource(R.string.lan_pairing_start)) }
                     else -> {
-                        Button(onClick = {
+                        Button(modifier = primaryFocusModifier, onClick = {
                             scanning = false
                             pair { active.invite({ invite = it }, ::confirm) }
                         }) { Text(stringResource(R.string.lan_pairing_show_invite)) }
@@ -250,7 +259,9 @@ private fun LanPairingDialog(onClose: () -> Unit) {
                         }
                     }
                 }
-                Button(onClick = onClose) { Text(stringResource(android.R.string.cancel)) }
+                Button(modifier = if (focusCancel) primaryFocusModifier else Modifier, onClick = onClose) {
+                    Text(stringResource(android.R.string.cancel))
+                }
             }
         }
     }
