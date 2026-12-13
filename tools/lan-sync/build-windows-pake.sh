@@ -26,7 +26,9 @@ export LC_ALL=C SOURCE_DATE_EPOCH=0
 cmake_bin="${CMAKE_BIN:-cmake}"
 src="$scratch/mbedtls-$PAKE_MBEDTLS_VERSION"
 stage="$scratch/package"
-cflags="-ffile-prefix-map=$scratch=/kototoro-pake-build -ffile-prefix-map=$root=/kototoro-src"
+# The default MSVCRT printf checker on some MinGW distributions rejects C99 %zu/%zx.
+# Select MinGW's ANSI stdio rather than disabling format checks.
+cflags="-D__USE_MINGW_ANSI_STDIO=1 -ffile-prefix-map=$scratch=/kototoro-pake-build -ffile-prefix-map=$root=/kototoro-src"
 "$cmake_bin" -S "$root/native-lan-pairing" -B "$scratch/out" \
   -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_SYSTEM_PROCESSOR=x86_64 \
   -DCMAKE_C_COMPILER="$WINDOWS_CC" -DCMAKE_C_FLAGS="$cflags" \

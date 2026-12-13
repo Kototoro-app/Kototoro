@@ -41,7 +41,8 @@ on:
 
 jobs:
   lan-native:
-    runs-on: ubuntu-latest
+    # The MinGW toolchain is validated on Ubuntu 24.04; do not float to a new runner image.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       contents: read
