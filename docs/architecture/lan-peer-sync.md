@@ -540,3 +540,26 @@ Verified with newly built libraries:
 - Android, Windows and Linux 4.1.2 binaries matched byte-for-byte across
   separate builds on the same toolchain. This does not certify signing,
   distribution, or actual Wi-Fi/Drive behavior.
+
+## Non-empty iOS Simulator and JVM Room exchange
+
+With a prepared Gradle cache, a built shared simulator framework and a
+booted test simulator, run:
+
+    tools/lan-sync/verify-ios-jvm-room.sh <test-simulator-uuid> \
+      ios-shared/build/bin/iosSimulatorArm64/debugFramework
+
+The fixture creates two throwaway databases and fresh, mutually pinned
+test identities. It uses the actual Swift Network.framework transport,
+the iOS Kotlin bridge and the desktop JVM Kotlin transport and Room
+adapters. The two databases intentionally use different work IDs for the
+same source and public URL. Neither process reads the user's library nor
+contacts Drive.
+
+The original sync updated two records on each side. It preserved a newer
+intentional rewind over an older higher chapter, propagated a tombstone
+without reviving the row, imported each side's new progress with its
+original timestamp under local IDs, and ignored an unmatched work. A
+second exchange after reopening both databases applied zero updates.
+This is a localhost test, not evidence of physical network permission,
+discovery, QR camera behavior, final packages or Drive coexistence.
