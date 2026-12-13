@@ -1,6 +1,6 @@
 # LAN peer sync (design and implementation checklist)
 
-This draft begins the shared implementation for Android (phone and TV), Windows, macOS, Linux and iOS. The checked-in codec, Room adapter and reconciliation policy are platform-neutral. It is not a user-visible sync feature yet. Do not merge before every platform has its device-pairing and sync paths.
+This draft begins the shared implementation for Android (phone and TV), Windows, macOS, Linux and iOS. The checked-in codec, Room adapter, invitation lifetime policy and exchange state machine are platform-neutral. It is not a user-visible sync feature yet. Do not merge before every platform has its device-pairing and sync paths.
 
 ## User flow
 
@@ -13,7 +13,7 @@ On platforms without a camera, generating a QR works unchanged and typing the co
 - Use a reviewed PAKE implementation with explicit key confirmation for the six-digit code and bind its transcript to both peer keys and to the protocol version. A visible code must not be sent in cleartext or used as a bearer credential. QR can carry a high-entropy one-time secret and authenticated identity data, but must require the same local confirmation. Do not implement custom cryptographic primitives.
 - Limit both pairing attempts per session and concurrent handshakes, expire after five minutes, and consume the invitation on completion/cancellation. Store a per-device identity and pair authorization in secure storage. Forgetting a device revokes further exchange; it does not delete data imported earlier.
 - Only authenticated, authorized sessions may reach the wire codec. Enforce length limits before allocating or buffering; apply timeouts and validate every batch. Local-only means no port forwarding or internet relay; validate reachability/interface, not just the user-entered address. Untrusted discovery metadata cannot grant access. Do not use any Google or extension credential for LAN authorization.
-- Platform socket/discovery, QR/permissions, cryptographic dependency selection and interoperability tests are release gates, not implemented in this commit.
+- Platform socket/discovery, QR/permissions, cryptographic dependency selection and interoperability tests are still release gates. RFC 9382 describes an explicit key-confirmation standard; Android ADB is a reference for binding PAKE to its TLS channel, not a wire protocol this app should copy blindly. The RustCrypto spake2 crate documents the absence of an independent audit, so it is not an automatic dependency choice.
 
 ## Data scope and Drive coexistence
 
@@ -25,8 +25,10 @@ On platforms without a camera, generating a QR works unchanged and typing the co
 ## Release gates
 
 - [x] Shared bounded wire format and reconciliation tests, with original progress timestamps, deletion markers and 64-bit IDs.
-- [ ] Authenticated pairing and persistent trust, with QR and code paths, timeout/replay/wrong-code/revocation tests.
+- [x] Shared one-time invitation policy: six-digit code plus 128-bit QR secret, expiration, one in-flight attempt and a shared attempt budget. JVM/Android use the OS SecureRandom; iOS uses Security.framework.
+- [ ] Concrete authenticated pairing and persistent trust, with QR scanning/display, wrong-code handshake, and revocation tests. The invitation policy is not proof of peer identity.
 - [x] Shared local import/export integrated with Room. LAN and the existing Drive paths use the same progress-write policy, including tombstones. The initial round-trip test uses local fixture databases, not a Drive account.
-- [ ] Network exchange, first-seen works, concurrent transfer and retry behavior across actual peers.
+- [x] Bounded bidirectional exchange over an authenticated channel contract; incomplete transfers do not apply. Verified with an in-memory channel double, not a live socket.
+- [ ] Socket framing and peer transport, first-seen works, concurrent transfer and retry behavior across actual peers.
 - [ ] Android phone/TV, Windows/macOS/Linux and iOS device discovery, address fallback, controls and packaging.
 - [ ] Real device round-trip: PC off, Android TV signed out, Android phone ↔ TV ↔ iOS, including first-pair denial and reconnect; bridge phone to Drive without regressions. Also verify desktop peers from each supported OS pair and exchange.

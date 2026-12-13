@@ -10,6 +10,7 @@ import org.skepsun.kototoro.sync.google.data.model.SyncHistory
 import org.skepsun.kototoro.sync.lan.LanProgressBatch
 import org.skepsun.kototoro.sync.lan.LanProgressCodec
 import org.skepsun.kototoro.sync.lan.LanProgressEntry
+import org.skepsun.kototoro.sync.lan.LanProgressExchange
 
 /** Caller owns the write transaction, shared by the LAN and Drive apply paths. */
 suspend fun MangaDatabase.applySyncedHistory(localWorkId: Long, received: SyncHistory): Boolean {
@@ -48,11 +49,18 @@ class LibraryLanProgressSync(private val database: MangaDatabase) {
     }
 
     suspend fun importBatch(payload: ByteArray, configuredOnlineSources: Set<String>): LanProgressImportResult {
-        val batch = LanProgressCodec.decode(payload)
+        return importBatches(listOf(payload), configuredOnlineSources)
+    }
+
+    /** Validates the complete transfer before opening its atomic local transaction. */
+    suspend fun importBatches(payloads: List<ByteArray>, configuredOnlineSources: Set<String>): LanProgressImportResult {
+        require(payloads.size <= LanProgressExchange.MAX_BATCHES)
+        require(payloads.sumOf { it.size.toLong() } <= LanProgressExchange.MAX_TRANSFER_BYTES.toLong())
+        val batches = payloads.map(LanProgressCodec::decode)
         return database.useWriterConnection { connection -> connection.immediateTransaction {
             var changed = 0
             var skipped = 0
-            for (remote in batch.entries) {
+            for (remote in batches.asSequence().flatMap { it.entries.asSequence() }) {
                 val workId = if (remote.source in configuredOnlineSources) {
                     database.getMangaDao().findIdsByExactSourceAndPublicUrl(remote.source, remote.publicUrl).singleOrNull()
                 } else null
