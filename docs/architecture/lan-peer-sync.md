@@ -130,3 +130,31 @@ The actual iOS Swift/Kotlin simulator build passed 14 cross-process cases agains
 The optional iOS client can create a Network.framework advertiser and browser restricted to one chosen Wi-Fi or Ethernet interface. It advertises an anonymous ephemeral ID with only the two shared TXT fields. It rejects malformed, duplicate or ambiguous advertisements without making a connection. The app declares the Bonjour service and local-network purpose, but no discovery runs until a future UI starts the adapter. Resolving a selected service to a scoped numeric endpoint and Android/desktop browsing are still separate.
 
 The linked simulator fixture validated the canonical TXT record and seven malformed encodings. In a separate live iOS 27 simulator smoke test, a scoped listener registered its synthetic Bonjour service and the scoped browser discovered it; the browser and listener were then stopped. This checks actual registration and discovery on the simulator network, not cross-device multicast, physical iPhone permission prompts, or a full pairing UI. `IosLanBonjourRecordFixture.swift` and `IosLanBonjourLiveFixture.swift` link against the simulator KototoroShared and optional PAKE build as the iOS consent fixture does.
+
+## Android/TV scoped discovery checkpoint
+
+Android API 34+ can register and browse the same anonymous DNS-SD invitation as
+iOS on an explicitly selected Wi-Fi or Ethernet network. The listener is owned by
+the caller and must be bound to a concrete address on that network; cancellation
+or the discovery timeout removes registration/browsing. Resolving is an explicit,
+bounded operation on only the selected instance. Android supplies decoded TXT,
+rather than the raw record. Only the two application fields are consumed; PAKE
+still has to authenticate the selected invitation and grant trust.
+
+The numeric endpoint policy rejects DNS names, public, loopback, multicast,
+broadcast, local-self and off-subnet destinations before opening a socket. Scoped
+IPv6 link-local discovery must match the selected interface. The manual fallback
+accepts a strict IPv4 literal plus public invite ID and port on all supported API
+levels. The outbound socket revalidates the endpoint and is bound to the selected
+Network before connecting. This adapter neither replaces app permission UX nor
+turns on discovery by itself. Older Android devices use the manual path until
+there is a safe scoped discovery alternative. The UI must deliver the public
+selector (separately from the six-digit PAKE secret) for manual fallback.
+
+The API 36 TV emulator instrumented the actual NsdManager registration/browse
+and cancellation and verified that manual addresses reject DNS/public/self. The
+manual positive fixture reached a separate host loopback TCP server through the
+emulator's synthetic on-link 10.0.2.2 alias. These are component checks, not
+Android/iOS cross-device multicast, PAKE over the resolved endpoint, or real TV
+settings flows. Android local-network permission handling for current target SDK,
+address changes and multiple advertised addresses remain acceptance items.
