@@ -3,6 +3,7 @@ package org.skepsun.kototoro.core.library
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.Network
 import android.os.Build
 import kotlinx.coroutines.flow.map
 import org.skepsun.kototoro.sync.lan.LanPairingQr
@@ -46,15 +47,20 @@ class AndroidLanPairingSettingsSession private constructor(
         fun qrCandidateLabel(qr: String): String? = LanPairingQr.parse(qr)?.discoveryId?.take(12)
 
         suspend fun open(context: Context, deviceLabel: String): AndroidLanPairingSettingsSession? {
-            val connectivity = context.getSystemService(ConnectivityManager::class.java)
-            val network = connectivity.allNetworks.filter { network ->
-                connectivity.getNetworkCapabilities(network)?.let {
-                    it.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) &&
-                        (it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-                            it.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
-                } == true
-            }.singleOrNull() ?: return null
+            val network = singleLanSettingsNetwork(context) ?: return null
             return AndroidLanPairingSettingsSession(AndroidLanForegroundPairing.open(context, network, deviceLabel))
         }
+    }
+}
+
+/** Explicit foreground use only; do not choose arbitrarily between Wi-Fi and Ethernet. */
+internal fun singleLanSettingsNetwork(context: Context): Network? {
+    val connectivity = context.getSystemService(ConnectivityManager::class.java)
+    return connectivity.allNetworks.singleOrNull { network ->
+        connectivity.getNetworkCapabilities(network)?.let {
+            it.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) &&
+                (it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                    it.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
+        } == true
     }
 }

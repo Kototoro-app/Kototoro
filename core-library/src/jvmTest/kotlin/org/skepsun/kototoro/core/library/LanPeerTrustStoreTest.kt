@@ -6,6 +6,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertArrayEquals
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
@@ -25,6 +26,7 @@ class LanPeerTrustStoreTest {
     fun approvedGrantSurvivesRestartButNotLocalIdentityChangeOrRevocation() = runBlocking {
         val store = LanPeerTrustStore(dir, phone.certificateSha256)
         assertNull(store.trustedFingerprint(tv.certificateSha256))
+        assertTrue(store.pairedPins().isEmpty())
         val aToB = Channel<Any>()
         val bToA = Channel<Any>()
         val approveOther = async { LanPairingConsent.exchange(PairChannel(bToA, aToB), false, tv) { true } }
@@ -33,12 +35,14 @@ class LanPeerTrustStoreTest {
 
         store.grant(approved)
         val restarted = LanPeerTrustStore(dir, phone.certificateSha256)
+        assertEquals(listOf(tv.certificateSha256), restarted.pairedPins())
         assertArrayEquals(ByteArray(32) { 0xbb.toByte() }, restarted.trustedFingerprint(tv.certificateSha256))
         val newIdentity = LanPeerTrustStore(dir, "c".repeat(64))
         assertNull(newIdentity.trustedFingerprint(tv.certificateSha256))
         assertThrows(IllegalArgumentException::class.java) { newIdentity.grant(approved) }
         assertTrue(restarted.forget(tv.certificateSha256))
         assertFalse(restarted.forget(tv.certificateSha256))
+        assertTrue(restarted.pairedPins().isEmpty())
         assertNull(LanPeerTrustStore(dir, phone.certificateSha256).trustedFingerprint(tv.certificateSha256))
     }
 

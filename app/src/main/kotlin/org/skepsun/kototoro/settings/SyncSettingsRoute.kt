@@ -5,6 +5,7 @@ import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -17,6 +18,7 @@ import org.skepsun.kototoro.BuildConfig
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.observeAsState
 import org.skepsun.kototoro.settings.compose.LanPairingSettingsEntry
+import org.skepsun.kototoro.settings.compose.LanSyncSettingsEntry
 import org.skepsun.kototoro.settings.compose.SyncSettingsScreen
 import org.skepsun.kototoro.settings.compose.SyncSettingsUiState
 import org.skepsun.kototoro.sync.google.ui.GoogleDriveSyncSettingsViewModel
@@ -82,7 +84,12 @@ fun SyncSettingsRoute(
         onGoogleDriveSettingsSyncEnabledChange = { googleDriveSyncViewModel.setSettingsSyncEnabled(it) },
         modifier = modifier,
         experimentalLanPairing = if (BuildConfig.DEBUG && BuildConfig.LAN_PAIRING_EXPERIMENTAL) {
-            { LanPairingSettingsEntry() }
+            {
+                Column {
+                    LanPairingSettingsEntry()
+                    LanSyncSettingsEntry()
+                }
+            }
         } else null,
     )
 }

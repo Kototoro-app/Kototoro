@@ -63,6 +63,9 @@ internal class LanPeerTrustStore(
     }
 
     @Synchronized
+    fun pairedPins(): List<String> = read().sorted()
+
+    @Synchronized
     fun trustedFingerprint(peerFingerprint: String): ByteArray? {
         require(isFingerprint(peerFingerprint))
         if (peerFingerprint !in read()) return null

@@ -86,6 +86,10 @@ internal class AndroidLanTrust(context: Context, alias: String? = null) {
 
     fun localIdentity(name: String) = LanPairIdentity(name, localPin)
 
+    fun localPairingLabel(): String = localPin.take(12)
+
+    fun pairedPins(): List<String> = trust.pairedPins()
+
     fun grant(approved: ApprovedLanPeer) = trust.grant(approved)
 
     fun forget(peerFingerprint: String) = trust.forget(peerFingerprint)

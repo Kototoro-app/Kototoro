@@ -332,3 +332,23 @@ This is transport and storage integration, not a user-visible reconnect
 control. Persistent device selection UI, cross-device iOS↔Android/TV
 testing, desktop integration, and Drive coexistence on real devices are
 still required before enabling this feature.
+
+## Android/TV paired-device settings
+
+The same debug-only Synchronization settings surface now lists locally paired
+devices, with a short on-screen certificate label to match between devices.
+Labels are never advertised. A user chooses a stored peer, then either displays
+a one-shot local address/port to that peer or types the address shown on the
+other device. The full pinned identity, not the label or entered address,
+authorizes the connection. Forgetting a device is separate from cancelling
+a sync and requires confirmation. An unpaired list neither broadcasts nor
+contacts another device.
+
+The dialog requires the existing Local Network permission before network
+operations (API 37+) and clears transient endpoints on dismissal/background.
+The app supplies the shared Room database and rechecks the existing enabled
+online-source list for export/import. No Drive credentials/settings are
+accessed or changed by the LAN flow. Reconnect does not depend on the optional
+native pairing library. This remains an experimental manual path; the iOS
+and desktop reconnect UI, real-device pairing/discovery, and release
+packaging still require acceptance.

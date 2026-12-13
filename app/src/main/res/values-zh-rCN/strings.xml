@@ -4860,4 +4860,20 @@
     <string name="lan_pairing_complete">设备已配对。</string>
     <string name="lan_pairing_failed">未完成配对，请检查邀请后重试。</string>
     <string name="lan_pairing_no_engine">此测试版未包含配对组件。</string>
+    <string name="lan_sync_devices">已配对设备（实验）</string>
+    <string name="lan_sync_this_device">本机编号：%1$s</string>
+    <string name="lan_sync_peer">设备 %1$s</string>
+    <string name="lan_sync_no_devices">还没有已配对设备。请先在「局域网配对」中配对。</string>
+    <string name="lan_sync_loading">正在读取已配对设备…</string>
+    <string name="lan_sync_connect_now">同步阅读进度</string>
+    <string name="lan_sync_wait">正在等待已配对设备…</string>
+    <string name="lan_sync_endpoint">同步地址：%1$s:%2$d</string>
+    <string name="lan_sync_other_device">在另一台设备上选择本机，再输入这里的地址和端口。</string>
+    <string name="lan_sync_forget_prompt">忘记设备 %1$s？下次同步前需重新配对。</string>
+    <string name="lan_sync_forget">忘记设备</string>
+    <string name="lan_sync_listen">显示本机同步地址</string>
+    <string name="lan_sync_enter_endpoint">输入对方设备地址</string>
+    <string name="lan_sync_choose_another">选择其他设备</string>
+    <string name="lan_sync_complete">同步完成：更新 %1$d 条，未匹配 %2$d 条。</string>
+    <string name="lan_sync_failed">无法同步。请检查配对设备、地址及局域网后重试。</string>
 </resources>
