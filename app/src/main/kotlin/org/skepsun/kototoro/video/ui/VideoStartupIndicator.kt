@@ -9,19 +9,28 @@ internal class VideoStartupIndicator(private val show: (Boolean) -> Unit) {
     private var resolver: Any? = null
     private var preparing = false
     private var started = false
+    private var buffering = false
+
+    fun setBuffering(value: Boolean) {
+        if (buffering == value) return
+        buffering = value
+        updateVisibility()
+    }
+
+    private fun updateVisibility() = show(buffering || preparing || (!started && resolver != null))
 
     fun launchResolution(scope: CoroutineScope, block: suspend CoroutineScope.() -> Unit): Job = scope.launch {
         if (started) return@launch block()
         val token = Any()
         resolver = token
-        show(true)
+        updateVisibility()
         try {
             block()
         } finally {
             // A nested resolver or a media request may already own the indicator.
             if (resolver === token) {
                 resolver = null
-                show(preparing)
+                updateVisibility()
             }
         }
     }
@@ -30,7 +39,7 @@ internal class VideoStartupIndicator(private val show: (Boolean) -> Unit) {
         if (started) return request()
         resolver = null
         preparing = true
-        show(true)
+        updateVisibility()
         try {
             request()
         } catch (error: Throwable) {
@@ -43,6 +52,6 @@ internal class VideoStartupIndicator(private val show: (Boolean) -> Unit) {
         if (!preparing) return
         preparing = false
         started = ready
-        show(!started && resolver != null)
+        updateVisibility()
     }
 }
