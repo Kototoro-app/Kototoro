@@ -118,3 +118,9 @@ The actual iOS simulator framework and Swift/native adapter were linked together
 Advertisers use `_kototoro-pair._tcp` and exactly two TXT fields: version and anonymous invitation ID. No device name, pin, password, or grant appears in discovery. The selected peer's TCP connection then carries a fixed 21-byte preface: 3-byte magic `KLP`, version byte, method byte, and the raw 16-byte public invitation ID. It only selects the applicable one-time credential. The PAKE separately binds the protocol, method and invitation ID, so changing the unauthenticated preface cannot authenticate a peer. Unknown or stale values fail without prompting or taking the active invitation's attempt slot.
 
 The JVM client/acceptor now writes or parses this preface before PAKE, with a total three-second read limit and no read-ahead into the handshake. 27 focused JVM tests passed on Mac, including the actual JNI handshake using that preface and stale-preface rejection; Android library compilation passed. iOS still needs to use this same preface at its endpoint boundary, and the app does not yet register or browse DNS-SD services.
+
+## Matched iOS/JVM pairing preface
+
+Both iOS roles now use the same exact 21-byte preface as the JVM code. The Swift side reads or writes it before entering the native library, with a three-second total bound. The receive path reads exactly the preface length and does not consume the start of the PAKE handshake. The Kotlin responder selects a current invitation from the preface rather than accepting a method or ID from UI/discovery as already verified.
+
+The actual iOS Swift/Kotlin simulator build passed 14 cross-process cases against the separate Mac native fixture: grant, wrong secret and refusal for both credentials in each role; plus stale invitation rejection when iOS receives each method. DNS-SD registration/browsing, durable trust and user-facing entry remain separate.

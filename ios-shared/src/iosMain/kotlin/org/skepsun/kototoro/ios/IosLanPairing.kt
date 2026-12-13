@@ -13,9 +13,9 @@ import org.skepsun.kototoro.sync.lan.LanPairIdentity
 import org.skepsun.kototoro.sync.lan.LanPairingAuthenticator
 import org.skepsun.kototoro.sync.lan.LanPairingBootstrap
 import org.skepsun.kototoro.sync.lan.LanPairingConsent
-import org.skepsun.kototoro.sync.lan.LanPairingContext
 import org.skepsun.kototoro.sync.lan.LanPairingCredential
 import org.skepsun.kototoro.sync.lan.LanPairingMethod
+import org.skepsun.kototoro.sync.lan.LanPairingPrelude
 import org.skepsun.kototoro.sync.lan.LanPairingQr
 import org.skepsun.kototoro.sync.lan.LanPairingSession
 import org.skepsun.kototoro.sync.lan.LanPairingWindow
@@ -43,6 +43,8 @@ interface IosLanPairingConsent {
 
 /** App implementation owns a single native PAKE connection; never connect it to the data channel. */
 interface IosLanPairingPipe {
+    fun writeSelector(payload: NSData, reply: IosLanFrameReply)
+    fun readSelector(reply: IosLanFrameReply)
     fun begin(initiator: Boolean, discoveryId: String, method: Int, secret: NSData, reply: IosLanFrameReply)
     fun send(type: Int, payload: NSData, reply: IosLanFrameReply)
     fun receive(type: Int, maxLength: Int, reply: IosLanFrameReply)
@@ -73,10 +75,13 @@ class IosLanPairing {
 
     @Throws(Exception::class)
     suspend fun respond(
-        discoveryId: String, qr: Boolean, local: IosLanPairIdentity, pipe: IosLanPairingPipe, consent: IosLanPairingConsent,
+        local: IosLanPairIdentity, pipe: IosLanPairingPipe, consent: IosLanPairingConsent,
     ): IosLanPeerGrant? = try {
-        val method = if (qr) LanPairingMethod.QR else LanPairingMethod.CODE
-        val context = runCatching { LanPairingContext(discoveryId, method) }.getOrNull()
+        val reply = nativeCall(pipe, pipe::readSelector)
+        val selector = (reply as? Response.Success)?.payload
+        val context = if (selector?.length == LanPairingPrelude.SIZE.toULong()) {
+            selector.bytes?.readBytes(LanPairingPrelude.SIZE)?.let(LanPairingPrelude::parse)
+        } else null
         if (context == null) null else LanPairingSession.respond(context, window, authenticator(pipe), local.common()) {
             confirm(pipe, consent, identity(it))
         }?.let { IosLanPeerGrant(it.localCertificateSha256, identity(it.identity)) }
@@ -88,9 +93,13 @@ class IosLanPairing {
         credential: LanPairingCredential?, local: IosLanPairIdentity,
         pipe: IosLanPairingPipe, consent: IosLanPairingConsent,
     ): IosLanPeerGrant? = try {
-        if (credential == null) null else LanPairingSession.initiate(credential, authenticator(pipe), local.common()) {
-            confirm(pipe, consent, identity(it))
-        }?.let { IosLanPeerGrant(it.localCertificateSha256, identity(it.identity)) }
+        if (credential == null) null else {
+            val selector = toData(LanPairingPrelude.encode(credential.context))
+            if (nativeCall(pipe) { pipe.writeSelector(selector, it) } !is Response.Success) null
+            else LanPairingSession.initiate(credential, authenticator(pipe), local.common()) {
+                confirm(pipe, consent, identity(it))
+            }?.let { IosLanPeerGrant(it.localCertificateSha256, identity(it.identity)) }
+        }
     } finally {
         pipe.close()
     }

@@ -46,9 +46,32 @@ static int fixture_receive(void *context, uint8_t *buf, size_t length) {
     return mbedtls_net_recv_timeout(context, buf, length, 8000);
 }
 
+static unsigned int hex_digit(char c) {
+    return c >= '0' && c <= '9' ? (unsigned int)(c - '0') : (unsigned int)(c - 'a' + 10);
+}
+
+static int exchange_selector(mbedtls_net_context *peer, int responder, const char *id, enum koto_lan_method method) {
+    uint8_t expected[21] = { 'K', 'L', 'P', 1, (uint8_t)method };
+    for (size_t at = 0; at < 16; at++) {
+        expected[at + 5] = (uint8_t)((hex_digit(id[at * 2]) << 4) | hex_digit(id[at * 2 + 1]));
+    }
+    uint8_t received[21];
+    for (size_t i = 0; i < sizeof(expected); ) {
+        int result = responder ? fixture_receive(peer, received + i, sizeof(expected) - i)
+                               : fixture_send(peer, expected + i, sizeof(expected) - i);
+        if (result <= 0) return -1;
+        i += (size_t)result;
+    }
+    return responder && memcmp(expected, received, sizeof(expected)) != 0 ? -1 : 0;
+}
+
 int main(int argc, char **argv) {
-    int server = argc == 2 && strcmp(argv[1], "responder") == 0;
-    if (!server && !(argc == 3 && strcmp(argv[1], "initiator") == 0)) return 2;
+    if (argc != 2 && argc != 3) return 2;
+    const char *role = argv[1];
+    int prefaced = strncmp(role, "prefaced-", 9) == 0;
+    if (prefaced) role += 9;
+    int server = argc == 2 && strcmp(role, "responder") == 0;
+    if (!server && !(argc == 3 && strcmp(role, "initiator") == 0)) return 2;
     unsigned char password[128] = {0};
     int result = 1;
     mbedtls_net_context peer, listener;
@@ -84,6 +107,7 @@ int main(int argc, char **argv) {
     if (server && mbedtls_net_poll(&listener, MBEDTLS_NET_POLL_READ, 8000) != MBEDTLS_NET_POLL_READ) goto done;
     if (server ? mbedtls_net_accept(&listener, &peer, NULL, 0, NULL)
                : mbedtls_net_connect(&peer, "127.0.0.1", argv[2], MBEDTLS_NET_PROTO_TCP)) goto done;
+    if (prefaced && exchange_selector(&peer, server, id, method)) goto done;
     if (koto_lan_pake_handshake(pair)) goto done;
     if (puts("AUTH") == EOF || fflush(stdout)) goto done;
     result = pump(pair) ? 1 : 0;

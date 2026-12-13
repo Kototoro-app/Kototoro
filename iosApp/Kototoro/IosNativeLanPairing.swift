@@ -14,6 +14,7 @@ final class IosNativeLanPairing: @unchecked Sendable {
     private let worker = DispatchQueue(label: "org.kototoro.lan.pake.native")
     private var handle: OpaquePointer?
     private var attempted = false
+    private var selected = false
 
     private init(_ connection: NWConnection) { io = PairingByteIO(connection) }
 
@@ -78,6 +79,33 @@ final class IosNativeLanPairing: @unchecked Sendable {
         return result
     }
 
+    func writeSelector(_ bytes: Data) async throws {
+        try await operation(timeoutMs: 3_000) {
+            guard !self.selected && !self.attempted, bytes.count == 21,
+                  bytes.prefix(4).elementsEqual([75, 76, 80, 1]),
+                  bytes[4] == 1 || bytes[4] == 2 else { throw IosNativePakeError.invalidFrame }
+            self.selected = true
+            try self.io.start()
+            guard self.io.send(bytes) == bytes.count else { throw IosNativePakeError.closed }
+        }
+    }
+
+    func readSelector() async throws -> Data {
+        try await operation(timeoutMs: 3_000) {
+            guard !self.selected && !self.attempted else { throw IosNativePakeError.invalidFrame }
+            self.selected = true
+            try self.io.start()
+            var selector = Data()
+            while selector.count < 21 {
+                guard let part = self.io.receive(21 - selector.count), !part.isEmpty else {
+                    throw IosNativePakeError.closed
+                }
+                selector.append(part)
+            }
+            return selector
+        }
+    }
+
     func authenticate(initiator: Bool, discoveryID: String, method: Int32, secret: Data) async throws {
         do {
             try await operation {
@@ -135,12 +163,12 @@ final class IosNativeLanPairing: @unchecked Sendable {
         }
     }
 
-    private func operation<T: Sendable>(_ action: @escaping @Sendable () throws -> T) async throws -> T {
+    private func operation<T: Sendable>(timeoutMs: Int = 12_000, _ action: @escaping @Sendable () throws -> T) async throws -> T {
         try await withTaskCancellationHandler {
             try Task.checkCancellation()
             let result: T = try await withCheckedThrowingContinuation { continuation in
                 worker.async { [self] in
-                    io.beginOperation()
+                    io.beginOperation(timeoutMs: timeoutMs)
                     continuation.resume(with: Result(catching: action))
                 }
             }
@@ -190,12 +218,14 @@ private final class PairingByteIO {
     private var closed = false
     // Accessed only by the serialized native worker, not by Network.framework callbacks.
     private var deadline = DispatchTime.now()
+    private var started = false
 
     init(_ connection: NWConnection) { self.connection = connection }
 
-    func beginOperation() { deadline = .now() + 12 }
+    func beginOperation(timeoutMs: Int) { deadline = .now() + .milliseconds(timeoutMs) }
 
     func start() throws {
+        if started { return }
         let open = wait { done in
             connection.stateUpdateHandler = { state in
                 switch state {
@@ -207,6 +237,7 @@ private final class PairingByteIO {
             connection.start(queue: callbackQueue)
         }
         guard open == true else { throw IosNativePakeError.closed }
+        started = true
     }
 
     func send(_ data: Data) -> Int32 {
@@ -266,6 +297,20 @@ final class IosNativeLanPairingPipe: IosLanPairingPipe {
     private let connection: IosNativeLanPairing
 
     init(_ connection: IosNativeLanPairing) { self.connection = connection }
+
+    func writeSelector(payload: Data, reply: IosLanFrameReply) {
+        Task {
+            do { try await connection.writeSelector(payload); reply.completed(payload: nil) }
+            catch { reply.failed() }
+        }
+    }
+
+    func readSelector(reply: IosLanFrameReply) {
+        Task {
+            do { reply.completed(payload: try await connection.readSelector()) }
+            catch { reply.failed() }
+        }
+    }
 
     func begin(initiator: Bool, discoveryId: String, method: Int32, secret: Data, reply: IosLanFrameReply) {
         Task {

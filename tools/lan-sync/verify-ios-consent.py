@@ -13,7 +13,7 @@ sim, swift, mac = sys.argv[1:]
 id = "a" * 32
 for method, secret in [("CODE", "000123"), ("QR", "b" * 32)]:
     for case in ("grant", "wrong", "declined"):
-        with mod.peer([mac, "responder"]) as peer:
+        with mod.peer([mac, "prefaced-responder"]) as peer:
             match = re.fullmatch(rb"PORT ([0-9]+)\n", peer.stdout.readline())
             assert match
             mac_port = match[1].decode()
@@ -44,3 +44,41 @@ for method, secret in [("CODE", "000123"), ("QR", "b" * 32)]:
                 if runner.poll() is None:
                     runner.kill()
                     runner.wait()
+
+
+for method in ("CODE", "QR"):
+    for case in ("grant", "wrong", "declined", "stale"):
+        listener = subprocess.Popen(["xcrun", "simctl", "spawn", sim, swift, "respond",
+                                     "grant" if case == "grant" else "none"], stdout=subprocess.PIPE)
+        try:
+            invitation = re.fullmatch(rb"PORT ([0-9]+) ([a-f0-9]{32}) ([0-9]{6}) kototoro-lan:v1:([a-f0-9]{32}):([a-f0-9]{32})\n",
+                                      listener.stdout.readline())
+            assert invitation and invitation[2] == invitation[4]
+            invite_id = invitation[2].decode()
+            supplied = invitation[3 if method == "CODE" else 5].decode()
+            if case == "wrong":
+                supplied = supplied[:-1] + ("0" if supplied[-1] != "0" else "1")
+            if case == "stale":
+                invite_id = invite_id[:-1] + ("0" if invite_id[-1] != "0" else "1")
+            with mod.peer([mac, "prefaced-initiator", invitation[1].decode()]) as host:
+                # The native fixture consumes this text via private stdin only.
+                secret = f"kototoro-lan/pair/v1:{invite_id}:{method}:{supplied}".encode()
+                host.stdin.write(bytes([len(secret)]) + secret)
+                host.stdin.flush()
+                auth = host.stdout.readline()
+                if case in ("wrong", "stale"):
+                    assert not auth
+                else:
+                    assert auth == b"AUTH\n"
+                    mod.send(host, 1, json.dumps({"name": "Mac fixture", "certificateSha256": "b" * 64}).encode())
+                    assert json.loads(mod.receive(host, 1)) == {"name": "iOS fixture", "certificateSha256": "a" * 64}
+                    mod.send(host, 2, bytes([0 if case == "declined" else 1]))
+                    assert mod.receive(host, 2) == bytes([0 if case == "declined" else 1])
+            stdout, _ = listener.communicate(timeout=20)
+            assert listener.returncode == 0, (case, stdout, listener.returncode)
+            assert (b"PASS grant" if case == "grant" else b"PASS no grant") in stdout
+            print("iOS responder", method, case, "PASS")
+        finally:
+            if listener.poll() is None:
+                listener.kill()
+                listener.wait()
