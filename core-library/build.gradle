@@ -9,6 +9,12 @@ kotlin {
         namespace = 'org.skepsun.kototoro.core.library'
         compileSdk = 37
         minSdk = 26
+        enableCoreLibraryDesugaring = true
+        withDeviceTestBuilder {
+            sourceSetTreeName = "instrumentedTest"
+        }.configure {
+            instrumentationRunner = 'androidx.test.runner.AndroidJUnitRunner'
+        }
     }
     jvm { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11 } }
     iosArm64()
@@ -28,13 +34,46 @@ kotlin {
             implementation "org.jetbrains.kotlinx:kotlinx-coroutines-core:${libs.versions.coroutines.get()}"
             implementation "org.jetbrains.kotlinx:kotlinx-serialization-json:${libs.versions.serialization.get()}"
         }
+        androidDeviceTest.dependencies {
+            implementation libs.androidx.runner
+            implementation libs.androidx.junit
+        }
         commonTest.dependencies { implementation kotlin('test') }
         jvmTest.dependencies {
             implementation kotlin('test-junit5')
+            implementation 'androidx.sqlite:sqlite-bundled:2.6.2'
             implementation libs.ktor.client.mock
             runtimeOnly 'org.junit.platform:junit-platform-launcher:1.8.2'
         }
     }
 }
 
-tasks.withType(Test).configureEach { useJUnitPlatform() }
+tasks.withType(Test).configureEach {
+    useJUnitPlatform()
+    // Changing the optional fixture must rerun the test, not reuse a cached skip.
+    inputs.files(providers.environmentVariable('KOTOTORO_LAN_JNI_FIXTURE').map { [new File(it)] }.orElse([]))
+}
+
+dependencies {
+    coreLibraryDesugaring libs.desugar.jdk.libs
+}
+
+// Local companion for tools/lan-sync/verify-ios-jvm-room.sh; never run from CI by default.
+tasks.register('runIosLanRoomPeer', JavaExec) {
+    def jvm = kotlin.targets.getByName('jvm')
+    def test = jvm.compilations.getByName('test')
+    dependsOn tasks.named('jvmTestClasses')
+    classpath(jvm.compilations.getByName('main').output.allOutputs, test.output.allOutputs, test.runtimeDependencyFiles)
+    mainClass = 'org.skepsun.kototoro.core.library.IosLanRoomPeerFixture'
+}
+
+// Optional local smoke-test fixture. Exports test classes/runtime, never an app package or debug credentials.
+tasks.register('stageDesktopLanRoomFixture', Sync) {
+    def jvm = kotlin.targets.getByName('jvm')
+    def test = jvm.compilations.getByName('test')
+    dependsOn tasks.named('jvmTestClasses')
+    into layout.buildDirectory.dir('lan-room-fixture')
+    from(jvm.compilations.getByName('main').output.allOutputs) { into 'main' }
+    from(test.output.allOutputs) { into 'test' }
+    from(test.runtimeDependencyFiles) { into 'lib' }
+}

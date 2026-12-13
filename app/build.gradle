@@ -36,6 +36,12 @@ def requestedTaskNames = gradle.startParameter.taskNames.collect { it.toLowerCas
 def debugOnlyAbiBuild = !requestedTaskNames.isEmpty() &&
 	requestedTaskNames.any { it.contains('debug') } &&
 	requestedTaskNames.every { !it.contains('release') && !it.contains('nightly') }
+def lanPairingExperimental = providers.gradleProperty('kototoroLanPairingExperimental').getOrElse('false') == 'true'
+// Explicit local artifact only; release/nightly/benchmark never include it.
+def lanPairingNativeArtifact = providers.gradleProperty('kototoroLanPairingNativeArtifact').orNull
+if (lanPairingNativeArtifact != null && !lanPairingExperimental) {
+	throw new GradleException('kototoroLanPairingNativeArtifact requires kototoroLanPairingExperimental=true')
+}
 def activeAbiFilters = debugOnlyAbiBuild ? ['arm64-v8a'] : allAbiFilters
 
 android {
@@ -84,6 +90,7 @@ android {
 			localProperties.load(new FileInputStream(localPropertiesFile))
 		}
 		resValue 'string', 'tg_backup_bot_token', localProperties.getProperty('tg_backup_bot_token', '')
+		buildConfigField 'boolean', 'LAN_PAIRING_EXPERIMENTAL', lanPairingExperimental ? 'true' : 'false'
 		buildConfigField 'String', 'MANGABAKA_CLIENT_ID', groovy.json.JsonOutput.toJson(
 			providers.gradleProperty('mangabakaClientId').getOrElse(
 				localProperties.getProperty('mangabaka_client_id', 'vCGYJtdnDzunRzShmuaKlkjwVKkMIwcA')
@@ -179,6 +186,41 @@ android {
 	sourceSets {
 		androidTest.assets.srcDirs += files("$projectDir/schemas".toString())
 		main.java.srcDirs += 'src/main/kotlin/'
+		debug.kotlin.srcDir(lanPairingExperimental ? 'src/lanPairing/kotlin' : 'src/noLanCamera/kotlin')
+		release.kotlin.srcDir('src/noLanCamera/kotlin')
+		benchmark.kotlin.srcDir('src/noLanCamera/kotlin')
+		nightly.kotlin.srcDir('src/noLanCamera/kotlin')
+		if (lanPairingExperimental) {
+			debug.manifest.srcFile('src/lanPairing/AndroidManifest.xml')
+			if (lanPairingNativeArtifact != null) {
+				def artifact = file(lanPairingNativeArtifact)
+				def metadata = new File(artifact, 'BUILD-INFO.txt')
+				def checksums = new File(artifact, 'SHA256SUMS')
+				def nativeRoot = new File(artifact, 'jniLibs')
+				def assetRoot = new File(artifact, 'assets')
+				def license = new File(assetRoot, 'kototoro-lan-pairing/MbedTLS-LICENSE.txt')
+				def expected = allAbiFilters.collect { abi -> "jniLibs/$abi/libkototoro_lan_pairing.so".toString() }
+				expected += ['BUILD-INFO.txt', 'assets/kototoro-lan-pairing/MbedTLS-LICENSE.txt',
+					'assets/kototoro-lan-pairing/TF-PSA-Crypto-LICENSE.txt']
+				def packaged = fileTree(nativeRoot).files + fileTree(assetRoot).files + [metadata]
+				def names = packaged.collect { artifact.toPath().relativize(it.toPath()).toString().replace(File.separator, '/') }
+				if (!checksums.isFile() || !license.isFile() || !metadata.isFile() ||
+					!metadata.readLines('UTF-8').contains('target=android') ||
+					names.toSet() != expected.toSet()) {
+					throw new GradleException('Provide a complete Android artifact from build-elf-pake.sh')
+				}
+				def entries = checksums.readLines('UTF-8')
+				for (def input : packaged) {
+					def digest = java.security.MessageDigest.getInstance('SHA-256').digest(input.bytes).encodeHex().toString()
+					def path = artifact.toPath().relativize(input.toPath()).toString().replace(File.separator, '/')
+					if (!entries.contains("$digest  ./$path".toString())) {
+						throw new GradleException("Invalid SHA-256 for LAN pairing artifact: $path")
+					}
+				}
+				debug.jniLibs.srcDir(nativeRoot)
+				debug.assets.srcDir(assetRoot)
+			}
+		}
 		benchmark.kotlin.srcDirs += 'src/release/kotlin/'
 		benchmark.res.srcDirs += 'src/release/res/'
 		test.java.srcDirs += 'src/test/kotlin/'
@@ -535,6 +577,11 @@ dependencies {
 	implementation libs.gson
 	// TVBox spider settings commonly render login/cookie QR codes through the host ABI.
 	implementation libs.zxing.core
+	if (lanPairingExperimental) {
+		debugImplementation libs.camerax.camera2
+		debugImplementation libs.camerax.lifecycle
+		debugImplementation libs.camerax.view
+	}
 	implementation libs.google.play.services.auth
 
 	// Foldable/Window layout

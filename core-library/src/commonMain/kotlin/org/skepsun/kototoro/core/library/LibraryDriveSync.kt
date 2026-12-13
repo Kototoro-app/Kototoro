@@ -108,11 +108,7 @@ class LibraryDriveSync(private val database: MangaDatabase, private val sourceEd
         for (remote in snapshot.history) {
             val id = imported.localIdOf(remote.mangaId) ?: continue
             if (!database.getMangaDao().contains(id)) continue
-            val local = database.getHistoryDao().findIncludingDeleted(id)
-            if (local == null || remote.updatedAt > local.updatedAt ||
-                (remote.updatedAt == local.updatedAt && remote.deletedAt > local.deletedAt)) {
-                database.getHistoryDao().upsertSync(remote.toEntity(id))
-            }
+            database.applySyncedHistory(id, remote)
         }
         for (remote in snapshot.favourites) {
             val id = imported.localIdOf(remote.mangaId) ?: continue

@@ -1,0 +1,11 @@
+#ifndef KOTOTORO_MBEDTLS_CONFIG_H
+#define KOTOTORO_MBEDTLS_CONFIG_H
+
+#define MBEDTLS_KEY_EXCHANGE_ECJPAKE_ENABLED
+
+/* This library is only for a fresh TLS 1.2 J-PAKE bootstrap. */
+#undef MBEDTLS_SSL_SESSION_TICKETS
+#undef MBEDTLS_SSL_CACHE_C
+#undef MBEDTLS_SSL_RENEGOTIATION
+
+#endif
