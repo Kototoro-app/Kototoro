@@ -14,6 +14,7 @@ import org.skepsun.kototoro.sync.lan.LanPairingAuthenticator
 import org.skepsun.kototoro.sync.lan.LanPairingBootstrap
 import org.skepsun.kototoro.sync.lan.LanPairingConsent
 import org.skepsun.kototoro.sync.lan.LanPairingCredential
+import org.skepsun.kototoro.sync.lan.LanPairingDiscovery
 import org.skepsun.kototoro.sync.lan.LanPairingMethod
 import org.skepsun.kototoro.sync.lan.LanPairingPrelude
 import org.skepsun.kototoro.sync.lan.LanPairingQr
@@ -52,6 +53,11 @@ interface IosLanPairingPipe {
 }
 
 class IosLanPairing {
+    val discoveryServiceType get() = LanPairingDiscovery.SERVICE_TYPE
+    fun parseDiscovery(fields: Map<String, String>): String? = LanPairingDiscovery.parse(fields)
+    fun discoveryAdvertisement(discoveryId: String): Map<String, String>? =
+        runCatching { LanPairingDiscovery.advertisement(discoveryId) }.getOrNull()
+
     private val window = LanPairingWindow.create()
 
     @Throws(Exception::class)
