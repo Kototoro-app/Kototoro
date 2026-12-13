@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="download_episode_count">
+        <item quantity="other">%1$d 集</item>
+    </plurals>
+    <plurals name="download_first_episodes">
+        <item quantity="other">前 %1$d 集</item>
+    </plurals>
+    <plurals name="download_next_unwatched_episodes">
+        <item quantity="other">接下来 %1$d 集未观看的剧集</item>
+    </plurals>
+    <string name="download_all_unwatched_episodes">所有未观看的剧集</string>
+    <string name="download_all_branch_episodes">所有剧集（%1$s）</string>
+    <string name="download_episode_selection_hint">长按剧集列表中的条目可选择要下载的剧集。</string>
+    <string name="download_episode_selection_hint_tv">使用剧集行的下载按钮逐集选择。</string>
+    <string name="content_override_hint">这些更改将影响内容在应用内的显示。</string>
+</resources>
