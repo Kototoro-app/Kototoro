@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="download_episode_count">
+        <item quantity="one">%1$d episode</item>
+        <item quantity="other">%1$d episodes</item>
+    </plurals>
+    <plurals name="download_first_episodes">
+        <item quantity="one">First %1$d episode</item>
+        <item quantity="other">First %1$d episodes</item>
+    </plurals>
+    <plurals name="download_next_unwatched_episodes">
+        <item quantity="one">Next %1$d unwatched episode</item>
+        <item quantity="other">Next %1$d unwatched episodes</item>
+    </plurals>
+    <string name="download_all_unwatched_episodes">All unwatched episodes</string>
+    <string name="download_all_branch_episodes">All episodes (%1$s)</string>
+    <string name="download_episode_selection_hint">Touch and hold an episode in the list to select it for download.</string>
+    <string name="download_episode_selection_hint_tv">Use the download button on an episode row to select episodes one at a time.</string>
+    <string name="content_override_hint">These changes affect how this content is displayed in the app.</string>
+</resources>

@@ -15,6 +15,7 @@ import kotlinx.coroutines.launch
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.model.looksLikeLocalVideoContent
 import org.skepsun.kototoro.core.ui.BaseComposeActivity
 import org.skepsun.kototoro.core.util.ext.getDisplayMessage
 import org.skepsun.kototoro.core.util.ext.observeEvent
@@ -72,7 +73,9 @@ class OverrideConfigActivity : BaseComposeActivity(),
                         }
                     }
                 },
-                onPickPage = { manga?.let { pickPageLauncher.launch(it) } },
+                onPickPage = manga?.takeUnless { it.looksLikeLocalVideoContent() }?.let { content ->
+                    { pickPageLauncher.launch(content) }
+                },
                 onResetCover = { viewModel.updateCover(null) },
                 onNavigateUp = ::finish,
             )
