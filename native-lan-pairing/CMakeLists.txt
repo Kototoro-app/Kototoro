@@ -32,4 +32,8 @@ if(KOTOTORO_LAN_BUILD_JNI)
         target_include_directories(kototoro_lan_pairing PRIVATE "${KOTO_JNI_INCLUDE}" "${KOTO_JNI_PLATFORM_INCLUDE}")
     endif()
     set_target_properties(kototoro_lan_pairing PROPERTIES C_VISIBILITY_PRESET hidden)
+    # Keep the linked static backend private. Only the JNI functions are public on ELF.
+    if(ANDROID OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        target_link_options(kototoro_lan_pairing PRIVATE "-Wl,--exclude-libs,ALL")
+    endif()
 endif()

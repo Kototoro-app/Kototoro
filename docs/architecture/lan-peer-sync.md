@@ -467,3 +467,24 @@ with neither the camera permission nor the camera dependency. A Windows
 API 35 emulator installed the isolated APK, but its host QEMU process
 crashed before the settings UI became ready. Camera and camera-permission
 end-to-end operation remain unverified. No production package was created.
+
+## Checksum-verified ELF test packages
+
+Use the official [Mbed TLS 3.6.8 release package](https://github.com/Mbed-TLS/mbedtls/releases/tag/mbedtls-3.6.8), not the repository snapshot. The builders share the digest recorded by that upstream release. They take an existing archive; they do not fetch or publish binaries. On a Linux build host with CMake, use a new output directory for each run:
+
+    ANDROID_NDK_HOME=/path/to/ndk/28.2.13676358 \
+      tools/lan-sync/build-elf-pake.sh android /path/to/mbedtls-3.6.8.tar.bz2 /tmp/lan-android
+    JAVA_HOME=/path/to/jdk \
+      tools/lan-sync/build-elf-pake.sh linux /path/to/mbedtls-3.6.8.tar.bz2 /tmp/lan-linux
+    (cd /tmp/lan-android && sha256sum -c SHA256SUMS)
+
+The Android package has the four configured ABIs, the license notice and build metadata. The Android Gradle debug opt-in can consume it directly:
+
+    ./gradlew :app:assembleDebug -PkototoroLanPairingExperimental=true \
+      -PkototoroLanPairingNativeArtifact=/tmp/lan-android
+
+The Gradle guard checks the expected inventory and individual checksums before admitting the opt-in debug artifact. Use a locally built artifact; the manifest is an integrity check, not a signature or an authorization for binaries from other sources. Neither the native library nor the experimental camera permission is injected into release builds even if the properties are present.
+
+Two separate builds on the same Linux host (CMake 3.22.1, Android NDK r28c, GCC for host Linux) produced identical Android and Linux checksums. The four Android libraries identify as the intended architectures, and the 64-bit Android LOAD segments align to 16 KiB. Both ELF targets expose only the five JNI entry points. Three Linux tests used the newly built JNI library for code/QR pairing, wrong-code rejection and cancellation; none were skipped. The arm64 debug APK was assembled directly by Gradle, retained the native library and upstream license, and preserved 16 KiB ELF segment alignment. An invalid archive and corrupted artifact failed the integrity guards; a control release merge omitted the camera permission and local JNI and license files.
+
+Do not use these debug packages as release artifacts. The 3.6.x line's upstream support is scheduled to end March 28, 2027; moving to a maintained upstream branch and retesting the exact pairing protocol is a separate release gate. Windows desktop JNI packaging, platform signing, physical camera tests and real multi-platform LAN tests remain open.

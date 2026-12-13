@@ -8,9 +8,8 @@ fi
 archive="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 dest="$(cd "$(dirname "$2")" && pwd)/$(basename "$2")"
 [[ "$dest" == *.xcframework ]] || { echo 'Output must end in .xcframework' >&2; exit 2; }
-expected=bc54b818e87f49c0b3281dd85d24adaede0e63b4e822e3fbd49c005a38b9595b
-actual="$(shasum -a 256 "$archive" | awk '{print $1}')"
-[[ "$actual" == "$expected" ]] || { echo 'Mbed TLS archive checksum mismatch' >&2; exit 1; }
+source "$(dirname "$0")/pake-archive.sh"
+verify_pake_archive "$archive"
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 scratch="$(mktemp -d /tmp/kototoro-pake-ios.XXXXXX)"
@@ -24,7 +23,7 @@ cp "$root/native-lan-pairing/kototoro_lan_pake.h" "$scratch/include/"
 cp "$root/native-lan-pairing/module.modulemap" "$scratch/include/"
 for sdk in iphoneos iphonesimulator; do
   cmake -S "$root/native-lan-pairing" -B "$scratch/$sdk" \
-    -DKOTOTORO_MBEDTLS_SOURCE_DIR="$scratch/mbedtls-3.6.8" \
+    -DKOTOTORO_MBEDTLS_SOURCE_DIR="$scratch/mbedtls-$PAKE_MBEDTLS_VERSION" \
     -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT="$sdk" -DCMAKE_OSX_ARCHITECTURES=arm64 \
     -DCMAKE_OSX_DEPLOYMENT_TARGET=26.0 -DCMAKE_BUILD_TYPE=Release
   cmake --build "$scratch/$sdk" --parallel 6
@@ -38,4 +37,4 @@ xcodebuild -create-xcframework \
   -output "$scratch/KototoroLanPakeNative.xcframework"
 /usr/bin/ditto "$scratch/KototoroLanPakeNative.xcframework" "$dest"
 # Preserve upstream licensing alongside the local artifact. It is not linked into the app by this script.
-cp "$scratch/mbedtls-3.6.8/LICENSE" "$dest/MbedTLS-LICENSE.txt"
+cp "$scratch/mbedtls-$PAKE_MBEDTLS_VERSION/LICENSE" "$dest/MbedTLS-LICENSE.txt"
