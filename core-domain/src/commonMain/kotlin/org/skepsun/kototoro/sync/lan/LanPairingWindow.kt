@@ -64,6 +64,10 @@ class LanPairingWindow(
 
     fun <T> usePassword(attempt: Attempt, block: (String) -> T): T = block(attempt.password)
 
+    internal suspend fun isActive(attempt: Attempt): Boolean = lock.withLock {
+        currentInvitation() != null && activeAttempt === attempt
+    }
+
     /** True only after successful authentication AND explicit confirmation by the receiver. */
     suspend fun finish(attempt: Attempt, authenticatedAndConfirmed: Boolean): Boolean = lock.withLock {
         if (currentInvitation() == null || activeAttempt !== attempt) return@withLock false
