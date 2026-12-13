@@ -1,8 +1,10 @@
 #if LAN_SYNC_EXPERIMENTAL_UI && canImport(KototoroLanPakeNative)
+import AVFoundation
 import CoreImage
 import CoreImage.CIFilterBuiltins
 import Network
 import SwiftUI
+import VisionKit
 
 /** Opt-in development build only. This does not start LAN sync or modify Drive. */
 struct IosLanPairingSettings: View {
@@ -31,7 +33,7 @@ struct IosLanPairingSettings: View {
         }
         .navigationTitle("局域网配对（实验）")
         .onChange(of: phase) { _, value in
-            if value != .active { coordinator?.stop() }
+            if value == .background { coordinator?.stop() }
         }
         .onDisappear { coordinator?.stop() }
     }
@@ -45,6 +47,7 @@ private struct LanPairingControls: View {
     @State private var selected: NWInterface?
     @State private var code = ""
     @State private var qrText = ""
+    @State private var scannerPresented = false
     @State private var manualId = ""
     @State private var manualHost = ""
     @State private var manualPort = ""
@@ -103,6 +106,10 @@ private struct LanPairingControls: View {
                         }
                         .disabled(!validCode)
                     }
+                    Button("扫描配对二维码", systemImage: "qrcode.viewfinder") {
+                        qrText = ""
+                        scannerPresented = true
+                    }
                     SecureField("或输入二维码内容", text: $qrText)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                     if let id = IosLanPairingFlow.qrId(qrText), let invite = flow.nearby.first(where: { $0.id == id }) {
@@ -110,6 +117,9 @@ private struct LanPairingControls: View {
                             flow.pair(invite, qrText: qrText)
                             clearSecrets()
                         }
+                    } else if IosLanPairingFlow.qrId(qrText) != nil {
+                        Text("尚未找到这份邀请。请确认对方仍显示二维码，或改用配对码。")
+                            .foregroundStyle(.secondary)
                     }
                 }
             }
@@ -170,10 +180,20 @@ private struct LanPairingControls: View {
         }
         .task { startMonitor() }
         .onDisappear { stopMonitor() }
+        .sheet(isPresented: $scannerPresented) {
+            LanPairingScannerSheet { value in
+                guard scannerPresented, phase == .active, flow.stage == .browsing else { return }
+                qrText = value
+                scannerPresented = false
+            }
+        }
+        .onChange(of: flow.stage) { _, stage in
+            if stage != .browsing { scannerPresented = false; qrText = "" }
+        }
         .onChange(of: selected) { _, _ in reset() }
         .onChange(of: phase) { _, value in
             if value == .active { startMonitor() }
-            else { stopMonitor() }
+            else if value == .background { stopMonitor() }
         }
     }
 
@@ -187,6 +207,7 @@ private struct LanPairingControls: View {
     }
 
     private func reset() {
+        scannerPresented = false
         clearSecrets()
         manualId = ""
         manualHost = ""
@@ -220,6 +241,143 @@ private struct LanPairingControls: View {
         filter.message = Data(text.utf8)
         guard let image = filter.outputImage else { return nil }
         return CIContext().createCGImage(image, from: image.extent)
+    }
+}
+/// Camera frames stay in VisionKit. Only a validated one-time invitation reaches the form.
+private struct LanPairingScannerSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    @State private var ready = false
+    @State private var denied = false
+    @State private var unavailable = false
+    @State private var invalid = false
+    let scanned: (String) -> Void
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if ready && !unavailable {
+                    VStack(spacing: 12) {
+                        LanPairingCamera { value in
+                            guard IosLanPairingFlow.qrId(value) != nil else {
+                                invalid = true
+                                return false
+                            }
+                            scanned(value)
+                            return true
+                        } failed: {
+                            unavailable = true
+                        }
+                        .clipShape(.rect(cornerRadius: 18))
+                        Text(invalid ? "这不是 Kototoro 配对二维码。" : "对准另一台设备显示的 Kototoro 配对二维码。")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    .padding()
+                } else if denied || unavailable {
+                    ContentUnavailableView {
+                        Label(denied ? "未允许使用相机" : "相机扫码不可用", systemImage: "qrcode.viewfinder")
+                    } description: {
+                        Text("仍可返回并使用 6 位配对码。")
+                    } actions: {
+                        if denied, let settings = URL(string: UIApplication.openSettingsURLString) {
+                            Button("打开系统设置") { openURL(settings) }
+                        }
+                        Button("返回使用配对码") { dismiss() }
+                    }
+                } else {
+                    ProgressView()
+                }
+            }
+            .navigationTitle("扫描配对二维码")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
+            .task { await prepareCamera() }
+        }
+    }
+
+    private func prepareCamera() async {
+        guard DataScannerViewController.isSupported else { unavailable = true; return }
+        var authorization = AVCaptureDevice.authorizationStatus(for: .video)
+        if authorization == .notDetermined {
+            _ = await AVCaptureDevice.requestAccess(for: .video)
+            guard !Task.isCancelled else { return }
+            authorization = AVCaptureDevice.authorizationStatus(for: .video)
+        }
+        denied = authorization == .denied
+        ready = authorization == .authorized && DataScannerViewController.isAvailable
+        unavailable = !ready && !denied
+    }
+}
+
+private struct LanPairingCamera: UIViewControllerRepresentable {
+    let accept: (String) -> Bool
+    let failed: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(accept: accept, failed: failed) }
+
+    func makeUIViewController(context: Context) -> DataScannerViewController {
+        let controller = DataScannerViewController(
+            recognizedDataTypes: [.barcode(symbologies: [.qr])],
+            qualityLevel: .balanced, recognizesMultipleItems: true,
+            isHighFrameRateTrackingEnabled: false, isPinchToZoomEnabled: true,
+            isGuidanceEnabled: true, isHighlightingEnabled: false
+        )
+        let coordinator = context.coordinator
+        controller.delegate = coordinator
+        Task { @MainActor [weak controller, weak coordinator] in
+            guard let controller, let coordinator, coordinator.active else { return }
+            do { try controller.startScanning() }
+            catch { coordinator.reportUnavailable(controller) }
+        }
+        return controller
+    }
+
+    func updateUIViewController(_ controller: DataScannerViewController, context: Context) {
+        context.coordinator.accept = accept
+        context.coordinator.failed = failed
+    }
+
+    static func dismantleUIViewController(_ controller: DataScannerViewController, coordinator: Coordinator) {
+        coordinator.stop(controller)
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, DataScannerViewControllerDelegate {
+        var accept: (String) -> Bool
+        var failed: () -> Void
+        private(set) var active = true
+
+        init(accept: @escaping (String) -> Bool, failed: @escaping () -> Void) {
+            self.accept = accept
+            self.failed = failed
+        }
+
+        func stop(_ controller: DataScannerViewController) {
+            active = false
+            controller.delegate = nil
+            controller.stopScanning()
+        }
+
+        func reportUnavailable(_ controller: DataScannerViewController) {
+            guard active else { return }
+            stop(controller)
+            failed()
+        }
+
+        func dataScanner(_ controller: DataScannerViewController, didAdd items: [RecognizedItem], allItems: [RecognizedItem]) {
+            guard active else { return }
+            for item in items {
+                if case .barcode(let barcode) = item, let value = barcode.payloadStringValue, accept(value) {
+                    stop(controller)
+                    break
+                }
+            }
+        }
+
+        func dataScanner(_ controller: DataScannerViewController,
+                         becameUnavailableWithError error: DataScannerViewController.ScanningUnavailable) {
+            reportUnavailable(controller)
+        }
     }
 }
 #endif

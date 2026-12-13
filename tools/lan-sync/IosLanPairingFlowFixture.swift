@@ -2,11 +2,12 @@ import Foundation
 import Network
 import Security
 
-private enum FixtureError: Error { case wrongIdentity, wrongStage, wrongTrust }
+private enum FixtureError: Error { case wrongIdentity, wrongStage, wrongTrust, wrongQrParsing }
 
 @main @MainActor
 struct IosLanPairingFlowFixture {
     static func main() async throws {
+        try verifyQrEnvelope()
         let args = CommandLine.arguments
         guard args.count == 5, let port = NWEndpoint.Port(args[1]),
               let secret = try FileHandle.standardInput.readToEnd().flatMap({ String(data: $0, encoding: .ascii) })
@@ -56,6 +57,23 @@ struct IosLanPairingFlowFixture {
         }
         coordinator.stop()
         throw FixtureError.wrongStage
+    }
+
+    private static func verifyQrEnvelope() throws {
+        let id = String(repeating: "a", count: 32)
+        let secret = String(repeating: "b", count: 32)
+        let invalid = [
+            "https://example.test/" + id,
+            "kototoro-lan:v2:\(id):\(secret)",
+            "kototoro-lan:v1:\(id.uppercased()):\(secret)",
+            "kototoro-lan:v1:\(id):000123",
+            "kototoro-lan:v1:\(id):\(secret):443",
+            "kototoro-lan:v1:\(id):\(secret)\n"
+        ]
+        guard IosLanPairingFlow.qrId("kototoro-lan:v1:\(id):\(secret)") == id,
+              invalid.allSatisfy({ IosLanPairingFlow.qrId($0) == nil }) else {
+            throw FixtureError.wrongQrParsing
+        }
     }
 
     private static func readTrust(_ path: String, storage: FixtureStorage) throws -> IosLanPeerTrust {

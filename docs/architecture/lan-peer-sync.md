@@ -425,3 +425,23 @@ identity in an isolated Credential Manager item, reopened it in a second
 JVM with the same fingerprint, and removed the fixture. This does not certify
 macOS/Linux system keyrings, actual desktop-to-mobile LAN transfers, or
 production native packaging.
+
+## iOS camera checkpoint
+
+The experimental iOS pairing screen opens a QR-only VisionKit camera sheet
+on request. Only the existing versioned pairing envelope is accepted. A
+recognized code fills the secure in-memory field; it is not a URL and never
+connects by itself. Pairing still requires a matching nearby invitation,
+a separate connection action, and consent on both devices. Closing the
+scanner stops capture; leaving the pairing screen, switching interfaces,
+expiring the invitation or backgrounding clears the pending QR. Permission
+prompts alone do not cancel foreground discovery. Denial or unsupported
+hardware leaves the six-digit path available.
+
+The complete opt-in app built for iOS 27 Simulator with the optional native
+module linked. The real camera sheet rendered its unavailable state and
+six-digit fallback in an isolated simulator app. An iOS coordinator against
+a separate Mac PAKE test process passed eight QR/code cases including
+envelope validation, wrong secrets, refusal and cancellation. This does not
+exercise a physical camera or its permission settings; those remain device
+acceptance checks alongside Android capture and cross-platform LAN transfer.
