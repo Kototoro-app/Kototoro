@@ -22284,6 +22284,22 @@
         }
       }
     },
+    "源": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sources"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "來源"
+          }
+        }
+      }
+    },
     "源会话已关闭": {
       "localizations": {
         "en": {

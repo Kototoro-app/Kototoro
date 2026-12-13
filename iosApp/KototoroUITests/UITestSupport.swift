@@ -258,16 +258,11 @@ func synthesizeTouches(_ touches: [SyntheticTouch], file: StaticString = #filePa
 }
 
 extension XCUIApplication {
-    func openPluginManagement() {
-        let manage = buttons["market.management"]
-        XCTAssertTrue(manage.waitForExistence(timeout: 30), debugDescription)
-        manage.tap()
-    }
-
-    func openPluginRepositories() {
-        let link = buttons["market.repositories"]
-        for _ in 0..<3 where !link.isHittable { collectionViews.firstMatch.swipeUp() }
-        XCTAssertTrue(link.waitForExistence(timeout: 15), debugDescription)
-        link.tap()
+    /// The management page's native segmented control (源 / 扩展 / 仓库), which swaps the list in place.
+    func openManagementTab(_ title: String, file: StaticString = #filePath, line: UInt = #line) {
+        let tabs = segmentedControls["repository.tabs"]
+        XCTAssertTrue(tabs.waitForExistence(timeout: 30), debugDescription, file: file, line: line)
+        tabs.buttons[title].tap()
+        XCTAssertTrue(tabs.buttons[title].isSelected, debugDescription, file: file, line: line)
     }
 }

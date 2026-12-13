@@ -1,27 +1,77 @@
 import XCTest
 
 final class RepositoryManagementTests: XCTestCase {
+    /// The ordinary entries (内容源 toolbar, Settings) open one page whose native segmented control swaps the
+    /// three lists in place: repeated switching never pushes a screen, and one back leaves the page.
     @MainActor
-    func testMarketHasDirectManagementAndPreservesSearchOnReturn() {
+    func testManagementTabsSwitchInPlaceAndOneBackReturns() {
         let app = XCUIApplication()
         app.launch()
         app.openSourceCatalog()
-        let market = app.buttons["sources.repositories"]
-        XCTAssertTrue(market.waitForExistence(timeout: 30))
-        market.tap()
-        let search = app.descendants(matching: .any)["market.search"]
-        XCTAssertTrue(search.waitForExistence(timeout: 15))
-        search.tap()
-        search.typeText("Komiic\n")
-        XCTAssertFalse(app.segmentedControls["repository.tabs"].exists)
-        app.openPluginManagement()
-        let close = app.buttons["market.management.close"]
-        XCTAssertTrue(close.waitForExistence(timeout: 15))
-        XCTAssertTrue(app.buttons["repository.add"].exists)
-        XCTAssertTrue(app.buttons["repository.importFile"].exists)
-        close.tap()
-        XCTAssertTrue(search.waitForExistence(timeout: 15))
-        XCTAssertEqual(search.value as? String, "Komiic")
+        let entry = app.buttons["sources.repositories"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 30))
+        entry.tap()
+        let tabs = app.segmentedControls["repository.tabs"]
+        XCTAssertTrue(tabs.waitForExistence(timeout: 15), app.debugDescription)
+        // An ordinary entry opens the extensions list, with its 全部 / 已安装 / 更新 filter next to it.
+        XCTAssertTrue(tabs.buttons["扩展"].isSelected)
+        XCTAssertTrue(app.segmentedControls["extension.scope"].waitForExistence(timeout: 15), app.debugDescription)
+        for (title, filter) in [("源", "source.scope"), ("仓库", nil), ("扩展", "extension.scope"),
+                                ("仓库", nil), ("源", "source.scope"), ("扩展", "extension.scope")] {
+            tabs.buttons[title].tap()
+            XCTAssertTrue(tabs.buttons[title].isSelected, "\(title): \(app.debugDescription)")
+            if let filter {
+                XCTAssertTrue(app.segmentedControls[filter].waitForExistence(timeout: 10), "\(title): \(app.debugDescription)")
+            }
+            // Switching lists never leaves the page: its own navigation bar stays on screen.
+            XCTAssertTrue(app.navigationBars["仓库与扩展"].exists, app.debugDescription)
+        }
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Management tabs"
+        shot.lifetime = .keepAlways
+        add(shot)
+        // One back returns to 内容源; the page opens again on 扩展.
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.navigationBars["内容源"].waitForExistence(timeout: 10), app.debugDescription)
+        entry.tap()
+        XCTAssertTrue(tabs.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(tabs.buttons["扩展"].isSelected)
+    }
+
+    /// A special entry keeps its own destination: the 内容源 footer opens the 源 list directly.
+    @MainActor
+    func testSourceManagementEntryOpensTheSourceTab() throws {
+        let app = XCUIApplication()
+        app.launch()
+        app.openSourceCatalog()
+        let manage = app.buttons["sources.manage"]
+        for _ in 0..<8 where !manage.exists { app.swipeUp() }
+        guard manage.waitForExistence(timeout: 10) else {
+            throw XCTSkip("The fixture profile has every source enabled, so the 内容源 footer is absent")
+        }
+        manage.tap()
+        let tabs = app.segmentedControls["repository.tabs"]
+        XCTAssertTrue(tabs.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(tabs.buttons["源"].isSelected, app.debugDescription)
+        XCTAssertTrue(app.segmentedControls["source.scope"].waitForExistence(timeout: 10), app.debugDescription)
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.navigationBars["内容源"].waitForExistence(timeout: 10), app.debugDescription)
+    }
+
+    /// The add-repository link is another entry into the same page; it keeps its 完成 control and the
+    /// extensions list, so the flattened page did not change the link's route.
+    @MainActor
+    func testIncomingRepositoryLinkOpensTheSamePage() {
+        let app = XCUIApplication()
+        app.launch()
+        let address = "not-a-repository".addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
+        app.open(URL(string: "kototoro://add-repo?url=\(address)&kind=MIHON")!)
+        let tabs = app.segmentedControls["repository.tabs"]
+        XCTAssertTrue(tabs.waitForExistence(timeout: 30), app.debugDescription)
+        XCTAssertTrue(tabs.buttons["扩展"].isSelected)
+        XCTAssertTrue(app.buttons["完成"].waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons["完成"].tap()
+        XCTAssertTrue(tabs.waitForNonExistence(timeout: 10))
     }
 
     @MainActor
@@ -30,7 +80,9 @@ final class RepositoryManagementTests: XCTestCase {
         app.launch()
         app.openSourceCatalog()
         app.buttons["sources.repositories"].tap()
-        app.openPluginManagement()
+        let actions = app.buttons["repository.actions"]
+        XCTAssertTrue(actions.waitForExistence(timeout: 15), app.debugDescription)
+        actions.tap()
         app.buttons["repository.add"].tap()
         let address = app.textFields["repository.address"]
         let title = app.textFields["repository.title"]
@@ -52,7 +104,7 @@ final class RepositoryManagementTests: XCTestCase {
         app.launch()
         app.openSourceCatalog()
         app.buttons["sources.repositories"].tap()
-        app.openPluginManagement()
+        app.buttons["repository.actions"].tap()
         app.buttons["repository.add"].tap()
         let address = app.textFields["repository.address"]
         XCTAssertTrue(address.waitForExistence(timeout: 15))
@@ -62,8 +114,10 @@ final class RepositoryManagementTests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["repository.error"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["稍后"].exists)
         app.buttons["取消"].tap()
-        XCTAssertTrue(app.buttons["market.management.close"].waitForExistence(timeout: 15))
-        app.openPluginRepositories()
-        XCTAssertTrue(app.navigationBars["仓库管理"].waitForExistence(timeout: 10))
+        let tabs = app.segmentedControls["repository.tabs"]
+        XCTAssertTrue(tabs.waitForExistence(timeout: 15))
+        app.openManagementTab("仓库")
+        let search = app.pageSearchField()
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
     }
 }
