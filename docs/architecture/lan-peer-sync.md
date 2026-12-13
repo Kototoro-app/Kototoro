@@ -616,3 +616,24 @@ Record the tested app SHA/ABI, Android versions and pass/fail for each route.
 Do not include pairing codes, tokens, IP addresses or personal history in
 public reports. iPhone permission/camera and signed packages have separate
 acceptance checks.
+
+## Desktop nearby pairing
+
+The experimental desktop dialog can publish and find the same
+`_kototoro-pair._tcp` invitations as Android and iOS, using JmDNS 3.6.4
+on the explicitly selected multicast-capable IPv4 interface. Publishing
+stops with the invitation. Only the ephemeral selector, protocol version
+and port are announced; the mDNS host label is random instead of the
+computer name. A scan runs only after a tap and closes after its short
+window. No progress or trusted-peer presence is advertised.
+
+Selecting a matching entry fills the address, port and invitation ID for
+six-digit entry. It never dials on discovery or bypasses the usual PAKE
+and mutual consent. The app checks the direct subnet again when dialing;
+ambiguous, malformed, non-local and self records do not become candidates.
+Manual address/code and QR-text routes remain available if multicast is
+blocked. Sync after pairing remains manual in this checkpoint.
+
+Linux desktop settings, record validation (including real library TXT
+encoding), and existing local-link unit tests passed. This does not
+verify two-host multicast or OS firewall behavior on Windows/macOS.

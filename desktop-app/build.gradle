@@ -432,6 +432,7 @@ dependencies {
     runtimeOnly libs.jna.platform
     implementation 'org.bouncycastle:bcpkix-jdk18on:1.87'
     implementation libs.zxing.core
+    implementation 'org.jmdns:jmdns:3.6.4'
     implementation project(':core-domain')
     implementation project(':reader-core')
     // Novel paging reuses the shared line splitter Android paginates with, not a Windows-only rewrite.

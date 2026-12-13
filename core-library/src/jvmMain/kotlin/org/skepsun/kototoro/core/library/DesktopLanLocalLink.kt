@@ -45,6 +45,17 @@ class DesktopLanLocalLink private constructor(
         }
     }
 
+    /** Used by desktop discovery before and after a scoped multicast operation. */
+    fun permitsDiscoveryAddress(ipv4: String): Boolean =
+        LanLocalEndpointPolicy.parseIpv4(ipv4)?.let(::allowsPeer) == true
+
+    fun currentDiscoveryAddress(): Inet4Address {
+        requireCurrent()
+        val network = NetworkInterface.getByName(interfaceName)
+        check(network != null && network.supportsMulticast()) { "Selected link does not support multicast" }
+        return local
+    }
+
     internal fun allowsPeer(remote: InetAddress): Boolean =
         stillPresent() && LanLocalEndpointPolicy.permits(remote, local, prefix) &&
             NetworkInterface.getByInetAddress(remote) == null

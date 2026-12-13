@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import java.awt.image.BufferedImage
+import java.io.Closeable
 import java.io.ByteArrayOutputStream
 import javax.imageio.ImageIO
 import kotlinx.coroutines.CancellationException
@@ -37,6 +38,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -109,6 +112,7 @@ private fun DesktopLanDialog(openSession: () -> DesktopLanPeerSession, refresh: 
     var editor by remember { mutableStateOf<LanEditor?>(null) }
     var job by remember { mutableStateOf<Job?>(null) }
     var invitation by remember { mutableStateOf<DesktopLanPeerSession.Invite?>(null) }
+    var nearby by remember { mutableStateOf<List<DesktopLanDiscovery.Candidate>?>(null) }
     var endpoint by remember { mutableStateOf<Pair<String, Int>?>(null) }
     var pending by remember { mutableStateOf<PendingConsent?>(null) }
     var address by remember { mutableStateOf("") }
@@ -180,6 +184,23 @@ private fun DesktopLanDialog(openSession: () -> DesktopLanPeerSession, refresh: 
         }
     }
 
+    suspend fun showInvitation(active: DesktopLanPeerSession, link: DesktopLanLocalLink) {
+        var registration: Closeable? = null
+        try {
+            paired(active, active.showInvite(link, { next ->
+                invitation = next
+                // Multicast can be unavailable; display the manual details regardless.
+                withContext(Dispatchers.IO + NonCancellable) {
+                    registration = try {
+                        DesktopLanDiscovery.advertise(link, next.id, next.port)
+                    } catch (_: Exception) { null }
+                }
+            }, { consent(it.name) }))
+        } finally {
+            withContext(Dispatchers.IO + NonCancellable) { runCatching { registration?.close() } }
+        }
+    }
+
     AlertDialog(
         onDismissRequest = close,
         title = { Text(AndroidStrings["lan_pairing_experimental"]) },
@@ -219,7 +240,9 @@ private fun DesktopLanDialog(openSession: () -> DesktopLanPeerSession, refresh: 
                     active != null -> {
                         Text(lanText("lan_sync_this_device", active.localLabel))
                         LanMenu(link?.let { "${it.interfaceName} · ${it.address}" } ?: AndroidStrings["lan_pairing_one_network"],
-                            interfaces, { "${it.interfaceName} · ${it.address}" }) { selectedLink = it; clearInputs() }
+                            interfaces, { "${it.interfaceName} · ${it.address}" }) {
+                                selectedLink = it; nearby = null; editor = null; clearInputs()
+                            }
                         LanMenu(peer?.let { lanText("lan_sync_peer", it.take(12)) } ?: AndroidStrings["lan_sync_devices"],
                             peers, { lanText("lan_sync_peer", it.take(12)) }) { selectedPeer = it; editor = null; clearInputs() }
                         if (peers.isEmpty()) Text(AndroidStrings["lan_sync_no_devices"])
@@ -276,8 +299,29 @@ private fun DesktopLanDialog(openSession: () -> DesktopLanPeerSession, refresh: 
                             }
                             null -> {
                                 if (link != null) {
-                                    Button({ runStep(pairing = true) { paired(active, active.showInvite(link, { invitation = it }, { consent(it.name) })) } }) {
+                                    Button({ nearby = null; runStep(pairing = true) { showInvitation(active, link) } }) {
                                         Text(AndroidStrings["lan_pairing_show_invite"])
+                                    }
+                                    OutlinedButton({
+                                        nearby = null
+                                        runStep {
+                                            nearby = try {
+                                                runInterruptible(Dispatchers.IO) { DesktopLanDiscovery.browse(link) }
+                                            } catch (e: CancellationException) { throw e }
+                                            catch (_: Exception) { emptyList() }
+                                        }
+                                    }, modifier = Modifier.testTag("desktop-lan-find")) {
+                                        Text(AndroidStrings["lan_pairing_find"])
+                                    }
+                                    nearby?.let { candidates ->
+                                        if (candidates.isEmpty()) Text(AndroidStrings["lan_pairing_scan_no_match"])
+                                        else LanMenu(AndroidStrings["lan_pairing_find"], candidates, { it.name }) {
+                                            address = it.address
+                                            port = it.port.toString()
+                                            invitationId = it.id
+                                            nearby = null
+                                            editor = LanEditor.Code
+                                        }
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         OutlinedButton({ editor = LanEditor.Code }) { Text(AndroidStrings["lan_pairing_join_code"]) }
