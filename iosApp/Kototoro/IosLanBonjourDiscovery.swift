@@ -1,4 +1,6 @@
 #if canImport(KototoroLanPakeNative)
+import Darwin
+import dnssd
 import Foundation
 import Network
 import KototoroShared
@@ -84,4 +86,147 @@ enum IosLanBonjourDiscovery {
         return IosLanPairing().parseDiscovery(fields: fields)
     }
 }
+/** A fresh address, not a trusted identity. Never save an mDNS address to the trust store. */
+struct IosLanResolvedInvite: Sendable {
+    let id: String
+    let host: NWEndpoint.Host
+    let port: NWEndpoint.Port
+    let interface: NWInterface
+}
+
+extension IosLanBonjourDiscovery {
+    static func resolve(_ selected: IosLanNearbyInvite) async throws -> IosLanResolvedInvite {
+        try await IosLanSelectedService(selected).resolve()
+    }
+
+    static func manual(id: String, address: String, port: UInt16, interface: NWInterface) -> IosLanResolvedInvite? {
+        guard IosLanPairing().parseDiscovery(fields: ["v": "1", "id": id]) == id,
+              port != 0, let port = NWEndpoint.Port(rawValue: port),
+              let ip = IPv4Address(address), ip.rawValue.map(String.init).joined(separator: ".") == address,
+              IosLanOnLink.permits(.ipv4(ip), on: interface) else { return nil }
+        return IosLanResolvedInvite(id: id, host: .ipv4(ip), port: port, interface: interface)
+    }
+}
+
+/** mDNS-only queries on the selected interface. No TCP probe or ordinary DNS resolver. */
+private final class IosLanSelectedService: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "org.kototoro.lan.resolve")
+    private let selected: IosLanNearbyInvite
+    private var request: DNSServiceRef?
+    private var continuation: CheckedContinuation<IosLanResolvedInvite, Error>?
+    private var timer: DispatchWorkItem?
+    private var cancelled = false
+    private var port: NWEndpoint.Port?
+    private var rejectedAddress = false
+
+    init(_ selected: IosLanNearbyInvite) { self.selected = selected }
+
+    func resolve() async throws -> IosLanResolvedInvite {
+        let endpoint = try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<IosLanResolvedInvite, Error>) in
+                queue.async { self.start(continuation) }
+            }
+        } onCancel: {
+            queue.async {
+                self.cancelled = true
+                self.finish(.failure(CancellationError()))
+            }
+        }
+        try Task.checkCancellation()
+        return endpoint
+    }
+
+    private func start(_ continuation: CheckedContinuation<IosLanResolvedInvite, Error>) {
+        self.continuation = continuation
+        guard !cancelled else { finish(.failure(CancellationError())); return }
+        guard case let .service(name, type, domain, scope) = selected.endpoint,
+              name.utf8.count <= 63, name.hasPrefix("Kototoro-" + selected.id.prefix(12)),
+              type.trimmingCharacters(in: CharacterSet(charactersIn: ".")) == IosLanPairing().discoveryServiceType,
+              domain == "local." || domain == "local",
+              scope == nil || scope == selected.interface,
+              selected.interface.type == .wifi || selected.interface.type == .wiredEthernet,
+              let index = UInt32(exactly: selected.interface.index), index > 0 else {
+            finish(.failure(IosNativePakeError.nonLocalEndpoint)); return
+        }
+
+        let context = Unmanaged.passUnretained(self).toOpaque()
+        var service: DNSServiceRef?
+        let error = DNSServiceResolve(&service, DNSServiceFlags(kDNSServiceFlagsForceMulticast),
+                                      index, name, type, "local.", { _, _, index, error, _, host, port, length, txt, ctx in
+            guard let ctx else { return }
+            let owner = Unmanaged<IosLanSelectedService>.fromOpaque(ctx).takeUnretainedValue()
+            owner.serviceFound(index: index, error: error, host: host, networkPort: port, length: length, txt: txt)
+        }, context)
+        activate(service, error: error)
+        guard request != nil else { return }
+        let timeout = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.finish(.failure(self.rejectedAddress ? IosNativePakeError.nonLocalEndpoint : IosNativePakeError.closed))
+        }
+        timer = timeout
+        queue.asyncAfter(deadline: .now() + 5, execute: timeout)
+    }
+
+    private func serviceFound(index: UInt32, error: DNSServiceErrorType, host: UnsafePointer<CChar>?,
+                              networkPort: UInt16, length: UInt16, txt: UnsafePointer<UInt8>?) {
+        guard port == nil else { return }
+        guard error == kDNSServiceErr_NoError, Int(index) == selected.interface.index,
+              length > 0, length <= 64, let txt, let host,
+              IosLanBonjourDiscovery.invitationId(from: Data(bytes: txt, count: Int(length))) == selected.id,
+              let hostname = String(validatingUTF8: host), hostname.utf8.count <= 255,
+              hostname.lowercased().hasSuffix(".local."),
+              UInt16(bigEndian: networkPort) != 0, let port = NWEndpoint.Port(rawValue: UInt16(bigEndian: networkPort)) else {
+            queue.async { self.finish(.failure(IosNativePakeError.rejected)) }; return
+        }
+        self.port = port
+        // Leave the DNS-SD callback before replacing/deallocating its reference.
+        queue.async {
+            guard self.continuation != nil else { return }
+            self.releaseRequest()
+            var addresses: DNSServiceRef?
+            let error = DNSServiceGetAddrInfo(&addresses, DNSServiceFlags(kDNSServiceFlagsForceMulticast), index,
+                DNSServiceProtocol(kDNSServiceProtocol_IPv4 | kDNSServiceProtocol_IPv6), hostname,
+                { _, flags, index, error, _, address, _, ctx in
+                    guard let ctx else { return }
+                    let owner = Unmanaged<IosLanSelectedService>.fromOpaque(ctx).takeUnretainedValue()
+                    owner.addressFound(flags: flags, index: index, error: error, address: address)
+                }, Unmanaged.passUnretained(self).toOpaque())
+            self.activate(addresses, error: error)
+        }
+    }
+
+    private func addressFound(flags: DNSServiceFlags, index: UInt32, error: DNSServiceErrorType,
+                              address: UnsafePointer<sockaddr>?) {
+        guard error == kDNSServiceErr_NoError, flags & DNSServiceFlags(kDNSServiceFlagsAdd) != 0,
+              Int(index) == selected.interface.index, let address, let port,
+              let host = IosLanOnLink.numeric(address, interface: selected.interface) else { return }
+        guard IosLanOnLink.permits(host, on: selected.interface) else { rejectedAddress = true; return }
+        let result = IosLanResolvedInvite(id: selected.id, host: host, port: port, interface: selected.interface)
+        queue.async { self.finish(.success(result)) }
+    }
+
+    private func activate(_ ref: DNSServiceRef?, error: DNSServiceErrorType) {
+        guard error == kDNSServiceErr_NoError, let ref else {
+            finish(.failure(IosNativePakeError.closed)); return
+        }
+        request = ref
+        guard DNSServiceSetDispatchQueue(ref, queue) == kDNSServiceErr_NoError else {
+            finish(.failure(IosNativePakeError.closed)); return
+        }
+    }
+
+    private func releaseRequest() {
+        if let request { DNSServiceRefDeallocate(request); self.request = nil }
+    }
+
+    private func finish(_ result: Result<IosLanResolvedInvite, Error>) {
+        releaseRequest()
+        timer?.cancel()
+        timer = nil
+        let pending = continuation
+        continuation = nil
+        pending?.resume(with: result)
+    }
+}
+
 #endif

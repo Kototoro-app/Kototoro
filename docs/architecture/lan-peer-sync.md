@@ -158,3 +158,24 @@ emulator's synthetic on-link 10.0.2.2 alias. These are component checks, not
 Android/iOS cross-device multicast, PAKE over the resolved endpoint, or real TV
 settings flows. Android local-network permission handling for current target SDK,
 address changes and multiple advertised addresses remain acceptance items.
+
+## iOS selected-service resolution and manual endpoint checkpoint
+
+The scoped Bonjour browser returns an untrusted instance. Selecting it runs forced
+multicast SRV/TXT and address queries on just the selected Wi-Fi or Ethernet
+interface (a combined five-second timeout and cancellation). The TXT ID is
+checked again before resolving only a local-domain hostname. No TCP connection
+is opened to an unresolved service. The resulting numeric address and the
+manual IPv4 fallback must match a directly connected private/link-local subnet;
+the PAKE dial rechecks this before binding its socket. Public, multicast,
+loopback, broadcast, unrelated subnets, self and mismatched IPv6 scopes are
+rejected. DNS-SD selection is not authentication.
+
+Run `tools/lan-sync/verify-ios-bonjour.sh <simulator-uuid> <shared-framework-parent> <PAKE-xcframework>`
+with the optional candidate and the shared simulator framework built. An iOS 27
+simulator published and found a real Bonjour service, resolved its numeric
+address, rejected it as local self, and rejected a changed invitation ID.
+Cancellation, manual endpoint construction/rejection without dialing, and
+11 numeric policy checks passed. The existing 14 Mac/iOS PAKE cases exercised
+the test-only loopback path. These checks do not prove peer connectivity on a
+real LAN or permission UX. The Apple resolver is not wired to settings yet.
