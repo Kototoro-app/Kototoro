@@ -580,3 +580,39 @@ It checks that the temporary app profile contains only an empty lock file.
 No normal login keyring, app profile, Drive credential, or network is used.
 This verifies the Linux credential backend across process restarts, not a
 desktop installer, discovery, or transfer to a separate machine.
+
+## Android phone and TV field-test checklist (experimental build)
+
+Use disposable app profiles, book chapters and devices on a trusted private
+network. Do not restore a production backup into a debug test profile or sign
+in to a regular Drive account. Check the APK app ID, signing certificate and
+ABI before installation; an isolated test profile must also have unique
+content-provider authorities and Android account type. The experimental
+debug build is not a production update.
+
+1. Put the Android phone and TV on the same LAN and turn off the computer.
+   With Drive signed out on both devices, open Backup & Sync on each device.
+   On TV, show a code/QR. Scan from the phone and confirm both prompts. Forget
+   the device, generate a new invitation and repeat with the six-digit code.
+2. Prepare the same two test works on both devices. Read one work farther on
+   the TV and the other on the phone. On the TV, open Paired devices and show
+   its sync address. On the phone, choose the TV and enter the shown address
+   and port. Confirm that both results and both history screens show the
+   other device's progress. This is a manual sync, not a background service.
+3. With the devices temporarily disconnected, re-read an earlier chapter on
+   the device with the newest reading event. Reconnect; its newer reading
+   time must win. Delete a test history item on one device; it must not
+   resurrect after repeat sync. Forget the peer; further sync needs pairing.
+4. On Android 17, repeat after denying local-network access, then grant it
+   from the indicated settings and retry. Denying camera access on the
+   phone must still allow using the pairing code.
+5. Verify Drive separately on a dedicated test Google account and a build
+   recognized by Google authorization for its app ID/signing certificate.
+   TV remains signed out. Enable Drive on the phone, repeat LAN sync, and
+   confirm both paths still converge without reverting progress. A debug
+   package rejected by Google is not a result for Drive coexistence.
+
+Record the tested app SHA/ABI, Android versions and pass/fail for each route.
+Do not include pairing codes, tokens, IP addresses or personal history in
+public reports. iPhone permission/camera and signed packages have separate
+acceptance checks.

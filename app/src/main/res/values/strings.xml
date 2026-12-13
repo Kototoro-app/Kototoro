@@ -4886,7 +4886,7 @@
     <string name="browser_history_back">Go back a page</string>
     <string name="browser_history_forward">Go forward a page</string>
     <string name="lan_pairing_experimental">Local network pairing (experimental)</string>
-    <string name="lan_pairing_description">Keep both devices on the same local network. Pairing does not sync reading progress yet.</string>
+    <string name="lan_pairing_description">Keep both devices on the same local network. After pairing, use Paired devices to sync reading progress manually.</string>
     <string name="lan_pairing_allow_network">Allow local network access</string>
     <string name="lan_pairing_confirm_name">Pair with %1$s? Approve on both devices.</string>
     <string name="lan_pairing_decline">Decline</string>

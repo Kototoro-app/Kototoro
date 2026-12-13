@@ -4837,7 +4837,7 @@
     <string name="browser_history_back">返回上一网页</string>
     <string name="browser_history_forward">前往下一网页</string>
     <string name="lan_pairing_experimental">局域网配对（实验）</string>
-    <string name="lan_pairing_description">请让两台设备连接同一个局域网。目前仅支持配对，尚不能同步阅读进度。</string>
+    <string name="lan_pairing_description">请让两台设备连接同一个局域网。配对后，可在「已配对设备」中手动同步阅读进度。</string>
     <string name="lan_pairing_allow_network">允许访问局域网</string>
     <string name="lan_pairing_confirm_name">与 %1$s 配对？请在两台设备上分别确认。</string>
     <string name="lan_pairing_decline">拒绝</string>
