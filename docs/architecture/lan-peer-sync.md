@@ -470,15 +470,15 @@ end-to-end operation remain unverified. No production package was created.
 
 ## Checksum-verified ELF test packages
 
-Use the official [Mbed TLS 3.6.8 release package](https://github.com/Mbed-TLS/mbedtls/releases/tag/mbedtls-3.6.8), not the repository snapshot. The builders share the digest recorded by that upstream release. They take an existing archive; they do not fetch or publish binaries. On a Linux build host with CMake, use a new output directory for each run:
+Use the official [Mbed TLS 4.1.2 release package](https://github.com/Mbed-TLS/mbedtls/releases/tag/mbedtls-4.1.2), not the repository snapshot. The builders share the digest recorded by that upstream release. They take an existing archive; they do not fetch or publish binaries. On a Linux build host with CMake, use a new output directory for each run:
 
     ANDROID_NDK_HOME=/path/to/ndk/28.2.13676358 \
-      tools/lan-sync/build-elf-pake.sh android /path/to/mbedtls-3.6.8.tar.bz2 /tmp/lan-android
+      tools/lan-sync/build-elf-pake.sh android /path/to/mbedtls-4.1.2.tar.bz2 /tmp/lan-android
     JAVA_HOME=/path/to/jdk \
-      tools/lan-sync/build-elf-pake.sh linux /path/to/mbedtls-3.6.8.tar.bz2 /tmp/lan-linux
+      tools/lan-sync/build-elf-pake.sh linux /path/to/mbedtls-4.1.2.tar.bz2 /tmp/lan-linux
     (cd /tmp/lan-android && sha256sum -c SHA256SUMS)
 
-The Android package has the four configured ABIs, the license notice and build metadata. The Android Gradle debug opt-in can consume it directly:
+The Android package has the four configured ABIs, both Mbed TLS and TF-PSA-Crypto license notices and build metadata. The Android Gradle debug opt-in can consume it directly:
 
     ./gradlew :app:assembleDebug -PkototoroLanPairingExperimental=true \
       -PkototoroLanPairingNativeArtifact=/tmp/lan-android
@@ -487,7 +487,7 @@ The Gradle guard checks the expected inventory and individual checksums before a
 
 Two separate builds on the same Linux host (CMake 3.22.1, Android NDK r28c, GCC for host Linux) produced identical Android and Linux checksums. The four Android libraries identify as the intended architectures, and the 64-bit Android LOAD segments align to 16 KiB. Both ELF targets expose only the five JNI entry points. Three Linux tests used the newly built JNI library for code/QR pairing, wrong-code rejection and cancellation; none were skipped. The arm64 debug APK was assembled directly by Gradle, retained the native library and upstream license, and preserved 16 KiB ELF segment alignment. An invalid archive and corrupted artifact failed the integrity guards; a control release merge omitted the camera permission and local JNI and license files.
 
-Do not use these debug packages as release artifacts. The 3.6.x line's upstream support is scheduled to end March 28, 2027; moving to a maintained upstream branch and retesting the exact pairing protocol is a separate release gate. Windows desktop JNI packaging, platform signing, physical camera tests and real multi-platform LAN tests remain open.
+These are debug packages. Initial reproducibility was measured against the previous 3.6.8 baseline. Current dependency and regression results are in the migration checkpoint below. Platform signing, physical cameras and real multi-platform LAN acceptance remain separate.
 
 ### Windows x64 JNI test package
 
@@ -497,7 +497,7 @@ JNI header). The same verified upstream archive is required:
 
     WINDOWS_CC=/path/to/x86_64-w64-mingw32-gcc \
       WINDOWS_JNI_INCLUDE=/path/to/windows-jdk/include \
-      tools/lan-sync/build-windows-pake.sh /path/to/mbedtls-3.6.8.tar.bz2 /tmp/lan-windows
+      tools/lan-sync/build-windows-pake.sh /path/to/mbedtls-4.1.2.tar.bz2 /tmp/lan-windows
     (cd /tmp/lan-windows && sha256sum -c SHA256SUMS)
 
 For an isolated local test, copy the verified DLL to a dedicated directory
@@ -513,3 +513,30 @@ name, and the real Kotlin JNI suite passed all three tests on Windows:
 code and QR pairing with wrong-code rejection, cancellation while reading,
 and stale invitation rejection. These were local loopback tests and do
 not verify a Windows installer, ARM64 desktop, or physical LAN transfer.
+
+## Mbed TLS 4.1 LTS migration checkpoint
+
+The experimental bootstrap now builds from the checksum-pinned Mbed TLS
+4.1.2 release and its bundled TF-PSA-Crypto. The shared PSA backend is
+initialized once through pthreads before use; concurrent socket workers
+use PSA's threaded configuration and no persistent key storage. Session
+tickets, caching and renegotiation are disabled in this build. The invitation
+format, pinned TLS 1.2 J-PAKE suite, framed consent and separate pinned
+TLS 1.3 progress transport did not change. Upstream still labels its
+J-PAKE TLS suite experimental: moving to a maintained dependency is not
+a protocol security review or a production opt-in.
+
+Verified with newly built libraries:
+- Fresh and mixed 3.6.8/4.1.2 Linux loopback peers, in both mixed roles:
+  correct code/QR exchanged consent frames and incorrect credentials failed.
+- Three Kotlin JNI tests each on Linux, Windows x64 and macOS arm64, with
+  no skips. Android four-ABI build, preserved 16 KiB 64-bit ELF alignment,
+  and an arm64 debug APK containing the JNI library and both notices.
+- iOS device/simulator XCFramework and the complete iOS Simulator app
+  compiled. The actual iOS coordinator passed eight code/QR cases against
+  an old macOS peer and again against an updated one (approve, reject,
+  wrong value, cancel). No physical camera or cross-device progress
+  exchange was exercised.
+- Android, Windows and Linux 4.1.2 binaries matched byte-for-byte across
+  separate builds on the same toolchain. This does not certify signing,
+  distribution, or actual Wi-Fi/Drive behavior.

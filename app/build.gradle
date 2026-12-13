@@ -200,7 +200,8 @@ android {
 				def assetRoot = new File(artifact, 'assets')
 				def license = new File(assetRoot, 'kototoro-lan-pairing/MbedTLS-LICENSE.txt')
 				def expected = allAbiFilters.collect { abi -> "jniLibs/$abi/libkototoro_lan_pairing.so".toString() }
-				expected += ['BUILD-INFO.txt', 'assets/kototoro-lan-pairing/MbedTLS-LICENSE.txt']
+				expected += ['BUILD-INFO.txt', 'assets/kototoro-lan-pairing/MbedTLS-LICENSE.txt',
+					'assets/kototoro-lan-pairing/TF-PSA-Crypto-LICENSE.txt']
 				def packaged = fileTree(nativeRoot).files + fileTree(assetRoot).files + [metadata]
 				def names = packaged.collect { artifact.toPath().relativize(it.toPath()).toString().replace(File.separator, '/') }
 				if (!checksums.isFile() || !license.isFile() || !metadata.isFile() ||

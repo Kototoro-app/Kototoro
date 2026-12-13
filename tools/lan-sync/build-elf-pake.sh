@@ -59,6 +59,7 @@ else
 fi
 mkdir -p "$license_dir"
 cp "$src/LICENSE" "$license_dir/MbedTLS-LICENSE.txt"
+cp "$src/tf-psa-crypto/LICENSE" "$license_dir/TF-PSA-Crypto-LICENSE.txt"
 {
   printf 'target=%s\nmbedtls=%s\nmbedtls.archive.sha256=%s\n' "$platform" "$PAKE_MBEDTLS_VERSION" "$PAKE_MBEDTLS_SHA256"
   "$cmake_bin" --version | sed -n '1p'

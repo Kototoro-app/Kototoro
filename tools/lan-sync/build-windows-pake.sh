@@ -41,6 +41,7 @@ dlls=("$scratch/out/"*kototoro_lan_pairing.dll)
 # System.loadLibrary on Windows expects an unprefixed name.
 cp "${dlls[0]}" "$stage/lib/kototoro_lan_pairing.dll"
 cp "$src/LICENSE" "$stage/licenses/MbedTLS-LICENSE.txt"
+cp "$src/tf-psa-crypto/LICENSE" "$stage/licenses/TF-PSA-Crypto-LICENSE.txt"
 {
   printf 'target=windows-x86_64\nmbedtls=%s\nmbedtls.archive.sha256=%s\n' "$PAKE_MBEDTLS_VERSION" "$PAKE_MBEDTLS_SHA256"
   "$cmake_bin" --version | sed -n '1p'

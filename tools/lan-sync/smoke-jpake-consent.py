@@ -122,7 +122,10 @@ if __name__ == "__main__":
     parser.add_argument("--adb", help="Run in this test Android emulator (ADB serial)")
     parser.add_argument("--simulator", help="Test iOS simulator UUID, already booted")
     parser.add_argument("--host-fixture", help="Test fixture binary built for the Mac host")
+    parser.add_argument("--client-fixture", help="Also test both roles with a second local fixture")
     args = parser.parse_args()
+    if args.client_fixture and (args.adb or args.simulator):
+        parser.error("--client-fixture requires local loopback mode")
     if args.simulator and (args.adb or not args.host_fixture or
                            not re.fullmatch(r"[a-fA-F0-9-]{36}", args.simulator)):
         parser.error("Expected a test simulator UUID and host fixture")
@@ -139,6 +142,9 @@ if __name__ == "__main__":
                 host = [args.host_fixture]
                 check(simulator, method, secret, given, expected, client_exe=host)
                 check(host, method, secret, given, expected, client_exe=simulator)
+            elif args.client_fixture:
+                check([args.fixture], method, secret, given, expected, client_exe=[args.client_fixture])
+                check([args.client_fixture], method, secret, given, expected, client_exe=[args.fixture])
             else:
                 check([args.fixture], method, secret, given, expected)
         print(f"{method}: correct secret exchanged fixture frames; wrong secret rejected")

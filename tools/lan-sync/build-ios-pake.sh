@@ -2,7 +2,7 @@
 # Assemble the optional native PAKE library for both Apple mobile targets from a pinned archive.
 set -euo pipefail
 if [[ $# != 2 || -e "$2" ]]; then
-  echo "Use: $0 <official mbedtls-3.6.8.tar.bz2> <new-output.xcframework>" >&2
+  echo "Use: $0 <official mbedtls-4.1.2.tar.bz2> <new-output.xcframework>" >&2
   exit 2
 fi
 archive="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
@@ -29,7 +29,7 @@ for sdk in iphoneos iphonesimulator; do
   cmake --build "$scratch/$sdk" --parallel 6
   mbed="$scratch/$sdk/mbedtls/library"
   xcrun libtool -static -o "$scratch/$sdk/libKototoroLanPakeNative.a" \
-    "$scratch/$sdk/libkototoro_lan_pake.a" "$mbed/libmbedtls.a" "$mbed/libmbedx509.a" "$mbed/libmbedcrypto.a"
+    "$scratch/$sdk/libkototoro_lan_pake.a" "$mbed/libmbedtls.a" "$mbed/libmbedx509.a" "$scratch/$sdk/mbedtls/tf-psa-crypto/core/libtfpsacrypto.a"
 done
 xcodebuild -create-xcframework \
   -library "$scratch/iphoneos/libKototoroLanPakeNative.a" -headers "$scratch/include" \
@@ -38,3 +38,4 @@ xcodebuild -create-xcframework \
 /usr/bin/ditto "$scratch/KototoroLanPakeNative.xcframework" "$dest"
 # Preserve upstream licensing alongside the local artifact. It is not linked into the app by this script.
 cp "$scratch/mbedtls-$PAKE_MBEDTLS_VERSION/LICENSE" "$dest/MbedTLS-LICENSE.txt"
+cp "$scratch/mbedtls-$PAKE_MBEDTLS_VERSION/tf-psa-crypto/LICENSE" "$dest/TF-PSA-Crypto-LICENSE.txt"

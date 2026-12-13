@@ -1,7 +1,7 @@
 # Sourced by the local experimental artifact builders.
-# https://github.com/Mbed-TLS/mbedtls/releases/tag/mbedtls-3.6.8
-PAKE_MBEDTLS_VERSION=3.6.8
-PAKE_MBEDTLS_SHA256=bc54b818e87f49c0b3281dd85d24adaede0e63b4e822e3fbd49c005a38b9595b
+# https://github.com/Mbed-TLS/mbedtls/releases/tag/mbedtls-4.1.2
+PAKE_MBEDTLS_VERSION=4.1.2
+PAKE_MBEDTLS_SHA256=392215e5e4846df04e2f4c4516079303bd73edde837d8f3e68fb4d4d7ddf0126
 
 verify_pake_archive() {
   local actual

@@ -1,25 +1,34 @@
 #include "kototoro_lan_pake.h"
 
+#include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
-#include "mbedtls/ctr_drbg.h"
-#include "mbedtls/entropy.h"
 #include "mbedtls/net_sockets.h"
 #include "mbedtls/platform_util.h"
 #include "mbedtls/ssl.h"
 #include "mbedtls/version.h"
+#include "psa/crypto.h"
 
-#if MBEDTLS_VERSION_NUMBER != 0x03060800
+#if MBEDTLS_VERSION_NUMBER != 0x04010200
 #error Review the PAKE behavior before changing the verified Mbed TLS version
 #endif
+
+#if !defined(MBEDTLS_THREADING_C) || !defined(MBEDTLS_THREADING_PTHREAD)
+#error Pairing requires synchronized PSA operations
+#endif
+
+static pthread_once_t psa_once = PTHREAD_ONCE_INIT;
+static int psa_ready;
+
+static void initialize_psa(void) {
+    psa_ready = psa_crypto_init() == PSA_SUCCESS;
+}
 
 static const int suites[] = { MBEDTLS_TLS_ECJPAKE_WITH_AES_128_CCM_8, 0 };
 
 struct koto_lan_pake {
     mbedtls_ssl_context tls;
     mbedtls_ssl_config config;
-    mbedtls_entropy_context entropy;
-    mbedtls_ctr_drbg_context rng;
     koto_lan_send send;
     koto_lan_receive receive;
     void *io_context;
@@ -56,6 +65,9 @@ koto_lan_pake *koto_lan_pake_create(
         if (method == KOTO_LAN_CODE ? (secret[i] < '0' || secret[i] > '9') : !ascii_hex(secret[i])) return NULL;
     }
 
+    /* Initialize once before both client and server paths can use the global PSA backend. */
+    if (pthread_once(&psa_once, initialize_psa) != 0 || !psa_ready) return NULL;
+
     static const uint8_t prefix[] = "kototoro-lan/pair/v1:";
     const char *method_label = method == KOTO_LAN_CODE ? ":CODE:" : ":QR:";
     uint8_t password[96];
@@ -78,12 +90,8 @@ koto_lan_pake *koto_lan_pake_create(
     p->io_context = io_context;
     mbedtls_ssl_init(&p->tls);
     mbedtls_ssl_config_init(&p->config);
-    mbedtls_entropy_init(&p->entropy);
-    mbedtls_ctr_drbg_init(&p->rng);
-    if (mbedtls_ctr_drbg_seed(&p->rng, mbedtls_entropy_func, &p->entropy, prefix, sizeof(prefix) - 1) ||
-        mbedtls_ssl_config_defaults(&p->config, initiator ? MBEDTLS_SSL_IS_CLIENT : MBEDTLS_SSL_IS_SERVER,
+    if (mbedtls_ssl_config_defaults(&p->config, initiator ? MBEDTLS_SSL_IS_CLIENT : MBEDTLS_SSL_IS_SERVER,
                                    MBEDTLS_SSL_TRANSPORT_STREAM, MBEDTLS_SSL_PRESET_DEFAULT)) goto failed;
-    mbedtls_ssl_conf_rng(&p->config, mbedtls_ctr_drbg_random, &p->rng);
     mbedtls_ssl_conf_ciphersuites(&p->config, suites);
     mbedtls_ssl_conf_min_tls_version(&p->config, MBEDTLS_SSL_VERSION_TLS1_2);
     mbedtls_ssl_conf_max_tls_version(&p->config, MBEDTLS_SSL_VERSION_TLS1_2);
@@ -163,8 +171,6 @@ void koto_lan_pake_destroy(koto_lan_pake *p) {
     if (!p) return;
     mbedtls_ssl_free(&p->tls);
     mbedtls_ssl_config_free(&p->config);
-    mbedtls_ctr_drbg_free(&p->rng);
-    mbedtls_entropy_free(&p->entropy);
     mbedtls_platform_zeroize(p, sizeof(*p));
     free(p);
 }
