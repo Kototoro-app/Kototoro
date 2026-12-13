@@ -44,13 +44,13 @@ def receive(child, kind):
     return child.stdout.read(size)
 
 
-def check(exe, method, expected, given, success):
+def check(exe, method, expected, given, success, *, client_exe=None):
     with ExitStack() as stack:
         listener = stack.enter_context(peer(exe + ["responder"]))
         status = listener.stdout.readline()
         match = re.fullmatch(rb"PORT ([0-9]+)\r?\n", status)
         assert match, f"No fixture listener port: {status!r}"
-        client = stack.enter_context(peer(exe + ["initiator", match[1].decode("ascii")]))
+        client = stack.enter_context(peer((client_exe or exe) + ["initiator", match[1].decode("ascii")]))
         credential(listener, method, expected)
         credential(client, method, given)
         if not success:
@@ -120,7 +120,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("fixture", help="Local or emulator path to the built fixture")
     parser.add_argument("--adb", help="Run in this test Android emulator (ADB serial)")
+    parser.add_argument("--simulator", help="Test iOS simulator UUID, already booted")
+    parser.add_argument("--host-fixture", help="Test fixture binary built for the Mac host")
     args = parser.parse_args()
+    if args.simulator and (args.adb or not args.host_fixture or
+                           not re.fullmatch(r"[a-fA-F0-9-]{36}", args.simulator)):
+        parser.error("Expected a test simulator UUID and host fixture")
     if args.adb and not re.fullmatch(r"emulator-[0-9]+", args.adb):
         parser.error("Expected a test emulator serial")
     if args.adb and not re.fullmatch(r"/data/local/tmp/[A-Za-z0-9._-]+", args.fixture):
@@ -129,6 +134,11 @@ if __name__ == "__main__":
         for given, expected in ((secret, True), (secret[:-1] + "2", False)):
             if args.adb:
                 check_adb(args.adb, args.fixture, method, secret, given, expected)
+            elif args.simulator:
+                simulator = ["xcrun", "simctl", "spawn", args.simulator, args.fixture]
+                host = [args.host_fixture]
+                check(simulator, method, secret, given, expected, client_exe=host)
+                check(host, method, secret, given, expected, client_exe=simulator)
             else:
                 check([args.fixture], method, secret, given, expected)
         print(f"{method}: correct secret exchanged fixture frames; wrong secret rejected")

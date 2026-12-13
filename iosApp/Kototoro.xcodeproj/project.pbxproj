@@ -135,6 +135,7 @@
 		F80000000000000000000024 /* ExtensionArtwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = F80000000000000000000025 /* ExtensionArtwork.swift */; };
 		F80000000000000000000026 /* ContinuedWork.swift in Sources */ = {isa = PBXBuildFile; fileRef = F80000000000000000000027 /* ContinuedWork.swift */; };
 		F8A100000000000000000003 /* IosLanPeerSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8A100000000000000000004 /* IosLanPeerSync.swift */; };
+		F8A100000000000000000005 /* IosNativeLanPairing.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8A100000000000000000006 /* IosNativeLanPairing.swift */; };
 		F8A100000000000000000001 /* LanPeerTls.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8A100000000000000000002 /* LanPeerTls.swift */; };
 		F80000000000000000000028 /* BackgroundSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = F80000000000000000000029 /* BackgroundSync.swift */; };
 		F8000000000000000000002F /* AppGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = F80000000000000000000031 /* AppGroup.swift */; };
@@ -317,6 +318,7 @@
 		F80000000000000000000025 /* ExtensionArtwork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtensionArtwork.swift; sourceTree = "<group>"; };
 		F80000000000000000000027 /* ContinuedWork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContinuedWork.swift; sourceTree = "<group>"; };
 		F8A100000000000000000004 /* IosLanPeerSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosLanPeerSync.swift; sourceTree = "<group>"; };
+		F8A100000000000000000006 /* IosNativeLanPairing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosNativeLanPairing.swift; sourceTree = "<group>"; };
 		F8A100000000000000000002 /* LanPeerTls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanPeerTls.swift; sourceTree = "<group>"; };
 		F80000000000000000000029 /* BackgroundSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundSync.swift; sourceTree = "<group>"; };
 		F80000000000000000000031 /* AppGroup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppGroup.swift; sourceTree = "<group>"; };
@@ -400,6 +402,7 @@
 				F80000000000000000000025 /* ExtensionArtwork.swift */,
 				F80000000000000000000027 /* ContinuedWork.swift */,
 				F8A100000000000000000004 /* IosLanPeerSync.swift */,
+				F8A100000000000000000006 /* IosNativeLanPairing.swift */,
 				F8A100000000000000000002 /* LanPeerTls.swift */,
 				F80000000000000000000029 /* BackgroundSync.swift */,
 				F8000000000000000000002C /* BackgroundSyncSchedule.swift */,
@@ -780,6 +783,7 @@
 				C0FFEE000000000000000019 /* BackgroundUpdates.swift in Sources */,
 				F80000000000000000000026 /* ContinuedWork.swift in Sources */,
 				F8A100000000000000000003 /* IosLanPeerSync.swift in Sources */,
+				F8A100000000000000000005 /* IosNativeLanPairing.swift in Sources */,
 				F8A100000000000000000001 /* LanPeerTls.swift in Sources */,
 				F80000000000000000000028 /* BackgroundSync.swift in Sources */,
 				F8000000000000000000002A /* BackgroundSyncSchedule.swift in Sources */,
