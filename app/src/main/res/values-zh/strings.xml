@@ -1698,6 +1698,7 @@
     <string name="rating_suggestive">R15</string>
     <string name="read">阅读</string>
     <string name="read_later">稍后阅读</string>
+    <string name="favourites_category_later">稍后</string>
     <string name="read_mode">阅读模式</string>
     <string name="ai">AI</string>
     <string name="reader_translation_long_press_hint">长按翻译按钮可快捷切换语言</string>

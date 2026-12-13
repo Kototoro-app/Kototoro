@@ -376,6 +376,7 @@
     <string name="source_migration_concurrency_label">并发数</string>
     <string name="favourites_category_empty">分类为空</string>
     <string name="read_later">稍后阅读</string>
+    <string name="favourites_category_later">稍后</string>
     <string name="updates">更新内容</string>
     <string name="text_feed_holder">在读作品的新章节将在这里显示</string>
     <string name="search_results">搜索结果</string>
