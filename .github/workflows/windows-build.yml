@@ -40,7 +40,43 @@ on:
         value: ${{ jobs.build.outputs.artifact-name }}
 
 jobs:
+  lan-native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      commit: ${{ steps.source.outputs.commit }}
+      artifact-name: ${{ steps.source.outputs.artifact-name }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+      - name: Pin native build to the package source commit
+        id: source
+        run: |
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "artifact-name=kototoro-windows-lan-native-${{ github.run_id }}-${{ github.run_attempt }}" >> "$GITHUB_OUTPUT"
+      - name: Build checked Windows LAN pairing component
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q
+          sudo apt-get install -y gcc-mingw-w64-x86-64-posix
+          scratch="$RUNNER_TEMP/kototoro-lan-windows"
+          mkdir -p "$scratch"
+          bash tools/lan-sync/fetch-pake-archive.sh "$scratch/mbedtls.tar.bz2"
+          bash tools/lan-sync/fetch-windows-jni.sh "$scratch/include"
+          WINDOWS_CC=x86_64-w64-mingw32-gcc-posix WINDOWS_JNI_INCLUDE="$scratch/include" \
+            bash tools/lan-sync/build-windows-pake.sh "$scratch/mbedtls.tar.bz2" "$scratch/artifact"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ${{ steps.source.outputs.artifact-name }}
+          path: ${{ runner.temp }}/kototoro-lan-windows/artifact/
+          if-no-files-found: error
+          retention-days: 2
+
   build:
+    needs: lan-native
     runs-on: windows-2022
     timeout-minutes: 90
     permissions:
@@ -53,7 +89,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ needs.lan-native.outputs.commit }}
           submodules: recursive
 
       - name: Set up compatibility bootstrap JDK 25
@@ -147,6 +183,11 @@ jobs:
             if ($summary -notmatch 'llvmpipe') { throw 'Vulkan does not expose the lavapipe device.' }
           }
 
+      - uses: actions/download-artifact@v7
+        with:
+          name: ${{ needs.lan-native.outputs.artifact-name }}
+          path: ${{ runner.temp }}/kototoro-lan-windows
+
       - name: Build and verify Windows package
         id: package
         env:
@@ -166,6 +207,7 @@ jobs:
             "-PmihonCompatibilityDirectory=$PWD/build/windows-ci-compatibility", '-PmihonCompatibilityJavaVersion=21',
             "-PdesktopPackageVersion=$packageVersion", "-PdesktopVersionName=$versionName",
             "-PdesktopChannel=$env:CHANNEL", ":desktop-app:windowsPortableZip",
+            "-PdesktopLanPairingArtifact=$env:RUNNER_TEMP/kototoro-lan-windows",
             "-Dorg.gradle.java.installations.paths=$env:JAVA_HOME_21_X64,$env:JAVA_HOME",
             '-Dorg.gradle.jvmargs=-Xmx3g', '-Pkotlin.daemon.jvmargs=-Xmx3g', '--max-workers=2',
             '--no-configuration-cache', '--no-daemon', '--console=plain', '--stacktrace')
