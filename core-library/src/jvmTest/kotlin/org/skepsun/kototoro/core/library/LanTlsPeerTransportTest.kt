@@ -1,0 +1,168 @@
+package org.skepsun.kototoro.core.library
+
+import androidx.room.Room
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.nio.file.Files
+import java.nio.file.Path
+import java.security.KeyStore
+import java.security.cert.X509Certificate
+import javax.net.ssl.KeyManagerFactory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.supervisorScope
+import org.skepsun.kototoro.core.db.MangaDatabase
+import org.skepsun.kototoro.core.db.entity.MangaEntity
+import org.skepsun.kototoro.sync.google.data.model.SyncHistory
+import org.skepsun.kototoro.sync.lan.LanProgressExchange
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class LanTlsPeerTransportTest {
+    @Test
+    fun mutuallyPinnedPeersExchangeInBothDirectionsAndRejectOtherIdentities() = runBlocking {
+        val dir = Files.createTempDirectory("kototoro-lan-tls-test")
+        try {
+            val a = makeIdentity(dir.resolve("a.p12"))
+            val b = makeIdentity(dir.resolve("b.p12"))
+            val unauthorized = ByteArray(32)
+            val loopback = InetAddress.getLoopbackAddress()
+            for (rejectClient in listOf(null, true, false)) {
+                val aTransport = LanTlsPeerTransport(a.keyManagers, if (rejectClient == false) unauthorized else b.pin)
+                val bTransport = LanTlsPeerTransport(b.keyManagers, if (rejectClient == true) unauthorized else a.pin)
+                ServerSocket(0, 4, loopback).use { server ->
+                    server.soTimeout = 5000
+                    supervisorScope {
+                        val accepted = async(Dispatchers.IO) {
+                            runCatching {
+                                server.accept().use { raw ->
+                                    bTransport.authenticate(raw, false).use { secure ->
+                                        var incoming = ByteArray(0)
+                                        LanProgressExchange.exchange(secure, false, { listOf(byteArrayOf(2)) }) {
+                                            incoming = it.single()
+                                        }
+                                        incoming
+                                    }
+                                }
+                            }
+                        }
+                        val outgoing = runCatching {
+                            Socket(loopback, server.localPort).use { raw ->
+                                aTransport.authenticate(raw, true).use { secure ->
+                                    var incoming = ByteArray(0)
+                                    LanProgressExchange.exchange(secure, true, { listOf(byteArrayOf(1)) }) {
+                                        incoming = it.single()
+                                    }
+                                    incoming
+                                }
+                            }
+                        }
+                        val incoming = accepted.await()
+                        if (rejectClient == null) {
+                            assertContentEquals(byteArrayOf(1), incoming.getOrThrow())
+                            assertContentEquals(byteArrayOf(2), outgoing.getOrThrow())
+                        } else {
+                            assertTrue(incoming.isFailure)
+                            assertTrue(outgoing.isFailure)
+                        }
+                    }
+                }
+            }
+        } finally {
+            Files.deleteIfExists(dir.resolve("a.p12"))
+            Files.deleteIfExists(dir.resolve("b.p12"))
+            Files.deleteIfExists(dir)
+        }
+    }
+
+    @Test
+    fun exchangesRoomProgressOverActualTlsSocketsWithoutDrive() = runBlocking {
+        val dir = Files.createTempDirectory("kototoro-lan-room-tls")
+        val aDb = fixtureDb()
+        val bDb = fixtureDb()
+        try {
+            val a = makeIdentity(dir.resolve("a.p12"))
+            val b = makeIdentity(dir.resolve("b.p12"))
+            val aTransport = LanTlsPeerTransport(a.keyManagers, b.pin)
+            val bTransport = LanTlsPeerTransport(b.keyManagers, a.pin)
+            val aStorage = LibraryLanProgressSync(aDb)
+            val bStorage = LibraryLanProgressSync(bDb)
+            val configured = setOf("ONLINE")
+            aDb.getMangaDao().upsert(fixtureWork(1, "manga"))
+            aDb.getMangaDao().upsert(fixtureWork(2, "video"))
+            bDb.getMangaDao().upsert(fixtureWork(501, "manga"))
+            bDb.getMangaDao().upsert(fixtureWork(502, "video"))
+            aDb.getHistoryDao().upsertSync(SyncHistory(1, 10, 20, chapterId = 19).toEntity())
+            bDb.getHistoryDao().upsertSync(SyncHistory(502, 10, 55, chapterId = 7).toEntity())
+            val loopback = InetAddress.getLoopbackAddress()
+            ServerSocket(0, 4, loopback).use { server ->
+                server.soTimeout = 5000
+                val listener = async(Dispatchers.IO) {
+                    server.accept().use { raw ->
+                        bTransport.authenticate(raw, false).use { secure ->
+                            LanProgressExchange.exchange(secure, false, { bStorage.exportBatches(configured) }) {
+                                assertEquals(1, bStorage.importBatches(it, configured).changed)
+                            }
+                        }
+                    }
+                }
+                Socket(loopback, server.localPort).use { raw ->
+                    aTransport.authenticate(raw, true).use { secure ->
+                        LanProgressExchange.exchange(secure, true, { aStorage.exportBatches(configured) }) {
+                            assertEquals(1, aStorage.importBatches(it, configured).changed)
+                        }
+                    }
+                }
+                listener.await()
+            }
+            assertEquals(7L, aDb.getHistoryDao().find(2)?.chapterId)
+            assertEquals(55L, aDb.getHistoryDao().find(2)?.updatedAt)
+            assertEquals(19L, bDb.getHistoryDao().find(501)?.chapterId)
+            assertEquals(20L, bDb.getHistoryDao().find(501)?.updatedAt)
+        } finally {
+            aDb.close()
+            bDb.close()
+            Files.deleteIfExists(dir.resolve("a.p12"))
+            Files.deleteIfExists(dir.resolve("b.p12"))
+            Files.deleteIfExists(dir)
+        }
+    }
+
+    private fun fixtureDb() = Room.inMemoryDatabaseBuilder<MangaDatabase>()
+        .setDriver(BundledSQLiteDriver())
+        .setQueryCoroutineContext(Dispatchers.IO)
+        .build()
+
+    private fun fixtureWork(id: Long, key: String) = MangaEntity(
+        id = id, title = key, altTitles = null, url = "/$key", publicUrl = "https://example.org/$key",
+        rating = 0f, isNsfw = false, contentRating = null, coverUrl = "", largeCoverUrl = null,
+        state = null, authors = null, source = "ONLINE",
+    )
+
+    private data class Identity(val keyManagers: Array<javax.net.ssl.KeyManager>, val pin: ByteArray)
+
+    /** Generates ephemeral localhost-only certificates; no static secrets are checked in. */
+    private fun makeIdentity(file: Path): Identity {
+        val password = "testfixture"
+        val executable = if (System.getProperty("os.name").startsWith("Windows")) "keytool.exe" else "keytool"
+        val keytool = Path.of(System.getProperty("java.home"), "bin", executable)
+        val process = ProcessBuilder(
+            keytool.toString(), "-genkeypair", "-alias", "peer", "-keyalg", "EC", "-groupname", "secp256r1",
+            "-dname", "CN=Kototoro LAN fixture", "-validity", "1", "-storetype", "PKCS12", "-keystore",
+            file.toString(), "-storepass", password,
+        ).redirectErrorStream(true).start()
+        val logs = process.inputStream.bufferedReader().readText()
+        check(process.waitFor() == 0) { logs }
+        val store = KeyStore.getInstance("PKCS12")
+        val chars = password.toCharArray()
+        Files.newInputStream(file).use { store.load(it, chars) }
+        val km = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm())
+        km.init(store, chars)
+        return Identity(km.keyManagers, LanTlsPeerTransport.fingerprint(store.getCertificate("peer") as X509Certificate))
+    }
+}

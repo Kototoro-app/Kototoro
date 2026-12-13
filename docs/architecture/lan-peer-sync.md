@@ -29,7 +29,8 @@ On platforms without a camera, generating a QR works unchanged and typing the co
 - [ ] Concrete authenticated pairing and persistent trust, with QR scanning/display, wrong-code handshake, and revocation tests. The invitation policy is not proof of peer identity.
 - [x] Shared local import/export integrated with Room. LAN and the existing Drive paths use the same progress-write policy, including tombstones. The initial round-trip test uses local fixture databases, not a Drive account.
 - [x] Bounded bidirectional exchange over an authenticated channel contract; incomplete transfers do not apply. Verified with an in-memory channel double, not a live socket.
-- [ ] Socket framing and peer transport, first-seen works, concurrent transfer and retry behavior across actual peers.
+- [x] After pairing, the JVM/Android adapter can exchange bounded frames over mutually authenticated TLS with a previously trusted certificate pin. Verified against two Room fixtures using real loopback TLS sockets.
+- [ ] iOS TLS adapter, joining the authenticated bootstrap to trust storage, first-seen works, discovery and actual device integration.
 - [ ] Android phone/TV, Windows/macOS/Linux and iOS device discovery, address fallback, controls and packaging.
 - [ ] Real device round-trip: PC off, Android TV signed out, Android phone ↔ TV ↔ iOS, including first-pair denial and reconnect; bridge phone to Drive without regressions. Also verify desktop peers from each supported OS pair and exchange.
 
@@ -40,3 +41,5 @@ The Linux loopback smoke test in `tools/lan-sync/verify-jpake.py` ran the upstre
 The tested Mbed TLS option is the TLS 1.2 `TLS-ECJPAKE-WITH-AES-128-CCM-8` suite. This is a feasibility result, **not** the production protocol choice: evaluate its private-use interoperability, short authentication tag and native packaging; investigate the PSA J-PAKE APIs and a modern authenticated transport before shipping. Neither this script nor any native dependency is in an application build. Do not use the upstream demo programs with real secrets.
 
 Reproduction: unpack the verified upstream [Mbed TLS 3.6.8 release](https://github.com/Mbed-TLS/mbedtls/releases/tag/mbedtls-3.6.8) in an isolated directory, enable `MBEDTLS_ECJPAKE_C` and `MBEDTLS_KEY_EXCHANGE_ECJPAKE_ENABLED` with upstream `scripts/config.py`, and build the `ssl_client2` and `ssl_server2` targets. On Linux run `python3 tools/lan-sync/verify-jpake.py <mbedtls-build>/programs/ssl <scratch-output>`. It only binds loopback and uses dummy credentials.
+
+The JVM/Android data transport uses TLS 1.3 where available, or TLS 1.2 with allowlisted ephemeral ECDHE/AEAD suites. Both peers must present the expected valid leaf certificate. Fingerprints come from authenticated pairing or protected storage, never from discovery. The adapter does not start a listener or create trust. A scoped literal/local address is still required at the host integration boundary; routable peer discovery and cancellation behavior need device tests. Wire frames are a 4-byte big-endian length followed by its payload; zero marks an authenticated completion. A peer closing the socket is not an end marker.
