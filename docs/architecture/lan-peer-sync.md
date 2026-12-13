@@ -26,6 +26,7 @@ On platforms without a camera, generating a QR works unchanged and typing the co
 
 - [x] Shared bounded wire format and reconciliation tests, with original progress timestamps, deletion markers and 64-bit IDs.
 - [x] Shared one-time invitation policy: six-digit code plus 128-bit QR secret, expiration, one in-flight attempt and a shared attempt budget. JVM/Android use the OS SecureRandom; iOS uses Security.framework.
+- [x] Shared consent exchange over an already authenticated bootstrap channel. The receiving device is not prompted if the other side rejects; trust can only be returned after both consent.
 - [ ] Concrete authenticated pairing and persistent trust, with QR scanning/display, wrong-code handshake, and revocation tests. The invitation policy is not proof of peer identity.
 - [x] Shared local import/export integrated with Room. LAN and the existing Drive paths use the same progress-write policy, including tombstones. The initial round-trip test uses local fixture databases, not a Drive account.
 - [x] Bounded bidirectional exchange over an authenticated channel contract; incomplete transfers do not apply. Verified with an in-memory channel double, not a live socket.
