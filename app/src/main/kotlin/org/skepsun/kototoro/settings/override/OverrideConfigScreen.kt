@@ -62,7 +62,7 @@ internal fun OverrideConfigScreen(
     errorMessage: String?,
     onSave: (String) -> Unit,
     onPickFile: () -> Unit,
-    onPickPage: () -> Unit,
+    onPickPage: (() -> Unit)?,
     onResetCover: () -> Unit,
     onNavigateUp: () -> Unit,
 ) {
@@ -126,7 +126,7 @@ internal fun OverrideConfigScreen(
                             ),
                         )
                         Text(
-                            text = stringResource(R.string.manga_override_hint),
+                            text = stringResource(R.string.content_override_hint),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -162,13 +162,15 @@ internal fun OverrideConfigScreen(
                             onClick = onPickFile,
                         )
                     }
-                    item {
-                        SettingsActionPreference(
-                            title = stringResource(R.string.pick_manga_page),
-                            iconRes = R.drawable.ic_grid,
-                            enabled = enabled,
-                            onClick = onPickPage,
-                        )
+                    if (onPickPage != null) {
+                        item {
+                            SettingsActionPreference(
+                                title = stringResource(R.string.pick_manga_page),
+                                iconRes = R.drawable.ic_grid,
+                                enabled = enabled,
+                                onClick = onPickPage,
+                            )
+                        }
                     }
                     if (canResetCover) {
                         item {

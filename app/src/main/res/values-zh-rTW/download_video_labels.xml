@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="download_episode_count">
+        <item quantity="other">%1$d 集</item>
+    </plurals>
+    <plurals name="download_first_episodes">
+        <item quantity="other">前 %1$d 集</item>
+    </plurals>
+    <plurals name="download_next_unwatched_episodes">
+        <item quantity="other">接下來 %1$d 集尚未觀看的劇集</item>
+    </plurals>
+    <string name="download_all_unwatched_episodes">所有未觀看的劇集</string>
+    <string name="download_all_branch_episodes">所有劇集（%1$s）</string>
+    <string name="download_episode_selection_hint">長按劇集列表中的項目即可選取要下載的劇集。</string>
+    <string name="download_episode_selection_hint_tv">使用劇集列的下載按鈕逐集選取。</string>
+    <string name="content_override_hint">這些變更將影響內容在 App 內的顯示。</string>
+</resources>
