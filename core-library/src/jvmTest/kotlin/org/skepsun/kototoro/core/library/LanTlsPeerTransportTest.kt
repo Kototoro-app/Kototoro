@@ -12,12 +12,17 @@ import java.security.cert.X509Certificate
 import javax.net.ssl.KeyManagerFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.supervisorScope
 import org.skepsun.kototoro.core.db.MangaDatabase
 import org.skepsun.kototoro.core.db.entity.MangaEntity
 import org.skepsun.kototoro.sync.google.data.model.SyncHistory
+import org.skepsun.kototoro.sync.lan.AuthenticatedLanPairingChannel
+import org.skepsun.kototoro.sync.lan.LanPairIdentity
+import org.skepsun.kototoro.sync.lan.LanPairingConsent
 import org.skepsun.kototoro.sync.lan.LanProgressExchange
+import org.skepsun.kototoro.sync.lan.LanProgressFrame
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -131,6 +136,60 @@ class LanTlsPeerTransportTest {
             Files.deleteIfExists(dir.resolve("b.p12"))
             Files.deleteIfExists(dir)
         }
+    }
+
+    @Test
+    fun restoredGrantsAuthenticateAndForgetBlocksTheNextSocket() = runBlocking {
+        val dir = Files.createTempDirectory("kototoro-lan-granted-tls")
+        try {
+            val a = makeIdentity(dir.resolve("a.p12"))
+            val b = makeIdentity(dir.resolve("b.p12"))
+            val aIdentity = LanPairIdentity("Phone", a.pin.toHexString())
+            val bIdentity = LanPairIdentity("TV", b.pin.toHexString())
+            val aToB = Channel<Any>()
+            val bToA = Channel<Any>()
+            val consent = async { LanPairingConsent.exchange(PairChannel(bToA, aToB), false, bIdentity) { true } }
+            val aStore = LanPeerTrustStore(dir, aIdentity.certificateSha256)
+            val bStore = LanPeerTrustStore(dir, bIdentity.certificateSha256)
+            aStore.grant(requireNotNull(LanPairingConsent.exchange(PairChannel(aToB, bToA), true, aIdentity) { true }))
+            bStore.grant(requireNotNull(consent.await()))
+            val restored = LanPeerTrustStore(dir, aIdentity.certificateSha256)
+            val address = InetAddress.getLoopbackAddress()
+            for (revoked in listOf(false, true)) {
+                if (revoked) assertTrue(restored.forget(bIdentity.certificateSha256))
+                ServerSocket(0, 4, address).use { server ->
+                    server.soTimeout = 5000
+                    val incoming = async(Dispatchers.IO) {
+                        runCatching {
+                            server.accept().use { tcp ->
+                                bStore.authenticate(tcp, b.keyManagers, aIdentity.certificateSha256, false)
+                                    .use { it.send(LanProgressFrame.End) }
+                            }
+                        }
+                    }
+                    val outgoing = runCatching {
+                        Socket(address, server.localPort).use { tcp ->
+                            restored.authenticate(tcp, a.keyManagers, bIdentity.certificateSha256, true).use {
+                                it.receive(1)
+                            }
+                        }
+                    }
+                    assertEquals(!revoked, outgoing.isSuccess)
+                    assertEquals(!revoked, incoming.await().isSuccess)
+                }
+            }
+        } finally {
+            Files.newDirectoryStream(dir).use { paths -> paths.forEach(Files::deleteIfExists) }
+            Files.deleteIfExists(dir)
+        }
+    }
+
+    private class PairChannel(private val out: Channel<Any>, private val input: Channel<Any>) :
+        AuthenticatedLanPairingChannel {
+        override suspend fun sendIdentity(payload: ByteArray) = out.send(payload)
+        override suspend fun receiveIdentity(maxBytes: Int) = input.receive() as ByteArray
+        override suspend fun sendDecision(approved: Boolean) = out.send(approved)
+        override suspend fun receiveDecision() = input.receive() as Boolean
     }
 
     private fun fixtureDb() = Room.inMemoryDatabaseBuilder<MangaDatabase>()

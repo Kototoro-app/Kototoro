@@ -7,6 +7,12 @@ import kotlinx.serialization.json.Json
 @Serializable
 data class LanPairIdentity(val name: String, val certificateSha256: String)
 
+/** Capability issued only after both peers approve over an authenticated pairing channel. */
+class ApprovedLanPeer internal constructor(
+    val localCertificateSha256: String,
+    val identity: LanPairIdentity,
+)
+
 /** Confidential, integrity-checked channel after a successful QR/code PAKE, before trust exists. */
 interface AuthenticatedLanPairingChannel {
     suspend fun sendIdentity(payload: ByteArray)
@@ -29,7 +35,7 @@ object LanPairingConsent {
         initiator: Boolean,
         local: LanPairIdentity,
         confirm: suspend (LanPairIdentity) -> Boolean,
-    ): LanPairIdentity? = withTimeout(CONFIRMATION_TIMEOUT_MS) {
+    ): ApprovedLanPeer? = withTimeout(CONFIRMATION_TIMEOUT_MS) {
         val localData = encode(local)
         val remote = if (initiator) {
             channel.sendIdentity(localData)
@@ -44,12 +50,12 @@ object LanPairingConsent {
             val approved = confirm(remote)
             channel.sendDecision(approved)
             val remoteApproved = channel.receiveDecision()
-            remote.takeIf { approved && remoteApproved }
+            if (approved && remoteApproved) ApprovedLanPeer(local.certificateSha256, remote) else null
         } else {
             val remoteApproved = channel.receiveDecision()
             val approved = remoteApproved && confirm(remote)
             channel.sendDecision(approved)
-            remote.takeIf { approved && remoteApproved }
+            if (approved && remoteApproved) ApprovedLanPeer(local.certificateSha256, remote) else null
         }
     }
 

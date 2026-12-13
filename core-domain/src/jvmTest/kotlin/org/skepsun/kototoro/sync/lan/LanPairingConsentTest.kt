@@ -30,8 +30,12 @@ class LanPairingConsentTest {
                 }
             }
             if (phoneApproves && tvApproves) {
-                assertEquals(localB, a.await())
-                assertEquals(localA, b.await())
+                val fromA = requireNotNull(a.await())
+                assertEquals(localA.certificateSha256, fromA.localCertificateSha256)
+                assertEquals(localB, fromA.identity)
+                val fromB = requireNotNull(b.await())
+                assertEquals(localB.certificateSha256, fromB.localCertificateSha256)
+                assertEquals(localA, fromB.identity)
             } else {
                 assertNull(a.await())
                 assertNull(b.await())
