@@ -48,7 +48,11 @@ kotlin {
     }
 }
 
-tasks.withType(Test).configureEach { useJUnitPlatform() }
+tasks.withType(Test).configureEach {
+    useJUnitPlatform()
+    // Changing the optional fixture must rerun the test, not reuse a cached skip.
+    inputs.files(providers.environmentVariable('KOTOTORO_LAN_JNI_FIXTURE').map { [new File(it)] }.orElse([]))
+}
 
 dependencies {
     coreLibraryDesugaring libs.desugar.jdk.libs

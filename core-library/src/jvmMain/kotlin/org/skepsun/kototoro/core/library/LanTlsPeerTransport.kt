@@ -78,7 +78,7 @@ class LanTlsPeerTransport(
         fun fingerprint(certificate: X509Certificate): ByteArray =
             MessageDigest.getInstance("SHA-256").digest(certificate.encoded)
 
-        private fun isAllowedAddress(address: InetAddress): Boolean =
+        internal fun isAllowedAddress(address: InetAddress): Boolean =
             address.isLoopbackAddress || address.isSiteLocalAddress || address.isLinkLocalAddress ||
                 (address.address.size == 16 && (address.address[0].toInt() and 0xfe) == 0xfc)
 
