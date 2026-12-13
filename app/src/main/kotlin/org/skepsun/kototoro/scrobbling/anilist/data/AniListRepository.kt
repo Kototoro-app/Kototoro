@@ -61,7 +61,6 @@ private const val ENDPOINT = "https://graphql.anilist.co"
 private const val MANGA_PAGE_SIZE = 10
 private const val REQUEST_QUERY = "query"
 private const val REQUEST_MUTATION = "mutation"
-private const val KEY_SCORE_FORMAT = "score_format"
 
 @Singleton
 class AniListRepository @Inject constructor(
@@ -117,9 +116,6 @@ class AniListRepository @Inject constructor(
 					avatar {
 						medium
 					}
-					mediaListOptions {
-						scoreFormat
-					}
 					statistics {
 						anime {
 							count
@@ -136,7 +132,6 @@ class AniListRepository @Inject constructor(
             """,
         )
         val jo = response.getJSONObject("data").getJSONObject("Viewer")
-        storage[KEY_SCORE_FORMAT] = jo.getJSONObject("mediaListOptions").getString("scoreFormat")
         val user = AniListUser(jo).also { storage.user = it }
         val statistics = jo.optJSONObject("statistics")
         val anime = statistics?.optJSONObject("anime")
@@ -281,7 +276,7 @@ class AniListRepository @Inject constructor(
 					mediaId
 					status
 					notes
-					score
+					$ANILIST_SCORE_100_SELECTION
 					progress
 				}
             """,
@@ -298,7 +293,7 @@ class AniListRepository @Inject constructor(
 					mediaId
 					status
 					notes
-					score
+					$ANILIST_SCORE_100_SELECTION
 					progress
 				}
             """,
@@ -318,7 +313,7 @@ class AniListRepository @Inject constructor(
 					mediaId
 					status
 					notes
-					score
+					$ANILIST_SCORE_100_SELECTION
 					progress
 				}
             """,
@@ -906,7 +901,6 @@ class AniListRepository @Inject constructor(
      */
     suspend fun syncLibraryFromRemote(): Int {
         val user = cachedUser ?: loadUser()
-        val scoreFormat = ScoreFormat.of(storage[KEY_SCORE_FORMAT])
         val oldMappings = db.getScrobblingDao()
             .findAllByScrobbler(ScrobblerService.ANILIST.id)
             .preferredMangaMappingByTargetId()
@@ -929,7 +923,7 @@ class AniListRepository @Inject constructor(
 							mediaId
 							status
 							notes
-							score
+							$ANILIST_SCORE_100_SELECTION
 							progress
 							media {
 								type
@@ -967,7 +961,7 @@ class AniListRepository @Inject constructor(
                             status = json.getString("status"),
                             chapter = json.getInt("progress"),
                             comment = json.optString("notes", ""),
-                            rating = scoreFormat.normalize(json.getDouble("score").toFloat()),
+                            rating = normalizeAniListScore100(json.getDouble("score")),
                             mediaType = media?.getStringOrNull("type").orEmpty(),
                             remoteTitle = media?.optJSONObject("title")?.let(::preferredTitle),
                             remoteCoverUrl = media?.optJSONObject("coverImage")?.let {
@@ -992,7 +986,6 @@ class AniListRepository @Inject constructor(
     }
 
     private suspend fun saveRate(json: JSONObject, mangaId: Long) {
-        val scoreFormat = ScoreFormat.of(storage[KEY_SCORE_FORMAT])
         val entity = ScrobblingEntity(
             scrobbler = ScrobblerService.ANILIST.id,
             id = json.getInt("id"),
@@ -1001,7 +994,7 @@ class AniListRepository @Inject constructor(
             status = json.getString("status"),
             chapter = json.getInt("progress"),
             comment = json.getString("notes"),
-            rating = scoreFormat.normalize(json.getDouble("score").toFloat()),
+            rating = normalizeAniListScore100(json.getDouble("score")),
         )
         db.upsertScrobbling(entity)
     }
