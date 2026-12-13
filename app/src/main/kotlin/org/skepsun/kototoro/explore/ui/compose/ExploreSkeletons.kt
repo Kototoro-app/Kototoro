@@ -179,6 +179,7 @@ internal fun BrowseHeroSkeleton(
 internal fun BrowseSourcesSkeleton(
     metrics: SourceQuickAccessMetrics,
     columns: Int,
+    pills: Boolean,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -199,7 +200,7 @@ internal fun BrowseSourcesSkeleton(
                         ExploreSkeletonBlock(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(40.dp),
+                                .height(if (pills) 40.dp else metrics.cardHeight),
                         )
                     }
                 }

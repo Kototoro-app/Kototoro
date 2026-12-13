@@ -1960,7 +1960,15 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getBoolean(KEY_SOURCES_GROUPED_BY_LANGUAGE, false)
         set(value) = prefs.edit { putBoolean(KEY_SOURCES_GROUPED_BY_LANGUAGE, value) }
 
-    /** Rows of source chips the Explore page shows before collapsing the rest into "+N"; [EXPLORE_SOURCE_ROWS_ALL] shows all. */
+    var exploreSourcePills: Boolean
+        get() = prefs.getBoolean(KEY_EXPLORE_SOURCE_PILLS, true)
+        set(value) = prefs.edit { putBoolean(KEY_EXPLORE_SOURCE_PILLS, value) }
+
+    var exploreStackCategories: Boolean
+        get() = prefs.getBoolean(KEY_EXPLORE_STACK_CATEGORIES, false)
+        set(value) = prefs.edit { putBoolean(KEY_EXPLORE_STACK_CATEGORIES, value) }
+
+    /** Rows of sources the Explore page shows before collapsing the rest into "+N"; [EXPLORE_SOURCE_ROWS_ALL] shows all. */
     var exploreSourceRows: Int
         get() = prefs.getSafeInt(KEY_EXPLORE_SOURCE_ROWS, EXPLORE_SOURCE_ROWS_DEFAULT)
             .let { if (it == EXPLORE_SOURCE_ROWS_ALL) it else it.coerceIn(1, 12) }
@@ -3416,6 +3424,8 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_HIDDEN_SOURCE_TAG = "hidden_source_tag"
         const val KEY_ACTIVE_SOURCE_PRESET_ID = "active_source_preset_id"
         const val KEY_SOURCES_GROUPED_BY_LANGUAGE = "sources_grouped_by_language"
+        const val KEY_EXPLORE_SOURCE_PILLS = "explore_source_pills"
+        const val KEY_EXPLORE_STACK_CATEGORIES = "explore_stack_categories"
         const val KEY_EXPLORE_SOURCE_ROWS = "explore_source_rows"
         const val EXPLORE_SOURCE_ROWS_ALL = 0
         const val EXPLORE_SOURCE_ROWS_DEFAULT = 2
