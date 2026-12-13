@@ -672,3 +672,24 @@ tombstone and native local work IDs. After restarting both peer processes,
 the same history converged with zero changes and no re-pairing. This
 does not verify desktop installer UI, physical mobile devices, QR capture,
 or real Google Drive coexistence.
+
+## iOS Simulator and Windows over real Wi-Fi
+
+The non-empty Room fixture also supports an explicit on-link IPv4 run.
+Use the same synthetic records and disposable certificates as the
+loopback fixture. Pass the selected Wi-Fi/Ethernet interface name after
+the expected update count to the Swift listener. On the JVM peer, append
+its own interface IPv4 address and the listener's IPv4 address to the
+usual five fixture arguments. The JVM still uses the desktop link policy,
+and Swift uses the normal scoped listener initializer rather than the
+loopback exception. Leave the extra arguments absent for the unchanged
+loopback regression script.
+
+The tested iOS 27 Simulator and a separate physical Windows x64 host
+exchanged the known records over the actual Wi-Fi link with mutually
+pinned TLS 1.3. Both applied two updates, with intact original timestamps,
+rewind and deletion. iOS ignored the deliberately unmatched work; neither
+side wrote a second time after both databases reopened. The certificates
+were provisioned for this fixture, not negotiated through pairing. This
+does not test an iPhone's local network permission, its camera, a TV,
+or a live Drive account.

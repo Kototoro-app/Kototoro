@@ -3,8 +3,9 @@ import Foundation
 import Network
 import KototoroShared
 import Security
+import os
 
-private enum FixtureError: Error { case badIdentity, badPin, wrongFrame }
+private enum FixtureError: Error { case badIdentity, badPin, wrongFrame, noInterface }
 
 private func readIdentity(at path: String) throws -> (SecIdentity, Data) {
     var result: CFArray?
@@ -54,14 +55,25 @@ struct IosLanRoomPeerFixture {
             _ = try await library.sourceStates()
             return
         }
-        guard args.count == 5, let expectedChanged = Int32(args[4]) else { throw FixtureError.wrongFrame }
+        guard args.count == 5 || args.count == 6,
+              let expectedChanged = Int32(args[4]) else { throw FixtureError.wrongFrame }
         let (identity, pin) = try readIdentity(at: args[1])
         guard let client = decodePin(args[2]) else { throw FixtureError.badPin }
         let library = try IosLibrary(databasePath: args[3])
         defer { library.close() }
         library.updateSources(sources: [IosSource(name: "LAN_FIXTURE", title: "Test source", locale: "en",
             contentType: "MANGA", kind: "kotatsu", group: "", groupLanguages: 0)])
-        let transport = try LanPeerTlsTransport(loopbackIdentity: identity, trustedPeerPin: client)
+        let transport: LanPeerTlsTransport
+        let host: NWEndpoint.Host
+        if args.count == 6 {
+            let (interface, selectedHost) = try selectedIPv4(on: args[5])
+            transport = try LanPeerTlsTransport(identity: identity, trustedPeerPin: client, interface: interface)
+            host = selectedHost
+            output("Scoped IPv4 fixture interface ready")
+        } else {
+            transport = try LanPeerTlsTransport(loopbackIdentity: identity, trustedPeerPin: client)
+            host = .ipv4(.loopback)
+        }
         let watchdog = Task.detached {
             try? await Task.sleep(nanoseconds: 75_000_000_000)
             if !Task.isCancelled { exit(2) }
@@ -72,7 +84,7 @@ struct IosLanRoomPeerFixture {
         defer { hold?.cancel() }
         try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
             do {
-                let listener = try transport.listen(on: .ipv4(.loopback)) { channel in
+                let listener = try transport.listen(on: host) { channel in
                     Task { @MainActor in
                         guard !accepted else { channel.cancel(); return }
                         accepted = true
@@ -94,5 +106,28 @@ struct IosLanRoomPeerFixture {
                 listener.start(queue: transport.queue)
             } catch { done.resume(throwing: error) }
         }
+    }
+
+    private static func selectedIPv4(on name: String) throws -> (NWInterface, NWEndpoint.Host) {
+        let queue = DispatchQueue(label: "kototoro.room-fixture.path")
+        let ready = DispatchSemaphore(value: 0)
+        let monitor = NWPathMonitor()
+        let selected = OSAllocatedUnfairLock(initialState: Optional<(NWInterface, NWEndpoint.Host)>.none)
+        monitor.pathUpdateHandler = { path in
+            if let interface = path.availableInterfaces.first(where: { $0.name == name }),
+               case let .ipv4(ip)? = IosLanOnLink.localHost(on: interface) {
+                selected.withLock { $0 = (interface, .ipv4(ip)) }
+            }
+            ready.signal()
+        }
+        monitor.start(queue: queue)
+        let signalled = ready.wait(timeout: .now() + 4) == .success
+        let candidate = queue.sync { () -> (NWInterface, NWEndpoint.Host)? in
+            monitor.pathUpdateHandler = nil
+            monitor.cancel()
+            return selected.withLock { $0 }
+        }
+        guard signalled, let candidate else { throw FixtureError.noInterface }
+        return candidate
     }
 }

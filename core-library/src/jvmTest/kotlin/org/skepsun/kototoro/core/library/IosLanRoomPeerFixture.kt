@@ -15,11 +15,11 @@ import org.skepsun.kototoro.core.db.entity.MangaEntity
 import org.skepsun.kototoro.sync.google.data.model.SyncHistory
 import org.skepsun.kototoro.sync.lan.LanProgressExchange
 
-/** Desktop half of the iOS Simulator fixture; TLS always dials loopback. */
+/** Desktop half of the iOS Simulator fixture; defaults to loopback, with explicit on-link opt-in. */
 object IosLanRoomPeerFixture {
     @JvmStatic
     fun main(args: Array<String>) = runBlocking {
-        require(args.size == 5 && args[4] in setOf("seed", "replay"))
+        require(args.size in 5..7 && args.size != 6 && args[4] in setOf("seed", "replay"))
         val first = args[4] == "seed"
         val path = Path.of(args[3])
         require(Files.exists(path) != first) { "Expected a new database for seed and an existing fixture for replay" }
@@ -47,7 +47,12 @@ object IosLanRoomPeerFixture {
             val sources = setOf("LAN_FIXTURE")
             val transport = LanTlsPeerTransport(keys.keyManagers, peerPin)
             var imported: LanProgressImportResult? = null
-            Socket(InetAddress.getByName("127.0.0.1"), port).use { tcp ->
+            val socket = if (args.size == 7) {
+                DesktopLanLocalLink.available().single { it.address == args[5] }.connect(args[6], port)
+            } else {
+                Socket(InetAddress.getByName("127.0.0.1"), port)
+            }
+            socket.use { tcp ->
                 transport.authenticate(tcp, initiator = true).use { channel ->
                     LanProgressExchange.exchange(channel, true, { store.exportBatches(sources) }) {
                         imported = store.importBatches(it, sources)
