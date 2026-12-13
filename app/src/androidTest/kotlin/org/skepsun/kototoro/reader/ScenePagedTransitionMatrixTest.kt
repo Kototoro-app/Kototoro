@@ -53,6 +53,37 @@ class ScenePagedTransitionMatrixTest {
     fun coverCancelledDragKeepsTheSettledPage() = verifyCancelledDrag(ReaderAnimation.ADVANCED, "COVER")
 
     @Test
+    fun coverAcceptsTheSameTapTargetAgainAfterSwipingBack() {
+        hiltRule.inject()
+        ScenePagedTransitionHarness(pageAnimation = ReaderAnimation.ADVANCED).use { host ->
+            host.launch()
+            host.requestPage(1)
+            host.awaitActivePage(1, "first tap")
+            host.requestPage(null) // The controller acknowledges the settled page.
+            host.swipeBackward()
+            host.awaitActivePage(0, "swipe back")
+            host.requestPage(1)
+            host.awaitActivePage(1, "second tap", timeoutMs = 2_000)
+        }
+    }
+
+    @Test
+    fun reverseSwipeReleasesThePendingTapTarget() {
+        hiltRule.inject()
+        ScenePagedTransitionHarness(pageAnimation = ReaderAnimation.ADVANCED).use { host ->
+            host.launch()
+            host.requestPage(1, smooth = true)
+            SystemClock.sleep(90)
+            host.swipeBackwardDuringTurn()
+            host.holdSettled(400)
+            assertTrue("interrupted tap still owns navigation", !host.hasPendingRequest())
+            assertEquals(0, host.activePageIndex())
+            host.requestPage(1, smooth = true)
+            host.awaitActivePage(1, "tap after interruption", timeoutMs = 2_000)
+        }
+    }
+
+    @Test
     fun curlCancelledDragKeepsTheSettledPage() = verifyCancelledDrag(ReaderAnimation.SIMULATION, "CURL")
 
     @Test
