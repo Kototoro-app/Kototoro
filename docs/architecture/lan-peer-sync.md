@@ -235,3 +235,29 @@ Documents trust-probe-write/read files must have equal pins; use
 trust-probe-port and the first pin for the JVM TLS fixture. No production
 settings, physical Keychain behavior, pairing UI, or real LAN exchange was
 verified in this test.
+
+## iOS foreground pairing checkpoint
+
+The experimental iOS foreground coordinator owns one nearby-device search,
+one invitation, or one selected connection at a time. It opens an explicitly
+selected Wi-Fi/Ethernet interface, awaits PAKE and mutual approval, and writes
+the typed grant only if the visible flow is still current. Closing the view or
+leaving the foreground cancels browsing, listener, pending connection and
+consent. A fresh generation disqualifies late callbacks. Invite and browse
+lifetimes are finite. Remembered fingerprints can be forgotten; pairing
+itself sends no library data and does not touch Drive.
+
+The app's experimental Settings row exists only when both
+`LAN_SYNC_EXPERIMENTAL_UI` and the optional verified native module are
+provided. It offers display of the one-time code/QR, nearby code or pasted QR
+content, manual IPv4/code, explicit consent, and forgetting a device. The
+camera scanner and the paired sync/reconnect view are not wired in this step.
+The screen is not enabled by default, and the PAKE package still needs
+production review.
+
+The actual coordinator passed eight Mac/iOS simulator-loopback cases: approve,
+decline, wrong secret and stop while awaiting consent, for both code and QR.
+Approved cases checked persistence/forget through the trust adapter with an
+injected store. Live service selection and peer exchange on physical Wi-Fi,
+privacy permission recovery, end-to-end progress sync, and restart from the
+settings UI remain later acceptance checks.

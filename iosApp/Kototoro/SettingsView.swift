@@ -61,6 +61,12 @@ struct SettingsView: View {
                     }
                 }
                 .accessibilityIdentifier("settings.backup")
+                #if LAN_SYNC_EXPERIMENTAL_UI && canImport(KototoroLanPakeNative)
+                NavigationLink { IosLanPairingSettings() } label: {
+                    SettingsEntry("局域网配对（实验）", symbol: "dot.radiowaves.left.and.right", color: .teal)
+                }
+                .accessibilityIdentifier("settings.lanPairing")
+                #endif
                 NavigationLink { TrackingSitesView() } label: { SettingsEntry("追踪网站", symbol: "link", color: .red) }
                     .accessibilityIdentifier("settings.tracking")
                 if communityEnabled, library.library != nil {

@@ -255,6 +255,22 @@ final class LanProgressTlsChannel {
 
 /** Apply address policy without opening sockets; recheck it when starting a dial. */
 enum IosLanOnLink {
+    static func localHost(on interface: NWInterface) -> NWEndpoint.Host? {
+        guard interface.type == .wifi || interface.type == .wiredEthernet,
+              let entries = interfaceAddresses(interface) else { return nil }
+        // Prefer IPv4 so the advertised address is also usable by the manual fallback.
+        for entry in entries where entry.address.count == 4 {
+            let b = entry.address
+            let local = b[0] == 10 || (b[0] == 172 && (16...31).contains(b[1])) ||
+                (b[0] == 192 && b[1] == 168) || (b[0] == 169 && b[1] == 254)
+            if local, let ip = IPv4Address(b) { return .ipv4(ip) }
+        }
+        for entry in entries where entry.address.count == 16 {
+            if let ip = IPv6Address(entry.address, interface), ip.isUniqueLocal || ip.isLinkLocal { return .ipv6(ip) }
+        }
+        return nil
+    }
+
     static func owns(_ host: NWEndpoint.Host, on interface: NWInterface) -> Bool {
         guard let target = bytes(host), !target.allSatisfy({ $0 == 0 }),
               let addresses = interfaceAddresses(interface) else { return false }
