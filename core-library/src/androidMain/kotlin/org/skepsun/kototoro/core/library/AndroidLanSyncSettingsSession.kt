@@ -1,0 +1,58 @@
+package org.skepsun.kototoro.core.library
+
+import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** Foreground reconnect/settings facade. The native pairing engine is not needed to reconnect. */
+class AndroidLanSyncSettingsSession private constructor(
+    private val context: Context,
+    private val trust: AndroidLanTrust,
+    private val library: LibraryLanProgressSync,
+    private val enabledOnlineSources: suspend () -> Set<String>,
+) {
+    class Peer internal constructor(internal val pin: String, internal val owner: AndroidLanSyncSettingsSession) {
+        val label: String get() = pin.take(12)
+        override fun toString(): String = "PairedLanPeer"
+    }
+
+    val localLabel: String get() = trust.localPairingLabel()
+
+    suspend fun peers(): List<Peer> = withContext(Dispatchers.IO) {
+        trust.pairedPins().map { Peer(it, this@AndroidLanSyncSettingsSession) }
+    }
+
+    suspend fun forget(peer: Peer): Boolean = withContext(Dispatchers.IO) {
+        trust.forget(checkedPin(peer))
+    }
+
+    /** Null means no unambiguous selected Wi-Fi/Ethernet link. */
+    suspend fun listen(peer: Peer, publish: (String, Int) -> Unit): LanProgressImportResult? {
+        val pin = checkedPin(peer)
+        return transport()?.listen(pin, publish)
+    }
+
+    suspend fun connect(peer: Peer, ipv4: String, port: Int): LanProgressImportResult? {
+        val pin = checkedPin(peer)
+        return transport()?.connect(pin, ipv4, port)
+    }
+
+    private fun checkedPin(peer: Peer): String {
+        require(peer.owner === this) { "Peer belongs to a different foreground session" }
+        return peer.pin
+    }
+
+    private fun transport(): AndroidLanPairedProgress? =
+        singleLanSettingsNetwork(context)?.let { AndroidLanPairedProgress(context, it, library, enabledOnlineSources) }
+
+    companion object {
+        suspend fun open(
+            context: Context,
+            library: LibraryLanProgressSync,
+            enabledOnlineSources: suspend () -> Set<String>,
+        ): AndroidLanSyncSettingsSession = withContext(Dispatchers.IO) {
+            val app = context.applicationContext
+            AndroidLanSyncSettingsSession(app, AndroidLanTrust(app), library, enabledOnlineSources)
+        }
+    }
+}
