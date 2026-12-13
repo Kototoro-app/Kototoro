@@ -18,8 +18,8 @@ import javax.net.ssl.X509TrustManager;
 /** Standalone JDK 17+ fixture. Only loopback, with two pre-provisioned test certificates. */
 class JvmTlsFixture {
     public static void main(String[] args) throws Exception {
-        if (!(args.length == 2 && args[0].equals("pin")) && !(args.length == 3))
-            throw new IllegalArgumentException("Use: pin <fixture.p12> or <fixture.p12> <peer-pin> <loopback-port>");
+        if (!(args.length == 2 && args[0].equals("pin")) && !(args.length == 3 || (args.length == 4 && (args[3].equals("oversized") || args[3].equals("idle")))))
+            throw new IllegalArgumentException("Use: pin <fixture.p12> or <fixture.p12> <peer-pin> <loopback-port> [oversized|idle]");
         char[] password = "testfixture".toCharArray();
         KeyStore identity = KeyStore.getInstance("PKCS12");
         try (var in = Files.newInputStream(Path.of(args[args.length == 2 ? 1 : 0]))) {
@@ -56,7 +56,22 @@ class JvmTlsFixture {
             socket.startHandshake();
             if (socket.getSession().getLocalCertificates() == null)
                 throw new IllegalStateException("Missing JVM client identity");
+            if (args.length == 4 && args[3].equals("idle")) {
+                socket.setSoTimeout(16000);
+                if (socket.getInputStream().read() != -1)
+                    throw new IllegalStateException("Idle fixture received unexpected data");
+                System.out.println("TLSv1.3: idle socket closed");
+                return;
+            }
             var out = new DataOutputStream(socket.getOutputStream());
+            if (args.length == 4) {
+                out.writeInt(512 * 1024 + 1);
+                out.flush();
+                if (socket.getInputStream().read() != -1)
+                    throw new IllegalStateException("Oversized frame was not rejected");
+                System.out.println("TLSv1.3: oversized frame rejected");
+                return;
+            }
             out.writeInt(3);
             out.write(new byte[] { 1, 2, 3 });
             out.writeInt(0);

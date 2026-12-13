@@ -1,12 +1,9 @@
-import CryptoKit
 import Darwin
 import Foundation
 import Network
 import Security
 
 private enum FixtureError: Error { case badIdentity, badPin, wrongFrame, timedOut, closed }
-private let queue = DispatchQueue(label: "lan.fixture")
-private let fixtureMax = 512 * 1024
 
 private func readIdentity(at path: String) throws -> (SecIdentity, Data) {
     var result: CFArray?
@@ -21,69 +18,42 @@ private func readIdentity(at path: String) throws -> (SecIdentity, Data) {
     guard SecIdentityCopyCertificate(identity, &certificate) == errSecSuccess, let certificate else {
         throw FixtureError.badIdentity
     }
-    return (identity, fingerprint(certificate))
-}
-
-private func fingerprint(_ certificate: SecCertificate) -> Data {
-    Data(SHA256.hash(data: SecCertificateCopyData(certificate) as Data))
+    return (identity, LanPeerTlsTransport.fingerprint(certificate))
 }
 
 private func hex(_ bytes: Data) -> String { bytes.map { String(format: "%02x", $0) }.joined() }
 
-private func pinnedParameters(identity: SecIdentity, expected: String) throws -> NWParameters {
-    guard expected.utf8.count == 64, expected.utf8.allSatisfy({
-        (48...57).contains($0) || (97...102).contains($0)
-    }), let secIdentity = sec_identity_create(identity) else { throw FixtureError.badPin }
-    let tls = NWProtocolTLS.Options()
-    let options = tls.securityProtocolOptions
-    sec_protocol_options_set_local_identity(options, secIdentity)
-    sec_protocol_options_set_min_tls_protocol_version(options, .TLSv13)
-    sec_protocol_options_set_peer_authentication_required(options, true)
-    sec_protocol_options_set_verify_block(options, { _, wrappedTrust, complete in
-        let trust = sec_trust_copy_ref(wrappedTrust).takeRetainedValue()
-        guard let chain = SecTrustCopyCertificateChain(trust) as? [SecCertificate],
-              let leaf = chain.first, hex(fingerprint(leaf)) == expected else {
-            output("REJECT client pin")
-            complete(false)
-            return
-        }
-        let anchored = SecTrustSetPolicies(trust, SecPolicyCreateBasicX509()) == errSecSuccess &&
-            SecTrustSetAnchorCertificates(trust, [leaf] as CFArray) == errSecSuccess &&
-            SecTrustSetAnchorCertificatesOnly(trust, true) == errSecSuccess
-        complete(anchored && SecTrustEvaluateWithError(trust, nil))
-    }, queue)
-    let parameters = NWParameters(tls: tls, tcp: NWProtocolTCP.Options())
-    parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any)
-    return parameters
-}
-
-private func receive(_ count: Int, _ connection: NWConnection, _ complete: @escaping (Result<Data, Error>) -> Void) {
-    connection.receive(minimumIncompleteLength: count, maximumLength: count) { data, _, _, error in
-        if let error { complete(.failure(error)); return }
-        guard let data, data.count == count else { complete(.failure(FixtureError.closed)); return }
-        complete(.success(data))
+private func decodePin(_ text: String) -> Data? {
+    let chars = Array(text.utf8)
+    guard chars.count == 64 else { return nil }
+    func hexDigit(_ b: UInt8) -> UInt8? {
+        if (48...57).contains(b) { return b - 48 }
+        if (97...102).contains(b) { return b - 87 }
+        return nil
     }
-}
-
-private func receiveFrame(_ connection: NWConnection, _ completion: @escaping (Result<Data, Error>) -> Void) {
-    receive(4, connection) { result in
-        do {
-            let length = try result.get().reduce(0) { ($0 << 8) | Int($1) }
-            guard length <= fixtureMax else { throw FixtureError.wrongFrame }
-            if length == 0 { completion(.success(Data())); return }
-            receive(length, connection, completion)
-        } catch { completion(.failure(error)) }
+    var result = Data()
+    for i in stride(from: 0, to: chars.count, by: 2) {
+        guard let high = hexDigit(chars[i]), let low = hexDigit(chars[i + 1]) else { return nil }
+        result.append(high << 4 | low)
     }
+    return result
 }
 
-private func serve(_ connection: NWConnection, done: @escaping (Error?) -> Void) {
-    receiveFrame(connection) { data in
+private func serve(_ channel: LanProgressTlsChannel, done: @escaping (Error?) -> Void) {
+    channel.receive(maxPayload: 3) { data in
         do {
             guard try data.get() == Data([1, 2, 3]) else { throw FixtureError.wrongFrame }
-            receiveFrame(connection) { end in
+            channel.receive(maxPayload: 0) { end in
                 do {
-                    guard try end.get().isEmpty else { throw FixtureError.wrongFrame }
-                    connection.send(content: Data([0, 0, 0, 3, 4, 5, 6, 0, 0, 0, 0]), completion: .contentProcessed(done))
+                    guard try end.get() == nil else { throw FixtureError.wrongFrame }
+                    channel.send(Data([4, 5, 6])) { frame in
+                        do {
+                            try frame.get()
+                            channel.send(nil) { sent in
+                                do { try sent.get(); done(nil) } catch { done(error) }
+                            }
+                        } catch { done(error) }
+                    }
                 } catch { done(error) }
             }
         } catch { done(error) }
@@ -98,12 +68,14 @@ private func output(_ line: String) {
 struct IosLanTlsFixture {
     static func main() throws {
         let args = CommandLine.arguments
-        guard args.count == 3 else { throw FixtureError.badIdentity }
+        guard args.count == 3 || (args.count == 4 && args[3] == "cancel") else { throw FixtureError.badIdentity }
         let (identity, pin) = try readIdentity(at: args[1])
-        let listener = try NWListener(using: pinnedParameters(identity: identity, expected: args[2]))
+        guard let clientPin = decodePin(args[2]) else { throw FixtureError.badPin }
+        let transport = try LanPeerTlsTransport(loopbackIdentity: identity, trustedPeerPin: clientPin)
         var done = false
         let semaphore = DispatchSemaphore(value: 0)
-        var accepted: NWConnection?
+        var accepted: LanProgressTlsChannel?
+        var listener: NWListener?
         var valid = false
         let finish: (Error?) -> Void = { error in
             if done { return }
@@ -111,31 +83,34 @@ struct IosLanTlsFixture {
             valid = error == nil
             if let error { output("FAIL \(error)") } else { output("PASS Apple TLS frames") }
             accepted?.cancel()
-            listener.cancel()
+            listener?.cancel()
             semaphore.signal()
         }
-        listener.stateUpdateHandler = { status in
+        let boundListener = try transport.listen(on: .ipv4(.loopback)) { channel in
+            guard accepted == nil else { channel.cancel(); return }
+            accepted = channel
+            channel.start { result in
+                do {
+                    try result.get()
+                    serve(channel, done: finish)
+                    if args.count == 4 {
+                        transport.queue.asyncAfter(deadline: .now() + .milliseconds(200)) { channel.cancel() }
+                    }
+                }
+                catch { finish(error) }
+            }
+        }
+        listener = boundListener
+        boundListener.stateUpdateHandler = { status in
             switch status {
             case .ready:
-                if let port = listener.port { output("READY \(port.rawValue) \(hex(pin))") }
+                if let port = boundListener.port { output("READY \(port.rawValue) \(hex(pin))") }
                 else { finish(FixtureError.closed) }
             case .failed(let error): finish(error)
             default: break
             }
         }
-        listener.newConnectionHandler = { connection in
-            guard accepted == nil else { connection.cancel(); return }
-            accepted = connection
-            connection.stateUpdateHandler = { status in
-                switch status {
-                case .ready: serve(connection, done: finish)
-                case .failed(let error): finish(error)
-                default: break
-                }
-            }
-            connection.start(queue: queue)
-        }
-        listener.start(queue: queue)
+        boundListener.start(queue: transport.queue)
         if semaphore.wait(timeout: .now() + 20) == .timedOut { throw FixtureError.timedOut }
         if !valid { exit(1) }
     }
