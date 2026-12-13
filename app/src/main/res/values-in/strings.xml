@@ -3156,6 +3156,7 @@
     <string name="simkl_category_movies_trending">Film Trending</string>
     <string name="simkl_category_movies_popular">Film Populer</string>
     <string name="al_category_anime_trending">Anime Trending</string>
+    <string name="al_category_anime_recent">Anime yang Baru Dirilis</string>
     <string name="al_category_anime_airing">Jadwal Tayang</string>
     <string name="al_category_anime_popular">Anime Populer</string>
     <string name="al_category_anime_top">Anime Nilai Tertinggi</string>

@@ -3457,6 +3457,7 @@
     <string name="simkl_category_movies_popular">Popular Movies</string>
     <!-- AniList discovery categories -->
     <string name="al_category_anime_trending">Trending Anime</string>
+    <string name="al_category_anime_recent">Recently Released Anime</string>
     <string name="al_category_anime_airing">Airing Schedule</string>
     <string name="al_category_anime_popular">Popular Anime</string>
     <string name="al_category_anime_top">Top Rated Anime</string>
@@ -3465,6 +3466,7 @@
     <string name="al_category_anime_series">Top Rated Series</string>
     <string name="al_category_anime_favourites">Most Favourited Series</string>
     <string name="al_category_manga_trending">Trending Manga</string>
+    <string name="al_category_manga_recent">Recently Released</string>
     <string name="al_category_manga_popular">Popular Manga</string>
     <string name="al_category_manga_top">Top Rated Manga</string>
     <string name="al_category_manga_favourites">Most Favourited Manga</string>
