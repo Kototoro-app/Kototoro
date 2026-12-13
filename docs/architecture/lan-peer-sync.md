@@ -32,3 +32,11 @@ On platforms without a camera, generating a QR works unchanged and typing the co
 - [ ] Socket framing and peer transport, first-seen works, concurrent transfer and retry behavior across actual peers.
 - [ ] Android phone/TV, Windows/macOS/Linux and iOS device discovery, address fallback, controls and packaging.
 - [ ] Real device round-trip: PC off, Android TV signed out, Android phone ↔ TV ↔ iOS, including first-pair denial and reconnect; bridge phone to Drive without regressions. Also verify desktop peers from each supported OS pair and exchange.
+
+## Native pairing spike (Linux, not production)
+
+The Linux loopback smoke test in `tools/lan-sync/verify-jpake.py` ran the upstream Mbed TLS 3.6.8 client/server programs in separate processes. Equal six-digit codes and equal dummy QR secrets completed J-PAKE and received an inner application response; a wrong code and an old captured connection were rejected before any application data. A TCP relay captured both directions and verified that neither test credential nor the HTTP exchange appeared as plaintext.
+
+The tested Mbed TLS option is the TLS 1.2 `TLS-ECJPAKE-WITH-AES-128-CCM-8` suite. This is a feasibility result, **not** the production protocol choice: evaluate its private-use interoperability, short authentication tag and native packaging; investigate the PSA J-PAKE APIs and a modern authenticated transport before shipping. Neither this script nor any native dependency is in an application build. Do not use the upstream demo programs with real secrets.
+
+Reproduction: unpack the verified upstream [Mbed TLS 3.6.8 release](https://github.com/Mbed-TLS/mbedtls/releases/tag/mbedtls-3.6.8) in an isolated directory, enable `MBEDTLS_ECJPAKE_C` and `MBEDTLS_KEY_EXCHANGE_ECJPAKE_ENABLED` with upstream `scripts/config.py`, and build the `ssl_client2` and `ssl_server2` targets. On Linux run `python3 tools/lan-sync/verify-jpake.py <mbedtls-build>/programs/ssl <scratch-output>`. It only binds loopback and uses dummy credentials.
