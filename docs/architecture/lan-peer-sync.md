@@ -374,3 +374,25 @@ TLS connection and the versioned readiness exchange into Kotlin/Room using
 empty libraries. This is not a test of iOS ↔ Android on actual Wi-Fi; real
 non-empty transfers, OS permission denial/recovery, camera, desktop and
 production packaging remain required.
+
+## Desktop foreground transport foundation
+
+The JVM now has a desktop-only integration seam for the same code/QR
+pairing and paired TLS/Room exchange. It accepts an already provisioned
+local key store with one identity and an app-private grant directory.
+It does not generate a key, persist a password, choose an adapter for the
+user, or start a background listener. The desktop app is not wired to it yet.
+
+The experimental manual path uses the selected interface's concrete private
+IPv4 address and current prefix. It rejects DNS, public/off-link addresses,
+broadcast and self. The outgoing TCP socket uses that local source address;
+this does not claim a platform-level VPN route guarantee. The UI must label
+and scope interfaces before release rather than assuming every enumerated
+JVM adapter is a physical Wi-Fi/Ethernet adapter. No mDNS is added here.
+
+On a Linux test host the actual listener bound only the selected private
+IPv4 address, invalid destinations were rejected before dialing, and a
+temporary EC test identity could not listen/dial for an unapproved peer.
+The desktop runtime and Android compilation passed. Secure OS-specific
+identity provisioning, device UI, discovery, and actual Windows/macOS/Linux
+cross-device tests are still open.
