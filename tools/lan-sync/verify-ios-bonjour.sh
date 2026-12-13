@@ -15,6 +15,6 @@ trap 'rm -f "$scratch/run"; rmdir "$scratch"' EXIT
 xcrun --sdk iphonesimulator swiftc -swift-version 5 -target arm64-apple-ios26.0-simulator \
   -I "$pake/Headers" -F "$framework_dir" -framework KototoroShared \
   -lsqlite3 -Xlinker -dead_strip "$pake/libKototoroLanPakeNative.a" \
-  "$src/IosNativeLanPairing.swift" "$src/IosLanBonjourDiscovery.swift" \
+  "$src/LanPeerTls.swift" "$src/IosNativeLanPairing.swift" "$src/IosLanBonjourDiscovery.swift" \
   "$fixture_dir/IosLanBonjourLiveFixture.swift" -o "$scratch/run"
 SIMCTL_CHILD_NSUnbufferedIO=YES xcrun simctl spawn "$udid" "$scratch/run"

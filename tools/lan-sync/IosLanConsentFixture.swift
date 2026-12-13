@@ -1,6 +1,9 @@
 import Darwin
 import Foundation
 import Network
+#if LAN_TRUST_FIXTURE
+import Security
+#endif
 import KototoroShared
 
 private enum FixtureError: Error { case invalidParameters, noGrant }
@@ -38,7 +41,7 @@ struct IosLanConsentFixture {
             throw FixtureError.invalidParameters
         }
         let id = String(repeating: "a", count: 32)
-        let local = IosLanPairIdentity(name: "iOS fixture", certificateSha256: id + id)
+        let local = try localIdentity(defaultPin: id + id)
         let pipe = IosNativeLanPairingPipe(IosNativeLanPairing.loopbackDial(port: port))
         let service = IosLanPairing()
         let consent = TestConsent()
@@ -66,7 +69,7 @@ struct IosLanConsentFixture {
                 else { reply.resume(throwing: error ?? FixtureError.invalidParameters) }
             }
         }
-        let local = IosLanPairIdentity(name: "iOS fixture", certificateSha256: String(repeating: "a", count: 64))
+        let local = try localIdentity(defaultPin: String(repeating: "a", count: 64))
         let consent = TestConsent()
         let accepted = SingleAccept()
         let queue = DispatchQueue(label: "ios-consent-fixture")
@@ -110,6 +113,63 @@ struct IosLanConsentFixture {
         }
     }
 
+    private static func localIdentity(defaultPin: String) throws -> IosLanPairIdentity {
+        #if LAN_TRUST_FIXTURE
+        return try trust().pairingIdentity(name: "iOS fixture")
+        #else
+        return IosLanPairIdentity(name: "iOS fixture", certificateSha256: defaultPin)
+        #endif
+    }
+
+    #if LAN_TRUST_FIXTURE
+    private static let fixtureStorage = FixtureTrustStorage()
+
+    private static func trust() throws -> IosLanPeerTrust {
+        guard let path = ProcessInfo.processInfo.environment["LAN_TRUST_FIXTURE_P12"] else {
+            throw FixtureError.invalidParameters
+        }
+        let encoded = try Data(contentsOf: URL(fileURLWithPath: path))
+        var entries: CFArray?
+        let opts: [String: Any] = [kSecImportExportPassphrase as String: "testfixture",
+                                   kSecImportToMemoryOnly as String: true]
+        guard SecPKCS12Import(encoded as CFData, opts as CFDictionary, &entries) == errSecSuccess,
+              let records = entries as? [[String: Any]],
+              let identity = records.first?[kSecImportItemIdentity as String] else { throw FixtureError.invalidParameters }
+        return try IosLanPeerTrust(fixtureIdentity: identity as! SecIdentity, storage: fixtureStorage)
+    }
+
+    private static func checkPersistence(_ grant: IosLanPeerGrant?) throws {
+        let initial = try trust()
+        let id = String(repeating: "b", count: 64)
+        guard try initial.approvedPeers().isEmpty else { throw FixtureError.noGrant }
+        guard let grant else {
+            do {
+                try initial.fixtureTrack(peer: id) {}
+                throw FixtureError.noGrant
+            } catch IosLanTrustError.notApproved {}
+            return
+        }
+        try initial.approve(grant)
+        try initial.approve(grant) // duplicate does not create another entry
+        let reopened = try trust()
+        guard try reopened.approvedPeers() == [id] else { throw FixtureError.noGrant }
+        var disconnects = 0
+        try initial.fixtureTrack(peer: id) { disconnects += 1 }
+        try reopened.fixtureTrack(peer: id) { disconnects += 1 }
+        guard try reopened.forget(id), disconnects == 2, try initial.approvedPeers().isEmpty,
+              try !initial.forget(id) else { throw FixtureError.noGrant }
+        do {
+            try initial.fixtureTrack(peer: id) {}
+            throw FixtureError.noGrant
+        } catch IosLanTrustError.notApproved {}
+        let account = initial.pairingIdentity(name: "iOS fixture").certificateSha256
+        try fixtureStorage.save(Data("corrupt".utf8), account: account)
+        do { _ = try reopened.approvedPeers(); throw FixtureError.noGrant }
+        catch IosLanTrustError.invalidRecord {}
+        print("PASS grant reopen, revoke, disconnect and malformed-store rejection")
+    }
+    #endif
+
     private static func checkGrant(_ grant: IosLanPeerGrant?, expected: Bool, local: IosLanPairIdentity) throws {
         if expected {
             guard let grant, grant.localCertificateSha256 == local.certificateSha256,
@@ -118,6 +178,18 @@ struct IosLanConsentFixture {
         } else if grant != nil {
             throw FixtureError.noGrant
         }
+        #if LAN_TRUST_FIXTURE
+        try checkPersistence(grant)
+        #endif
         print(expected ? "PASS grant" : "PASS no grant")
     }
 }
+
+#if LAN_TRUST_FIXTURE
+@MainActor
+private final class FixtureTrustStorage: IosLanTrustPersistence {
+    private var values: [String: Data] = [:]
+    func load(account: String) throws -> Data? { values[account] }
+    func save(_ data: Data, account: String) throws { values[account] = data }
+}
+#endif

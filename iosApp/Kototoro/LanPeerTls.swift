@@ -1,4 +1,5 @@
 import CryptoKit
+import Darwin
 import Foundation
 import Network
 import Security
@@ -37,7 +38,7 @@ final class LanPeerTlsTransport {
     #endif
 
     func connect(to host: NWEndpoint.Host, port: NWEndpoint.Port) throws -> LanProgressTlsChannel {
-        guard port != .any, permits(host) else { throw LanTlsError.nonLocalEndpoint }
+        guard port != .any, permitsPeer(host) else { throw LanTlsError.nonLocalEndpoint }
         let connection = NWConnection(host: host, port: port, using: parameters())
         return LanProgressTlsChannel(connection, queue: queue)
     }
@@ -47,20 +48,23 @@ final class LanPeerTlsTransport {
         on host: NWEndpoint.Host, port: NWEndpoint.Port = .any,
         incoming: @escaping (LanProgressTlsChannel) -> Void
     ) throws -> NWListener {
-        guard permits(host) else { throw LanTlsError.nonLocalEndpoint }
+        guard Self.permits(host, loopbackFixture: loopbackFixture),
+              interface.map({ IosLanOnLink.owns(host, on: $0) }) ?? loopbackFixture else { throw LanTlsError.nonLocalEndpoint }
         let config = parameters()
         config.requiredLocalEndpoint = .hostPort(host: host, port: port)
         let listener = try NWListener(using: config)
-        listener.newConnectionHandler = { [queue, loopbackFixture] connection in
+        listener.newConnectionHandler = { [queue, loopbackFixture, interface] connection in
             guard case .hostPort(let peer, _) = connection.endpoint,
-                  Self.permits(peer, loopbackFixture: loopbackFixture) else { connection.cancel(); return }
+                  Self.permits(peer, loopbackFixture: loopbackFixture),
+                  interface.map({ IosLanOnLink.permits(peer, on: $0) }) ?? loopbackFixture else { connection.cancel(); return }
             incoming(LanProgressTlsChannel(connection, queue: queue))
         }
         return listener
     }
 
-    private func permits(_ host: NWEndpoint.Host) -> Bool {
-        Self.permits(host, loopbackFixture: loopbackFixture)
+    private func permitsPeer(_ host: NWEndpoint.Host) -> Bool {
+        Self.permits(host, loopbackFixture: loopbackFixture) &&
+            (interface.map { IosLanOnLink.permits(host, on: $0) } ?? loopbackFixture)
     }
 
     private static func permits(_ host: NWEndpoint.Host, loopbackFixture: Bool) -> Bool {
@@ -96,7 +100,8 @@ final class LanPeerTlsTransport {
             }
             let now = Date()
             guard before <= now && now <= after else { complete(false); return }
-            let anchored = SecTrustSetPolicies(trust, SecPolicyCreateBasicX509()) == errSecSuccess &&
+            let anchored = SecTrustSetNetworkFetchAllowed(trust, false) == errSecSuccess &&
+                SecTrustSetPolicies(trust, SecPolicyCreateBasicX509()) == errSecSuccess &&
                 SecTrustSetAnchorCertificates(trust, [leaf] as CFArray) == errSecSuccess &&
                 SecTrustSetAnchorCertificatesOnly(trust, true) == errSecSuccess
             complete(anchored && SecTrustEvaluateWithError(trust, nil))
@@ -246,4 +251,97 @@ final class LanProgressTlsChannel {
     }
 
     deinit { connection.cancel() }
+}
+
+/** Apply address policy without opening sockets; recheck it when starting a dial. */
+enum IosLanOnLink {
+    static func owns(_ host: NWEndpoint.Host, on interface: NWInterface) -> Bool {
+        guard let target = bytes(host), !target.allSatisfy({ $0 == 0 }),
+              let addresses = interfaceAddresses(interface) else { return false }
+        if case .ipv6(let ip) = host, let scope = ip.interface, scope != interface { return false }
+        return addresses.contains { $0.address == target }
+    }
+
+    static func permits(_ host: NWEndpoint.Host, on interface: NWInterface) -> Bool {
+        if case .ipv6(let ip) = host {
+            if let scope = ip.interface, scope != interface { return false }
+            if ip.isLinkLocal && ip.interface != interface { return false }
+        }
+        guard interface.type == .wifi || interface.type == .wiredEthernet,
+              let target = bytes(host),
+              let entries = interfaceAddresses(interface),
+              !entries.contains(where: { $0.address == target }) else { return false }
+        return entries.contains { permits(target: target, origin: $0.address, mask: $0.mask) }
+    }
+
+    static func permits(target: Data, origin: Data, mask: Data) -> Bool {
+        guard (target.count == 4 || target.count == 16), origin.count == target.count,
+              mask.count == target.count, target != origin,
+              mask.contains(where: { $0 != 0 }) else { return false }
+        if target.count == 4 {
+            guard target[0] == 10 || (target[0] == 172 && (16...31).contains(target[1])) ||
+                (target[0] == 192 && target[1] == 168) || (target[0] == 169 && target[1] == 254) else { return false }
+        } else {
+            guard (target[0] & 0xfe) == 0xfc || (target[0] == 0xfe && (target[1] & 0xc0) == 0x80) else { return false }
+        }
+        guard target.indices.allSatisfy({ ((target[$0] ^ origin[$0]) & mask[$0]) == 0 }) else { return false }
+        if target.count == 4 && mask.reduce(0, { $0 + $1.nonzeroBitCount }) < 31 {
+            return !target.indices.allSatisfy { target[$0] & ~mask[$0] == 0 } &&
+                   !target.indices.allSatisfy { target[$0] & ~mask[$0] == ~mask[$0] }
+        }
+        return true
+    }
+
+    static func numeric(_ address: UnsafePointer<sockaddr>, interface: NWInterface) -> NWEndpoint.Host? {
+        switch Int32(address.pointee.sa_family) {
+        case AF_INET where address.pointee.sa_len >= MemoryLayout<sockaddr_in>.size:
+            var raw = UnsafeRawPointer(address).load(as: sockaddr_in.self).sin_addr
+            return withUnsafeBytes(of: &raw) { IPv4Address(Data($0)).map { .ipv4($0) } }
+        case AF_INET6 where address.pointee.sa_len >= MemoryLayout<sockaddr_in6>.size:
+            let v6 = UnsafeRawPointer(address).load(as: sockaddr_in6.self)
+            guard v6.sin6_scope_id == 0 || Int(v6.sin6_scope_id) == interface.index else { return nil }
+            var raw = v6.sin6_addr
+            return withUnsafeBytes(of: &raw) { IPv6Address(Data($0), interface).map { .ipv6($0) } }
+        default: return nil
+        }
+    }
+
+    private static func bytes(_ host: NWEndpoint.Host) -> Data? {
+        switch host {
+        case .ipv4(let ip): return ip.rawValue
+        case .ipv6(let ip): return ip.rawValue
+        default: return nil
+        }
+    }
+
+    private static func netmask(_ mask: UnsafePointer<sockaddr>, size: Int) -> Data? {
+        // Darwin may omit the family and trailing zero bytes of a sockaddr netmask.
+        let family = size == 4 ? AF_INET : AF_INET6
+        let offset = size == 4 ? MemoryLayout<sockaddr_in>.offset(of: \.sin_addr) :
+            MemoryLayout<sockaddr_in6>.offset(of: \.sin6_addr)
+        guard mask.pointee.sa_family == 0 || Int32(mask.pointee.sa_family) == family,
+              let offset, Int(mask.pointee.sa_len) > offset else { return nil }
+        let length = min(size, Int(mask.pointee.sa_len) - offset)
+        return Data(bytes: UnsafeRawPointer(mask).advanced(by: offset), count: length) +
+            Data(repeating: 0, count: size - length)
+    }
+
+    private static func interfaceAddresses(_ interface: NWInterface) -> [(address: Data, mask: Data)]? {
+        guard Int(if_nametoindex(interface.name)) == interface.index else { return nil }
+        var all: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&all) == 0 else { return nil }
+        defer { freeifaddrs(all) }
+        var result: [(Data, Data)] = []
+        var pointer = all
+        while let entry = pointer?.pointee {
+            pointer = entry.ifa_next
+            guard String(cString: entry.ifa_name) == interface.name,
+                  entry.ifa_flags & UInt32(IFF_UP) != 0,
+                  let address = entry.ifa_addr, let mask = entry.ifa_netmask,
+                  let origin = numeric(address, interface: interface).flatMap(bytes),
+                  let subnet = netmask(mask, size: origin.count) else { continue }
+            result.append((origin, subnet))
+        }
+        return result
+    }
 }

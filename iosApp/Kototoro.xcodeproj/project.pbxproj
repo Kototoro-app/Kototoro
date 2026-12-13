@@ -135,6 +135,7 @@
 		F80000000000000000000024 /* ExtensionArtwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = F80000000000000000000025 /* ExtensionArtwork.swift */; };
 		F80000000000000000000026 /* ContinuedWork.swift in Sources */ = {isa = PBXBuildFile; fileRef = F80000000000000000000027 /* ContinuedWork.swift */; };
 		F8A100000000000000000003 /* IosLanPeerSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8A100000000000000000004 /* IosLanPeerSync.swift */; };
+		F8A100000000000000000009 /* IosLanPeerTrust.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8A10000000000000000000A /* IosLanPeerTrust.swift */; };
 		F8A100000000000000000007 /* IosLanBonjourDiscovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8A100000000000000000008 /* IosLanBonjourDiscovery.swift */; };
 		F8A100000000000000000005 /* IosNativeLanPairing.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8A100000000000000000006 /* IosNativeLanPairing.swift */; };
 		F8A100000000000000000001 /* LanPeerTls.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8A100000000000000000002 /* LanPeerTls.swift */; };
@@ -319,6 +320,7 @@
 		F80000000000000000000025 /* ExtensionArtwork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtensionArtwork.swift; sourceTree = "<group>"; };
 		F80000000000000000000027 /* ContinuedWork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContinuedWork.swift; sourceTree = "<group>"; };
 		F8A100000000000000000004 /* IosLanPeerSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosLanPeerSync.swift; sourceTree = "<group>"; };
+		F8A10000000000000000000A /* IosLanPeerTrust.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosLanPeerTrust.swift; sourceTree = "<group>"; };
 		F8A100000000000000000008 /* IosLanBonjourDiscovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosLanBonjourDiscovery.swift; sourceTree = "<group>"; };
 		F8A100000000000000000006 /* IosNativeLanPairing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosNativeLanPairing.swift; sourceTree = "<group>"; };
 		F8A100000000000000000002 /* LanPeerTls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanPeerTls.swift; sourceTree = "<group>"; };
@@ -404,6 +406,7 @@
 				F80000000000000000000025 /* ExtensionArtwork.swift */,
 				F80000000000000000000027 /* ContinuedWork.swift */,
 				F8A100000000000000000004 /* IosLanPeerSync.swift */,
+				F8A10000000000000000000A /* IosLanPeerTrust.swift */,
 				F8A100000000000000000008 /* IosLanBonjourDiscovery.swift */,
 				F8A100000000000000000006 /* IosNativeLanPairing.swift */,
 				F8A100000000000000000002 /* LanPeerTls.swift */,
@@ -786,6 +789,7 @@
 				C0FFEE000000000000000019 /* BackgroundUpdates.swift in Sources */,
 				F80000000000000000000026 /* ContinuedWork.swift in Sources */,
 				F8A100000000000000000003 /* IosLanPeerSync.swift in Sources */,
+				F8A100000000000000000009 /* IosLanPeerTrust.swift in Sources */,
 				F8A100000000000000000007 /* IosLanBonjourDiscovery.swift in Sources */,
 				F8A100000000000000000005 /* IosNativeLanPairing.swift in Sources */,
 				F8A100000000000000000001 /* LanPeerTls.swift in Sources */,

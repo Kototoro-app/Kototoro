@@ -179,3 +179,27 @@ Cancellation, manual endpoint construction/rejection without dialing, and
 11 numeric policy checks passed. The existing 14 Mac/iOS PAKE cases exercised
 the test-only loopback path. These checks do not prove peer connectivity on a
 real LAN or permission UX. The Apple resolver is not wired to settings yet.
+
+## iOS paired peer trust checkpoint
+
+The iOS trust adapter accepts a typed, mutually approved PAKE grant only for the
+certificate currently supplied to the adapter. It stores at most 32 canonical
+peer fingerprints under that local fingerprint in a device-only, non-synchronizing
+Keychain entry. No addresses, device names, invitation secrets, or Drive data are
+stored. Rotating the local identity starts with no approved peers. Reopening the
+adapter reads the backing store again; invalid or unavailable data fails closed.
+
+Revoking a peer removes its saved pin and cancels its registered listeners and
+channels, including during connection setup. A Keychain write failure is not
+a successful revoke and must reach the UI. Connections are scoped and checked
+against the selected interface before dialing/accepting; certificate validation
+does not fetch over the network. Revocation does not roll back a Room transaction
+already committed.
+
+In the iOS simulator, the real Mac/iOS PAKE fixture created typed grants and
+passed re-open, revoke, teardown callback, and corrupted record checks using
+an injected test backing store. No-grant cases could not register sessions.
+This did not verify actual Keychain access in the signed app or deletion during
+an active physical connection. The adapter takes an externally supplied identity;
+local long-lived key and certificate provisioning, Keychain rollout, and settings
+remain before the feature can ship.
