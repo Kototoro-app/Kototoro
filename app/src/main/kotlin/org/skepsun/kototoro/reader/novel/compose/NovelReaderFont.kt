@@ -13,6 +13,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -22,9 +23,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import dagger.hilt.android.EntryPointAccessors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.ui.BaseActivityEntryPoint
 import org.skepsun.kototoro.core.ui.theme.OnlineFontPreset
+import org.skepsun.kototoro.reader.novel.LocalNovelFontStore
 import org.skepsun.kototoro.reader.novel.NovelReaderFont
 
 internal val NovelReaderFont.fallbackFamily: FontFamily
@@ -32,6 +36,7 @@ internal val NovelReaderFont.fallbackFamily: FontFamily
         NovelReaderFont.SOURCE_HAN_SERIF,
         NovelReaderFont.LXGW_WENKAI,
         NovelReaderFont.SYSTEM_SERIF,
+        NovelReaderFont.LOCAL,
         -> FontFamily.Serif
         NovelReaderFont.NOTO_SANS,
         NovelReaderFont.SYSTEM_SANS,
@@ -49,17 +54,25 @@ internal val NovelReaderFont.onlinePreset: OnlineFontPreset?
         NovelReaderFont.SYSTEM_SANS,
         NovelReaderFont.SYSTEM_CURSIVE,
         NovelReaderFont.SYSTEM_MONOSPACE,
+        NovelReaderFont.LOCAL,
         -> null
     }
 
 @Composable
-internal fun rememberNovelReaderFontFamily(font: NovelReaderFont): FontFamily {
+internal fun rememberNovelReaderFontFamily(font: NovelReaderFont, localFontRevision: String? = null): FontFamily {
     val appContext = LocalContext.current.applicationContext
     val onlineFontLoader = remember(appContext) {
         EntryPointAccessors.fromApplication<BaseActivityEntryPoint>(appContext).onlineFontLoader
     }
-    val loadedFamily by produceState<FontFamily?>(initialValue = null, font, onlineFontLoader) {
-        value = font.onlinePreset?.let { onlineFontLoader.load(it) }
+    val loadedFamily = key(font, localFontRevision) {
+        val family by produceState<FontFamily?>(initialValue = null, onlineFontLoader) {
+            value = if (font == NovelReaderFont.LOCAL && localFontRevision != null) {
+                withContext(Dispatchers.IO) { LocalNovelFontStore.load(appContext)?.let { FontFamily(it) } }
+            } else {
+                font.onlinePreset?.let { onlineFontLoader.load(it) }
+            }
+        }
+        family
     }
     return loadedFamily ?: font.fallbackFamily
 }
@@ -69,6 +82,7 @@ internal fun NovelReaderFontOptionRow(
     selected: NovelReaderFont,
     onSelected: (NovelReaderFont) -> Unit,
     modifier: Modifier = Modifier,
+    hasLocalFont: Boolean = false,
 ) {
     Column(
         modifier = modifier,
@@ -82,7 +96,7 @@ internal fun NovelReaderFontOptionRow(
             modifier = Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            NovelReaderFont.entries.forEach { font ->
+            NovelReaderFont.entries.filter { hasLocalFont || it != NovelReaderFont.LOCAL }.forEach { font ->
                 val isSelected = font == selected
                 Surface(
                     modifier = Modifier
