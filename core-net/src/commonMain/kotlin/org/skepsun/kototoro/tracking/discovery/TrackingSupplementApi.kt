@@ -538,7 +538,7 @@ internal fun parseBangumiComments(html: String): List<TrackingCommentThread> {
     return chunks.mapIndexedNotNull { index, chunk ->
         val userId = chunk.substringBefore("\"").trim()
         val author = Regex("""class="l"[^>]*>([^<]+)</a>""").find(chunk)?.groupValues?.get(1)?.trim().orEmpty()
-        val comment = Regex("""<p class="comment"[^>]*>(.*?)</p>""", RegexOption.DOT_MATCHES_ALL)
+        val comment = Regex("""<p class="comment"[^>]*>([\s\S]*?)</p>""")
             .find(chunk)?.groupValues?.get(1)?.let(::cleanTrackingDescription)?.trim().orEmpty()
         if (author.isBlank() || comment.isBlank()) return@mapIndexedNotNull null
         val avatar = Regex("""url\('?(//[^')]+|https?://[^')]+)'?\)""").find(chunk)?.groupValues?.get(1)
@@ -567,7 +567,7 @@ internal fun parseBangumiReviews(html: String): List<TrackingReview> {
         val href = linkMatch.groupValues[1].trim()
         val title = linkMatch.groupValues[2].trim()
         val author = Regex("""href="/user/[^"]+"[^>]*>([^<]+)</a>""").find(item)?.groupValues?.get(1)?.trim().orEmpty()
-        val excerpt = Regex("""class="content"[^>]*>(.*?)</div>""", RegexOption.DOT_MATCHES_ALL)
+        val excerpt = Regex("""class="content"[^>]*>([\s\S]*?)</div>""")
             .find(item)?.groupValues?.get(1)?.let(::cleanTrackingDescription)?.trim().orEmpty()
         if (title.isBlank() || author.isBlank()) return@mapIndexedNotNull null
         val url = if (href.startsWith("/")) "https://bgm.tv$href" else href

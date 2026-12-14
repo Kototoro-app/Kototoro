@@ -162,14 +162,28 @@ class WebDavNetworkModuleTest {
     fun `body disconnect fails download without retry`() = runBlocking {
         MockWebServer().use { server ->
             server.start()
-            server.enqueue(MockResponse().setBody("x".repeat(100_000)).setBodyDelay(100, TimeUnit.MILLISECONDS)
-                .setSocketPolicy(SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY))
-            val file = File.createTempFile("webdav-disconnect-", ".zip").apply { deleteOnExit() }
-            withUploader(server) { uploader ->
-                val error = runCatching { uploader.downloadBackup("a.zip", file) }.exceptionOrNull()
-                assertTrue(error is java.io.IOException)
+            // Advertise the complete size but close the socket after a fixed partial response.
+            val expectedBytes = 100_000
+            server.enqueue(
+                MockResponse()
+                    .setBody("x".repeat(expectedBytes / 2))
+                    .setHeader("Content-Length", expectedBytes)
+                    .setBodyDelay(100, TimeUnit.MILLISECONDS)
+                    .setSocketPolicy(SocketPolicy.DISCONNECT_AT_END),
+            )
+            val file = File.createTempFile("webdav-disconnect-", ".zip")
+            try {
+                withUploader(server) { uploader ->
+                    val error = runCatching { uploader.downloadBackup("a.zip", file) }.exceptionOrNull()
+                    assertTrue(error is java.io.IOException) {
+                        "Expected IOException after ${file.length()} bytes, got ${error?.stackTraceToString() ?: "success"}"
+                    }
+                    assertTrue(file.length() < expectedBytes)
+                }
+                assertEquals(1, server.requestCount)
+            } finally {
+                file.delete()
             }
-            assertEquals(1, server.requestCount)
         }
     }
 

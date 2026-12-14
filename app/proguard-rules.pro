@@ -1,4 +1,3 @@
--optimizationpasses 8
 -dontobfuscate
 -assumenosideeffects class kotlin.jvm.internal.Intrinsics {
 	public static void checkExpressionValueIsNotNull(...);
@@ -155,13 +154,10 @@
 -keep class org.skepsun.kototoro.aniyomi.util.ChildFirstPathClassLoader { *; }
 -keep class org.skepsun.kototoro.aniyomi.compat.** { *; }
 
-# IReader API classes
+# IReader extensions are separate APKs. The host supplies ireader.core.* to the
+# child-first loader, so retain the full API including constructors and members.
 -keep class ireader.** { *; }
 -keep interface ireader.** { *; }
--keepclassmembers class ireader.** {
-    public <init>(...);
-    public protected *;
-}
 
 # Tsundoku novel extension support
 # Tsundoku extensions are Tachiyomi-ABI novel APKs (eu.kanade.tachiyomi.** kept
@@ -175,12 +171,8 @@
     public protected *;
 }
 
-# Kototoro IReader bridge classes
+# IReader sources are instantiated through the host bridge by reflection.
 -keep class org.skepsun.kototoro.ireader.** { *; }
--keepclassmembers class org.skepsun.kototoro.ireader.** {
-    public <init>(...);
-    public protected *;
-}
 
 # Jsoup (used by ParsedHttpSource)
 -keep class org.jsoup.** { *; }
@@ -264,24 +256,6 @@
 -keep class org.skepsun.kototoro.scrobbling.bangumi.data.BangumiRepository { *; }
 -keep class org.skepsun.kototoro.tracking.discovery.** { *; }
 
-# IReader Extension Support
-# IReader extensions are separate APKs. ChildFirstPathClassLoader delegates
-# ireader.core.* to the parent (host app) ClassLoader, so these classes must
-# be preserved. The bridge classes use reflection to instantiate sources.
--keep class ireader.core.** { *; }
--keep interface ireader.core.** { *; }
--keepclassmembers class ireader.core.** {
-    public <init>(...);
-    public protected *;
-}
-
-# Keep the IReader bridge and model classes
--keep class org.skepsun.kototoro.ireader.** { *; }
--keepclassmembers class org.skepsun.kototoro.ireader.** {
-    public <init>(...);
-    public protected *;
-}
-
 # LNReader Plugin Support
 # LNReader uses QuickJS-kt to execute JS plugins. The bridge and model classes
 # must be preserved for serialization and reflection.
@@ -324,102 +298,10 @@
 # Cloudstream cs3 plugins are loaded dynamically via DexClassLoader and depend on
 # the host app's bundled runtime packages. Even with -dontobfuscate enabled,
 # R8 can still strip classes/members not referenced directly by the host app.
-# Keep only the runtime surface used by plugins and the host integration, not the full Cloudstream app shell.
+# The package includes plugin entry points, extractors and helpers referenced
+# only from external plugins. Keep this contract intact when changing dependencies.
 -keep class com.lagradost.cloudstream3.** { *; }
 -keep interface com.lagradost.cloudstream3.** { *; }
--keep class com.lagradost.cloudstream3.MainAPI { *; }
--keep class com.lagradost.cloudstream3.MainAPI$Companion { *; }
--keep class com.lagradost.cloudstream3.MainAPIKt { *; }
--keep class com.lagradost.cloudstream3.MainActivityKt { *; }
--keep class com.lagradost.cloudstream3.APIHolder { *; }
--keep class com.lagradost.cloudstream3.Prerelease { *; }
--keep class com.lagradost.cloudstream3.ProviderType { *; }
--keep class com.lagradost.cloudstream3.VPNStatus { *; }
--keep class com.lagradost.cloudstream3.TvType { *; }
--keep class com.lagradost.cloudstream3.DubStatus { *; }
--keep class com.lagradost.cloudstream3.Score { *; }
--keep class com.lagradost.cloudstream3.Tracker { *; }
--keep class com.lagradost.cloudstream3.TrackerType { *; }
--keep class com.lagradost.cloudstream3.ProvidersInfoJson { *; }
--keep class com.lagradost.cloudstream3.SettingsJson { *; }
--keep class com.lagradost.cloudstream3.MainPageData { *; }
--keep class com.lagradost.cloudstream3.MainPageRequest { *; }
--keep class com.lagradost.cloudstream3.HomePageList { *; }
--keep class com.lagradost.cloudstream3.HomePageResponse { *; }
--keep class com.lagradost.cloudstream3.SearchResponse { *; }
--keep class com.lagradost.cloudstream3.SearchResponseList { *; }
--keep class com.lagradost.cloudstream3.SearchQuality { *; }
--keep class com.lagradost.cloudstream3.MovieSearchResponse { *; }
--keep class com.lagradost.cloudstream3.TvSeriesSearchResponse { *; }
--keep class com.lagradost.cloudstream3.AnimeSearchResponse { *; }
--keep class com.lagradost.cloudstream3.LiveSearchResponse { *; }
--keep class com.lagradost.cloudstream3.LoadResponse { *; }
--keep class com.lagradost.cloudstream3.MovieLoadResponse { *; }
--keep class com.lagradost.cloudstream3.TvSeriesLoadResponse { *; }
--keep class com.lagradost.cloudstream3.AnimeLoadResponse { *; }
--keep class com.lagradost.cloudstream3.LiveStreamLoadResponse { *; }
--keep class com.lagradost.cloudstream3.TorrentLoadResponse { *; }
--keep class com.lagradost.cloudstream3.TorrentSearchResponse { *; }
--keep class com.lagradost.cloudstream3.Episode { *; }
--keep class com.lagradost.cloudstream3.EpisodeResponse { *; }
--keep class com.lagradost.cloudstream3.SeasonData { *; }
--keep class com.lagradost.cloudstream3.SubtitleFile { *; }
--keep class com.lagradost.cloudstream3.AudioFile { *; }
--keep class com.lagradost.cloudstream3.Actor { *; }
--keep class com.lagradost.cloudstream3.ActorData { *; }
--keep class com.lagradost.cloudstream3.ActorRole { *; }
--keep class com.lagradost.cloudstream3.ErrorLoadingException { *; }
--keep class com.lagradost.cloudstream3.syncproviders.SyncIdName { *; }
--keep class com.lagradost.cloudstream3.plugins.BasePlugin { *; }
--keep class com.lagradost.cloudstream3.plugins.BasePluginKt { *; }
--keep class com.lagradost.cloudstream3.plugins.Plugin { *; }
--keep class com.lagradost.cloudstream3.plugins.CloudstreamPlugin { *; }
--keep class com.lagradost.cloudstream3.plugins.PluginData { *; }
--keep class com.lagradost.cloudstream3.plugins.SitePlugin { *; }
--keep class com.lagradost.cloudstream3.utils.ExtractorApi { *; }
--keep class com.lagradost.cloudstream3.utils.ExtractorApiKt { *; }
--keep class com.lagradost.cloudstream3.utils.ExtractorLink { *; }
--keep class com.lagradost.cloudstream3.utils.DrmExtractorLink { *; }
--keep class com.lagradost.cloudstream3.utils.ExtractorLinkPlayList { *; }
--keep class com.lagradost.cloudstream3.utils.ExtractorLinkType { *; }
--keep class com.lagradost.cloudstream3.utils.DataStore { *; }
--keep class com.lagradost.cloudstream3.utils.DataStoreKt { *; }
--keep class com.lagradost.cloudstream3.utils.Editor { *; }
--keep class com.lagradost.cloudstream3.utils.PreferenceDelegate { *; }
--keep class com.lagradost.cloudstream3.utils.HlsPlaylistParser { *; }
--keep class com.lagradost.cloudstream3.utils.M3u8Helper { *; }
--keep class com.lagradost.cloudstream3.utils.M3u8Helper2 { *; }
--keep class com.lagradost.cloudstream3.utils.Qualities { *; }
--keep class com.lagradost.cloudstream3.utils.ShortLink { *; }
--keep class com.lagradost.cloudstream3.utils.SubtitleHelper { *; }
--keep class com.lagradost.cloudstream3.utils.SubtitleHelperKt { *; }
--keep class com.lagradost.cloudstream3.utils.SubtitleUtils { *; }
--keep class com.lagradost.cloudstream3.utils.AppUtils { *; }
--keep class com.lagradost.cloudstream3.utils.Coroutines { *; }
--keep class com.lagradost.cloudstream3.utils.Coroutines_jvmKt { *; }
--keep class com.lagradost.cloudstream3.utils.StringUtils { *; }
--keep class com.lagradost.cloudstream3.network.** { *; }
--keep class com.lagradost.cloudstream3.extractors.** { *; }
--keepclassmembers class com.lagradost.cloudstream3.MainAPI {
-    public <init>(...);
-    public protected *;
-}
--keepclassmembers class com.lagradost.cloudstream3.plugins.BasePlugin {
-    public <init>(...);
-    public protected *;
-}
--keepclassmembers class com.lagradost.cloudstream3.plugins.Plugin {
-    public <init>(...);
-    public protected *;
-}
--keepclassmembers class com.lagradost.cloudstream3.utils.ExtractorApi {
-    public <init>(...);
-    public protected *;
-}
--keepclassmembers class com.lagradost.cloudstream3.extractors.** {
-    public <init>(...);
-    public protected *;
-}
 
 -keep class com.lagradost.api.** { *; }
 -keep interface com.lagradost.api.** { *; }
@@ -551,9 +433,6 @@
     java.lang.Character$UnicodeBlock CJK_UNIFIED_IDEOGRAPHS*;
 }
 -keep,allowshrinking,allowobfuscation class com.equationl.** { *; }
--keep,allowshrinking,allowobfuscation class ai.djl.** { *; }
--keep,allowshrinking,allowobfuscation class ai.onnxruntime.** { *; }
-
 
 # Deep Java Library (DJL) tokenizers and sentencepiece
 -keep class ai.djl.** { *; }

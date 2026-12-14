@@ -464,13 +464,13 @@ internal fun parseBangumiBlogPage(html: String, mediaKind: String): TrackingComm
     if (listBlock.isBlank()) return TrackingCommunityPage(emptyList(), false)
     val items = listBlock.split("<div class=\"item").drop(1).take(15)
     val posts = items.mapIndexedNotNull { idx, item ->
-        val linkMatch = Regex("""<h2 class="title">\s*<a[^>]*href="(/blog/\d+|https?://bgm\.tv/blog/\d+)"[^>]*>([^<]+)</a>""", RegexOption.DOT_MATCHES_ALL).find(item)
+        val linkMatch = Regex("""<h2 class="title">\s*<a[^>]*href="(/blog/\d+|https?://bgm\.tv/blog/\d+)"[^>]*>([^<]+)</a>""").find(item)
             ?: Regex("""href="(/blog/\d+|https?://bgm\.tv/blog/\d+)"[^>]*>([^<]+)</a>""").find(item)
             ?: return@mapIndexedNotNull null
         val href = linkMatch.groupValues[1].trim()
         val title = linkMatch.groupValues[2].trim()
         val author = Regex("""href="/user/[^"]+"[^>]*>([^<]+)</a>""").find(item)?.groupValues?.get(1)?.trim() ?: "Bangumi"
-        val excerpt = Regex("""class="content"[^>]*>(.*?)</div>""", RegexOption.DOT_MATCHES_ALL)
+        val excerpt = Regex("""class="content"[^>]*>([\s\S]*?)</div>""")
             .find(item)?.groupValues?.get(1)?.let(::cleanTrackingDescription)?.trim().orEmpty()
         val subjectMatch = Regex("""href="/subject/(\d+)"[^>]*>([^<]+)</a>""").find(item)
         val subjectId = subjectMatch?.groupValues?.get(1)?.toLongOrNull()
