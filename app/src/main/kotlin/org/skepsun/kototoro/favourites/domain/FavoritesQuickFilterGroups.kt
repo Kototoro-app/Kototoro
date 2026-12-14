@@ -58,6 +58,16 @@ internal fun isVideoOnlyCategory(
     }
 }
 
+/** Apply chapter wording only in the explicit manga and novel tabs. */
+internal fun QuickFilter.forReadingContent(tab: BrowseGroupTab): QuickFilter {
+    if (tab != BrowseGroupTab.Content && tab != BrowseGroupTab.Novel) return this
+    return copy(items = items.map { chip ->
+        if (chip.data == ListFilterOption.Macro.NEW_CHAPTERS) {
+            chip.copy(titleResId = R.string.favourites_new_reading_chapters)
+        } else chip
+    })
+}
+
 /** Only relabel chips, preserving the option identity and checked state shared between tabs. */
 internal fun QuickFilter.forVideoContent(isVideo: Boolean): QuickFilter {
     if (!isVideo) return this
