@@ -296,7 +296,7 @@ fun KototoroContentCardGrid(
 
     val metadataText = if (!compactOverlay && resolvedUiPrefs.showExtraInfo) {
         val infoText = remember(item.manga.state, item.manga.chapters?.size, item.manga.tags,
-            renderModel.scoreText, context) { item.buildInfoText(context) }
+            item.source, item.useEpisodeCount, renderModel.scoreText, context) { item.buildInfoText(context) }
         remember(infoText, renderModel.subtitle) {
             listOfNotNull(infoText?.takeIf { it.isNotBlank() }, renderModel.subtitle?.takeIf { it.isNotBlank() })
                 .joinToString(separator = " · ")

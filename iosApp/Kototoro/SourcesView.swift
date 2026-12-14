@@ -494,7 +494,7 @@ struct SourceCatalogView: View {
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     NavigationLink(value: SourceCatalogRoute.market) {
-                        Label("插件市场", systemImage: "shippingbox")
+                        Label("仓库与扩展", systemImage: "shippingbox")
                     }.accessibilityIdentifier("sources.repositories")
                     displayMenu
                 }

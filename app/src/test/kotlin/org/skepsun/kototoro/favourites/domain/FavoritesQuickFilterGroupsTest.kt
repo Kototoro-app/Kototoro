@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.model.toChipModel
 import org.skepsun.kototoro.core.ui.widgets.ChipModel
+import org.skepsun.kototoro.explore.ui.model.BrowseGroupTab
 import org.skepsun.kototoro.favourites.domain.library.FavouriteCardRow
 import org.skepsun.kototoro.favourites.domain.library.FavouriteLibraryAllCategoryId
 import org.skepsun.kototoro.favourites.domain.library.FavouriteMembership
@@ -19,6 +20,19 @@ import org.skepsun.kototoro.parsers.model.ContentType
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblingStatus
 
 class FavoritesQuickFilterGroupsTest {
+
+    @Test
+    fun `chapter wording is scoped to explicit reading tabs`() {
+        val filter = buildFavoritesQuickFilter(listOf(ListFilterOption.Macro.NEW_CHAPTERS.toChipModel(true)))
+        listOf(BrowseGroupTab.Content, BrowseGroupTab.Novel).forEach { readingTab ->
+            val chip = filter.forReadingContent(readingTab).items.single()
+            assertEquals(R.string.favourites_new_reading_chapters, chip.titleResId)
+            assertSame(ListFilterOption.Macro.NEW_CHAPTERS, chip.data)
+            assertTrue(chip.isChecked)
+        }
+        assertSame(filter, filter.forReadingContent(BrowseGroupTab.All))
+        assertEquals(R.string.favourites_new_episodes, filter.forVideoContent(true).forReadingContent(BrowseGroupTab.Video).items.single().titleResId)
+    }
 
     @Test
     fun `video labels preserve selected options and do not change the reading filter`() {

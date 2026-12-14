@@ -3886,7 +3886,7 @@ class DesktopController(
         startAutoDriveSync()
     }
 
-    private suspend fun refreshAfterDriveSync() = gate.withLock {
+    internal suspend fun refreshAfterDriveSync() = gate.withLock {
         when (mutableState.value.screen) {
             DesktopScreen.LIBRARY, DesktopScreen.HISTORY -> reloadLibrarySnapshot()
             DesktopScreen.FEED, DesktopScreen.UPDATED -> loadFeedOnIo()

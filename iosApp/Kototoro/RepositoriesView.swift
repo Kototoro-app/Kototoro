@@ -8,92 +8,148 @@ struct RepositoriesView: View {
     @EnvironmentObject private var model: RepositoriesModel
     @EnvironmentObject private var library: LibraryModel
     @EnvironmentObject private var sources: SourcesModel
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Namespace private var marketTransition
-    @State private var showingManagement = false
-    @State private var stagedImport: RepositoryImportResult?
-    @State private var installOffer: RepositoryImportResult?
-    @State private var incomingHandled = false
     @State private var tab = 0
     @State private var query = ""
     @State private var searching = false
     @State private var addingRepository = false
     @State private var incomingReview: RepositoryImportResult?
     @State private var importingFile = false
+    @State private var stagedImport: RepositoryImportResult?
+    @State private var installOffer: RepositoryImportResult?
+    @State private var incomingHandled = false
     @State private var selection: ExtensionSelection?
     @State private var removingRepository: IosRepository?
     @AppStorage("extensions.filter.languages") private var storedLanguages = Data()
     @AppStorage("extensions.filter.ecosystem") private var ecosystem = ""
+    @AppStorage("extensions.filter.scope") private var scope = ExtensionScope.all
     @AppStorage("sources.showAdult") private var showAdult = false
     @State private var removingSite: IosSource?
     let incoming: String?
-    private let management: Bool
-    private var isMarket: Bool { tab == 0 && !management }
     /// Opens the add sheet with this repository kind preselected (the browse tab's "add site" entry uses TVBOX).
     let addKind: String?
 
     @State private var sourceScope = 0
-    init(incoming: String? = nil, addKind: String? = nil, startTab: Int = 0, management: Bool = false) {
-        self.incoming = incoming; self.addKind = addKind; self.management = management
+    init(incoming: String? = nil, addKind: String? = nil, startTab: Int = 0) {
+        self.incoming = incoming; self.addKind = addKind
         _tab = State(initialValue: startTab)
     }
 
-    private var mainContent: some View {
-        Group {
-            if isMarket {
-                PluginMarketContent(rows: model.rows, repositoriesEmpty: model.saved.isEmpty,
-                                    resuming: !showingManagement && !addingRepository && !shouldPresentOffer && selection == nil,
-                                    onAdd: { addingRepository = true },
-                                    onInspect: { row, key in selection = ExtensionSelection(id: row.id, runtimeKey: key) })
-            } else {
-                maintenanceList
-            }
-        }
-        .navigationTitle(isMarket ? "插件市场" : management ? "插件管理" : tab == 1 ? "仓库管理" : "管理来源")
-        .navigationBarTitleDisplayMode(.inline)
-        .navigationBarBackButtonHidden(management)
-        .toolbar {
-            if isMarket {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        showingManagement = true
-                    } label: {
-                        Image(systemName: "shippingbox")
-                            .overlay(alignment: .topTrailing) {
-                                if model.updatesCount > 0 {
-                                    Text(model.updatesCount > 99 ? "99+" : String(model.updatesCount))
-                                        .font(.caption2.bold()).foregroundStyle(.white)
-                                        .padding(.horizontal, 4).padding(.vertical, 2)
-                                        .background(Color.accentColor, in: .capsule)
-                                        .offset(x: 9, y: -7)
-                                }
-                            }
+    private var filter: ExtensionFilter {
+        ExtensionFilter(query: query, ecosystem: ecosystem, languages: selectedLanguages,
+                        scope: scope, showAdult: showAdult)
+    }
+    private var visibleRows: [ExtensionSummary] { model.rows.filter(filter.matches) }
+
+    var body: some View {
+        content
+            .task(id: library.library == nil) {
+                guard library.library != nil else { return }
+                model.attach(library: library.library, sources: sources)
+                if !incomingHandled, let incoming {
+                    incomingHandled = true
+                    let result = await model.importLink(incoming, kind: RepositoryLink.automatic)
+                    switch result {
+                    case .confirmVideo, .chooseKind:
+                        incomingReview = result
+                        addingRepository = true
+                    default: installOffer = result
                     }
-                    .accessibilityLabel("插件管理")
-                    .accessibilityValue(model.updatesCount > 0 ? "\(model.updatesCount) 项更新" : "")
-                    .accessibilityIdentifier("market.management")
-                    .matchedTransitionSource(id: "market.management", in: marketTransition)
                 }
-            } else if management {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("关闭", systemImage: "xmark", action: { dismiss() })
-                        .labelStyle(.iconOnly).accessibilityIdentifier("market.management.close")
-                }
+                await model.load(preserveMessage: incoming != nil)
             }
-        }
-        .navigationDestination(isPresented: $showingManagement) {
-            if reduceMotion {
-                RepositoriesView(management: true)
-            } else {
-                RepositoriesView(management: true)
-                    .navigationTransition(.zoom(sourceID: "market.management", in: marketTransition))
+            .refreshable { await model.load() }
+            .onAppear { if addKind != nil && !addingRepository && model.status == nil { addingRepository = true } }
+            .confirmationDialog("移除仓库？", isPresented: Binding(
+                get: { removingRepository != nil }, set: { if !$0 { removingRepository = nil } }
+            ), titleVisibility: .visible, presenting: removingRepository) { repository in
+                Button("移除仓库", role: .destructive) { Task { await model.remove(repository) } }
+            } message: { repository in
+                Text("移除“\(repository.title)”的仓库记录，已安装的扩展会保留。")
             }
-        }
+            .confirmationDialog("删除站点？", isPresented: Binding(get: { removingSite != nil },
+                                                              set: { if !$0 { removingSite = nil } }),
+                                titleVisibility: .visible, presenting: removingSite) { site in
+                Button("删除“\(site.title)”", role: .destructive) { Task { await sources.delete(site) } }
+            } message: { _ in
+                Text("站点的收藏与阅读记录会保留，重新导入后可继续使用。")
+            }
     }
 
-    private var presentedContent: some View {
-        mainContent.sheet(isPresented: $addingRepository, onDismiss: {
+    /// One page holds the three management lists; the segmented control switches between them without a new
+    /// screen, a transition or another repository load.
+    private var content: some View {
+        List {
+            if tab != 1 { filterSection }
+            if !library.missingSources.isEmpty {
+                Section {
+                    NavigationLink { MissingSourcesView() } label: {
+                        Label("补齐缺失来源（\(library.missingSources.count)）", systemImage: "shippingbox.and.arrow.backward")
+                    }.accessibilityIdentifier("repository.recovery")
+                }
+            }
+            if NativeSourceTransport.isFixtureRuntime {
+                Section {
+                    Label(NativeSourceTransport.fixtureInstallationMessage, systemImage: "info.circle")
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("repository.fixtureRuntime")
+                }
+            }
+            if model.error != nil || model.status != nil || model.busy {
+                Section { RepositoryStatusView(model: model) }
+            }
+            if tab == 0 { extensionSections }
+            else if tab == 2 { sourceSections }
+            else { repositorySections }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("仓库与扩展")
+        .navigationBarTitleDisplayMode(.inline)
+        .searchable(text: $query, isPresented: $searching, placement: .navigationBarDrawer(displayMode: .automatic),
+                    prompt: tab == 0 ? "搜索扩展、来源或语言" : tab == 2 ? "搜索来源" : "搜索仓库")
+        .safeAreaInset(edge: .top, spacing: 0) {
+            Picker("管理内容", selection: $tab) {
+                Text("源").tag(2)
+                Text("扩展").tag(0)
+                Text("仓库").tag(1)
+            }
+            .pickerStyle(.segmented)
+            .padding(.horizontal).padding(.vertical, 6)
+            .accessibilityIdentifier("repository.tabs")
+        }
+        .sensoryFeedback(.selection, trigger: tab)
+        .sensoryFeedback(.selection, trigger: scope)
+        .sensoryFeedback(.selection, trigger: sourceScope)
+        .toolbar {
+            if tab != 1 {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu("筛选", systemImage: hasFilters ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease") {
+                        Picker("生态", selection: $ecosystem) {
+                            Text("全部生态").tag("")
+                            ForEach(ExtensionEcosystem.allCases) { Text($0.title).tag($0.rawValue) }
+                        }
+                        Toggle("显示成人内容", isOn: $showAdult)
+                        if hasFilters {
+                            Button("清除筛选") { resetFilter() }
+                                .accessibilityIdentifier("extension.filters.reset")
+                        }
+                    }.accessibilityIdentifier("extension.filters")
+                }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu("添加", systemImage: "plus") {
+                    Button("添加仓库", systemImage: "link.badge.plus") { addingRepository = true }
+                        .accessibilityIdentifier("repository.add")
+                    Button("从文件安装", systemImage: "doc.badge.plus") { importingFile = true }
+                        .disabled(model.busy || NativeSourceTransport.isFixtureRuntime)
+                        .accessibilityIdentifier("repository.importFile")
+                    Link(destination: URL(string: "https://skepsun.github.io/kototoro-repo-hub/")!) {
+                        Label("查找仓库", systemImage: "safari")
+                    }
+                }.disabled(library.library == nil || model.busy)
+                    .accessibilityIdentifier("repository.actions")
+            }
+        }
+        .sheet(isPresented: $addingRepository, onDismiss: {
             installOffer = stagedImport
             stagedImport = nil
             incomingReview = nil
@@ -101,6 +157,8 @@ struct RepositoriesView: View {
             AddRepositoryView(model: model, initialAddress: incoming ?? "", initialKind: addKind ?? RepositoryLink.automatic,
                               review: incomingReview) { result in
                 stagedImport = result
+                // A native site lives in the repository list; show it where the user just added it.
+                if case .saved(let kind, _, _) = result, kind == "TVBOX" { tab = 1 }
             }
         }
         .sheet(isPresented: Binding(
@@ -119,38 +177,69 @@ struct RepositoriesView: View {
             case .failure(let error): model.reportError(error.localizedDescription)
             }
         }
+        // Switching lists clears only the search text; the repository is loaded once by `task` above.
+        .onChange(of: tab) { _, _ in query = ""; searching = false }
     }
 
-    var body: some View {
-        presentedContent.task(id: library.library == nil) {
-            guard library.library != nil else { return }
-            model.attach(library: library.library, sources: sources)
-            if !incomingHandled, let incoming {
-                incomingHandled = true
-                let result = await model.importLink(incoming, kind: RepositoryLink.automatic)
-                switch result {
-                case .confirmVideo, .chooseKind:
-                    incomingReview = result
-                    addingRepository = true
-                default: installOffer = result
+    private var filterSection: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 10) {
+                if tab == 0 {
+                    // “可安装” no longer has a chip of its own; an older saved value falls back to 全部.
+                    Picker("扩展状态", selection: Binding(
+                        get: { scope == .available ? .all : scope }, set: { scope = $0 }
+                    )) {
+                        Text(ExtensionScope.all.title).tag(ExtensionScope.all)
+                        Text(ExtensionScope.installed.title).tag(ExtensionScope.installed)
+                        Text(ExtensionScope.updates.title).tag(ExtensionScope.updates)
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("extension.scope")
+                } else {
+                    Picker("来源状态", selection: $sourceScope) {
+                        Text("全部").tag(0); Text("已启用").tag(1); Text("未启用").tag(2)
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("source.scope")
+                }
+                GlassEffectContainer(spacing: 8) {
+                    HStack(spacing: 8) {
+                        Menu {
+                            Button("全部语言") { setLanguages([]) }
+                                .accessibilityIdentifier("extension.language.all")
+                            Section("可多选，匹配任一种语言") {
+                                ForEach(languages, id: \.self) { code in
+                                    Toggle(ExtensionLanguage.title(code), isOn: languageBinding(code))
+                                        .accessibilityIdentifier("extension.language.option.\(code)")
+                                }
+                            }
+                        } label: {
+                            Label(languageSelectionTitle, systemImage: "globe")
+                        }.menuActionDismissBehavior(.disabled)
+                            .buttonStyle(.glass).controlSize(.small)
+                            .accessibilityLabel(String(localized: "筛选语言，当前") + (selectedLanguageTitles.isEmpty
+                                ? String(localized: "全部语言") : selectedLanguageTitles.joined(separator: "、")))
+                            .accessibilityIdentifier("extension.language")
+                        if !selectedLanguages.isEmpty {
+                            Button("重置") { setLanguages([]) }
+                                .font(.subheadline).accessibilityIdentifier("extension.language.reset")
+                        }
+                        // The ecosystem choice lives in the toolbar menu and persists; show it here so a list
+                        // narrowed to one ecosystem never looks like missing extensions.
+                        if let selected = ExtensionEcosystem(rawValue: ecosystem) {
+                            Button { ecosystem = "" } label: {
+                                Label(selected.title, systemImage: "xmark.circle.fill")
+                            }
+                            .buttonStyle(.glass).controlSize(.small)
+                            .accessibilityLabel("仅显示\(selected.title)，点按清除")
+                            .accessibilityIdentifier("extension.ecosystem.clear")
+                        }
+                        Spacer()
+                    }
                 }
             }
-            if !management { await model.load(preserveMessage: incoming != nil) }
-        }
-        .refreshable { await model.load() }
-        .onAppear { if addKind != nil && !addingRepository && model.status == nil { addingRepository = true } }
-        .confirmationDialog("移除仓库？", isPresented: Binding(
-            get: { removingRepository != nil }, set: { if !$0 { removingRepository = nil } }
-        ), titleVisibility: .visible, presenting: removingRepository) { repository in
-            Button("移除仓库", role: .destructive) { Task { await model.remove(repository) } }
-        } message: { repository in
-            Text("移除“\(repository.title)”的仓库记录，已安装的扩展会保留。")
-        }
-        .confirmationDialog("删除站点？", isPresented: Binding(get: { removingSite != nil }, set: { if !$0 { removingSite = nil } }),
-                            titleVisibility: .visible, presenting: removingSite) { site in
-            Button("删除“\(site.title)”", role: .destructive) { Task { await sources.delete(site) } }
-        } message: { _ in
-            Text("站点的收藏与阅读记录会保留，重新导入后可继续使用。")
+            .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+            .listRowBackground(Color.clear)
         }
     }
 
@@ -197,137 +286,7 @@ struct RepositoriesView: View {
         }
     }
 
-    private var maintenanceList: some View {
-        List {
-            if !management && tab == 2 {
-                Section {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Picker("来源状态", selection: $sourceScope) {
-                            Text("全部").tag(0); Text("已启用").tag(1); Text("未启用").tag(2)
-                        }
-                        .pickerStyle(.segmented)
-                        .accessibilityIdentifier("source.scope")
-                        GlassEffectContainer(spacing: 8) {
-                            HStack(spacing: 8) {
-                                Menu {
-                                    Button("全部语言") { setLanguages([]) }
-                                        .accessibilityIdentifier("extension.language.all")
-                                    Section("可多选，匹配任一种语言") {
-                                        ForEach(languages, id: \.self) { code in
-                                            Toggle(ExtensionLanguage.title(code), isOn: languageBinding(code))
-                                                .accessibilityIdentifier("extension.language.option.\(code)")
-                                        }
-                                    }
-                                } label: {
-                                    Label(languageSelectionTitle, systemImage: "globe")
-                                }.menuActionDismissBehavior(.disabled)
-                                    .buttonStyle(.glass).controlSize(.small)
-                                    .accessibilityLabel(String(localized: "筛选语言，当前") + (selectedLanguageTitles.isEmpty
-                                        ? String(localized: "全部语言") : selectedLanguageTitles.joined(separator: "、")))
-                                    .accessibilityIdentifier("extension.language")
-                                if !selectedLanguages.isEmpty {
-                                    Button("重置") { setLanguages([]) }
-                                        .font(.subheadline).accessibilityIdentifier("extension.language.reset")
-                                }
-                                // The ecosystem choice lives in the toolbar menu and persists; show it here so a list
-                                // narrowed to one ecosystem never looks like missing extensions.
-                                if let selected = ExtensionEcosystem(rawValue: ecosystem) {
-                                    Button { ecosystem = "" } label: {
-                                        Label(selected.title, systemImage: "xmark.circle.fill")
-                                    }
-                                    .buttonStyle(.glass).controlSize(.small)
-                                    .accessibilityLabel("仅显示\(selected.title)，点按清除")
-                                    .accessibilityIdentifier("extension.ecosystem.clear")
-                                }
-                                Spacer()
-                            }
-                        }
-                    }
-                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-                    .listRowBackground(Color.clear)
-                }
-            }
-            if !library.missingSources.isEmpty {
-                Section {
-                    NavigationLink { MissingSourcesView() } label: {
-                        Label("补齐缺失来源（\(library.missingSources.count)）", systemImage: "shippingbox.and.arrow.backward")
-                    }.accessibilityIdentifier("repository.recovery")
-                }
-            }
-            if NativeSourceTransport.isFixtureRuntime {
-                Section {
-                    Label(NativeSourceTransport.fixtureInstallationMessage, systemImage: "info.circle")
-                        .font(.footnote).foregroundStyle(.secondary)
-                        .accessibilityIdentifier("repository.fixtureRuntime")
-                }
-            }
-            if model.error != nil || model.status != nil || model.busy {
-                Section { RepositoryStatusView(model: model) }
-            }
-            if management {
-                managementSections
-            } else if tab == 2 {
-                sourceSections
-            } else {
-                repositorySections
-            }
-        }
-        .listStyle(.insetGrouped)
-        .searchable(text: $query, isPresented: $searching, placement: .navigationBarDrawer(displayMode: .automatic),
-                    prompt: management ? "搜索已安装插件" : tab == 2 ? "搜索来源" : "搜索仓库")
-    }
-
-    @ViewBuilder private var managementSections: some View {
-        let installedRows = model.rows.filter {
-            $0.installed != nil && (query.isEmpty || $0.title.localizedCaseInsensitiveContains(query))
-        }
-        let updates = installedRows.filter { $0.state == .update }
-        let other = installedRows.filter { $0.state != .update }
-        if let progress = model.batchProgress {
-            Section {
-                Text("正在批量更新（\(progress.completed)/\(progress.total)）")
-                ProgressView(value: Double(progress.completed), total: Double(progress.total))
-                Button("取消") { model.cancelBatchUpdate() }
-            }
-        }
-        if !updates.isEmpty {
-            Section {
-                ForEach(updates) { extensionRow($0) }
-            } header: {
-                HStack {
-                    Text("可更新 · \(updates.count)")
-                    Spacer()
-                    if query.isEmpty && model.batchProgress == nil {
-                        Button("全部更新") { Task { await model.updateAll() } }
-                            .disabled(model.busy || model.isRefreshing || NativeSourceTransport.isFixtureRuntime)
-                    }
-                }
-            }
-        }
-        if !other.isEmpty {
-            Section(updates.isEmpty ? "已安装" : "其他已安装") {
-                ForEach(other) { extensionRow($0) }
-            }
-        }
-        if query.isEmpty {
-            Section {
-                Button("添加仓库", systemImage: "link.badge.plus") { addingRepository = true }
-                    .disabled(library.library == nil || model.busy)
-                    .accessibilityIdentifier("repository.add")
-                Button("从文件安装", systemImage: "doc.badge.plus") { importingFile = true }
-                    .disabled(model.busy || NativeSourceTransport.isFixtureRuntime)
-                    .accessibilityIdentifier("repository.importFile")
-                NavigationLink { RepositoriesView(startTab: 1) } label: {
-                    Label("仓库管理", systemImage: "square.stack")
-                }.accessibilityIdentifier("market.repositories")
-                NavigationLink { RepositoriesView(startTab: 2) } label: {
-                    Label("管理来源", systemImage: "list.bullet")
-                }.accessibilityIdentifier("market.sources")
-                Toggle("显示成人内容", isOn: $showAdult)
-            }
-        }
-    }
-
+    private var hasFilters: Bool { !ecosystem.isEmpty || !selectedLanguages.isEmpty || scope != .all }
     private var selectedLanguages: Set<String> {
         (try? JSONDecoder().decode(Set<String>.self, from: storedLanguages)) ?? []
     }
@@ -357,6 +316,120 @@ struct RepositoriesView: View {
             ExtensionLanguage.title($0).localizedStandardCompare(ExtensionLanguage.title($1)) == .orderedAscending
         }
     }
+    private func resetFilter() {
+        query = ""
+        ecosystem = ""
+        scope = .all
+        setLanguages([])
+    }
+
+    private struct PartitionedRows {
+        var updates: [ExtensionSummary] = []
+        var installed: [ExtensionSummary] = []
+        var availableGroups: [String: [ExtensionSummary]] = [:]
+        var availableLanguages: [String] = []
+
+        init(_ rows: [ExtensionSummary]) {
+            for row in rows {
+                if row.state == .update {
+                    updates.append(row)
+                } else if row.installed != nil {
+                    installed.append(row)
+                } else {
+                    let lang = row.isMultilingual ? "all" : (row.languages.first ?? "")
+                    availableGroups[lang, default: []].append(row)
+                }
+            }
+            availableLanguages = availableGroups.keys.sorted { ExtensionLanguage.title($0) < ExtensionLanguage.title($1) }
+        }
+    }
+
+    @ViewBuilder private var extensionSections: some View {
+        let rows = visibleRows
+        let partitioned = PartitionedRows(rows)
+        let updates = partitioned.updates
+        let installed = partitioned.installed
+        let availableGroups = partitioned.availableGroups
+        let availableLanguages = partitioned.availableLanguages
+        if model.isRefreshing {
+            Section { ProgressView("正在检查仓库…").accessibilityIdentifier("repository.refreshing") }
+        }
+        if !model.repositoryErrors.isEmpty {
+            Section {
+                Label("\(model.repositoryErrors.count) 个仓库暂时无法刷新", systemImage: "exclamationmark.arrow.triangle.2.circlepath")
+                    .font(.subheadline).foregroundStyle(.orange)
+                Button("查看仓库") { tab = 1 }
+            }
+        }
+        if rows.isEmpty && !model.isRefreshing {
+            Section {
+                ContentUnavailableView {
+                    Label(model.rows.isEmpty ? "发现更多内容" : "没有符合条件的扩展", systemImage: "shippingbox")
+                } description: {
+                    Text(model.rows.isEmpty ? "添加扩展仓库，获取漫画、小说和视频来源。" : "试试其他关键词，或调整语言与生态筛选。")
+                } actions: {
+                    if model.rows.isEmpty {
+                        Button("添加仓库") { addingRepository = true }.buttonStyle(.glassProminent)
+                    } else { Button("清除筛选") { resetFilter() }.buttonStyle(.glass) }
+                }.listRowBackground(Color.clear)
+            }
+        }
+        if let progress = model.batchProgress {
+            Section {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text("正在批量更新 (\(progress.completed + 1)/\(progress.total))：\(progress.currentTitle)")
+                            .font(.subheadline.weight(.medium))
+                            .lineLimit(1)
+                        Spacer()
+                        Button("取消") { model.cancelBatchUpdate() }
+                            .font(.caption)
+                            .buttonStyle(.glass)
+                            .controlSize(.small)
+                    }
+                    ProgressView(value: Double(progress.completed), total: Double(progress.total))
+                        .tint(.orange)
+                }
+                .padding(.vertical, 4)
+            }
+        }
+        if !updates.isEmpty {
+            Section {
+                ForEach(updates) { extensionRow($0) }
+            } header: {
+                HStack {
+                    Label("可更新 · \(updates.count)", systemImage: "arrow.triangle.2.circlepath")
+                        .foregroundStyle(.orange)
+                    Spacer()
+                    if model.batchProgress == nil {
+                        Button {
+                            Task { await model.updateAll() }
+                        } label: {
+                            Label("全部更新", systemImage: "arrow.triangle.2.circlepath.circle.fill")
+                                .font(.caption.bold())
+                        }
+                        .buttonStyle(.glassProminent)
+                        .tint(.orange)
+                        .controlSize(.small)
+                        .disabled(model.busy || NativeSourceTransport.isFixtureRuntime)
+                        .accessibilityIdentifier("extension.updateAll")
+                    }
+                }
+            }
+        }
+        if !installed.isEmpty {
+            Section("已安装 · \(installed.count)") { ForEach(installed) { extensionRow($0) } }
+        }
+        ForEach(availableLanguages, id: \.self) { language in
+            let group = availableGroups[language] ?? []
+            Section("\(ExtensionLanguage.title(language)) · \(group.count) 个可安装") {
+                ForEach(group) { extensionRow($0) }
+            }
+        }
+    }
+
     /// Every source with its switch, grouped by the extension or plugin providing it (native sites together),
     /// filtered by the same search, language, ecosystem and adult settings as the extension list.
     @ViewBuilder private var sourceSections: some View {
@@ -482,7 +555,6 @@ struct RepositoriesView: View {
         }
     }
 }
-
 private struct ExtensionSelection: Identifiable {
     let id: String
     var repositoryID: String? = nil
@@ -1072,372 +1144,5 @@ private struct ExtensionDetailsView: View {
                 }
         }.presentationDetents([.large])
             .onAppear { model.clearMessage() }
-    }
-}
-
-private struct PluginMarketSite: Identifiable {
-    let id: String
-    let title: String
-    let locale: String
-    let media: String
-    let active: IosSource?
-    let packages: [ExtensionSummary]
-    let runtimeKeys: [String: String]
-    let recommendation: MarketRecommendationEvidence?
-    let isAdult: Bool
-    var declaredIcon: URL? = nil
-
-    static func catalog(_ sources: [IosSource], _ rows: [ExtensionSummary], showAdult: Bool) -> [Self] {
-        let active = Dictionary(sources.filter { $0.kind != "local" && (showAdult || !$0.isAdult) }
-            .map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
-        let owners = Dictionary(grouping: rows.filter { $0.installed != nil }, by: \.packageName)
-        var entries = [String: Self]()
-        var represented = Set<String>()
-        for row in rows {
-            guard let catalog = row.available else { continue }
-            for site in catalog.sites {
-                let type = site.contentType ?? (row.ecosystem == "ANIYOMI" ? "VIDEO" :
-                    row.ecosystem == "TSUNDOKU" ? "NOVEL" : row.ecosystem == "MIHON" ? "MANGA" : "")
-                let siteIsAdult = MarketSiteSafety.isAdult(site, in: catalog, packageWarning: row.isAdult)
-                if !showAdult && siteIsAdult { continue }
-                let media = type.replacingOccurrences(of: "HENTAI_", with: "", options: .anchored)
-                let running = site.runtimeKey.flatMap { active[$0] }
-                // A provider shadowed by a different JAR is installed, but is not safe to open as this provider.
-                let owned = running.flatMap { source -> IosSource? in
-                    guard row.installed != nil, source.group == row.packageName else { return nil }
-                    return source
-                }
-                let candidate = URLComponents(string: site.homeURL)
-                let publicHost = candidate.flatMap { url -> String? in
-                    guard ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
-                          url.user == nil, url.password == nil, let host = url.host, !host.isEmpty else { return nil }
-                    return host.lowercased()
-                }
-                let key = publicHost.map { "host:\($0)|\(media)|\(site.locale)|\(candidate?.path ?? "")" }
-                    ?? (owned.map { "runtime:\($0.name)" }
-                        ?? "provider:\(row.id)|\(site.runtimeKey ?? site.title)|\(site.locale)|\(media)")
-                let previous = entries[key]
-                let providers = previous?.packages ?? []
-                var runtimeKeys = previous?.runtimeKeys ?? [:]
-                if let runtimeKey = site.runtimeKey { runtimeKeys[row.id] = runtimeKey }
-                let recommendation = siteIsAdult ? nil : MarketRecommendationEvidence.match(homeURL: site.homeURL,
-                    package: catalog, key: site.runtimeKey, media: media)
-                entries[key] = Self(id: key, title: previous?.title ?? site.title,
-                    locale: site.locale, media: media, active: previous?.active ?? owned,
-                    packages: providers.contains(where: { $0.id == row.id }) ? providers : providers + [row],
-                    runtimeKeys: runtimeKeys, recommendation: previous?.recommendation ?? recommendation,
-                    isAdult: previous?.isAdult == true || siteIsAdult,
-                    declaredIcon: previous?.declaredIcon ?? site.iconURL)
-                if let owned { represented.insert(owned.name) }
-            }
-        }
-        for source in active.values where !represented.contains(source.name) {
-            let id = "runtime:\(source.name)"
-            entries[id] = Self(id: id, title: source.title, locale: source.locale, media: source.mediaKind,
-                               active: source, packages: (owners[source.group] ?? []).filter { $0.ecosystem == source.ecosystem },
-                               runtimeKeys: [:], recommendation: nil, isAdult: source.isAdult)
-        }
-        return entries.values.sorted {
-            let order = $0.title.localizedStandardCompare($1.title)
-            return order == .orderedSame ? $0.id < $1.id : order == .orderedAscending
-        }
-    }
-
-    var icon: (ecosystem: String, url: URL?) {
-        let package = packages.first
-        // A multi-source package icon is not a website icon. In particular, a JAR index may not ship an icon.
-        let individualIcon = package.flatMap { row in
-            row.ecosystem != "JAR" && row.available?.sites.count == 1 ? row.iconURL : nil
-        }
-        return (package?.ecosystem ?? active?.ecosystem ?? "", individualIcon)
-    }
-}
-
-private struct PluginMarketContent: View {
-    @EnvironmentObject private var sources: SourcesModel
-    @EnvironmentObject private var model: RepositoriesModel
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
-    @Environment(\.scenePhase) private var scenePhase
-    @AppStorage("sources.showAdult") private var showAdult = false
-    @State private var catalog = [PluginMarketSite]()
-    @State private var query = ""
-    @State private var media = ""
-    @State private var paused = false
-    @State private var railVisible = false
-    @State private var lastRandom: String?
-    @State private var selected: PluginMarketSite?
-    @State private var opened: SourceRoute?
-    @FocusState private var searching: Bool
-    let rows: [ExtensionSummary]
-    let repositoriesEmpty: Bool
-    let resuming: Bool
-    let onAdd: () -> Void
-    let onInspect: (ExtensionSummary, String?) -> Void
-
-    private var visible: [PluginMarketSite] {
-        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return catalog.filter {
-            (media.isEmpty || $0.media == media) &&
-            (text.isEmpty ? $0.active.map { !sources.isEnabled($0) } != false :
-                $0.title.localizedCaseInsensitiveContains(text) || $0.locale.localizedCaseInsensitiveContains(text))
-        }
-    }
-
-    private var featured: [PluginMarketSite] {
-        let eligible = catalog.filter { site in
-            guard site.recommendation != nil, (media.isEmpty || site.media == media),
-                  !site.isAdult, site.active?.isAdult != true else { return false }
-            if let active = site.active { return !sources.isEnabled(active) }
-            // An installed, inactive provider belongs in management, not a discovery rail.
-            return site.packages.contains { $0.installed == nil && $0.permitsInstallation }
-        }
-        return MarketRecommendationEvidence.ranked(eligible,
-            language: Locale.preferredLanguages.first ?? "", id: \.id, locale: \.locale, evidence: \.recommendation)
-    }
-
-    var body: some View {
-        List {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
-                TextField("搜索网站", text: $query)
-                    .focused($searching).submitLabel(.search).onSubmit { searching = false }
-                    .accessibilityIdentifier("market.search")
-                    .accessibilityAddTraits(.isSearchField)
-                if !query.isEmpty {
-                    Button("清除", systemImage: "xmark.circle.fill") { query = "" }
-                        .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
-                }
-            }
-            .padding(.horizontal, 12).frame(minHeight: 40)
-            .background(Color(uiColor: .secondarySystemBackground), in: .capsule)
-            .listRowSeparator(.hidden)
-            if model.error != nil || model.busy || model.status != nil {
-                Section { RepositoryStatusView(model: model) }
-            }
-            if repositoriesEmpty && catalog.isEmpty && !model.isRefreshing {
-                ContentUnavailableView {
-                    Label("添加你的第一个仓库", systemImage: "globe")
-                } description: {
-                    Text("导入仓库后，就能查找其中的网站。不会自动安装扩展。")
-                } actions: {
-                    Button("粘贴仓库链接", action: onAdd).buttonStyle(.glassProminent)
-                        .accessibilityIdentifier("repository.add")
-                    Link("查找仓库", destination: URL(string: "https://skepsun.github.io/kototoro-repo-hub/")!)
-                }
-                .listRowBackground(Color.clear)
-            } else {
-                if query.isEmpty && !searching && !featured.isEmpty {
-                    Section {
-                        hero
-                    }
-                    .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-                }
-                let types = ["MANGA", "NOVEL", "VIDEO"].filter { value in catalog.contains { $0.media == value } }
-                if types.count > 1 {
-                    Picker("内容类型", selection: $media) {
-                        Text("全部").tag("")
-                        ForEach(types, id: \.self) { Text(SourcesView.kindName($0)).tag($0) }
-                    }.pickerStyle(.segmented)
-                    .listRowBackground(Color.clear)
-                }
-                if !visible.isEmpty {
-                    Section("网站") {
-                        ForEach(visible) { site in
-                            Button { open(site) } label: {
-                                HStack(spacing: 12) {
-                                    ExtensionIcon(ecosystem: site.icon.ecosystem, title: site.title, url: site.icon.url,
-                                                  declaredURL: site.declaredIcon, cachedSource: site.active)
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text(site.title).font(.headline)
-                                        let text = [site.media.isEmpty ? "" : SourcesView.kindName(site.media),
-                                                    site.locale.isEmpty ? "" : ExtensionLanguage.title(site.locale)]
-                                            .filter { !$0.isEmpty }.joined(separator: " · ")
-                                        if !text.isEmpty { Text(text).font(.caption).foregroundStyle(.secondary) }
-                                        if let source = site.active, sources.isEnabled(source) {
-                                            Text("已在内容源").font(.caption).foregroundStyle(.secondary)
-                                        }
-                                    }
-                                    Spacer()
-                                    action(site).font(.subheadline).foregroundStyle(Color.accentColor)
-                                }
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain).accessibilityIdentifier("market.site.\(site.id)")
-                        }
-                    }
-                } else if !query.isEmpty {
-                    ContentUnavailableView.search(text: query)
-                }
-                if query.isEmpty && media.isEmpty {
-                    let opaque = rows.filter { $0.available?.sites.isEmpty == true && $0.installed == nil && (showAdult || !$0.isAdult) }
-                    if !opaque.isEmpty {
-                        Section("安装后查看网站") {
-                            ForEach(opaque) { row in
-                                ExtensionRow(row: row, model: model) { onInspect(row, nil) }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        .listStyle(.plain)
-        .navigationDestination(item: $opened) { source in
-            if let runtime = sources.runtime { SourceBrowseView(runtime: runtime, source: source.source) }
-        }
-        .confirmationDialog("选择版本", isPresented: Binding(
-            get: { selected != nil }, set: { if !$0 { selected = nil } }
-        ), titleVisibility: .visible, presenting: selected) { site in
-            ForEach(site.packages) { row in
-                Button("\(row.ecosystemTitle) · \(row.available?.repositoryTitle ?? row.title)") {
-                    onInspect(row, site.runtimeKeys[row.id])
-                }
-            }
-        } message: { site in
-            Text(site.title)
-        }
-        .onAppear(perform: rebuild)
-                .onReceive(model.$rows) { updated in rebuild(updated) }
-        .onChange(of: sources.catalogRevision) { rebuild() }
-        .onChange(of: showAdult) { rebuild() }
-    }
-
-    private func rebuild() { rebuild(rows) }
-
-    private func rebuild(_ updatedRows: [ExtensionSummary]) {
-        catalog = PluginMarketSite.catalog(sources.sources, updatedRows, showAdult: showAdult)
-        if !media.isEmpty && !catalog.contains(where: { $0.media == media }) { media = "" }
-    }
-
-    private var hero: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("找网站").font(.largeTitle.bold())
-                    Text("\(catalog.count) 个网站").font(.subheadline).foregroundStyle(.secondary)
-                }
-                Spacer()
-                HStack(spacing: 4) {
-                    if !reduceMotion && !voiceOver && featured.count >= 9 {
-                        Button { paused.toggle() } label: {
-                            Image(systemName: paused ? "play.fill" : "pause.fill").frame(width: 44, height: 44)
-                        }.accessibilityLabel(paused ? "继续动画" : "暂停动画")
-                    }
-                    Button {
-                        let pool = featured.filter { $0.id != lastRandom }
-                        if let next = (pool.isEmpty ? featured : pool).randomElement() {
-                            lastRandom = next.id
-                            open(next)
-                        }
-                    } label: {
-                        Image(systemName: "shuffle").frame(width: 44, height: 44)
-                    }.accessibilityLabel("随机发现")
-                }.buttonStyle(.plain)
-                    .background(.background, in: .capsule)
-                    .overlay { Capsule().strokeBorder(.quaternary, lineWidth: 1).allowsHitTesting(false) }
-            }.padding(.horizontal, 16)
-            if featured.count >= 9 {
-                ForEach(0..<3, id: \.self) { row in
-                    let sites = featured.enumerated().filter { $0.offset % 3 == row }.map(\.element)
-                    PluginMarketRail(sites: sites, right: row != 1,
-                                     moving: resuming && railVisible && !paused && !reduceMotion && !voiceOver &&
-                                        selected == nil && opened == nil && scenePhase == .active,
-                                     staticLayout: reduceMotion || voiceOver, onOpen: open)
-                }
-            } else {
-                PluginMarketRail(sites: featured, right: true, moving: false, staticLayout: true, onOpen: open)
-            }
-        }
-        .onScrollVisibilityChange(threshold: 0.25) { railVisible = $0 }
-    }
-
-    @ViewBuilder private func action(_ site: PluginMarketSite) -> some View {
-        if let source = site.active {
-            Text(sources.isEnabled(source) ? "打开" : "启用")
-        } else if site.packages.count > 1 {
-            Label("选择版本", systemImage: "chevron.right").labelStyle(.titleAndIcon)
-        } else if site.packages.first?.installed != nil {
-            Text("查看插件")
-        } else {
-            Text("安装")
-        }
-    }
-
-    private func open(_ site: PluginMarketSite) {
-        if let source = site.active {
-            if sources.isEnabled(source) { opened = SourceRoute(source: source) }
-            else {
-                Task {
-                    await sources.setEnabled([source], true)
-                    if sources.isEnabled(source) { opened = SourceRoute(source: source) }
-                }
-            }
-        } else if site.packages.count == 1, let row = site.packages.first {
-            onInspect(row, site.runtimeKeys[row.id])
-        } else if !site.packages.isEmpty {
-            selected = site
-        }
-    }
-}
-
-private struct PluginMarketRail: View {
-    let sites: [PluginMarketSite]
-    let right: Bool
-    let moving: Bool
-    let staticLayout: Bool
-    let onOpen: (PluginMarketSite) -> Void
-    @State private var width = CGFloat.zero
-    @State private var offsetSeconds = 0.0
-    @State private var startedAt: Date?
-
-    var body: some View {
-        Group {
-            if staticLayout {
-                ScrollView(.horizontal) { strip.padding(.horizontal, 16) }.scrollIndicators(.hidden)
-            } else {
-                TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !moving)) { context in
-                    let time = offsetSeconds + (moving ? startedAt.map { context.date.timeIntervalSince($0) } ?? 0 : 0)
-                    let phase = width > 0 ? CGFloat(max(0, time)) * 19 : 0
-                    let position = width > 0 ? phase.truncatingRemainder(dividingBy: width) : 0
-                    GeometryReader { viewport in
-                        // Fill wide iPad viewports without guessing chip sizes. Repeated copies are only visual.
-                        let copies = width > 0 ? max(2, Int(ceil(viewport.size.width / width)) + 1) : 2
-                        HStack(spacing: 0) {
-                            strip.padding(.trailing, 8).onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-                            ForEach(1..<copies, id: \.self) { _ in
-                                strip.padding(.trailing, 8).accessibilityHidden(true)
-                            }
-                        }.fixedSize(horizontal: true, vertical: false)
-                            .offset(x: right ? position - width : -position)
-                    }
-                }.frame(height: 44).clipped()
-            }
-        }
-        .onChange(of: moving, initial: true) {
-            let now = Date.now
-            if moving { startedAt = now }
-            else if let start = startedAt {
-                offsetSeconds += max(0, now.timeIntervalSince(start))
-                startedAt = nil
-            }
-        }
-    }
-
-    private var strip: some View {
-        HStack(spacing: 8) {
-            ForEach(sites) { site in
-                Button { onOpen(site) } label: {
-                    HStack(spacing: 6) {
-                        ExtensionIcon(ecosystem: site.icon.ecosystem, title: site.title, size: 22,
-                                      declaredURL: site.declaredIcon, cachedSource: site.active)
-                        Text(site.title).font(.subheadline.weight(.medium)).lineLimit(1)
-                    }.padding(.horizontal, 12).frame(minHeight: 40)
-                        .background(.background, in: .capsule)
-                        .overlay { Capsule().strokeBorder(.quaternary, lineWidth: 1).allowsHitTesting(false) }
-                }.buttonStyle(.plain)
-            }
-        }.fixedSize(horizontal: true, vertical: false)
     }
 }

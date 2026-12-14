@@ -97,7 +97,9 @@ fun ContentListModel.buildInfoText(context: Context): String? {
     val chapterCount = manga.chapters?.size
     if (chapterCount != null && chapterCount > 0) {
         val type = manga.source.getContentType()
-        val countRes = if (type == ContentType.VIDEO || type == ContentType.HENTAI_VIDEO) {
+        val usesEpisodes = (this as? ContentGridModel)?.useEpisodeCount == true ||
+            type == ContentType.VIDEO || type == ContentType.HENTAI_VIDEO
+        val countRes = if (usesEpisodes) {
             R.string.stats_episodes_count
         } else {
             R.string.chapters_count_info

@@ -496,6 +496,7 @@ class Media3VideoPlayerEngine(
             Player.STATE_ENDED -> VideoPlaybackStatus.ENDED
             else -> VideoPlaybackStatus.IDLE
         }
+        listeners.forEach { it.onBufferingChanged(currentStatus == VideoPlaybackStatus.BUFFERING) }
         if (playbackState == Player.STATE_READY) {
             val requestId = currentRequest?.requestId
             if (requestId != null && fileLoadedForRequest != requestId) {
@@ -539,7 +540,10 @@ class Media3VideoPlayerEngine(
             " httpCode=${it.responseCode} url=${sanitizeUrlForLog(it.dataSpec.uri.toString())}"
         }.orEmpty()
         Log.w(TAG, "Playback failed request=${currentRequest?.requestId}: $currentError$httpContext", error)
-        listeners.forEach { it.onPlaybackFailed(currentError) }
+        listeners.forEach {
+            it.onBufferingChanged(false)
+            it.onPlaybackFailed(currentError)
+        }
     }
 
     override fun onCues(cueGroup: CueGroup) {

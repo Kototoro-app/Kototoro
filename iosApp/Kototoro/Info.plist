@@ -2,6 +2,14 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <key>NSBonjourServices</key>
+    <array>
+        <string>_kototoro-pair._tcp</string>
+    </array>
+    <key>NSCameraUsageDescription</key>
+    <string>Scan a Kototoro pairing QR code from another device. Camera images are not saved or uploaded.</string>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Find Kototoro on your local network to pair devices and sync reading and playback progress.</string>
 	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>KototoroBuildConfiguration</key>

@@ -81,6 +81,8 @@
     <string name="notifications">Notifikasi</string>
     <string name="enabled_d_of_d">%1$d dari %2$d diaktifkan</string>
     <string name="new_chapters">Bab baru</string>
+    <string name="new_chapters">Bab baru</string>
+    <string name="favourites_new_reading_chapters">Bab baru</string>
     <string name="download">Unduh</string>
     <string name="notifications_settings">Pengaturan notifikasi</string>
     <string name="notification_sound">Suara notifikasi</string>
@@ -512,6 +514,7 @@
     <string name="source_enabled">Sumber yang diaktifkan</string>
     <string name="disable_nsfw_summary">Nonaktifkan sumber dewasa dan sembunyikan manga dewasa dari daftar jika memungkinkan</string>
     <string name="content_rating">Rating</string>
+    <string name="content_rating">Rating konten</string>
     <string name="backup_date_">Tanggal dicadangkan %s</string>
     <string name="available_d">Tersedia:%1$d</string>
     <string name="state">Status</string>
@@ -1490,7 +1493,7 @@
     <string name="filter_group_reading_status">Dibaca</string>
     <string name="filter_group_watching_status">Ditonton</string>
     <string name="filter_group_publication_status">Rilis</string>
-    <string name="filter_group_content_rating">Peringkat</string>
+    <string name="filter_group_content_rating">Rating konten</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>
     <string name="reading_status_planned">Direncanakan</string>
     <string name="reading_status_reading">Diikuti</string>
@@ -4163,8 +4166,8 @@
     <string name="community_picks_empty_title">Belum ada pilihan komunitas</string>
     <string name="community_popular">Favorit komunitas</string>
     <string name="community_popular_supporting">%1$s · %2$d peringkat</string>
-    <string name="community_rated">Diberi peringkat pembaca</string>
-    <string name="community_rated_note">Peringkat masih terlalu sedikit untuk grafik; ini semua karya yang sudah diberi peringkat pembaca</string>
+    <string name="community_rated">Diberi peringkat pengguna</string>
+    <string name="community_rated_note">Jumlah peringkat belum cukup untuk membuat grafik; berikut semua judul yang telah diberi peringkat pengguna</string>
     <string name="community_rating_be_first">Jadilah yang pertama memberi peringkat</string>
     <string name="community_rating_count">%1$d peringkat</string>
     <string name="community_rating_dialog_title">Beri peringkat karya ini</string>
@@ -4256,7 +4259,7 @@
     <string name="details_progress_below_one_percent">&lt;1%</string>
     <string name="details_rating_sync_to">Sinkronkan ke</string>
     <string name="details_rating_unavailable">Aktifkan komunitas atau hubungkan pelacak untuk memberi peringkat karya ini</string>
-    <string name="details_start_playing">Mulai memutar</string>
+    <string name="details_start_playing">Mulai menonton</string>
     <string name="details_summary_cards">Tampilkan kartu ringkasan</string>
     <string name="details_summary_cards_summary">Tampilkan fakta dan deskripsi judul dalam kartu bersudut bulat</string>
     <string name="details_tracking_community_score">Komunitas: %1$s</string>
@@ -4409,7 +4412,7 @@
     <string name="space_categories_in_use">Dengan favorit di Ruang ini</string>
     <string name="space_categories_shown_summary">%1$d dari %2$d ditampilkan</string>
     <string name="startup_page_restore">Pulihkan halaman terakhir</string>
-    <string name="suggestion_description_all">Campuran favorit yang akrab, cerita populer, dan penemuan baru.</string>
+    <string name="suggestion_description_all">Perpaduan favorit yang sudah dikenal, judul populer, dan penemuan baru.</string>
     <string name="suggestion_description_explore">Melangkah keluar dari genre yang akrab dan coba jenis cerita yang berbeda.</string>
     <string name="suggestion_description_new">Kedatangan baru dan cerita yang baru diperbarui.</string>
     <string name="suggestion_description_popular">Temukan yang populer di seluruh sumbermu.</string>
