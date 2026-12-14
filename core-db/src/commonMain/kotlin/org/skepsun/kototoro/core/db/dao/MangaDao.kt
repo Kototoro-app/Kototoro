@@ -64,8 +64,11 @@ abstract class MangaDao {
     @Query("SELECT * FROM manga WHERE source = :source AND public_url = :publicUrl LIMIT 1")
     abstract suspend fun findBySourceAndPublicUrl(source: String, publicUrl: String): MangaWithTags?
 
-    @Query("SELECT manga_id FROM manga WHERE source = :source AND public_url = :publicUrl LIMIT 2")
-    abstract suspend fun findIdsByExactSourceAndPublicUrl(source: String, publicUrl: String): List<Long>
+    data class LanIdentityRow(val id: Long, val source: String, val publicUrl: String)
+
+    // No public_url index: scan once per bounded group of URLs, rather than once per record.
+    @Query("SELECT manga_id AS id, source, public_url AS publicUrl FROM manga WHERE public_url IN (:urls)")
+    abstract suspend fun findLanIdentities(urls: List<String>): List<LanIdentityRow>
 
     /**
      * Primary-key probe for local novel folders without `index.json`: prefers an existing legacy

@@ -158,7 +158,12 @@ private fun LanSyncDialog(onClose: () -> Unit, viewModel: LanSyncSettingsViewMod
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (active != null) Text(stringResource(R.string.lan_sync_this_device, active.localLabel))
-                report?.let { Text(stringResource(R.string.lan_sync_complete, it.changed, it.skipped)) }
+                report?.let {
+                    Text(stringResource(R.string.lan_sync_summary, it.changed, it.unchanged))
+                    if (it.skipped > 0) {
+                        Text(stringResource(R.string.lan_sync_unmatched, it.missingWork, it.unavailableSource, it.ambiguousWork))
+                    }
+                }
                 message?.let { Text(stringResource(it)) }
                 when {
                     loading -> Text(stringResource(R.string.lan_sync_loading))

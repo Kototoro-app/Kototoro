@@ -4939,7 +4939,8 @@
     <string name="lan_sync_listen">Show this device’s sync address</string>
     <string name="lan_sync_enter_endpoint">Enter the other device’s address</string>
     <string name="lan_sync_choose_another">Choose another device</string>
-    <string name="lan_sync_complete">Sync complete: %1$d updated, %2$d unmatched.</string>
+    <string name="lan_sync_summary">Updated: %1$d. Same or newer progress on this device: %2$d.</string>
+    <string name="lan_sync_unmatched">Missing locally: %1$d. Source unavailable: %2$d. Multiple matches: %3$d. Enable the same sources and open missing titles here before syncing again.</string>
     <string name="lan_sync_failed">Could not sync. Check the paired device, address, and local network, then retry.</string>
     <string name="reader_translation_retry_enabled">Automatically retry translation</string>
     <string name="reader_translation_retry_enabled_summary">Retry temporary failures up to twice. The provider may charge for each request.</string>

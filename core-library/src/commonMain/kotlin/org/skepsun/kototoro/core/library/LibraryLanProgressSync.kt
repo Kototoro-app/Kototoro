@@ -21,7 +21,15 @@ suspend fun MangaDatabase.applySyncedHistory(localWorkId: Long, received: SyncHi
     return true
 }
 
-data class LanProgressImportResult(val changed: Int, val skipped: Int)
+data class LanProgressImportResult(
+    val changed: Int,
+    val unchanged: Int = 0,
+    val unavailableSource: Int = 0,
+    val missingWork: Int = 0,
+    val ambiguousWork: Int = 0,
+) {
+    val skipped: Int get() = unavailableSource + missingWork + ambiguousWork
+}
 
 /**
  * Shared database adapter. The app supplies a snapshot of configured online source IDs; a LAN
@@ -59,18 +67,31 @@ class LibraryLanProgressSync(private val database: MangaDatabase) {
         val batches = payloads.map(LanProgressCodec::decode)
         return database.useWriterConnection { connection -> connection.immediateTransaction {
             var changed = 0
-            var skipped = 0
-            for (remote in batches.asSequence().flatMap { it.entries.asSequence() }) {
-                val workId = if (remote.source in configuredOnlineSources) {
-                    database.getMangaDao().findIdsByExactSourceAndPublicUrl(remote.source, remote.publicUrl).singleOrNull()
-                } else null
-                if (workId == null) {
-                    skipped++
-                } else if (database.applySyncedHistory(workId, remote.progress)) {
-                    changed++
+            var unchanged = 0
+            var unavailableSource = 0
+            var missingWork = 0
+            var ambiguousWork = 0
+            val dao = database.getMangaDao()
+            val entries = batches.flatMap { it.entries }
+            val matches = entries.asSequence()
+                .filter { it.source in configuredOnlineSources }
+                .map { it.publicUrl }
+                .distinct()
+                .chunked(500)
+                .toList()
+                .flatMap { dao.findLanIdentities(it) }
+                .groupBy({ it.source to it.publicUrl }, { it.id })
+            for (remote in entries) {
+                val ids = matches[remote.source to remote.publicUrl]
+                when {
+                    remote.source !in configuredOnlineSources -> unavailableSource++
+                    ids == null -> missingWork++
+                    ids.size != 1 -> ambiguousWork++
+                    database.applySyncedHistory(ids.single(), remote.progress) -> changed++
+                    else -> unchanged++
                 }
             }
-            LanProgressImportResult(changed, skipped)
+            LanProgressImportResult(changed, unchanged, unavailableSource, missingWork, ambiguousWork)
         } }
     }
 }

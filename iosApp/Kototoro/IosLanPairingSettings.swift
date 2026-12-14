@@ -424,7 +424,11 @@ struct IosLanSyncSettings: View {
                 connectionSection(peer: peer, trust: trust, library: library)
             }
             if let report {
-                Text("同步完成：更新 \(report.changed) 条，未匹配 \(report.skipped) 条。")
+                Text("更新 \(report.changed) 条，本机已有相同或更新进度 \(report.unchanged) 条。")
+                if report.skipped > 0 {
+                    Text("本机未收录 \(report.missingWork) 条，来源不可用 \(report.unavailableSource) 条，匹配多个作品 \(report.ambiguousWork) 条。")
+                    Text("请先在本机启用相同来源并打开对应作品，再同步。").font(.footnote)
+                }
             }
             if let message { Text(message).foregroundStyle(.secondary) }
         }

@@ -226,7 +226,12 @@ private fun DesktopLanDialog(
                 val invite = invitation
                 val listening = endpoint
                 message?.let { Text(AndroidStrings[it]) }
-                report?.let { Text(lanText("lan_sync_complete", it.changed, it.skipped)) }
+                report?.let {
+                    Text(lanText("lan_sync_summary", it.changed, it.unchanged))
+                    if (it.skipped > 0) {
+                        Text(lanText("lan_sync_unmatched", it.missingWork, it.unavailableSource, it.ambiguousWork))
+                    }
+                }
                 when {
                     loading -> Text(AndroidStrings["lan_sync_loading"])
                     approval != null -> {
