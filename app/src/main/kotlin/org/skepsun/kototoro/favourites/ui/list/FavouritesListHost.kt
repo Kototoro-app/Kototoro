@@ -95,13 +95,16 @@ class FavouritesListHost internal constructor(
         .flowOn(Dispatchers.Default)
         .stateIn(container.listScope, SharingStarted.WhileSubscribed(5_000), container.isVideoScope.value)
 
+    private fun Flow<QuickFilter?>.withContentLabels(): Flow<QuickFilter?> =
+        combine(this, isVideoContent, currentGroupTab) { filter, isVideo, tab ->
+            filter?.forVideoContent(isVideo)?.forReadingContent(tab)
+        }
+
     /** Quick-filter chips of this category (inline tab bar). */
     val topQuickFilter: StateFlow<QuickFilter?> = quickFilter.appliedOptions
         .withSettings()
         .mapLatest { filters -> quickFilter.filterItem(filters) }
-        .combine(isVideoContent, currentGroupTab) { filter, isVideo, tab ->
-            filter?.forVideoContent(isVideo)?.forReadingContent(tab)
-        }
+        .withContentLabels()
         .stateIn(container.listScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /**
@@ -112,9 +115,7 @@ class FavouritesListHost internal constructor(
     val popupQuickFilter: StateFlow<QuickFilter?> = quickFilter.appliedOptions
         .withSettings()
         .mapLatest { filters -> quickFilter.filterItem(filters, ignoreVisibilitySetting = true) }
-        .combine(isVideoContent, currentGroupTab) { filter, isVideo, tab ->
-            filter?.forVideoContent(isVideo)?.forReadingContent(tab)
-        }
+        .withContentLabels()
         .stateIn(container.listScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /**
