@@ -38,6 +38,99 @@ class TranslationApiProviderCatalogTest {
 	}
 
 	@Test
+	fun `custom endpoint normalization resolves chat and models urls consistently`() {
+		// Bare host defaults to /v1/...
+		assertEquals(
+			"https://example.com/v1/chat/completions",
+			TranslationApiProviderCatalog.resolveChatEndpoint("CUSTOM", "https://example.com"),
+		)
+		assertEquals(
+			"https://example.com/v1/chat/completions",
+			TranslationApiProviderCatalog.resolveChatEndpoint("CUSTOM", "https://example.com/"),
+		)
+		assertEquals(
+			"https://example.com/v1/models",
+			TranslationApiSettingsSupport.buildModelsUrl("https://example.com", "CUSTOM"),
+		)
+		assertEquals(
+			"https://example.com/v1/models",
+			TranslationApiSettingsSupport.buildModelsUrl("https://example.com/", "CUSTOM"),
+		)
+
+		// Versioned/prefixed base path appends /chat/completions and /models
+		assertEquals(
+			"https://example.com/v1/chat/completions",
+			TranslationApiProviderCatalog.resolveChatEndpoint("CUSTOM", "https://example.com/v1"),
+		)
+		assertEquals(
+			"https://example.com/v1/models",
+			TranslationApiSettingsSupport.buildModelsUrl("https://example.com/v1", "CUSTOM"),
+		)
+		assertEquals(
+			"https://example.com/v2/chat/completions",
+			TranslationApiProviderCatalog.resolveChatEndpoint("CUSTOM", "https://example.com/v2/"),
+		)
+		assertEquals(
+			"https://example.com/v2/models",
+			TranslationApiSettingsSupport.buildModelsUrl("https://example.com/v2/", "CUSTOM"),
+		)
+
+		// Full chat/completions endpoint works for both chat and models (including custom version and query)
+		assertEquals(
+			"https://example.com/v2/chat/completions",
+			TranslationApiProviderCatalog.resolveChatEndpoint("CUSTOM", "https://example.com/v2/chat/completions/"),
+		)
+		assertEquals(
+			"https://example.com/v2/models",
+			TranslationApiSettingsSupport.buildModelsUrl("https://example.com/v2/chat/completions/", "CUSTOM"),
+		)
+		assertEquals(
+			"https://example.com/v1/chat/completions?api-version=2024-02-01",
+			TranslationApiProviderCatalog.resolveChatEndpoint(
+				"CUSTOM",
+				"https://example.com/v1/chat/completions?api-version=2024-02-01",
+			),
+		)
+		assertEquals(
+			"https://example.com/v1/models?api-version=2024-02-01",
+			TranslationApiSettingsSupport.buildModelsUrl(
+				"https://example.com/v1/chat/completions?api-version=2024-02-01",
+				"CUSTOM",
+			),
+		)
+
+		// Pasting /models endpoint resolves chat to /chat/completions
+		assertEquals(
+			"https://example.com/v1/chat/completions",
+			TranslationApiProviderCatalog.resolveChatEndpoint("CUSTOM", "https://example.com/v1/models"),
+		)
+		assertEquals(
+			"https://example.com/v1/models",
+			TranslationApiSettingsSupport.buildModelsUrl("https://example.com/v1/models", "CUSTOM"),
+		)
+
+		// LibreTranslate /translate endpoint is preserved unchanged
+		assertEquals(
+			"http://127.0.0.1:8080/translate",
+			TranslationApiProviderCatalog.resolveChatEndpoint("CUSTOM", "http://127.0.0.1:8080/translate"),
+		)
+	}
+
+	@Test
+	fun `custom exact paths stay compatible while versioned bases preserve encoded queries`() {
+		listOf(
+			"https://example.com/proxy/inference?route=one%2Ftwo",
+			"https://example.com/v1beta/models/my-model:generateContent?key=example",
+		).forEach { endpoint ->
+			assertEquals(endpoint, TranslationApiProviderCatalog.resolveChatEndpoint("CUSTOM", endpoint))
+		}
+		assertEquals(
+			"https://example.com/api/paas/v4/chat/completions?route=one%2Ftwo",
+			TranslationApiProviderCatalog.resolveChatEndpoint("CUSTOM", "https://example.com/api/paas/v4?route=one%2Ftwo"),
+		)
+	}
+
+	@Test
 	fun `preset providers use explicit secure chat and model endpoints`() {
 		TranslationApiProviderCatalog.providers.forEach { provider ->
 			assertTrue(provider.chatEndpoint.startsWith("https://"), provider.id)

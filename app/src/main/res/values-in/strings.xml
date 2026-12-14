@@ -4632,4 +4632,6 @@
     <string name="details_video_remaining_time">%1$s tersisa</string>
     <string name="browser_history_back">Kembali ke halaman sebelumnya</string>
     <string name="browser_history_forward">Maju ke halaman berikutnya</string>
+    <string name="reader_translation_retry_enabled">Coba ulang terjemahan otomatis</string>
+    <string name="reader_translation_retry_enabled_summary">Coba ulang hingga dua kali jika terjadi gangguan sementara. Penyedia dapat mengenakan biaya untuk setiap permintaan.</string>
 </resources>

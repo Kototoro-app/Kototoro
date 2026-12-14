@@ -2117,6 +2117,9 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
     val readerTranslationPipelineMode: org.skepsun.kototoro.core.prefs.ReaderTranslationPipelineMode
         get() = org.skepsun.kototoro.core.prefs.ReaderTranslationPipelineMode.TWO_STAGE
 
+    val readerTranslationRetryEnabled: Boolean
+        get() = prefs.getBoolean(KEY_READER_TRANSLATION_RETRY_ENABLED, false)
+
     val readerTranslationApiEndpoint: String
         get() = prefs.getString(KEY_READER_TRANSLATION_API_ENDPOINT, "") ?: ""
 
@@ -3616,6 +3619,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_READER_TRANSLATION_PIPELINE_MODE = "reader_translation_pipeline_mode"
         const val KEY_READER_TRANSLATION_API_ENDPOINT = "reader_translation_api_endpoint"
         const val KEY_READER_TRANSLATION_API_KEY = "reader_translation_api_key"
+        const val KEY_READER_TRANSLATION_RETRY_ENABLED = "reader_translation_retry_enabled"
         const val KEY_READER_TRANSLATION_API_MODEL = "reader_translation_api_model"
         const val KEY_READER_TRANSLATION_API_PROVIDER_PRESET = "reader_translation_api_provider_preset"
         const val KEY_READER_TRANSLATION_API_CUSTOM_HEADERS = "reader_translation_api_custom_headers"

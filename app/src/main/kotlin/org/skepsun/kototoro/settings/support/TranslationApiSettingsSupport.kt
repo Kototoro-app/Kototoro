@@ -33,14 +33,7 @@ object TranslationApiSettingsSupport {
 
     fun buildModelsUrl(endpoint: String, providerId: String? = null): String {
         TranslationApiProviderCatalog.find(providerId)?.let { return it.modelsEndpoint }
-        val trimmed = endpoint.trim().trimEnd('/')
-        return when {
-            trimmed.endsWith("/v1/chat/completions", ignoreCase = true) -> trimmed.removeSuffix("/v1/chat/completions") + "/v1/models"
-            trimmed.endsWith("/chat/completions", ignoreCase = true) -> trimmed.removeSuffix("/chat/completions") + "/models"
-            trimmed.endsWith("/v1", ignoreCase = true) -> "$trimmed/models"
-            trimmed.endsWith("/models", ignoreCase = true) -> trimmed
-            else -> "$trimmed/models"
-        }
+        return TranslationApiProviderCatalog.normalizeOpenAiModelsEndpoint(endpoint)
     }
 
     fun parseModelIds(body: String): List<String> {

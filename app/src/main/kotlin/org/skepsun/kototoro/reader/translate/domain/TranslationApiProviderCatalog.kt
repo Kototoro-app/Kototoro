@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.reader.translate.domain
 
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
 
 enum class TranslationApiAuthScheme {
@@ -75,7 +76,44 @@ object TranslationApiProviderCatalog {
     }
 
     fun resolveChatEndpoint(providerId: String?, customEndpoint: String): String {
-        return find(providerId)?.chatEndpoint ?: customEndpoint.trim()
+        find(providerId)?.let { return it.chatEndpoint }
+        return normalizeOpenAiChatEndpoint(customEndpoint, preserveCustomRoute = true)
+    }
+
+    private val versionedApiPath = Regex("""(?i)/v[0-9]+(?:[a-z][a-z0-9]*)?$""")
+
+    fun normalizeOpenAiChatEndpoint(rawEndpoint: String, preserveCustomRoute: Boolean = false): String {
+        val trimmed = rawEndpoint.trim()
+        if (trimmed.isBlank()) return ""
+        val url = trimmed.toHttpUrlOrNull() ?: return trimmed
+        val trimmedPath = url.encodedPath.trimEnd('/')
+        val lowerPath = trimmedPath.lowercase()
+        if (lowerPath.endsWith("/translate") || lowerPath.endsWith(":generatecontent")) {
+            return trimmed
+        }
+        val normalizedPath = when {
+            lowerPath.endsWith("/chat/completions") -> trimmedPath
+            lowerPath.endsWith("/models") -> trimmedPath.dropLast("/models".length) + "/chat/completions"
+            trimmedPath.isEmpty() -> "/v1/chat/completions"
+            preserveCustomRoute && !versionedApiPath.containsMatchIn(trimmedPath) -> return trimmed
+            else -> "$trimmedPath/chat/completions"
+        }
+        return url.newBuilder().encodedPath(normalizedPath).build().toString()
+    }
+
+    fun normalizeOpenAiModelsEndpoint(rawEndpoint: String): String {
+        val trimmed = rawEndpoint.trim()
+        if (trimmed.isBlank()) return ""
+        val url = trimmed.toHttpUrlOrNull() ?: return trimmed.trimEnd('/') + "/models"
+        val trimmedPath = url.encodedPath.trimEnd('/')
+        val lowerPath = trimmedPath.lowercase()
+        val normalizedPath = when {
+            lowerPath.endsWith("/models") -> trimmedPath
+            lowerPath.endsWith("/chat/completions") -> trimmedPath.dropLast("/chat/completions".length) + "/models"
+            trimmedPath.isEmpty() -> "/v1/models"
+            else -> "$trimmedPath/models"
+        }
+        return url.newBuilder().encodedPath(normalizedPath).build().toString()
     }
 
     fun applyAuthentication(builder: Request.Builder, providerId: String?, apiKey: String) {

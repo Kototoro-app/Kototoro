@@ -91,6 +91,7 @@ internal class ReaderTranslationCoordinator(
     private data class ApiBatchResult(
         val translations: Map<String, String>,
         val discoveredPairs: List<DictPair> = emptyList(),
+        val allowItemFallback: Boolean = true,
     )
 
     private data class ApiTranslationResult(
@@ -489,6 +490,7 @@ internal class ReaderTranslationCoordinator(
             }
             val batchMap = requestOpenAiBatch(batch, sourceLang, targetLang, glossary, promptOptions)
             discoveredPairs += batchMap.discoveredPairs
+            if (!batchMap.allowItemFallback) continue
             for (text in batch) {
                 val batchTranslation = batchMap.translations[text].orEmpty()
                 if (batchTranslation.isNotBlank()) {
@@ -510,7 +512,7 @@ internal class ReaderTranslationCoordinator(
         glossary: List<DictPair>,
         promptOptions: OpenAiPromptOptions?,
     ): ApiBatchResult {
-        if (texts.isEmpty()) return ApiBatchResult(emptyMap())
+        if (texts.isEmpty()) return ApiBatchResult(emptyMap(), allowItemFallback = false)
         val endpoint = resolveTranslationApiEndpoint()
         val apiKey = settings.readerTranslationApiKey.trim()
         val model = settings.readerTranslationApiModel.trim().ifBlank { defaultOpenAiModel }
@@ -552,20 +554,22 @@ internal class ReaderTranslationCoordinator(
                     apiKey,
                 )
                 applyCustomHeaders(requestBuilder)
-                val response = okHttpClient.newCall(requestBuilder.build()).await()
+                val response = TranslationApiRetry.executeWithRetry(
+                    okHttpClient, requestBuilder.build(), retryInference = settings.readerTranslationRetryEnabled,
+                )
                 response.use { resp ->
                     val rawBody = resp.body.readJsonTextUtf8()
                     if (!resp.isSuccessful) {
                         log { "openai batch request failed code=${resp.code} msg=${resp.message} body=${oneLine(rawBody, 300)}" }
-                        return@use ApiBatchResult(emptyMap())
+                        return@use ApiBatchResult(emptyMap(), allowItemFallback = false)
                     }
-                    if (rawBody.isBlank()) return@use ApiBatchResult(emptyMap())
-                    val json = runCatching { JSONObject(rawBody) }.getOrNull() ?: return@use ApiBatchResult(emptyMap())
+                    if (rawBody.isBlank()) return@use ApiBatchResult(emptyMap(), allowItemFallback = false)
+                    val json = runCatching { JSONObject(rawBody) }.getOrNull() ?: return@use ApiBatchResult(emptyMap(), allowItemFallback = false)
                     val content = extractOpenAiMessageContent(json).orEmpty()
-                    if (content.isBlank()) return@use ApiBatchResult(emptyMap())
+                    if (content.isBlank()) return@use ApiBatchResult(emptyMap(), allowItemFallback = false)
                     log { "openai batch raw reply=${oneLine(content, 400)}" }
                     val parsed = parseBatchTranslationJson(content, texts.size)
-                    if (parsed.isEmpty()) return@use ApiBatchResult(emptyMap())
+                    if (parsed.isEmpty()) return@use ApiBatchResult(emptyMap(), allowItemFallback = false)
                     val translations = LinkedHashMap<String, String>(texts.size)
                     val discoveredPairs = mutableListOf<DictPair>()
                     texts.forEachIndexed { index, text ->
@@ -579,7 +583,7 @@ internal class ReaderTranslationCoordinator(
         }.onFailure {
             if (it is kotlinx.coroutines.CancellationException) throw it
             log { "openai batch request failed size=${texts.size} err=${it.message.orEmpty()}" }
-        }.getOrDefault(ApiBatchResult(emptyMap()))
+        }.getOrDefault(ApiBatchResult(emptyMap(), allowItemFallback = false))
     }
 
     private suspend fun requestOpenAiSingle(
@@ -628,7 +632,9 @@ internal class ReaderTranslationCoordinator(
                     apiKey,
                 )
                 applyCustomHeaders(requestBuilder)
-                val response = okHttpClient.newCall(requestBuilder.build()).await()
+                val response = TranslationApiRetry.executeWithRetry(
+                    okHttpClient, requestBuilder.build(), retryInference = settings.readerTranslationRetryEnabled,
+                )
                 response.use { resp ->
                     val rawBody = resp.body.readJsonTextUtf8()
                     if (!resp.isSuccessful) {
@@ -865,7 +871,9 @@ internal class ReaderTranslationCoordinator(
         )
         applyCustomHeaders(requestBuilder)
         val request = requestBuilder.build()
-        val response = okHttpClient.newCall(request).await()
+        val response = TranslationApiRetry.executeWithRetry(
+            okHttpClient, request, retryInference = settings.readerTranslationRetryEnabled,
+        )
         response.use { resp ->
             if (!resp.isSuccessful) {
                 log { "api translate failed code=${resp.code} msg=${resp.message}" }

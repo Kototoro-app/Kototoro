@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
@@ -273,12 +275,21 @@ internal fun DesktopTranslationSettingsDialog(
         onDismissRequest = onDismiss,
         title = { Text(AndroidStrings["desktop_translation_settings"]) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Text(AndroidStrings["desktop_translation_config_help"])
                 DesktopTranslationField(draft.endpoint, "desktop_translation_endpoint") { draft = draft.copy(endpoint = it) }
                 DesktopTranslationField(draft.model, "desktop_translation_model") { draft = draft.copy(model = it) }
                 DesktopTranslationField(draft.target, "desktop_translation_target") { draft = draft.copy(target = it) }
                 DesktopTranslationField(draft.apiKey, "desktop_translation_api_key", secret = true) { draft = draft.copy(apiKey = it) }
+                ReaderOptionSwitchRow(
+                    label = AndroidStrings["reader_translation_retry_enabled"],
+                    checked = draft.retryEnabled,
+                    onCheckedChange = { draft = draft.copy(retryEnabled = it) },
+                )
+                Text(AndroidStrings["reader_translation_retry_enabled_summary"])
             }
         },
         confirmButton = {

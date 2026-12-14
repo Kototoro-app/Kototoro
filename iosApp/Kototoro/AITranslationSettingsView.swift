@@ -7,6 +7,7 @@ struct AITranslationSettingsView: View {
     @AppStorage(AITranslationSettings.consentKey) private var consented = false
     @AppStorage(AITranslationSettings.providerKey) private var provider = AITranslationSettings.defaultProvider
     @AppStorage(AITranslationSettings.customEndpointKey) private var endpoint = ""
+    @AppStorage(AITranslationSettings.retryKey) private var retryEnabled = false
     @AppStorage(AITranslationSettings.headersKey) private var headers = ""
     @AppStorage(AITranslationSettings.styleKey) private var styleID = AITranslationStyle.standardID
     @State private var confirming = false
@@ -60,6 +61,12 @@ struct AITranslationSettingsView: View {
                 Text("接口")
             } footer: {
                 Text("支持 OpenAI 兼容的 chat/completions 接口。API Key 只保存在本机钥匙串里。")
+            }
+            Section {
+                Toggle("自动重试翻译", isOn: $retryEnabled)
+                    .accessibilityIdentifier("settings.translation.ai.retry")
+            } footer: {
+                Text("遇到临时故障时最多重试两次。服务商可能会对每次请求计费。")
             }
             Section {
                 NavigationLink {

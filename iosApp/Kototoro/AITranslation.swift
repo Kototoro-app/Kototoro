@@ -13,6 +13,7 @@ struct AITranslationProvider: Identifiable, Equatable {
     let keyURL: String
 
     var chatURL: String { base.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/chat/completions" }
+    var modelsURL: String { base.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/models" }
 
     static let custom = "CUSTOM"
 
@@ -100,6 +101,7 @@ enum AITranslationSettings {
     static let consentKey = "translation.ai.consent"
     static let providerKey = "translation.ai.provider"
     static let customEndpointKey = "translation.ai.endpoint"
+    static let retryKey = "translation.ai.retryEnabled"
     static let headersKey = "translation.ai.headers"
     static let styleKey = "translation.ai.style"
     static let customStylesKey = "translation.ai.customStyles"
@@ -118,21 +120,38 @@ enum AITranslationSettings {
         return stored.isEmpty ? (AITranslationProvider.find(provider)?.model ?? "") : stored
     }
 
-    /// The chat endpoint: a preset's, or the typed one (a bare API root gets `/chat/completions`).
+    /// The chat endpoint: a preset's, or the typed one normalized to `/chat/completions`
+    /// (a bare origin without a path defaults to `/v1/chat/completions`).
     static func chatURL(provider: String, custom: String) -> URL? {
         if let preset = AITranslationProvider.find(provider) { return URL(string: preset.chatURL) }
-        var text = custom.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return nil }
-        while text.hasSuffix("/") { text.removeLast() }
-        if !text.hasSuffix("/chat/completions") { text += "/chat/completions" }
-        guard let url = URL(string: text), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
-              url.host != nil else { return nil }
-        return url
+        return normalizeCustomURL(custom, targetSuffix: "/chat/completions", alternateSuffix: "/models")
     }
 
     static func modelsURL(provider: String, custom: String) -> URL? {
-        guard let chat = chatURL(provider: provider, custom: custom) else { return nil }
-        return URL(string: chat.absoluteString.replacingOccurrences(of: "/chat/completions", with: "/models"))
+        if let preset = AITranslationProvider.find(provider) { return URL(string: preset.modelsURL) }
+        return normalizeCustomURL(custom, targetSuffix: "/models", alternateSuffix: "/chat/completions")
+    }
+
+    private static func normalizeCustomURL(_ custom: String, targetSuffix: String, alternateSuffix: String) -> URL? {
+        let text = custom.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty,
+              var components = URLComponents(string: text),
+              let scheme = components.scheme?.lowercased(), ["http", "https"].contains(scheme),
+              let host = components.host, !host.isEmpty else { return nil }
+        var path = components.percentEncodedPath
+        while path.hasSuffix("/") { path.removeLast() }
+        let lower = path.lowercased()
+        if lower.hasSuffix(targetSuffix) {
+            // Keep existing path.
+        } else if lower.hasSuffix(alternateSuffix) {
+            path = String(path.dropLast(alternateSuffix.count)) + targetSuffix
+        } else if path.isEmpty {
+            path = "/v1" + targetSuffix
+        } else {
+            path += targetSuffix
+        }
+        components.percentEncodedPath = path
+        return components.url
     }
 
     /// "Name: value" lines.
@@ -200,7 +219,8 @@ enum AITranslationSettings {
         let model = model(provider)
         guard !model.isEmpty, provider == AITranslationProvider.custom || !key.isEmpty else { return nil }
         return .init(url: url, apiKey: key, model: model, headers: headers(defaults.string(forKey: headersKey) ?? ""),
-                     style: style, bearerOnly: AITranslationProvider.find(provider) != nil)
+                     style: style, bearerOnly: AITranslationProvider.find(provider) != nil,
+                     retryEnabled: defaults.bool(forKey: retryKey))
     }
 
     /// AI translation is switched on, confirmed and set up.
@@ -252,6 +272,7 @@ struct AITranslationClient {
         var style: AITranslationStyle
         /// Presets authenticate with a bearer token; a custom endpoint also gets `X-API-Key`, as on Android.
         var bearerOnly: Bool
+        var retryEnabled = false
     }
 
     let configuration: Configuration
@@ -259,6 +280,9 @@ struct AITranslationClient {
 
     private static let batchLimit = 24
     private static let characterBudget = 4_000
+    private static let defaultMaxAttempts = 3
+    private static let baseRetryDelayNanoseconds: UInt64 = 600_000_000
+    private static let maxRetryDelayNanoseconds: UInt64 = 10_000_000_000
 
     /// Translations of [texts], in the same order; a text the model could not read comes back empty.
     func translate(_ texts: [String], source: Locale.Language?, target: Locale.Language,
@@ -296,7 +320,7 @@ struct AITranslationClient {
     static func models(url: URL, apiKey: String, headers: [(String, String)], bearerOnly: Bool) async throws -> [String] {
         var request = URLRequest(url: url, timeoutInterval: 30)
         authenticate(&request, apiKey: apiKey, headers: headers, bearerOnly: bearerOnly)
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await performWithRetry(session: .shared, request: request)
         try check(response, data)
         guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let items = root["data"] as? [[String: Any]] else { throw AITranslationError.badReply }
@@ -345,7 +369,11 @@ struct AITranslationClient {
         Self.authenticate(&request, apiKey: configuration.apiKey, headers: configuration.headers,
                           bearerOnly: configuration.bearerOnly)
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        let (data, response) = try await session.data(for: request)
+        // Inference may have been billed even if the response is lost. Only replay after opt-in.
+        let (data, response) = try await Self.performWithRetry(
+            session: session, request: request,
+            maxAttempts: configuration.retryEnabled ? Self.defaultMaxAttempts : 1
+        )
         try Self.check(response, data)
         guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let message = (root["choices"] as? [[String: Any]])?.first?["message"] as? [String: Any] else {
@@ -355,6 +383,71 @@ struct AITranslationClient {
         // Some providers answer with content parts.
         if let parts = message["content"] as? [[String: Any]] { return parts.compactMap { $0["text"] as? String }.joined() }
         throw AITranslationError.badReply
+    }
+
+    private static func isRetryableStatus(_ statusCode: Int) -> Bool {
+        statusCode == 408 || statusCode == 429 || (500...599).contains(statusCode)
+    }
+
+    private static let retryableInferenceStatuses: Set<Int> = [408, 429, 500, 502, 503, 504]
+
+    private static func isRetryableError(_ error: Error, inference: Bool) -> Bool {
+        if error is CancellationError { return false }
+        if let urlError = error as? URLError {
+            if inference {
+                return [.timedOut, .cannotConnectToHost, .networkConnectionLost].contains(urlError.code)
+            }
+            return urlError.code != .cancelled
+        }
+        return false
+    }
+
+    private static func canWaitForInferenceRetry(_ response: HTTPURLResponse) -> Bool {
+        guard let header = response.value(forHTTPHeaderField: "Retry-After") else { return true }
+        guard let seconds = UInt64(header.trimmingCharacters(in: .whitespaces)) else { return false }
+        return seconds <= maxRetryDelayNanoseconds / 1_000_000_000
+    }
+
+    private static func retryDelayNanoseconds(attemptIndex: Int, response: HTTPURLResponse?) -> UInt64 {
+        if let header = response?.value(forHTTPHeaderField: "Retry-After")?.trimmingCharacters(in: .whitespaces),
+           let seconds = UInt64(header) {
+            let clampedSeconds = min(seconds, maxRetryDelayNanoseconds / 1_000_000_000)
+            return clampedSeconds * 1_000_000_000
+        }
+        let shift = min(max(attemptIndex, 0), 10)
+        return min(baseRetryDelayNanoseconds << shift, maxRetryDelayNanoseconds)
+    }
+
+    private static func performWithRetry(
+        session: URLSession,
+        request: URLRequest,
+        maxAttempts: Int = defaultMaxAttempts
+    ) async throws -> (Data, URLResponse) {
+        let inference = request.httpMethod == "POST"
+        let boundedAttempts = min(defaultMaxAttempts, max(1, maxAttempts))
+        var lastError: Error?
+        for attempt in 1...boundedAttempts {
+            try Task.checkCancellation()
+            do {
+                let (data, response) = try await session.data(for: request)
+                if let http = response as? HTTPURLResponse,
+                   (inference ? retryableInferenceStatuses.contains(http.statusCode) : isRetryableStatus(http.statusCode)),
+                   (!inference || canWaitForInferenceRetry(http)),
+                   attempt < boundedAttempts {
+                    let delay = retryDelayNanoseconds(attemptIndex: attempt - 1, response: http)
+                    if delay > 0 { try await Task.sleep(nanoseconds: delay) }
+                    continue
+                }
+                return (data, response)
+            } catch {
+                if error is CancellationError { throw error }
+                lastError = error
+                guard isRetryableError(error, inference: inference), attempt < boundedAttempts else { throw error }
+                let delay = retryDelayNanoseconds(attemptIndex: attempt - 1, response: nil)
+                if delay > 0 { try await Task.sleep(nanoseconds: delay) }
+            }
+        }
+        throw lastError ?? AITranslationError.badReply
     }
 
     private static func authenticate(_ request: inout URLRequest, apiKey: String, headers: [(String, String)],
