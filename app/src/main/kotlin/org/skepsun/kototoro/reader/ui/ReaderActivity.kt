@@ -354,6 +354,7 @@ class ReaderActivity :
                     onNextChapter = { switchChapterBy(1) },
                     onSavePage = ::onSavePageClick,
                     onSavePageLongClick = ::onSavePageLongClick,
+                    onCropSave = ::onCropSaveClick,
                     onCropNote = ::onCropNoteClick,
                     onTimer = ::onScrollTimerClick,
                     onPages = {
@@ -1450,6 +1451,12 @@ class ReaderActivity :
     private fun onSavePageLongClick() {
         confirmCropAndSave {
             withSpreadPageChoice { page -> viewModel.cropAndSaveCurrentPage(pageSaveHelper, page) }
+        }
+    }
+
+    private fun onCropSaveClick() {
+        withSpreadPageChoice { page ->
+            viewModel.cropAndSaveCurrentPage(pageSaveHelper, page, asSeparateCopy = true)
         }
     }
 

@@ -154,6 +154,7 @@ fun ReaderSettingsScreen(
     val readerControlOptions = listOf(
         SettingsChoiceOption(ReaderControl.SCREEN_ROTATION, stringResource(R.string.screen_orientation)),
         SettingsChoiceOption(ReaderControl.SAVE_PAGE, stringResource(R.string.save_page)),
+        SettingsChoiceOption(ReaderControl.CROP_SAVE, stringResource(R.string.crop_and_save_page)),
         SettingsChoiceOption(ReaderControl.TIMER, stringResource(R.string.automatic_scroll)),
         SettingsChoiceOption(ReaderControl.BOOKMARK, stringResource(R.string.bookmark_add)),
         SettingsChoiceOption(ReaderControl.TRANSLATE, stringResource(R.string.novel_translate)),

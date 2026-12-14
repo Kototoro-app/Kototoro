@@ -94,6 +94,7 @@ internal fun ComposeReaderOptionsPanel(
     translationTaskPanelContent: @Composable () -> Unit = {},
     onDestinationChanged: (ReaderMenuDestination) -> Unit = {},
     onSettingsTabChanged: (ReaderSettingsTab) -> Unit = {},
+    onCropSave: (() -> Unit)? = null,
 ) {
     if (!state.visible) return
     val colors = mangaReaderPanelColors(state.background, isSystemInDarkTheme(), MaterialTheme.colorScheme)
@@ -113,6 +114,7 @@ internal fun ComposeReaderOptionsPanel(
     val bookmarkLabel = stringResource(if (isBookmarked) R.string.bookmark_remove else R.string.bookmark_add)
     val savePageLabel = stringResource(R.string.save_page)
     val cropNoteLabel = stringResource(R.string.crop_and_annotate)
+    val cropSaveLabel = stringResource(R.string.crop_and_save_page)
     val chaptersAndPagesLabel = stringResource(R.string.chapters_and_pages)
     val downloadChapterLabel = stringResource(R.string.reader_menu_download_chapter)
     val openBrowserLabel = stringResource(R.string.reader_menu_open_chapter_browser)
@@ -147,27 +149,43 @@ internal fun ComposeReaderOptionsPanel(
         title = title,
         subtitle = headerSubtitle,
         primaryPageActions = {
-            listOf(
-                ReaderDestinationActionItem(
-                    icon = if (isBookmarked) ReaderPanelIcons.BookmarkAdded else ReaderPanelIcons.Bookmark,
-                    label = bookmarkLabel,
-                    active = isBookmarked,
-                    testTag = "reader-page-action-bookmark",
-                    onClick = dismissAndRun(callbacks.onBookmark),
-                ),
-                ReaderDestinationActionItem(
-                    icon = ReaderPanelIcons.Save,
-                    label = savePageLabel,
-                    testTag = "reader-page-action-save",
-                    onClick = dismissAndRun(callbacks.onSavePage),
-                ),
-                ReaderDestinationActionItem(
-                    icon = ReaderPanelIcons.Crop,
-                    label = cropNoteLabel,
-                    testTag = "reader-page-action-crop",
-                    onClick = dismissAndRun(callbacks.onCropNote),
-                ),
-            )
+            buildList {
+                add(
+                    ReaderDestinationActionItem(
+                        icon = if (isBookmarked) ReaderPanelIcons.BookmarkAdded else ReaderPanelIcons.Bookmark,
+                        label = bookmarkLabel,
+                        active = isBookmarked,
+                        testTag = "reader-page-action-bookmark",
+                        onClick = dismissAndRun(callbacks.onBookmark),
+                    ),
+                )
+                add(
+                    ReaderDestinationActionItem(
+                        icon = ReaderPanelIcons.Save,
+                        label = savePageLabel,
+                        testTag = "reader-page-action-save",
+                        onClick = dismissAndRun(callbacks.onSavePage),
+                    ),
+                )
+                if (onCropSave != null) {
+                    add(
+                        ReaderDestinationActionItem(
+                            icon = ReaderPanelIcons.Crop,
+                            label = cropSaveLabel,
+                            testTag = "reader-page-action-crop-save",
+                            onClick = dismissAndRun(onCropSave),
+                        ),
+                    )
+                }
+                add(
+                    ReaderDestinationActionItem(
+                        icon = ReaderPanelIcons.Crop,
+                        label = cropNoteLabel,
+                        testTag = "reader-page-action-crop",
+                        onClick = dismissAndRun(callbacks.onCropNote),
+                    ),
+                )
+            }
         },
         secondaryActions = { navigator ->
             buildList {

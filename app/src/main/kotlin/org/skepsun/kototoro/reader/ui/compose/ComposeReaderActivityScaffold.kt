@@ -894,6 +894,7 @@ internal fun ComposeReaderActivityScaffold(
                 ComposeReaderOptionsPanel(
                     state = state.options,
                     callbacks = callbacks.options,
+                    onCropSave = callbacks.actions.onCropSave,
                     title = state.title,
                     subtitle = state.subtitle,
                     infoBarText = state.infoBar.text,
@@ -1559,6 +1560,7 @@ private fun ReaderControlFloatingButton(
             R.drawable.ic_screen_rotation
         }
         ReaderControl.SAVE_PAGE -> R.drawable.ic_save
+        ReaderControl.CROP_SAVE -> R.drawable.ic_crop
         ReaderControl.TIMER -> if (state.timerActive) R.drawable.ic_timer_run else R.drawable.ic_timer
         ReaderControl.BOOKMARK -> if (state.bookmarkAdded) R.drawable.ic_bookmark_added else R.drawable.ic_bookmark
         ReaderControl.TRANSLATE -> R.drawable.ic_translate
@@ -1570,6 +1572,7 @@ private fun ReaderControlFloatingButton(
             if (state.autoRotationEnabled) R.string.lock_screen_rotation else R.string.rotate_screen,
         )
         ReaderControl.SAVE_PAGE -> stringResource(R.string.save_page)
+        ReaderControl.CROP_SAVE -> stringResource(R.string.crop_and_save_page)
         ReaderControl.TIMER -> stringResource(R.string.automatic_scroll)
         ReaderControl.BOOKMARK -> stringResource(
             if (state.bookmarkAdded) R.string.bookmark_remove else R.string.bookmark_add,
@@ -1588,6 +1591,7 @@ private fun ReaderControlFloatingButton(
     val onClick: () -> Unit = when (control) {
         ReaderControl.SCREEN_ROTATION -> callbacks.onScreenRotation
         ReaderControl.SAVE_PAGE -> callbacks.onSavePage
+        ReaderControl.CROP_SAVE -> callbacks.onCropSave
         ReaderControl.TIMER -> { { callbacks.onTimer(false) } }
         ReaderControl.BOOKMARK -> callbacks.onBookmark
         ReaderControl.TRANSLATE -> callbacks.onTranslate
