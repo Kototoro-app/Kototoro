@@ -2386,9 +2386,9 @@ struct NovelReaderSettingsSheet: View {
                 NovelTranslationSettingsSection()
                 Section("边距") {
                     Stepper("左右 \(marginHorizontal)", value: $marginHorizontal,
-                            in: Int(limits.minMargin)...Int(limits.maxMargin), step: Int(limits.marginStep))
+                            in: Int(limits.minHorizontalMargin)...Int(limits.maxMargin), step: Int(limits.marginStep))
                     Stepper("上下 \(marginVertical)", value: $marginVertical,
-                            in: Int(limits.minMargin)...Int(limits.maxMargin), step: Int(limits.marginStep))
+                            in: Int(limits.minVerticalMargin)...Int(limits.maxMargin), step: Int(limits.marginStep))
                 }
             }
             .navigationTitle("阅读设置")

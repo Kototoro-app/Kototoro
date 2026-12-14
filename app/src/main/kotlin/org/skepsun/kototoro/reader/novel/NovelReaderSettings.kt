@@ -65,14 +65,14 @@ data class NovelReaderSettings(
             ),
             marginHorizontal = snapInt(
                 marginHorizontal,
-                MARGIN_RANGE.first,
-                MARGIN_RANGE.last,
+                HORIZONTAL_MARGIN_RANGE.first,
+                HORIZONTAL_MARGIN_RANGE.last,
                 MARGIN_STEP,
             ),
             marginVertical = snapInt(
                 marginVertical,
-                MARGIN_RANGE.first,
-                MARGIN_RANGE.last,
+                VERTICAL_MARGIN_RANGE.first,
+                VERTICAL_MARGIN_RANGE.last,
                 MARGIN_STEP,
             ),
             screenBrightness = screenBrightness?.coerceIn(SCREEN_BRIGHTNESS_RANGE),
@@ -124,7 +124,8 @@ data class NovelReaderSettings(
         val FONT_SIZE_RANGE = NovelReaderLimits.FONT_SIZE_RANGE
         val LINE_SPACING_RANGE = NovelReaderLimits.LINE_SPACING_RANGE
         val PARAGRAPH_SPACING_RANGE = NovelReaderLimits.PARAGRAPH_SPACING_RANGE
-        val MARGIN_RANGE = NovelReaderLimits.MARGIN_RANGE
+        val HORIZONTAL_MARGIN_RANGE = NovelReaderLimits.HORIZONTAL_MARGIN_RANGE
+        val VERTICAL_MARGIN_RANGE = NovelReaderLimits.VERTICAL_MARGIN_RANGE
         val SCREEN_BRIGHTNESS_RANGE = 0.1f..1f
 
         private const val PREF_NAME = "novel_reader_settings"
