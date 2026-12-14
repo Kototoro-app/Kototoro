@@ -94,6 +94,7 @@ final class IosLanPeerTrust {
     /** Listen for precisely one already approved peer; forget stops listening and closes its channels. */
     func withPairedListener<Value>(
         peer: String, on host: NWEndpoint.Host, port: NWEndpoint.Port = .any, interface: NWInterface,
+        advertiseSync: Bool = false,
         onState: @escaping @MainActor (NWListener.State, NWEndpoint.Port?) -> Void,
         process: @escaping @MainActor (LanProgressTlsChannel) async -> Void,
         use: (NWListener) async throws -> Value
@@ -110,6 +111,11 @@ final class IosLanPeerTrust {
                 await self.receive(peer: peer, channel: channel, process: process)
             }
         }
+        #if canImport(KototoroLanPakeNative)
+        if advertiseSync {
+            listener.service = IosNearbySync.advertise(listener: localPin, client: peer)
+        }
+        #endif
         let stop = {
             window.acceptsAnother = false
             window.channel?.cancel()

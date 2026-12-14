@@ -59,7 +59,7 @@ enum IosLanPeerSync {
     }
 }
 
-/** An already-paired peer, numeric on-link IPv4 only. No service discovery or PAKE dependency. */
+/** An already-paired peer, numeric on-link IPv4 only. Service discovery supplies only a routing hint, never trust. */
 @MainActor
 enum IosLanReconnect {
     static func connect(
@@ -78,7 +78,7 @@ enum IosLanReconnect {
 
     static func listen(
         trust: IosLanPeerTrust, peer: String, interface: NWInterface, library: IosLibrary,
-        enabledOnlineSources: [String], publish: @escaping @MainActor (String, UInt16) -> Void
+        enabledOnlineSources: [String], advertiseSync: Bool = false, publish: @escaping @MainActor (String, UInt16) -> Void
     ) async throws -> IosLanProgressReport {
         guard case .ipv4(let ip)? = IosLanOnLink.localHost(on: interface) else { throw LanTlsError.nonLocalEndpoint }
         let address = ip.rawValue.map(String.init).joined(separator: ".")
@@ -90,7 +90,7 @@ enum IosLanReconnect {
             } catch { /* scoped to this listener */ }
         }
         defer { deadline.cancel(); reply.finish() }
-        return try await trust.withPairedListener(peer: peer, on: .ipv4(ip), interface: interface, onState: { state, port in
+        return try await trust.withPairedListener(peer: peer, on: .ipv4(ip), interface: interface, advertiseSync: advertiseSync, onState: { state, port in
             switch state {
             case .ready:
                 if let port, port != .any { publish(address, port.rawValue) }
