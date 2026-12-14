@@ -29,6 +29,8 @@ private final class IosLanProgressSocket: IosLanProgressPipe {
     func cancel() { channel.cancel() }
 }
 
+private enum IosLanIncomingError: Error { case handshakeRejected }
+
 @MainActor
 enum IosLanPeerSync {
     /** The caller supplies an authenticated peer channel and the current enabled online catalog. */
@@ -39,8 +41,14 @@ enum IosLanPeerSync {
         try await withTaskCancellationHandler {
             defer { channel.cancel() }
             try Task.checkCancellation()
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                channel.start { continuation.resume(with: $0) }
+            do {
+                try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                    channel.start { continuation.resume(with: $0) }
+                }
+            } catch {
+                try Task.checkCancellation()
+                if initiator { throw error }
+                throw IosLanIncomingError.handshakeRejected
             }
             try Task.checkCancellation()
             return try await withCheckedThrowingContinuation { continuation in
@@ -105,7 +113,10 @@ enum IosLanReconnect {
                                                                enabledOnlineSources: enabledOnlineSources)
                 reply.yield(report)
                 reply.finish()
+            } catch IosLanIncomingError.handshakeRejected {
+                return false // Continue the existing wait, not a new deadline.
             } catch { reply.finish(throwing: error) }
+            return true
         }, use: { _ in
             var iterator = stream.makeAsyncIterator()
             guard let result = try await iterator.next() else { throw LanTlsError.closed }
