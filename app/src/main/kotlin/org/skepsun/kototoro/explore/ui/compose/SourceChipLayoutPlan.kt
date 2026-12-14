@@ -8,6 +8,14 @@ internal data class SourceChipLayoutPlan(
     val canToggle: Boolean,
 )
 
+internal enum class EmptySourceMarker { NONE, LABEL, TINT }
+
+internal fun emptySourceMarker(confirmed: Boolean, remainingWidth: Int, labelWidth: Int): EmptySourceMarker = when {
+    !confirmed -> EmptySourceMarker.NONE
+    remainingWidth >= labelWidth -> EmptySourceMarker.LABEL
+    else -> EmptySourceMarker.TINT
+}
+
 internal fun sourceChipCellWidth(width: Int, spacing: Int, columns: Int): Int =
     (width - (columns - 1) * spacing).coerceAtLeast(0) / columns
 

@@ -1,6 +1,7 @@
 package org.skepsun.kototoro.explore.ui.compose
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -63,8 +64,7 @@ internal data class SourceChipEntry(
     val source: ContentSourceItem,
     val title: String,
     val width: Dp,
-    val isConfirmedEmpty: Boolean,
-    val showEmptyBadge: Boolean,
+    val emptyMarker: EmptySourceMarker,
     val showPin: Boolean,
 )
 
@@ -140,13 +140,11 @@ internal fun rememberSourceChipRows(
                         val confirmedEmpty = source.source.mangaSource.name in confirmedEmptySources
                         val showPin = source.source.isPinned && baseWidth + pinWidth + nameSpace <= cellWidth
                         val used = baseWidth + if (showPin) pinWidth else 0
-                        val showBadge = confirmedEmpty && used + badgeWidth + nameSpace <= cellWidth
                         SourceChipEntry(
                             source = source,
                             title = source.source.mangaSource.getTitle(context),
                             width = cellWidth.toDp(),
-                            isConfirmedEmpty = confirmedEmpty,
-                            showEmptyBadge = showBadge,
+                            emptyMarker = emptySourceMarker(confirmedEmpty, cellWidth - used - nameSpace, badgeWidth),
                             showPin = showPin,
                         )
                     },
@@ -223,7 +221,7 @@ private fun SourceChip(
     // The plate only frames the letter/glyph stand-in; the source's own artwork is shown without a second frame.
     var showsArtwork by remember(actualSource.name) { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
-    val empty = if (entry.isConfirmedEmpty) {
+    val empty = if (entry.emptyMarker != EmptySourceMarker.NONE) {
         stringResource(R.string.source_empty_badge_short)
     } else {
         null
@@ -302,10 +300,18 @@ private fun SourceChip(
         .clip(shape)
         .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onLongClick)
         .then(semantics)
+    // Draw above either glass or solid surfaces without taking space from the title or pin.
+    val marker = if (entry.emptyMarker == EmptySourceMarker.TINT) {
+        Modifier.border(1.dp, colors.error, shape)
+            .then(if (isSelected) Modifier else Modifier.background(colors.error.copy(alpha = 0.12f), shape))
+    } else {
+        Modifier
+    }
     val content: @Composable () -> Unit = {
         Row(
             modifier = Modifier.width(entry.width)
                 .heightIn(min = chipMinHeight())
+                .then(marker)
                 .padding(start = SourceChipStartPadding, end = SourceChipEndPadding, top = 4.dp, bottom = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(SourceChipContentSpacing),
             verticalAlignment = Alignment.CenterVertically,
@@ -326,7 +332,7 @@ private fun SourceChip(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).clearAndSetSemantics { },
             )
-            if (entry.showEmptyBadge) EmptyBadge()
+            if (entry.emptyMarker == EmptySourceMarker.LABEL) EmptyBadge()
             if (entry.showPin) {
                 Icon(
                     painter = painterResource(R.drawable.ic_pin_small),
