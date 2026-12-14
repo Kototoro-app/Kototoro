@@ -36,6 +36,38 @@ class TrackingDiscoveryScopeResolverTest {
         capabilitiesMap[service] ?: caps(trending = false, search = false)
 
     @Test
+    fun `novel shelves use novel scope despite their manga API prefix`() {
+        for ((service, prefix) in listOf(ScrobblerService.MAL to "manga_", ScrobblerService.ANILIST to "al_manga_")) {
+            val novel = prefix + "novels"
+            val categories = caps(novel)
+            for (tab in BrowseGroupTab.getAllTabs()) {
+                val expected = tab == BrowseGroupTab.Novel || tab == BrowseGroupTab.All
+                assertEquals(expected, TrackingDiscoveryScopeResolver.isCategoryVisibleInTab(novel, service, tab))
+                assertEquals(expected, TrackingDiscoveryScopeResolver.servesTab(service, categories, tab))
+            }
+            assertTrue(TrackingDiscoveryScopeResolver.isCategoryVisibleInTab(prefix + "manhwa", service, BrowseGroupTab.Content))
+        }
+    }
+
+    @Test
+    fun `mixed book categories remain shared while manga shelves filter explicitly typed novels`() {
+        val service = ScrobblerService.BANGUMI
+        for (tab in listOf(BrowseGroupTab.Content, BrowseGroupTab.Novel)) {
+            assertTrue(TrackingDiscoveryScopeResolver.isCategoryVisibleInTab("book", service, tab))
+        }
+        val manga = TrackingSiteItem(ScrobblerService.MAL, 1L, "Novel title", mediaType = "manga")
+        val unknown = TrackingSiteItem(service, 2L, "Book")
+        val source = listOf(
+            manga, unknown,
+            TrackingSiteItem(ScrobblerService.MAL, 3L, "LN", url = "/manga/3", mediaType = "light_novel"),
+            TrackingSiteItem(ScrobblerService.ANILIST, 4L, "LN", mediaType = "NOVEL"),
+        )
+        assertEquals(listOf(manga, unknown), TrackingDiscoveryScopeResolver.visibleRecommendations(source, BrowseGroupTab.Content))
+        assertEquals(4, TrackingDiscoveryScopeResolver.visibleRecommendations(source, BrowseGroupTab.All).size)
+        assertEquals(4, TrackingDiscoveryScopeResolver.visibleRecommendations(source, null).size)
+    }
+
+    @Test
     fun `tmdb is excluded in manga and novel spaces and included in video space`() {
         val tmdbCaps = capabilitiesOf(ScrobblerService.TMDB)
         assertFalse(TrackingDiscoveryScopeResolver.servesTab(ScrobblerService.TMDB, tmdbCaps, BrowseGroupTab.Content))

@@ -48,6 +48,9 @@ class MALDiscoveryApi(private val httpClient: HttpClient, private val clientId: 
         val request = request(mediaType, "ranking").apply {
             url.parameters.append("ranking_type", rankingType)
             appendPagingAndDiscovery(mediaType, limit, offset, nsfw)
+            if (mediaType == MALMediaType.MANGA) {
+                url.parameters["fields"] = "${mediaType.discoveryFields},media_type"
+            }
         }
         return request.execute()
     }

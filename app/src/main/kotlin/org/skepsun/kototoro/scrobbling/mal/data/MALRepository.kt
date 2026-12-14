@@ -1304,7 +1304,8 @@ class MALRepository @Inject constructor(
             altName = originalTitle,
             cover = node.optJSONObject("main_picture")?.getStringOrNull("large"),
             url = "$BASE_WEB_URL/$mediaType/$id",
-            mediaType = mediaType,
+            mediaType = node.getStringOrNull("media_type")?.takeIf { it.contains("novel", ignoreCase = true) }
+                ?: mediaType,
             primaryTitle = originalTitle ?: title,
             secondaryTitle = secondaryTitle,
             subtitle = subtitle,

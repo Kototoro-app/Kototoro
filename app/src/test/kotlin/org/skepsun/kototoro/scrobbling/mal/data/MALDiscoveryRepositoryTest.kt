@@ -36,6 +36,15 @@ class MALDiscoveryRepositoryTest {
     }}]}"""
 
     @Test
+    fun `light novels keep their real format but still open on the manga endpoint`() = runBlocking {
+        coEvery { api.ranking(MALMediaType.MANGA, "all", 20, 0) } returns
+            """{"data":[{"node":{"id":11,"title":"LN","media_type":"light_novel"}}]}"""
+        val result = repository.getMangaRanking().single()
+        assertEquals("light_novel", result.mediaType)
+        assertEquals("https://myanimelist.net/manga/11", result.url)
+    }
+
+    @Test
     fun `search retains alternate title matching and anime display metadata`() = runBlocking {
         coEvery { api.search("日本語", 7, MALMediaType.ANIME) } returns anime
         val content = repository.findContent("日本語", 7, true).single()
