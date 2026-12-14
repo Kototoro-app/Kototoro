@@ -308,6 +308,7 @@
     <string name="notifications">Notifications</string>
     <string name="enabled_d_of_d" tools:ignore="PluralsCandidate">%1$d of %2$d on</string>
     <string name="new_chapters">New chapters</string>
+    <item type="string" name="favourites_new_reading_chapters">@string/new_chapters</item>
     <string name="download">Download</string>
     <string name="prepare_translation">Prepare translation</string>
     <string name="prepare_super_resolution">Prepare super resolution</string>

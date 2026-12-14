@@ -81,6 +81,7 @@
     <string name="notifications">Notifikasi</string>
     <string name="enabled_d_of_d">%1$d dari %2$d diaktifkan</string>
     <string name="new_chapters">Rilis baru</string>
+    <string name="favourites_new_reading_chapters">Bab baru</string>
     <string name="download">Unduh</string>
     <string name="notifications_settings">Pengaturan notifikasi</string>
     <string name="notification_sound">Suara notifikasi</string>
@@ -511,7 +512,7 @@
     <string name="color_correction_apply_text">Pengaturan ini dapat diterapkan secara menyeluruh atau hanya pada manga saat ini. Jika diterapkan secara menyeluruh, pengaturan pada manga tidak akan ditimpa.</string>
     <string name="source_enabled">Sumber yang diaktifkan</string>
     <string name="disable_nsfw_summary">Nonaktifkan sumber dewasa dan sembunyikan manga dewasa dari daftar jika memungkinkan</string>
-    <string name="content_rating">Peringkat konten</string>
+    <string name="content_rating">Rating konten</string>
     <string name="backup_date_">Tanggal dicadangkan %s</string>
     <string name="available_d">Tersedia:%1$d</string>
     <string name="state">Status</string>
@@ -1490,7 +1491,7 @@
     <string name="filter_group_reading_status">Dibaca</string>
     <string name="filter_group_watching_status">Ditonton</string>
     <string name="filter_group_publication_status">Rilis</string>
-    <string name="filter_group_content_rating">Peringkat</string>
+    <string name="filter_group_content_rating">Rating konten</string>
     <string name="filter_group_selected_count">%1$s · %2$d</string>
     <string name="reading_status_planned">Direncanakan</string>
     <string name="reading_status_reading">Diikuti</string>
