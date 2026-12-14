@@ -18,12 +18,12 @@ def command(*args):
 
 def published_notes(repository, tag):
     result = subprocess.run(
-        ["gh", "api", f"repos/{repository}/releases/tags/{quote(tag, safe='')}", "--jq", ".body // \"\""],
+        ["gh", "release", "view", tag, "-R", repository, "--json", "body", "--jq", ".body // \"\""],
         capture_output=True,
         text=True,
     )
     if result.returncode:
-        if "(HTTP 404)" in result.stderr:
+        if "(HTTP 404)" in result.stderr or result.stderr.strip() == "release not found":
             return ""
         raise SystemExit(result.stderr.strip())
     return result.stdout
@@ -62,6 +62,34 @@ def commit_lines(repository, head, base):
     return lines
 
 
+def previous_release(tag, head):
+    """Return a release tag and the matching code baseline without rewriting existing tags."""
+    nearest = subprocess.run(
+        ["git", "describe", "--tags", "--match", "v[0-9]*", f"--exclude={tag}", "--abbrev=0", head],
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+    ).stdout.strip()
+    if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag):
+        return nearest, None
+    stable = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+")
+    version = lambda name: tuple(map(int, name[1:].split(".")))
+    candidates = command("git", "tag", "--list", "v*").splitlines()
+    candidates = [name for name in candidates if stable.fullmatch(name) and version(name) < version(tag)]
+    if not candidates:
+        return nearest, None
+    latest = max(candidates, key=version)
+    if latest == nearest:
+        return nearest, None
+    # A branch history rewrite may preserve published tags on the old history. Use the exact same tree
+    # on the rewritten first-parent path, never a commit chosen by matching its message.
+    tree = command("git", "rev-parse", f"refs/tags/{latest}^{{tree}}")
+    history = command("git", "log", "--first-parent", "--format=%H %T", head)
+    for row in history.splitlines():
+        sha, candidate_tree = row.split()
+        if candidate_tree == tree:
+            return latest, sha
+    return nearest, None
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("tag")
@@ -76,15 +104,10 @@ def main():
 
     ref = args.ref or f"refs/tags/{args.tag}"
     head = command("git", "rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}")
-    previous = args.previous_tag
-    if previous is None:
-        previous = subprocess.run(
-            ["git", "describe", "--tags", "--match", "v[0-9]*", f"--exclude={args.tag}", "--abbrev=0", head],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            text=True,
-        ).stdout.strip()
-    base = command("git", "rev-parse", "--verify", f"refs/tags/{previous}^{{commit}}") if previous else None
+    previous, equivalent_base = (args.previous_tag, None) if args.previous_tag else previous_release(args.tag, head)
+    base = equivalent_base or (
+        command("git", "rev-parse", "--verify", f"refs/tags/{previous}^{{commit}}") if previous else None
+    )
 
     notes = os.environ.get("RELEASE_NOTES", "")
     if not notes.strip() and args.use_published_notes:
@@ -97,7 +120,10 @@ def main():
     sections = [notes] if notes else []
     if previous:
         comparison = f"{previous}...{args.tag}"
-        url = f"https://github.com/{args.repository}/compare/{quote(comparison, safe='.')}"
+        # Use the tree-identical reachable revision in the URL so GitHub's three-dot compare
+        # does not show the old branch history as new work.
+        compare_ref = f"{equivalent_base or previous}...{args.tag}"
+        url = f"https://github.com/{args.repository}/compare/{quote(compare_ref, safe='.')}"
         sections.append(f"**完整变更 / Full changelog:** [{comparison}]({url})")
     commits = "\n".join(commit_lines(args.repository, head, base))
     sections.append(f"<details>\n{COMMIT_SUMMARY}\n\n{commits}\n\n</details>")

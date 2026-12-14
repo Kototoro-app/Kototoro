@@ -48,11 +48,8 @@ jobs:
         if [ -n "$KEYSTORE_BASE64" ]; then
           echo "$KEYSTORE_BASE64" | base64 -d > release.keystore
         else
-          echo "No keystore found, creating debug keystore"
-          keytool -genkey -v -keystore release.keystore -alias release \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass password -keypass password \
-            -dname "CN=Debug, OU=Debug, O=Debug, L=Debug, S=Debug, C=US"
+          echo "::error::Official Android signing keystore is missing; refusing to publish a debug-signed update."
+          exit 1
         fi
     
     - name: Prepare checked LAN pairing component
@@ -119,6 +116,7 @@ jobs:
       uses: softprops/action-gh-release@v2
       with:
         tag_name: ${{ env.TAG_NAME }}
+        name: ${{ env.TAG_NAME }}
         files: |
           release/*.apk
         body_path: ${{ runner.temp }}/release-notes.md
