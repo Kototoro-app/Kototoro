@@ -63,10 +63,10 @@ android {
 		release {
 			// Only configure signing if properties are provided
 			if (project.hasProperty('RELEASE_STORE_FILE')) {
-				storeFile file(RELEASE_STORE_FILE)
-				storePassword RELEASE_STORE_PASSWORD
-				keyAlias RELEASE_KEY_ALIAS
-				keyPassword RELEASE_KEY_PASSWORD
+				storeFile = file(RELEASE_STORE_FILE)
+				storePassword = RELEASE_STORE_PASSWORD
+				keyAlias = RELEASE_KEY_ALIAS
+				keyPassword = RELEASE_KEY_PASSWORD
 			}
 		}
 	}
@@ -86,7 +86,7 @@ android {
 		testInstrumentationRunner 'org.skepsun.kototoro.HiltTestRunner'
 		androidResources {
 			// https://issuetracker.google.com/issues/408030127
-			generateLocaleConfig false
+			generateLocaleConfig = false
 		}
 		def localProperties = new Properties()
 		def localPropertiesFile = rootProject.file('local.properties')
@@ -118,7 +118,7 @@ android {
 	externalNativeBuild {
 		cmake {
 			path "src/main/cpp/CMakeLists.txt"
-			version "3.22.1"
+			version = "3.22.1"
 		}
 	}
 	buildTypes {
@@ -129,17 +129,17 @@ android {
 		release {
 			buildConfigField 'boolean', 'LAN_SYNC_AVAILABLE', lanSyncRelease ? 'true' : 'false'
 			minifyEnabled true
-			shrinkResources true
+			shrinkResources = true
 			proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
 			// Only apply signing config if it's properly configured
 			if (project.hasProperty('RELEASE_STORE_FILE')) {
-				signingConfig signingConfigs.release
+				signingConfig = signingConfigs.release
 			}
 		}
 		benchmark {
 			initWith release
 			buildConfigField 'boolean', 'LAN_SYNC_AVAILABLE', 'false'
-			signingConfig signingConfigs.debug
+			signingConfig = signingConfigs.debug
 			matchingFallbacks = ['release']
 		}
 		nightly {
@@ -150,18 +150,18 @@ android {
 	}
 	splits {
 		abi {
-			enable true
+			enable = true
 			reset()
 			include(*activeAbiFilters)
-			universalApk !debugOnlyAbiBuild
+			universalApk = !debugOnlyAbiBuild
 		}
 	}
 	buildFeatures {
-		viewBinding true
-		buildConfig true
-		compose true
+		viewBinding = true
+		buildConfig = true
+		compose = true
 		// AGP 9: resValues defaults to false; tg_backup_bot_token is injected via resValue.
-		resValues true
+		resValues = true
 	}
 	packaging {
 		jniLibs {
@@ -246,7 +246,7 @@ android {
 		androidTest.java.srcDirs += 'src/androidTest/kotlin/'
 	}
 	compileOptions {
-		coreLibraryDesugaringEnabled true
+		coreLibraryDesugaringEnabled = true
 		sourceCompatibility JavaVersion.VERSION_11
 		targetCompatibility JavaVersion.VERSION_11
 	}
@@ -275,16 +275,16 @@ android {
 		}
 	}
 	lint {
-		abortOnError true
-		checkReleaseBuilds false
+		abortOnError = true
+		checkReleaseBuilds = false
 		disable 'MissingTranslation', 'PrivateResource', 'SetJavaScriptEnabled', 'SimpleDateFormat'
 	}
 	def extendedPropertyTests = providers.gradleProperty('kototoro.extendedPropertyTests')
 		.map { it.toBoolean() }
 		.getOrElse(false)
 	testOptions {
-		unitTests.includeAndroidResources true
-		unitTests.returnDefaultValues true
+		unitTests.includeAndroidResources = true
+		unitTests.returnDefaultValues = true
 		unitTests.all {
 			useJUnitPlatform()
 			systemProperty 'kotest.framework.classpath.scanning.autoscan.disable', 'true'

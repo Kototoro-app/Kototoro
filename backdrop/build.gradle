@@ -8,12 +8,17 @@ plugins {
 kotlin {
     androidLibrary {
         namespace = 'com.kyant.backdrop'
-        compileSdk = 37
+        compileSdk {
+            version = release(37) {
+                minorApiLevel = 1
+            }
+        }
         minSdk = 26
     }
     jvm {
         compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11 }
     }
+    applyDefaultHierarchyTemplate()
     sourceSets {
         commonMain {
             // Retain patched common sources in place, restoring only the platform declarations.

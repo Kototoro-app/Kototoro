@@ -22,7 +22,7 @@ pluginManagement {
 		mavenCentral()
 		gradlePluginPortal()
 		maven {
-			url 'https://jitpack.io'
+			url = 'https://jitpack.io'
 			content {
 				includeGroupByRegex("com\\.github.*")
 			}
@@ -41,17 +41,17 @@ dependencyResolutionManagement {
 	repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
 	repositories {
 		google()
-		maven { url 'https://maven-central.storage-download.googleapis.com/maven2' }
+		maven { url = 'https://maven-central.storage-download.googleapis.com/maven2' }
 		mavenCentral()
 		maven {
-			url 'https://jitpack.io'
+			url = 'https://jitpack.io'
 			content {
 				includeGroupByRegex("com\\.github\\..*")
 				excludeGroup("com.github.bytedance")
 			}
 		}
 		maven {
-			url 'https://artifact.bytedance.com/repository/releases/'
+			url = 'https://artifact.bytedance.com/repository/releases/'
 			content {
 				includeGroup("com.github.bytedance")
 			}
