@@ -21,6 +21,7 @@ import org.skepsun.kototoro.explore.ui.model.BrowseGroupTab
 import org.skepsun.kototoro.explore.ui.model.SourceTag
 import org.skepsun.kototoro.core.prefs.ListMode
 import org.skepsun.kototoro.favourites.domain.FavoritesListQuickFilter
+import org.skepsun.kototoro.favourites.domain.forReadingContent
 import org.skepsun.kototoro.favourites.domain.forVideoContent
 import org.skepsun.kototoro.favourites.domain.isVideoOnlyCategory
 import org.skepsun.kototoro.favourites.domain.library.FavouriteCardRow
@@ -94,11 +95,16 @@ class FavouritesListHost internal constructor(
         .flowOn(Dispatchers.Default)
         .stateIn(container.listScope, SharingStarted.WhileSubscribed(5_000), container.isVideoScope.value)
 
+    private fun Flow<QuickFilter?>.withContentLabels(): Flow<QuickFilter?> =
+        combine(this, isVideoContent, currentGroupTab) { filter, isVideo, tab ->
+            filter?.forVideoContent(isVideo)?.forReadingContent(tab)
+        }
+
     /** Quick-filter chips of this category (inline tab bar). */
     val topQuickFilter: StateFlow<QuickFilter?> = quickFilter.appliedOptions
         .withSettings()
         .mapLatest { filters -> quickFilter.filterItem(filters) }
-        .combine(isVideoContent) { filter, isVideo -> filter?.forVideoContent(isVideo) }
+        .withContentLabels()
         .stateIn(container.listScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /**
@@ -109,7 +115,7 @@ class FavouritesListHost internal constructor(
     val popupQuickFilter: StateFlow<QuickFilter?> = quickFilter.appliedOptions
         .withSettings()
         .mapLatest { filters -> quickFilter.filterItem(filters, ignoreVisibilitySetting = true) }
-        .combine(isVideoContent) { filter, isVideo -> filter?.forVideoContent(isVideo) }
+        .withContentLabels()
         .stateIn(container.listScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /**
