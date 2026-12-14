@@ -80,6 +80,7 @@ import org.skepsun.kototoro.parsers.model.YEAR_MIN
 import org.skepsun.kototoro.parsers.model.YEAR_UNKNOWN
 import org.skepsun.kototoro.settings.sources.blacklist.GlobalTagBlacklistActivity
 import org.skepsun.kototoro.settings.sources.blacklist.GlobalTagBlacklistStatus
+import org.skepsun.kototoro.tracking.discovery.domain.bangumiBrowserCategory
 import java.util.Locale
 import java.util.TreeSet
 
@@ -457,13 +458,16 @@ private fun FilterSheetContent(
                 .verticalScroll(scrollState)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            GlobalTagBlacklistStatus(
-                blacklistedTagCount = blacklistedTagCount,
-                onClick = onOpenGlobalTagBlacklist,
-            )
+        ) sections@{
+            val tagsOnly = bangumiBrowserCategory(sourceName) != null
+            if (!tagsOnly) {
+                GlobalTagBlacklistStatus(
+                    blacklistedTagCount = blacklistedTagCount,
+                    onClick = onOpenGlobalTagBlacklist,
+                )
+            }
 
-            if (showHideInLibrary) {
+            if (showHideInLibrary && !tagsOnly) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -525,6 +529,10 @@ private fun FilterSheetContent(
                 onSetSavedFilterAutoEnabled = onSetSavedFilterAutoEnabled,
                 resolveErrorMessage = resolveErrorMessage,
             )
+
+            // Bangumi exposes only browser tags. A tag fetch failure must not appear
+            // under every unrelated field fed by the same filter-options request.
+            if (tagsOnly) return@sections
 
             LocaleSection(
                 title = LocalContext.current.getString(R.string.language),

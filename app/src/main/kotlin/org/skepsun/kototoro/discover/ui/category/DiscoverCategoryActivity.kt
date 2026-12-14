@@ -33,7 +33,9 @@ import org.skepsun.kototoro.core.ui.adaptive.tvIconButtonRing
 import org.skepsun.kototoro.core.ui.buttons.IconButton
 import org.skepsun.kototoro.filter.ui.FilterCoordinator
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
+import org.skepsun.kototoro.tracking.discovery.domain.bangumiBrowserCategory
 import org.skepsun.kototoro.tracking.discovery.domain.isTrackingDateDrivenCategory
+import org.skepsun.kototoro.tracking.discovery.domain.trackingCategorySourceName
 
 @AndroidEntryPoint
 class DiscoverCategoryActivity : BaseComposeActivity(), FilterCoordinator.Owner {
@@ -76,7 +78,7 @@ class DiscoverCategoryActivity : BaseComposeActivity(), FilterCoordinator.Owner 
                                     Icon(Icons.Outlined.Sort, contentDescription = getString(R.string.sort_by))
                                 }
                             }
-                            if (!isTrackingDateDrivenCategory(categoryId)) {
+                            if (bangumiBrowserCategory(trackingCategorySourceName(service, categoryId)) != null) {
                                 IconButton(
                                     onClick = { router.showFilterSheet() },
                                     modifier = Modifier.tvIconButtonRing(),

@@ -24,7 +24,12 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.core.prefs.AppSettings
+import org.skepsun.kototoro.parsers.model.ContentListFilter
+import org.skepsun.kototoro.parsers.model.ContentListFilterOptions
+import org.skepsun.kototoro.parsers.model.ContentSource
+import org.skepsun.kototoro.parsers.model.ContentTag
 import org.skepsun.kototoro.parsers.model.ContentType
+import org.skepsun.kototoro.parsers.model.SortOrder
 import org.skepsun.kototoro.scrobbling.anilist.data.AniListRepository
 import org.skepsun.kototoro.scrobbling.anilist.data.aniListReleasedDateFilter
 import org.skepsun.kototoro.scrobbling.bangumi.data.BangumiRepository
@@ -46,6 +51,8 @@ import org.skepsun.kototoro.tracking.discovery.domain.MetadataSearchFilter
 import org.skepsun.kototoro.tracking.discovery.domain.MetadataSeason
 import org.skepsun.kototoro.tracking.discovery.domain.MetadataSortOption
 import org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteCatalog
+import org.skepsun.kototoro.tracking.discovery.domain.bangumiBrowserCategory
+import org.skepsun.kototoro.tracking.discovery.domain.trackingCategorySourceName
 
 class DefaultTrackingSiteDiscoveryServiceSearchTest {
 
@@ -89,6 +96,67 @@ class DefaultTrackingSiteDiscoveryServiceSearchTest {
         cover = null,
         url = "https://example.test/$id",
     )
+
+    @Test
+    fun `unrelated rankings and schedules never fetch Bangumi tags or offer a second sort`() = runBlocking {
+        val sources = listOf(
+            ScrobblerService.ANILIST to "al_anime_trending",
+            ScrobblerService.MAL to "anime_all",
+            ScrobblerService.KITSU to "trending_anime",
+            ScrobblerService.SHIKIMORI to "anime",
+            ScrobblerService.BANGUMI to "calendar_2",
+            ScrobblerService.BANGUMI to "unknown",
+        )
+        for ((provider, category) in sources) {
+            val key = trackingCategorySourceName(provider, category)
+            assertEquals("TRACKING_${provider.name}_$category", key)
+            assertEquals(null, bangumiBrowserCategory(key))
+            val source = mockk<ContentSource> { every { name } returns key }
+            val repository = TrackingContentRepository(source, bangumiRepository)
+            assertTrue(repository.sortOrders.isEmpty())
+            assertTrue(repository.getFilterOptions().effectiveTagGroups.isEmpty())
+        }
+        coVerify(exactly = 0) { bangumiRepository.getBrowserFilterOptions(any(), any()) }
+    }
+
+    @Test
+    fun `Bangumi rankings keep their tags and toolbar date order`() = runBlocking {
+        val provider = ScrobblerService.BANGUMI
+        val rankings = service.getCapabilities(provider).discoveryCategories.filterNot { it.id == "calendar" }
+        for (ranking in rankings) {
+            assertEquals(ranking.id, bangumiBrowserCategory(trackingCategorySourceName(provider, ranking.id)))
+        }
+        val source = mockk<ContentSource> { every { name } returns trackingCategorySourceName(provider, "book") }
+        val tag = ContentTag("Example", "bgm|0|example", source)
+        val repository = TrackingContentRepository(source, bangumiRepository)
+        coEvery { bangumiRepository.getBrowserFilterOptions("book", source) } returns
+            ContentListFilterOptions(availableTags = setOf(tag))
+        assertTrue(repository.sortOrders.isEmpty())
+        val filter = ContentListFilter(tags = repository.getFilterOptions().availableTags)
+        assertEquals(setOf(tag), filter.tags)
+        val date = rankings.single { it.id == "book" }.sortOptions.single { it.id == "bangumi_date" }
+        coEvery { bangumiRepository.getRankings("book", 1, SortOrder.NEWEST, filter) } returns emptyList()
+        service.getTrending(
+            TrackingSiteCatalog(provider, category = "book", listFilter = filter, trackingSortKey = date.trackingSortKey),
+        )
+        coVerify(exactly = 1) { bangumiRepository.getRankings("book", 1, SortOrder.NEWEST, filter) }
+    }
+
+    @Test
+    fun `AniList anime trending toolbar switches to the recent releases request`() = runBlocking {
+        val provider = ScrobblerService.ANILIST
+        val trending = service.getCapabilities(provider).discoveryCategories.single { it.id == "al_anime_trending" }
+        val recent = trending.sortOptions.single { it.id == "al_anime_recent" }
+        coEvery {
+            aniListRepository.getTrending("ANIME", "TRENDING_DESC", 1, any(), null, null, true, false)
+        } returns listOf(item(1L, "Trending"))
+        coEvery {
+            aniListRepository.getTrending("ANIME", "START_DATE_DESC", 1, any(), null, null, true, true)
+        } returns listOf(item(2L, "Recent"))
+        val initial = TrackingSiteCatalog(provider, category = trending.id)
+        assertEquals(1L, service.getTrending(initial).single().remoteId)
+        assertEquals(2L, service.getTrending(initial.copy(category = recent.targetCategoryId)).single().remoteId)
+    }
 
     @Test
     fun `anilist recent releases expose sibling entry and request paged manga`() = runBlocking {
