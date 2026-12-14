@@ -228,6 +228,7 @@ internal fun SourceListTopActionsRow(
     onListModeChange: (ListMode) -> Unit,
     onGridSizeChange: (Int) -> Unit,
     onShowDisplayOptionsSheet: () -> Unit,
+    onJumpToPage: (() -> Unit)? = null,
 ) {
     val tokens = LocalInterfaceStyleTokens.current
     val controlSize = tokens.topBarButtonSize
@@ -277,6 +278,15 @@ internal fun SourceListTopActionsRow(
                 minWidth = 532.dp,
             ),
         ) + listOfNotNull(
+            onJumpToPage?.let {
+                TopBarActionItem(
+                    key = "jump_to_page",
+                    icon = painterResource(R.drawable.ic_filter_menu),
+                    label = stringResource(R.string.source_jump_to_page),
+                    onClick = it,
+                    overflowOnly = true,
+                )
+            },
             TopBarActionItem(
                 key = "reset",
                 icon = rememberVectorPainter(Icons.Default.Clear),
