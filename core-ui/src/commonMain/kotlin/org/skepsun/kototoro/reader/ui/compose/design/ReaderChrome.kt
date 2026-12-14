@@ -141,6 +141,7 @@ fun ReaderChromeTopBar(
     optionsFocusRequester: FocusRequester? = null,
     backFocusRequester: FocusRequester? = null,
     contentColor: Color = readerChromeTextColor(),
+    showSecondaryControls: Boolean = true,
 ) {
     Box(
         modifier = modifier
@@ -168,7 +169,7 @@ fun ReaderChromeTopBar(
                 )
             }
         }
-        if (!chapterTitleAtBottom) {
+        if (showSecondaryControls && !chapterTitleAtBottom) {
             ReaderChapterTitleChip(
                 title = title,
                 subtitle = subtitle,
@@ -178,24 +179,26 @@ fun ReaderChromeTopBar(
                 modifier = Modifier.align(Alignment.Center),
             )
         }
-        ReaderTopControlSurface(
-            shape = Capsule(),
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .size(48.dp),
-        ) {
-            IconButton(
-                onClick = onOptions,
+        if (showSecondaryControls) {
+            ReaderTopControlSurface(
+                shape = Capsule(),
                 modifier = Modifier
-                    .then(optionsFocusRequester?.let { Modifier.focusRequester(it) } ?: Modifier)
-                    .tvFocusable(shape = Capsule(), addFocusTarget = false)
-                    .testTag("reader-options"),
+                    .align(Alignment.CenterEnd)
+                    .size(48.dp),
             ) {
-                Icon(
-                    imageVector = ReaderPanelIcons.MoreVert,
-                    contentDescription = optionsDescription,
-                    tint = contentColor,
-                )
+                IconButton(
+                    onClick = onOptions,
+                    modifier = Modifier
+                        .then(optionsFocusRequester?.let { Modifier.focusRequester(it) } ?: Modifier)
+                        .tvFocusable(shape = Capsule(), addFocusTarget = false)
+                        .testTag("reader-options"),
+                ) {
+                    Icon(
+                        imageVector = ReaderPanelIcons.MoreVert,
+                        contentDescription = optionsDescription,
+                        tint = contentColor,
+                    )
+                }
             }
         }
     }

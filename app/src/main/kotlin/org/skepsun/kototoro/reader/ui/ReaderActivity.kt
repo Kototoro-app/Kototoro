@@ -921,6 +921,9 @@ class ReaderActivity :
         }.onEach { pinned ->
             composeReaderController.updateOptions { copy(floatingControlsPinned = pinned) }
         }.launchIn(lifecycleScope)
+        settings.observeAsFlow(AppSettings.KEY_READER_KEEP_BACK_IN_IMMERSIVE) {
+            keepReaderBackInImmersive
+        }.onEach(composeReaderController::setKeepBackInImmersive).launchIn(lifecycleScope)
         settings.observeAsFlow(AppSettings.KEY_READER_DOUBLE_TAP_DRAG_REVERSED) {
             isReaderDoubleTapDragReversed
         }.onEach(composeReaderController::setReverseDoubleTapDrag).launchIn(lifecycleScope)

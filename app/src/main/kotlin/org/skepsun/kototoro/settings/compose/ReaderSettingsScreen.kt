@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringArrayResource
@@ -30,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
 import org.skepsun.kototoro.core.ui.adaptive.tvTabRing
 import org.skepsun.kototoro.reader.core.ZoomMode
 import org.skepsun.kototoro.core.prefs.AppSettings
@@ -715,6 +717,8 @@ private fun ReaderMangaSettingsPage(
     readerControlOptions: List<SettingsChoiceOption<ReaderControl>>,
     onReaderAiSettingsEntryClick: () -> Unit,
 ) {
+    val supportsImmersiveBack = LocalConfiguration.current.smallestScreenWidthDp >= 600 &&
+        !LocalUiPresentationConfig.current.isTv
     val readerInfoBarSettings = resolveReaderInfoBarSettingsState(
         infoBarEnabled = settings.observeAsState(AppSettings.KEY_READER_BAR) {
             isReaderBarEnabled
@@ -942,6 +946,19 @@ private fun ReaderMangaSettingsPage(
                     prefs.edit { putStringSet(AppSettings.KEY_READER_CONTROLS, limitedControls.map { it.name }.toSet()) }
                 },
             )
+        }
+        if (supportsImmersiveBack) {
+            item {
+                SettingsSwitchPreference(
+                    title = stringResource(R.string.reader_keep_back_in_immersive),
+                    summary = stringResource(R.string.reader_keep_back_in_immersive_summary),
+                    iconRes = R.drawable.ic_browser_arrow_back,
+                    checked = settings.observeAsState(AppSettings.KEY_READER_KEEP_BACK_IN_IMMERSIVE) {
+                        keepReaderBackInImmersive
+                    }.value,
+                    onCheckedChange = { settings.keepReaderBackInImmersive = it },
+                )
+            }
         }
         item {
             SettingsSwitchPreference(

@@ -4479,6 +4479,8 @@
     <string name="pref_tablet_preview_style_classic">经典（极简）</string>
     <string name="reader_floating_controls_pinned">保持悬浮按钮显示在屏幕上</string>
     <string name="reader_floating_controls_pinned_summary">阅读器隐藏其他控件时悬浮按钮仍保持显示；关闭后，它们会像其他控件一样在点击页面后出现</string>
+    <string name="reader_keep_back_in_immersive">沉浸阅读时保留返回按钮</string>
+    <string name="reader_keep_back_in_immersive_summary">在大屏漫画阅读器里隐藏控件后，返回按钮仍留在顶栏原位。</string>
     <string name="reader_options_scope_note">更改会立即生效。阅读模式和章节顺序会按作品记住；其他选项会保存为你的默认值，颜色滤镜也可为此作品单独保存。</string>
     <string name="reader_settings_scope_summary">这些项目是新阅读会话的默认体验。阅读器中的调整会写回此处，按作品记住的部分除外。</string>
     <string name="reader_super_resolution_skip_sharp">跳过高清页面</string>
