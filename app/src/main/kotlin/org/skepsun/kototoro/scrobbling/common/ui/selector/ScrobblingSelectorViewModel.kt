@@ -15,7 +15,10 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.plus
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.exceptions.resolve.ExceptionResolver
+import org.skepsun.kototoro.core.model.ContentTypeFamily
+import org.skepsun.kototoro.core.model.contentFamily
 import org.skepsun.kototoro.core.model.getContentType
+import org.skepsun.kototoro.core.model.looksLikeLocalNovelContent
 import org.skepsun.kototoro.core.model.parcelable.ParcelableContent
 import org.skepsun.kototoro.core.nav.AppRouter
 import org.skepsun.kototoro.core.parser.ContentDataRepository
@@ -30,7 +33,6 @@ import org.skepsun.kototoro.list.ui.model.ListModel
 import org.skepsun.kototoro.list.ui.model.LoadingFooter
 import org.skepsun.kototoro.list.ui.model.LoadingState
 import org.skepsun.kototoro.parsers.model.Content
-import org.skepsun.kototoro.parsers.model.ContentType
 import org.skepsun.kototoro.parsers.util.ifZero
 import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import org.skepsun.kototoro.scrobbling.common.domain.Scrobbler
@@ -159,8 +161,11 @@ class ScrobblingSelectorViewModel @Inject constructor(
             listError.value = null
             val offset = if (append) scrobblerContentList.value.size else 0
             runCatchingCancellable {
-                val isAnime = manga.source.getContentType().let { it == org.skepsun.kototoro.parsers.model.ContentType.VIDEO || it == org.skepsun.kototoro.parsers.model.ContentType.HENTAI_VIDEO } || (manga.url.startsWith("file://") && (manga.url.contains("/video/") || arrayOf(".mp4", ".mkv", ".webm", ".ts", ".avi", ".m3u8").any { manga.url.endsWith(it, ignoreCase = true) }))
-                currentScrobbler.findContent(checkNotNull(searchQuery.value), offset, isAnime)
+                currentScrobbler.findBindingCandidates(
+                    query = checkNotNull(searchQuery.value),
+                    offset = offset,
+                    contentKind = manga.bindingContentKind(),
+                )
             }.onSuccess { list ->
                 val newList = (if (append) {
                     scrobblerContentList.value + list
@@ -297,5 +302,18 @@ class ScrobblingSelectorViewModel @Inject constructor(
             textSecondary = if (resolveAction == 0) 0 else R.string.try_again,
             actionStringRes = resolveAction.ifZero { R.string.try_again },
         )
+    }
+}
+
+internal fun Content.bindingContentKind(): ContentTypeFamily {
+    val declaredKind = source.getContentType().contentFamily()
+    // Keep legacy File-based video recognition independent of the novel classification.
+    val isVideoFile = url.startsWith("file://") &&
+        (url.contains("/video/") || listOf(".mp4", ".mkv", ".webm", ".ts", ".avi", ".m3u8")
+            .any { url.endsWith(it, ignoreCase = true) })
+    return when {
+        declaredKind == ContentTypeFamily.VIDEO || isVideoFile -> ContentTypeFamily.VIDEO
+        looksLikeLocalNovelContent() -> ContentTypeFamily.NOVEL
+        else -> declaredKind
     }
 }

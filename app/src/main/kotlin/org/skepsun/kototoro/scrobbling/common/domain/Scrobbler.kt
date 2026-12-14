@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import org.skepsun.kototoro.core.db.MangaDatabase
+import org.skepsun.kototoro.core.model.ContentTypeFamily
 import org.skepsun.kototoro.core.parser.ContentRepository
 import org.skepsun.kototoro.core.util.ext.findKeyByValue
 import org.skepsun.kototoro.core.util.ext.printStackTraceDebug
@@ -75,9 +76,11 @@ abstract class Scrobbler(
         repository.logout()
     }
 
-    suspend fun findContent(query: String, offset: Int, isAnime: Boolean = false): List<ScrobblerContent> {
-        return repository.findContent(query, offset, isAnime)
-    }
+    open suspend fun findBindingCandidates(
+        query: String,
+        offset: Int,
+        contentKind: ContentTypeFamily,
+    ): List<ScrobblerContent> = repository.findContent(query, offset, contentKind == ContentTypeFamily.VIDEO)
 
     /** Returns whether the caller should initialize the linked entry from local state. */
     open suspend fun linkContent(mangaId: Long, content: ScrobblerContent): Boolean {

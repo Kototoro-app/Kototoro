@@ -1212,7 +1212,7 @@ class AniListRepository @Inject constructor(
 
         val contentType = when (json.getStringOrNull("type")) {
             "ANIME" -> ContentType.VIDEO
-            "MANGA" -> ContentType.MANGA
+            "MANGA" -> if (json.getStringOrNull("format") == "NOVEL") ContentType.NOVEL else ContentType.MANGA
             else -> null
         }
         val totalEpisodes = if (contentType == ContentType.VIDEO) {

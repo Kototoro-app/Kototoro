@@ -1,9 +1,11 @@
 package org.skepsun.kototoro.scrobbling.anilist.domain
 
 import org.skepsun.kototoro.core.db.MangaDatabase
+import org.skepsun.kototoro.core.model.ContentTypeFamily
 import org.skepsun.kototoro.core.parser.ContentRepository
 import org.skepsun.kototoro.scrobbling.anilist.data.AniListRepository
 import org.skepsun.kototoro.scrobbling.common.domain.Scrobbler
+import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerContent
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerUser
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblingStatus
@@ -24,6 +26,16 @@ class AniListScrobbler @Inject constructor(
         statuses[ScrobblingStatus.COMPLETED] = "COMPLETED"
         statuses[ScrobblingStatus.ON_HOLD] = "PAUSED"
         statuses[ScrobblingStatus.DROPPED] = "DROPPED"
+    }
+
+    override suspend fun findBindingCandidates(
+        query: String,
+        offset: Int,
+        contentKind: ContentTypeFamily,
+    ): List<ScrobblerContent> = if (contentKind == ContentTypeFamily.NOVEL) {
+        repository.searchMedia(query = query, offset = offset, mediaType = "MANGA", formats = listOf("NOVEL"))
+    } else {
+        super.findBindingCandidates(query, offset, contentKind)
     }
 
     override suspend fun updateScrobblingInfo(
