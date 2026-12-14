@@ -22,10 +22,14 @@ import androidx.core.content.FileProvider
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -55,6 +59,7 @@ import org.skepsun.kototoro.core.model.parcelable.ParcelableContentPage
 import org.skepsun.kototoro.core.model.parcelable.ParcelableContentListFilter
 import org.skepsun.kototoro.details.ui.model.DetailsOrigin
 import org.skepsun.kototoro.tracking.discovery.domain.EntityType
+import org.skepsun.kototoro.tracking.discovery.domain.trackingCategorySourceName
 import org.skepsun.kototoro.core.network.CommonHeaders
 import org.skepsun.kototoro.core.network.webview.CF_CLEARANCE_COOKIE
 import org.skepsun.kototoro.parsers.network.CloudFlareHelper
@@ -339,7 +344,7 @@ class AppRouter(
                 .putExtra(KEY_ID, service.name)
                 .putExtra(KEY_KIND, categoryId)
                 .putExtra(KEY_TITLE, titleResId)
-                .putExtra(KEY_SOURCE, (if (service.name == "BANGUMI") "TRACKING_BANGUMI_" else "TRACKING_SHIKIMORI_") + categoryId)
+                .putExtra(KEY_SOURCE, trackingCategorySourceName(service, categoryId))
         )
     }
 
@@ -1164,15 +1169,20 @@ class AppRouter(
         if (composeActivity != null && filterOwner != null) {
             val modalKey = FILTER_SHEET_MODAL_KEY
             composeActivity.showComposeModal(key = modalKey) {
-                FilterSheetRoute(
-                    filter = filterOwner.filterCoordinator,
-                    isEmbedded = false,
-                    onDismiss = { composeActivity.dismissComposeModal(modalKey) },
-                    onOpenTagCatalog = { groupTitle, excludeMode ->
-                        showTagsCatalogSheet(excludeMode = excludeMode, groupTitle = groupTitle)
-                    },
-                    showHideInLibrary = !filterOwner.filterCoordinator.mangaSource.isLocal,
-                )
+                val filter = filterOwner.filterCoordinator
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    Box(modifier = Modifier.safeDrawingPadding()) {
+                        FilterSheetRoute(
+                            filter = filter,
+                            isEmbedded = false,
+                            onDismiss = { composeActivity.dismissComposeModal(modalKey) },
+                            onOpenTagCatalog = { groupTitle, excludeMode ->
+                                showTagsCatalogSheet(excludeMode = excludeMode, groupTitle = groupTitle)
+                            },
+                            showHideInLibrary = !filter.mangaSource.isLocal,
+                        )
+                    }
+                }
             }
             return true
         }

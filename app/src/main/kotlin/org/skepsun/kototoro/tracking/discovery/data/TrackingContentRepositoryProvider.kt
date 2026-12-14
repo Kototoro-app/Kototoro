@@ -11,6 +11,7 @@ import org.skepsun.kototoro.parsers.model.ContentPage
 import org.skepsun.kototoro.parsers.model.ContentSource
 import org.skepsun.kototoro.parsers.model.SortOrder
 import org.skepsun.kototoro.scrobbling.bangumi.data.BangumiRepository
+import org.skepsun.kototoro.tracking.discovery.domain.bangumiBrowserCategory
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -34,13 +35,8 @@ class TrackingContentRepository(
     private val bangumiRepository: BangumiRepository,
 ) : ContentRepository {
 
-    override val sortOrders: Set<SortOrder> = linkedSetOf(
-        SortOrder.RATING,
-        SortOrder.POPULARITY,
-        SortOrder.ADDED,
-        SortOrder.NEWEST,
-        SortOrder.ALPHABETICAL,
-    )
+    // DiscoverCategoryActivity already exposes the provider's effective sort menu.
+    override val sortOrders: Set<SortOrder> = emptySet()
 
     override var defaultSortOrder: SortOrder = SortOrder.RATING
 
@@ -51,7 +47,7 @@ class TrackingContentRepository(
     )
 
     override suspend fun getFilterOptions(): ContentListFilterOptions {
-        val category = source.name.substringAfter("TRACKING_BANGUMI_").lowercase()
+        val category = bangumiBrowserCategory(source.name) ?: return ContentListFilterOptions()
         return bangumiRepository.getBrowserFilterOptions(category, source)
     }
 
