@@ -144,6 +144,15 @@ class SearchRemoteFocusTest {
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         key(KeyEvent.KEYCODE_BACK)
         await(actions, "closed")
+        // onDismissRequest runs before the window manager has returned input to the grid.
+        // Process-idle alone is not a window-focus barrier.
+        val deadline = SystemClock.uptimeMillis() + 5_000
+        var windowFocused = false
+        while (!windowFocused && SystemClock.uptimeMillis() < deadline) {
+            instrumentation.runOnMainSync { windowFocused = activity.hasWindowFocus() }
+            if (!windowFocused) SystemClock.sleep(50)
+        }
+        check(windowFocused) { "The preview did not release its input window" }
         instrumentation.waitForIdleSync()
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         await(actions, "opened:2")
