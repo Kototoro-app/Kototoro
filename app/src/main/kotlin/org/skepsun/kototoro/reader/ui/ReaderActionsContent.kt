@@ -63,6 +63,7 @@ internal data class ReaderActionsCallbacks(
     val onNextChapter: () -> Unit = {},
     val onSavePage: () -> Unit = {},
     val onSavePageLongClick: () -> Unit = {},
+    val onCropSave: () -> Unit = {},
     val onTimer: (Boolean) -> Unit = {},
     val onPages: () -> Unit = {},
     val onPagesLongClick: () -> Unit = {},
@@ -196,6 +197,15 @@ internal fun ReaderActionsContent(
                 contentColor = normalContentColor,
                 onClick = callbacks.onSavePage,
                 onLongClick = callbacks.onSavePageLongClick,
+            )
+        }
+        if (ReaderControl.CROP_SAVE in state.controls) {
+            ReaderActionButton(
+                modifier = actionModifier(),
+                iconRes = R.drawable.ic_crop,
+                contentDescription = stringResource(R.string.crop_and_save_page),
+                contentColor = normalContentColor,
+                onClick = callbacks.onCropSave,
             )
         }
         if (ReaderControl.TIMER in state.controls) {

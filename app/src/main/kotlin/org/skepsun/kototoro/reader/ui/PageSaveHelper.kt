@@ -118,13 +118,18 @@ class PageSaveHelper @AssistedInject constructor(
      * Opens the crop editor and saves its result. The page is re-encoded as a still image: JPEG and WebP
      * keep their format, anything else (GIF, AVIF, JXL, ...) becomes PNG and an animation is lost.
      */
-    suspend fun cropAndSave(task: Task, replacing: Uri? = null): Uri {
+    suspend fun cropAndSave(
+        task: Task,
+        replacing: Uri? = null,
+        asSeparateCopy: Boolean = false,
+    ): Uri {
+        require(!asSeparateCopy || replacing == null)
         val pageLoader = getPageLoader()
         val pageUrl = pageLoader.getPageUrl(task.page).toUri()
         val pageUri = pageLoader.loadPage(task.page, force = false)
         val outputFormat = getOutputFormat(pageUrl, pageUri)
-        val proposedName = task.getFileBaseName(context.resources, settings.pagesSaveMangaTitleLength) +
-            "." + outputFormat.extension
+        val baseName = task.getFileBaseName(context.resources, settings.pagesSaveMangaTitleLength)
+        val proposedName = croppedPageExportName(baseName, outputFormat.extension, asSeparateCopy)
         deleteStaleTempFiles()
         val tempSource = ensurePlatformDecodable(saveToTempFile(task))
         val adjacent = saveAdjacentToTempFiles(task)
@@ -506,3 +511,6 @@ class PageSaveHelper @AssistedInject constructor(
         private const val STALE_TEMP_FILE_AGE_MS = 60 * 60 * 1000L
     }
 }
+
+internal fun croppedPageExportName(baseName: String, extension: String, asSeparateCopy: Boolean): String =
+    if (asSeparateCopy) "$baseName-crop.$extension" else "$baseName.$extension"

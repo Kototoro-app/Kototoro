@@ -5,7 +5,7 @@ import java.util.EnumSet
 enum class ReaderControl {
 
     PREV_CHAPTER, NEXT_CHAPTER, SLIDER, PAGES_SHEET, SCREEN_ROTATION, SAVE_PAGE, TIMER, BOOKMARK, TRANSLATE, DOWNLOAD, CROP_NOTE,
-    TTS;
+    TTS, CROP_SAVE;
 
     companion object {
 
@@ -21,6 +21,7 @@ enum class ReaderControl {
             TRANSLATE,
             DOWNLOAD,
             CROP_NOTE,
+            CROP_SAVE,
         )
 
         val FLOATING_DEFAULT: Set<ReaderControl> = EnumSet.of(

@@ -756,11 +756,12 @@ class ReaderViewModel @Inject constructor(
     fun cropAndSaveCurrentPage(
         pageSaveHelper: PageSaveHelper,
         page: ReaderPage? = null,
+        asSeparateCopy: Boolean = false,
     ) {
         val prevJob = pageSaveJob
         pageSaveJob = launchLoadingJob(Dispatchers.Default) {
             prevJob?.cancelAndJoin()
-            val dest = pageSaveHelper.cropAndSave(createPageSaveTask(page))
+            val dest = pageSaveHelper.cropAndSave(createPageSaveTask(page), asSeparateCopy = asSeparateCopy)
             lastCopiedPageTask = null
             onPageSaved.call(setOf(dest))
         }
