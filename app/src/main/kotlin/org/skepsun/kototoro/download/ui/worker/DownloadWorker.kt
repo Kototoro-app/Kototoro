@@ -1432,9 +1432,11 @@ class DownloadWorker @AssistedInject constructor(
     ): Boolean {
         val chapters = getChapters(manga, task)
         var hasPartialFailures = false
+        var hasAvailableChapter = false
         for ((chapterIndex, chapter) in chapters.withIndex()) {
             checkIsPaused()
             if (chaptersToSkip.remove(chapter.value.id)) {
+                hasAvailableChapter = true
                 publishState(currentState.copy(downloadedChapters = currentState.downloadedChapters + 1))
                 continue
             }
@@ -1460,10 +1462,20 @@ class DownloadWorker @AssistedInject constructor(
             } else {
                 removeNovelImages(normalizedHtml)
             }
+            val imageUrls = if (task.includeNovelImages) {
+                NovelHtmlImageResolver.extractImageUrls(safeHtml, baseUrl)
+            } else {
+                emptyList()
+            }
+            if (!hasNovelDownloadPayload(safeHtml, imageUrls)) {
+                Log.w("DownloadWorker", "Skipping novel chapter without readable content: id=${chapter.value.id}")
+                hasPartialFailures = true
+                continue
+            }
             val imageHeaderMap = LinkedHashMap<String, Map<String, String>>()
             if (task.includeNovelImages) {
                 content.images.forEach { imageHeaderMap[it.url] = it.headers }
-                NovelHtmlImageResolver.extractImageUrls(safeHtml, baseUrl).forEach { url ->
+                imageUrls.forEach { url ->
                     if (!url.startsWith("data:", ignoreCase = true) && !url.startsWith("file:", ignoreCase = true)) {
                         imageHeaderMap.putIfAbsent(url, emptyMap())
                     }
@@ -1615,6 +1627,7 @@ class DownloadWorker @AssistedInject constructor(
                 }.onFailure(Throwable::printStackTraceDebug)
             }
 
+            hasAvailableChapter = true
             publishState(currentState.copy(
                 downloadedChapters = currentState.downloadedChapters + 1,
                 currentChapter = chapterIndex + 1,
@@ -1627,6 +1640,9 @@ class DownloadWorker @AssistedInject constructor(
                 // Only delay if not the last chapter
                 kotlinx.coroutines.delay(delaySeconds * 1000L)
             }
+        }
+        if (hasPartialFailures && !hasAvailableChapter) {
+            throw IOException("No readable novel chapters were downloaded")
         }
         return hasPartialFailures
     }
