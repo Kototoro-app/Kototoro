@@ -548,11 +548,6 @@
 
 # Google LiteRT (TFLite) JNI classes
 
-# RealCUGAN Engine JNI classes
--keep class com.akari.realcugan_ncnn_android.** { *; }
--keep class RealCUGANOption { *; }
--keep class ModelName { *; }
-
 # Workaround for NoSuchFieldError on buggy API 26-28 OEM ROMs missing Java 8 UnicodeBlock extensions.
 # This prevents R8 from aggressively outlining the field or removing guarding try-catch blocks.
 -dontwarn java.lang.Character$UnicodeBlock
