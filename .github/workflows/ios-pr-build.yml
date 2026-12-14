@@ -97,6 +97,38 @@ jobs:
       - name: Verify the language fallback of the product
         run: python3 iosApp/Scripts/verify-bundle-localizations.py "$DERIVED_DATA/Build/Products/Debug-iphonesimulator/Kototoro.app"
 
+      - name: Run fixture-backed browse hero UI tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcrun simctl list devices available -j > "$RUNNER_TEMP/ios-devices.json"
+          device="$(python3 -c 'import json,sys; dev=json.load(open(sys.argv[1]))["devices"]; print(next(d["udid"] for r in sorted(dev, reverse=True) if ".iOS-" in r for d in dev[r] if d["name"].startswith("iPhone") and d["isAvailable"]))' "$RUNNER_TEMP/ios-devices.json")"
+          python3 -u -c 'import runpy; m=runpy.run_path("iosApp/Scripts/serve-cms-fixture.py"); m["ROOT"].mkdir(parents=True, exist_ok=True); m["http"].server.ThreadingHTTPServer(("127.0.0.1",m["PORT"]),m["Handler"]).serve_forever()' > "$RUNNER_TEMP/fixture.log" 2>&1 &
+          fixture_pid=$!
+          trap 'kill "$fixture_pid" 2>/dev/null || true; tail -40 "$RUNNER_TEMP/fixture.log"' EXIT
+          curl --fail --retry 10 --retry-connrefused --retry-delay 1 --silent --show-error http://127.0.0.1:8765/health
+          xcrun simctl bootstatus "$device" -b
+          xcodebuild -project iosApp/Kototoro.xcodeproj -scheme Kototoro -configuration Debug \
+            -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$DERIVED_DATA" \
+            -parallel-testing-enabled NO -testLanguage zh-Hans -testRegion CN \
+            -only-testing:KototoroUITests/SuggestionsTests/testBrowsePagesFollowTodayAndExactSelectedDate \
+            -only-testing:KototoroUITests/SuggestionsTests/testWebsiteCalendarSelectionAndRecommendationPagesFollowSpace \
+            -resultBundlePath "$RUNNER_TEMP/HeroUI.xcresult" CODE_SIGNING_ALLOWED=NO test
+          xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/HeroUI.xcresult" > "$RUNNER_TEMP/HeroUI-summary.json"
+          cat "$RUNNER_TEMP/HeroUI-summary.json"
+          python3 -c 'import json,sys; p=json.load(open(sys.argv[1])); assert p["passedTests"] == 2 and p["skippedTests"] == 0, p' "$RUNNER_TEMP/HeroUI-summary.json"
+
+      - name: Preserve UI test evidence
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: ios-browse-hero-ui-result
+          path: |
+            ${{ runner.temp }}/HeroUI.xcresult
+            ${{ runner.temp }}/fixture.log
+          if-no-files-found: ignore
+          retention-days: 3
+
       # Informational: the catalogue is the only place English text lives, so a key that carries Chinese
       # without an English value is shown untranslated to every non-Chinese device.
       - name: Report string catalogue coverage

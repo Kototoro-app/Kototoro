@@ -551,8 +551,20 @@ final class SuggestionsTests: XCTestCase {
         let position = app.staticTexts["browse.hero.position"]
         XCTAssertTrue(position.label.contains("1"))
         XCTAssertTrue(position.label.contains("12"), "The lead holds all 12 fixture works (limit 20)")
+        func waitForPage(_ index: Int) {
+            let page = NSPredicate { _, _ in position.exists && position.label.contains("第 \(index) 页") }
+            wait(for: [XCTNSPredicateExpectation(predicate: page, object: nil)], timeout: 10)
+        }
+        let previous = app.buttons["browse.hero.previous"]
+        XCTAssertFalse(previous.isEnabled)
         next.tap()
-        XCTAssertTrue(position.label.contains("2"))
+        waitForPage(2)
+        previous.tap()
+        waitForPage(1)
+        let pager = app.descendants(matching: .any).matching(identifier: "browse.hero.pages").firstMatch
+        XCTAssertTrue(pager.waitForExistence(timeout: 5), app.debugDescription)
+        pager.swipeLeft()
+        waitForPage(2)
         app.buttons["browse.hero.details"].firstMatch.tap()
         let search = app.buttons["tracking.searchWork"]
         XCTAssertTrue(search.waitForExistence(timeout: 15), app.debugDescription)
