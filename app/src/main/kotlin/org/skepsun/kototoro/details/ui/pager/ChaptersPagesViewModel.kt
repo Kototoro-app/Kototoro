@@ -71,6 +71,7 @@ import org.skepsun.kototoro.parsers.model.ContentState
 import org.skepsun.kototoro.reader.ui.ReaderActivity
 import org.skepsun.kototoro.reader.ui.ReaderState
 import org.skepsun.kototoro.reader.ui.ReaderViewModel
+import org.skepsun.kototoro.video.domain.VideoCandidate
 import org.skepsun.kototoro.video.domain.resolveDownloadVideoCandidate
 import org.skepsun.kototoro.video.domain.resolveVideoCandidates
 import org.skepsun.kototoro.video.ui.VideoPlayerActivity
@@ -103,8 +104,9 @@ abstract class ChaptersPagesViewModel(
         val qualities: List<String>,
         val subtitlesByQuality: Map<String?, List<VideoSubtitleOption>> = emptyMap(),
         val defaultQuality: String? = null,
-        /** The episode's title, shown only when a single episode is being downloaded. */
+        /** The probed episode, not a promise that the other episodes have the same streams. */
         val episodeTitle: String? = null,
+        val measureBatchSample: (suspend (String?) -> Unit)? = null,
     )
     val onShowVideoQualityDialog = MutableEventFlow<QualityProbeResult>()
 
@@ -590,37 +592,22 @@ abstract class ChaptersPagesViewModel(
                 onShowMessage.call(R.string.video_download_no_streams)
                 return@launchJob
             }
-            val options = candidates.filter { it.title.isNotBlank() }.distinctBy { it.title.trim() }
-            // A real stream with no supplied quality/server label can still download as Default.
-            val defaultCandidate = if (snapshot.size == 1) {
-                resolveDownloadVideoCandidate(candidates, null, settings.preferredDownloadVideoQuality)
-            } else {
-                null
-            }
-            val subtitlesByQuality = if (snapshot.size == 1) {
-                val selections = listOf<String?>(null) + options.map { it.title.trim() }
-                selections.associateWith { quality ->
-                    resolveDownloadVideoCandidate(candidates, quality, settings.preferredDownloadVideoQuality)
-                        ?.subtitleTracks.orEmpty().mapNotNull { subtitle ->
-                            if (subtitle.uri == null) return@mapNotNull null
-                            val key = VideoDownloadSubtitleSelection.key(subtitle.languageTag, subtitle.label)
-                                ?: return@mapNotNull null
-                            VideoSubtitleOption(key, subtitle.label.ifBlank { subtitle.languageTag.orEmpty() })
-                        }.distinctBy(VideoSubtitleOption::key)
+            val preview = videoDownloadPreview(
+                snapshot, chapter.title, candidates, settings.preferredDownloadVideoQuality,
+            ) { candidate ->
+                if (candidate.title.trim() !in videoQualitySizes.value) {
+                    withContext(Dispatchers.IO) {
+                        videoQualitySizeProber.measureEach(listOf(candidate)) { title, size ->
+                            videoQualitySizes.update { it + (title to size) }
+                        }
+                    }
                 }
-            } else {
-                emptyMap()
             }
-            onShowVideoQualityDialog.call(
-                QualityProbeResult(
-                    snapshot = snapshot,
-                    qualities = options.map { it.title.trim() },
-                    subtitlesByQuality = subtitlesByQuality,
-                    defaultQuality = defaultCandidate?.title?.trim(),
-                    episodeTitle = chapter.title?.takeIf { snapshot.size == 1 },
-                ),
-            )
-            val measuredCandidates = options + listOfNotNull(defaultCandidate?.takeIf { it.title.isBlank() })
+            onShowVideoQualityDialog.call(preview)
+            if (snapshot.size > 1) return@launchJob
+            val measuredCandidates = candidates
+                .filter { it.title.isNotBlank() || preview.defaultQuality == "" }
+                .distinctBy { it.title.trim() }
             if (measuredCandidates.isNotEmpty()) {
                 videoQualitySizeJob = viewModelScope.launch(Dispatchers.IO) {
                     videoQualitySizeProber.measureEach(measuredCandidates) { title, size ->
@@ -850,3 +837,35 @@ internal fun List<ChapterListItem>.mergeRepeated(): List<ChapterListItem> {
 }
 
 private data class ReadMarks(val current: Long, val furthest: Long, val keepDimmed: Boolean)
+
+/** Only the selected sample is resolved here. The worker re-applies these preferences to each episode. */
+internal fun videoDownloadPreview(
+    snapshot: Set<Long>,
+    episodeTitle: String?,
+    candidates: List<VideoCandidate>,
+    globalPreferences: String,
+    measureSample: suspend (VideoCandidate) -> Unit,
+): ChaptersPagesViewModel.QualityProbeResult {
+    val qualities = candidates.map { it.title.trim() }.filter(String::isNotBlank).distinct()
+    val streams = (listOf<String?>(null) + qualities).associateWith { quality ->
+        resolveDownloadVideoCandidate(candidates, quality, globalPreferences)
+    }
+    return ChaptersPagesViewModel.QualityProbeResult(
+        snapshot = snapshot,
+        qualities = qualities,
+        defaultQuality = streams[null]?.title?.trim(),
+        episodeTitle = episodeTitle,
+        measureBatchSample = if (snapshot.size > 1) {
+            { quality -> streams[quality]?.let { measureSample(it) } }
+        } else {
+            null
+        },
+        subtitlesByQuality = streams.mapValues { (_, stream) ->
+            stream?.subtitleTracks.orEmpty().mapNotNull { track ->
+                if (track.uri == null) return@mapNotNull null
+                val key = VideoDownloadSubtitleSelection.key(track.languageTag, track.label) ?: return@mapNotNull null
+                ChaptersPagesViewModel.VideoSubtitleOption(key, track.label.ifBlank { track.languageTag.orEmpty() })
+            }.distinctBy { it.key }
+        },
+    )
+}
