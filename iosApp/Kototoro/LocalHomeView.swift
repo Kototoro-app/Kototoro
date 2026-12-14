@@ -32,17 +32,29 @@ struct LocalHomeView: View {
     @AppStorage("suggestions_weigh_sources") private var weighSources = true
 
     @State private var heroKey: String?
-    @State private var suggestions: [IosSourceContent] = []
+    @State private var suggestionSnapshot: SuggestionSnapshot?
     /// How many suggestions the grid shows; it grows as the end of the grid comes into view.
     @State private var suggestionLimit = Self.suggestionBatch
 
     private static let suggestionBatch = 24
-    private static let heroLimit = 8
+    private static let heroLimit = 20
+    private static let heroResumeLimit = 12
+    private static let heroSuggestionLimit = 8
     private static let historyLimit = 30
     private static let updatesPerPage = 7
     private static let updatesLimit = 28
 
     // MARK: Data
+
+    private struct SuggestionSnapshot {
+        let identity: String
+        let items: [IosSourceContent]
+    }
+
+    private func visibleSuggestions(identity: String) -> [IosSourceContent] {
+        guard suggestionsEnabled, let suggestionSnapshot, suggestionSnapshot.identity == identity else { return [] }
+        return suggestionSnapshot.items.filter(admits)
+    }
 
     private var history: [IosLibraryEntry] {
         library.history.filter { admits($0.content) && !AdultContentFilter.hides($0.content, in: .history) }
@@ -56,9 +68,6 @@ struct LocalHomeView: View {
         library.favourites.filter { admits($0.content) && !AdultContentFilter.hides($0.content, in: .favourites) }
     }
 
-    private var upNext: [IosUpNextItem] {
-        IosBrowseHome.shared.upNext(history: history, updates: updates, limit: 24)
-    }
 
     private struct HeroEntry: Identifiable {
         let content: IosSourceContent
@@ -69,9 +78,12 @@ struct LocalHomeView: View {
         var id: String { key }
     }
 
-    /// What to pick up first, then favourites (newest first) while the carousel has room.
-    private var heroEntries: [HeroEntry] {
-        var entries = upNext.prefix(Self.heroLimit).map { item in
+    /// The Android hero's mix: what to pick up and the updates (12, as its resume + 6 history + 5 updates), then up to 8
+    /// recommendations, 20 in all. Favourites are not part of it.
+    private func heroEntries(history: [IosLibraryEntry], updates: [IosUpdate],
+                             favourites: [IosLibraryEntry], suggestions: [IosSourceContent]) -> [HeroEntry] {
+        let upNext = IosBrowseHome.shared.upNext(history: history, updates: updates, limit: 24)
+        var entries = upNext.prefix(Self.heroResumeLimit).map { item in
             let video = item.content.mediaKind == "VIDEO"
             let label = item.newChapters > 0 ? String(localized: "有更新")
                 : video ? String(localized: "继续播放") : String(localized: "继续阅读")
@@ -79,11 +91,17 @@ struct LocalHomeView: View {
                              detail: UpNextText.detail(item), resumable: item.history != nil)
         }
         var seen = Set(entries.map(\.key))
-        for favourite in favourites.sorted(by: { $0.updatedAt > $1.updatedAt }) where entries.count < Self.heroLimit {
-            let key = ContentMarks.key(favourite.content)
-            guard seen.insert(key).inserted else { continue }
-            entries.append(HeroEntry(content: favourite.content, key: key, label: String(localized: "收藏"),
+        // Titles already in the reader's own records are not "recommended".
+        var known = seen
+        for entry in history { known.insert(ContentMarks.key(entry.content)) }
+        for entry in favourites { known.insert(ContentMarks.key(entry.content)) }
+        var added = 0
+        for suggestion in suggestions where added < Self.heroSuggestionLimit && entries.count < Self.heroLimit {
+            let key = ContentMarks.key(suggestion)
+            guard !known.contains(key), seen.insert(key).inserted else { continue }
+            entries.append(HeroEntry(content: suggestion, key: key, label: String(localized: "为你推荐"),
                                      detail: nil, resumable: false))
+            added += 1
         }
         return entries
     }
@@ -91,7 +109,12 @@ struct LocalHomeView: View {
     // MARK: Body
 
     var body: some View {
-        let entries = heroEntries
+        // Filter each record list once per body pass instead of once per use.
+        let history = self.history
+        let updates = self.updates
+        let identity = suggestionIdentity
+        let suggestions = visibleSuggestions(identity: identity)
+        let entries = heroEntries(history: history, updates: updates, favourites: favourites, suggestions: suggestions)
         let lead = entries.first(where: { $0.key == heroKey }) ?? entries.first
         let updateItems = Array(updates.prefix(Self.updatesLimit))
         let historyItems = IosBrowseHome.shared.upNext(history: history, updates: [], limit: Int32(Self.historyLimit))
@@ -105,11 +128,11 @@ struct LocalHomeView: View {
                 CommunityHighlightsSection(community: community)
                 CommunityHotSection(community: community)
             }
-            suggestionsSection
+            suggestionsSection(suggestions)
         }
         .padding(.bottom, 24)
         .background(alignment: .top) { if let lead { heroArtwork(lead) } }
-        .task(id: suggestionIdentity) { await loadSuggestions() }
+        .task(id: identity) { await loadSuggestions(identity: identity) }
     }
 
     private var emptyNotice: some View {
@@ -132,10 +155,18 @@ struct LocalHomeView: View {
             if entries.count == 1 {
                 heroView(current)
             } else {
-                TabView(selection: Binding(get: { current.key }, set: { heroKey = $0 })) {
-                    ForEach(entries) { entry in heroView(entry).tag(entry.key) }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: 0) {
+                        ForEach(entries) { entry in
+                            heroView(entry)
+                                .containerRelativeFrame(.horizontal)
+                                .id(entry.key)
+                        }
+                    }
+                    .scrollTargetLayout()
                 }
-                .tabViewStyle(.page(indexDisplayMode: .never))
+                .scrollTargetBehavior(.paging)
+                .scrollPosition(id: Binding(get: { current.key }, set: { if let key = $0 { heroKey = key } }))
                 .frame(height: heroHeight)
                 .transaction { if reduceMotion { $0.disablesAnimations = true } }
                 .accessibilityIdentifier("local.hero.pages")
@@ -303,7 +334,7 @@ struct LocalHomeView: View {
          String(library.recordsRevision), String(library.library != nil), kind ?? "ALL"].joined(separator: "|")
     }
 
-    private var suggestionsSection: some View {
+    private func suggestionsSection(_ suggestions: [IosSourceContent]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             ShelfHeader(title: String(localized: "为你推荐"), caption: String(localized: "本地推荐")) {
                 NavigationLink { SuggestionsView().navigationTitle("为你推荐") } label: { ShelfAllLabel() }
@@ -317,7 +348,7 @@ struct LocalHomeView: View {
             } else if suggestions.isEmpty {
                 Text("暂无推荐作品").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
             } else if let runtime = sources.runtime {
-                suggestionGrid(runtime)
+                suggestionGrid(runtime, suggestions: suggestions)
             }
         }
     }
@@ -339,7 +370,7 @@ struct LocalHomeView: View {
         .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
-    private func suggestionGrid(_ runtime: IosSources) -> some View {
+    private func suggestionGrid(_ runtime: IosSources, suggestions: [IosSourceContent]) -> some View {
         let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: sizeClass == .regular ? 6 : 3)
         let shown = suggestions.prefix(suggestionLimit)
         return VStack(spacing: 12) {
@@ -369,18 +400,19 @@ struct LocalHomeView: View {
     }
 
     /// The cached suggestions only: generating them stays with the suggestions page (pull to refresh, schedule).
-    @MainActor private func loadSuggestions() async {
-        guard suggestionsEnabled, let database = library.library else { suggestions = []; return }
+    @MainActor private func loadSuggestions(identity: String) async {
+        guard !Task.isCancelled, identity == suggestionIdentity else { return }
+        guard suggestionsEnabled, let database = library.library else { suggestionSnapshot = nil; return }
         let kind = kind
         do {
             let items = try await database.suggestions.items(sources: SuggestionsView.candidates(sources),
                                                              settings: suggestionSettings)
-            guard !Task.isCancelled else { return }
-            suggestions = items.filter { kind == nil || $0.mediaKind == kind }
+            guard !Task.isCancelled, identity == suggestionIdentity else { return }
+            suggestionSnapshot = SuggestionSnapshot(identity: identity, items: items.filter { kind == nil || $0.mediaKind == kind })
             suggestionLimit = Self.suggestionBatch
         } catch {
-            guard !Task.isCancelled else { return }
-            suggestions = []
+            guard !Task.isCancelled, identity == suggestionIdentity else { return }
+            suggestionSnapshot = nil
         }
     }
 }

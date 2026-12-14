@@ -621,12 +621,18 @@ struct BrowseHomeView: View {
                 heroView(current)
                 heroControls(for: current) { EmptyView() }
             } else {
-                TabView(selection: Binding(get: { current.key }, set: { heroSelection = $0 })) {
-                    ForEach(items, id: \.key) { item in
-                        heroView(item).tag(item.key)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: 0) {
+                        ForEach(items, id: \.key) { item in
+                            heroView(item)
+                                .containerRelativeFrame(.horizontal)
+                                .id(item.key)
+                        }
                     }
+                    .scrollTargetLayout()
                 }
-                .tabViewStyle(.page(indexDisplayMode: .never))
+                .scrollTargetBehavior(.paging)
+                .scrollPosition(id: Binding(get: { current.key }, set: { if let key = $0 { heroSelection = key } }))
                 .frame(height: heroHeight)
                 .transaction { if reduceMotion { $0.disablesAnimations = true } }
                 .accessibilityIdentifier("browse.hero.pages")
