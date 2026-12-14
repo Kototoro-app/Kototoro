@@ -439,6 +439,10 @@ internal class ComposeReaderController(
         chromeState = chromeState.copy(reverseDoubleTapDrag = reversed)
     }
 
+    fun setKeepBackInImmersive(enabled: Boolean) {
+        chromeState = chromeState.copy(keepBackInImmersive = enabled)
+    }
+
     fun setProgressVisible(visible: Boolean) {
         chromeState = chromeState.copy(progressVisible = visible)
     }

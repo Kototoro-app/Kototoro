@@ -44,6 +44,8 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -87,6 +89,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -232,6 +235,7 @@ internal fun resolveReaderFloatingPlacement(
 @Immutable
 internal data class ComposeReaderChromeState(
     val controlsVisible: Boolean = true,
+    val keepBackInImmersive: Boolean = false,
     val eInkModeEnabled: Boolean = false,
     val eInkRefresh: ReaderEInkRefresh? = null,
     val loadingVisible: Boolean = false,
@@ -629,12 +633,27 @@ internal fun ComposeReaderActivityScaffold(
             }
         }
 
-        AnimatedVisibility(
+        val keepBackInThisWindow = shouldKeepReaderBack(
+            enabled = state.keepBackInImmersive,
+            smallestScreenWidthDp = LocalConfiguration.current.smallestScreenWidthDp,
+            windowWidthDp = maxWidth.value,
+            isTv = isTvPresentation,
+        )
+        val topChrome = resolveReaderTopChrome(
+            controlsVisible = state.controlsVisible,
+            keepBackInThisWindow = keepBackInThisWindow,
+            expandedPanelVisible = expandedPanelVisible,
+            isTv = isTvPresentation,
+        )
+        val stableBackInsets = WindowInsets.statusBarsIgnoringVisibility
+            .union(WindowInsets.displayCutout)
+        // Don't leave a clickable retained button behind the panel during an exit animation.
+        if (!(keepBackInThisWindow && expandedPanelVisible)) AnimatedVisibility(
             // A panel is composed next to the chrome, not in its own window: on a television the
             // D-pad can step off the panel onto the dimmed toolbar behind it, where the ring hides
             // under the sheet and CENTER runs the wrong action. With the chrome gone there is no
             // such target at all, and a direction press at the panel edge simply stays put.
-            visible = state.controlsVisible && !(isTvPresentation && expandedPanelVisible),
+            visible = topChrome != ReaderTopChrome.Hidden,
             // Alpha animations create an offscreen layer that clips Backdrop shadows to these bounds.
             enter = slideInVertically { -it }.whenReaderAnimationsEnabled(!state.eInkModeEnabled),
             exit = slideOutVertically { -it }.whenReaderAnimationsEnabled(!state.eInkModeEnabled),
@@ -645,6 +664,10 @@ internal fun ComposeReaderActivityScaffold(
                 onNavigateBack = callbacks.onNavigateBack,
                 onChapters = callbacks.actions.onPages,
                 onOptions = callbacks.actions.onOptions,
+                showSecondaryControls = topChrome != ReaderTopChrome.BackOnly,
+                modifier = if (keepBackInThisWindow) {
+                    Modifier.windowInsetsPadding(stableBackInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
+                } else Modifier,
                 defaultFocusRequester = defaultFocusRequester,
                 onFocusChanged = { topBarHasFocus = it },
             )
@@ -663,7 +686,15 @@ internal fun ComposeReaderActivityScaffold(
                 .whenReaderAnimationsEnabled(!state.eInkModeEnabled),
             modifier = Modifier.align(Alignment.TopCenter),
         ) {
-            ReaderComposeInfoBar(state.infoBar)
+            Box(
+                modifier = if (topChrome == ReaderTopChrome.BackOnly) {
+                    Modifier
+                        .windowInsetsPadding(stableBackInsets.only(WindowInsetsSides.Horizontal))
+                        .padding(start = 72.dp)
+                } else Modifier,
+            ) {
+                ReaderComposeInfoBar(state.infoBar)
+            }
         }
 
         val floatingControls = resolveReaderFloatingControls(
@@ -1493,13 +1524,15 @@ private fun ReaderComposeTopBar(
     onNavigateBack: () -> Unit,
     onChapters: () -> Unit,
     onOptions: () -> Unit,
+    showSecondaryControls: Boolean,
+    modifier: Modifier = Modifier,
     defaultFocusRequester: FocusRequester? = null,
     onFocusChanged: (Boolean) -> Unit = {},
 ) {
     val isTvPresentation = LocalUiPresentationConfig.current.isTv
     // Shared with the Windows reader (core-ui `ReaderChromeTopBar`).
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .onFocusChanged { onFocusChanged(it.hasFocus) },
     ) {
@@ -1512,6 +1545,7 @@ private fun ReaderComposeTopBar(
             onNavigateBack = onNavigateBack,
             onChapters = onChapters,
             onOptions = onOptions,
+            showSecondaryControls = showSecondaryControls,
             titleFocusRequester = defaultFocusRequester.takeIf {
                 isTvPresentation && !state.options.chapterTitleAtBottom
             },

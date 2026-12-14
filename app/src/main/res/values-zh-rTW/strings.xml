@@ -4520,6 +4520,8 @@
     <string name="playback_more_settings_summary">解碼器相容性與控制項外觀</string>
     <string name="reader_floating_controls_pinned">讓浮動按鈕保持在畫面上</string>
     <string name="reader_floating_controls_pinned_summary">閱讀器隱藏其他控制項時，浮動按鈕仍會保留；關閉後，它們會像其他控制項一樣在點一下頁面後出現</string>
+    <string name="reader_keep_back_in_immersive">沉浸閱讀時保留返回按鈕</string>
+    <string name="reader_keep_back_in_immersive_summary">在大螢幕漫畫閱讀器中隱藏控制項後，返回按鈕仍留在頂部工具列原位。</string>
     <string name="reader_options_scope_note">變更會立即生效。閱讀模式與章節順序會依作品記住；其他選項會存成你的預設值，色彩濾鏡也可以為此作品單獨儲存。</string>
     <string name="reader_settings_scope_summary">這些項目是新閱讀工作階段的預設體驗。在閱讀器中所做的調整會寫回這裡，依作品記住的部分除外。</string>
     <string name="reader_translation_bubble_failed">無法重新翻譯此對話框。</string>

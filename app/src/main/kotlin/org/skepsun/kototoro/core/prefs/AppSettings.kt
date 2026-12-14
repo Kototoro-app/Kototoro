@@ -2667,6 +2667,10 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getBoolean(KEY_READER_FLOATING_CONTROLS_PINNED, false)
         set(value) = prefs.edit { putBoolean(KEY_READER_FLOATING_CONTROLS_PINNED, value) }
 
+    var keepReaderBackInImmersive: Boolean
+        get() = prefs.getBoolean(KEY_READER_KEEP_BACK_IN_IMMERSIVE, false)
+        set(value) = prefs.edit { putBoolean(KEY_READER_KEEP_BACK_IN_IMMERSIVE, value) }
+
     var isReaderSuperResolutionEnabled: Boolean
         get() = prefs.getBoolean(KEY_READER_SUPER_RESOLUTION_ENABLED, false)
         set(value) = prefs.edit().putBoolean(KEY_READER_SUPER_RESOLUTION_ENABLED, value).apply()
@@ -3732,6 +3736,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_READER_SIDE_PROGRESS_HEIGHT = "reader_side_progress_height"
         const val KEY_READER_CHAPTER_TITLE_BOTTOM = "reader_chapter_title_bottom"
         const val KEY_READER_FLOATING_CONTROLS_PINNED = "reader_floating_controls_pinned"
+        const val KEY_READER_KEEP_BACK_IN_IMMERSIVE = "reader_keep_back_in_immersive"
         const val KEY_READER_SUPER_RESOLUTION_ENABLED = "reader_super_resolution_enabled"
         const val KEY_READER_SUPER_RESOLUTION_ENGINE = "reader_super_resolution_engine"
         const val KEY_READER_SUPER_RESOLUTION_ANIME4K_MODE = "reader_super_resolution_anime4k_mode"
