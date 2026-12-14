@@ -155,13 +155,7 @@ internal class GeminiEndToEndTranslator(
         log { "GeminiEndToEndTranslator: Sending payload (size: ${payload.toString().length})" }
 
         val result: Response? = try {
-            TranslationApiRetry.executeWithRetry(
-                okHttpClient = okHttpClient,
-                request = request,
-                onRetry = { attempt, maxAttempts, reason, delayMs ->
-                    log { "GeminiEndToEndTranslator retry $attempt/$maxAttempts after $reason (${delayMs}ms)" }
-                },
-            )
+            okHttpClient.newCall(request).await()
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {

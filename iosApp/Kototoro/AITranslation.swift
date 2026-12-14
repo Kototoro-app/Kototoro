@@ -137,7 +137,7 @@ enum AITranslationSettings {
               var components = URLComponents(string: text),
               let scheme = components.scheme?.lowercased(), ["http", "https"].contains(scheme),
               let host = components.host, !host.isEmpty else { return nil }
-        var path = components.path
+        var path = components.percentEncodedPath
         while path.hasSuffix("/") { path.removeLast() }
         let lower = path.lowercased()
         if lower.hasSuffix(targetSuffix) {
@@ -149,7 +149,7 @@ enum AITranslationSettings {
         } else {
             path += targetSuffix
         }
-        components.path = path
+        components.percentEncodedPath = path
         return components.url
     }
 
@@ -366,7 +366,8 @@ struct AITranslationClient {
         Self.authenticate(&request, apiKey: configuration.apiKey, headers: configuration.headers,
                           bearerOnly: configuration.bearerOnly)
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        let (data, response) = try await Self.performWithRetry(session: session, request: request)
+        // Inference may have been billed even if the response is lost. Do not replay it.
+        let (data, response) = try await session.data(for: request)
         try Self.check(response, data)
         guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let message = (root["choices"] as? [[String: Any]])?.first?["message"] as? [String: Any] else {

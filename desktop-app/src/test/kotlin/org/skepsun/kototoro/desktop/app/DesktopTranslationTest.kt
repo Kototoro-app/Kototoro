@@ -78,6 +78,10 @@ class DesktopTranslationTest {
             "https://example.com/v1/chat/completions",
             normalizeDesktopChatEndpoint("https://example.com/v1/models")?.toString(),
         )
+        assertEquals(
+            "https://example.com/custom/inference?api-version=2024-02-01",
+            normalizeDesktopChatEndpoint("https://example.com/custom/inference?api-version=2024-02-01")?.toString(),
+        )
     }
 
     @Test

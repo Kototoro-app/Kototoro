@@ -77,22 +77,25 @@ object TranslationApiProviderCatalog {
 
     fun resolveChatEndpoint(providerId: String?, customEndpoint: String): String {
         find(providerId)?.let { return it.chatEndpoint }
-        return normalizeOpenAiChatEndpoint(customEndpoint)
+        return normalizeOpenAiChatEndpoint(customEndpoint, preserveCustomRoute = true)
     }
 
-    fun normalizeOpenAiChatEndpoint(rawEndpoint: String): String {
+    private val versionedApiPath = Regex("""(?i)/v[0-9]+(?:[a-z][a-z0-9]*)?$""")
+
+    fun normalizeOpenAiChatEndpoint(rawEndpoint: String, preserveCustomRoute: Boolean = false): String {
         val trimmed = rawEndpoint.trim()
         if (trimmed.isBlank()) return ""
         val url = trimmed.toHttpUrlOrNull() ?: return trimmed
         val trimmedPath = url.encodedPath.trimEnd('/')
         val lowerPath = trimmedPath.lowercase()
-        if (lowerPath.endsWith("/translate")) {
+        if (lowerPath.endsWith("/translate") || lowerPath.endsWith(":generatecontent")) {
             return trimmed
         }
         val normalizedPath = when {
             lowerPath.endsWith("/chat/completions") -> trimmedPath
             lowerPath.endsWith("/models") -> trimmedPath.dropLast("/models".length) + "/chat/completions"
             trimmedPath.isEmpty() -> "/v1/chat/completions"
+            preserveCustomRoute && !versionedApiPath.containsMatchIn(trimmedPath) -> return trimmed
             else -> "$trimmedPath/chat/completions"
         }
         return url.newBuilder().encodedPath(normalizedPath).build().toString()

@@ -117,6 +117,20 @@ class TranslationApiProviderCatalogTest {
 	}
 
 	@Test
+	fun `custom exact paths stay compatible while versioned bases preserve encoded queries`() {
+		listOf(
+			"https://example.com/proxy/inference?route=one%2Ftwo",
+			"https://example.com/v1beta/models/my-model:generateContent?key=example",
+		).forEach { endpoint ->
+			assertEquals(endpoint, TranslationApiProviderCatalog.resolveChatEndpoint("CUSTOM", endpoint))
+		}
+		assertEquals(
+			"https://example.com/api/paas/v4/chat/completions?route=one%2Ftwo",
+			TranslationApiProviderCatalog.resolveChatEndpoint("CUSTOM", "https://example.com/api/paas/v4?route=one%2Ftwo"),
+		)
+	}
+
+	@Test
 	fun `preset providers use explicit secure chat and model endpoints`() {
 		TranslationApiProviderCatalog.providers.forEach { provider ->
 			assertTrue(provider.chatEndpoint.startsWith("https://"), provider.id)

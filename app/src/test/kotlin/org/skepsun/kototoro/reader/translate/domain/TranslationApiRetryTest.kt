@@ -5,6 +5,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -24,6 +25,21 @@ class TranslationApiRetryTest {
             .apply { if (retryAfter != null) header("Retry-After", retryAfter) }
             .body(body.toResponseBody("application/json".toMediaType()))
             .build()
+    }
+
+    @Test
+    fun `does not replay inference post when the server response is ambiguous`() = runTest {
+        val calls = AtomicInteger(0)
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            calls.incrementAndGet()
+            buildResponse(chain.request(), 502)
+        }.build()
+        val request = Request.Builder().url("https://example.com/v1/chat/completions")
+            .post("{}".toRequestBody("application/json".toMediaType())).build()
+        TranslationApiRetry.executeWithRetry(client, request, delayFn = { error("Unexpected retry") }).use {
+            assertEquals(502, it.code)
+        }
+        assertEquals(1, calls.get())
     }
 
     @Test

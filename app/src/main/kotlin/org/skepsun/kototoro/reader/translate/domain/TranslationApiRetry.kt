@@ -40,6 +40,8 @@ internal object TranslationApiRetry {
         delayFn: suspend (Long) -> Unit = { delay(it) },
         onRetry: ((attempt: Int, maxAttempts: Int, reason: String, delayMs: Long) -> Unit)? = null,
     ): Response {
+        // Only retry read-only requests. A failed inference response can still represent paid work.
+        if (request.method != "GET") return okHttpClient.newCall(request).await()
         val boundedAttempts = maxAttempts.coerceAtLeast(1)
         var lastException: IOException? = null
 
