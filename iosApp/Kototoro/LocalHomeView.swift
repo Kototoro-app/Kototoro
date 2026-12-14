@@ -37,7 +37,9 @@ struct LocalHomeView: View {
     @State private var suggestionLimit = Self.suggestionBatch
 
     private static let suggestionBatch = 24
-    private static let heroLimit = 8
+    private static let heroLimit = 20
+    private static let heroResumeLimit = 12
+    private static let heroSuggestionLimit = 8
     private static let historyLimit = 30
     private static let updatesPerPage = 7
     private static let updatesLimit = 28
@@ -56,9 +58,6 @@ struct LocalHomeView: View {
         library.favourites.filter { admits($0.content) && !AdultContentFilter.hides($0.content, in: .favourites) }
     }
 
-    private var upNext: [IosUpNextItem] {
-        IosBrowseHome.shared.upNext(history: history, updates: updates, limit: 24)
-    }
 
     private struct HeroEntry: Identifiable {
         let content: IosSourceContent
@@ -69,9 +68,12 @@ struct LocalHomeView: View {
         var id: String { key }
     }
 
-    /// What to pick up first, then favourites (newest first) while the carousel has room.
-    private var heroEntries: [HeroEntry] {
-        var entries = upNext.prefix(Self.heroLimit).map { item in
+    /// The Android hero's mix: what to pick up and the updates (12, as its resume + 6 history + 5 updates), then up to 8
+    /// recommendations, 20 in all. Favourites are not part of it.
+    private func heroEntries(history: [IosLibraryEntry], updates: [IosUpdate],
+                             favourites: [IosLibraryEntry]) -> [HeroEntry] {
+        let upNext = IosBrowseHome.shared.upNext(history: history, updates: updates, limit: 24)
+        var entries = upNext.prefix(Self.heroResumeLimit).map { item in
             let video = item.content.mediaKind == "VIDEO"
             let label = item.newChapters > 0 ? String(localized: "有更新")
                 : video ? String(localized: "继续播放") : String(localized: "继续阅读")
@@ -79,11 +81,17 @@ struct LocalHomeView: View {
                              detail: UpNextText.detail(item), resumable: item.history != nil)
         }
         var seen = Set(entries.map(\.key))
-        for favourite in favourites.sorted(by: { $0.updatedAt > $1.updatedAt }) where entries.count < Self.heroLimit {
-            let key = ContentMarks.key(favourite.content)
-            guard seen.insert(key).inserted else { continue }
-            entries.append(HeroEntry(content: favourite.content, key: key, label: String(localized: "收藏"),
+        // Titles already in the reader's own records are not "recommended".
+        var known = seen
+        for entry in history { known.insert(ContentMarks.key(entry.content)) }
+        for entry in favourites { known.insert(ContentMarks.key(entry.content)) }
+        var added = 0
+        for suggestion in suggestions where added < Self.heroSuggestionLimit && entries.count < Self.heroLimit {
+            let key = ContentMarks.key(suggestion)
+            guard !known.contains(key), seen.insert(key).inserted else { continue }
+            entries.append(HeroEntry(content: suggestion, key: key, label: String(localized: "为你推荐"),
                                      detail: nil, resumable: false))
+            added += 1
         }
         return entries
     }
@@ -91,7 +99,10 @@ struct LocalHomeView: View {
     // MARK: Body
 
     var body: some View {
-        let entries = heroEntries
+        // Filter each record list once per body pass instead of once per use.
+        let history = self.history
+        let updates = self.updates
+        let entries = heroEntries(history: history, updates: updates, favourites: favourites)
         let lead = entries.first(where: { $0.key == heroKey }) ?? entries.first
         let updateItems = Array(updates.prefix(Self.updatesLimit))
         let historyItems = IosBrowseHome.shared.upNext(history: history, updates: [], limit: Int32(Self.historyLimit))
@@ -132,10 +143,18 @@ struct LocalHomeView: View {
             if entries.count == 1 {
                 heroView(current)
             } else {
-                TabView(selection: Binding(get: { current.key }, set: { heroKey = $0 })) {
-                    ForEach(entries) { entry in heroView(entry).tag(entry.key) }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: 0) {
+                        ForEach(entries) { entry in
+                            heroView(entry)
+                                .containerRelativeFrame(.horizontal)
+                                .id(entry.key)
+                        }
+                    }
+                    .scrollTargetLayout()
                 }
-                .tabViewStyle(.page(indexDisplayMode: .never))
+                .scrollTargetBehavior(.paging)
+                .scrollPosition(id: Binding(get: { current.key }, set: { if let key = $0 { heroKey = key } }))
                 .frame(height: heroHeight)
                 .transaction { if reduceMotion { $0.disablesAnimations = true } }
                 .accessibilityIdentifier("local.hero.pages")

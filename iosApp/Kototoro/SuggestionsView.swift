@@ -213,6 +213,10 @@ struct SuggestionsView: View {
             }.padding(.vertical, 16)
         }
         .toolbar {
+            // Beside the back button, as on the browse, library and records pages: the list follows the space.
+            ToolbarItem(placement: .topBarLeading) {
+                if spacesEnabled { SpaceMenu() }
+            }
             ToolbarItemGroup(placement: .topBarTrailing) {
                 ContentListModeMenu(mode: $mode, gridSize: $gridSize)
                 Button { editing = true } label: { Label("推荐偏好", systemImage: "slider.horizontal.3") }
