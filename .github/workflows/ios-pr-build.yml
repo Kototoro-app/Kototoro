@@ -33,6 +33,10 @@ jobs:
     # The app deploys to iOS 26 and builds against the iOS 27 SDK, and the macOS 26 images stop at Xcode
     # 26.6, so this uses the image the release workflow already builds on.
     runs-on: xcode-27
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [devel-baseline, pr]
     timeout-minutes: 60
     permissions:
       contents: read
@@ -40,6 +44,16 @@ jobs:
       DERIVED_DATA: iosApp/build/DerivedData
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Prepare the matching devel baseline for the control run
+        if: matrix.variant == 'devel-baseline'
+        run: |
+          set -euo pipefail
+          git restore --source=d31bb4b5bf9b91676ea4d34ba47617ece8d60f1c -- \
+            iosApp/Kototoro/BrowseHomeView.swift iosApp/Kototoro/LocalHomeView.swift iosApp/Kototoro/SuggestionsView.swift
+          git diff --name-only
 
       # The "Embed Kotlin Framework" build phase finds Java through /usr/libexec/java_home and starts Gradle
       # itself, so the setup-java toolchain has to be visible to that lookup; `ios-build.yml` does the same.
@@ -98,6 +112,8 @@ jobs:
         run: python3 iosApp/Scripts/verify-bundle-localizations.py "$DERIVED_DATA/Build/Products/Debug-iphonesimulator/Kototoro.app"
 
       - name: Run fixture-backed browse hero UI tests
+        env:
+          QA_VARIANT: ${{ matrix.variant }}
         shell: bash
         run: |
           set -euo pipefail
@@ -108,21 +124,26 @@ jobs:
           trap 'kill "$fixture_pid" 2>/dev/null || true; tail -40 "$RUNNER_TEMP/fixture.log"' EXIT
           curl --fail --retry 10 --retry-connrefused --retry-delay 1 --silent --show-error http://127.0.0.1:8765/health
           xcrun simctl bootstatus "$device" -b
+          tests=(-only-testing:KototoroUITests/SuggestionsTests/testBrowseLaunchShowsNativeEntryControls)
+          expected=1
+          if [[ "$QA_VARIANT" == pr ]]; then
+            tests+=(-only-testing:KototoroUITests/SuggestionsTests/testBrowsePagesFollowTodayAndExactSelectedDate)
+            tests+=(-only-testing:KototoroUITests/SuggestionsTests/testWebsiteCalendarSelectionAndRecommendationPagesFollowSpace)
+            expected=3
+          fi
           xcodebuild -project iosApp/Kototoro.xcodeproj -scheme Kototoro -configuration Debug \
             -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$DERIVED_DATA" \
             -parallel-testing-enabled NO -testLanguage zh-Hans -testRegion CN \
-            -only-testing:KototoroUITests/SuggestionsTests/testBrowsePagesFollowTodayAndExactSelectedDate \
-            -only-testing:KototoroUITests/SuggestionsTests/testWebsiteCalendarSelectionAndRecommendationPagesFollowSpace \
-            -resultBundlePath "$RUNNER_TEMP/HeroUI.xcresult" CODE_SIGNING_ALLOWED=NO test
+            "${tests[@]}" -resultBundlePath "$RUNNER_TEMP/HeroUI.xcresult" CODE_SIGNING_ALLOWED=NO test
           xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/HeroUI.xcresult" > "$RUNNER_TEMP/HeroUI-summary.json"
           cat "$RUNNER_TEMP/HeroUI-summary.json"
-          python3 -c 'import json,sys; p=json.load(open(sys.argv[1])); assert p["passedTests"] == 2 and p["skippedTests"] == 0, p' "$RUNNER_TEMP/HeroUI-summary.json"
+          python3 -c 'import json,sys; p=json.load(open(sys.argv[1])); assert p["passedTests"] == int(sys.argv[2]) and p["skippedTests"] == 0, p' "$RUNNER_TEMP/HeroUI-summary.json" "$expected"
 
       - name: Preserve UI test evidence
         if: always()
         uses: actions/upload-artifact@v5
         with:
-          name: ios-browse-hero-ui-result
+          name: ios-browse-hero-ui-result-${{ matrix.variant }}
           path: |
             ${{ runner.temp }}/HeroUI.xcresult
             ${{ runner.temp }}/fixture.log

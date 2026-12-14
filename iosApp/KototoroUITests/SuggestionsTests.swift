@@ -14,6 +14,26 @@ final class SuggestionsTests: XCTestCase {
     }
 
     @MainActor
+    func testBrowseLaunchShowsNativeEntryControls() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-space.enabled", "YES", "-space.kind", "VIDEO",
+            "-browse.tracking.site.VIDEO", "5",
+            "-tracking.cache.reset", "YES",
+            "-tracking.bangumi.apiBase", "http://127.0.0.1:8765/tracking"]
+        app.launch()
+        let sources = app.buttons["browse.sources"]
+        let visible = sources.waitForExistence(timeout: 25) && sources.isHittable
+        let attachment = XCTAttachment(string: app.debugDescription)
+        attachment.name = "Browse launch accessibility hierarchy"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        attach(app, "Browse launch")
+        print("BROWSE_LAUNCH_HIERARCHY\n\(app.debugDescription)")
+        XCTAssertTrue(visible, "The Browse source control should be visible on launch")
+        XCTAssertTrue(app.buttons["browse.site"].exists, "The Browse site switcher should be present")
+    }
+
+    @MainActor
     func testWebsiteSearchKeepsItsTitleAndSearchContext() async throws {
         let health = URLRequest(url: URL(string: "http://127.0.0.1:8765/health")!, timeoutInterval: 2)
         guard (try? await URLSession.shared.data(for: health)) != nil else {
@@ -545,7 +565,7 @@ final class SuggestionsTests: XCTestCase {
             "-tracking.cache.reset", "YES",
             "-tracking.bangumi.apiBase", "http://127.0.0.1:8765/tracking"]
         app.launch()
-        app.mainTab("浏览").tap()
+        app.openBrowseHome()
         let next = app.buttons["browse.hero.next"]
         XCTAssertTrue(next.waitForExistence(timeout: 20), app.debugDescription)
         let position = app.staticTexts["browse.hero.position"]

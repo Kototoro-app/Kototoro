@@ -19,6 +19,21 @@ extension XCUIApplication {
         }
     }
 
+    /// Browse is the launch tab. An already visible Browse toolbar is stronger evidence than a tab element
+    /// of one specific XCTest type; sidebar-adaptable and minimized layouts expose different controls.
+    func openBrowseHome(file: StaticString = #filePath, line: UInt = #line) {
+        let sources = buttons["browse.sources"]
+        if sources.waitForExistence(timeout: 5), sources.isHittable { return }
+        if navigationBars.buttons["BackButton"].exists { navigationBars.buttons["BackButton"].tap() }
+        if sources.exists, sources.isHittable { return }
+        let browse = mainTab("浏览")
+        XCTAssertTrue(browse.exists && browse.isHittable, debugDescription, file: file, line: line)
+        guard browse.exists && browse.isHittable else { return }
+        browse.tap()
+        XCTAssertTrue(sources.waitForExistence(timeout: 10) && sources.isHittable,
+                      debugDescription, file: file, line: line)
+    }
+
     /// Browse → 内容源: the installed sources, one tap behind the browse home's toolbar. A resumed work's cover is
     /// closed first, as it would hide the browse page.
     func openSourceCatalog(file: StaticString = #filePath, line: UInt = #line) {
@@ -35,7 +50,7 @@ extension XCUIApplication {
     /// below the lead, `browse.site.all.<sectionId>` subsequent rails),
     /// scrolling the lazy home until the entry is materialized and can be tapped.
     func openBrowseSection(_ identifier: String, file: StaticString = #filePath, line: UInt = #line) {
-        mainTab("浏览").tap()
+        openBrowseHome(file: file, line: line)
         showSiteBrowse(file: file, line: line)
         let entry = buttons[identifier]
         if !entry.waitForExistence(timeout: identifier == "browse.hero.all" ? 30 : 8) {
@@ -70,7 +85,7 @@ extension XCUIApplication {
 
     /// Browse with the site menu set to Kototoro's own page (reading, library, community), not a tracking site.
     func showLocalBrowse(file: StaticString = #filePath, line: UInt = #line) {
-        mainTab("浏览").tap()
+        openBrowseHome(file: file, line: line)
         let menu = buttons["browse.site"]
         XCTAssertTrue(menu.waitForExistence(timeout: 30), debugDescription, file: file, line: line)
         if !(menu.label.contains("Kototoro")) {
