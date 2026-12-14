@@ -542,9 +542,9 @@ class NovelContentLoader @Inject constructor(
 
                         // 2) 枚举图片 entries，按文件名建立映射并记录顺序
                         val acc = mutableListOf<String>()
-                        val iter = zip.entries().asIterator()
-                        while (iter.hasNext()) {
-                            val entry = iter.next()
+                        val entries = zip.entries()
+                        while (entries.hasMoreElements()) {
+                            val entry = entries.nextElement()
                             if (!entry.isDirectory && entry.name.isImageName()) {
                                 acc.add(entry.name)
                                 val name = entry.name.substringAfterLast('/')

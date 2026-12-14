@@ -27,10 +27,12 @@ import android.content.res.Resources;
 import android.content.res.XmlResourceParser;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.UserHandle;
 
+import androidx.annotation.RequiresApi;
 import androidx.work.Configuration;
 
 import com.github.catvod.crawler.JsLoader;
@@ -675,6 +677,7 @@ public class App extends Application implements Configuration.Provider {
         }
 
         @Override
+        @RequiresApi(Build.VERSION_CODES.TIRAMISU)
         public ActivityInfo getActivityInfo(ComponentName component, PackageManager.ComponentInfoFlags flags) throws NameNotFoundException {
             return base.getActivityInfo(mapComponentName(component), flags);
         }
@@ -725,6 +728,7 @@ public class App extends Application implements Configuration.Provider {
         }
 
         @Override
+        @RequiresApi(Build.VERSION_CODES.TIRAMISU)
         public ApplicationInfo getApplicationInfo(String packageName, PackageManager.ApplicationInfoFlags flags) throws NameNotFoundException {
             return bridgeApplicationInfo(base.getApplicationInfo(mapPackageName(packageName), flags));
         }
@@ -770,6 +774,7 @@ public class App extends Application implements Configuration.Provider {
         }
 
         @Override
+        @RequiresApi(Build.VERSION_CODES.TIRAMISU)
         public List<ApplicationInfo> getInstalledApplications(PackageManager.ApplicationInfoFlags flags) {
             return bridgeInstalledApplications(base.getInstalledApplications(flags));
         }
@@ -780,6 +785,7 @@ public class App extends Application implements Configuration.Provider {
         }
 
         @Override
+        @RequiresApi(Build.VERSION_CODES.TIRAMISU)
         public List<PackageInfo> getInstalledPackages(PackageManager.PackageInfoFlags flags) {
             return bridgeInstalledPackages(base.getInstalledPackages(flags));
         }
@@ -833,7 +839,13 @@ public class App extends Application implements Configuration.Provider {
         public PackageInfo getPackageInfo(VersionedPackage versionedPackage, int flags) throws NameNotFoundException {
             VersionedPackage mapped = versionedPackage;
             if (versionedPackage != null && owner.isHostPackageName(versionedPackage.getPackageName())) {
-                mapped = new VersionedPackage(owner.getRealPackageName(), versionedPackage.getLongVersionCode());
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    mapped = new VersionedPackage(owner.getRealPackageName(), versionedPackage.getLongVersionCode());
+                } else {
+                    @SuppressWarnings("deprecation")
+                    int versionCode = versionedPackage.getVersionCode();
+                    mapped = new VersionedPackage(owner.getRealPackageName(), versionCode);
+                }
             }
             return bridgePackageInfo(base.getPackageInfo(mapped, flags));
         }
@@ -844,6 +856,7 @@ public class App extends Application implements Configuration.Provider {
         }
 
         @Override
+        @RequiresApi(Build.VERSION_CODES.TIRAMISU)
         public PackageInfo getPackageInfo(VersionedPackage versionedPackage, PackageManager.PackageInfoFlags flags) throws NameNotFoundException {
             VersionedPackage mapped = versionedPackage;
             if (versionedPackage != null && owner.isHostPackageName(versionedPackage.getPackageName())) {
@@ -853,6 +866,7 @@ public class App extends Application implements Configuration.Provider {
         }
 
         @Override
+        @RequiresApi(Build.VERSION_CODES.TIRAMISU)
         public PackageInfo getPackageInfo(String packageName, PackageManager.PackageInfoFlags flags) throws NameNotFoundException {
             return bridgePackageInfo(base.getPackageInfo(mapPackageName(packageName), flags));
         }
@@ -878,6 +892,7 @@ public class App extends Application implements Configuration.Provider {
         }
 
         @Override
+        @RequiresApi(Build.VERSION_CODES.TIRAMISU)
         public List<PackageInfo> getPackagesHoldingPermissions(String[] permissions, PackageManager.PackageInfoFlags flags) {
             return bridgeInstalledPackages(base.getPackagesHoldingPermissions(permissions, flags));
         }
@@ -908,6 +923,7 @@ public class App extends Application implements Configuration.Provider {
         }
 
         @Override
+        @RequiresApi(Build.VERSION_CODES.TIRAMISU)
         public ProviderInfo getProviderInfo(ComponentName component, PackageManager.ComponentInfoFlags flags) throws NameNotFoundException {
             return base.getProviderInfo(mapComponentName(component), flags);
         }
@@ -918,6 +934,7 @@ public class App extends Application implements Configuration.Provider {
         }
 
         @Override
+        @RequiresApi(Build.VERSION_CODES.TIRAMISU)
         public ActivityInfo getReceiverInfo(ComponentName component, PackageManager.ComponentInfoFlags flags) throws NameNotFoundException {
             return base.getReceiverInfo(mapComponentName(component), flags);
         }
@@ -943,6 +960,7 @@ public class App extends Application implements Configuration.Provider {
         }
 
         @Override
+        @RequiresApi(Build.VERSION_CODES.TIRAMISU)
         public ServiceInfo getServiceInfo(ComponentName component, PackageManager.ComponentInfoFlags flags) throws NameNotFoundException {
             return base.getServiceInfo(mapComponentName(component), flags);
         }
