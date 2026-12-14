@@ -30,4 +30,9 @@ class NovelDownloadPayloadTest {
         assertFalse(hasNovelDownloadPayload("<img alt='placeholder'>", emptyList()))
         assertFalse(hasNovelDownloadPayload("<img src='data:image/png;base64,'>", listOf("data:image/png;base64,")))
     }
+    @Test
+    fun `empty HTML does not trigger network retries but missing responses still can`() {
+        assertFalse(DownloadPolicy.shouldRetry(noReadableNovelChapterError(hasMissingPayload = false)))
+        assertTrue(DownloadPolicy.shouldRetry(noReadableNovelChapterError(hasMissingPayload = true)))
+    }
 }

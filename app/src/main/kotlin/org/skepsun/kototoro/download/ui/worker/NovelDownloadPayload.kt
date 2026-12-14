@@ -1,6 +1,7 @@
 package org.skepsun.kototoro.download.ui.worker
 
 import org.jsoup.Jsoup
+import java.io.IOException
 
 /** The chapter will be saved as HTML. Empty markup alone is not a downloadable page. */
 internal fun hasNovelDownloadPayload(html: String, imageUrls: List<String>): Boolean {
@@ -20,3 +21,12 @@ internal fun hasNovelDownloadPayload(html: String, imageUrls: List<String>): Boo
         }
     }
 }
+
+
+/** A missing response can be transient. An actually received empty chapter is not a network failure. */
+internal fun noReadableNovelChapterError(hasMissingPayload: Boolean): Throwable =
+    if (hasMissingPayload) {
+        IOException("No readable novel chapters were downloaded")
+    } else {
+        IllegalStateException("No readable novel chapters were downloaded")
+    }

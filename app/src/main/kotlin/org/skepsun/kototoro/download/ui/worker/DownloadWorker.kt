@@ -491,28 +491,36 @@ class DownloadWorker @AssistedInject constructor(
                     Log.d("DownloadWorker", "downloadContentImpl novel outputDir=${rootCandidates.firstOrNull()?.displayPath}")
                 }
 
-                output = createOutputWithFallback(
-                    candidates = rootCandidates,
-                    manga = executionDetails,
-                    format = downloadFormat,
-                    cacheDir = applicationContext.cacheDir,
-                )
-                val coverUrl = executionDetails.largeCoverUrl.ifNullOrEmpty { executionDetails.coverUrl }
-                if (!coverUrl.isNullOrEmpty()) {
-                    downloadFile(repo, coverUrl, destination, isCover = true).let { file ->
-                        output.addCover(file, getMediaType(coverUrl, file))
-                        file.deleteAwait()
+                suspend fun openOutput(): LocalContentOutput {
+                    output?.let { return it }
+                    val target = createOutputWithFallback(
+                        candidates = rootCandidates,
+                        manga = executionDetails,
+                        format = downloadFormat,
+                        cacheDir = applicationContext.cacheDir,
+                    )
+                    output = target
+                    val coverUrl = executionDetails.largeCoverUrl.ifNullOrEmpty { executionDetails.coverUrl }
+                    if (!coverUrl.isNullOrEmpty()) {
+                        downloadFile(repo, coverUrl, destination, isCover = true).let { file ->
+                            target.addCover(file, getMediaType(coverUrl, file))
+                            file.deleteAwait()
+                        }
                     }
+                    return target
                 }
                 if (isNovel && !hasEbookChapters) {
-                    val isPartial = downloadNovelChapters(executionDetails, task, repo, destination, output, chaptersToSkip)
-                    output.mergeWithExisting()
-                    output.finish()
-                    val localContent = LocalContentParser(output.rootFile, applicationContext.cacheDir).getContent(withDetails = true)
-                    // 刷新缓存，确保 UI 能识别到本地 icon
-                    localContentRepository.findSavedContent(executionDetails)
-                    android.util.Log.d("DownloadWorker", "Novel download completed, emitting localStorageChanges for ${output.rootFile}")
-                    localStorageChanges.emit(localContent)
+                    // A repository can return empty HTML. Do not create the target file/directory
+                    // (or write its cover) until a readable chapter is available.
+                    val isPartial = downloadNovelChapters(executionDetails, task, repo, destination, ::openOutput, chaptersToSkip)
+                    val localContent = output?.let { target ->
+                        target.mergeWithExisting()
+                        target.finish()
+                        LocalContentParser(target.rootFile, applicationContext.cacheDir).getContent(withDetails = true).also {
+                            localContentRepository.findSavedContent(executionDetails)
+                            localStorageChanges.emit(it)
+                        }
+                    } ?: localContentRepository.findSavedContent(executionDetails)
                     publishState(
                         currentState.copy(
                             localContent = localContent,
@@ -524,11 +532,12 @@ class DownloadWorker @AssistedInject constructor(
                     )
                     return@withLock
                 }
-                processStandardChapters(executionDetails, task, repo, destination, chaptersToSkip, output)
+                val standardOutput = openOutput()
+                processStandardChapters(executionDetails, task, repo, destination, chaptersToSkip, standardOutput)
                 publishState(currentState.copy(isIndeterminate = true, eta = -1L, isStuck = false))
-                output.mergeWithExisting()
-                output.finish()
-                val localContent = LocalContentParser(output.rootFile, applicationContext.cacheDir).getContent(withDetails = true)
+                standardOutput.mergeWithExisting()
+                standardOutput.finish()
+                val localContent = LocalContentParser(standardOutput.rootFile, applicationContext.cacheDir).getContent(withDetails = true)
                 // 刷新缓存
                 localContentRepository.findSavedContent(executionDetails)
                 localStorageChanges.emit(localContent)
@@ -1427,11 +1436,12 @@ class DownloadWorker @AssistedInject constructor(
         task: DownloadTask,
         repo: ContentRepository,
         destination: File,
-        output: LocalContentOutput,
+        openOutput: suspend () -> LocalContentOutput,
         chaptersToSkip: MutableSet<Long>,
     ): Boolean {
         val chapters = getChapters(manga, task)
         var hasPartialFailures = false
+        var hasMissingPayload = false
         var hasAvailableChapter = false
         for ((chapterIndex, chapter) in chapters.withIndex()) {
             checkIsPaused()
@@ -1450,6 +1460,7 @@ class DownloadWorker @AssistedInject constructor(
                 ?: run {
                     android.util.Log.d("DownloadWorker", "downloadNovelChapters: skipping chapter without content")
                     hasPartialFailures = true
+                    hasMissingPayload = true
                     continue
                 }
 
@@ -1472,6 +1483,7 @@ class DownloadWorker @AssistedInject constructor(
                 hasPartialFailures = true
                 continue
             }
+            val output = openOutput()
             val imageHeaderMap = LinkedHashMap<String, Map<String, String>>()
             if (task.includeNovelImages) {
                 content.images.forEach { imageHeaderMap[it.url] = it.headers }
@@ -1641,8 +1653,8 @@ class DownloadWorker @AssistedInject constructor(
                 kotlinx.coroutines.delay(delaySeconds * 1000L)
             }
         }
-        if (hasPartialFailures && !hasAvailableChapter) {
-            throw IOException("No readable novel chapters were downloaded")
+        if (!hasAvailableChapter) {
+            throw noReadableNovelChapterError(hasMissingPayload)
         }
         return hasPartialFailures
     }
