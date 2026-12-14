@@ -113,7 +113,8 @@ class DesktopLanPeerSession(
                     result = withLanResource({
                         try { server.accept() } catch (_: SocketTimeoutException) { null }
                     }) { tcp ->
-                        if (tcp == null || !link.allowsPeer(tcp.inetAddress)) null else exchange(tcp, peer, false)
+                        if (tcp == null || !link.allowsPeer(tcp.inetAddress)) null
+                        else acceptAuthenticatedOrNull { exchange(tcp, peer, false) }
                     }
                 }
                 result

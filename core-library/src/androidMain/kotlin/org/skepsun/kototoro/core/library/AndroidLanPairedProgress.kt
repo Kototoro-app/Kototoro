@@ -61,7 +61,9 @@ internal class AndroidLanPairedProgress(
                 if (socket == null || !discovery.allowsPeer(socket.inetAddress)) {
                     null
                 } else {
-                    trust.exchangeProgress(socket, peerPin, false, library, enabledOnlineSources)
+                    acceptAuthenticatedOrNull {
+                        trust.exchangeProgress(socket, peerPin, false, library, enabledOnlineSources)
+                    }
                 }
             }
         }

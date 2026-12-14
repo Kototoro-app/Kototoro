@@ -740,3 +740,9 @@ These are **public routing hints**, not secrets or proof of trust. Anyone knowin
 certificates can reproduce or identify a hint. Only an unambiguous match on the selected link
 may lead to a connection. The manual and discovered paths must both authenticate the exact
 selected, still-approved pair with mutual pinned TLS before transferring any library data.
+
+Only the instance name and TXT payload are controlled by the application on Android/iOS.
+The OS may expose its local hostname as the SRV target, and IP addresses are visible on the
+link. Desktop JmDNS uses a random hostname and instance name. Unauthenticated connections
+do not consume the Android/desktop waiting session; the original 90-second deadline still
+applies. Once an authenticated transfer starts, a failure is terminal and never replayed.
