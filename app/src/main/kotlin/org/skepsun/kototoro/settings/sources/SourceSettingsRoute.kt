@@ -566,10 +566,7 @@ private class SourceSettingsRouteController(
                 id = SourceSettings.KEY_NO_CAPTCHA,
                 title = context.getString(R.string.disable_captcha_notifications),
                 checked = sourcePrefs.getBoolean(SourceSettings.KEY_NO_CAPTCHA, false),
-                summary = context.getString(
-                    R.string.disable_captcha_notifications_summary,
-                    context.getString(contentType.getRecommendationTermResId()),
-                ),
+                summary = context.getString(R.string.disable_captcha_notifications_summary),
                 onCheckedChange = { checked ->
                     sourcePrefs.edit { putBoolean(SourceSettings.KEY_NO_CAPTCHA, checked) }
                 },

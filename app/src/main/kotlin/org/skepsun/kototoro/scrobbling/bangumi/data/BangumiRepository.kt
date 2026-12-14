@@ -410,7 +410,7 @@ private suspend fun loadBrowserFilters(category: String): BangumiBrowserFilters 
     }
 
     private fun decodeBrowserSegment(value: String): String {
-        return URLDecoder.decode(value, StandardCharsets.UTF_8)
+        return URLDecoder.decode(value, StandardCharsets.UTF_8.name())
     }
 
     private fun buildBrowserTagPath(filter: ContentListFilter?): String {

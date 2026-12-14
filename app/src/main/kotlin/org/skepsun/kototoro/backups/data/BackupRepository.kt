@@ -927,7 +927,10 @@ class BackupRepository @Inject constructor(
     private fun InputStream.readString(): String = readBytes().decodeToString()
 
     private fun InputStream.drain() {
-        copyTo(OutputStream.nullOutputStream())
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        while (read(buffer) >= 0) {
+            // Discard remaining bytes in the current backup entry.
+        }
     }
 
     private fun dumpSettings(): String {

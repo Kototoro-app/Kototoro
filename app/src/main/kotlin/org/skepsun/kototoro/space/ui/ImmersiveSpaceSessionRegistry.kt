@@ -5,6 +5,7 @@ import android.app.ActivityOptions
 import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import androidx.annotation.MainThread
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
@@ -70,7 +71,16 @@ class ImmersiveSpaceSessionRegistry @Inject constructor() {
         }
         if (activity.taskId != callerTaskId) {
             val appTask = context.getSystemService(ActivityManager::class.java).appTasks
-                .firstOrNull { it.taskInfo?.taskId == activity.taskId }
+                .firstOrNull { appTask ->
+                    val taskInfo = appTask.taskInfo ?: return@firstOrNull false
+                    val taskId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        taskInfo.taskId
+                    } else {
+                        @Suppress("DEPRECATION")
+                        taskInfo.id
+                    }
+                    taskId == activity.taskId
+                }
                 ?: return false
             if (suppressAnimation) {
                 appTask.startActivity(context, intent, options)
