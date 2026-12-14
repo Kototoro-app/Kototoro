@@ -47,7 +47,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -355,9 +354,7 @@ fun AppSearchContentListRoute(
     val authorsProperty by viewModel.filterCoordinator.authors.collectAsStateWithLifecycle()
     val savedFiltersProperty by viewModel.filterCoordinator.savedFilters.collectAsStateWithLifecycle()
 
-    val isFilterSaveEnabled by derivedStateOf {
-        filterSnapshot.listFilter.isNotEmpty() && savedFiltersProperty.selectedItems.isEmpty()
-    }
+    val isFilterSaveEnabled = filterSnapshot.listFilter.isNotEmpty() && savedFiltersProperty.selectedItems.isEmpty()
 
     val context = LocalContext.current
     val activity = context as? Activity
