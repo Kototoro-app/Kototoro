@@ -956,16 +956,22 @@ fun AppSearchContentListRoute(
                                 hasLoadError = hasPreviewDetailsError,
                                 onClose = viewModel.panels::closePreview,
                                 onRetry = { previewReloadKey++ },
-                                onRead = { appRouter.openReader(content) },
+                                onRead = {
+                                    if (viewModel.panels.consumePreviewForReader(content.id)) {
+                                        appRouter.openReader(content)
+                                    }
+                                },
                                 onOpenDetails = {
                                     openDetailsHandler(content, contentCoverSharedKey(content, content.coverUrl))
                                 },
                                 onAddToFavorites = { appRouter.showFavoriteDialog(content) },
                                 onOpenChapter = { chapter ->
-                                    appRouter.openReader(
-                                        manga = content,
-                                        state = ReaderState(chapterId = chapter.id, page = 0, scroll = 0),
-                                    )
+                                    if (viewModel.panels.consumePreviewForReader(content.id)) {
+                                        appRouter.openReader(
+                                            manga = content,
+                                            state = ReaderState(chapterId = chapter.id, page = 0, scroll = 0),
+                                        )
+                                    }
                                 },
                                 modifier = Modifier.fillMaxSize(),
                                 style = tabletPreviewCardStyle,
