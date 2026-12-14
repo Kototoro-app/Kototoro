@@ -7,6 +7,17 @@ import org.junit.jupiter.api.Test
 
 class SourceChipFlowPlanTest {
     @Test
+    fun `confirmed empty stays visible when three columns leave no room for a label`() {
+        val cell = sourceChipCellWidth(width = 337, spacing = 8, columns = 3)
+        val remaining = cell - 46 - 32 // icon, spacing and padding, then reserved title width
+        assertEquals(EmptySourceMarker.TINT, emptySourceMarker(true, remaining, 44))
+        assertEquals(EmptySourceMarker.TINT, emptySourceMarker(true, remaining - 18, 24)) // pinned
+        assertEquals(EmptySourceMarker.LABEL, emptySourceMarker(true, remaining, remaining))
+        assertEquals(EmptySourceMarker.NONE, emptySourceMarker(false, remaining, 44))
+        assertEquals(EmptySourceMarker.NONE, emptySourceMarker(false, remaining, 24))
+    }
+
+    @Test
     fun `wide icon rows retain the same collapse and expand rules`() {
         val collapsed = planSourceChipRows(listOf(5, 12), 7, 2, false)
         assertEquals(5, collapsed.hiddenCount)
