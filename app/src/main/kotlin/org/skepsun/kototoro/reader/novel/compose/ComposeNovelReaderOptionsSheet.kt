@@ -287,12 +287,14 @@ private fun NovelTypographyPage(
         NovelMarginStepper(
             label = stringResource(R.string.novel_margin_horizontal),
             value = settings.marginHorizontal,
+            range = NovelReaderSettings.HORIZONTAL_MARGIN_RANGE,
             onValueChange = { value -> update { copy(marginHorizontal = value) } },
         )
         ReaderOptionDivider()
         NovelMarginStepper(
             label = stringResource(R.string.novel_margin_vertical),
             value = settings.marginVertical,
+            range = NovelReaderSettings.VERTICAL_MARGIN_RANGE,
             onValueChange = { value -> update { copy(marginVertical = value) } },
         )
         ReaderOptionDivider()
@@ -311,12 +313,12 @@ private fun NovelTypographyPage(
 )
 
 @Composable
-private fun NovelMarginStepper(label: String, value: Int, onValueChange: (Int) -> Unit) {
+private fun NovelMarginStepper(label: String, value: Int, range: IntRange, onValueChange: (Int) -> Unit) {
     ReaderStepperRow(
         label = label,
         valueLabel = "${value}dp",
         value = value.toFloat(),
-        valueRange = NovelReaderSettings.MARGIN_RANGE.first.toFloat()..NovelReaderSettings.MARGIN_RANGE.last.toFloat(),
+        valueRange = range.first.toFloat()..range.last.toFloat(),
         step = NovelReaderSettings.MARGIN_STEP.toFloat(),
         onValueChange = { onValueChange(it.roundToInt()) },
     )

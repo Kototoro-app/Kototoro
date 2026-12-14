@@ -407,8 +407,9 @@ object IosNovelStyle {
     val lineSpacingStep: Float = NovelReaderLimits.LINE_SPACING_STEP
     val maxParagraphSpacing: Int = NovelReaderLimits.PARAGRAPH_SPACING_RANGE.endInclusive.toInt()
     val defaultMargin: Int = NovelReaderLimits.DEFAULT_MARGIN
-    val minMargin: Int = NovelReaderLimits.MARGIN_RANGE.first
-    val maxMargin: Int = NovelReaderLimits.MARGIN_RANGE.last
+    val minHorizontalMargin: Int = NovelReaderLimits.HORIZONTAL_MARGIN_RANGE.first
+    val minVerticalMargin: Int = NovelReaderLimits.VERTICAL_MARGIN_RANGE.first
+    val maxMargin: Int = NovelReaderLimits.VERTICAL_MARGIN_RANGE.last
     val marginStep: Int = NovelReaderLimits.MARGIN_STEP
     val themes: List<String> = NovelReaderThemePreset.entries.map { it.name }
 

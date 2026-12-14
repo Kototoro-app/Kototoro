@@ -16,7 +16,8 @@ object NovelReaderLimits {
 
     /** Blank lines between paragraphs. */
     val PARAGRAPH_SPACING_RANGE = 0f..3f
-    val MARGIN_RANGE = 12..120
+    val VERTICAL_MARGIN_RANGE = 12..120
+    val HORIZONTAL_MARGIN_RANGE = 4..VERTICAL_MARGIN_RANGE.last
 }
 
 /** Colors of a reader theme as ARGB values. */
