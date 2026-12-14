@@ -61,6 +61,7 @@ internal class ParserPluginClassLoader(url: URL, parent: ClassLoader) : URLClass
             "org.koitharu.kotatsu.parsers.MangaParser",
             "org.skepsun.kototoro.parsers.ContentLoaderContext",
             "org.skepsun.kototoro.parsers.ContentParser",
+            "org.skepsun.kototoro.parsers.DirectListPageProvider",
         )
         val PLUGIN_PREFIXES = listOf(
             "org.koitharu.kotatsu.parsers.site.",

@@ -1228,46 +1228,36 @@ private fun ReaderCutoutAwareInfoBarLayout(
         itemSpacing = ReaderInfoBarItemSpacing,
         obstructionSpacing = ReaderInfoBarObstructionSpacing,
         insets = { bounds ->
-            val topLeftRoundedCorner = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                view.rootWindowInsets?.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT)
-            } else {
-                null
-            }
-            val topRightRoundedCorner = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                view.rootWindowInsets?.getRoundedCorner(RoundedCorner.POSITION_TOP_RIGHT)
-            } else {
-                null
-            }
             val contentTopInWindow = bounds?.top?.plus(verticalPadding)
-            val leftPadding = maxOf(
-                baseHorizontalPadding,
-                bounds?.let { bar ->
-                    topLeftRoundedCorner?.let { corner ->
-                        resolveReaderInfoBarRoundedCornerPadding(
-                            edgeDistanceToCenter = corner.center.x - bar.left,
-                            cornerCenterY = corner.center.y,
-                            radius = corner.radius,
-                            contentTopY = contentTopInWindow ?: bar.top,
-                            spacing = obstructionSpacing,
-                        )
-                    }
-                } ?: 0,
+            val (leftCornerPadding, rightCornerPadding) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && bounds != null) {
+                val rootInsets = view.rootWindowInsets
+                val left = rootInsets?.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT)?.let { corner ->
+                    resolveReaderInfoBarRoundedCornerPadding(
+                        edgeDistanceToCenter = corner.center.x - bounds.left,
+                        cornerCenterY = corner.center.y,
+                        radius = corner.radius,
+                        contentTopY = contentTopInWindow ?: bounds.top,
+                        spacing = obstructionSpacing,
+                    )
+                } ?: 0
+                val right = rootInsets?.getRoundedCorner(RoundedCorner.POSITION_TOP_RIGHT)?.let { corner ->
+                    resolveReaderInfoBarRoundedCornerPadding(
+                        edgeDistanceToCenter = bounds.right - corner.center.x,
+                        cornerCenterY = corner.center.y,
+                        radius = corner.radius,
+                        contentTopY = contentTopInWindow ?: bounds.top,
+                        spacing = obstructionSpacing,
+                    )
+                } ?: 0
+                left to right
+            } else {
+                0 to 0
+            }
+            ReaderInfoBarInsets(
+                left = maxOf(baseHorizontalPadding, leftCornerPadding),
+                right = maxOf(baseHorizontalPadding, rightCornerPadding),
+                vertical = verticalPadding,
             )
-            val rightPadding = maxOf(
-                baseHorizontalPadding,
-                bounds?.let { bar ->
-                    topRightRoundedCorner?.let { corner ->
-                        resolveReaderInfoBarRoundedCornerPadding(
-                            edgeDistanceToCenter = bar.right - corner.center.x,
-                            cornerCenterY = corner.center.y,
-                            radius = corner.radius,
-                            contentTopY = contentTopInWindow ?: bar.top,
-                            spacing = obstructionSpacing,
-                        )
-                    }
-                } ?: 0,
-            )
-            ReaderInfoBarInsets(left = leftPadding, right = rightPadding, vertical = verticalPadding)
         },
         cutout = { bounds ->
             val displayCutouts = if (

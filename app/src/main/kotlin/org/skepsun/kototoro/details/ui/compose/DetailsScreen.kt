@@ -2125,34 +2125,50 @@ private fun DetailsScreenContent(
             )
             }
 
-            if (pendingDuplicateCheck && content != null) {
-                val found = duplicateResult
-                when {
-                    found == null -> Unit
-                    found.isEmpty() || skipDuplicateSheet -> {
-                        pendingDuplicateCheck = false
-                        if (saveToDefaultCategory) {
-                            favouriteScope.launch {
-                                if (!viewModel.saveToDefaultFavouriteCategory()) {
-                                    detailsScreenState.setShowFavoriteDialog(true)
-                                }
+            val pendingDuplicateResult = if (pendingDuplicateCheck && content != null) duplicateResult else null
+            LaunchedEffect(
+                pendingDuplicateCheck,
+                content?.id,
+                pendingDuplicateResult,
+                skipDuplicateSheet,
+                saveToDefaultCategory,
+            ) {
+                if (
+                    pendingDuplicateCheck &&
+                    content != null &&
+                    pendingDuplicateResult != null &&
+                    (pendingDuplicateResult.isEmpty() || skipDuplicateSheet)
+                ) {
+                    pendingDuplicateCheck = false
+                    if (saveToDefaultCategory) {
+                        favouriteScope.launch {
+                            if (!viewModel.saveToDefaultFavouriteCategory()) {
+                                detailsScreenState.setShowFavoriteDialog(true)
                             }
-                        } else {
-                            detailsScreenState.setShowFavoriteDialog(true)
                         }
+                    } else {
+                        detailsScreenState.setShowFavoriteDialog(true)
                     }
-                    else -> org.skepsun.kototoro.migration.ui.duplicate.DuplicateFavouriteSheet(
-                        content = content,
-                        duplicates = found,
-                        viewModel = duplicateViewModel,
-                        onOpen = { id ->
-                            pendingDuplicateCheck = false
-                            appRouter.openDetails(id)
-                        },
-                        onAddAnyway = { skipDuplicateSheet = true },
-                        onDismiss = { pendingDuplicateCheck = false },
-                    )
                 }
+            }
+            if (
+                pendingDuplicateCheck &&
+                content != null &&
+                pendingDuplicateResult != null &&
+                pendingDuplicateResult.isNotEmpty() &&
+                !skipDuplicateSheet
+            ) {
+                org.skepsun.kototoro.migration.ui.duplicate.DuplicateFavouriteSheet(
+                    content = content,
+                    duplicates = pendingDuplicateResult,
+                    viewModel = duplicateViewModel,
+                    onOpen = { id ->
+                        pendingDuplicateCheck = false
+                        appRouter.openDetails(id)
+                    },
+                    onAddAnyway = { skipDuplicateSheet = true },
+                    onDismiss = { pendingDuplicateCheck = false },
+                )
             }
 
             if (showFavoriteDialog && isWorkActionEnabled && content != null) {

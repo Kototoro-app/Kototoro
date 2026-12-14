@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
 import org.skepsun.kototoro.core.source.SourceUnavailableException
+import org.skepsun.kototoro.parsers.DirectListPageProvider
 import org.skepsun.kototoro.parsers.model.ContentListFilter
 import org.skepsun.kototoro.parsers.model.SortOrder
 import java.nio.file.Files
@@ -44,6 +45,22 @@ class ParserPluginRegistryTest {
     private fun sourceNames() = registry.sources().map { it.source.name }.sorted()
 
     private fun sharedLocale() = registry.sources().single { it.source.name == "FIXTURE_SHARED" }.source.locale
+
+    @Test
+    fun `only a parser that opts in exposes the host direct-page interface`() = runBlocking {
+        loadAll()
+        registry.withParser("FIXTURE_SHARED") { handle ->
+            val parser = handle.parser as DirectListPageProvider
+            val list = parser.getListPage(37, SortOrder.UPDATED, ContentListFilter(query = "demo"))
+            assertEquals("Page 37: FIXTURE_SHARED UPDATED q=demo t=0 #0", list.first().title)
+        }
+        registry.withParser("FIXTURE_KOTOTORO_ONLY") { handle ->
+            assertFalse(handle.parser is DirectListPageProvider)
+        }
+        registry.withParser("FIXTURE_KOTATSU_ONLY") { handle ->
+            assertFalse(handle.parser is DirectListPageProvider)
+        }
+    }
 
     @Test
     fun `a shared source name is served by the highest priority plugin`() {

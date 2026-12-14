@@ -1,5 +1,8 @@
 package org.skepsun.kototoro.remotelist.ui
 
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import org.skepsun.kototoro.core.parser.ParserContentRepository
 import org.skepsun.kototoro.list.ui.ListDisplaySection
 import android.util.Log
 import androidx.lifecycle.SavedStateHandle
@@ -113,7 +116,18 @@ open class RemoteListViewModel @Inject constructor(
     private var randomJob: Job? = null
     private var contentActionJob: Job? = null
     private var lastLoadedPageIndex: Int = -1
-    private var lastRequestedPageIndex: Int = 0
+    private val directPageRepository = (repository as? ParserContentRepository)?.takeIf {
+        it.supportsDirectListPages
+    }
+    val supportsPageJump: Boolean get() = directPageRepository != null
+    private val directPageWindow = DirectPageWindow()
+    private val _pageJumpEvent = MutableEventFlow<Boolean>()
+    val pageJumpEvent = _pageJumpEvent
+
+    fun jumpToPage(page: Int) {
+        if (!supportsPageJump || page <= 0 || loadingJob?.isActive == true) return
+        loadList(filterCoordinator.snapshot(), append = false, jumpPage = page)
+    }
 
     override val content = combine(
         combine(
@@ -177,6 +191,7 @@ open class RemoteListViewModel @Inject constructor(
                 loadingJob?.cancelAndJoin()
                 mangaList.value = null
                 lastLoadedPageIndex = -1
+                directPageWindow.reset()
                 loadList(filterState, false)
             }.catch { error ->
                 listError.value = error
@@ -279,7 +294,7 @@ open class RemoteListViewModel @Inject constructor(
         loadList(filterCoordinator.snapshot(), append = false).join()
     }
 
-    protected fun loadList(filterState: FilterCoordinator.Snapshot, append: Boolean): Job {
+    protected fun loadList(filterState: FilterCoordinator.Snapshot, append: Boolean, jumpPage: Int? = null): Job {
         loadingJob?.let {
             if (it.isActive) {
                 Log.d(
@@ -289,18 +304,22 @@ open class RemoteListViewModel @Inject constructor(
                 return it
             }
         }
-        return launchLoadingJob(Dispatchers.Default) {
-            if (shouldUpdateSourceAvailability(append)) sourceAvailabilityRepository.clearConfirmedEmpty(source)
+        val direct = directPageRepository
+        // Direct-page window and filter updates are committed on the same dispatcher.
+        return launchLoadingJob(if (direct == null) Dispatchers.Default else Dispatchers.Main) {
+            val pagingMode = if (direct != null) ContentRepository.ListPagingMode.PAGE_INDEX else repository.listPagingMode
+            val updatesAvailability = jumpPage == null && shouldUpdateSourceAvailability(append) &&
+                (direct == null || directPageWindow.requestedPage(append = false, jumpPage = null) == 1)
+            if (updatesAvailability) sourceAvailabilityRepository.clearConfirmedEmpty(source)
             var autoResolveAttempted = false
             while (true) {
                 try {
-                    listError.value = null
-                    val offsetOrPageIndex = when (repository.listPagingMode) {
+                    if (jumpPage == null) listError.value = null
+                    val offsetOrPageIndex = when (pagingMode) {
                         ContentRepository.ListPagingMode.OFFSET -> if (append) mangaList.value.sizeOrZero() else 0
                         ContentRepository.ListPagingMode.PAGE_INDEX -> {
-                            val pageIndex = if (append) lastLoadedPageIndex + 1 else 0
-                            lastRequestedPageIndex = pageIndex
-                            pageIndex
+                            if (direct != null) directPageWindow.requestedPage(append, jumpPage) - 1
+                            else if (append) lastLoadedPageIndex + 1 else 0
                         }
                     }
                     Log.d(
@@ -309,15 +328,27 @@ open class RemoteListViewModel @Inject constructor(
                             "offsetOrPage=$offsetOrPageIndex current=${mangaList.value.sizeOrZero()} " +
                             "lastLoadedPage=$lastLoadedPageIndex",
                     )
-                    val list = repository.getList(
-                        offset = offsetOrPageIndex,
-                        order = filterState.sortOrder,
-                        filter = adjustListFilter(filterState.listFilter),
-                    )
+                    val filter = adjustListFilter(filterState.listFilter)
+                    val list = if (direct != null) {
+                        withContext(Dispatchers.Default) {
+                            direct.getDirectListPage(offsetOrPageIndex + 1, filterState.sortOrder, filter)
+                        }
+                    } else {
+                        repository.getList(offsetOrPageIndex, filterState.sortOrder, filter)
+                    }
+                    if (direct != null) {
+                        ensureActive()
+                        if (filterState != filterCoordinator.snapshot()) return@launchLoadingJob
+                    }
+                    if (jumpPage != null && list.isEmpty()) {
+                        _pageJumpEvent.call(false)
+                        return@launchLoadingJob
+                    }
+                    listError.value = null
                     if (list.isNotEmpty()) {
                         // Any successful non-empty page (filtered or appended too) proves the source works.
                         if (!source.isLocal) sourceAvailabilityRepository.markAvailable(source)
-                    } else if (shouldUpdateSourceAvailability(append)) {
+                    } else if (updatesAvailability) {
                         // An empty page only counts against the source for an unfiltered first page.
                         sourceAvailabilityRepository.markEmpty(source)
                     }
@@ -328,32 +359,40 @@ open class RemoteListViewModel @Inject constructor(
                     )
                     if (!append) {
                         mangaList.value = list.distinctById()
-                        if (repository.listPagingMode == ContentRepository.ListPagingMode.PAGE_INDEX && list.isNotEmpty()) {
-                            lastLoadedPageIndex = 0
+                        if (pagingMode == ContentRepository.ListPagingMode.PAGE_INDEX && list.isNotEmpty()) {
+                            lastLoadedPageIndex = offsetOrPageIndex
                         }
                     } else if (list.isNotEmpty()) {
                         mangaList.value = (prevList + list).distinctById()
-                        if (repository.listPagingMode == ContentRepository.ListPagingMode.PAGE_INDEX) {
-                            lastLoadedPageIndex = lastRequestedPageIndex
+                        if (pagingMode == ContentRepository.ListPagingMode.PAGE_INDEX) {
+                            lastLoadedPageIndex = offsetOrPageIndex
                         }
                     }
-                    hasNextPage.value = when (repository.listPagingMode) {
+                    if (direct != null && list.isNotEmpty()) directPageWindow.accept(offsetOrPageIndex + 1, append)
+                    hasNextPage.value = when (pagingMode) {
                         ContentRepository.ListPagingMode.OFFSET -> if (append) {
                             prevList != mangaList.value
                         } else {
                             list.size > prevList.size || hasNextPage.value
                         }
-                        ContentRepository.ListPagingMode.PAGE_INDEX -> list.isNotEmpty()
+                        ContentRepository.ListPagingMode.PAGE_INDEX -> list.isNotEmpty() &&
+                            (direct == null || directPageWindow.canContinue(offsetOrPageIndex + 1, !append || prevList != mangaList.value))
                     }
                     Log.d(
                         RemoteListPaginationLogTag,
                         "loadList applied source=${source.name} append=$append total=${mangaList.value.sizeOrZero()} " +
                             "hasNext=${hasNextPage.value} lastLoadedPage=$lastLoadedPageIndex",
                     )
+                    if (jumpPage != null) _pageJumpEvent.call(true)
                     return@launchLoadingJob
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {
+                    if (jumpPage != null) {
+                        ensureActive()
+                        if (filterState == filterCoordinator.snapshot()) _pageJumpEvent.call(false)
+                        return@launchLoadingJob
+                    }
                     Log.d(
                         RemoteListPaginationLogTag,
                         "loadList error source=${source.name} append=$append current=${mangaList.value.sizeOrZero()} " +
@@ -375,7 +414,7 @@ open class RemoteListViewModel @Inject constructor(
                     }
                     e.printStackTraceDebug()
                     listError.value = e
-                    if (shouldUpdateSourceAvailability(append)) {
+                    if (updatesAvailability) {
                         sourceAvailabilityRepository.setAvailability(source, classifyAvailability(e))
                     }
                     if (!mangaList.value.isNullOrEmpty()) {

@@ -7,8 +7,10 @@ import java.io.IOException;
 import java.net.ProxySelector;
 import java.net.SocketAddress;
 import java.net.URI;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 public class OkProxySelector extends ProxySelector {
@@ -23,7 +25,7 @@ public class OkProxySelector extends ProxySelector {
 
     public synchronized void addAll(List<Proxy> items) {
         items.forEach(Proxy::init);
-        List<Proxy> newList = Stream.concat(proxy.stream(), items.stream()).sorted().toList();
+        List<Proxy> newList = Stream.concat(proxy.stream(), items.stream()).sorted().collect(Collectors.toList());
         proxy.clear();
         proxy.addAll(newList);
     }
@@ -33,7 +35,7 @@ public class OkProxySelector extends ProxySelector {
     }
 
     private List<java.net.Proxy> fallback(URI uri) {
-        return system != null ? system.select(uri) : List.of(java.net.Proxy.NO_PROXY);
+        return system != null ? system.select(uri) : Collections.singletonList(java.net.Proxy.NO_PROXY);
     }
 
     @Override

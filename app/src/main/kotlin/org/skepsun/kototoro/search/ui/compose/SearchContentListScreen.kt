@@ -37,17 +37,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.grid.LazyGridState
 import com.kyant.shapes.RoundedRectangle
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -355,9 +357,7 @@ fun AppSearchContentListRoute(
     val authorsProperty by viewModel.filterCoordinator.authors.collectAsStateWithLifecycle()
     val savedFiltersProperty by viewModel.filterCoordinator.savedFilters.collectAsStateWithLifecycle()
 
-    val isFilterSaveEnabled by derivedStateOf {
-        filterSnapshot.listFilter.isNotEmpty() && savedFiltersProperty.selectedItems.isEmpty()
-    }
+    val isFilterSaveEnabled = filterSnapshot.listFilter.isNotEmpty() && savedFiltersProperty.selectedItems.isEmpty()
 
     val context = LocalContext.current
     val activity = context as? Activity
@@ -570,9 +570,57 @@ fun AppSearchContentListRoute(
     val showPinnedRow = !searchMode && (quickFilter != null || extractedPinnedTags.isNotEmpty() || !filterSnapshot.listFilter.query.isNullOrBlank())
     val topOverlayHeight = statusBarTopPadding + topActionsHeight +
         if (showPinnedRow) SearchPinnedRowVisualHeight else 0.dp
-    val wideGridState = remember { LazyGridState() }
-    val wideListState = remember { LazyListState() }
-    val wideDetailedListState = remember { LazyListState() }
+    val wideGridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    val wideListState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val wideDetailedListState = androidx.compose.foundation.lazy.rememberLazyListState()
+    var showPageJump by rememberSaveable(source.name) { mutableStateOf(false) }
+    var pageJumpText by rememberSaveable(source.name) { mutableStateOf("") }
+    val isSourceLoading by viewModel.isLoading.collectAsStateWithLifecycle()
+    LaunchedEffect(viewModel.pageJumpEvent) {
+        viewModel.pageJumpEvent.collect { event ->
+            event?.consume { succeeded ->
+                if (succeeded) {
+                    collapseOffsetPx = 0f
+                    viewModel.panels.closePreview()
+                    wideGridState.requestScrollToItem(0)
+                    wideListState.requestScrollToItem(0)
+                    wideDetailedListState.requestScrollToItem(0)
+                } else {
+                    Toast.makeText(context, R.string.source_jump_failed, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+    if (showPageJump && viewModel.supportsPageJump) {
+        val target = pageJumpText.toIntOrNull()?.takeIf { it >= 1 }
+        AlertDialog(
+            onDismissRequest = { showPageJump = false },
+            title = { Text(stringResource(R.string.source_jump_to_page)) },
+            text = {
+                OutlinedTextField(
+                    value = pageJumpText,
+                    onValueChange = { value ->
+                        if (value.length <= 10 && value.all { it in '0'..'9' }) pageJumpText = value
+                    },
+                    label = { Text(stringResource(R.string.source_jump_page_number)) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = target != null && !isSourceLoading,
+                    onClick = {
+                        target?.let(viewModel::jumpToPage)
+                        showPageJump = false
+                    },
+                ) { Text(stringResource(R.string.source_jump_action)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPageJump = false }) { Text(stringResource(android.R.string.cancel)) }
+            },
+        )
+    }
     val providedLayerBackdrop = LocalLiquidGlassLayerBackdrop.current
     val backdropBackground = MaterialTheme.colorScheme.background
     val artworkBackdrop = LocalArtworkBackdrop.current
@@ -755,6 +803,9 @@ fun AppSearchContentListRoute(
                 onBackClick = onBackClick,
                 onSpaceSwitcherClick = onSpaceSwitcherClick,
                 onRandomClick = viewModel::openRandom,
+                onJumpToPage = if (viewModel.supportsPageJump) {
+                    { pageJumpText = ""; showPageJump = true }
+                } else null,
                 onFilterClick = {
                     if (isWideAdaptiveLayout) {
                         setFilterDrawerOpen(!panels.filterOpen)
@@ -855,6 +906,9 @@ fun AppSearchContentListRoute(
                         onRetry = ::resolveErrorAndRetry,
                         onSecondaryAction = ::openErrorInBrowser,
                         highlightedItemId = panels.previewContentId,
+                        gridState = wideGridState,
+                        listState = wideListState,
+                        detailedListState = wideDetailedListState,
                     )
                 }
                 Box(

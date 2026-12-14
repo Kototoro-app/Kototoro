@@ -4943,4 +4943,8 @@
     <string name="lan_sync_failed">Could not sync. Check the paired device, address, and local network, then retry.</string>
     <string name="reader_translation_retry_enabled">Automatically retry translation</string>
     <string name="reader_translation_retry_enabled_summary">Retry temporary failures up to twice. The provider may charge for each request.</string>
+    <string name="source_jump_to_page">Go to page</string>
+    <string name="source_jump_page_number">Page number</string>
+    <string name="source_jump_action">Go</string>
+    <string name="source_jump_failed">Could not load that page. The current results were kept.</string>
 </resources>

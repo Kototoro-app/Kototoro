@@ -595,27 +595,23 @@ class MALRepository @Inject constructor(
         while (nextUrl != null) {
             page += 1
             val request = Request.Builder().url(nextUrl).get().build()
-            val callResponse = okHttp.newCall(request).await()
-            if (!callResponse.isSuccessful) {
-                android.util.Log.w("MALRepo", "syncLibrary($endpoint): HTTP ${callResponse.code} at $nextUrl")
-                break
+            // Both media lists replace the local library together. Never commit a partial fetch.
+            val response = okHttp.newCall(request).await().use { result ->
+                if (!result.isSuccessful) throw IOException("MAL $endpoint list: HTTP ${result.code}")
+                result.parseJson()
             }
-            val response = callResponse.parseJson()
-            val data = response.optJSONArray("data") ?: run {
-                android.util.Log.w("MALRepo", "syncLibrary($endpoint): missing data key at $nextUrl")
-                break
-            }
+            val data = response.getJSONArray("data")
             android.util.Log.d(
                 "MALRepo",
                 "syncLibrary($endpoint): page=$page, items=${data.length()}, accumulated=${synced.size}",
             )
 
             for (i in 0 until data.length()) {
-                val entry = data.optJSONObject(i) ?: continue
-                val node = entry.optJSONObject("node") ?: continue
-                val listStatus = entry.optJSONObject("list_status") ?: continue
-                val targetId = node.optLong("id", 0L)
-                if (targetId == 0L) continue
+                val entry = data.getJSONObject(i)
+                val node = entry.getJSONObject("node")
+                val listStatus = entry.getJSONObject("list_status")
+                val targetId = node.getLong("id")
+                if (targetId <= 0L) throw IOException("Invalid MAL $endpoint list entry")
                 val rawStatus = listStatus.optString("status", "")
                 val normalizedStatus = normalizeRemoteStatus(rawStatus, endpoint)
                 synced.add(
@@ -642,7 +638,7 @@ class MALRepository @Inject constructor(
                 )
             }
 
-            nextUrl = response.optJSONObject("paging")?.getStringOrNull("next")
+            nextUrl = nextLibraryPage(response)
             android.util.Log.d(
                 "MALRepo",
                 "syncLibrary($endpoint): page=$page done, next=${!nextUrl.isNullOrBlank()}, accumulated=${synced.size}",
@@ -650,6 +646,20 @@ class MALRepository @Inject constructor(
         }
 
         return synced
+    }
+
+    private fun nextLibraryPage(response: JSONObject): String? {
+        // Terminal pages can omit paging or next. A malformed page must not truncate the library.
+        if (response.isNull("paging")) return null
+        val paging = response.getJSONObject("paging")
+        if (paging.isNull("next")) return null
+        val next = (paging.get("next") as? String)?.toHttpUrlOrNull()
+            ?: throw IOException("Invalid MAL library page URL")
+        val base = BASE_API_URL.toHttpUrl()
+        if (next.scheme != base.scheme || next.host != base.host || next.port != base.port) {
+            throw IOException("Unexpected MAL library page origin")
+        }
+        return next.toString()
     }
 
     private fun mediaEndpoint(isAnime: Boolean): String {
