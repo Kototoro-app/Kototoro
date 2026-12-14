@@ -9,6 +9,33 @@ import org.junit.jupiter.api.Test
 class TrackingCommunityParsersTest {
 
     @Test
+    fun bangumiParsersKeepMultilineTextAndStopAtTheClosingTag() {
+        val html = """
+            <div id="entry_list">
+              <div class="item">
+                <h2 class="title">
+                  <a href="/blog/123">Review</a></h2>
+                <a href="/user/7">Author</a>
+                <div class="content">first
+                second</div><div>outside</div>
+              </div>
+            </div>
+            <div id="comment_box"><div data-item-user="7"><a class="l">Author</a>
+              <p class="comment">first
+              second</p><p>outside</p></div></div>
+            <div id="footer"></div>
+        """.trimIndent()
+        val texts = listOf(
+            parseBangumiBlogPage(html, "VIDEO").posts.single().content,
+            parseBangumiReviews(html).single().excerpt,
+            parseBangumiComments(html).single().content,
+        )
+        for (text in texts) {
+            assertEquals("first second", text.trim().replace(Regex("""\s+"""), " "))
+        }
+    }
+
+    @Test
     fun parseBangumiCommentsAndReviewsExtractsEntries() {
         val html = """
             <div id="comment_box">
