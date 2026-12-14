@@ -27,7 +27,8 @@ import org.skepsun.kototoro.sync.lan.LanPairingDiscovery
 
 /** Explicitly selected Wi-Fi/Ethernet only. No discovery, listener, or TCP dial on construction. */
 @Suppress("MissingPermission") // Caller owns applicable platform permissions and handles denial.
-internal class AndroidLanDiscovery(context: Context, private val network: Network) {
+internal class AndroidLanDiscovery(context: Context, private val network: Network, pairedSync: Boolean = false) {
+    private val typeName = if (pairedSync) LanNearbySync.SERVICE_TYPE else LanPairingDiscovery.SERVICE_TYPE
     private val connectivity = checkNotNull(context.getSystemService(ConnectivityManager::class.java))
     private val nsd = checkNotNull(context.getSystemService(NsdManager::class.java))
 
@@ -45,7 +46,7 @@ internal class AndroidLanDiscovery(context: Context, private val network: Networ
         val info = NsdServiceInfo().apply {
             network = this@AndroidLanDiscovery.network
             serviceName = "Kototoro-" + invitationId.take(12)
-            serviceType = LanPairingDiscovery.SERVICE_TYPE
+            serviceType = typeName
             port = listener.localPort
             LanPairingDiscovery.advertisement(invitationId).forEach { (key, value) -> setAttribute(key, value) }
         }
@@ -92,7 +93,7 @@ internal class AndroidLanDiscovery(context: Context, private val network: Networ
                 }
             }
         }
-        nsd.discoverServices(LanPairingDiscovery.SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD,
+        nsd.discoverServices(typeName, NsdManager.PROTOCOL_DNS_SD,
             network, callbackExecutor, listener)
         val deadline = launch { delay(INVITATION_LIFETIME_MS); close() }
         awaitClose {
@@ -121,7 +122,11 @@ internal class AndroidLanDiscovery(context: Context, private val network: Networ
                         ?.toString(Charsets.US_ASCII).orEmpty()
                 }) ?: return
                 if (!info.serviceName.startsWith("Kototoro-" + id.take(12))) return
-                val address = info.hostAddresses.firstNotNullOfOrNull(::onLink) ?: return
+                val addresses = info.hostAddresses
+                val address = if (typeName == LanNearbySync.SERVICE_TYPE) {
+                    addresses.filterIsInstance<Inet4Address>().firstNotNullOfOrNull(::onLink)
+                } else addresses.firstNotNullOfOrNull(::onLink)
+                if (address == null) return
                 trySend(Endpoint(id, address, info.port))
             }
         }
@@ -192,7 +197,7 @@ internal class AndroidLanDiscovery(context: Context, private val network: Networ
     }
 
     private fun matchesType(info: NsdServiceInfo) =
-        info.serviceType?.trim('.') == LanPairingDiscovery.SERVICE_TYPE
+        info.serviceType?.trim('.') == typeName
 
     private fun anonymousName(name: String): Boolean = INVITE_NAME.matches(name)
 

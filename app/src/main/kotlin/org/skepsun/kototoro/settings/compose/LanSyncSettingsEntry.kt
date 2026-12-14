@@ -12,10 +12,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,9 +49,11 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.db.MangaDatabase
+import org.skepsun.kototoro.core.library.AndroidLanPairingSettingsSession
 import org.skepsun.kototoro.core.library.AndroidLanSyncSettingsSession
 import org.skepsun.kototoro.core.library.LanProgressImportResult
 import org.skepsun.kototoro.core.library.LibraryLanProgressSync
+import org.skepsun.kototoro.core.library.NearbySyncUnavailable
 import org.skepsun.kototoro.core.model.isLocal
 import org.skepsun.kototoro.core.network.LocalNetworkPermissionHelper
 import org.skepsun.kototoro.explore.data.ContentSourcesRepository
@@ -71,7 +76,7 @@ internal fun LanSyncSettingsEntry() {
     if (opened) LanSyncDialog(onClose = { opened = false })
 }
 
-private enum class SyncAction { Wait, Connect, Forget }
+private enum class SyncAction { Wait, Find, Connect, Forget }
 
 @Composable
 private fun LanSyncDialog(onClose: () -> Unit, viewModel: LanSyncSettingsViewModel = hiltViewModel()) {
@@ -117,6 +122,8 @@ private fun LanSyncDialog(onClose: () -> Unit, viewModel: LanSyncSettingsViewMod
         job = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 block()
+            } catch (_: NearbySyncUnavailable) {
+                message = R.string.lan_sync_no_match
             } catch (_: TimeoutCancellationException) {
                 message = R.string.lan_sync_failed
             } catch (e: CancellationException) {
@@ -135,6 +142,7 @@ private fun LanSyncDialog(onClose: () -> Unit, viewModel: LanSyncSettingsViewMod
         action = null
     }
 
+    val canDiscover = AndroidLanPairingSettingsSession.canDiscover
     val isTv = remember(context) { context.packageManager.hasSystemFeature("android.software.leanback") }
     val focus = remember { FocusRequester() }
     val first = if (isTv) Modifier.focusRequester(focus) else Modifier
@@ -163,24 +171,25 @@ private fun LanSyncDialog(onClose: () -> Unit, viewModel: LanSyncSettingsViewMod
                 when {
                     loading -> Text(stringResource(R.string.lan_sync_loading))
                     busy -> {
-                        val endpoint = listening
-                        if (endpoint == null) {
-                            Text(stringResource(R.string.lan_sync_wait))
-                        } else {
-                            Text(stringResource(R.string.lan_sync_endpoint, endpoint.first, endpoint.second))
-                            Text(stringResource(R.string.lan_sync_other_device))
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        Text(stringResource(if (action == SyncAction.Find) R.string.lan_sync_finding else R.string.lan_sync_wait))
+                        listening?.let { endpoint ->
+                            Text(stringResource(if (canDiscover) R.string.lan_sync_incoming else R.string.lan_sync_other_device))
+                            Text(stringResource(R.string.lan_sync_endpoint, endpoint.first, endpoint.second),
+                                style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                     active == null -> Unit
                     peer == null -> if (peers.isEmpty()) {
                         Text(stringResource(R.string.lan_sync_no_devices))
                     } else {
+                        Text(stringResource(R.string.lan_pairing_trust), style = MaterialTheme.typography.bodySmall)
                         peers.forEachIndexed { index, item ->
                             Button(onClick = {
                                 selected = item
                                 report = null
                                 message = null
-                            }, modifier = if (index == 0) first else Modifier) {
+                            }, modifier = (if (index == 0) first else Modifier).fillMaxWidth()) {
                                 Text(stringResource(R.string.lan_sync_peer, item.label))
                             }
                         }
@@ -224,25 +233,32 @@ private fun LanSyncDialog(onClose: () -> Unit, viewModel: LanSyncSettingsViewMod
                         }) { Text(stringResource(R.string.lan_sync_connect_now)) }
                     }
                     else -> {
-                        Text(stringResource(R.string.lan_sync_peer, peer.label))
-                        Button(modifier = first, onClick = {
+                        Text(stringResource(R.string.lan_sync_peer, peer.label), style = MaterialTheme.typography.titleMedium)
+                        if (canDiscover) {
+                            Text(stringResource(R.string.lan_sync_steps), style = MaterialTheme.typography.bodyMedium)
+                            Button(modifier = first.fillMaxWidth(), onClick = {
+                                action = SyncAction.Find
+                                runStep(needsNetwork = true) { completed(active.findAndConnect(peer)) }
+                            }) { Text(stringResource(R.string.lan_sync_find)) }
+                        }
+                        OutlinedButton(modifier = (if (canDiscover) Modifier else first).fillMaxWidth(), onClick = {
                             action = SyncAction.Wait
                             runStep(needsNetwork = true) {
                                 completed(active.listen(peer) { host, port -> listening = host to port })
                             }
-                        }) { Text(stringResource(R.string.lan_sync_listen)) }
-                        Button(onClick = { action = SyncAction.Connect }) {
+                        }) { Text(stringResource(if (canDiscover) R.string.lan_sync_ready else R.string.lan_sync_listen)) }
+                        TextButton(onClick = { action = SyncAction.Connect }) {
                             Text(stringResource(R.string.lan_sync_enter_endpoint))
                         }
                     }
                 }
                 if (!busy && peer != null && action != SyncAction.Forget) {
-                    Button(onClick = { action = SyncAction.Forget }) { Text(stringResource(R.string.lan_sync_forget)) }
-                    Button(onClick = { selected = null; action = null; address = ""; port = "" }) {
+                    TextButton(onClick = { action = SyncAction.Forget }) { Text(stringResource(R.string.lan_sync_forget)) }
+                    TextButton(onClick = { selected = null; action = null; address = ""; port = "" }) {
                         Text(stringResource(R.string.lan_sync_choose_another))
                     }
                 }
-                Button(modifier = if (focusClose) first else Modifier, onClick = onClose) {
+                TextButton(modifier = if (focusClose) first else Modifier, onClick = onClose) {
                     Text(stringResource(android.R.string.cancel))
                 }
             }

@@ -123,6 +123,7 @@ private fun DesktopLanDialog(
     var job by remember { mutableStateOf<Job?>(null) }
     var invitation by remember { mutableStateOf<DesktopLanPeerSession.Invite?>(null) }
     var nearby by remember { mutableStateOf<List<DesktopLanDiscovery.Candidate>?>(null) }
+    var finding by remember { mutableStateOf(false) }
     var endpoint by remember { mutableStateOf<Pair<String, Int>?>(null) }
     var pending by remember { mutableStateOf<PendingConsent?>(null) }
     var address by remember { mutableStateOf("") }
@@ -172,6 +173,7 @@ private fun DesktopLanDialog(
             finally {
                 invitation = null
                 endpoint = null
+                finding = false
                 pending = null
                 job = null
                 clearInputs()
@@ -211,6 +213,22 @@ private fun DesktopLanDialog(
         }
     }
 
+    suspend fun acceptSync(active: DesktopLanPeerSession, link: DesktopLanLocalLink, peer: String) {
+        var registration: Closeable? = null
+        try {
+            complete(active.listenSync(link, peer) { host, p ->
+                endpoint = host to p
+                withContext(Dispatchers.IO + NonCancellable) {
+                    registration = try {
+                        DesktopLanDiscovery.advertise(link, active.newSyncHint(peer), p, sync = true)
+                    } catch (_: Exception) { null } // Manual address still works when multicast is blocked.
+                }
+            })
+        } finally {
+            withContext(Dispatchers.IO + NonCancellable) { runCatching { registration?.close() } }
+        }
+    }
+
     AlertDialog(
         onDismissRequest = close,
         title = { Text(AndroidStrings["lan_pairing_experimental"]) },
@@ -244,9 +262,9 @@ private fun DesktopLanDialog(
                     }
                     listening != null -> {
                         Text(lanText("lan_sync_endpoint", listening.first, listening.second))
-                        Text(AndroidStrings["lan_sync_other_device"])
+                        Text(AndroidStrings["lan_sync_incoming"])
                     }
-                    job != null -> Text(AndroidStrings["lan_sync_wait"])
+                    job != null -> Text(AndroidStrings[if (finding) "lan_sync_finding" else "lan_sync_wait"])
                     active != null -> {
                         Text(lanText("lan_sync_this_device", active.localLabel))
                         LanMenu(link?.let { "${it.interfaceName} · ${it.address}" } ?: AndroidStrings["lan_pairing_one_network"],
@@ -256,6 +274,7 @@ private fun DesktopLanDialog(
                         LanMenu(peer?.let { lanText("lan_sync_peer", it.take(12)) } ?: AndroidStrings["lan_sync_devices"],
                             peers, { lanText("lan_sync_peer", it.take(12)) }) { selectedPeer = it; editor = null; clearInputs() }
                         if (peers.isEmpty()) Text(AndroidStrings["lan_sync_no_devices"])
+                        Text(AndroidStrings["lan_pairing_trust"])
                         when (editor) {
                             LanEditor.Forget -> if (peer != null) {
                                 Text(lanText("lan_sync_forget_prompt", peer.take(12)))
@@ -338,8 +357,22 @@ private fun DesktopLanDialog(
                                         OutlinedButton({ editor = LanEditor.Qr }) { Text(AndroidStrings["lan_pairing_join_qr"]) }
                                     }
                                     if (peer != null) {
-                                        Button({ runStep { complete(active.listenSync(link, peer) { host, p -> endpoint = host to p }) } }) {
-                                            Text(AndroidStrings["lan_sync_listen"])
+                                        Text(AndroidStrings["lan_sync_steps"])
+                                        Button({
+                                            runStep {
+                                                finding = true
+                                                val match = runInterruptible(Dispatchers.IO) {
+                                                    DesktopLanDiscovery.browse(link, sync = true)
+                                                        .singleOrNull { active.matchesSyncHint(it.id, peer) }
+                                                }
+                                                if (match == null) message = "lan_sync_no_match"
+                                                else complete(active.connectSync(link, peer, match.address, match.port))
+                                            }
+                                        }, modifier = Modifier.testTag("desktop-lan-sync-find")) {
+                                            Text(AndroidStrings["lan_sync_find"])
+                                        }
+                                        OutlinedButton({ runStep { acceptSync(active, link, peer) } }) {
+                                            Text(AndroidStrings["lan_sync_ready"])
                                         }
                                         OutlinedButton({ editor = LanEditor.Sync }) { Text(AndroidStrings["lan_sync_enter_endpoint"]) }
                                     }

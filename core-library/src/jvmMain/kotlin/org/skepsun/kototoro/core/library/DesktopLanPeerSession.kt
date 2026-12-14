@@ -82,6 +82,9 @@ class DesktopLanPeerSession(
         return once { pairing.connect(credential, { link.connect(host, port) }, consent) != null }
     }
 
+    fun newSyncHint(peer: String): String = LanNearbySync.advertise(local.certificateSha256, peer)
+    fun matchesSyncHint(id: String, peer: String): Boolean = LanNearbySync.matches(id, peer, local.certificateSha256)
+
     suspend fun connectSync(
         link: DesktopLanLocalLink, peer: String, host: String, port: Int,
     ): LanProgressImportResult = once {
@@ -96,7 +99,7 @@ class DesktopLanPeerSession(
     }
 
     suspend fun listenSync(
-        link: DesktopLanLocalLink, peer: String, publish: (String, Int) -> Unit,
+        link: DesktopLanLocalLink, peer: String, publish: suspend (String, Int) -> Unit,
     ): LanProgressImportResult = once {
         withTimeout(90_000) {
             requirePaired(peer)
