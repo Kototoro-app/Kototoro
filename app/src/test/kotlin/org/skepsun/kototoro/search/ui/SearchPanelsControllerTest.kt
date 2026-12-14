@@ -56,6 +56,32 @@ class SearchPanelsControllerTest {
     }
 
     @Test
+    fun `reading consumes the current preview without changing the filter or restoring a stale card`() {
+        val handle = SavedStateHandle()
+        val controller = SearchPanelsController(handle, defaultFilterOpen = true)
+        controller.openPreview(content(7))
+
+        assertTrue(controller.consumePreviewForReader(7))
+        assertTrue(controller.state.value.filterOpen)
+        assertNull(handle.get<Long>("search_panels_preview_id"))
+        controller.updatePreviewContent(content(7, "Late details"))
+        controller.restorePreviewFrom(listOf(content(7)))
+        assertNull(controller.state.value.previewContentId)
+        assertNull(controller.state.value.previewContent)
+        assertFalse(controller.consumePreviewForReader(7))
+    }
+
+    @Test
+    fun `a departing crossfade card cannot close the selected work or open its own reader`() {
+        val controller = SearchPanelsController(SavedStateHandle(), defaultFilterOpen = false)
+        controller.openPreview(content(7))
+        controller.openPreview(content(8))
+        assertFalse(controller.consumePreviewForReader(7))
+        assertEquals(8L, controller.state.value.previewContentId)
+        assertEquals("Work 8", controller.state.value.previewContent?.title)
+    }
+
+    @Test
     fun `loaded details only replace the preview they belong to`() {
         val controller = SearchPanelsController(SavedStateHandle(), defaultFilterOpen = false)
         controller.openPreview(content(1))

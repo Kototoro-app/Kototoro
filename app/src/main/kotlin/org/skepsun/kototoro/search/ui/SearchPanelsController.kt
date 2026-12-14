@@ -19,7 +19,7 @@ data class SearchPanelsState(
 /**
  * The tablet works list's filter drawer and preview card, owned by the view model so they outlive
  * a trip to the details screen (the screen's composition does not). A list that is empty or still
- * loading never closes the preview: only the user does.
+ * loading never closes the preview: dismissing it or reading from it does.
  */
 class SearchPanelsController(
     private val savedStateHandle: SavedStateHandle,
@@ -50,6 +50,13 @@ class SearchPanelsController(
     fun closePreview() {
         savedStateHandle.remove<Long>(KEY_PREVIEW_ID)
         _state.update { it.copy(previewContentId = null, previewContent = null) }
+    }
+
+    /** Return to the results, not the old preview, after following an explicit reader action. */
+    fun consumePreviewForReader(contentId: Long): Boolean {
+        if (_state.value.previewContentId != contentId) return false
+        closePreview()
+        return true
     }
 
     fun restorePreviewFrom(candidates: List<Content>) {
