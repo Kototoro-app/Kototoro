@@ -27,14 +27,14 @@ class AndroidLanSyncSettingsSession private constructor(
     }
 
     /** Null means no unambiguous selected Wi-Fi/Ethernet link. */
-    suspend fun listen(peer: Peer, publish: (String, Int) -> Unit): LanProgressImportResult? {
+    suspend fun listen(peer: Peer, includeWorks: Boolean = false, publish: (String, Int) -> Unit): LanProgressImportResult? {
         val pin = checkedPin(peer)
-        return transport()?.listen(pin, publish)
+        return transport(includeWorks)?.listen(pin, publish)
     }
 
-    suspend fun connect(peer: Peer, ipv4: String, port: Int): LanProgressImportResult? {
+    suspend fun connect(peer: Peer, ipv4: String, port: Int, includeWorks: Boolean = false): LanProgressImportResult? {
         val pin = checkedPin(peer)
-        return transport()?.connect(pin, ipv4, port)
+        return transport(includeWorks)?.connect(pin, ipv4, port)
     }
 
     private fun checkedPin(peer: Peer): String {
@@ -42,8 +42,8 @@ class AndroidLanSyncSettingsSession private constructor(
         return peer.pin
     }
 
-    private fun transport(): AndroidLanPairedProgress? =
-        singleLanSettingsNetwork(context)?.let { AndroidLanPairedProgress(context, it, library, enabledOnlineSources) }
+    private fun transport(includeWorks: Boolean): AndroidLanPairedProgress? =
+        singleLanSettingsNetwork(context)?.let { AndroidLanPairedProgress(context, it, library.forExchange(includeWorks), enabledOnlineSources) }
 
     companion object {
         suspend fun open(

@@ -406,6 +406,7 @@ struct IosLanSyncSettings: View {
     @State private var monitor: NWPathMonitor?
     @State private var address = ""
     @State private var port = ""
+    @State private var includeWorks = false
     @State private var listening: String?
     @State private var job: Task<Void, Never>?
     @State private var generation = UUID()
@@ -424,10 +425,10 @@ struct IosLanSyncSettings: View {
                 connectionSection(peer: peer, trust: trust, library: library)
             }
             if let report {
-                Text("更新 \(report.changed) 条，本机已有相同或更新进度 \(report.unchanged) 条。")
+                Text("更新 \(report.changed) 条（含新增作品 \(report.addedWorks) 部），本机已有相同或更新进度 \(report.unchanged) 条。")
                 if report.skipped > 0 {
                     Text("本机未收录 \(report.missingWork) 条，来源不可用 \(report.unavailableSource) 条，匹配多个作品 \(report.ambiguousWork) 条。")
-                    Text("请先在本机启用相同来源并打开对应作品，再同步。").font(.footnote)
+                    Text("请确认两端启用相同来源。无法核实的作品可先在本机打开，再同步。").font(.footnote)
                 }
             }
             if let message { Text(message).foregroundStyle(.secondary) }
@@ -454,7 +455,7 @@ struct IosLanSyncSettings: View {
             } catch { message = "无法读取设备身份，请确认设备已解锁。" }
             startMonitor()
         }
-        .onChange(of: peer) { _, _ in stop(); report = nil; message = nil }
+        .onChange(of: peer) { _, _ in includeWorks = false; stop(); report = nil; message = nil }
         .onChange(of: selected?.index) { _, _ in stop(); report = nil }
         .onChange(of: phase) { _, value in
             if value == .active { startMonitor() }
@@ -485,6 +486,10 @@ struct IosLanSyncSettings: View {
 
     private func connectionSection(peer: String, trust: IosLanPeerTrust, library: IosLibrary) -> some View {
         Section {
+            Toggle("同步本机没有的作品及进度", isOn: $includeWorks)
+                .disabled(job != nil || sources.runtime == nil)
+            Text("两端请选择相同模式。同步新作品会互传标题，仅限可核实网站的来源。连接旧版时请关闭。")
+                .font(.footnote).foregroundStyle(.secondary)
             Picker("网络接口", selection: $selected) {
                 Text("请选择").tag(nil as NWInterface?)
                 ForEach(interfaces, id: \.index) { interface in
@@ -504,9 +509,9 @@ struct IosLanSyncSettings: View {
                 Button("取消同步", role: .cancel) { stop() }
             } else if let selected {
                 Button("显示本机同步地址") {
-                    run { ids, token in
+                    run { ids, token, runtime in
                         try await IosLanReconnect.listen(trust: trust, peer: peer, interface: selected,
-                            library: library, enabledOnlineSources: ids) { host, port in
+                            library: library, enabledOnlineSources: ids, sourcesForWorkImport: runtime) { host, port in
                             guard generation == token else { return }
                             listening = "\(host):\(port)"
                         }
@@ -518,9 +523,9 @@ struct IosLanSyncSettings: View {
                 Button("同步阅读进度") {
                     guard let number = UInt16(port), number != 0 else { return }
                     let host = address
-                    run { ids, _ in
+                    run { ids, _, runtime in
                         try await IosLanReconnect.connect(trust: trust, peer: peer, address: host, port: number,
-                            interface: selected, library: library, enabledOnlineSources: ids)
+                            interface: selected, library: library, enabledOnlineSources: ids, sourcesForWorkImport: runtime)
                     }
                 }
                 .disabled(address.isEmpty || UInt16(port) == nil || UInt16(port) == 0)
@@ -535,10 +540,12 @@ struct IosLanSyncSettings: View {
     }
 
     private func run(
-        _ operation: @escaping @MainActor ([String], UUID) async throws -> IosLanProgressReport
+        _ operation: @escaping @MainActor ([String], UUID, IosSources?) async throws -> IosLanProgressReport
     ) {
         guard job == nil else { return }
         let token = UUID()
+        let runtime = includeWorks ? sources.runtime : nil
+        guard !includeWorks || runtime != nil else { return }
         let enabled = sources.sources.filter { $0.kind != "local" && sources.isEnabled($0) }.map(\.name)
         generation = token
         report = nil
@@ -548,13 +555,13 @@ struct IosLanSyncSettings: View {
                 if generation == token { job = nil; listening = nil }
             }
             do {
-                let result = try await operation(enabled, token)
+                let result = try await operation(enabled, token, runtime)
                 guard generation == token, !Task.isCancelled else { return }
                 report = result
                 if result.changed > 0 { await model.refresh() }
             } catch {
                 guard generation == token, !Task.isCancelled else { return }
-                message = "同步失败。请确认对方仍在等待、地址正确，并检查系统局域网权限。"
+                message = "同步失败。请确认两端同步模式相同、对方仍在等待、地址正确，并检查系统局域网权限。"
             }
         }
     }

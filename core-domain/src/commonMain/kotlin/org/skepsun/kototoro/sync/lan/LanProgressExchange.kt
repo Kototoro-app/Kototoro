@@ -26,24 +26,37 @@ object LanProgressExchange {
     const val MAX_BATCHES = 256
     const val MAX_TRANSFER_BYTES = 16 * 1024 * 1024
     private const val EXCHANGE_TIMEOUT_MS = 45_000L
-    private val ready = byteArrayOf(0x4b, 0x4c, 0x50, 0x44, 1) // KLPD v1, separate from batch payloads
 
     suspend fun exchange(
         channel: AuthenticatedLanProgressChannel,
         initiator: Boolean,
         export: suspend () -> List<ByteArray>,
         apply: suspend (List<ByteArray>) -> Unit,
+    ) = exchangeVersion(channel, initiator, export, apply, 1)
+
+    /** Explicit, bilateral opt-in. No downgrade and no metadata export before both peers agree. */
+    suspend fun exchangeIncludingWorks(
+        channel: AuthenticatedLanProgressChannel,
+        initiator: Boolean,
+        export: suspend () -> List<ByteArray>,
+        apply: suspend (List<ByteArray>) -> Unit,
+    ) = exchangeVersion(channel, initiator, export, apply, 2)
+
+    private suspend fun exchangeVersion(
+        channel: AuthenticatedLanProgressChannel, initiator: Boolean,
+        export: suspend () -> List<ByteArray>, apply: suspend (List<ByteArray>) -> Unit, version: Byte,
     ) = withTimeout(EXCHANGE_TIMEOUT_MS) {
+        val ready = byteArrayOf(0x4b, 0x4c, 0x50, 0x44, version)
         // TLS 1.3 clients can finish their local handshake before the server accepts the
         // client certificate. Exchange readiness over the authorized channel before exporting.
         if (initiator) {
-            receiveReady(channel)
+            receiveReady(channel, ready)
             channel.send(LanProgressFrame.Batch(ready.copyOf()))
             send(channel, export())
             apply(receive(channel))
         } else {
             channel.send(LanProgressFrame.Batch(ready.copyOf()))
-            receiveReady(channel)
+            receiveReady(channel, ready)
             val incoming = receive(channel)
             // Snapshot before applying incoming rows. Peers exchange independent local edits,
             // avoiding immediate echo and allowing each database's own transaction to decide winners.
@@ -52,7 +65,7 @@ object LanProgressExchange {
         }
     }
 
-    private suspend fun receiveReady(channel: AuthenticatedLanProgressChannel) {
+    private suspend fun receiveReady(channel: AuthenticatedLanProgressChannel, ready: ByteArray) {
         val frame = channel.receive(ready.size)
         check(frame is LanProgressFrame.Batch && frame.payload.contentEquals(ready)) {
             "LAN progress peer did not confirm protocol readiness"

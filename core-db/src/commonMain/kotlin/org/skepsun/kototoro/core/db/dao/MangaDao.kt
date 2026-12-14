@@ -64,10 +64,16 @@ abstract class MangaDao {
     @Query("SELECT * FROM manga WHERE source = :source AND public_url = :publicUrl LIMIT 1")
     abstract suspend fun findBySourceAndPublicUrl(source: String, publicUrl: String): MangaWithTags?
 
-    data class LanIdentityRow(val id: Long, val source: String, val publicUrl: String)
+    @Query("SELECT manga_id AS id, source, public_url AS publicUrl, url FROM manga WHERE url IN (:urls)")
+    protected abstract suspend fun findLanInternalUrlsImpl(urls: Collection<String>): List<LanIdentityRow>
+
+    suspend fun findLanInternalUrls(urls: Collection<String>): List<LanIdentityRow> =
+        urls.flatMapSqliteQueryChunks(::findLanInternalUrlsImpl)
+
+    data class LanIdentityRow(val id: Long, val source: String, val publicUrl: String, val url: String)
 
     // No public_url index: scan once per bounded group of URLs, rather than once per record.
-    @Query("SELECT manga_id AS id, source, public_url AS publicUrl FROM manga WHERE public_url IN (:urls)")
+    @Query("SELECT manga_id AS id, source, public_url AS publicUrl, url FROM manga WHERE public_url IN (:urls)")
     abstract suspend fun findLanIdentities(urls: List<String>): List<LanIdentityRow>
 
     /**

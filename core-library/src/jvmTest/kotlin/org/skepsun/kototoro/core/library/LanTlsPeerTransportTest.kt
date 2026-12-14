@@ -180,6 +180,36 @@ class LanTlsPeerTransportTest {
             assertEquals(55L, aDb.getHistoryDao().find(2)?.updatedAt)
             assertEquals(19L, bDb.getHistoryDao().find(501)?.chapterId)
             assertEquals(20L, bDb.getHistoryDao().find(501)?.updatedAt)
+
+            // An existing pairing does not grant metadata by itself. Mismatched choices close
+            // the socket before export, while mutual opt-in imports a previously unseen title.
+            aDb.getMangaDao().upsert(fixtureWork(3, "novel"))
+            aDb.getHistoryDao().upsertSync(SyncHistory(3, 10, 60, chapterId = 12).toEntity())
+            val receiver = LibraryLanProgressSync(bDb) { "https://example.org" }.forExchange(true)
+            for (optIn in listOf(false, true)) {
+                ServerSocket(0, 1, loopback).use { server ->
+                    server.soTimeout = 5_000
+                    val listening = async(Dispatchers.IO) {
+                        runCatching {
+                            bStore.exchangeProgress(server.accept(), b.keyManagers, aIdentity.certificateSha256,
+                                false, receiver) { configured }
+                        }
+                    }
+                    val outgoing = runCatching {
+                        aStore.exchangeProgress(Socket(loopback, server.localPort), a.keyManagers,
+                            bIdentity.certificateSha256, true, aStorage.forExchange(optIn)) { configured }
+                    }
+                    val incoming = withTimeout(8_000) { listening.await() }
+                    if (optIn) {
+                        assertEquals(LanProgressImportResult(0, unchanged = 2), outgoing.getOrThrow())
+                        assertEquals(LanProgressImportResult(1, unchanged = 2, addedWorks = 1), incoming.getOrThrow())
+                        assertEquals(12L, bDb.getHistoryDao().find(-1)?.chapterId)
+                    } else {
+                        assertTrue(outgoing.isFailure && incoming.isFailure)
+                        assertNull(bDb.getMangaDao().find(-1))
+                    }
+                }
+            }
         } finally {
             aDb.close()
             bDb.close()

@@ -12,7 +12,6 @@ import kotlinx.cinterop.usePinned
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.skepsun.kototoro.core.library.LibraryLanProgressSync
 import org.skepsun.kototoro.sync.lan.AuthenticatedLanProgressChannel
-import org.skepsun.kototoro.sync.lan.LanProgressExchange
 import org.skepsun.kototoro.sync.lan.LanProgressFrame
 import platform.Foundation.NSData
 import platform.Foundation.create
@@ -37,24 +36,28 @@ class IosLanProgressReport internal constructor(
     val unavailableSource: Int = 0,
     val missingWork: Int = 0,
     val ambiguousWork: Int = 0,
+    val addedWorks: Int = 0,
 )
 
 /** Owns the connection for one exchange against the app's shared Room database. */
 class IosLanProgressSync internal constructor(private val library: IosLibrary) {
-    private val store = LibraryLanProgressSync(library.database)
 
     @Throws(Exception::class)
     suspend fun exchange(
         pipe: IosLanProgressPipe,
         initiator: Boolean,
         enabledOnlineSources: List<String>,
+        sourcesForWorkImport: IosSources? = null,
     ): IosLanProgressReport = try {
+        val store = LibraryLanProgressSync(library.database) { name ->
+            sourcesForWorkImport?.homepage(name)
+        }.forExchange(sourcesForWorkImport != null)
         val storedStates = library.sourceStates()
         val sources = enabledOnlineSources.asSequence()
             .filter { it in library.knownSources && storedStates[it] != false }
             .toSet()
         var report = IosLanProgressReport()
-        LanProgressExchange.exchange(
+        store.exchange(
             IosLanProgressChannel(pipe), initiator,
             { store.exportBatches(sources) },
             { payloads ->
@@ -65,7 +68,7 @@ class IosLanProgressSync internal constructor(private val library: IosLibrary) {
                 val result = store.importBatches(payloads, permitted)
                 report = IosLanProgressReport(
                     result.changed, result.skipped, result.unchanged,
-                    result.unavailableSource, result.missingWork, result.ambiguousWork,
+                    result.unavailableSource, result.missingWork, result.ambiguousWork, result.addedWorks,
                 )
             },
         )

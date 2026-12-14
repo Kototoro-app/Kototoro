@@ -83,20 +83,20 @@ class DesktopLanPeerSession(
     }
 
     suspend fun connectSync(
-        link: DesktopLanLocalLink, peer: String, host: String, port: Int,
+        link: DesktopLanLocalLink, peer: String, host: String, port: Int, includeWorks: Boolean = false,
     ): LanProgressImportResult = once {
         withTimeout(90_000) {
             requirePaired(peer)
             withLanResource({ link.connect(host, port) }) { opened ->
                 val tcp = requireNotNull(opened)
                 if (!link.allowsPeer(tcp.inetAddress)) throw IOException("The local link changed")
-                exchange(tcp, peer, true)
+                exchange(tcp, peer, true, includeWorks)
             }
         }
     }
 
     suspend fun listenSync(
-        link: DesktopLanLocalLink, peer: String, publish: (String, Int) -> Unit,
+        link: DesktopLanLocalLink, peer: String, includeWorks: Boolean = false, publish: (String, Int) -> Unit,
     ): LanProgressImportResult = once {
         withTimeout(90_000) {
             requirePaired(peer)
@@ -110,7 +110,7 @@ class DesktopLanPeerSession(
                     result = withLanResource({
                         try { server.accept() } catch (_: SocketTimeoutException) { null }
                     }) { tcp ->
-                        if (tcp == null || !link.allowsPeer(tcp.inetAddress)) null else exchange(tcp, peer, false)
+                        if (tcp == null || !link.allowsPeer(tcp.inetAddress)) null else exchange(tcp, peer, false, includeWorks)
                     }
                 }
                 result
@@ -122,8 +122,8 @@ class DesktopLanPeerSession(
         check(withContext(Dispatchers.IO) { trust.trustedFingerprint(peer) } != null) { "Peer is not paired" }
     }
 
-    private suspend fun exchange(tcp: Socket, peer: String, initiator: Boolean): LanProgressImportResult =
-        trust.exchangeProgress(tcp, manager.keyManagers, peer, initiator, library, enabledOnlineSources)
+    private suspend fun exchange(tcp: Socket, peer: String, initiator: Boolean, includeWorks: Boolean): LanProgressImportResult =
+        trust.exchangeProgress(tcp, manager.keyManagers, peer, initiator, library.forExchange(includeWorks), enabledOnlineSources)
 
     private suspend fun <T> once(block: suspend () -> T): T {
         check(active.tryLock()) { "A foreground LAN operation is already pending" }

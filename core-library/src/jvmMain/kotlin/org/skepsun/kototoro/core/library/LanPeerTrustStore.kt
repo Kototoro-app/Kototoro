@@ -16,7 +16,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.skepsun.kototoro.sync.lan.ApprovedLanPeer
-import org.skepsun.kototoro.sync.lan.LanProgressExchange
 
 /**
  * Atomic, device-local grants for one certificate. Supply an app-private, non-backed-up directory
@@ -125,7 +124,7 @@ internal class LanPeerTrustStore(
                 authenticate(tcp, localIdentity, peerFingerprint, initiator).use { channel ->
                     val sources = enabledOnlineSources().toSet()
                     var report = LanProgressImportResult(changed = 0)
-                    LanProgressExchange.exchange(channel, initiator, export = {
+                    library.exchange(channel, initiator, export = {
                         requireGrant(peerFingerprint, transfer)
                         library.exportBatches(sources.intersect(enabledOnlineSources()))
                     }, apply = { packets ->
