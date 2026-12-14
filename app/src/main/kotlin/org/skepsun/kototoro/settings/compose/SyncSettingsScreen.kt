@@ -35,6 +35,7 @@ fun SyncSettingsScreen(
     onGoogleDriveSyncOnStartChange: (Boolean) -> Unit,
     onGoogleDriveSettingsSyncEnabledChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    experimentalLanPairing: (@Composable () -> Unit)? = null,
 ) {
     Scaffold(
         modifier = modifier,
@@ -58,6 +59,9 @@ fun SyncSettingsScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            if (experimentalLanPairing != null) {
+                item(key = "lan_pairing") { experimentalLanPairing() }
+            }
             item(key = "google_drive") {
                 GoogleDriveSyncSettingsContent(
                     state = state,

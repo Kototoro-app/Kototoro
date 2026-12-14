@@ -134,6 +134,14 @@
 		F80000000000000000000005 /* SourceIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = F80000000000000000000006 /* SourceIcon.swift */; };
 		F80000000000000000000024 /* ExtensionArtwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = F80000000000000000000025 /* ExtensionArtwork.swift */; };
 		F80000000000000000000026 /* ContinuedWork.swift in Sources */ = {isa = PBXBuildFile; fileRef = F80000000000000000000027 /* ContinuedWork.swift */; };
+		F8A100000000000000000003 /* IosLanPeerSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8A100000000000000000004 /* IosLanPeerSync.swift */; };
+		F8A100000000000000000009 /* IosLanPeerTrust.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8A10000000000000000000A /* IosLanPeerTrust.swift */; };
+		F8A10000000000000000000B /* IosLanDeviceIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8A10000000000000000000C /* IosLanDeviceIdentity.swift */; };
+		F8A10000000000000000000D /* IosLanPairingFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8A10000000000000000000E /* IosLanPairingFlow.swift */; };
+		F8A10000000000000000000F /* IosLanPairingSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8A100000000000000000010 /* IosLanPairingSettings.swift */; };
+		F8A100000000000000000007 /* IosLanBonjourDiscovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8A100000000000000000008 /* IosLanBonjourDiscovery.swift */; };
+		F8A100000000000000000005 /* IosNativeLanPairing.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8A100000000000000000006 /* IosNativeLanPairing.swift */; };
+		F8A100000000000000000001 /* LanPeerTls.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8A100000000000000000002 /* LanPeerTls.swift */; };
 		F80000000000000000000028 /* BackgroundSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = F80000000000000000000029 /* BackgroundSync.swift */; };
 		F8000000000000000000002F /* AppGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = F80000000000000000000031 /* AppGroup.swift */; };
 		F80000000000000000000030 /* AppGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = F80000000000000000000031 /* AppGroup.swift */; };
@@ -314,6 +322,14 @@
 		F80000000000000000000006 /* SourceIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceIcon.swift; sourceTree = "<group>"; };
 		F80000000000000000000025 /* ExtensionArtwork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtensionArtwork.swift; sourceTree = "<group>"; };
 		F80000000000000000000027 /* ContinuedWork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContinuedWork.swift; sourceTree = "<group>"; };
+		F8A100000000000000000004 /* IosLanPeerSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosLanPeerSync.swift; sourceTree = "<group>"; };
+		F8A10000000000000000000A /* IosLanPeerTrust.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosLanPeerTrust.swift; sourceTree = "<group>"; };
+		F8A10000000000000000000C /* IosLanDeviceIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosLanDeviceIdentity.swift; sourceTree = "<group>"; };
+		F8A10000000000000000000E /* IosLanPairingFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosLanPairingFlow.swift; sourceTree = "<group>"; };
+		F8A100000000000000000010 /* IosLanPairingSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosLanPairingSettings.swift; sourceTree = "<group>"; };
+		F8A100000000000000000008 /* IosLanBonjourDiscovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosLanBonjourDiscovery.swift; sourceTree = "<group>"; };
+		F8A100000000000000000006 /* IosNativeLanPairing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosNativeLanPairing.swift; sourceTree = "<group>"; };
+		F8A100000000000000000002 /* LanPeerTls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanPeerTls.swift; sourceTree = "<group>"; };
 		F80000000000000000000029 /* BackgroundSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundSync.swift; sourceTree = "<group>"; };
 		F80000000000000000000031 /* AppGroup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppGroup.swift; sourceTree = "<group>"; };
 		F8000000000000000000002C /* BackgroundSyncSchedule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundSyncSchedule.swift; sourceTree = "<group>"; };
@@ -395,6 +411,14 @@
 				F80000000000000000000006 /* SourceIcon.swift */,
 				F80000000000000000000025 /* ExtensionArtwork.swift */,
 				F80000000000000000000027 /* ContinuedWork.swift */,
+				F8A100000000000000000004 /* IosLanPeerSync.swift */,
+				F8A10000000000000000000A /* IosLanPeerTrust.swift */,
+				F8A10000000000000000000C /* IosLanDeviceIdentity.swift */,
+				F8A10000000000000000000E /* IosLanPairingFlow.swift */,
+				F8A100000000000000000010 /* IosLanPairingSettings.swift */,
+				F8A100000000000000000008 /* IosLanBonjourDiscovery.swift */,
+				F8A100000000000000000006 /* IosNativeLanPairing.swift */,
+				F8A100000000000000000002 /* LanPeerTls.swift */,
 				F80000000000000000000029 /* BackgroundSync.swift */,
 				F8000000000000000000002C /* BackgroundSyncSchedule.swift */,
 				F80000000000000000000031 /* AppGroup.swift */,
@@ -773,6 +797,14 @@
 				C0FFEE000000000000000017 /* AppLock.swift in Sources */,
 				C0FFEE000000000000000019 /* BackgroundUpdates.swift in Sources */,
 				F80000000000000000000026 /* ContinuedWork.swift in Sources */,
+				F8A100000000000000000003 /* IosLanPeerSync.swift in Sources */,
+				F8A100000000000000000009 /* IosLanPeerTrust.swift in Sources */,
+				F8A10000000000000000000B /* IosLanDeviceIdentity.swift in Sources */,
+				F8A10000000000000000000D /* IosLanPairingFlow.swift in Sources */,
+				F8A10000000000000000000F /* IosLanPairingSettings.swift in Sources */,
+				F8A100000000000000000007 /* IosLanBonjourDiscovery.swift in Sources */,
+				F8A100000000000000000005 /* IosNativeLanPairing.swift in Sources */,
+				F8A100000000000000000001 /* LanPeerTls.swift in Sources */,
 				F80000000000000000000028 /* BackgroundSync.swift in Sources */,
 				F8000000000000000000002A /* BackgroundSyncSchedule.swift in Sources */,
 				F8000000000000000000002F /* AppGroup.swift in Sources */,
@@ -977,10 +1009,13 @@
 					"-framework",
 					CoreText,
 					"$(KOTOTORO_JVM_LDFLAGS)",
+					"$(KOTOTORO_LAN_LDFLAGS)",
 				);
 				CODE_SIGN_ENTITLEMENTS = Kototoro/Kototoro.entitlements;
 				PRODUCT_BUNDLE_IDENTIFIER = org.skepsun.kototoro.ios;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) $(KOTOTORO_LAN_SWIFT_CONDITION)";
+				SWIFT_INCLUDE_PATHS = "$(inherited) $(KOTOTORO_LAN_HEADERS)";
 				SWIFT_OBJC_BRIDGING_HEADER = "$(SRCROOT)/Kototoro/Kototoro-Bridging-Header.h";
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -1036,10 +1071,13 @@
 					"-framework",
 					CoreText,
 					"$(KOTOTORO_JVM_LDFLAGS)",
+					"$(KOTOTORO_LAN_LDFLAGS)",
 				);
 				CODE_SIGN_ENTITLEMENTS = Kototoro/Kototoro.entitlements;
 				PRODUCT_BUNDLE_IDENTIFIER = org.skepsun.kototoro.ios;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) $(KOTOTORO_LAN_SWIFT_CONDITION)";
+				SWIFT_INCLUDE_PATHS = "$(inherited) $(KOTOTORO_LAN_HEADERS)";
 				SWIFT_OBJC_BRIDGING_HEADER = "$(SRCROOT)/Kototoro/Kototoro-Bridging-Header.h";
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};

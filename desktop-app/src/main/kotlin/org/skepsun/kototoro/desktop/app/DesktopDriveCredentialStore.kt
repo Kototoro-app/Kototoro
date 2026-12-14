@@ -42,6 +42,16 @@ internal fun desktopCommunityCredentialStore(root: Path): DesktopDriveCredential
         linuxAccountPrefix = "community-",
     ))
 
+/** Isolated from both Drive and community credentials; LAN keys never enter file backups. */
+internal fun desktopLanCredentialStore(root: Path): DesktopDriveCredentialStore =
+    desktopCredentialStore(DesktopCredentialSlot(
+        identity = slotIdentity(root, "lan-peer-v1"),
+        macService = "org.kototoro.desktop.lan-peer.v1",
+        windowsPrefix = "Kototoro/LanPeer/v1",
+        linuxLabel = "Kototoro LAN device identity",
+        linuxAccountPrefix = "lan-peer-v1-",
+    ))
+
 /** One secret in the system credential store, named per data directory so two profiles never share it. */
 private class DesktopCredentialSlot(
     val identity: String,

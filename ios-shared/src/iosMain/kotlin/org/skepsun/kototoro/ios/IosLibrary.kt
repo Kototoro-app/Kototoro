@@ -66,6 +66,7 @@ class IosLibrary {
     val statistics by lazy { IosStatistics(this) }
     val recovery by lazy { IosLibraryRecovery(this) }
     val googleDriveSync by lazy { IosGoogleDriveSync(this) }
+    val lanProgressSync by lazy { IosLanProgressSync(this) }
     val suggestions by lazy { IosSuggestions(this) }
     internal val communityIndex by lazy { IosCommunityIndex() }
     val community by lazy { IosCommunityDetails(this) }

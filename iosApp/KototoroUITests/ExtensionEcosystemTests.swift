@@ -484,11 +484,10 @@ final class ExtensionEcosystemTests: XCTestCase {
         try readFirstAvailable(["MANGAKAKALOT", "MANGANATO", "MANGABUDDY", "COMICEXTRA"], enabling: true)
     }
 
-    /// Switches sources on in extension management (来源 tab), as a user would for another language.
+    /// Switches sources on in extension management (源 tab), as a user would for another language.
     private func enableSources(_ names: [String]) {
         app.buttons["sources.repositories"].tap()
-        app.openPluginManagement()
-        app.buttons["market.sources"].tap()
+        app.openManagementTab("源")
         let clearEcosystem = app.buttons["extension.ecosystem.clear"]
         if clearEcosystem.exists { clearEcosystem.tap() }
         let field = app.pageSearchField()
@@ -962,8 +961,7 @@ final class ExtensionEcosystemTests: XCTestCase {
         func setMangaDex(_ enabled: Bool) {
             dismissSearch()
             app.buttons["sources.repositories"].tap()
-            app.openPluginManagement()
-            app.buttons["market.sources"].tap()
+            app.openManagementTab("源")
             let search = app.pageSearchField()
             search.tap()
             search.typeText("MANGADEX")
@@ -972,8 +970,6 @@ final class ExtensionEcosystemTests: XCTestCase {
             XCTAssertEqual(toggle.value as? String, enabled ? "1" : "0")
             attach("Source switches \(enabled)")
             dismissSearch()
-            app.navigationBars.buttons.element(boundBy: 0).tap()
-            app.buttons["market.management.close"].tap()
             app.navigationBars.buttons.element(boundBy: 0).tap()
         }
         func searchBrowse() {
@@ -991,13 +987,10 @@ final class ExtensionEcosystemTests: XCTestCase {
         // A multilingual parser plugin starts with only some of its sources (system language) enabled.
         dismissSearch()
         app.buttons["sources.repositories"].tap()
-        app.openPluginManagement()
-        app.buttons["market.sources"].tap()
+        app.openManagementTab("源")
         let header = app.descendants(matching: .any).matching(NSPredicate(format: "label MATCHES %@", ".*[0-9]+/[0-9]+.*")).firstMatch
         XCTAssertTrue(header.waitForExistence(timeout: 10), app.debugDescription)
         attach("Source groups")
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        app.buttons["market.management.close"].tap()
         app.navigationBars.buttons.element(boundBy: 0).tap()
         setMangaDex(true)
         searchBrowse()
