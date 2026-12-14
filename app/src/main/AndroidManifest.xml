@@ -207,20 +207,8 @@
 			</intent-filter>
 		</activity>
 		<activity
-			android:name="org.skepsun.kototoro.tracker.ui.updates.UpdatesActivity"
-			android:label="@string/updates" />
-		<activity
 			android:name="org.skepsun.kototoro.favourites.ui.FavouritesActivity"
 			android:label="@string/favourites" />
-		<activity
-			android:name="org.skepsun.kototoro.favourites.ui.FavouritesContainerActivity"
-			android:label="@string/favourites" />
-		<activity
-			android:name="org.skepsun.kototoro.bookmarks.ui.AllBookmarksActivity"
-			android:label="@string/bookmarks" />
-		<activity
-			android:name="org.skepsun.kototoro.suggestions.ui.SuggestionsActivity"
-			android:label="@string/suggestions" />
 		<activity
 			android:name="org.skepsun.kototoro.details.ui.related.RelatedContentActivity"
 			android:label="@string/related_manga" />
@@ -499,10 +487,6 @@
 			android:name="org.skepsun.kototoro.local.ui.LocalChaptersRemoveService"
 			android:foregroundServiceType="dataSync"
 			android:label="@string/local_manga_processing" />
-		<service
-			android:name="org.skepsun.kototoro.local.epub.EpubDownloadService"
-			android:foregroundServiceType="dataSync"
-			android:label="@string/epub_download_service_label" />
 		<service
 			android:name="org.skepsun.kototoro.backups.ui.periodical.PeriodicalBackupService"
 			android:foregroundServiceType="dataSync"

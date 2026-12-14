@@ -221,7 +221,12 @@ class ExternalBackupImportService : BaseBackupRestoreService() {
             )
             .setBigText(getString(R.string.import_backup_from_other_apps), message)
             .build()
-        notificationManager.notify(notificationTag, startId, notification)
+        try {
+            notificationManager.notify(notificationTag, startId, notification)
+        } catch (e: SecurityException) {
+            // Losing notification permission must not turn a completed import into a failure.
+            Log.w(TAG, "Unable to post the backup import result", e)
+        }
     }
 
     companion object {
