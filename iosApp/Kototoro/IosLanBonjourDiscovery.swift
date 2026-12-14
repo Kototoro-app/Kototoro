@@ -1,11 +1,12 @@
 #if canImport(KototoroLanPakeNative)
+import CryptoKit
 import Darwin
 import dnssd
 import Foundation
 import Network
 import KototoroShared
 
-/** Untrusted and ephemeral. Consumers must resolve to an allowed numeric host and complete PAKE. */
+/** Untrusted and ephemeral. Consumers must resolve to an allowed numeric host and complete PAKE or pinned TLS. */
 struct IosLanNearbyInvite: Sendable {
     let id: String
     let endpoint: NWEndpoint
@@ -33,14 +34,14 @@ enum IosLanBonjourDiscovery {
     }
 
     static func browser(
-        interface: NWInterface,
+        interface: NWInterface, sync: Bool = false,
         found: @escaping @Sendable ([IosLanNearbyInvite]) -> Void,
         state: @escaping @Sendable (NWBrowser.State) -> Void
     ) throws -> NWBrowser {
         guard interface.type == .wifi || interface.type == .wiredEthernet else {
             throw IosNativePakeError.nonLocalEndpoint
         }
-        let service = IosLanPairing().discoveryServiceType
+        let service = sync ? IosNearbySync.service : IosLanPairing().discoveryServiceType
         let parameters = NWParameters.tcp
         parameters.requiredInterface = interface
         parameters.includePeerToPeer = false
@@ -86,6 +87,50 @@ enum IosLanBonjourDiscovery {
         return IosLanPairing().parseDiscovery(fields: fields)
     }
 }
+/** Untrusted, short-lived routing hints only. Mutual TLS still uses the independently approved pin. */
+enum IosNearbySync {
+    static let service = "_kototoro-sync._tcp"
+
+    static func advertise(listener: String, client: String, now: Date = Date()) -> NWListener.Service {
+        let nonce = String(format: "%016llx", UInt64.random(in: UInt64.min...UInt64.max))
+        let id = nonce + tag(listener, client, nonce, Int64(now.timeIntervalSince1970) / 120)
+        return NWListener.Service(name: "Kototoro-" + String(id.prefix(12)), type: service, domain: "local.",
+                                  txtRecord: NWTXTRecord(["v": "1", "id": id]))
+    }
+
+    static func matches(_ id: String, listener: String, client: String, now: Date = Date()) -> Bool {
+        guard id.utf8.count == 32, id.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else { return false }
+        let bucket = Int64(now.timeIntervalSince1970) / 120
+        return ((bucket - 1)...(bucket + 1)).contains { value in
+            tag(listener, client, String(id.prefix(16)), value) == String(id.suffix(16))
+        }
+    }
+
+    private static func tag(_ listener: String, _ client: String, _ nonce: String, _ bucket: Int64) -> String {
+        let data = Data("Kototoro:sync:1:\(listener):\(client):\(nonce):\(bucket)".utf8)
+        return SHA256.hash(data: data).prefix(8).map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func find(listener: String, client: String, interface: NWInterface) async throws -> IosLanResolvedInvite {
+        let (updates, queue) = AsyncStream<[IosLanNearbyInvite]>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let browser = try IosLanBonjourDiscovery.browser(interface: interface, sync: true, found: { rows in
+            queue.yield(rows)
+        }, state: { state in
+            if case .failed = state { queue.finish() }
+        })
+        defer { browser.cancel(); queue.finish() }
+        browser.start(queue: DispatchQueue(label: "org.kototoro.lan.sync.browse"))
+        try await Task.sleep(for: .milliseconds(3000))
+        queue.finish()
+        var iterator = updates.makeAsyncIterator()
+        let candidates = await iterator.next() ?? []
+        let matched = candidates.filter { matches($0.id, listener: listener, client: client) }
+        guard matched.count == 1, let selected = matched.first else { throw IosNativePakeError.closed }
+        try Task.checkCancellation()
+        return try await IosLanSelectedService(selected, sync: true).resolve()
+    }
+}
+
 /** A fresh address, not a trusted identity. Never save an mDNS address to the trust store. */
 struct IosLanResolvedInvite: Sendable {
     let id: String
@@ -96,7 +141,7 @@ struct IosLanResolvedInvite: Sendable {
 
 extension IosLanBonjourDiscovery {
     static func resolve(_ selected: IosLanNearbyInvite) async throws -> IosLanResolvedInvite {
-        try await IosLanSelectedService(selected).resolve()
+        try await IosLanSelectedService(selected, sync: false).resolve()
     }
 
     static func manual(id: String, address: String, port: UInt16, interface: NWInterface) -> IosLanResolvedInvite? {
@@ -112,6 +157,7 @@ extension IosLanBonjourDiscovery {
 private final class IosLanSelectedService: @unchecked Sendable {
     private let queue = DispatchQueue(label: "org.kototoro.lan.resolve")
     private let selected: IosLanNearbyInvite
+    private let sync: Bool
     private var request: DNSServiceRef?
     private var continuation: CheckedContinuation<IosLanResolvedInvite, Error>?
     private var timer: DispatchWorkItem?
@@ -119,7 +165,7 @@ private final class IosLanSelectedService: @unchecked Sendable {
     private var port: NWEndpoint.Port?
     private var rejectedAddress = false
 
-    init(_ selected: IosLanNearbyInvite) { self.selected = selected }
+    init(_ selected: IosLanNearbyInvite, sync: Bool) { self.selected = selected; self.sync = sync }
 
     func resolve() async throws -> IosLanResolvedInvite {
         let endpoint = try await withTaskCancellationHandler {
@@ -141,7 +187,7 @@ private final class IosLanSelectedService: @unchecked Sendable {
         guard !cancelled else { finish(.failure(CancellationError())); return }
         guard case let .service(name, type, domain, scope) = selected.endpoint,
               name.utf8.count <= 63, name.hasPrefix("Kototoro-" + selected.id.prefix(12)),
-              type.trimmingCharacters(in: CharacterSet(charactersIn: ".")) == IosLanPairing().discoveryServiceType,
+              type.trimmingCharacters(in: CharacterSet(charactersIn: ".")) == (sync ? IosNearbySync.service : IosLanPairing().discoveryServiceType),
               domain == "local." || domain == "local",
               scope == nil || scope == selected.interface,
               selected.interface.type == .wifi || selected.interface.type == .wiredEthernet,
@@ -185,7 +231,7 @@ private final class IosLanSelectedService: @unchecked Sendable {
             self.releaseRequest()
             var addresses: DNSServiceRef?
             let error = DNSServiceGetAddrInfo(&addresses, DNSServiceFlags(kDNSServiceFlagsForceMulticast), index,
-                DNSServiceProtocol(kDNSServiceProtocol_IPv4 | kDNSServiceProtocol_IPv6), hostname,
+                DNSServiceProtocol(self.sync ? kDNSServiceProtocol_IPv4 : (kDNSServiceProtocol_IPv4 | kDNSServiceProtocol_IPv6)), hostname,
                 { _, flags, index, error, _, address, _, ctx in
                     guard let ctx else { return }
                     let owner = Unmanaged<IosLanSelectedService>.fromOpaque(ctx).takeUnretainedValue()
