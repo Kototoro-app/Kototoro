@@ -215,6 +215,90 @@ class MALBindingRepositoryTest {
         }
     }
 
+    @Test
+    fun `incomplete remote lists never replace existing bindings`() {
+        coEvery { dao.findAllByScrobbler(serviceId) } returns emptyList()
+        for (failure in listOf(
+            MockResponse().setResponseCode(503),
+            MockResponse().setBody("""{"paging":{}}"""),
+            MockResponse().setBody("""{"data":[],"paging":[]}"""),
+            MockResponse().setBody("""{"data":[],"paging":{"next":42}}"""),
+            MockResponse().setBody("""{"data":[],"paging":{"next":""}}"""),
+            MockResponse().setBody("""{"data":[],"paging":{"next":"https://other.invalid/"}}"""),
+            MockResponse().setBody("""{"data":[{"node":{"id":42}}],"paging":{}}"""),
+        )) {
+            MockWebServer().use { server ->
+                server.enqueue(MockResponse().setBody(listPage(animeStatus)))
+                server.enqueue(failure)
+                assertThrows(Exception::class.java) { runBlocking { scrobbler(server).syncLibrary() } }
+                assertEquals(2, server.requestCount)
+                coVerify(exactly = 0) { dao.deleteByScrobbler(any()) }
+                coVerify(exactly = 0) { dao.upsert(any<ScrobblingEntity>()) }
+            }
+        }
+    }
+
+    @Test
+    fun `failed next page preserves bindings even after a successful first page`() {
+        coEvery { dao.findAllByScrobbler(serviceId) } returns emptyList()
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody(listPage(animeStatus, """{"next":"https://api.myanimelist.net/v2/users/@me/animelist?offset=1"}""")))
+            server.enqueue(MockResponse().setResponseCode(429))
+            assertThrows(IOException::class.java) { runBlocking { scrobbler(server).syncLibrary() } }
+            assertEquals(2, server.requestCount)
+            coVerify(exactly = 0) { dao.deleteByScrobbler(any()) }
+            coVerify(exactly = 0) { dao.upsert(any<ScrobblingEntity>()) }
+        }
+    }
+
+    @Test
+    fun `complete lists keep same ID manga and anime bindings distinct`() = runBlocking {
+        val manga = ScrobblingEntity(serviceId, 42, 23, 42, "reading", 1, null, 0f, "manga")
+        val anime = manga.copy(mangaId = 55, mediaType = "anime")
+        coEvery { dao.findAllByScrobbler(serviceId) } returns listOf(manga, anime)
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody(listPage(animeStatus)))
+            server.enqueue(MockResponse().setBody(listPage(mangaStatus)))
+            assertEquals(2, scrobbler(server).syncLibrary())
+            coVerify(exactly = 1) { dao.deleteByScrobbler(serviceId) }
+            coVerify {
+                dao.upsert(match { it.mangaId == 55L && it.mediaType == "anime" && it.chapter == 7 })
+                dao.upsert(match { it.mangaId == 23L && it.mediaType == "manga" && it.chapter == 13 })
+            }
+        }
+    }
+
+    @Test
+    fun `terminal lists with omitted or null paging commit both media together`() = runBlocking {
+        coEvery { dao.findAllByScrobbler(serviceId) } returns emptyList()
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("""{"data":[{"node":{"id":42},"list_status":$animeStatus}]}"""))
+            server.enqueue(MockResponse().setBody(listPage(mangaStatus, "null")))
+            assertEquals(2, scrobbler(server).syncLibrary())
+            assertEquals(2, server.requestCount)
+            coVerify(exactly = 1) { dao.deleteByScrobbler(serviceId) }
+            coVerify {
+                dao.upsert(match { it.mediaType == "anime" && it.chapter == 7 })
+                dao.upsert(match { it.mediaType == "manga" && it.chapter == 13 })
+            }
+        }
+    }
+
+    @Test
+    fun `valid empty lists are distinct from failed lists`() = runBlocking {
+        coEvery { dao.findAllByScrobbler(serviceId) } returns emptyList()
+        MockWebServer().use { server ->
+            repeat(2) { server.enqueue(MockResponse().setBody("""{"data":[],"paging":{}}""")) }
+            assertEquals(0, scrobbler(server).syncLibrary())
+            assertEquals(2, server.requestCount)
+            coVerify(exactly = 1) { dao.deleteByScrobbler(serviceId) }
+            coVerify(exactly = 0) { dao.upsert(any<ScrobblingEntity>()) }
+        }
+    }
+
+    private fun listPage(status: String, paging: String = "{}"): String =
+        """{"data":[{"node":{"id":42},"list_status":$status}],"paging":$paging}"""
+
     private fun details(listStatus: String): String =
         """{"id":42,"title":"Fixture","my_list_status":$listStatus}"""
 }
