@@ -82,17 +82,41 @@ jobs:
       - name: Prepare the Android SDK platform
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" > /dev/null
 
+      - name: Build checked iOS LAN pairing component
+        run: |
+          set -euo pipefail
+          scratch="$(mktemp -d "$RUNNER_TEMP/kototoro-lan-ios.XXXXXX")"
+          bash tools/lan-sync/fetch-pake-archive.sh "$scratch/mbedtls.tar.bz2"
+          bash tools/lan-sync/build-ios-pake.sh "$scratch/mbedtls.tar.bz2" "$scratch/KototoroLanPakeNative.xcframework"
+          echo "KOTOTORO_LAN_SYNC_XCFRAMEWORK=$scratch/KototoroLanPakeNative.xcframework" >> "$GITHUB_ENV"
+
       - name: Build the simulator app
         run: |
           set -euo pipefail
+          slice="$KOTOTORO_LAN_SYNC_XCFRAMEWORK/ios-arm64-simulator"
+          test -d "$slice/Headers"
           xcodebuild -project iosApp/Kototoro.xcodeproj \
             -scheme Kototoro \
             -configuration Debug \
             -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "$DERIVED_DATA" \
+            ARCHS=arm64 \
+            KOTOTORO_LAN_SWIFT_CONDITION=LAN_SYNC_AVAILABLE \
+            "KOTOTORO_LAN_HEADERS=$slice/Headers" \
+            "KOTOTORO_LAN_LDFLAGS=$slice/libKototoroLanPakeNative.a" \
             CODE_SIGNING_ALLOWED=NO \
             build
+
+      - name: Verify synthetic LAN routing and malformed Bonjour records
+        run: |
+          set -euo pipefail
+          framework="$(find ios-shared/build -type d -name KototoroShared.framework | grep -i simulator | sed -n '1p')"
+          test -d "$framework"
+          id="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for k,v in sorted(json.load(sys.stdin)["devices"].items(), reverse=True) if "iOS-27" in k or "iOS-26" in k for d in v if d["name"].startswith("iPhone")))')"
+          xcrun simctl bootstatus "$id" -b
+          sed 's/IosLanBonjourLiveFixture.swift/IosLanBonjourRecordFixture.swift/' tools/lan-sync/verify-ios-bonjour.sh >tools/lan-sync/qa-record.sh
+          bash tools/lan-sync/qa-record.sh "$id" "$(dirname "$framework")" "$KOTOTORO_LAN_SYNC_XCFRAMEWORK"
 
       - name: Verify the language fallback of the product
         run: python3 iosApp/Scripts/verify-bundle-localizations.py "$DERIVED_DATA/Build/Products/Debug-iphonesimulator/Kototoro.app"
