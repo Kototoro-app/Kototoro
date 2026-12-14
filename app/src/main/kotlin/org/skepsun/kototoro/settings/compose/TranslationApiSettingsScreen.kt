@@ -118,6 +118,7 @@ fun TranslationApiSettingsScreen(
                         },
                     )
                 }
+                if (!isOnline) item { TranslationRetryPreference(settings) }
                 if (!isOnline) item {
                     SettingsTextInputPreference(
                         title = stringResource(R.string.reader_translation_api_model),
@@ -160,4 +161,19 @@ fun TranslationApiSettingsScreen(
             }
         }
     }
+}
+
+@Composable
+internal fun TranslationRetryPreference(settings: AppSettings) {
+    SettingsSwitchPreference(
+        title = stringResource(R.string.reader_translation_retry_enabled),
+        iconRes = R.drawable.ic_timer_run,
+        summary = stringResource(R.string.reader_translation_retry_enabled_summary),
+        checked = settings.observeAsState(AppSettings.KEY_READER_TRANSLATION_RETRY_ENABLED) {
+            settings.readerTranslationRetryEnabled
+        }.value,
+        onCheckedChange = { enabled ->
+            settings.prefs.edit { putBoolean(AppSettings.KEY_READER_TRANSLATION_RETRY_ENABLED, enabled) }
+        },
+    )
 }

@@ -61,6 +61,28 @@ class DesktopTranslationTest {
     }
 
     @Test
+    fun automaticRetriesAreOffUnlessEnabledAndOnlyForTransientFailures() = runBlocking<Unit> {
+        for ((enabled, code, expectedCalls) in listOf(
+            Triple(false, 503, 1), Triple(true, 503, 2), Triple(true, 401, 1),
+        )) {
+            val calls = java.util.concurrent.atomic.AtomicInteger()
+            val http = OkHttpClient.Builder().addInterceptor { chain ->
+                val count = calls.incrementAndGet()
+                val body = """{"choices":[{"message":{"content":"translated"}}]}"""
+                Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                    .code(if (count == 1) code else 200).message("fixture")
+                    .body(body.toResponseBody("application/json".toMediaType())).build()
+            }.build()
+            val client = DesktopTranslationClient(http, delayFn = {})
+            val result = runCatching {
+                client.complete(settings.copy(retryEnabled = enabled), kotlinx.serialization.json.JsonPrimitive("original"), "Translate")
+            }
+            assertEquals(expectedCalls, calls.get())
+            assertEquals(expectedCalls > 1, result.isSuccess)
+        }
+    }
+
+    @Test
     fun `chat endpoint normalization accepts bare host versioned base and full path`() {
         assertEquals(
             "https://example.com/v1/chat/completions",

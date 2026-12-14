@@ -1,5 +1,8 @@
 package org.skepsun.kototoro.desktop.app
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -32,6 +35,8 @@ import org.skepsun.kototoro.desktop.runtime.NovelBlock
 import org.skepsun.kototoro.desktop.runtime.NovelRun
 import org.skepsun.kototoro.desktop.runtime.bookmarkText
 import java.io.IOException
+import java.net.SocketException
+import java.net.SocketTimeoutException
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
@@ -59,6 +64,7 @@ internal data class DesktopTranslationSettings(
     val target: String = "zh",
     val apiKey: String = "",
     val localOcr: DesktopLocalOcrSettings = DesktopLocalOcrSettings(),
+    val retryEnabled: Boolean = false,
 ) {
     val isConfigured: Boolean
         get() = endpoint.toHttpUrlOrNull()?.let { it.username.isEmpty() && it.password.isEmpty() } == true &&
@@ -124,6 +130,7 @@ internal class DesktopNovelTranslation(
             DesktopTranslationSettings(
                 text("endpoint"), text("model"), text("target").ifBlank { "zh" },
                 localOcr = DesktopLocalOcrSettings(text("ocr_model_directory")),
+                retryEnabled = (values["retry_enabled"] as? SourcePreferenceValue.Toggle)?.value == true,
             )
         },
     )
@@ -139,6 +146,7 @@ internal class DesktopNovelTranslation(
             "endpoint" to SourcePreferenceValue.Text(settings.endpoint),
             "model" to SourcePreferenceValue.Text(settings.model),
             "target" to SourcePreferenceValue.Text(settings.target),
+            "retry_enabled" to SourcePreferenceValue.Toggle(settings.retryEnabled),
         )))) { AndroidStrings["desktop_translation_save_failed"] }
         mutableSettings.value = settings.copy(localOcr = mutableSettings.value.localOcr)
     }
@@ -215,6 +223,7 @@ internal class DesktopNovelTranslation(
 internal class DesktopTranslationClient(
     private val http: OkHttpClient = OkHttpClient.Builder().followRedirects(false)
         .callTimeout(120, TimeUnit.SECONDS).build(),
+    private val delayFn: suspend (Long) -> Unit = { delay(it) },
 ) {
     suspend fun translate(
         paragraphs: List<DesktopTranslationParagraph>,
@@ -262,7 +271,43 @@ internal class DesktopTranslationClient(
         val request = Request.Builder().url(endpoint).apply {
             if (settings.apiKey.isNotBlank()) header("Authorization", "Bearer ${settings.apiKey}")
         }.post(payload.toString().toRequestBody("application/json".toMediaType())).build()
-        val body = suspendCancellableCoroutine { continuation ->
+        val body = requestTranslation(request, settings.retryEnabled)
+        return Json.parseToJsonElement(body).jsonObject["choices"]?.jsonArray?.firstOrNull()
+            ?.jsonObject?.get("message")?.jsonObject?.get("content")?.jsonPrimitive?.contentOrNull
+            ?: error(AndroidStrings["desktop_translation_invalid_response"])
+    }
+
+    private class HttpFailure(val status: Int, val retryAfter: String?) :
+        IOException(AndroidStrings.format("desktop_translation_http", status))
+
+    private suspend fun requestTranslation(request: Request, retryEnabled: Boolean): String {
+        val attempts = if (retryEnabled) 3 else 1
+        repeat(attempts) { index ->
+            currentCoroutineContext().ensureActive()
+            try {
+                return awaitTranslation(request)
+            } catch (e: IOException) {
+                if (index == attempts - 1) throw e
+                val fallback = 600L shl index
+                val wait = when (e) {
+                    is HttpFailure -> {
+                        if (e.status !in setOf(408, 429, 500, 502, 503, 504)) throw e
+                        e.retryAfter?.let { header ->
+                            val seconds = header.trim().toLongOrNull() ?: throw e
+                            if (seconds !in 0L..10L) throw e
+                            seconds * 1_000L
+                        } ?: fallback
+                    }
+                    is SocketTimeoutException, is SocketException -> fallback
+                    else -> throw e
+                }
+                if (wait > 0L) delayFn(wait)
+            }
+        }
+        error("Translation attempts exhausted")
+    }
+
+    private suspend fun awaitTranslation(request: Request): String = suspendCancellableCoroutine { continuation ->
             val call = http.newCall(request)
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
@@ -270,7 +315,7 @@ internal class DesktopTranslationClient(
                 override fun onResponse(call: Call, response: Response) {
                     response.use {
                         try {
-                            if (!it.isSuccessful) throw IOException(AndroidStrings.format("desktop_translation_http", it.code))
+                            if (!it.isSuccessful) throw HttpFailure(it.code, it.header("Retry-After"))
                             continuation.resume(it.body.string())
                         } catch (e: IOException) {
                             continuation.resumeWithException(e)
@@ -279,10 +324,6 @@ internal class DesktopTranslationClient(
                 }
             })
         }
-        return Json.parseToJsonElement(body).jsonObject["choices"]?.jsonArray?.firstOrNull()
-            ?.jsonObject?.get("message")?.jsonObject?.get("content")?.jsonPrimitive?.contentOrNull
-            ?: error(AndroidStrings["desktop_translation_invalid_response"])
-    }
 }
 
 internal fun parseTranslationObject(answer: String): JsonObject {

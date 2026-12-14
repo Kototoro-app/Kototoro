@@ -1,6 +1,38 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "自动重试翻译": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatically retry translation"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動重試翻譯"
+          }
+        }
+      }
+    },
+    "遇到临时故障时最多重试两次。服务商可能会对每次请求计费。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retry temporary failures up to twice. The provider may charge for each request."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "遇到暫時性錯誤時最多重試兩次。服務商可能會對每次請求收費。"
+          }
+        }
+      }
+    },
     "局域网同步（实验）": {
       "localizations": {
         "en": {

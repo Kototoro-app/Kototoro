@@ -13,7 +13,6 @@ import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 import org.skepsun.kototoro.core.prefs.AppSettings
-import eu.kanade.tachiyomi.network.await
 import java.io.ByteArrayOutputStream
 
 internal class GeminiEndToEndTranslator(
@@ -155,7 +154,9 @@ internal class GeminiEndToEndTranslator(
         log { "GeminiEndToEndTranslator: Sending payload (size: ${payload.toString().length})" }
 
         val result: Response? = try {
-            okHttpClient.newCall(request).await()
+            TranslationApiRetry.executeWithRetry(
+                okHttpClient, request, retryInference = settings.readerTranslationRetryEnabled,
+            )
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {

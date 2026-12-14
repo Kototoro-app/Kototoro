@@ -146,6 +146,7 @@ fun TranslationE2ESettingsScreen(
                         },
                     )
                 }
+                item { TranslationRetryPreference(settings) }
                 item {
                     SettingsActionPreference(
                         title = stringResource(R.string.reader_translation_api_models_fetch),

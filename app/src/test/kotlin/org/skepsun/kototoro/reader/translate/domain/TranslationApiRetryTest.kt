@@ -28,6 +28,25 @@ class TranslationApiRetryTest {
     }
 
     @Test
+    fun retryOptInRecoversTemporaryFailuresButDoesNotReplayPermanentFailures() = runTest {
+        val request = Request.Builder().url("https://example.com/v1/chat/completions")
+            .post("{}".toRequestBody("application/json".toMediaType())).build()
+        for ((code, retryAfter, expectedCalls) in listOf(
+            Triple(503, null, 2), Triple(403, null, 1), Triple(429, "200", 1),
+        )) {
+            val calls = AtomicInteger()
+            val client = OkHttpClient.Builder().addInterceptor { chain ->
+                val current = calls.incrementAndGet()
+                buildResponse(chain.request(), if (current == 1) code else 200, retryAfter = retryAfter)
+            }.build()
+            TranslationApiRetry.executeWithRetry(client, request, retryInference = true, delayFn = {}).use {
+                assertEquals(if (expectedCalls == 2) 200 else code, it.code)
+            }
+            assertEquals(expectedCalls, calls.get())
+        }
+    }
+
+    @Test
     fun `does not replay inference post when the server response is ambiguous`() = runTest {
         val calls = AtomicInteger(0)
         val client = OkHttpClient.Builder().addInterceptor { chain ->

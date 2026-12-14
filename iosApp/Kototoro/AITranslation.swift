@@ -101,6 +101,7 @@ enum AITranslationSettings {
     static let consentKey = "translation.ai.consent"
     static let providerKey = "translation.ai.provider"
     static let customEndpointKey = "translation.ai.endpoint"
+    static let retryKey = "translation.ai.retryEnabled"
     static let headersKey = "translation.ai.headers"
     static let styleKey = "translation.ai.style"
     static let customStylesKey = "translation.ai.customStyles"
@@ -218,7 +219,8 @@ enum AITranslationSettings {
         let model = model(provider)
         guard !model.isEmpty, provider == AITranslationProvider.custom || !key.isEmpty else { return nil }
         return .init(url: url, apiKey: key, model: model, headers: headers(defaults.string(forKey: headersKey) ?? ""),
-                     style: style, bearerOnly: AITranslationProvider.find(provider) != nil)
+                     style: style, bearerOnly: AITranslationProvider.find(provider) != nil,
+                     retryEnabled: defaults.bool(forKey: retryKey))
     }
 
     /// AI translation is switched on, confirmed and set up.
@@ -270,6 +272,7 @@ struct AITranslationClient {
         var style: AITranslationStyle
         /// Presets authenticate with a bearer token; a custom endpoint also gets `X-API-Key`, as on Android.
         var bearerOnly: Bool
+        var retryEnabled = false
     }
 
     let configuration: Configuration
@@ -366,8 +369,11 @@ struct AITranslationClient {
         Self.authenticate(&request, apiKey: configuration.apiKey, headers: configuration.headers,
                           bearerOnly: configuration.bearerOnly)
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        // Inference may have been billed even if the response is lost. Do not replay it.
-        let (data, response) = try await session.data(for: request)
+        // Inference may have been billed even if the response is lost. Only replay after opt-in.
+        let (data, response) = try await Self.performWithRetry(
+            session: session, request: request,
+            maxAttempts: configuration.retryEnabled ? Self.defaultMaxAttempts : 1
+        )
         try Self.check(response, data)
         guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let message = (root["choices"] as? [[String: Any]])?.first?["message"] as? [String: Any] else {
@@ -383,12 +389,23 @@ struct AITranslationClient {
         statusCode == 408 || statusCode == 429 || (500...599).contains(statusCode)
     }
 
-    private static func isRetryableError(_ error: Error) -> Bool {
+    private static let retryableInferenceStatuses: Set<Int> = [408, 429, 500, 502, 503, 504]
+
+    private static func isRetryableError(_ error: Error, inference: Bool) -> Bool {
         if error is CancellationError { return false }
         if let urlError = error as? URLError {
+            if inference {
+                return [.timedOut, .cannotConnectToHost, .networkConnectionLost].contains(urlError.code)
+            }
             return urlError.code != .cancelled
         }
         return false
+    }
+
+    private static func canWaitForInferenceRetry(_ response: HTTPURLResponse) -> Bool {
+        guard let header = response.value(forHTTPHeaderField: "Retry-After") else { return true }
+        guard let seconds = UInt64(header.trimmingCharacters(in: .whitespaces)) else { return false }
+        return seconds <= maxRetryDelayNanoseconds / 1_000_000_000
     }
 
     private static func retryDelayNanoseconds(attemptIndex: Int, response: HTTPURLResponse?) -> UInt64 {
@@ -406,14 +423,16 @@ struct AITranslationClient {
         request: URLRequest,
         maxAttempts: Int = defaultMaxAttempts
     ) async throws -> (Data, URLResponse) {
-        let boundedAttempts = max(1, maxAttempts)
+        let inference = request.httpMethod == "POST"
+        let boundedAttempts = min(defaultMaxAttempts, max(1, maxAttempts))
         var lastError: Error?
         for attempt in 1...boundedAttempts {
             try Task.checkCancellation()
             do {
                 let (data, response) = try await session.data(for: request)
                 if let http = response as? HTTPURLResponse,
-                   isRetryableStatus(http.statusCode),
+                   (inference ? retryableInferenceStatuses.contains(http.statusCode) : isRetryableStatus(http.statusCode)),
+                   (!inference || canWaitForInferenceRetry(http)),
                    attempt < boundedAttempts {
                     let delay = retryDelayNanoseconds(attemptIndex: attempt - 1, response: http)
                     if delay > 0 { try await Task.sleep(nanoseconds: delay) }
@@ -423,7 +442,7 @@ struct AITranslationClient {
             } catch {
                 if error is CancellationError { throw error }
                 lastError = error
-                guard isRetryableError(error), attempt < boundedAttempts else { throw error }
+                guard isRetryableError(error, inference: inference), attempt < boundedAttempts else { throw error }
                 let delay = retryDelayNanoseconds(attemptIndex: attempt - 1, response: nil)
                 if delay > 0 { try await Task.sleep(nanoseconds: delay) }
             }
