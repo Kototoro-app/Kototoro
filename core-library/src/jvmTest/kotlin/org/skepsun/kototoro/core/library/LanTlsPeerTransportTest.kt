@@ -24,6 +24,7 @@ import org.skepsun.kototoro.sync.google.data.model.SyncHistory
 import org.skepsun.kototoro.sync.lan.AuthenticatedLanPairingChannel
 import org.skepsun.kototoro.sync.lan.LanPairIdentity
 import org.skepsun.kototoro.sync.lan.LanPairingConsent
+import org.skepsun.kototoro.sync.lan.LanPairingDiscovery
 import org.skepsun.kototoro.sync.lan.LanProgressExchange
 import org.skepsun.kototoro.sync.lan.LanProgressFrame
 import kotlin.test.Test
@@ -206,9 +207,23 @@ class LanTlsPeerTransportTest {
                                 false, receiver) { configured }
                         }
                     }
+                    // Synthetic discovery result, not an actual multicast: exercise the same selection
+                    // as Android and desktop, then the real pinned TLS and Room transfer on loopback.
+                    val client = aIdentity.certificateSha256
+                    val selected = bIdentity.certificateSha256
+                    val third = "4".repeat(64)
+                    fun endpoint(pin: String, port: Int): Pair<String, Int> {
+                        val fields = LanPairingDiscovery.advertisement(LanNearbySync.advertise(pin, client))
+                        return requireNotNull(LanPairingDiscovery.parse(fields)) to port
+                    }
+                    val expected = endpoint(selected, server.localPort)
+                    val other = endpoint(third, 1)
+                    assertNull(LanNearbySync.select(listOf(other), selected, client) { it.first })
+                    assertNull(LanNearbySync.select(listOf(expected, expected), selected, client) { it.first })
+                    val match = requireNotNull(LanNearbySync.select(listOf(other, expected), selected, client) { it.first })
                     val outgoing = runCatching {
-                        aStore.exchangeProgress(Socket(loopback, server.localPort), a.keyManagers,
-                            bIdentity.certificateSha256, true, aStorage.forExchange(optIn)) { configured }
+                        aStore.exchangeProgress(Socket(loopback, match.second), a.keyManagers,
+                            selected, true, aStorage.forExchange(optIn)) { configured }
                     }
                     val incoming = withTimeout(8_000) { listening.await() }
                     if (optIn) {

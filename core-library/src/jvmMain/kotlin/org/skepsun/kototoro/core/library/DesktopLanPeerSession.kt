@@ -83,7 +83,8 @@ class DesktopLanPeerSession(
     }
 
     fun newSyncHint(peer: String): String = LanNearbySync.advertise(local.certificateSha256, peer)
-    fun matchesSyncHint(id: String, peer: String): Boolean = LanNearbySync.matches(id, peer, local.certificateSha256)
+    fun <T> syncEndpoint(endpoints: List<T>, peer: String, hint: (T) -> String): T? =
+        LanNearbySync.select(endpoints, peer, local.certificateSha256, hint)
 
     suspend fun connectSync(
         link: DesktopLanLocalLink, peer: String, host: String, port: Int, includeWorks: Boolean = false,

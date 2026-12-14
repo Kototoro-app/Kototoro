@@ -386,8 +386,7 @@ private fun DesktopLanDialog(
                                             runStep {
                                                 finding = true
                                                 val match = runInterruptible(Dispatchers.IO) {
-                                                    DesktopLanDiscovery.browse(link, sync = true)
-                                                        .singleOrNull { active.matchesSyncHint(it.id, peer) }
+                                                    active.syncEndpoint(DesktopLanDiscovery.browse(link, sync = true), peer) { it.id }
                                                 }
                                                 if (match == null) message = "lan_sync_no_match"
                                                 else complete(active.connectSync(link, peer, match.address, match.port, includeWorks))

@@ -77,20 +77,20 @@ internal class AndroidLanPairedProgress(
         withTimeoutOrNull(2_500) { discovery.browse().collect { found = it } }
         val candidates = found
         if (candidates.size !in 1..8) throw NearbySyncUnavailable()
-        val endpoint = coroutineScope {
+        val resolved = coroutineScope {
             candidates.map { candidate ->
                 async {
                     try {
                         withTimeoutOrNull(3_000) { discovery.resolve(candidate) }
-                            ?.takeIf { trust.matchesSyncHint(it.invitationId, peerPin) }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
                         null
                     }
                 }
-            }.awaitAll().filterNotNull().singleOrNull()
-        } ?: throw NearbySyncUnavailable()
+            }.awaitAll().filterNotNull()
+        }
+        val endpoint = trust.syncEndpoint(resolved, peerPin) ?: throw NearbySyncUnavailable()
         withLanResource({ discovery.connect(endpoint) }) { opened ->
             val socket = requireNotNull(opened)
             if (!discovery.allowsPeer(socket.inetAddress)) throw IOException("The local network changed")

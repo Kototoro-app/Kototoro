@@ -25,6 +25,12 @@ object LanNearbySync {
         return (bucket - 1..bucket + 1).any { tag(listener, client, id.take(16), it) == id.takeLast(16) }
     }
 
+    /** Resolve at most one endpoint for an already selected pair. A hint never sets the transfer mode. */
+    internal fun <T> select(endpoints: List<T>, listener: String, client: String, hint: (T) -> String): T? {
+        val now = System.currentTimeMillis()
+        return endpoints.singleOrNull { matches(hint(it), listener, client, now) }
+    }
+
     private fun tag(listener: String, client: String, nonce: String, bucket: Long) =
         MessageDigest.getInstance("SHA-256")
             .digest("Kototoro:sync:1:$listener:$client:$nonce:$bucket".encodeToByteArray())
