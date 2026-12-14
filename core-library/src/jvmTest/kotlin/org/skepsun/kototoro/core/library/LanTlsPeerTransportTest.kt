@@ -29,6 +29,7 @@ import org.skepsun.kototoro.sync.lan.LanProgressFrame
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -169,7 +170,17 @@ class LanTlsPeerTransportTest {
             ServerSocket(0, 1, loopback).use { server ->
                 server.soTimeout = 5_000
                 val listener = async(Dispatchers.IO) {
+                    // An unrelated connection to the advertised port must not consume the waiting session.
+                    assertNull(acceptAuthenticatedOrNull {
+                        bStore.exchangeProgress(server.accept(), b.keyManagers, aIdentity.certificateSha256, false, bStorage) {
+                            error("Untrusted peer reached source selection")
+                        }
+                    })
                     bStore.exchangeProgress(server.accept(), b.keyManagers, aIdentity.certificateSha256, false, bStorage) { configured }
+                }
+                Socket(loopback, server.localPort).use { it.getOutputStream().write("noise".encodeToByteArray()) }
+                assertFailsWith<java.io.IOException> {
+                    acceptAuthenticatedOrNull<Unit> { throw java.io.IOException("Post-handshake failure") }
                 }
                 val outcome = aStore.exchangeProgress(Socket(loopback, server.localPort), a.keyManagers,
                     bIdentity.certificateSha256, true, aStorage) { configured }

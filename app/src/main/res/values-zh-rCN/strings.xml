@@ -4844,6 +4844,13 @@
     <string name="details_video_remaining_time">剩余 %1$s</string>
     <string name="browser_history_back">返回上一网页</string>
     <string name="browser_history_forward">前往下一网页</string>
+    <string name="lan_pairing_trust">每两台设备需要直接配对，已配对设备的其他伙伴不会自动获得访问权限。</string>
+    <string name="lan_sync_steps">一台选择「等待同步」，另一台选择「查找并同步」。</string>
+    <string name="lan_sync_find">查找并同步</string>
+    <string name="lan_sync_ready">等待同步</string>
+    <string name="lan_sync_finding">正在查找已配对设备并同步…</string>
+    <string name="lan_sync_incoming">请在另一台设备上选择「查找并同步」。不支持自动发现时，可手动输入下方地址。</string>
+    <string name="lan_sync_no_match">未找到对应设备。请在对方选择「等待同步」，或手动输入地址。</string>
     <string name="lan_pairing_experimental">局域网配对（实验）</string>
     <string name="lan_pairing_description">请让两台设备连接同一个局域网。配对后，可在「已配对设备」中手动同步阅读进度。</string>
     <string name="lan_pairing_allow_network">允许访问局域网</string>

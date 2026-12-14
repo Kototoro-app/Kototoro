@@ -18,9 +18,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -182,7 +184,11 @@ private fun LanPairingDialog(onClose: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(stringResource(R.string.lan_pairing_experimental), style = MaterialTheme.typography.titleLarge)
-                Text(stringResource(R.string.lan_pairing_description))
+                if (invite == null && approval == null) {
+                    Text(stringResource(R.string.lan_pairing_description), style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.lan_pairing_trust), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 message?.let { Text(stringResource(it)) }
                 val pending = approval
                 val displayed = invite
@@ -226,12 +232,12 @@ private fun LanPairingDialog(onClose: () -> Unit) {
                         }
                     }) { Text(stringResource(R.string.lan_pairing_start)) }
                     else -> {
-                        Button(modifier = primaryFocusModifier, onClick = {
+                        Button(modifier = primaryFocusModifier.fillMaxWidth(), onClick = {
                             scanning = false
                             pair { active.invite({ invite = it }, ::confirm) }
                         }) { Text(stringResource(R.string.lan_pairing_show_invite)) }
                         if (AndroidLanPairingSettingsSession.canDiscover) {
-                            Button(enabled = !scanning, onClick = { manual = false; scanning = true }) {
+                            OutlinedButton(modifier = Modifier.fillMaxWidth(), enabled = !scanning, onClick = { manual = false; scanning = true }) {
                                 Text(stringResource(R.string.lan_pairing_find))
                             }
                             if (scanning) {
@@ -277,7 +283,7 @@ private fun LanPairingDialog(onClose: () -> Unit) {
                                 }) { Text(stringResource(R.string.lan_pairing_join_qr)) }
                             }
                         }
-                        Button(onClick = { manual = !manual; scanning = false }) {
+                        TextButton(onClick = { manual = !manual; scanning = false }) {
                             Text(stringResource(R.string.lan_pairing_manual))
                         }
                         if (manual) {
@@ -331,7 +337,14 @@ private fun LanInviteDetails(invite: AndroidLanPairingSettingsSession.Invite) {
         }
         Bitmap.createBitmap(pixels, matrix.width, matrix.height, Bitmap.Config.ARGB_8888).asImageBitmap()
     }
-    Text(invite.code, style = MaterialTheme.typography.headlineLarge)
-    Image(qr, contentDescription = stringResource(R.string.lan_pairing_qr), modifier = Modifier.size(160.dp))
-    Text(stringResource(R.string.lan_pairing_manual_details, invite.address, invite.port, invite.invitationId))
+    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Column(Modifier.fillMaxWidth().padding(12.dp),
+            horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Image(qr, contentDescription = stringResource(R.string.lan_pairing_qr), modifier = Modifier.size(160.dp))
+            Text(invite.code.chunked(3).joinToString(" "), style = MaterialTheme.typography.headlineLarge)
+        }
+    }
+    Text(stringResource(R.string.lan_pairing_manual_details, invite.address, invite.port, invite.invitationId),
+        style = MaterialTheme.typography.bodySmall)
 }

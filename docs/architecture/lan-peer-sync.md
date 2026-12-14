@@ -721,3 +721,28 @@ labelled experimental during field verification.
 Physical mobile pairing, Android 17 and iPhone permission recovery,
 independent review of the pairing protocol, and real-account Drive
 coexistence are separate from build acceptance.
+
+### Foreground reconnect discovery (Android 14+ and desktop)
+
+Select a directly paired device on each side. **Wait for sync** advertises a private-interface
+listener for up to 90 seconds; **Find and sync** looks up the current IPv4 port for the selected
+pair. Use the displayed address and port for older versions, older Android, or when multicast
+is unavailable. Do not change or copy trust grants when introducing a third device.
+
+Discovery uses a separate `_kototoro-sync._tcp` service. TXT fields are `v=1` and `id=<nonce><tag>`;
+instance name is `Kototoro-` plus the first 12 hex digits of the ID. The nonce is 8 fresh random
+bytes in lowercase hex. The tag is the first 8 bytes (lowercase hex) of SHA-256 over UTF-8
+`Kototoro:sync:1:<listenerPin>:<clientPin>:<nonce>:<bucket>`. Pins are full lowercase leaf
+certificate SHA-256 hex; the bucket is floor(Unix seconds / 120), in decimal. Accept the current
+or an adjacent bucket. See LanNearbySyncTest for a fixed interoperability vector.
+
+These are **public routing hints**, not secrets or proof of trust. Anyone knowing both public
+certificates can reproduce or identify a hint. Only an unambiguous match on the selected link
+may lead to a connection. The manual and discovered paths must both authenticate the exact
+selected, still-approved pair with mutual pinned TLS before transferring any library data.
+
+Only the instance name and TXT payload are controlled by the application on Android/iOS.
+The OS may expose its local hostname as the SRV target, and IP addresses are visible on the
+link. Desktop JmDNS uses a random hostname and instance name. Unauthenticated connections
+do not consume the Android/desktop waiting session; the original 90-second deadline still
+applies. Once an authenticated transfer starts, a failure is terminal and never replayed.
