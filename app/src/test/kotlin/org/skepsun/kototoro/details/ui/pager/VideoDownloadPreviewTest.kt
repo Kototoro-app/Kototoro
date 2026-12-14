@@ -1,0 +1,71 @@
+package org.skepsun.kototoro.details.ui.pager
+
+import android.net.Uri
+import io.mockk.mockk
+import kotlinx.coroutines.runBlocking
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.video.domain.PlaybackSubtitle
+import org.skepsun.kototoro.video.domain.SubtitleOrigin
+import org.skepsun.kototoro.video.domain.VideoCandidate
+
+class VideoDownloadPreviewTest {
+    private fun stream(title: String, vararg languages: String) = VideoCandidate(
+        url = "https://example.org/stream",
+        title = title,
+        resolution = null,
+        headers = null,
+        subtitleTracks = languages.map { language ->
+            PlaybackSubtitle(
+                id = language,
+                uri = if (language == "embedded") null else mockk<Uri>(),
+                languageTag = language,
+                label = language,
+                origin = SubtitleOrigin.CLOUDSTREAM_EXTERNAL,
+                mimeType = null,
+                headers = emptyMap(),
+            )
+        },
+    )
+
+    @Test
+    fun `batch keeps all IDs but shows subtitle options for the sampled stream only`() {
+        val ids = linkedSetOf(42L, 4L, 1L)
+        val measured = mutableListOf<String>()
+        val preview = videoDownloadPreview(
+            ids, "E42",
+            listOf(stream("A", "fr"), stream(" B ", "en_US", "en-us", "embedded"), stream("B", "it")),
+            "B",
+        ) { measured += it.title.trim() }
+        assertTrue(measured.isEmpty())
+        runBlocking {
+            preview.measureBatchSample?.invoke(null)
+            preview.measureBatchSample?.invoke("A")
+        }
+        assertEquals(listOf("B", "A"), measured)
+        assertEquals(ids, preview.snapshot)
+        assertEquals("E42", preview.episodeTitle)
+        assertEquals(listOf("A", "B"), preview.qualities)
+        assertEquals("B", preview.defaultQuality)
+        assertEquals(listOf("language:en-us"), preview.subtitlesByQuality[null]?.map { it.key })
+        assertEquals(preview.subtitlesByQuality[null], preview.subtitlesByQuality["B"])
+        assertEquals("language:fr", preview.subtitlesByQuality["A"]?.single()?.key)
+    }
+
+    @Test
+    fun `a real unlabeled stream does not invent a quality or lose its subtitles`() {
+        val preview = videoDownloadPreview(setOf(1L, 2L), null, listOf(stream("", "ar")), "1080p") { }
+        assertTrue(preview.qualities.isEmpty())
+        assertEquals("", preview.defaultQuality)
+        assertEquals("language:ar", preview.subtitlesByQuality[null]?.single()?.key)
+    }
+
+    @Test
+    fun `single episode still uses global preference with first available fallback`() {
+        val preview = videoDownloadPreview(setOf(3L), "E3", listOf(stream("A"), stream("B")), "C") { }
+        assertTrue(preview.measureBatchSample == null)
+        assertEquals("A", preview.defaultQuality)
+        assertTrue(preview.subtitlesByQuality.getValue(null).isEmpty())
+    }
+}

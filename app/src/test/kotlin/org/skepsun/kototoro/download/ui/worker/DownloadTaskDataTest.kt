@@ -142,6 +142,28 @@ class DownloadTaskDataTest {
 	}
 
 	@Test
+	fun `batch keeps the stream preference and external subtitle language on restore`() {
+		val ids = longArrayOf(12L, 15L, 28L)
+		val task = DownloadTask.createExecutionTask(
+			executionMangaId = 7L,
+			isPaused = false,
+			isSilent = false,
+			executionChapterIds = ids,
+			destination = null,
+			format = null,
+			allowMeteredNetwork = false,
+			preferredQuality = "Server B 720p",
+			videoSubtitleSelection = "language:en",
+		)
+
+		val restored = DownloadTask(task.toData())
+		assertTrue(restored.executionChapterIds contentEquals ids)
+		assertEquals("Server B 720p", restored.preferredQuality)
+		assertEquals("language:en", restored.videoSubtitleSelection)
+		assertTrue(task.hasSameRequestAs(restored))
+	}
+
+	@Test
 	fun `download subtitle selection persists and participates in deduplication`() {
 		fun task(selection: String?) = DownloadTask.createExecutionTask(
 			executionMangaId = 1L,

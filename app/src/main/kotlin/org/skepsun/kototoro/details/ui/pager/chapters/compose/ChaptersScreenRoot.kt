@@ -6,6 +6,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -208,7 +210,7 @@ fun ChaptersScreenRoot(
         { chapterIds ->
             val manga = viewModel.mangaDetails.value?.toContent()
             val type = manga?.source?.getContentType()
-            if (type == ContentType.VIDEO || (type == ContentType.HENTAI_VIDEO && chapterIds.size == 1)) {
+            if (type == ContentType.VIDEO || type == ContentType.HENTAI_VIDEO) {
                 viewModel.probeAndDownload(chapterIds)
             } else {
                 router.askForDownloadOverMeteredNetwork { allow ->
@@ -551,7 +553,7 @@ private fun VideoQualityPanel(
     var subtitleSelection by remember(result, quality) { mutableStateOf<String?>(null) }
     KototoroGlassDialog(onDismissRequest = onDismissRequest) {
         Text(
-            text = stringResource(R.string.video_quality),
+            text = stringResource(if (result.snapshot.size > 1) R.string.video_download_batch else R.string.video_quality),
             style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.onSurface,
         )
@@ -569,6 +571,7 @@ private fun VideoQualityPanel(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun VideoDownloadChoices(
     result: ChaptersPagesViewModel.QualityProbeResult,
@@ -586,13 +589,39 @@ private fun VideoDownloadChoices(
         modifier = modifier.verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (result.snapshot.size == 1) {
-            val measured = (quality ?: result.defaultQuality)?.let(sizes::get)
-            val summarySize = when {
-                measured == null -> stringResource(R.string.video_download_size_unknown)
-                measured.isEstimated -> stringResource(R.string.video_download_size_estimated, formatVideoSize(measured.bytes))
-                else -> formatVideoSize(measured.bytes)
+        val stream = quality ?: result.defaultQuality
+        val measured = stream?.let(sizes::get)
+        val summarySize = when {
+            measured == null -> stringResource(R.string.video_download_size_unknown)
+            measured.isEstimated -> stringResource(R.string.video_download_size_estimated, formatVideoSize(measured.bytes))
+            else -> formatVideoSize(measured.bytes)
+        }
+        if (result.snapshot.size > 1) {
+            // Cancel the sample probe on dismissal or when the user changes streams.
+            LaunchedEffect(result, quality) { result.measureBatchSample?.invoke(quality) }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                BatchSummaryChip(stringResource(R.string.video_download_batch_count, result.snapshot.size))
+                BatchSummaryChip(stream?.takeIf(String::isNotBlank) ?: defaultName)
+                BatchSummaryChip(stringResource(R.string.video_download_batch_total_unknown))
             }
+            Text(
+                text = stringResource(
+                    R.string.video_download_batch_sample,
+                    result.episodeTitle?.takeIf(String::isNotBlank) ?: stringResource(R.string.video_download_sample),
+                    summarySize,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = stringResource(R.string.video_download_batch_preferences),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
             result.episodeTitle?.takeIf(String::isNotBlank)?.let { title ->
                 Text(
                     text = title,
@@ -614,16 +643,16 @@ private fun VideoDownloadChoices(
         }
         Column(modifier = Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             choices.forEach { option ->
-                val measured = option?.let(sizes::get)
+                val optionSize = option?.takeIf { result.snapshot.size == 1 }?.let(sizes::get)
                 VideoQualityOptionCard(
                     label = option ?: defaultName,
-                    size = measured?.let { (if (it.isEstimated) "~" else "") + formatVideoSize(it.bytes) },
+                    size = optionSize?.let { (if (it.isEstimated) "~" else "") + formatVideoSize(it.bytes) },
                     selected = quality == option,
                     onClick = { onQualityChange(option) },
                 )
             }
         }
-        if (subtitles.isNotEmpty()) {
+        if (result.snapshot.size > 1 || subtitles.isNotEmpty()) {
             Text(
                 text = stringResource(R.string.video_download_external_subtitles),
                 style = MaterialTheme.typography.titleSmall,
@@ -643,6 +672,20 @@ private fun VideoDownloadChoices(
             }
         }
     }
+}
+
+@Composable
+private fun BatchSummaryChip(label: String) {
+    Text(
+        text = label,
+        modifier = Modifier
+            .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(12.dp))
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSecondaryContainer,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 /** One quality or server as its own edged card, so the entries read as separate choices. */
@@ -698,7 +741,9 @@ private fun VideoQualityAlertDialog(
     var subtitleSelection by remember(result, quality) { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = onDismissRequest,
-        title = { Text(text = stringResource(R.string.video_quality)) },
+        title = {
+            Text(stringResource(if (result.snapshot.size > 1) R.string.video_download_batch else R.string.video_quality))
+        },
         text = {
             VideoDownloadChoices(
                 result, sizes, quality, subtitleSelection, { quality = it }, { subtitleSelection = it },
