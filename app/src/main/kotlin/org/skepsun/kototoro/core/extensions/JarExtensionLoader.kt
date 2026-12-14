@@ -52,6 +52,7 @@ class PluginClassLoader(
             name.startsWith("org.skepsun.kototoro.parsers.config.") ||
             name == "org.skepsun.kototoro.parsers.ContentLoaderContext" ||
             name == "org.skepsun.kototoro.parsers.ContentParser" ||
+            name == "org.skepsun.kototoro.parsers.DirectListPageProvider" ||
             name.startsWith("org.skepsun.kototoro.parsers.util.LinkResolver")
         ) {
             return super.loadClass(name, resolve)

@@ -11,6 +11,7 @@ import org.skepsun.kototoro.core.exceptions.ProxyConfigException
 import org.skepsun.kototoro.core.prefs.SourceSettings
 import org.skepsun.kototoro.core.util.ext.findCloudFlareException
 import org.skepsun.kototoro.parsers.ContentParser
+import org.skepsun.kototoro.parsers.DirectListPageProvider
 import org.skepsun.kototoro.parsers.CategorizedFavoritesProvider
 import org.skepsun.kototoro.parsers.FavoritesProvider
 import org.skepsun.kototoro.parsers.FavoritesSyncProvider
@@ -68,6 +69,15 @@ class ParserContentRepository(
         return withMirrors {
             parser.getList(offset, order ?: defaultSortOrder, filter ?: ContentListFilter.EMPTY)
         }
+    }
+
+    val supportsDirectListPages: Boolean
+        get() = parser is DirectListPageProvider
+
+    suspend fun getDirectListPage(page: Int, order: SortOrder, filter: ContentListFilter): List<Content> {
+        require(page >= 1)
+        val provider = parser as DirectListPageProvider
+        return withMirrors { provider.getListPage(page, order, filter) }
     }
 
     override suspend fun getPagesImpl(

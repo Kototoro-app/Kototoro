@@ -78,6 +78,7 @@ internal fun SearchContentTopBar(
     onClearActiveQuery: () -> Unit,
     onQuickFilterOptionClick: (ListFilterOption) -> Unit,
     onToggleTag: (ContentTag, Boolean) -> Unit,
+    onJumpToPage: (() -> Unit)? = null,
     edgeBackdrop: Backdrop? = null,
 ) {
     val extractedTags = remember(contentItems, selectedTags, availableTags) {
@@ -171,6 +172,7 @@ internal fun SearchContentTopBar(
                         onFilterClick = onFilterClick,
                         onResetFilterClick = onResetFilterClick,
                         onSettingsClick = onSettingsClick,
+                        onJumpToPage = onJumpToPage,
                         onListModeChange = onListModeChange,
                         onGridSizeChange = onGridSizeChange,
                         onShowDisplayOptionsSheet = { showDisplayOptionsSheet = true }
