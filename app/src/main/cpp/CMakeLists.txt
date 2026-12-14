@@ -21,6 +21,9 @@ add_library(realesrgan_ncnn SHARED
     realcugan_jni.cpp
 )
 
+# Link the NDK's OpenMP runtime directly; do not rely on another AAR to package libomp.so.
+target_link_options(realesrgan_ncnn PRIVATE -static-openmp)
+
 target_link_directories(realesrgan_ncnn PRIVATE ${NCNN_DIR}/lib)
 
 target_link_libraries(realesrgan_ncnn
