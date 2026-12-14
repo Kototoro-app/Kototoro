@@ -374,11 +374,12 @@ internal fun QuickFilterPinnedRow(
     activeQuery: String?,
     onClearActiveQuery: () -> Unit,
     onQuickFilterOptionClick: (ListFilterOption) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     LazyRow(
         contentPadding = PaddingValues(horizontal = CompactTopBarHorizontalPadding, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(CompactTopBarItemSpacing),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
     ) {
         activeQuery?.takeIf { it.isNotBlank() }?.let { query ->
             item(key = "active_query") {
@@ -432,12 +433,13 @@ internal fun SourceTagsPinnedRow(
     activeQuery: String?,
     onClearActiveQuery: () -> Unit,
     onToggleTag: (ContentTag, Boolean) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     if (tags.isEmpty() && activeQuery.isNullOrBlank()) return
     LazyRow(
         contentPadding = PaddingValues(horizontal = CompactTopBarHorizontalPadding, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(CompactTopBarItemSpacing),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
     ) {
         activeQuery?.takeIf { it.isNotBlank() }?.let { query ->
             item(key = "active_query") {

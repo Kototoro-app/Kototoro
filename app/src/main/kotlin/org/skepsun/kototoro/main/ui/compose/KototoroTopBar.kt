@@ -283,7 +283,11 @@ fun KototoroTopBar(
     val isTvPresentation = LocalUiPresentationConfig.current.isTv
     // TV: the page under the bar publishes its first stop, so DOWN on a search control can leave the
     // chrome overlay instead of jumping out to the navigation rail (null off TV or before registration).
-    val contentDownFocus = LocalMainContentFocusAnchor.current?.requester
+    val pageDownFocus = LocalMainContentFocusAnchor.current?.requester
+    val switcherPlacement = segmentedSwitcherPlacement(segmentedSwitcherState, topBarStyle)
+    // In expanded search, leave DOWN within the chrome to spatial search first. Linking the
+    // search pill straight to the page would skip the switcher and make it unreachable.
+    val contentDownFocus = pageDownFocus.takeUnless { switcherPlacement == SegmentedSwitcherPlacement.BELOW_BAR }
     var areCompactTabsExpanded by rememberSaveable { mutableStateOf(false) }
     val isInlineTabs = compactTabsState != null && favoritesTabsPosition == FavoritesTabsPosition.INLINE_RAIL
     val hidePrimaryControlsForTabs = isInlineTabs && areCompactTabsExpanded
@@ -799,7 +803,6 @@ fun KototoroTopBar(
             .fillMaxWidth()
             .padding(top = statusBarPadding.calculateTopPadding())
     ) {
-        val switcherPlacement = segmentedSwitcherPlacement(segmentedSwitcherState, topBarStyle)
         if (segmentedSwitcherState != null && switcherPlacement == SegmentedSwitcherPlacement.IN_BAR) {
             CenteredTopBarRow(
                 spacing = CompactTopBarItemSpacing,
@@ -1019,7 +1022,7 @@ fun KototoroTopBar(
                     state = segmentedSwitcherState,
                     height = BelowBarSwitcherHeight,
                     iconSize = 20.dp,
-                    downFocusLink = contentDownFocus,
+                    downFocusLink = pageDownFocus,
                 )
             }
         }
