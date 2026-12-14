@@ -84,6 +84,7 @@ internal fun ComposeNovelReaderOptionsSheet(
     onEditTranslation: (() -> Unit)? = null,
     onEditGlossary: (() -> Unit)? = null,
     eInkMode: Boolean = false,
+    onImportLocalFont: (() -> Unit)? = null,
 ) {
     // A lambda, not a local fun: `::update` references compare equal across recompositions whatever they
     // capture, so Compose kept the first one and every control copied the settings the panel opened with,
@@ -124,7 +125,8 @@ internal fun ComposeNovelReaderOptionsSheet(
                 replaceRulesEnabled = replaceRulesEnabled,
                 onToggleReplaceRules = onToggleReplaceRules,
                 onShowReplaceRules = { onShowReplaceRules(); onDismiss() },
-                onReset = { onSettingsChanged(NovelReaderSettings()) },
+                onReset = { onSettingsChanged(NovelReaderSettings(localFontRevision = settings.localFontRevision)) },
+                importLocalFont = onImportLocalFont,
                 onOpenSettings = { onDismiss(); onOpenSettings() },
             )
         },
@@ -212,6 +214,7 @@ private fun novelThemeSwatches(): List<NovelReaderThemeSwatch> {
 private fun NovelDetailTabs(
     settings: NovelReaderSettings,
     update: NovelSettingsUpdate,
+    importLocalFont: (() -> Unit)?,
     dragModifier: Modifier,
     onToggleTranslation: () -> Unit,
     onClearTranslationCache: () -> Unit,
@@ -226,7 +229,7 @@ private fun NovelDetailTabs(
     ReaderOptionsDetailTabs(
         tabs = listOf(
             ReaderOptionsTab(stringResource(R.string.novel_reader_tab_typography)) {
-                NovelTypographyPage(settings, update)
+                NovelTypographyPage(settings, update, importLocalFont)
             },
             ReaderOptionsTab(stringResource(R.string.novel_reader_tab_reading)) {
                 NovelReadingPage(settings, update)
@@ -256,6 +259,7 @@ private fun NovelDetailTabs(
 private fun NovelTypographyPage(
     settings: NovelReaderSettings,
     update: NovelSettingsUpdate,
+    importLocalFont: (() -> Unit)?,
 ) = NovelTypographyOptionsPage(
     fontSize = novelFontSizeOption(settings, update),
     lineSpacing = NovelReaderValueOption(
@@ -267,11 +271,18 @@ private fun NovelTypographyPage(
         onValueChange = { value -> update { copy(lineSpacing = value) } },
     ),
     fontOption = {
-        NovelReaderFontOptionRow(
-            selected = settings.font,
-            onSelected = { update { copy(font = it) } },
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-        )
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            NovelReaderFontOptionRow(
+                selected = settings.font,
+                onSelected = { update { copy(font = it) } },
+                hasLocalFont = settings.localFontRevision != null,
+            )
+            if (importLocalFont != null) {
+                TvTextButton(onClick = importLocalFont) {
+                    Text(stringResource(R.string.novel_reader_font_import))
+                }
+            }
+        }
     },
     additionalOptions = {
         ReaderOptionDivider()

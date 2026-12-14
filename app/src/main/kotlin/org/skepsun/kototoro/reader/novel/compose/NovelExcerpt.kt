@@ -1305,6 +1305,7 @@ internal object NovelExcerptCardRenderer {
             NovelReaderFont.LXGW_WENKAI,
             NovelReaderFont.SYSTEM_CURSIVE -> "cursive"
             NovelReaderFont.SYSTEM_MONOSPACE -> "monospace"
+            NovelReaderFont.LOCAL -> "serif" // Exports do not use the reader-only font.
         }
         return runCatching { Typeface.create(familyName, Typeface.NORMAL) }.getOrNull()
     }

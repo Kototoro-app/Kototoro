@@ -154,7 +154,7 @@ fun ComposeNovelReader(
     modifier: Modifier = Modifier,
 ) {
     if (pages.isEmpty()) return
-    val fontFamily = rememberNovelReaderFontFamily(settings.font)
+    val fontFamily = rememberNovelReaderFontFamily(settings.font, settings.localFontRevision)
     if (settings.readingMode == ReadingMode.SCROLL) {
         ComposeNovelContinuousReader(
             pages,
@@ -289,7 +289,7 @@ fun ComposeNovelChapter(
     modifier: Modifier = Modifier,
 ) {
     val actualListState = listState ?: rememberLazyListState()
-    val fontFamily = rememberNovelReaderFontFamily(settings.font)
+    val fontFamily = rememberNovelReaderFontFamily(settings.font, settings.localFontRevision)
     val palette = novelReaderPalette(settings.themePreset, isSystemInDarkTheme())
     val contentColor = Color(palette.textColor)
     val blocks = androidx.compose.runtime.remember(content, translation) {
@@ -608,7 +608,7 @@ private fun ComposeNovelChapterWindow(
     chapterBreak: NovelChapterBreakConfig? = null,
 ) {
     val palette = novelReaderPalette(settings.themePreset, isSystemInDarkTheme())
-    val fontFamily = rememberNovelReaderFontFamily(settings.font)
+    val fontFamily = rememberNovelReaderFontFamily(settings.font, settings.localFontRevision)
     val contentColor = Color(palette.textColor)
     val styledBlocks = androidx.compose.runtime.remember(
         chapters, bookStyles, settings.useBookStyles, settings.enableParagraphIndent, settings.paragraphSpacingLines,
@@ -1097,6 +1097,7 @@ fun ComposeNovelReaderRoute(
     onTts: () -> Unit = {},
     onClearTranslationCache: () -> Unit = {},
     onOpenReaderSettings: () -> Unit = {},
+    onImportLocalFont: (() -> Unit)? = null,
     onChapterSelected: (Int) -> Unit = {},
     onSearchResultSelected: (NovelMarkingTarget) -> Unit = { target -> onChapterSelected(target.chapterIndex) },
     onModalDismissed: () -> Unit = {},
@@ -1458,6 +1459,7 @@ fun ComposeNovelReaderRoute(
             onTts = onTts,
             onClearTranslationCache = onClearTranslationCache,
             onOpenSettings = onOpenReaderSettings,
+            onImportLocalFont = onImportLocalFont,
         )
     }
     if (!state.chromeEnabled && state.chaptersSheetVisible) {
@@ -1959,7 +1961,7 @@ private fun ComposeNovelPagedChapter(
     modifier: Modifier,
 ) {
     val density = LocalDensity.current
-    val fontFamily = rememberNovelReaderFontFamily(settings.font)
+    val fontFamily = rememberNovelReaderFontFamily(settings.font, settings.localFontRevision)
     // Pagination owns its measurer and only uses it from its background calculation.
     val textMeasurer = rememberTextMeasurer(cacheSize = 0)
     val palette = novelReaderPalette(settings.themePreset, isSystemInDarkTheme())

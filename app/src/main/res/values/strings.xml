@@ -4947,4 +4947,8 @@
     <string name="source_jump_page_number">Page number</string>
     <string name="source_jump_action">Go</string>
     <string name="source_jump_failed">Could not load that page. The current results were kept.</string>
+    <string name="novel_reader_font_local">Local font</string>
+    <string name="novel_reader_font_import">Import font (.ttf or .otf)</string>
+    <string name="novel_reader_font_import_failed">Could not import this font. Select a valid TTF or OTF file (up to 64 MB).</string>
+    <string name="novel_reader_font_picker_unavailable">No file picker is available on this device.</string>
 </resources>

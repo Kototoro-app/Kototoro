@@ -10,6 +10,7 @@ import android.provider.MediaStore
 import android.util.Base64
 import android.view.KeyEvent
 import android.view.View
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ComposeFoundationFlags
@@ -385,6 +386,37 @@ class NovelReaderActivity :
     private lateinit var repository: ContentRepository
     private var originalContent: Content? = null  // Store original for online fallback
     private lateinit var readerSettings: NovelReaderSettings
+    private var importingLocalFont = false
+    private val localFontPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null || importingLocalFont) return@registerForActivityResult
+        importingLocalFont = true
+        lifecycleScope.launch {
+            try {
+                val revision = withContext(Dispatchers.IO) {
+                    LocalNovelFontStore.import(applicationContext, uri)
+                }
+                if (revision == null) {
+                    showReaderMessage(R.string.novel_reader_font_import_failed)
+                } else {
+                    val updated = readerSettings.copy(font = NovelReaderFont.LOCAL, localFontRevision = revision)
+                    composeReaderViewModel.publishSettings(updated)
+                    applyNovelReaderSettings(updated)
+                }
+            } finally {
+                importingLocalFont = false
+            }
+        }
+    }
+
+    private fun pickLocalNovelFont() {
+        if (importingLocalFont) return
+        try {
+            // Providers often report TTF and OTF as application/octet-stream.
+            localFontPicker.launch(arrayOf("*/*"))
+        } catch (_: android.content.ActivityNotFoundException) {
+            showReaderMessage(R.string.novel_reader_font_picker_unavailable)
+        }
+    }
     private lateinit var epubInternalChapterLoader: EpubInternalChapterLoader
     private var initialWorkTitle: String = ""
     private var contentInitJob: Job? = null
@@ -997,6 +1029,7 @@ class NovelReaderActivity :
                             onTts = ::onTtsClick,
                             onClearTranslationCache = ::onClearTranslationCacheClick,
                             onOpenReaderSettings = ::openNovelReaderSettings,
+                            onImportLocalFont = ::pickLocalNovelFont,
                             onChapterSelected = ::onChapterSelected,
                             onSearchResultSelected = ::jumpToNovelSearchResult,
                             onTtsPrevious = { ttsService?.seekPrev() },
@@ -1126,6 +1159,7 @@ class NovelReaderActivity :
                                     onTts = callbacks.onTts,
                                     onClearTranslationCache = callbacks.onClearTranslationCache,
                                     onOpenSettings = ::openNovelReaderSettings,
+                                    onImportLocalFont = ::pickLocalNovelFont,
                                     onEditTranslation = ::openTranslationEditor,
                                     onEditGlossary = ::openGlossaryEditor,
                                     eInkMode = isEInkModeEnabled,

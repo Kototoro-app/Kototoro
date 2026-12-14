@@ -4692,4 +4692,8 @@
     <string name="source_jump_page_number">頁碼</string>
     <string name="source_jump_action">跳轉</string>
     <string name="source_jump_failed">無法開啟指定頁，已保留目前結果。</string>
+    <string name="novel_reader_font_local">本機字型</string>
+    <string name="novel_reader_font_import">匯入字型（.ttf 或 .otf）</string>
+    <string name="novel_reader_font_import_failed">無法匯入字型。請選擇有效的 TTF 或 OTF 檔案（不超過 64 MB）。</string>
+    <string name="novel_reader_font_picker_unavailable">此裝置沒有可用的檔案選擇器。</string>
 </resources>
