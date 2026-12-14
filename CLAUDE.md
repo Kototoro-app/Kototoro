@@ -241,8 +241,8 @@ Android 与桌面的 UI 按 CMP 共享呈现演进；Windows 与 macOS 始终共
   - 从中继拉取带 `org.kototoro` 标签的事件，存进 `Kototoro-app/community-index` 的 `archive` 分支；
   - 再从完整存档重建静态快照，发布到该仓库的 Pages（`https://kototoro-app.github.io/community-index/v1/manifest.json`）。
   - 共享代码：作品标识、归一与外部 ID 匹配在 `core-domain` 的 `community/domain`（快照格式 `CommunitySnapshot.kt` 也在这里）；
-    Nostr 协议栈与事件格式 `CommunityEventSchema` 在 `core-net` 的 `community/nostr`（secp256k1-kmp 固定 0.15.0，
-    更新的版本要求 Java 17/21）。
+    Nostr 协议栈与事件格式 `CommunityEventSchema` 在 `core-net` 的 `community/nostr`（secp256k1-kmp 0.26.0，
+    提供 16 KiB Android 对齐且兼容 JDK 17 JVM 构建）。
   - workflow 模板 `deploy/build-index.yml` 在 community-index 仓库内运行。
   - 维护者审核：`deploy/maintainer.sh`（私钥只在本机登录钥匙串，CI 只有仓库变量 `MAINTAINER_NPUB`），
     `mute show|add|remove` 签发 kind 10000 屏蔽列表，见计划 §11。
