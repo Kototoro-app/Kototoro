@@ -35,7 +35,6 @@ import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -149,6 +148,10 @@ class VideoPlayerControlsLayoutTest {
             error("Missing $label in ${describeTree(automation.rootInActiveWindow)}")
         }
         fun bounds(label: String) = Rect().also { await(label).getBoundsInScreen(it) }
+        fun isSelectedRow(node: AccessibilityNodeInfo): Boolean {
+            val target = generateSequence(node) { it.parent }.firstOrNull { it.isClickable } ?: return false
+            return target.isSelected || target.isChecked
+        }
         fun click(label: String) {
             var target: AccessibilityNodeInfo? = await(label)
             while (target != null && !target.isClickable) target = target.parent
@@ -161,7 +164,7 @@ class VideoPlayerControlsLayoutTest {
         assertNull(node("Episode 1"))
         click("Chapters")
         await("Video") { Rect().also(it::getBoundsInScreen).height() < fullscreen.height() / 2 }
-        assertTrue(await("Episode 1").isChecked)
+        await("Episode 1") { isSelectedRow(it) }
         assertTrue(bounds("Episode 1").top >= bounds("Video").bottom)
         assertNull(node("Synopsis"))
         assertNull(node("Episode 51"))
@@ -169,8 +172,8 @@ class VideoPlayerControlsLayoutTest {
         click("Episode 2")
         assertEquals(listOf(2L), selections.toList())
         instrumentation.runOnMainSync { currentId = 2L }
-        await("Episode 2") { it.isChecked }
-        assertFalse(await("Episode 1").isChecked)
+        await("Episode 2") { isSelectedRow(it) }
+        await("Episode 1") { !isSelectedRow(it) }
         var list: AccessibilityNodeInfo? = await("Episode 2")
         while (list != null && !list.isScrollable) list = list.parent
         assertTrue(requireNotNull(list).performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))
@@ -182,20 +185,20 @@ class VideoPlayerControlsLayoutTest {
         assertNull(node("Episode 2"))
         assertEquals(listOf(2L, 51L), selections.toList())
         instrumentation.runOnMainSync { currentId = 51L }
-        await("Episode 51") { it.isChecked }
+        await("Episode 51") { isSelectedRow(it) }
 
         click(activity.getString(R.string.collapse))
         await("Video") { Rect().also(it::getBoundsInScreen) == fullscreen }
         assertNull(node("Episode 51"))
         click("Chapters")
-        await("Episode 51") { it.isChecked }
+        await("Episode 51") { isSelectedRow(it) }
 
         for (target in Mode.entries.drop(1)) {
             instrumentation.runOnMainSync { mode = target }
             await("Video") { Rect().also(it::getBoundsInScreen) == bounds("Window") }
             assertNull(node("Episode 51"))
             instrumentation.runOnMainSync { mode = Mode.Portrait }
-            await("Episode 51") { it.isChecked }
+            await("Episode 51") { isSelectedRow(it) }
             assertEquals(1, creations.get())
         }
     }

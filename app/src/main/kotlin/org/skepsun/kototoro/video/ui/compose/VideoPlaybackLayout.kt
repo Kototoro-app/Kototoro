@@ -27,9 +27,12 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,6 +49,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.skepsun.kototoro.R
@@ -154,11 +158,13 @@ private fun PortraitEpisodePanel(
                 )
             }
             if (!description.isNullOrBlank()) {
-                TextButton(onClick = { showDescription = !showDescription }) {
-                    Text(stringResource(R.string.description), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                IconButton(onClick = { showDescription = !showDescription }) {
+                    Icon(Icons.Filled.Info, contentDescription = stringResource(R.string.description))
                 }
             }
-            TextButton(onClick = onCollapse) { Text(stringResource(R.string.collapse)) }
+            IconButton(onClick = onCollapse) {
+                Icon(Icons.Filled.ExpandLess, contentDescription = stringResource(R.string.collapse))
+            }
         }
         if (showDescription && !description.isNullOrBlank()) {
             Text(
@@ -188,7 +194,7 @@ private fun PortraitEpisodePanel(
                                 if (selected) colors.secondaryContainer else Color.Transparent,
                                 MaterialTheme.shapes.medium,
                             )
-                            .selectable(selected) { if (!selected) onChapterSelected(chapter) }
+                            .selectable(selected = selected, role = Role.RadioButton) { if (!selected) onChapterSelected(chapter) }
                             .padding(horizontal = 12.dp, vertical = 4.dp),
                         contentAlignment = Alignment.CenterStart,
                     ) {
