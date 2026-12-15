@@ -1,6 +1,86 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "手动输入地址": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter address manually"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手動輸入位址"
+          }
+        }
+      }
+    },
+    "等待同步": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wait for sync"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待同步"
+          }
+        }
+      }
+    },
+    "查找并同步": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find and sync"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尋找並同步"
+          }
+        }
+      }
+    },
+    "在另一台设备上选择「查找并同步」，也可以手动输入上面的地址和端口。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On the other device, select Find and sync or enter the address and port above."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在另一臺裝置上選擇「尋找並同步」，也可以手動輸入上面的位址和連接埠。"
+          }
+        }
+      }
+    },
+    "一台选择「等待同步」，另一台选择「查找并同步」。两台设备需要直接配对。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Wait for sync on one device and Find and sync on the other. Pair these two devices directly first."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一臺選擇「等待同步」，另一臺選擇「尋找並同步」。兩臺裝置需要直接配對。"
+          }
+        }
+      }
+    },
     "同站多源": {
       "localizations": {
         "en": {

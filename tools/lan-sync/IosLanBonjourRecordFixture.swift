@@ -12,6 +12,15 @@ struct IosLanBonjourRecordFixture {
     }
 
     static func main() {
+        let a = String(repeating: "a", count: 64)
+        let b = String(repeating: "b", count: 64)
+        let hint = "00112233445566778a856da94e47c420"
+        let now = Date(timeIntervalSince1970: 1_799.999)
+        guard IosNearbySync.matches(hint, listener: a, client: b, now: now),
+              !IosNearbySync.matches(hint, listener: b, client: a, now: now),
+              !IosNearbySync.matches(hint, listener: a, client: b, now: now.addingTimeInterval(360)) else {
+            fatalError("JVM sync hint fixture mismatch")
+        }
         let id = "0123456789abcdef0123456789abcdef"
         let valid = NWTXTRecord(["v": "1", "id": id]).data
         guard IosLanBonjourDiscovery.invitationId(from: valid) == id,
