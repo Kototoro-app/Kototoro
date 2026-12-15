@@ -36,7 +36,7 @@ enum IosLanPeerSync {
     /** The caller supplies an authenticated peer channel and the current enabled online catalog. */
     static func exchange(
         channel: LanProgressTlsChannel, library: IosLibrary,
-        initiator: Bool, enabledOnlineSources: [String]
+        initiator: Bool, enabledOnlineSources: [String], sourcesForWorkImport: IosSources? = nil
     ) async throws -> IosLanProgressReport {
         try await withTaskCancellationHandler {
             defer { channel.cancel() }
@@ -54,7 +54,7 @@ enum IosLanPeerSync {
             return try await withCheckedThrowingContinuation { continuation in
                 library.lanProgressSync.exchange(
                     pipe: IosLanProgressSocket(channel), initiator: initiator,
-                    enabledOnlineSources: enabledOnlineSources
+                    enabledOnlineSources: enabledOnlineSources, sourcesForWorkImport: sourcesForWorkImport
                 ) { report, error in
                     if let error { continuation.resume(throwing: error) }
                     else if let report { continuation.resume(returning: report) }
@@ -72,7 +72,7 @@ enum IosLanPeerSync {
 enum IosLanReconnect {
     static func connect(
         trust: IosLanPeerTrust, peer: String, address: String, port: UInt16,
-        interface: NWInterface, library: IosLibrary, enabledOnlineSources: [String]
+        interface: NWInterface, library: IosLibrary, enabledOnlineSources: [String], sourcesForWorkImport: IosSources? = nil
     ) async throws -> IosLanProgressReport {
         guard let ip = IPv4Address(address), ip.rawValue.map(String.init).joined(separator: ".") == address,
               let endpointPort = NWEndpoint.Port(rawValue: port), endpointPort != .any,
@@ -80,13 +80,13 @@ enum IosLanReconnect {
         return try await trust.withDialedChannel(peer: peer, host: .ipv4(ip), port: endpointPort,
                                                  interface: interface) { channel in
             try await IosLanPeerSync.exchange(channel: channel, library: library, initiator: true,
-                                             enabledOnlineSources: enabledOnlineSources)
+                                             enabledOnlineSources: enabledOnlineSources, sourcesForWorkImport: sourcesForWorkImport)
         }
     }
 
     static func listen(
         trust: IosLanPeerTrust, peer: String, interface: NWInterface, library: IosLibrary,
-        enabledOnlineSources: [String], advertiseSync: Bool = false, publish: @escaping @MainActor (String, UInt16) -> Void
+        enabledOnlineSources: [String], sourcesForWorkImport: IosSources? = nil, advertiseSync: Bool = false, publish: @escaping @MainActor (String, UInt16) -> Void
     ) async throws -> IosLanProgressReport {
         guard case .ipv4(let ip)? = IosLanOnLink.localHost(on: interface) else { throw LanTlsError.nonLocalEndpoint }
         let address = ip.rawValue.map(String.init).joined(separator: ".")
@@ -110,7 +110,7 @@ enum IosLanReconnect {
         }, process: { channel in
             do {
                 let report = try await IosLanPeerSync.exchange(channel: channel, library: library, initiator: false,
-                                                               enabledOnlineSources: enabledOnlineSources)
+                                                               enabledOnlineSources: enabledOnlineSources, sourcesForWorkImport: sourcesForWorkImport)
                 reply.yield(report)
                 reply.finish()
             } catch IosLanIncomingError.handshakeRejected {

@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
@@ -22,7 +24,9 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.platform.testTag
@@ -69,7 +73,11 @@ internal fun DesktopLanSyncSettings(controller: DesktopController, enabled: Bool
             val desktop = controller.session
             DesktopLanIdentity.open(desktop.storage.paths.root) { keys, pass, grants ->
                 DesktopLanPeerSession(keys, pass, grants, "Kototoro Desktop",
-                    LibraryLanProgressSync(desktop.storage.database)) {
+                    LibraryLanProgressSync(desktop.storage.database) { name ->
+                        val listing = desktop.sourceListings().singleOrNull { it.source.name == name }
+                            ?: return@LibraryLanProgressSync null
+                        listing.siteUrl ?: desktop.sources.describe(name).takeIf { it.source.name == name }?.homepage
+                    }) {
                     val disabled = desktop.disabledSources()
                     val hideAdult = controller.state.value.sourceSettings.hidesNsfw(DesktopNsfwTarget.SOURCES)
                     val overrides = desktop.sourceNsfwOverrides()
@@ -120,6 +128,7 @@ private fun DesktopLanDialog(
     var peers by remember { mutableStateOf(emptyList<String>()) }
     var selectedPeer by remember { mutableStateOf<String?>(null) }
     var editor by remember { mutableStateOf<LanEditor?>(null) }
+    var includeWorks by remember(selectedPeer) { mutableStateOf(false) }
     var job by remember { mutableStateOf<Job?>(null) }
     var invitation by remember { mutableStateOf<DesktopLanPeerSession.Invite?>(null) }
     var nearby by remember { mutableStateOf<List<DesktopLanDiscovery.Candidate>?>(null) }
@@ -216,7 +225,7 @@ private fun DesktopLanDialog(
     suspend fun acceptSync(active: DesktopLanPeerSession, link: DesktopLanLocalLink, peer: String) {
         var registration: Closeable? = null
         try {
-            complete(active.listenSync(link, peer) { host, p ->
+            complete(active.listenSync(link, peer, includeWorks) { host, p ->
                 endpoint = host to p
                 withContext(Dispatchers.IO + NonCancellable) {
                     registration = try {
@@ -245,7 +254,7 @@ private fun DesktopLanDialog(
                 val listening = endpoint
                 message?.let { Text(AndroidStrings[it]) }
                 report?.let {
-                    Text(lanText("lan_sync_summary", it.changed, it.unchanged))
+                    Text(lanText("lan_sync_summary", it.changed, it.unchanged, it.addedWorks))
                     if (it.skipped > 0) {
                         Text(lanText("lan_sync_unmatched", it.missingWork, it.unavailableSource, it.ambiguousWork))
                     }
@@ -272,6 +281,16 @@ private fun DesktopLanDialog(
                     job != null -> Text(AndroidStrings[if (finding) "lan_sync_finding" else "lan_sync_wait"])
                     active != null -> {
                         Text(lanText("lan_sync_this_device", active.localLabel))
+                        if (peer != null && editor != LanEditor.Forget) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().toggleable(includeWorks, role = Role.Checkbox) { includeWorks = it },
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Checkbox(checked = includeWorks, onCheckedChange = null)
+                                Text(AndroidStrings["lan_sync_with_works"])
+                            }
+                            Text(AndroidStrings["lan_sync_works_hint"])
+                        }
                         LanMenu(link?.let { "${it.interfaceName} · ${it.address}" } ?: AndroidStrings["lan_pairing_one_network"],
                             interfaces, { "${it.interfaceName} · ${it.address}" }) {
                                 selectedLink = it; nearby = null; editor = null; clearInputs()
@@ -318,7 +337,7 @@ private fun DesktopLanDialog(
                                             when (step) {
                                                 LanEditor.Code -> paired(active, active.pairWithCode(link, host, number, id, input, { consent(it.name) }))
                                                 LanEditor.Qr -> paired(active, active.pairWithQr(link, host, number, qrText, { consent(it.name) }))
-                                                LanEditor.Sync -> complete(active.connectSync(link, requireNotNull(peer), host, number))
+                                                LanEditor.Sync -> complete(active.connectSync(link, requireNotNull(peer), host, number, includeWorks))
                                                 else -> Unit
                                             }
                                         }
@@ -367,11 +386,10 @@ private fun DesktopLanDialog(
                                             runStep {
                                                 finding = true
                                                 val match = runInterruptible(Dispatchers.IO) {
-                                                    DesktopLanDiscovery.browse(link, sync = true)
-                                                        .singleOrNull { active.matchesSyncHint(it.id, peer) }
+                                                    active.syncEndpoint(DesktopLanDiscovery.browse(link, sync = true), peer) { it.id }
                                                 }
                                                 if (match == null) message = "lan_sync_no_match"
-                                                else complete(active.connectSync(link, peer, match.address, match.port))
+                                                else complete(active.connectSync(link, peer, match.address, match.port, includeWorks))
                                             }
                                         }, modifier = Modifier.testTag("desktop-lan-sync-find")) {
                                             Text(AndroidStrings["lan_sync_find"])

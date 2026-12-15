@@ -87,7 +87,8 @@ internal class AndroidLanTrust(context: Context, alias: String? = null) {
     fun localIdentity(name: String) = LanPairIdentity(name, localPin)
 
     fun syncHint(peer: String) = LanNearbySync.advertise(localPin, peer)
-    fun matchesSyncHint(id: String, peer: String) = LanNearbySync.matches(id, peer, localPin)
+    fun syncEndpoint(endpoints: List<AndroidLanDiscovery.Endpoint>, peer: String) =
+        LanNearbySync.select(endpoints, peer, localPin) { it.invitationId }
 
     fun localPairingLabel(): String = localPin.take(12)
 

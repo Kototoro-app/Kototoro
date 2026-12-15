@@ -76,6 +76,48 @@ class LanProgressExchangeTest {
         assertFalse(sent)
     }
 
+    @Test
+    fun optInRequiresBilateralAgreementBeforeExportOrWrites() {
+        for (initiator in listOf(true, false)) {
+            val input = Channel<LanProgressFrame>(1)
+            val output = Channel<LanProgressFrame>(1)
+            val channel = ChannelDouble(output, input)
+            input.trySend(LanProgressFrame.Batch(byteArrayOf(0x4b, 0x4c, 0x50, 0x44, 1)))
+            var touched = false
+            assertThrows(IllegalStateException::class.java) {
+                runBlocking {
+                    LanProgressExchange.exchangeIncludingWorks(channel, initiator, { touched = true; emptyList() }) {
+                        touched = true
+                    }
+                }
+            }
+            assertFalse(touched)
+        }
+    }
+
+    @Test
+    fun explicitMetadataExchangeAndEmptyLegacyExchangeAreIndependent() = runBlocking {
+        for (metadata in listOf(false, true)) {
+            val aToB = Channel<LanProgressFrame>()
+            val bToA = Channel<LanProgressFrame>()
+            suspend fun run(channel: ChannelDouble, initiator: Boolean): Int {
+                var size = -1
+                if (metadata) {
+                    LanProgressExchange.exchangeIncludingWorks(channel, initiator, { listOf(byteArrayOf(1)) }) {
+                        size = it.size
+                    }
+                } else {
+                    LanProgressExchange.exchange(channel, initiator, { emptyList() }) { size = it.size }
+                }
+                return size
+            }
+            val a = async { run(ChannelDouble(aToB, bToA), true) }
+            val b = async { run(ChannelDouble(bToA, aToB), false) }
+            assertEquals(if (metadata) 1 else 0, a.await())
+            assertEquals(if (metadata) 1 else 0, b.await())
+        }
+    }
+
     private class ChannelDouble(
         private val outbound: Channel<LanProgressFrame>,
         private val inbound: Channel<LanProgressFrame>,

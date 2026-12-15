@@ -4896,9 +4896,11 @@
     <string name="lan_sync_listen">显示本机同步地址</string>
     <string name="lan_sync_enter_endpoint">输入对方设备地址</string>
     <string name="lan_sync_choose_another">选择其他设备</string>
-    <string name="lan_sync_summary">更新 %1$d 条，本机已有相同或更新进度 %2$d 条。</string>
-    <string name="lan_sync_unmatched">本机未收录 %1$d 条，来源不可用 %2$d 条，匹配多个作品 %3$d 条。请先在本机启用相同来源并打开缺少的作品，再同步。</string>
-    <string name="lan_sync_failed">无法同步。请检查配对设备、地址及局域网后重试。</string>
+    <string name="lan_sync_with_works">同步本机没有的作品及进度</string>
+    <string name="lan_sync_works_hint">两端请选择相同模式。同步新作品会互传标题，仅限可核实网站的来源。连接旧版时请仅同步已有作品。</string>
+    <string name="lan_sync_summary">更新 %1$d 条（含新增作品 %3$d 部），本机已有相同或更新进度 %2$d 条。</string>
+    <string name="lan_sync_unmatched">本机未收录 %1$d 条，来源不可用 %2$d 条，匹配多个作品 %3$d 条。请确认两端启用相同来源。无法核实的作品可先在本机打开，再同步。</string>
+    <string name="lan_sync_failed">无法同步。请确认两端同步模式相同，并检查配对设备、地址和局域网。</string>
     <string name="reader_translation_retry_enabled">自动重试翻译</string>
     <string name="reader_translation_retry_enabled_summary">遇到临时故障时最多重试两次。服务商可能会对每次请求计费。</string>
     <string name="source_jump_to_page">跳转到指定页</string>

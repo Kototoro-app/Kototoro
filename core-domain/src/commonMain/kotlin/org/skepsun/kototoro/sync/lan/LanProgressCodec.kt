@@ -24,6 +24,19 @@ data class LanProgressEntry(
     val source: String,
     val publicUrl: String,
     val progress: SyncHistory,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val work: LanWork? = null,
+)
+
+/** No cover, cookies, repository, serialized source payload, or arbitrary secondary URL. */
+@Serializable
+data class LanWork(
+    val title: String,
+    val relative: Boolean,
+    val contentType: String?,
+    val isNsfw: Boolean,
+    val contentRating: String?,
 )
 
 object LanProgressCodec {
@@ -46,26 +59,31 @@ object LanProgressCodec {
             progress.page >= 0 && progress.chaptersCount >= 0 &&
             progress.scroll.isFinite() && progress.percent.isFinite()
 
-    fun encode(batch: LanProgressBatch): ByteArray {
-        validate(batch)
+    fun encode(batch: LanProgressBatch, includeWorks: Boolean = false): ByteArray {
+        validate(batch, includeWorks)
         return json.encodeToString(LanProgressBatch.serializer(), batch).encodeToByteArray()
             .also { require(it.size <= MAX_BYTES) }
     }
 
-    fun decode(bytes: ByteArray): LanProgressBatch {
+    fun decode(bytes: ByteArray, includeWorks: Boolean = false): LanProgressBatch {
         require(bytes.size in 1..MAX_BYTES)
         return json.decodeFromString(LanProgressBatch.serializer(), bytes.decodeToString(throwOnInvalidSequence = true))
-            .also(::validate)
+            .also { validate(it, includeWorks) }
     }
 
-    private fun validate(batch: LanProgressBatch) {
-        require(batch.version == LanProgressBatch.CURRENT_VERSION)
+    private fun validate(batch: LanProgressBatch, includeWorks: Boolean) {
+        require(batch.version == if (includeWorks) 2 else LanProgressBatch.CURRENT_VERSION)
         require(batch.entries.size <= MAX_ENTRIES)
         val keys = HashSet<Pair<String, String>>()
         batch.entries.forEach { entry ->
             require(isSupportedIdentity(entry.source, entry.publicUrl))
             require(keys.add(entry.source to entry.publicUrl))
             require(isSupportedProgress(entry.progress))
+            entry.work?.let { work ->
+                require(includeWorks && entry.progress.deletedAt == 0L)
+                require(work.title.length in 1..256 && work.title.isNotBlank() && work.title.none { it.isISOControl() })
+                require((work.contentType?.length ?: 0) <= 32 && (work.contentRating?.length ?: 0) <= 32)
+            }
         }
     }
 }

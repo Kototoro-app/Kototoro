@@ -24,6 +24,7 @@ import org.skepsun.kototoro.sync.google.data.model.SyncHistory
 import org.skepsun.kototoro.sync.lan.AuthenticatedLanPairingChannel
 import org.skepsun.kototoro.sync.lan.LanPairIdentity
 import org.skepsun.kototoro.sync.lan.LanPairingConsent
+import org.skepsun.kototoro.sync.lan.LanPairingDiscovery
 import org.skepsun.kototoro.sync.lan.LanProgressExchange
 import org.skepsun.kototoro.sync.lan.LanProgressFrame
 import kotlin.test.Test
@@ -191,6 +192,50 @@ class LanTlsPeerTransportTest {
             assertEquals(55L, aDb.getHistoryDao().find(2)?.updatedAt)
             assertEquals(19L, bDb.getHistoryDao().find(501)?.chapterId)
             assertEquals(20L, bDb.getHistoryDao().find(501)?.updatedAt)
+
+            // An existing pairing does not grant metadata by itself. Mismatched choices close
+            // the socket before export, while mutual opt-in imports a previously unseen title.
+            aDb.getMangaDao().upsert(fixtureWork(3, "novel"))
+            aDb.getHistoryDao().upsertSync(SyncHistory(3, 10, 60, chapterId = 12).toEntity())
+            val receiver = LibraryLanProgressSync(bDb) { "https://example.org" }.forExchange(true)
+            for (optIn in listOf(false, true)) {
+                ServerSocket(0, 1, loopback).use { server ->
+                    server.soTimeout = 5_000
+                    val listening = async(Dispatchers.IO) {
+                        runCatching {
+                            bStore.exchangeProgress(server.accept(), b.keyManagers, aIdentity.certificateSha256,
+                                false, receiver) { configured }
+                        }
+                    }
+                    // Synthetic discovery result, not an actual multicast: exercise the same selection
+                    // as Android and desktop, then the real pinned TLS and Room transfer on loopback.
+                    val client = aIdentity.certificateSha256
+                    val selected = bIdentity.certificateSha256
+                    val third = "4".repeat(64)
+                    fun endpoint(pin: String, port: Int): Pair<String, Int> {
+                        val fields = LanPairingDiscovery.advertisement(LanNearbySync.advertise(pin, client))
+                        return requireNotNull(LanPairingDiscovery.parse(fields)) to port
+                    }
+                    val expected = endpoint(selected, server.localPort)
+                    val other = endpoint(third, 1)
+                    assertNull(LanNearbySync.select(listOf(other), selected, client) { it.first })
+                    assertNull(LanNearbySync.select(listOf(expected, expected), selected, client) { it.first })
+                    val match = requireNotNull(LanNearbySync.select(listOf(other, expected), selected, client) { it.first })
+                    val outgoing = runCatching {
+                        aStore.exchangeProgress(Socket(loopback, match.second), a.keyManagers,
+                            selected, true, aStorage.forExchange(optIn)) { configured }
+                    }
+                    val incoming = withTimeout(8_000) { listening.await() }
+                    if (optIn) {
+                        assertEquals(LanProgressImportResult(0, unchanged = 2), outgoing.getOrThrow())
+                        assertEquals(LanProgressImportResult(1, unchanged = 2, addedWorks = 1), incoming.getOrThrow())
+                        assertEquals(12L, bDb.getHistoryDao().find(-1)?.chapterId)
+                    } else {
+                        assertTrue(outgoing.isFailure && incoming.isFailure)
+                        assertNull(bDb.getMangaDao().find(-1))
+                    }
+                }
+            }
         } finally {
             aDb.close()
             bDb.close()
