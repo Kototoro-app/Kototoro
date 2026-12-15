@@ -2,6 +2,7 @@ package org.skepsun.kototoro.main.ui.compose
 
 
 import android.app.Activity
+import android.content.res.Configuration
 import android.util.Log
 import android.widget.Toast
 import kotlin.math.roundToInt
@@ -67,7 +68,10 @@ import org.skepsun.kototoro.core.prefs.limitMainNavigationItems
 import org.skepsun.kototoro.core.ui.compose.CompactTopBarHorizontalPadding
 import org.skepsun.kototoro.core.ui.compose.LocalScrollbarActive
 import org.skepsun.kototoro.core.ui.compose.resolveTopImmersiveAlpha
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.platform.LocalConfiguration
@@ -142,6 +146,12 @@ import org.skepsun.kototoro.core.model.getContentType
 import org.skepsun.kototoro.core.model.looksLikeLocalVideoContent
 import org.skepsun.kototoro.core.util.ext.mangaExtra
 import org.skepsun.kototoro.core.util.ext.takeIfUsableImageUri
+import org.skepsun.kototoro.core.prefs.InterfaceStyle
+import org.skepsun.kototoro.core.ui.continuebar.FloatingContinueBarMetrics
+import org.skepsun.kototoro.core.ui.continuebar.resolveContinueBarOverlayClearancePx
+import org.skepsun.kototoro.core.ui.continuebar.resolveExpandedContinueBarHeightDp
+import org.skepsun.kototoro.core.ui.continuebar.shouldUseIosFloatingContinueBar
+import org.skepsun.kototoro.core.ui.theme.LocalInterfaceStyle
 import org.skepsun.kototoro.core.ui.theme.LocalInterfaceStyleTokens
 import org.skepsun.kototoro.core.ui.theme.LocalMotionStyle
 import org.skepsun.kototoro.core.ui.theme.LocalSurfaceStyle
@@ -1063,16 +1073,6 @@ fun KototoroApp(
         }
     }
 
-    val contentPadding = remember(contentTopInsetPx, contentBottomInsetPx, density) {
-        with(density) {
-            androidx.compose.foundation.layout.PaddingValues(
-                top = contentTopInsetPx.toDp(),
-                bottom = contentBottomInsetPx.toDp()
-            )
-        }
-    }
-
-
     val mainSpaceSwitcherFabBounds by KototoroAppChromeEffects(
         chromeState = chromeState,
         chromeScrollState = chromeScrollState,
@@ -1099,6 +1099,148 @@ fun KototoroApp(
     )
 
     KototoroTheme(cornerRadius = cornerRadius) {
+        val isIosStyle = LocalInterfaceStyle.current == InterfaceStyle.IOS
+        val isReducedMotion = isReducedVisualEffectsEnabled || context.animatorDurationScale == 0f
+        val isLandscapeOrientation = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val useIosFloatingContinueBar = shouldUseIosFloatingContinueBar(
+            isIosStyle = isIosStyle,
+            isNavFloating = isFloating,
+            isLayeredSurface = isLayeredSurface,
+            isLandscapeNavigation = isLandscapeNavigation,
+            isTvPresentation = presentationConfig.isTv,
+            isResumeEnabled = effectiveResumeEnabled,
+            hasResumeContent = effectiveResumeContent != null,
+            isLandscapeOrientation = isLandscapeOrientation,
+        )
+        val expandedContinueBarHeightDp = resolveExpandedContinueBarHeightDp(
+            titleLineHeightDp = with(density) { MaterialTheme.typography.titleSmall.lineHeight.toDp() },
+            subtitleLineHeightDp = with(density) { MaterialTheme.typography.labelMedium.lineHeight.toDp() },
+        )
+        val expandedContinueBarHeightPx = with(density) { expandedContinueBarHeightDp.toPx() }
+        val expandedContinueBarGapPx = with(density) { FloatingContinueBarMetrics.BarNavGap.toPx() }
+        val continueBarCollapseController = rememberContinueBarCollapseController(
+            reducedMotion = isReducedMotion,
+            key = navigationSpaceId,
+        )
+        var hasObservedTopLevelTab by remember(navigationSpaceId) { mutableStateOf(false) }
+        LaunchedEffect(navigationSpaceId, mainNavState.selectedTopLevel) {
+            val confirmAtTop = !hasObservedTopLevelTab
+            hasObservedTopLevelTab = true
+            continueBarCollapseController.animateToExpanded(
+                immediate = suppressSpaceContentMotion,
+                confirmAtTop = confirmAtTop,
+            )
+        }
+        LaunchedEffect(scrollToTopEvents, continueBarCollapseController) {
+            scrollToTopEvents.collect {
+                continueBarCollapseController.animateToExpanded(confirmAtTop = true)
+            }
+        }
+        LaunchedEffect(isSearchOverlayMounted, continueBarCollapseController) {
+            if (isSearchOverlayMounted) {
+                continueBarCollapseController.snapToExpanded(confirmAtTop = false)
+            }
+        }
+        LaunchedEffect(useIosFloatingContinueBar, continueBarCollapseController) {
+            if (!useIosFloatingContinueBar) {
+                continueBarCollapseController.snapToExpanded(confirmAtTop = true)
+            }
+        }
+        val continueBarNestedScrollConnection = remember(
+            useIosFloatingContinueBar,
+            shouldShowChrome,
+            isNavBarPinned,
+            isSearchOverlayMounted,
+            isLandscapeRailInteracting,
+            continueBarCollapseController,
+            topAppBarState,
+            bottomNavOffsetState,
+        ) {
+            var lastObservedTopBarOffset = topAppBarState.heightOffset
+            object : NestedScrollConnection {
+                override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                    val currentTopBarOffset = topAppBarState.heightOffset
+                    val topBarDeltaY = currentTopBarOffset - lastObservedTopBarOffset
+                    lastObservedTopBarOffset = currentTopBarOffset
+                    if (
+                        useIosFloatingContinueBar &&
+                        shouldShowChrome &&
+                        !isSearchOverlayMounted &&
+                        !isLandscapeRailInteracting &&
+                        topBarDeltaY != 0f
+                    ) {
+                        val bottomNavHidden = !isNavBarPinned && bottomNavOffsetState.floatValue > 1f
+                        if (topBarDeltaY < 0f || !bottomNavHidden) {
+                            continueBarCollapseController.onScrollDelta(topBarDeltaY)
+                        }
+                    }
+                    return Offset.Zero
+                }
+
+                override fun onPostScroll(
+                    consumed: Offset,
+                    available: Offset,
+                    source: NestedScrollSource,
+                ): Offset {
+                    if (
+                        !useIosFloatingContinueBar ||
+                        !shouldShowChrome ||
+                        isSearchOverlayMounted ||
+                        isLandscapeRailInteracting
+                    ) {
+                        return Offset.Zero
+                    }
+                    val bottomNavHidden = !isNavBarPinned && bottomNavOffsetState.floatValue > 1f
+                    val dy = consumed.y
+                    if (dy != 0f) {
+                        if (dy < 0f || !bottomNavHidden) {
+                            continueBarCollapseController.onScrollDelta(dy)
+                        }
+                    } else if (
+                        source == NestedScrollSource.UserInput &&
+                        available.y > 0f &&
+                        !bottomNavHidden
+                    ) {
+                        // Pulling deliberately past the top of the list re-expands a collapsed bar.
+                        continueBarCollapseController.onTopOverscroll(available.y)
+                    }
+                    return Offset.Zero
+                }
+
+                override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                    if (
+                        useIosFloatingContinueBar &&
+                        shouldShowChrome &&
+                        !isSearchOverlayMounted &&
+                        !isLandscapeRailInteracting
+                    ) {
+                        continueBarCollapseController.onScrollEnded(consumed.y + available.y)
+                    }
+                    return Velocity.Zero
+                }
+            }
+        }
+        // A short list may reach its end before the scroll threshold can collapse the bar.
+        // Reserve its expanded footprint for the whole morph; only hiding the nav releases it.
+        val accessoryInsetPx = if (useIosFloatingContinueBar && shouldReserveChromeInsets) {
+            resolveContinueBarOverlayClearancePx(
+                collapseProgress = 0f,
+                expandedBarHeightPx = expandedContinueBarHeightPx,
+                barNavGapPx = expandedContinueBarGapPx,
+                bottomNavOffsetPx = (bottomNavHeightPx - visibleBottomNavInsetPx).toFloat(),
+                bottomNavHeightPx = bottomNavHeightPx.toFloat(),
+            ).roundToInt()
+        } else {
+            0
+        }
+        val contentPadding = remember(contentTopInsetPx, contentBottomInsetPx, accessoryInsetPx, density) {
+            with(density) {
+                androidx.compose.foundation.layout.PaddingValues(
+                    top = contentTopInsetPx.toDp(),
+                    bottom = (contentBottomInsetPx + accessoryInsetPx).toDp(),
+                )
+            }
+        }
         val liquidGlassBackdropHost = remember { LiquidGlassBackdropHost() }
         val rootGlassMenuHost = remember { RootGlassMenuHost() }
         val expectedLiquidGlassOwnerKey = mainShellBackdropOwnerKey
@@ -1514,7 +1656,9 @@ fun KototoroApp(
                             null
                         },
                         adjacentAction = if (
-                            (!isLandscapeNavigation || isTabletVerticalBar) && effectiveResumeEnabled
+                            !useIosFloatingContinueBar &&
+                            (!isLandscapeNavigation || isTabletVerticalBar) &&
+                            effectiveResumeEnabled
                         ) {
                             {
                                 ContinueReadingFab(
@@ -1530,6 +1674,26 @@ fun KototoroApp(
                                 )
                             }
                         } else null,
+                        floatingContinueBar = if (useIosFloatingContinueBar && effectiveResumeContent != null) {
+                            IosFloatingContinueBarData(
+                                content = effectiveResumeContent,
+                                action = effectiveResumeAction,
+                                coverModel = effectiveResumeCoverModel,
+                                reducedMotion = isReducedMotion,
+                                reducedVisualEffects = isReducedVisualEffectsEnabled,
+                                onClick = effectiveResumeClick,
+                            )
+                        } else {
+                            null
+                        },
+                        floatingContinueBarCollapseProgress = if (useIosFloatingContinueBar) {
+                            { continueBarCollapseController.progress }
+                        } else {
+                            null
+                        },
+                        bottomNavHeightPx = bottomNavHeightPx,
+                        expandedContinueBarHeightPx = expandedContinueBarHeightPx,
+                        expandedContinueBarGapPx = expandedContinueBarGapPx,
                     )
                 }
             }
@@ -1545,6 +1709,7 @@ fun KototoroApp(
                     .nestedScroll(navBarRevealConnection)
                     .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection)
                     .nestedScroll(nestedScrollConnection)
+                    .nestedScroll(continueBarNestedScrollConnection)
                     .onGloballyPositioned { coordinates ->
                         rootContentBounds = coordinates.boundsInRoot()
                     },

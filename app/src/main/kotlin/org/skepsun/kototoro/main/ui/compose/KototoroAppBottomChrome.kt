@@ -44,7 +44,9 @@ import androidx.compose.material3.Surface
 import coil3.compose.rememberAsyncImagePainter
 import androidx.compose.ui.tooling.preview.Preview
 import org.skepsun.kototoro.core.ui.theme.KototoroTheme
+import org.skepsun.kototoro.core.ui.continuebar.resolveContinueBarHideExtraOffsetPx
 import org.skepsun.kototoro.main.ui.compose.tv.TvNavigationRail
+import kotlin.math.roundToInt
 
 @Composable
 internal fun ContinueReadingFab(
@@ -147,8 +149,14 @@ internal fun BoxScope.MainBottomChrome(
     railHeaderContent: (@Composable () -> Unit)?,
     railActionsContent: (@Composable () -> Unit)? = null,
     adjacentAction: (@Composable () -> Unit)?,
+    floatingContinueBar: IosFloatingContinueBarData? = null,
+    floatingContinueBarCollapseProgress: (() -> Float)? = null,
+    bottomNavHeightPx: Int = 0,
+    expandedContinueBarHeightPx: Float = 0f,
+    expandedContinueBarGapPx: Float = 0f,
 ) {
     val isTvPresentation = LocalUiPresentationConfig.current.isTv
+    val usesMorphingContinueBar = floatingContinueBar != null && floatingContinueBarCollapseProgress != null
     Box(
         modifier = Modifier
             .align(
@@ -187,13 +195,31 @@ internal fun BoxScope.MainBottomChrome(
                     val towardsEdge = if (isTvPresentation || isNavBarOnLeft) -1 else 1
                     androidx.compose.ui.unit.IntOffset((towardsEdge * offsetPx).toInt(), 0)
                 } else {
-                    androidx.compose.ui.unit.IntOffset(0, offsetPx.toInt())
+                    val collapseProgressProvider = floatingContinueBarCollapseProgress
+                    val extraHidePx = if (floatingContinueBar != null && collapseProgressProvider != null) {
+                        resolveContinueBarHideExtraOffsetPx(
+                            bottomNavOffsetPx = offsetPx,
+                            bottomNavHeightPx = bottomNavHeightPx.toFloat(),
+                            collapseProgress = collapseProgressProvider(),
+                            expandedBarHeightPx = expandedContinueBarHeightPx,
+                            barNavGapPx = expandedContinueBarGapPx,
+                        )
+                    } else {
+                        0f
+                    }
+                    androidx.compose.ui.unit.IntOffset(0, (offsetPx + extraHidePx).roundToInt())
                 }
             }
-            .onGloballyPositioned { coords ->
-                val measuredDimensionPx = if (isLandscapeNavigation) coords.size.width else coords.size.height
-                onBottomNavHeightMeasured(measuredDimensionPx)
-            },
+            .then(
+                if (usesMorphingContinueBar) {
+                    Modifier
+                } else {
+                    Modifier.onGloballyPositioned { coords ->
+                        val measuredDimensionPx = if (isLandscapeNavigation) coords.size.width else coords.size.height
+                        onBottomNavHeightMeasured(measuredDimensionPx)
+                    }
+                },
+            ),
     ) {
         val bottomNavContent: @Composable () -> Unit = {
             if (isTvPresentation) {
@@ -215,6 +241,18 @@ internal fun BoxScope.MainBottomChrome(
                     onItemReselected = onItemReselected,
                     railHeaderContent = railHeaderContent,
                     adjacentAction = adjacentAction,
+                    floatingAccessory = floatingContinueBar?.let { barData ->
+                        { collapseProgressProvider, expandedBarWidthPxProvider ->
+                            IosFloatingContinueBar(
+                                data = barData,
+                                collapseProgressProvider = collapseProgressProvider,
+                                expandedBarWidthPxProvider = expandedBarWidthPxProvider,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                    },
+                    floatingAccessoryCollapseProgress = floatingContinueBarCollapseProgress,
+                    onNavBarHeightMeasured = if (usesMorphingContinueBar) onBottomNavHeightMeasured else null,
                 )
             }
         }

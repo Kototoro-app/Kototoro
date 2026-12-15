@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import org.skepsun.kototoro.core.db.MangaDatabase
+import org.skepsun.kototoro.core.db.TABLE_CHAPTERS
 import org.skepsun.kototoro.core.db.TABLE_HISTORY
 import org.skepsun.kototoro.core.db.TABLE_MANGA
 import org.skepsun.kototoro.core.db.TABLE_MANGA_TAGS
@@ -58,6 +59,14 @@ private const val NSFW_FILTER_BATCH_SIZE = 32
 data class HistoryPopularFilterOptions(
     val tags: List<ContentTag> = emptyList(),
     val sources: List<ContentSource> = emptyList(),
+)
+
+data class ResumeHistoryMetadata(
+    val contentId: Long,
+    val chapterTitle: String?,
+    val chapterNumber: Float,
+    val chapterVolume: Int,
+    val progressPercent: Float?,
 )
 
 @Reusable
@@ -206,6 +215,23 @@ class HistoryRepository @Inject constructor(
             emitInitialState = true,
         ).mapLatest {
             db.getHistoryDao().find(id)?.takeIf { it.deletedAt == 0L }?.toContentHistory()
+        }.distinctUntilChanged()
+    }
+
+    fun observeResumeMetadata(id: Long): Flow<ResumeHistoryMetadata?> {
+        return db.invalidationTracker.createFlow(
+            tables = arrayOf(TABLE_HISTORY, TABLE_CHAPTERS),
+            emitInitialState = true,
+        ).mapLatest {
+            val history = db.getHistoryDao().find(id)?.takeIf { it.deletedAt == 0L } ?: return@mapLatest null
+            val chapter = db.getChaptersDao().findReadingByMangaIds(listOf(id)).firstOrNull()
+            ResumeHistoryMetadata(
+                contentId = id,
+                chapterTitle = chapter?.title,
+                chapterNumber = chapter?.number ?: 0f,
+                chapterVolume = chapter?.volume ?: 0,
+                progressPercent = history.percent.takeIf(ReadingProgress::isValid),
+            )
         }.distinctUntilChanged()
     }
 
