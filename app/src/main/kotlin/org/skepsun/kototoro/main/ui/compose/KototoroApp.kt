@@ -1073,16 +1073,6 @@ fun KototoroApp(
         }
     }
 
-    val contentPadding = remember(contentTopInsetPx, contentBottomInsetPx, density) {
-        with(density) {
-            androidx.compose.foundation.layout.PaddingValues(
-                top = contentTopInsetPx.toDp(),
-                bottom = contentBottomInsetPx.toDp()
-            )
-        }
-    }
-
-
     val mainSpaceSwitcherFabBounds by KototoroAppChromeEffects(
         chromeState = chromeState,
         chromeScrollState = chromeScrollState,
@@ -1230,27 +1220,25 @@ fun KototoroApp(
                 }
             }
         }
-        val floatingContinueBarOverlayOffsetPx: () -> Int = remember(
-            useIosFloatingContinueBar,
-            shouldShowChrome,
-            continueBarCollapseController,
-            expandedContinueBarHeightPx,
-            expandedContinueBarGapPx,
-            effectiveBottomNavOffsetState,
-            bottomNavHeightPx,
-        ) {
-            {
-                if (useIosFloatingContinueBar && shouldShowChrome) {
-                    resolveContinueBarOverlayClearancePx(
-                        collapseProgress = continueBarCollapseController.progress,
-                        expandedBarHeightPx = expandedContinueBarHeightPx,
-                        barNavGapPx = expandedContinueBarGapPx,
-                        bottomNavOffsetPx = effectiveBottomNavOffsetState.value,
-                        bottomNavHeightPx = bottomNavHeightPx.toFloat(),
-                    ).roundToInt()
-                } else {
-                    0
-                }
+        // A short list may reach its end before the scroll threshold can collapse the bar.
+        // Reserve its expanded footprint for the whole morph; only hiding the nav releases it.
+        val accessoryInsetPx = if (useIosFloatingContinueBar && shouldReserveChromeInsets) {
+            resolveContinueBarOverlayClearancePx(
+                collapseProgress = 0f,
+                expandedBarHeightPx = expandedContinueBarHeightPx,
+                barNavGapPx = expandedContinueBarGapPx,
+                bottomNavOffsetPx = (bottomNavHeightPx - visibleBottomNavInsetPx).toFloat(),
+                bottomNavHeightPx = bottomNavHeightPx.toFloat(),
+            ).roundToInt()
+        } else {
+            0
+        }
+        val contentPadding = remember(contentTopInsetPx, contentBottomInsetPx, accessoryInsetPx, density) {
+            with(density) {
+                androidx.compose.foundation.layout.PaddingValues(
+                    top = contentTopInsetPx.toDp(),
+                    bottom = (contentBottomInsetPx + accessoryInsetPx).toDp(),
+                )
             }
         }
         val liquidGlassBackdropHost = remember { LiquidGlassBackdropHost() }
@@ -1301,7 +1289,6 @@ fun KototoroApp(
             LocalScrollbarActive provides isScrollbarActive,
             LocalMainContentFocusAnchor provides contentFocusAnchor,
             LocalTopBarShowsActiveLibraryQuery provides topBarShowsActiveLibraryQuery,
-            LocalFloatingContinueBarOverlayOffsetPx provides floatingContinueBarOverlayOffsetPx,
         ) {
             val immersiveStrength = ((LocalGlassPrefs.current?.immersiveStrengthPercent ?: 65).coerceIn(0, 100)) / 100f
             val immersiveBaseColor = MaterialTheme.colorScheme.surface.copy(alpha = 1f)

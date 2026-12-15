@@ -17,7 +17,6 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -86,14 +85,6 @@ internal val ContinueBarExpandSpring = spring<Float>(
     stiffness = 195f,
     visibilityThreshold = 0.0005f,
 )
-
-/**
- * Provides the live upward clearance (in pixels) that transient bottom overlays such as
- * Favourites' source-health banner should add so their actions stay reachable above the
- * expanded iOS floating Continue Reading bar. Evaluated inside `Modifier.offset` in the
- * Layout phase so scrolling/morphing triggers zero recompositions on hosted screens.
- */
-internal val LocalFloatingContinueBarOverlayOffsetPx = staticCompositionLocalOf<() -> Int> { { 0 } }
 
 @EntryPoint
 @InstallIn(SingletonComponent::class)
