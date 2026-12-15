@@ -238,6 +238,22 @@ final class ProductFlowTests: XCTestCase {
         XCTAssertTrue(app.toolbars.buttons["library.selection.unfavourite"].isHittable,
                       "Nothing (tab bar, resume accessory) may cover the batch actions: \(app.debugDescription)")
         XCTAssertTrue(app.toolbars.buttons["library.selection.migrate"].exists)
+        let linkTracker = app.toolbars.buttons["library.selection.linkTracker"]
+        XCTAssertTrue(linkTracker.isHittable)
+        linkTracker.tap()
+        let aniList = app.buttons["library.catalogSite.2"]
+        let bangumi = app.buttons["library.catalogSite.5"]
+        let searchSites = app.buttons["library.searchTrackerSites"]
+        XCTAssertTrue(aniList.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertFalse(searchSites.isEnabled, "No queries before sites are chosen")
+        aniList.tap()
+        bangumi.tap()
+        XCTAssertTrue(aniList.isSelected)
+        XCTAssertTrue(bangumi.isSelected)
+        XCTAssertTrue(searchSites.isEnabled)
+        app.buttons["关闭"].firstMatch.tap()
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        XCTAssertTrue(work.isSelected)
         XCTAssertFalse(app.mainTab("浏览").isHittable)
         XCTAssertFalse(app.buttons["library.more"].exists, "Selection replaces the toolbar's buttons")
         shot("Library selection toolbar")
@@ -248,6 +264,7 @@ final class ProductFlowTests: XCTestCase {
 
         app.buttons["library.more"].tap()
         XCTAssertTrue(app.libraryMenuItem("library.migrate").waitForExistence(timeout: 5))
+        XCTAssertTrue(app.libraryMenuItem("library.linkTracker").isEnabled)
         shot("Library more menu")
         app.libraryMenuItem("library.duplicates").tap()
         let empty = app.descendants(matching: .any)["duplicates.empty"]

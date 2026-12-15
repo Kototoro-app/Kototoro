@@ -1,6 +1,342 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "可选择多个网站，无需登录。每站每批最多查询 12 部作品，只在本机保存勾选的关联。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select one or more sites. No sign-in needed. Search up to 12 works per site in each batch; selected links stay on this device."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可選擇多個網站，無須登入。每站每批最多查詢 12 部作品，只在本機儲存勾選的連結。"
+          }
+        }
+      }
+    },
+    "搜索所选网站": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search selected sites"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜尋所選網站"
+          }
+        }
+      }
+    },
+    "查询 %@ 下一批": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search next batch on %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查詢 %@ 下一批"
+          }
+        }
+      }
+    },
+    "保存 %lld 项关联": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save %lld links"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "儲存 %lld 個連結"
+          }
+        }
+      }
+    },
+    "已保存 %lld 项关联": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved %lld links"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已儲存 %lld 個連結"
+          }
+        }
+      }
+    },
+    "从我的追踪列表匹配": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Match from my tracker list"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "從我的追蹤清單比對"
+          }
+        }
+      }
+    },
+    "刷新作品库": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh library"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新整理作品庫"
+          }
+        }
+      }
+    },
+    "已在详情页关联到此条目": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already linked to this entry in Details"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已在詳情頁連結至此項目"
+          }
+        }
+      }
+    },
+    "个人追踪列表中没有找到唯一匹配。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No unique matches in your tracker list."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "個人追蹤清單中找不到唯一相符項目。"
+          }
+        }
+      }
+    },
+    "仅匹配你已加入个人追踪列表的条目，不会修改网站上的状态或进度。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Matches only entries already in your tracker list. Status and progress on the site are unchanged."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只比對已加入個人追蹤清單的項目，不會更改網站上的狀態或進度。"
+          }
+        }
+      }
+    },
+    "作品库太大，暂时无法完成匹配。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The tracker list is too large to finish matching."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "作品庫太大，暫時無法完成比對。"
+          }
+        }
+      }
+    },
+    "网站返回了重复的作品库页面，请重试。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The tracker returned a repeated page. Please retry."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "網站傳回了重複的作品庫頁面，請重試。"
+          }
+        }
+      }
+    },
+    "读取作品库超时，请重试。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading your tracker list timed out. Please retry."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "讀取作品庫逾時，請重試。"
+          }
+        }
+      }
+    },
+    "账号已变更，请重新读取作品库。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connected account changed. Reload your tracker list."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "帳號已變更，請重新讀取作品庫。"
+          }
+        }
+      }
+    },
+    "批量关联追踪网站": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link favorites to tracker"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "批次關聯追蹤網站"
+          }
+        }
+      }
+    },
+    "已关联 %lld 部作品": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linked %lld works"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已關聯 %lld 部作品"
+          }
+        }
+      }
+    },
+    "已查询 %lld · 失败 %lld · 剩余 %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Searched: %lld · Failed: %lld · Remaining: %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已查詢 %lld · 失敗 %lld · 剩餘 %lld"
+          }
+        }
+      }
+    },
+    "本批没有唯一匹配的结果。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No unique matches in this batch."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本批沒有符合的唯一結果。"
+          }
+        }
+      }
+    },
+    "下一批": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next batch"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下一批"
+          }
+        }
+      }
+    },
+    "无需登录。每批最多向所选网站查询 12 部未关联作品的标题，只在本机保存勾选的关联。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No sign-in required. Up to 12 unlinked titles per batch are sent to the chosen site. Only selected links are saved locally."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無需登入。每批最多向所選網站查詢 12 部未關聯作品的標題，只在本機儲存勾選的關聯。"
+          }
+        }
+      }
+    },
+    "关联 %lld 部": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "關聯 %lld 部"
+          }
+        }
+      }
+    },
     "可能已收藏其他来源的版本 · %@": {
       "localizations": {
         "en": {

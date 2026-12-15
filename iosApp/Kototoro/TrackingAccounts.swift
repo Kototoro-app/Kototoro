@@ -200,6 +200,20 @@ final class TrackingAccountsModel: NSObject, ObservableObject, ASWebAuthenticati
         } catch { try? await persist(service); throw error }
     }
 
+    func previewPersonalFavourites(service: Int32, works: [IosSourceContent]) async throws -> IosPersonalFavouritePreview {
+        guard let api else { throw TrackingError.message(String(localized: "请先连接账号")) }
+        do {
+            let preview = try await api.previewPersonalFavourites(service: service, contents: works)
+            try await persist(service)
+            return preview
+        } catch { try? await persist(service); throw error }
+    }
+
+    func applyPersonalFavourites(preview: IosPersonalFavouritePreview, keys: [String]) async throws -> Int {
+        guard let api else { throw TrackingError.message(String(localized: "请先连接账号")) }
+        return try await api.applyPersonalFavouriteLinks(preview: preview, keys: keys).intValue
+    }
+
     func supportsRecommendations(service: Int32, kind: String) -> Bool {
         api?.supportsRecommendations(service: service, mediaKind: kind) == true
     }

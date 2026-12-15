@@ -5,8 +5,8 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
-import org.skepsun.kototoro.scrobbling.common.ui.config.TrackerTitleKind.READ
-import org.skepsun.kototoro.scrobbling.common.ui.config.TrackerTitleKind.WATCH
+import org.skepsun.kototoro.core.library.TrackerTitleKind.READ
+import org.skepsun.kototoro.core.library.TrackerTitleKind.WATCH
 
 class BulkTrackerTitleMatcherTest {
 

@@ -16,6 +16,10 @@ import kotlin.native.Platform
 import platform.Foundation.NSProcessInfo
 import platform.Foundation.NSUserDefaults
 import org.skepsun.kototoro.core.db.entity.TrackingSiteItemEntity
+import org.skepsun.kototoro.core.library.CatalogueFavourite
+import org.skepsun.kototoro.core.library.FavouriteCatalogBatch
+import org.skepsun.kototoro.core.library.FavouriteCandidate
+import org.skepsun.kototoro.core.library.FavouriteCatalogueReview
 import org.skepsun.kototoro.core.library.SourceTracking
 import org.skepsun.kototoro.core.library.encodeTrackingStrings
 import org.skepsun.kototoro.core.library.decodeTrackingStrings
@@ -38,6 +42,29 @@ import org.skepsun.kototoro.tracking.discovery.TrackingQuery
 import org.skepsun.kototoro.tracking.discovery.TrackingSeason
 import org.skepsun.kototoro.tracking.domain.TrackingDiscoveryCatalog
 import org.skepsun.kototoro.tracking.domain.TrackingDiscoverySection
+
+class IosFavouriteMatch internal constructor(candidate: FavouriteCandidate, val viaSiteLink: Boolean = false) {
+    val key = candidate.key
+    val workKey = candidate.work.id.toString()
+    val siteTitle = trackingSiteTitle(candidate.item.service)
+    val title = candidate.work.title
+    val source = candidate.work.source
+    val remoteTitle = candidate.item.title
+    val remoteId = candidate.item.remoteId.toString()
+}
+
+class IosFavouriteSitePage internal constructor(val service: Int, val searched: Int, val failed: Int, val remaining: Int) {
+    val title = trackingSiteTitle(service)
+}
+
+class IosFavouriteReview internal constructor(internal val value: FavouriteCatalogueReview) {
+    val matches = value.matches.map { IosFavouriteMatch(it) }
+    val sites = value.sites.map { (service, page) ->
+        IosFavouriteSitePage(service, page.searched, page.failed, page.remaining.size)
+    }
+
+    fun without(keys: List<String>) = IosFavouriteReview(value.without(keys.toSet()))
+}
 
 class IosTrackingSite internal constructor(private val value: PublicTrackingSite) {
     val id: Int get() = value.id
@@ -415,6 +442,27 @@ class IosTracking internal constructor(
     },
 ) {
     private val store = SourceTracking(library.database)
+    private val batch = FavouriteCatalogBatch(library.database)
+
+    @Throws(Exception::class)
+    suspend fun previewFavouriteSite(service: Int, contents: List<IosSourceContent>, previous: IosFavouriteReview?): IosFavouriteReview {
+        val provider = site(service)
+        val review = previous?.value ?: FavouriteCatalogueReview()
+        val works = review.sites[service]?.remaining ?: contents.filter { provider.supports(it.mediaKind) }.map {
+            val work = it.value
+            CatalogueFavourite(work.id, work.source.name, work.url, work.title, work.altTitles, it.mediaKind)
+        }
+        val page = batch.preview(service, works) { work ->
+            api.searchPage(provider, work.title.trim(), work.kind, 1).items
+                .filter { it.mediaKind == work.kind }.map { it.toEntity() }
+        }
+        return IosFavouriteReview(review.append(service, page))
+    }
+
+    @Throws(Exception::class)
+    suspend fun applyFavouriteLinks(review: IosFavouriteReview, keys: List<String>): Int =
+        batch.apply(review.value.selected(keys.toSet()))
+
     val sites: List<IosTrackingSite> = listOf(PublicTrackingSite.BANGUMI, PublicTrackingSite.ANILIST,
         PublicTrackingSite.MAL, PublicTrackingSite.KITSU, PublicTrackingSite.SHIKIMORI,
         PublicTrackingSite.MANGAUPDATES, PublicTrackingSite.SIMKL, PublicTrackingSite.TMDB,

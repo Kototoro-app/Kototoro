@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,6 +28,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.ui.adaptive.TvTextButton
+import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
 
 @Composable
 internal fun BulkTrackerLinkDialog(
@@ -35,11 +37,17 @@ internal fun BulkTrackerLinkDialog(
     viewModel: BulkTrackerLinkViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val preview = state as? BulkTrackerLinkState.Preview
-    // Pairs found through a link the user already confirmed start ticked; title matches do not.
-    var selected by remember(preview) {
-        mutableStateOf(preview?.matches.orEmpty().filter { it.viaSiteLink }.toSet())
+    val personal = state as? BulkTrackerLinkState.Preview
+    val finished = state as? BulkTrackerLinkState.Finished
+    val catalogue = state as? BulkTrackerLinkState.Catalogue ?: finished?.next
+    val wantedSites = viewModel.publicSites().associateBy { it.id }
+    var personalSelection by remember(personal) {
+        mutableStateOf(personal?.matches.orEmpty().filter { it.viaSiteLink }.toSet())
     }
+    var publicSelection by remember { mutableStateOf(emptySet<String>()) }
+    var chosenSites by remember { mutableStateOf(emptySet<ScrobblerService>()) }
+    var choosingPersonalLibrary by rememberSaveable { mutableStateOf(false) }
+    val validPublicSelection = catalogue?.review?.selected(publicSelection).orEmpty()
     val applying = state == BulkTrackerLinkState.Applying
     val dismiss: () -> Unit = {
         if (!applying) {
@@ -48,80 +56,148 @@ internal fun BulkTrackerLinkDialog(
         }
     }
 
+    val back: () -> Unit = {
+        if (!applying) {
+            if (state == BulkTrackerLinkState.ChooseService) choosingPersonalLibrary = false
+            viewModel.reset()
+        }
+    }
+
     AlertDialog(
-        onDismissRequest = dismiss,
-        title = { Text(stringResource(R.string.bulk_tracker_link_title)) },
+        onDismissRequest = if (choosingPersonalLibrary) back else dismiss,
+        title = {
+            val title = if (choosingPersonalLibrary) R.string.bulk_tracker_personal_library
+                else R.string.bulk_tracker_link_title
+            Text(stringResource(title))
+        },
         text = {
-            when (val page = state) {
-                BulkTrackerLinkState.ChooseService -> {
-                    val services = viewModel.services()
-                    if (services.isEmpty()) {
-                        Text(stringResource(R.string.bulk_tracker_no_accounts))
-                    } else {
-                        LazyColumn(Modifier.heightIn(max = 380.dp)) {
-                            item {
-                                Text(stringResource(R.string.bulk_tracker_choose))
+            when {
+                catalogue != null -> LazyColumn(Modifier.heightIn(max = 380.dp)) {
+                    if (finished != null) item {
+                        Text(stringResource(R.string.bulk_tracker_result, finished.linked, finished.requested))
+                    }
+                    if (catalogue.failed) item { Text(stringResource(R.string.error_occurred)) }
+                    val groups = catalogue.review.matches.groupBy { it.work.id }
+                    if (groups.isEmpty() && finished == null) {
+                        item { Text(stringResource(R.string.bulk_tracker_empty)) }
+                    }
+                    if (groups.isNotEmpty()) {
+                        item {
+                            val keys = catalogue.review.matches.mapTo(hashSetOf()) { it.key }
+                            val all = publicSelection.containsAll(keys)
+                            TvTextButton(onClick = { publicSelection = if (all) emptySet() else keys }) {
+                                Text(stringResource(if (all) R.string.deselect_all else R.string.select_all))
                             }
+                        }
+                    }
+                    groups.forEach { (id, candidates) ->
+                        item(key = "work:$id") {
+                            Text(candidates.first().work.title, style = MaterialTheme.typography.titleSmall)
+                        }
+                        items(candidates, key = { it.key }) { match ->
+                            val site = wantedSites.getValue(match.item.service)
+                            TrackerChoiceRow(checked = match.key in publicSelection, toggle = {
+                                publicSelection = if (it) publicSelection + match.key else publicSelection - match.key
+                            }) {
+                                Text(stringResource(site.titleResId))
+                                Text(
+                                    "${match.item.title} (#${match.item.remoteId})",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                        }
+                    }
+                    catalogue.review.sites.forEach { (id, page) ->
+                        val site = wantedSites.getValue(id)
+                        item(key = "site:$id") {
+                            Text(stringResource(site.titleResId), style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                stringResource(R.string.bulk_tracker_stats, page.searched, page.failed, page.remaining.size),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            if (page.remaining.isNotEmpty()) {
+                                TvTextButton(onClick = { viewModel.search(setOf(site), favouriteIds, catalogue.review) }) {
+                                    Text(stringResource(R.string.bulk_tracker_next_site, stringResource(site.titleResId)))
+                                }
+                            }
+                        }
+                    }
+                    if (catalogue.failed && catalogue.review.sites.isEmpty()) item {
+                        TvTextButton(onClick = { viewModel.search(chosenSites, favouriteIds) }) {
+                            Text(stringResource(R.string.bulk_tracker_search_sites))
+                        }
+                    }
+                }
+                state == BulkTrackerLinkState.ChooseService -> {
+                    val services = viewModel.services()
+                    if (choosingPersonalLibrary) {
+                        LazyColumn(Modifier.heightIn(max = 380.dp)) {
+                            item { Text(stringResource(R.string.bulk_tracker_choose)) }
                             items(services) { service ->
                                 TvTextButton(onClick = { viewModel.preview(service, favouriteIds) }) {
                                     Text(stringResource(service.titleResId))
                                 }
                             }
                         }
+                    } else {
+                        Column {
+                            LazyColumn(Modifier.heightIn(max = 300.dp)) {
+                                item { Text(stringResource(R.string.bulk_tracker_public)) }
+                                items(wantedSites.values.toList()) { service ->
+                                    TrackerChoiceRow(checked = service in chosenSites, toggle = {
+                                        chosenSites = if (it) chosenSites + service else chosenSites - service
+                                    }) {
+                                        Text(stringResource(service.titleResId))
+                                    }
+                                }
+                            }
+                            if (services.isNotEmpty()) {
+                                TvTextButton(onClick = { choosingPersonalLibrary = true }) {
+                                    Text(stringResource(R.string.bulk_tracker_personal_library))
+                                }
+                            }
+                        }
                     }
                 }
-                BulkTrackerLinkState.Finding -> Text(stringResource(R.string.bulk_tracker_finding))
-                BulkTrackerLinkState.Syncing -> Text(stringResource(R.string.bulk_tracker_syncing))
-                BulkTrackerLinkState.Applying -> Text(stringResource(R.string.bulk_tracker_applying))
-                is BulkTrackerLinkState.Finished -> Text(
-                    stringResource(R.string.bulk_tracker_result, page.linked, page.requested),
-                )
-                BulkTrackerLinkState.Failed -> Text(stringResource(R.string.error_occurred))
-                is BulkTrackerLinkState.Preview -> {
+                state == BulkTrackerLinkState.Finding -> Text(stringResource(R.string.bulk_tracker_finding))
+                state == BulkTrackerLinkState.Syncing -> Text(stringResource(R.string.bulk_tracker_syncing))
+                applying -> Text(stringResource(R.string.bulk_tracker_applying))
+                finished != null -> Text(stringResource(R.string.bulk_tracker_result, finished.linked, finished.requested))
+                state == BulkTrackerLinkState.Failed -> Text(stringResource(R.string.error_occurred))
+                personal != null -> {
                     val libraryText = pluralStringResource(
-                        R.plurals.bulk_tracker_unbound_entries, page.unboundEntries, page.unboundEntries,
+                        R.plurals.bulk_tracker_unbound_entries, personal.unboundEntries, personal.unboundEntries,
                     )
-                    if (page.matches.isEmpty()) {
+                    if (personal.matches.isEmpty()) {
                         Text(libraryText + "\n\n" + stringResource(R.string.bulk_tracker_no_matches))
                     } else {
                         LazyColumn(Modifier.heightIn(max = 380.dp)) {
                             item {
-                                Text(stringResource(R.string.bulk_tracker_review, stringResource(page.service.titleResId)))
+                                Text(stringResource(R.string.bulk_tracker_review, stringResource(personal.service.titleResId)))
                                 Text(libraryText, style = MaterialTheme.typography.bodySmall)
-                                val allSelected = selected.size == page.matches.size
+                                val all = personalSelection.size == personal.matches.size
                                 TvTextButton(onClick = {
-                                    selected = if (allSelected) emptySet() else page.matches.toSet()
+                                    personalSelection = if (all) emptySet() else personal.matches.toSet()
                                 }) {
-                                    Text(stringResource(if (allSelected) R.string.deselect_all else R.string.select_all))
+                                    Text(stringResource(if (all) R.string.deselect_all else R.string.select_all))
                                 }
                             }
-                            items(page.matches, key = { it.localId }) { pair ->
-                                val checked = pair in selected
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().toggleable(
-                                        value = checked,
-                                        role = Role.Checkbox,
-                                        onValueChange = { selected = if (it) selected + pair else selected - pair },
-                                    ).padding(vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Checkbox(checked = checked, onCheckedChange = null)
-                                    Column(Modifier.padding(start = 12.dp)) {
-                                        Text(pair.localTitle)
-                                        Text(
-                                            text = stringResource(
-                                                R.string.bulk_tracker_pair_detail, pair.source, pair.remoteTitle, pair.target.targetId,
-                                            ),
-                                            style = MaterialTheme.typography.bodySmall,
-                                        )
-                                        if (pair.viaSiteLink) {
-                                            Text(
-                                                text = stringResource(R.string.bulk_tracker_via_link),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.primary,
-                                            )
-                                        }
-                                    }
+                            items(personal.matches, key = { it.localId }) { pair ->
+                                TrackerChoiceRow(checked = pair in personalSelection, toggle = {
+                                    personalSelection = if (it) personalSelection + pair else personalSelection - pair
+                                }) {
+                                    Text(pair.localTitle)
+                                    Text(
+                                        text = stringResource(
+                                            R.string.bulk_tracker_pair_detail, pair.source, pair.remoteTitle, pair.target.targetId,
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                    if (pair.viaSiteLink) Text(
+                                        stringResource(R.string.bulk_tracker_via_link),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
                                 }
                             }
                         }
@@ -130,28 +206,56 @@ internal fun BulkTrackerLinkDialog(
             }
         },
         confirmButton = {
-            if (preview != null && preview.matches.isNotEmpty()) {
-                TvTextButton(
-                    enabled = selected.isNotEmpty(),
-                    onClick = { viewModel.apply(preview, favouriteIds, selected) },
-                ) {
-                    Text(stringResource(R.string.bulk_tracker_apply, selected.size))
+            when {
+                state == BulkTrackerLinkState.ChooseService && !choosingPersonalLibrary -> {
+                    TvTextButton(enabled = chosenSites.isNotEmpty(), onClick = { viewModel.search(chosenSites, favouriteIds) }) {
+                        Text(stringResource(R.string.bulk_tracker_search_sites))
+                    }
+                }
+                catalogue != null && catalogue.review.matches.isNotEmpty() -> {
+                    TvTextButton(enabled = validPublicSelection.isNotEmpty(), onClick = {
+                        viewModel.applyCatalogue(catalogue, favouriteIds, validPublicSelection.mapTo(hashSetOf()) { it.key })
+                    }) {
+                        Text(stringResource(R.string.bulk_tracker_apply, validPublicSelection.size))
+                    }
+                }
+                personal != null && personal.matches.isNotEmpty() -> {
+                    TvTextButton(
+                        enabled = personalSelection.isNotEmpty(),
+                        onClick = { viewModel.apply(personal, favouriteIds, personalSelection) },
+                    ) { Text(stringResource(R.string.bulk_tracker_apply, personalSelection.size)) }
                 }
             }
         },
         dismissButton = {
             if (!applying) {
                 Row {
-                    if (preview != null) {
-                        TvTextButton(onClick = { viewModel.syncAndPreview(preview.service, favouriteIds) }) {
+                    if (personal != null) {
+                        TvTextButton(onClick = { viewModel.syncAndPreview(personal.service, favouriteIds) }) {
                             Text(stringResource(R.string.bulk_tracker_sync))
                         }
                     }
-                    TvTextButton(onClick = dismiss) {
-                        Text(stringResource(R.string.close))
+                    TvTextButton(onClick = if (choosingPersonalLibrary) back else dismiss) {
+                        Text(stringResource(if (choosingPersonalLibrary) R.string.back else R.string.close))
                     }
                 }
             }
         },
     )
+}
+
+@Composable
+private fun TrackerChoiceRow(
+    checked: Boolean,
+    toggle: (Boolean) -> Unit,
+    content: @Composable () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().toggleable(value = checked, role = Role.Checkbox, onValueChange = toggle)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(checked = checked, onCheckedChange = null)
+        Column(Modifier.padding(start = 12.dp)) { content() }
+    }
 }

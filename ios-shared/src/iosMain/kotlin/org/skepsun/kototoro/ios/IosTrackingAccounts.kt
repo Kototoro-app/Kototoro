@@ -6,14 +6,24 @@ import io.ktor.client.plugins.HttpRequestTimeoutException
 import androidx.room.immediateTransaction
 import androidx.room.useWriterConnection
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
+import org.skepsun.kototoro.core.library.CatalogueFavourite
+import org.skepsun.kototoro.core.library.FavouritePersonalLibrary
+import org.skepsun.kototoro.core.library.PersonalFavouriteMatch
+import org.skepsun.kototoro.core.library.PersonalLibraryEntry
 import org.skepsun.kototoro.core.library.SourceTracking
+import org.skepsun.kototoro.core.library.TrackerTitleKind
 import org.skepsun.kototoro.core.library.requireTrackingCatalogIdentity
 import org.skepsun.kototoro.scrobbling.common.data.ScrobblingEntity
 import org.skepsun.kototoro.tracking.discovery.*
+import org.skepsun.kototoro.tracking.domain.TitleKeys
 import org.skepsun.kototoro.tracking.domain.TrackingChapter
+import platform.Foundation.NSString
+import platform.Foundation.create
+import platform.Foundation.precomposedStringWithCompatibilityMapping
 import org.skepsun.kototoro.tracking.domain.resolveAbsoluteChapterNumber
 
 class IosTrackingAccount internal constructor(
@@ -42,6 +52,14 @@ class IosTrackingCollectionItem internal constructor(value: TrackingCollectionIt
     val progress = value.entry.progress
     val status = value.entry.status
     val score = value.entry.score
+}
+
+class IosPersonalFavouritePreview internal constructor(
+    val service: Int,
+    internal val accountId: String,
+    internal val candidates: List<PersonalFavouriteMatch>,
+) {
+    val matches = candidates.map { IosFavouriteMatch(it.candidate, it.viaSiteLink) }
 }
 
 /** Swift persists only session JSON in Keychain; passwords and authorization codes are never retained. */
@@ -139,6 +157,93 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
         if (!supportsAccount(service)) return emptyList()
         return authenticated(service) { api.collection(it, mediaKind, status, page).map(::IosTrackingCollectionItem) }
     }
+
+    /**
+     * Reuse the authenticated collection reader, not [link]: the latter can create remote entries.
+     * Lists stay in memory for this preview and never replace the existing local library.
+     */
+    @OptIn(kotlinx.cinterop.BetaInteropApi::class)
+    @Throws(Exception::class)
+    suspend fun previewPersonalFavourites(service: Int, contents: List<IosSourceContent>): IosPersonalFavouritePreview {
+        requireAccountSupport(service)
+        val provider = PublicTrackingSite.entries.first { it.id == service }
+        val works = contents.filter { provider.supports(it.mediaKind) }.map {
+            val work = it.value
+            CatalogueFavourite(work.id, work.source.name, work.url, work.title, work.altTitles, it.mediaKind)
+        }
+        return withTimeoutOrNull(90_000) {
+            authenticated(service) { session ->
+                val kinds = buildList {
+                    if (works.any { it.kind != "VIDEO" }) add("MANGA")
+                    if (works.any { it.kind == "VIDEO" }) {
+                        if (provider != PublicTrackingSite.TMDB) add("VIDEO")
+                        if (provider in listOf(PublicTrackingSite.SIMKL, PublicTrackingSite.TMDB)) {
+                            add("VIDEO_TV")
+                            add("VIDEO_MOVIE")
+                        }
+                    }
+                }
+                val statuses = when (provider) {
+                    PublicTrackingSite.TMDB -> listOf("PLANNED", "COMPLETED")
+                    else -> listOf("PLANNED", "READING", "COMPLETED", "ON_HOLD", "DROPPED") +
+                        if (provider in listOf(PublicTrackingSite.SHIKIMORI, PublicTrackingSite.ANILIST)) listOf("RE_READING") else emptyList()
+                }
+                val rows = LinkedHashMap<Pair<String, Long>, PersonalLibraryEntry>()
+                var requests = 0
+                for (kind in kinds) for (status in statuses) {
+                    var page = 1
+                    var previous = emptyList<Long>()
+                    while (true) {
+                        check(++requests <= 120) { localized("作品库太大，暂时无法完成匹配。") }
+                        val slice = api.collection(session, kind, status, page++)
+                        if (slice.isEmpty()) break
+                        val ids = slice.map { it.item.remoteId }
+                        check(ids != previous) { localized("网站返回了重复的作品库页面，请重试。") }
+                        previous = ids
+                        slice.forEach { (item, entry) ->
+                            val video = kind.startsWith("VIDEO")
+                            val type = when (provider) {
+                                PublicTrackingSite.SIMKL -> item.remoteType?.takeIf { it in listOf("anime", "tv", "movies") } ?: "anime"
+                                PublicTrackingSite.TMDB -> if (kind == "VIDEO_TV") "tv" else "movie"
+                                else -> if (video) "anime" else "manga"
+                            }
+                            if (item.remoteId <= 0 || item.title.isBlank()) return@forEach
+                            val row = ScrobblingEntity(
+                                service, entry.entryId.toInt(), 0L, item.remoteId,
+                                entry.remoteStatus ?: api.wireStatus(service, entry.status, kind),
+                                entry.progress, entry.note, entry.score / 10f,
+                                type, item.title, item.coverUrl, item.url,
+                            )
+                            val key = type to item.remoteId
+                            val existing = rows[key]
+                            if (existing == null) {
+                                rows[key] = PersonalLibraryEntry(item.toEntity(), row,
+                                    if (video) TrackerTitleKind.WATCH else TrackerTitleKind.READ)
+                            } else if (provider == PublicTrackingSite.TMDB && row.rating > existing.accountRow.rating) {
+                                rows[key] = existing.copy(accountRow = existing.accountRow.copy(rating = row.rating))
+                            }
+                        }
+                    }
+                }
+                val matches = FavouritePersonalLibrary(library.database).preview(service, works, rows.values.toList()) {
+                    TitleKeys.normalize(NSString.create(string = it).precomposedStringWithCompatibilityMapping)
+                }
+                IosPersonalFavouritePreview(service, session.userId, matches)
+            }
+        } ?: error(localized("读取作品库超时，请重试。"))
+    }
+
+    @Throws(Exception::class)
+    suspend fun applyPersonalFavouriteLinks(preview: IosPersonalFavouritePreview, keys: List<String>): Int =
+        mutex.withLock {
+            check(sessions[preview.service]?.userId == preview.accountId) {
+                localized("账号已变更，请重新读取作品库。")
+            }
+            val selected = keys.toSet()
+            FavouritePersonalLibrary(library.database).apply(preview.candidates.filter {
+                it.candidate.key in selected
+            })
+        }
 
     /** Whether [recommendations] can serve this site and media kind; it still needs a connected account. */
     fun supportsRecommendations(service: Int, mediaKind: String): Boolean =
