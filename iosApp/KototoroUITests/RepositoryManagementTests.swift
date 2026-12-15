@@ -16,8 +16,8 @@ final class RepositoryManagementTests: XCTestCase {
         // An ordinary entry opens the extensions list, with its 全部 / 已安装 / 更新 filter next to it.
         XCTAssertTrue(tabs.buttons["扩展"].isSelected)
         XCTAssertTrue(app.segmentedControls["extension.scope"].waitForExistence(timeout: 15), app.debugDescription)
-        for (title, filter) in [("源", "source.scope"), ("仓库", nil), ("扩展", "extension.scope"),
-                                ("仓库", nil), ("源", "source.scope"), ("扩展", "extension.scope")] {
+        for (title, filter) in [("来源", "source.scope"), ("仓库", nil), ("扩展", "extension.scope"),
+                                ("仓库", nil), ("来源", "source.scope"), ("扩展", "extension.scope")] {
             tabs.buttons[title].tap()
             XCTAssertTrue(tabs.buttons[title].isSelected, "\(title): \(app.debugDescription)")
             if let filter {
@@ -27,7 +27,7 @@ final class RepositoryManagementTests: XCTestCase {
                 XCTAssertTrue(language.waitForExistence(timeout: 5), app.debugDescription)
                 XCTAssertGreaterThan(language.frame.minX, scope.frame.minX + 4, "Leave the rounded list edge clear")
                 XCTAssertGreaterThan(language.frame.width, language.frame.height, "Keep the language label horizontal")
-                if title == "源" {
+                if title == "来源" {
                     let screenshot = XCTAttachment(screenshot: app.screenshot())
                     screenshot.name = "Sources with language capsule"
                     screenshot.lifetime = .keepAlways
@@ -84,7 +84,7 @@ final class RepositoryManagementTests: XCTestCase {
         let entry = app.buttons["sources.repositories"]
         XCTAssertTrue(entry.waitForExistence(timeout: 30))
         entry.tap()
-        app.openManagementTab("源")
+        app.openManagementTab("来源")
         let first = app.switches.matching(NSPredicate(format: "identifier BEGINSWITH %@", "source.toggle.")).firstMatch
         guard first.waitForExistence(timeout: 15) else { throw XCTSkip("Requires an installed visible source") }
         let row = app.switches[first.identifier]
@@ -95,14 +95,14 @@ final class RepositoryManagementTests: XCTestCase {
         disclosure.tap()
         XCTAssertTrue(row.waitForNonExistence(timeout: 5), app.debugDescription)
         app.openManagementTab("扩展")
-        app.openManagementTab("源")
+        app.openManagementTab("来源")
         XCTAssertFalse(row.exists)
         disclosure.tap()
         XCTAssertTrue(row.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertEqual(row.value as? String, value)
     }
 
-    /// A special entry keeps its own destination: the 内容源 footer opens the 源 list directly.
+    /// A special entry keeps its own destination: the 内容源 footer opens the 来源 list directly.
     @MainActor
     func testSourceManagementEntryOpensTheSourceTab() throws {
         let app = XCUIApplication()
@@ -116,7 +116,7 @@ final class RepositoryManagementTests: XCTestCase {
         manage.tap()
         let tabs = app.segmentedControls["repository.tabs"]
         XCTAssertTrue(tabs.waitForExistence(timeout: 15), app.debugDescription)
-        XCTAssertTrue(tabs.buttons["源"].isSelected, app.debugDescription)
+        XCTAssertTrue(tabs.buttons["来源"].isSelected, app.debugDescription)
         XCTAssertTrue(app.segmentedControls["source.scope"].waitForExistence(timeout: 10), app.debugDescription)
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.navigationBars["内容源"].waitForExistence(timeout: 10), app.debugDescription)
