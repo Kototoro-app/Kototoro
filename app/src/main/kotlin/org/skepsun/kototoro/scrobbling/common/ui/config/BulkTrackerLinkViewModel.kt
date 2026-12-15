@@ -7,16 +7,26 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import org.skepsun.kototoro.scrobbling.common.domain.Scrobbler
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
 import org.skepsun.kototoro.core.library.FavouriteCatalogueReview
+import org.skepsun.kototoro.core.library.FavouriteSearchProgress
 import javax.inject.Inject
 
 internal sealed interface BulkTrackerLinkState {
     data object ChooseService : BulkTrackerLinkState
+    data class Searching(
+        val service: ScrobblerService,
+        val siteIndex: Int,
+        val siteCount: Int,
+        val returnTo: Catalogue?,
+        val progress: FavouriteSearchProgress? = null,
+    ) : BulkTrackerLinkState
     data object Finding : BulkTrackerLinkState
     data object Syncing : BulkTrackerLinkState
     data class Preview(
@@ -46,20 +56,34 @@ internal class BulkTrackerLinkViewModel @Inject constructor(
 
     fun publicSites() = catalog.services()
 
-    fun search(services: Set<ScrobblerService>, ids: Set<Long>, previous: FavouriteCatalogueReview? = null) {
+    fun search(services: Set<ScrobblerService>, ids: Set<Long>, previous: BulkTrackerLinkState.Catalogue? = null) {
         if (job?.isActive == true || services.isEmpty()) return
-        mutableState.value = BulkTrackerLinkState.Finding
         job = viewModelScope.launch {
-            var review = previous ?: FavouriteCatalogueReview()
+            var review = previous?.review ?: FavouriteCatalogueReview()
             var failed = false
-            for (service in services) {
+            for ((index, service) in services.withIndex()) {
+                val stage = BulkTrackerLinkState.Searching(service, index + 1, services.size, previous)
+                mutableState.value = stage
                 val page = runCatchingCancellable {
-                    withContext(Dispatchers.IO) { catalog.preview(service, ids, review.sites[service.id]) }
+                    withContext(Dispatchers.IO) {
+                        catalog.preview(service, ids, review.sites[service.id]) { progress ->
+                            mutableState.update { current ->
+                                if (isActive) stage.copy(progress = progress) else current
+                            }
+                        }
+                    }
                 }.getOrNull()
                 if (page == null) failed = true else review = review.append(service.id, page)
             }
             mutableState.value = BulkTrackerLinkState.Catalogue(review, failed)
         }
+    }
+
+    fun cancelSearch() {
+        val searching = mutableState.value as? BulkTrackerLinkState.Searching ?: return
+        job?.cancel()
+        job = null
+        mutableState.value = searching.returnTo ?: BulkTrackerLinkState.ChooseService
     }
 
     fun applyCatalogue(page: BulkTrackerLinkState.Catalogue, ids: Set<Long>, keys: Set<String>) {

@@ -2,6 +2,7 @@
 
 package org.skepsun.kototoro.ios
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.skepsun.kototoro.core.library.SourceTracking
 import org.skepsun.kototoro.core.library.withTrackingMetadata
@@ -17,6 +18,28 @@ import platform.Foundation.NSUUID
 import kotlin.test.*
 
 class IosTrackingTest {
+    @Test
+    fun cancellingFromInitialBatchProgressPreventsSearchAndDoesNotBind() = withDatabase { path ->
+        val library = IosLibrary(path)
+        try {
+            val work = sourceWork()
+            library.setFavourite(work, true)
+            val token = IosCancellation()
+            val reports = mutableListOf<List<Int>>()
+            val listener = object : IosFavouriteSearchListener {
+                override fun onProgress(completed: Int, total: Int, matched: Int, failed: Int) {
+                    reports += listOf(completed, total, matched, failed)
+                    token.cancel()
+                }
+            }
+            assertFailsWith<CancellationException> {
+                library.tracking.previewFavouriteSite(5, listOf(work, work), null, token, listener)
+            }
+            assertEquals(listOf(listOf(0, 1, 0, 0)), reports)
+            assertTrue(library.tracking.bindings(work).isEmpty())
+        } finally { library.close() }
+    }
+
     @Test
     fun recommendationSectionsOnlyExposeSchedulesSupportedByTheSiteAndSpace() = withDatabase { path ->
         val library = IosLibrary(path)

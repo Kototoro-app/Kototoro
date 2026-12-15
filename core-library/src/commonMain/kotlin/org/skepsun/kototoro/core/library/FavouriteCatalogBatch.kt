@@ -3,7 +3,9 @@ package org.skepsun.kototoro.core.library
 import androidx.room.immediateTransaction
 import androidx.room.useWriterConnection
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import org.skepsun.kototoro.core.db.MangaDatabase
 import org.skepsun.kototoro.core.db.entity.TrackingSiteItemEntity
 import org.skepsun.kototoro.tracking.domain.TitleKeys
@@ -16,6 +18,9 @@ data class CatalogueFavourite(
 data class FavouriteCandidate(val work: CatalogueFavourite, val item: TrackingSiteItemEntity) {
     val key: String get() = "${work.id}:${item.service}:${item.remoteId}"
 }
+
+/** Counts attempts in the current site and batch, after filtering out ineligible works. */
+data class FavouriteSearchProgress(val completed: Int, val total: Int, val matched: Int, val failed: Int)
 
 class FavouritePreview(
     val matches: List<FavouriteCandidate>,
@@ -55,6 +60,7 @@ class FavouriteCatalogBatch(private val db: MangaDatabase) {
     suspend fun preview(
         service: Int,
         works: List<CatalogueFavourite>,
+        onProgress: (FavouriteSearchProgress) -> Unit = {},
         search: suspend (CatalogueFavourite) -> List<TrackingSiteItemEntity>,
     ): FavouritePreview {
         val eligible = works.distinctBy { it.id }.filter { it.id != 0L && it.title.isNotBlank() && it.source.isNotBlank() }
@@ -64,17 +70,23 @@ class FavouriteCatalogBatch(private val db: MangaDatabase) {
         val pending = eligible.filter { it.id in active && it.id !in linked }
         val batch = pending.take(PAGE_SIZE)
         var failed = 0
-        val matches = batch.mapIndexedNotNull { index, work ->
+        val matches = mutableListOf<FavouriteCandidate>()
+        currentCoroutineContext().ensureActive()
+        onProgress(FavouriteSearchProgress(0, batch.size, 0, 0))
+        batch.forEachIndexed { index, work ->
             if (index > 0) delay(500)
+            currentCoroutineContext().ensureActive()
             val results = try {
                 search(work)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 failed++
-                return@mapIndexedNotNull null
+                emptyList()
             }
-            candidate(service, work, results)
+            currentCoroutineContext().ensureActive()
+            candidate(service, work, results)?.let(matches::add)
+            onProgress(FavouriteSearchProgress(index + 1, batch.size, matches.size, failed))
         }
         return FavouritePreview(matches, pending.drop(batch.size), batch.size, failed)
     }

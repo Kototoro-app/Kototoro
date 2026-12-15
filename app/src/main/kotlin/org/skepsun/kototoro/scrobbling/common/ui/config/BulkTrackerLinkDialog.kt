@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,6 +49,7 @@ internal fun BulkTrackerLinkDialog(
     var chosenSites by remember { mutableStateOf(emptySet<ScrobblerService>()) }
     var choosingPersonalLibrary by rememberSaveable { mutableStateOf(false) }
     val validPublicSelection = catalogue?.review?.selected(publicSelection).orEmpty()
+    val searching = state as? BulkTrackerLinkState.Searching
     val applying = state == BulkTrackerLinkState.Applying
     val dismiss: () -> Unit = {
         if (!applying) {
@@ -63,8 +65,13 @@ internal fun BulkTrackerLinkDialog(
         }
     }
 
+    val cancelOrDismiss: () -> Unit = when {
+        searching != null -> viewModel::cancelSearch
+        choosingPersonalLibrary -> back
+        else -> dismiss
+    }
     AlertDialog(
-        onDismissRequest = if (choosingPersonalLibrary) back else dismiss,
+        onDismissRequest = cancelOrDismiss,
         title = {
             val title = if (choosingPersonalLibrary) R.string.bulk_tracker_personal_library
                 else R.string.bulk_tracker_link_title
@@ -116,7 +123,7 @@ internal fun BulkTrackerLinkDialog(
                                 style = MaterialTheme.typography.bodySmall,
                             )
                             if (page.remaining.isNotEmpty()) {
-                                TvTextButton(onClick = { viewModel.search(setOf(site), favouriteIds, catalogue.review) }) {
+                                TvTextButton(onClick = { viewModel.search(setOf(site), favouriteIds, catalogue) }) {
                                     Text(stringResource(R.string.bulk_tracker_next_site, stringResource(site.titleResId)))
                                 }
                             }
@@ -157,6 +164,33 @@ internal fun BulkTrackerLinkDialog(
                                 }
                             }
                         }
+                    }
+                }
+                searching != null -> Column(Modifier.fillMaxWidth()) {
+                    Text(
+                        stringResource(
+                            R.string.bulk_tracker_site_progress,
+                            stringResource(searching.service.titleResId),
+                            searching.siteIndex,
+                            searching.siteCount,
+                        ),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    val bar = Modifier.fillMaxWidth().padding(vertical = 12.dp)
+                    val progress = searching.progress
+                    if (progress != null) {
+                        if (progress.total > 0) {
+                            LinearProgressIndicator(
+                                progress = { progress.completed.toFloat() / progress.total },
+                                modifier = bar,
+                            )
+                        }
+                        Text(stringResource(
+                            R.string.bulk_tracker_search_progress,
+                            progress.completed, progress.total, progress.matched, progress.failed,
+                        ))
+                    } else {
+                        LinearProgressIndicator(modifier = bar)
                     }
                 }
                 state == BulkTrackerLinkState.Finding -> Text(stringResource(R.string.bulk_tracker_finding))
@@ -235,8 +269,12 @@ internal fun BulkTrackerLinkDialog(
                             Text(stringResource(R.string.bulk_tracker_sync))
                         }
                     }
-                    TvTextButton(onClick = if (choosingPersonalLibrary) back else dismiss) {
-                        Text(stringResource(if (choosingPersonalLibrary) R.string.back else R.string.close))
+                    TvTextButton(onClick = cancelOrDismiss) {
+                        Text(stringResource(when {
+                            choosingPersonalLibrary -> R.string.back
+                            searching != null -> R.string.bulk_tracker_cancel_search
+                            else -> R.string.close
+                        }))
                     }
                 }
             }

@@ -3,13 +3,16 @@ package org.skepsun.kototoro.favourites.ui
 import android.os.Bundle
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import org.skepsun.kototoro.favourites.ui.container.FavouritesContainerViewModel
 import org.skepsun.kototoro.settings.compose.SettingsSectionScaffold
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.safeDrawing
+import org.skepsun.kototoro.main.ui.compose.ContentSelectionTopBarOverrideState
+import org.skepsun.kototoro.main.ui.compose.LayeredTopBarOverrideState
+import org.skepsun.kototoro.main.ui.compose.MainSelectionTopChrome
+import org.skepsun.kototoro.scrobbling.common.ui.config.BulkTrackerLinkDialog
 import dagger.hilt.android.AndroidEntryPoint
 import org.skepsun.kototoro.core.model.FavouriteCategory.Companion.NO_ID
 import org.skepsun.kototoro.core.nav.AppRouter
@@ -30,7 +33,11 @@ class FavouritesActivity : BaseComposeActivity() {
         viewModel.setSearchMatchingIds(intent.getLongArrayExtra(EXTRA_MATCHING_IDS)?.toSet())
 
         setComposeContent {
+            var selection by remember { mutableStateOf<ContentSelectionTopBarOverrideState?>(null) }
+            var bindingIds by remember { mutableStateOf<Set<Long>?>(null) }
+            val toolbar = selection
             SettingsSectionScaffold(
+                searchContent = if (toolbar != null) ({ MainSelectionTopChrome(toolbar) }) else null,
                 title = listOfNotNull(initialCategoryTitle, intent.getStringExtra(AppRouter.KEY_QUERY)?.takeIf(String::isNotBlank))
                     .joinToString(" · ").ifBlank { getString(org.skepsun.kototoro.R.string.favourites) },
                 onNavigateUp = ::finish,
@@ -41,7 +48,15 @@ class FavouritesActivity : BaseComposeActivity() {
                     initialCategoryId = initialCategoryId,
                     initialCategoryTitle = initialCategoryTitle,
                     viewModel = viewModel,
+                    onTopBarOverrideChanged = { override ->
+                        selection = (override as? LayeredTopBarOverrideState)?.contextualOverrideState
+                            as? ContentSelectionTopBarOverrideState
+                    },
+                    onBulkTrackingLinkSelection = { bindingIds = it },
                 )
+            }
+            bindingIds?.let { ids ->
+                BulkTrackerLinkDialog(favouriteIds = ids, onDismiss = { bindingIds = null })
             }
         }
     }

@@ -4830,6 +4830,9 @@
     <string name="bulk_tracker_next_site">查询 %1$s 下一批</string>
     <string name="bulk_tracker_choose">选择追踪网站。收藏会与已同步到本机的追踪作品库比对：先用你在详情页确认过的追踪网站关联，再用只对应一个条目的标题和别名。</string>
     <string name="bulk_tracker_finding">正在查找匹配作品…</string>
+    <string name="bulk_tracker_site_progress">正在搜索 %1$s（%2$d/%3$d）</string>
+    <string name="bulk_tracker_search_progress">已查询 %1$d/%2$d · 匹配 %3$d · 失败 %4$d</string>
+    <string name="bulk_tracker_cancel_search">取消搜索</string>
     <string name="bulk_tracker_applying">正在保存绑定…</string>
     <string name="bulk_tracker_no_matches">没有找到明确匹配。作品库过期时可先刷新；标题不同的作品（例如译名）仍可在追踪作品库或详情页逐个绑定。</string>
     <string name="bulk_tracker_review">请选择要与 %1$s 绑定的匹配项。不会修改追踪进度或状态。</string>

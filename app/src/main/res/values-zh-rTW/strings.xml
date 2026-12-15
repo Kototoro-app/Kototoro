@@ -4675,6 +4675,9 @@
     <string name="bulk_tracker_next_site">查詢 %1$s 下一批</string>
     <string name="bulk_tracker_choose">選擇追蹤網站。收藏會與已同步至本機的追蹤作品庫比對：先用你在詳情頁確認過的追蹤網站關聯，再用只對應一個條目的標題與別名。</string>
     <string name="bulk_tracker_finding">正在尋找相符的作品…</string>
+    <string name="bulk_tracker_site_progress">正在搜尋 %1$s（%2$d/%3$d）</string>
+    <string name="bulk_tracker_search_progress">已查詢 %1$d/%2$d · 相符 %3$d · 失敗 %4$d</string>
+    <string name="bulk_tracker_cancel_search">取消搜尋</string>
     <string name="bulk_tracker_applying">正在儲存綁定…</string>
     <string name="bulk_tracker_no_matches">沒有找到明確的比對結果。作品庫過期時可先重新整理；標題不同的作品（例如譯名）仍可在追蹤作品庫或詳情頁逐一綁定。</string>
     <string name="bulk_tracker_review">請選擇要與 %1$s 綁定的項目。不會修改追蹤進度或狀態。</string>
