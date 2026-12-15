@@ -29,8 +29,19 @@ pluginManagement {
 		}
 	}
 }
-plugins {
-    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+// Jobs that provide their own JDKs can skip resolving the toolchain resolver itself.
+buildscript {
+    if (!providers.environmentVariable('KOTOTORO_SKIP_FOOJAY').map { it == 'true' }.getOrElse(false)) {
+        repositories {
+            gradlePluginPortal()
+        }
+        dependencies {
+            classpath 'org.gradle.toolchains.foojay-resolver-convention:org.gradle.toolchains.foojay-resolver-convention.gradle.plugin:1.0.0'
+        }
+    }
+}
+if (!providers.environmentVariable('KOTOTORO_SKIP_FOOJAY').map { it == 'true' }.getOrElse(false)) {
+    apply plugin: 'org.gradle.toolchains.foojay-resolver-convention'
 }
 buildCache {
     local {
