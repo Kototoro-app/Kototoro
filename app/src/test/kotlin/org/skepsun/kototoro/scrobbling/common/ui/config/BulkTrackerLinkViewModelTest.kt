@@ -64,7 +64,7 @@ class BulkTrackerLinkViewModelTest {
     fun cancellingNextBatchRestoresPreviousReview() = runBlocking {
         val page = FavouritePreview(emptyList(), emptyList(), 1, 0)
         val previous = BulkTrackerLinkState.Catalogue(FavouriteCatalogueReview().append(site.id, page))
-        coEvery { catalog.preview(site, ids, page, any()) } coAnswers {
+        coEvery { catalog.preview(site, ids, previous.review.sites[site.id], any()) } coAnswers {
             arg<(FavouriteSearchProgress) -> Unit>(3)(FavouriteSearchProgress(0, 1, 0, 0))
             awaitCancellation()
         }
