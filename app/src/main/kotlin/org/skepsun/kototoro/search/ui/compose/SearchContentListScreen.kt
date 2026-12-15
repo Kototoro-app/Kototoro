@@ -149,7 +149,11 @@ import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 
 internal val SearchPinnedChipHeight = 32.dp
-private val SearchPinnedRowVisualHeight = SearchPinnedChipHeight + 8.dp
+internal val SearchPinnedRowTopPadding = 6.dp
+internal val SearchPinnedRowBottomPadding = 8.dp
+// Reserve the same height as the rendered strip, so the overlay does not cover the first work row.
+private val SearchPinnedRowVisualHeight =
+    SearchPinnedRowTopPadding + SearchPinnedChipHeight + SearchPinnedRowBottomPadding
 
 
 private data class SearchContentPreparedItems(
