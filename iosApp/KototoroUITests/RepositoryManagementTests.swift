@@ -21,7 +21,18 @@ final class RepositoryManagementTests: XCTestCase {
             tabs.buttons[title].tap()
             XCTAssertTrue(tabs.buttons[title].isSelected, "\(title): \(app.debugDescription)")
             if let filter {
-                XCTAssertTrue(app.segmentedControls[filter].waitForExistence(timeout: 10), "\(title): \(app.debugDescription)")
+                let scope = app.segmentedControls[filter]
+                XCTAssertTrue(scope.waitForExistence(timeout: 10), "\(title): \(app.debugDescription)")
+                let language = app.descendants(matching: .any)["extension.language"].firstMatch
+                XCTAssertTrue(language.waitForExistence(timeout: 5), app.debugDescription)
+                XCTAssertGreaterThan(language.frame.minX, scope.frame.minX + 4, "Leave the rounded list edge clear")
+                XCTAssertGreaterThan(language.frame.width, language.frame.height, "Keep the language label horizontal")
+                if title == "源" {
+                    let screenshot = XCTAttachment(screenshot: app.screenshot())
+                    screenshot.name = "Sources with language capsule"
+                    screenshot.lifetime = .keepAlways
+                    add(screenshot)
+                }
             }
             // Switching lists never leaves the page: its own navigation bar stays on screen.
             XCTAssertTrue(app.navigationBars["仓库与扩展"].exists, app.debugDescription)

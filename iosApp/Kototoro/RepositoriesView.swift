@@ -206,7 +206,7 @@ struct RepositoriesView: View {
                     .accessibilityIdentifier("source.scope")
                 }
                 GlassEffectContainer(spacing: 8) {
-                    FlowLayout(spacing: 8) {
+                    HStack(spacing: 8) {
                         Menu {
                             Button("全部语言") { setLanguages([]) }
                                 .accessibilityIdentifier("extension.language.all")
@@ -218,6 +218,8 @@ struct RepositoriesView: View {
                             }
                         } label: {
                             Label(languageSelectionTitle, systemImage: "globe")
+                                .labelStyle(.titleAndIcon)
+                                .lineLimit(1)
                         }.menuActionDismissBehavior(.disabled)
                             .buttonStyle(.glass).controlSize(.small)
                             .accessibilityLabel(String(localized: "筛选语言，当前") + (selectedLanguageTitles.isEmpty
@@ -237,6 +239,7 @@ struct RepositoriesView: View {
                             .accessibilityLabel("仅显示\(selected.title)，点按清除")
                             .accessibilityIdentifier("extension.ecosystem.clear")
                         }
+                        Spacer(minLength: 0)
                     }
                 }
                 // A transparent inset-grouped row still clips its bottom corners.
