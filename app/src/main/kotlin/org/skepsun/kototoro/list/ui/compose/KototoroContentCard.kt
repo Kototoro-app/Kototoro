@@ -97,6 +97,8 @@ import org.skepsun.kototoro.core.ui.compose.rememberResolvedContentSource
 import org.skepsun.kototoro.core.ui.compose.rememberSafePainter
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import org.skepsun.kototoro.core.ui.compose.LocalSharedTransitionScope
+import org.skepsun.kototoro.core.ui.compose.listCoverElement
+import org.skepsun.kototoro.core.ui.compose.returningCover
 import org.skepsun.kototoro.core.ui.compose.LocalNavAnimatedVisibilityScope
 import org.skepsun.kototoro.core.ui.compose.contentCoverCacheKey
 import org.skepsun.kototoro.core.ui.compose.HeroCoverSnapshotStore
@@ -333,12 +335,7 @@ fun KototoroContentCardGrid(
             .then(
                 if (sharedTransitionEnabled && sharedTransitionScope != null && animatedVisibilityScope != null) {
                     with(sharedTransitionScope) {
-                        Modifier.sharedElement(
-                            rememberSharedContentState(
-                                key = sharedKey,
-                            ),
-                            animatedVisibilityScope = animatedVisibilityScope,
-                        )
+                        listCoverElement(sharedKey, animatedVisibilityScope, cardRadius)
                     }
                 } else Modifier,
             ),
@@ -496,12 +493,7 @@ fun KototoroContentCardList(
                     .then(
                         if (sharedTransitionEnabled && sharedTransitionScope != null && animatedVisibilityScope != null) {
                             with(sharedTransitionScope) {
-                                Modifier.sharedElement(
-                                    rememberSharedContentState(
-                                        key = sharedKey,
-                                    ),
-                                    animatedVisibilityScope = animatedVisibilityScope,
-                                )
+                                listCoverElement(sharedKey, animatedVisibilityScope, CompactContentCoverCornerRadius)
                             }
                         } else Modifier,
                     )
@@ -880,12 +872,7 @@ fun KototoroContentCardDetailedList(
                     .then(
                         if (sharedTransitionEnabled && sharedTransitionScope != null && animatedVisibilityScope != null) {
                             with(sharedTransitionScope) {
-                                Modifier.sharedElement(
-                                    rememberSharedContentState(
-                                        key = sharedKey,
-                                    ),
-                                    animatedVisibilityScope = animatedVisibilityScope,
-                                )
+                                listCoverElement(sharedKey, animatedVisibilityScope)
                             }
                         } else Modifier,
                     )
@@ -1174,6 +1161,7 @@ private fun BoxScope.ContentCardCoverImage(
     }
     AsyncImage(
         model = coverRequest,
+        placeholder = returningCover(sharedKey),
         contentDescription = contentDescription,
         contentScale = ContentScale.Crop,
         modifier = Modifier.matchParentSize(),

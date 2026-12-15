@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.favourites.ui.compose
 
+import androidx.compose.animation.EnterExitState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
@@ -29,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
@@ -54,6 +56,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
 import org.skepsun.kototoro.core.ui.buttons.TextButton
+import org.skepsun.kototoro.core.ui.compose.LocalGlassDetailsMotion
+import org.skepsun.kototoro.core.ui.compose.LocalNavAnimatedVisibilityScope
 import org.skepsun.kototoro.core.ui.progress.CircularProgressIndicator
 import org.skepsun.kototoro.explore.ui.model.BrowseGroupTab
 import org.skepsun.kototoro.explore.ui.model.SourceTag
@@ -361,10 +365,25 @@ fun KototoroFavoritesHostRoute(
         Box(
             modifier = Modifier.fillMaxSize(),
         ) {
+                // Only the current category participates in the shared return.
+                // Defer adjacent-page preloading until two frames after the return settles
+                // so pager cache measurement does not collide with final landing / disposal.
+                val restoringList = LocalGlassDetailsMotion.current?.scene != null &&
+                    LocalNavAnimatedVisibilityScope.current?.transition?.currentState == EnterExitState.PreEnter
+                var deferAdjacentPages by remember { mutableStateOf(restoringList) }
+                LaunchedEffect(restoringList) {
+                    if (restoringList) {
+                        deferAdjacentPages = true
+                    } else if (deferAdjacentPages) {
+                        withFrameNanos { }
+                        withFrameNanos { }
+                        deferAdjacentPages = false
+                    }
+                }
                 HorizontalPager(
                     state = pagerState,
                     modifier = Modifier.fillMaxSize(),
-                    beyondViewportPageCount = 1,
+                    beyondViewportPageCount = if (restoringList || deferAdjacentPages) 0 else 1,
                     key = { page ->
                         val categoryId = displayCategories.getOrNull(page)?.id ?: page.toLong()
                         "${categoryId}_$refreshGeneration"

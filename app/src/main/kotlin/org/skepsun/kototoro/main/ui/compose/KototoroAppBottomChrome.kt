@@ -18,6 +18,11 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.LayerOutsets
+import androidx.compose.ui.graphics.graphicsLayer
+import org.skepsun.kototoro.core.ui.compose.GlassDetailsMotion
+import org.skepsun.kototoro.core.ui.compose.LocalGlassDetailsMotion
+import org.skepsun.kototoro.core.ui.compose.suppressTransitionInput
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -135,6 +140,7 @@ internal fun BoxScope.MainBottomChrome(
     chromeSharedTransitionScope: SharedTransitionScope?,
     heroTransitionInProgress: Boolean,
     isDetailsChromeTransitionPending: Boolean,
+    glassOriginChromeActive: Boolean = false,
     // Lambda, not a Float: chatty scroll offsets must be read in the layout phase below, never in
     // composition of the caller (which wraps the whole shell).
     effectiveBottomNavOffset: () -> Float,
@@ -156,6 +162,8 @@ internal fun BoxScope.MainBottomChrome(
     expandedContinueBarGapPx: Float = 0f,
 ) {
     val isTvPresentation = LocalUiPresentationConfig.current.isTv
+    val glassMotion = LocalGlassDetailsMotion.current
+    val fadeOriginBottomChrome = glassOriginChromeActive && glassMotion != null && !glassMotion.reduced
     val usesMorphingContinueBar = floatingContinueBar != null && floatingContinueBarCollapseProgress != null
     Box(
         modifier = Modifier
@@ -174,6 +182,18 @@ internal fun BoxScope.MainBottomChrome(
                 renderInOverlay = {
                     heroTransitionInProgress || isDetailsChromeTransitionPending
                 },
+            )
+            .suppressTransitionInput(fadeOriginBottomChrome)
+            .then(
+                if (fadeOriginBottomChrome) {
+                    Modifier.graphicsLayer {
+                        val time = glassMotion.revealMillis?.value ?: 0f
+                        alpha = GlassDetailsMotion.originChromeAlpha(time)
+                        outsets = if (alpha > 0f && alpha < 1f) {
+                            LayerOutsets(left = 28.dp, top = 28.dp, right = 28.dp, bottom = 28.dp)
+                        } else LayerOutsets.Zero
+                    }
+                } else Modifier,
             )
             .then(
                 if (isLandscapeNavigation) {

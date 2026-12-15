@@ -1,9 +1,13 @@
 package org.skepsun.kototoro.main.ui.navigation3
 
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -21,6 +25,8 @@ import androidx.navigation3.scene.SinglePaneSceneStrategy
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
 import org.skepsun.kototoro.core.prefs.ListToDetailsTransition
+import org.skepsun.kototoro.core.ui.compose.GlassDetailsMotion
+import org.skepsun.kototoro.core.ui.compose.LocalGlassDetailsMotion
 import org.skepsun.kototoro.core.ui.compose.LocalNavAnimatedVisibilityScope
 
 /**
@@ -55,6 +61,7 @@ fun MainTopLevelNavDisplay(
         "MainTopLevelNavDisplay requires a ViewModelStoreOwner"
     }
     val saveableStateHolder = rememberSaveableStateHolder()
+    val glassMotion = LocalGlassDetailsMotion.current
     val currentRenderEntry = rememberUpdatedState(renderEntry)
     // Decorate each top-level stack independently so switching tabs does not clear its state.
     val decoratedEntriesByTopLevel: Map<TopLevelNavKey, List<NavEntry<MainNavKey>>> = allTopLevelNavKeys.associateWith { key ->
@@ -73,6 +80,11 @@ fun MainTopLevelNavDisplay(
                     key = entryKey,
                     prev = prev,
                     detailsTransitionStyle = detailsTransitionStyle,
+                    glassMotion = glassMotion,
+                    isCovered = {
+                        val stack = navState.stackFor(key)
+                        navState.selectedTopLevel != key || (stack.lastOrNull() != entryKey && entryKey in stack)
+                    },
                     renderEntry = { key -> currentRenderEntry.value(key) },
                 )
             },
@@ -102,18 +114,46 @@ private fun navEntry(
     key: MainNavKey,
     prev: MainNavKey?,
     detailsTransitionStyle: ListToDetailsTransition,
+    glassMotion: GlassDetailsMotion?,
+    isCovered: () -> Boolean,
     renderEntry: @Composable (MainNavKey) -> Unit = {},
 ): NavEntry<MainNavKey> {
     return NavEntry(
         key = key,
-        metadata = transitionMetadata(key, prev, detailsTransitionStyle),
+        metadata = transitionMetadata(key, prev, detailsTransitionStyle, glassMotion),
     ) { entryKey ->
+        val scope = LocalNavAnimatedContentScope.current
+        val motion = LocalGlassDetailsMotion.current
+        // A source list or search opened *from* details owns that transition.
+        // Only run a reveal for the original push and its corresponding pop.
+        val entryMotion = if (entryKey is DetailsNavKey && motion != null) {
+            val shown = rememberSaveable { mutableStateOf(false) }
+            val state = scope.transition.currentState
+            if (!shown.value && state == EnterExitState.Visible) SideEffect { shown.value = true }
+            motion.takeIf { shouldRevealDetails(isCovered(), shown.value, state) }
+        } else motion
         CompositionLocalProvider(
-            LocalNavAnimatedVisibilityScope provides LocalNavAnimatedContentScope.current,
+            LocalGlassDetailsMotion provides entryMotion,
+            LocalNavAnimatedVisibilityScope provides scope,
         ) {
             renderEntry(entryKey)
         }
     }
+}
+
+internal fun shouldRevealDetails(covered: Boolean, shown: Boolean, state: EnterExitState): Boolean =
+    !covered && !(shown && state == EnterExitState.PreEnter)
+
+// Before the first details frame there is no reveal clock. Only bridge that gap when
+// the list was actually on screen. Restoring details from search or a source has no clock either.
+@Composable
+internal fun rememberDirectDetailsPushPending(navState: MainNavState, hasScene: Boolean): Boolean {
+    val stack = navState.currentStack()
+    val current = stack.lastOrNull()
+    val origin = remember(navState) { mutableStateOf<TopLevelNavKey?>(null) }
+    val pending = !hasScene && current is DetailsNavKey && stack.size == 2 && stack.first() == origin.value
+    if (!pending) SideEffect { origin.value = current as? TopLevelNavKey }
+    return pending
 }
 
 /**
@@ -126,8 +166,11 @@ private fun transitionMetadata(
     key: MainNavKey,
     prev: MainNavKey?,
     detailsTransitionStyle: ListToDetailsTransition,
+    glassMotion: GlassDetailsMotion?,
 ): Map<String, Any> {
-    val preset = if (key is DetailsNavKey && detailsTransitionStyle == ListToDetailsTransition.LEGACY_SLIDE) {
+    val preset = if (key is DetailsNavKey && glassMotion != null) {
+        KototoroMotionCatalog.glassDetails(glassMotion)
+    } else if (key is DetailsNavKey && detailsTransitionStyle == ListToDetailsTransition.LEGACY_SLIDE) {
         KototoroMotionCatalog.legacySlide
     } else {
         KototoroMotionCatalog.preset(KototoroMotionCatalog.forRelation(prev, key))

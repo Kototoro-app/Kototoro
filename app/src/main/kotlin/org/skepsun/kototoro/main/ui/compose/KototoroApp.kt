@@ -140,6 +140,10 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.mutableLongStateOf
 import org.skepsun.kototoro.core.ui.compose.LocalRailAnimationFactor
 import org.skepsun.kototoro.core.ui.compose.LocalHeroTransitionPhase
+import org.skepsun.kototoro.core.ui.compose.GlassDetailsMotion
+import org.skepsun.kototoro.core.ui.compose.currentAnimatorScale
+import org.skepsun.kototoro.core.ui.compose.rememberGlassDetailsMotion
+import org.skepsun.kototoro.core.ui.compose.LocalGlassDetailsMotion
 import org.skepsun.kototoro.core.ui.compose.HeroTransitionPhase
 import org.skepsun.kototoro.core.ui.compose.LocalHeroReturnTransitionInProgress
 import org.skepsun.kototoro.core.model.getContentType
@@ -187,6 +191,7 @@ import org.skepsun.kototoro.main.ui.navigation3.MainNavigator
 import org.skepsun.kototoro.main.ui.navigation3.MainStateNavigator
 import org.skepsun.kototoro.main.ui.navigation3.SuggestionsNavKey
 import org.skepsun.kototoro.main.ui.navigation3.TopLevelNavKey
+import org.skepsun.kototoro.main.ui.navigation3.rememberDirectDetailsPushPending
 import org.skepsun.kototoro.main.ui.navigation3.UpdatedNavKey
 import org.skepsun.kototoro.main.ui.navigation3.rememberSpaceNavigationStates
 import org.skepsun.kototoro.main.ui.navigation3.resolveNavigationSpaceId
@@ -199,7 +204,6 @@ import org.skepsun.kototoro.space.ui.SpaceNavigationSessionUiState
 import org.skepsun.kototoro.space.ui.SpaceResumeUiState
 import org.skepsun.kototoro.list.domain.ListSortOrder
 import org.skepsun.kototoro.core.util.ext.sortedByOrdinal
-import org.skepsun.kototoro.core.util.ext.animatorDurationScale
 import org.skepsun.kototoro.space.ui.SpaceMotion
 import org.skepsun.kototoro.space.ui.SpaceMotionMode
 import org.skepsun.kototoro.space.ui.SpaceTransitionCurtain
@@ -499,6 +503,12 @@ fun KototoroApp(
     val filterVisibilityPrefs by prefs.filterVisibilityPrefs
     val detailsTransitionStyle by prefs.detailsTransitionStyle
     val isReducedVisualEffectsEnabled by prefs.isReducedVisualEffectsEnabled
+    val motionStyle by appSettings.observeAsState(AppSettings.KEY_INTERFACE_STYLE) { interfaceStyle }
+    val animatorScale = currentAnimatorScale()
+    val reducedMotion = isReducedVisualEffectsEnabled || animatorScale == 0f
+    val glassMotion = rememberGlassDetailsMotion(
+        appSettings, motionStyle, detailsTransitionStyle, reducedMotion, animatorScale,
+    )
     val globalTagBlacklist by prefs.globalTagBlacklist
     val isNavBarPinned by prefs.isNavBarPinned
     val tabletUiMode by prefs.tabletUiMode
@@ -521,13 +531,13 @@ fun KototoroApp(
     // No transition runs during the curtain (the v2 shell suppresses its own
     // enter/exit via suppressNavigationTransitions), so there is nothing to
     // double-animate -- only reduced-visual-effects should disable heroes.
-    val effectiveSharedElementTransitionsEnabled = !isReducedVisualEffectsEnabled
+    val effectiveSharedElementTransitionsEnabled = !isReducedVisualEffectsEnabled && glassMotion?.reduced != true
     val spaceMotionMode = if (suppressSpaceContentMotion) {
         SpaceMotionMode.DISABLED
     } else {
         SpaceMotion.resolveMode(
             reducedVisualEffects = isReducedVisualEffectsEnabled,
-            animatorDurationScale = context.animatorDurationScale,
+            animatorDurationScale = animatorScale,
         )
     }
     val isFloating = navigationPrefs.isFloating
@@ -629,7 +639,9 @@ fun KototoroApp(
     val materialTopBarScrollEnabled by chromeState.materialTopBarScrollEnabled
     val lastChromeTopBarOwnerKey by chromeState.lastChromeTopBarOwnerKey
     val lastHeroTransitionStartedAtMs by chromeState.lastHeroTransitionStartedAtMs
-    val heroTransitionPhase by chromeState.heroTransitionPhase
+    val requestedHeroPhase by chromeState.heroTransitionPhase
+    val glassScene = glassMotion?.scene
+    val heroTransitionPhase = if (glassScene != null) glassMotion.phase else requestedHeroPhase
     val chromeSharedTransitionScope by chromeState.chromeSharedTransitionScope
     var rootContentBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     val routeTopBarOverrideStates = remember { mutableStateMapOf<String, TopBarOverrideState>() }
@@ -767,8 +779,9 @@ fun KototoroApp(
             Unit
         }
     }
+    val currentNavStack = mainNavState.currentStack()
     val currentNavTopEntry: org.skepsun.kototoro.main.ui.navigation3.MainNavKey? =
-        mainNavState.currentStack().lastOrNull()
+        currentNavStack.lastOrNull()
     val currentDestinationRoute = when (currentNavTopEntry) {
         is ContentListNavKey -> "content_list"
         is DetailsNavKey -> "details"
@@ -780,6 +793,20 @@ fun KototoroApp(
     val isContentListRoute = currentNavTopEntry is ContentListNavKey
     val isImmersiveRoute = isDetailsRoute || isContentListRoute
     val shouldShowChrome = !isSearchRoute && !isImmersiveRoute
+    val isUnderTopLevel = shouldShowChrome ||
+        (isDetailsRoute && currentNavStack.getOrNull(currentNavStack.lastIndex - 1) is TopLevelNavKey)
+    val glassDetailsActive = glassMotion != null && (isDetailsRoute || glassScene != null)
+    val directPushPending = rememberDirectDetailsPushPending(mainNavState, glassScene != null)
+    val glassOriginChromeActive = glassMotion != null && !glassMotion.reduced && isUnderTopLevel &&
+        (glassScene != null || directPushPending)
+    val glassOriginChromeVisible by remember(glassMotion, glassOriginChromeActive, directPushPending) {
+        derivedStateOf {
+            glassOriginChromeActive && GlassDetailsMotion.shouldMountOriginChrome(
+                revealMillis = glassMotion?.revealMillis?.value,
+                directPushPending = directPushPending,
+            )
+        }
+    }
 
     val mainShellBackdropOwnerKey = remember(navigationSpaceId) {
         "$MAIN_SHELL_BACKDROP_OWNER_PREFIX:${navigationSpaceId.value}"
@@ -836,7 +863,9 @@ fun KototoroApp(
     }
     val currentTopLevelKey = if (shouldShowChrome) mainNavState.selectedTopLevel else null
     val currentTopBarOwnerKey = routeOwnerKeyForTopLevelKey(currentTopLevelKey)
-    val chromeTopBarOwnerKey = currentTopBarOwnerKey ?: if (isImmersiveRoute && isDetailsChromeTransitionPending) {
+    val chromeTopBarOwnerKey = currentTopBarOwnerKey ?: if (
+        (isImmersiveRoute && isDetailsChromeTransitionPending) || glassOriginChromeActive
+    ) {
         lastChromeTopBarOwnerKey
     } else {
         null
@@ -845,7 +874,8 @@ fun KototoroApp(
     val contextualMenuActions = chromeTopBarOwnerKey
         ?.let { routeContextualMenuActions[spaceScopedRouteKey(it, navigationSpaceId)] }
         .orEmpty()
-    val shouldReserveChromeInsets = shouldShowChrome || (isImmersiveRoute && isDetailsChromeTransitionPending)
+    val shouldReserveChromeInsets = shouldShowChrome || (isImmersiveRoute && isDetailsChromeTransitionPending) ||
+        (glassDetailsActive && heroTransitionPhase != HeroTransitionPhase.Idle)
     var isChromeVisible by rememberSaveable { mutableStateOf(shouldShowChrome && !isImmersiveRoute) }
     // TV: scrolling the page collapses the bar by translating it up and fading it out. Its focus targets stay
     // alive, so UP from the content can land on a pill that is off-screen: no ring, and CENTER still fires.
@@ -856,7 +886,10 @@ fun KototoroApp(
         isDetailsChromeTransitionPending && heroTransitionPhase == HeroTransitionPhase.EnteringDetails
     val shouldDelayChromeRestoreFromDetails =
         pendingChromeRestoreFromDetails && shouldShowChrome && !isImmersiveRoute
-    LaunchedEffect(shouldShowChrome, isImmersiveRoute, isDetailsChromeTransitionPending) {
+    LaunchedEffect(
+        shouldShowChrome, isImmersiveRoute, isDetailsChromeTransitionPending,
+        glassDetailsActive, glassOriginChromeActive, glassScene, glassMotion?.phase,
+    ) {
         fun clearChromeTransitionFlags(clearPendingRestore: Boolean = true) {
             if (clearPendingRestore) {
                 pendingChromeRestoreFromDetails = false
@@ -864,6 +897,17 @@ fun KototoroApp(
             chromeState.setDetailsChromeTransitionPending(false)
         }
         when {
+            glassDetailsActive -> {
+                // On pop the stack changes before the outgoing entry leaves composition.
+                // Under staged reveal, keep top-bar alpha ready so originChromeAlpha drives
+                // both bars continuously across open, seek, and Back without a disposal flash.
+                isChromeVisible = glassOriginChromeActive
+                pendingChromeRestoreFromDetails = false
+                if (glassScene != null && heroTransitionPhase == HeroTransitionPhase.Idle) {
+                    clearChromeTransitionFlags()
+                    chromeState.setHeroTransitionPhase(HeroTransitionPhase.Idle)
+                }
+            }
             shouldHideChromeForEnteringDetails -> {
                 isChromeVisible = false
                 pendingChromeRestoreFromDetails = false
@@ -898,17 +942,22 @@ fun KototoroApp(
     // reported its end) the route is back on a main page with "hide the chrome for entering details" still
     // true, and no later state change would ever show the top bar again.
     LaunchedEffect(isImmersiveRoute) {
-        if (!isImmersiveRoute && heroTransitionPhase == HeroTransitionPhase.EnteringDetails) {
+        if (!isImmersiveRoute && requestedHeroPhase == HeroTransitionPhase.EnteringDetails) {
             chromeState.setHeroTransitionPhase(HeroTransitionPhase.Idle)
             chromeState.setDetailsChromeTransitionPending(false)
         }
     }
-    val heroTransitionInProgress by produceState(
+    val timedHeroInProgress by produceState(
         initialValue = false,
         isDetailsChromeTransitionPending,
         isImmersiveRoute,
         lastHeroTransitionStartedAtMs,
+        glassDetailsActive,
     ) {
+        if (glassDetailsActive) {
+            value = false
+            return@produceState
+        }
         if (!isImmersiveRoute && !isDetailsChromeTransitionPending) {
             value = false
             return@produceState
@@ -925,8 +974,9 @@ fun KototoroApp(
         }
         value = false
     }
-    val heroReturnTransitionInProgress =
-        heroTransitionInProgress && heroTransitionPhase == HeroTransitionPhase.ReturningFromDetails
+    val heroTransitionInProgress = if (glassDetailsActive) {
+        heroTransitionPhase != HeroTransitionPhase.Idle
+    } else timedHeroInProgress
     LaunchedEffect(heroTransitionInProgress) {
         if (!heroTransitionInProgress && heroTransitionPhase != HeroTransitionPhase.Idle) {
             chromeState.setHeroTransitionPhase(HeroTransitionPhase.Idle)
@@ -957,17 +1007,23 @@ fun KototoroApp(
     val isChromeOffsetFromCurrentDestination =
         offsetDestinationRoute == currentDestinationRoute && offsetDestinationOwnerKey == currentTopBarOwnerKey
     val shouldRevealChromeForFocus = presentationConfig.isTv && isChromeFocused
-    val effectiveTopBarOffset = if (isChromeOffsetFromCurrentDestination && shouldUseMaterialTopBarScroll) {
-        if (shouldRevealChromeForFocus) 0f else topAppBarState.heightOffset
+    // Read the same space- and owner-scoped scroll state through push, seek, cancel and pop.
+    val useOriginOffset = glassOriginChromeActive && offsetDestinationOwnerKey == chromeTopBarOwnerKey &&
+        offsetDestinationRoute == AppRouteNames.MAIN_SHELL
+    val useListOffset = isChromeOffsetFromCurrentDestination || useOriginOffset
+    val effectiveTopBarOffset = if (useListOffset && (shouldUseMaterialTopBarScroll || useOriginOffset) &&
+        !hasSelectionTopChrome && !shouldKeepTopBarPinned && !shouldRevealChromeForFocus
+    ) {
+        topAppBarState.heightOffset
     } else {
         0f
     }
     // Derived so composition subscribes to the destination-gated value, not to the raw offset:
     // while another destination owns the offset (transition in/out) the raw float is not read at
     // all, and consumers read this State lazily (deferred layout / effects) instead of at the root.
-    val effectiveBottomNavOffsetState = remember(bottomNavOffsetState, isChromeOffsetFromCurrentDestination) {
+    val effectiveBottomNavOffsetState = remember(bottomNavOffsetState, useListOffset) {
         derivedStateOf {
-            if (isChromeOffsetFromCurrentDestination) bottomNavOffsetState.floatValue else 0f
+            if (useListOffset) bottomNavOffsetState.floatValue else 0f
         }
     }
     val scrollAlpha = if (!isChromeVisible) 0f else {
@@ -977,7 +1033,7 @@ fun KototoroApp(
     }
     val shouldKeepTabsExpandedWhenCollapsed = layeredTopBarOverrideState?.keepTabsExpandedWhenCollapsed == true
     val shouldKeepTabsVisible = shouldKeepTabsExpandedWhenCollapsed &&
-        !isDetailsChromeTransitionPending &&
+        (!isDetailsChromeTransitionPending || glassOriginChromeActive) &&
         topTabsOverrideState != null &&
         isChromeVisible
     val effectiveChromeAlphaTarget = if (shouldKeepTabsVisible || shouldRevealChromeForFocus) {
@@ -987,14 +1043,14 @@ fun KototoroApp(
     }
     val animatedChromeAlpha by animateFloatAsState(
         targetValue = effectiveChromeAlphaTarget,
-        animationSpec = if (suppressSpaceContentMotion) {
+        animationSpec = if (suppressSpaceContentMotion || glassOriginChromeActive) {
             snap()
         } else {
             tween(durationMillis = MainNavigationMotion.ChromeAlphaMillis)
         },
         label = "chrome_alpha",
     )
-    val chromeAlpha = if (suppressSpaceContentMotion) effectiveChromeAlphaTarget else animatedChromeAlpha
+    val chromeAlpha = if (suppressSpaceContentMotion || glassOriginChromeActive) effectiveChromeAlphaTarget else animatedChromeAlpha
     val isHomeRoute = chromeTopLevelKey == HomeNavKey
     val supportsDisplayModeMenu = chromeTopLevelKey.supportsDisplayModeMenu()
     val supportsGridSizeSlider = chromeTopLevelKey.supportsGridSizeSlider()
@@ -1033,12 +1089,9 @@ fun KototoroApp(
         statusBarHeightPx + with(density) { interfaceStyleTokens.mainTopBarHeight.roundToPx() },
     )
     val maxCollapsePx = (reservedTopBarHeightPx - statusBarHeightPx).coerceAtLeast(0)
-    val contentTopInsetPx = if (shouldReserveChromeInsets) {
-        (reservedTopBarHeightPx + effectiveTopBarOffset).toInt()
-            .coerceIn(maxCollapsePx, reservedTopBarHeightPx)
-    } else {
-        0
-    }
+    val listTopInsetPx = (reservedTopBarHeightPx + effectiveTopBarOffset).toInt()
+        .coerceIn(maxCollapsePx, reservedTopBarHeightPx)
+    val contentTopInsetPx = if (shouldReserveChromeInsets) listTopInsetPx else 0
     val layoutDirection = LocalLayoutDirection.current
     val displayCutoutPadding = WindowInsets.displayCutout.asPaddingValues()
     val displayCutoutStartDp = displayCutoutPadding.calculateStartPadding(layoutDirection)
@@ -1058,13 +1111,12 @@ fun KototoroApp(
                 extraPinnedBottomInsetPx
         }
     }
-    val contentBottomInsetPx = if (!shouldReserveChromeInsets) {
-        0
-    } else if (isLandscapeNavigation) {
+    val listBottomInsetPx = if (isLandscapeNavigation) {
         navigationBarHeightPx
     } else {
         maxOf(visibleBottomNavInsetPx, navigationBarHeightPx)
     }
+    val contentBottomInsetPx = if (shouldReserveChromeInsets) listBottomInsetPx else 0
     val visibleStartInsetDp = with(density) {
         if (isLandscapeNavigation) {
             bottomNavHeightPx.toFloat().toDp()
@@ -1085,6 +1137,7 @@ fun KototoroApp(
         currentTopBarOwnerKey = currentTopBarOwnerKey,
         currentTopLevelKey = currentTopLevelKey,
         shouldUseMaterialTopBarScroll = shouldUseMaterialTopBarScroll,
+        preserveListOffset = glassMotion != null && !glassMotion.reduced && currentNavStack.getOrNull(1) is DetailsNavKey,
         isChromeOffsetFromCurrentDestination = isChromeOffsetFromCurrentDestination,
         navigationSpaceId = navigationSpaceId,
         isLandscapeNavigation = isLandscapeNavigation,
@@ -1100,7 +1153,7 @@ fun KototoroApp(
 
     KototoroTheme(cornerRadius = cornerRadius) {
         val isIosStyle = LocalInterfaceStyle.current == InterfaceStyle.IOS
-        val isReducedMotion = isReducedVisualEffectsEnabled || context.animatorDurationScale == 0f
+        val isReducedMotion = reducedMotion
         val isLandscapeOrientation = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val useIosFloatingContinueBar = shouldUseIosFloatingContinueBar(
             isIosStyle = isIosStyle,
@@ -1220,9 +1273,13 @@ fun KototoroApp(
                 }
             }
         }
+        // Predictive Back measures the previous entry before the details transition
+        // reports its new target. A zero-inset first measure shifts the flying cover by
+        // the full toolbar or continue-bar height on the next frame. Only the list uses this padding.
+        val reserveListInsets = shouldReserveChromeInsets || glassDetailsActive
         // A short list may reach its end before the scroll threshold can collapse the bar.
         // Reserve its expanded footprint for the whole morph; only hiding the nav releases it.
-        val accessoryInsetPx = if (useIosFloatingContinueBar && shouldReserveChromeInsets) {
+        val accessoryInsetPx = if (useIosFloatingContinueBar && reserveListInsets) {
             resolveContinueBarOverlayClearancePx(
                 collapseProgress = 0f,
                 expandedBarHeightPx = expandedContinueBarHeightPx,
@@ -1233,11 +1290,11 @@ fun KototoroApp(
         } else {
             0
         }
-        val contentPadding = remember(contentTopInsetPx, contentBottomInsetPx, accessoryInsetPx, density) {
+        val contentPadding = remember(reserveListInsets, listTopInsetPx, listBottomInsetPx, accessoryInsetPx, density) {
             with(density) {
                 androidx.compose.foundation.layout.PaddingValues(
-                    top = contentTopInsetPx.toDp(),
-                    bottom = (contentBottomInsetPx + accessoryInsetPx).toDp(),
+                    top = if (reserveListInsets) listTopInsetPx.toDp() else 0.dp,
+                    bottom = if (reserveListInsets) (listBottomInsetPx + accessoryInsetPx).toDp() else 0.dp,
                 )
             }
         }
@@ -1350,7 +1407,12 @@ fun KototoroApp(
                 }
             }
             val mainShellChrome: @Composable BoxScope.() -> Unit = {
-                if (shouldShowChrome || isChromeVisible || chromeAlpha > 0f) {
+                val shouldMountMainShellChrome = if (glassMotion != null && !glassMotion.reduced && glassDetailsActive) {
+                    glassOriginChromeVisible
+                } else {
+                    shouldShowChrome || isChromeVisible || chromeAlpha > 0f
+                }
+                if (shouldMountMainShellChrome) {
                     if (!isImmersiveRoute) {
                         val glassPrefs = LocalGlassPrefs.current
                         val isTopImmersiveEdge = glassPrefs?.isTopImmersiveEdgeEnabled ?: true
@@ -1489,6 +1551,7 @@ fun KototoroApp(
                         verticalBarActions = verticalBarActions,
                         effectiveTopBarOffset = effectiveTopBarOffset,
                         chromeAlpha = chromeAlpha,
+                        glassOriginChromeActive = glassOriginChromeActive,
                         searchOverlayFadeProvider = searchOverlayFadeProvider,
                         onChromeFocusChanged = { focused -> isChromeFocused = focused },
                         onTopBarHeightMeasured = { newHeight ->
@@ -1617,6 +1680,7 @@ fun KototoroApp(
                         chromeSharedTransitionScope = chromeSharedTransitionScope,
                         heroTransitionInProgress = heroTransitionInProgress,
                         isDetailsChromeTransitionPending = isDetailsChromeTransitionPending,
+                        glassOriginChromeActive = glassOriginChromeActive,
                         effectiveBottomNavOffset = { effectiveBottomNavOffsetState.value },
                         onLandscapeRailInteractingChange = { isLandscapeRailInteracting = it },
                         onBottomNavHeightMeasured = { newHeight ->
@@ -1738,6 +1802,7 @@ fun KototoroApp(
                         )
                     }
                     CompositionLocalProvider(
+                        LocalGlassDetailsMotion provides glassMotion,
                         // `…InProgress` stays false on purpose: it gates the details-cover
                         // freeze in DetailsCoverFrame, parked back since 1f70d606a. The
                         // phase itself is delivered so the home hero carousel can hold the
@@ -1782,7 +1847,7 @@ fun KototoroApp(
                                         // shared-element settle. Dropped in the nav3 flattening (e637a98fd), which
                                         // left the return cover un-frozen and visibly two-stepped.
                                         onDetailsReturnTransitionRequested = {
-                                            if (effectiveSharedElementTransitionsEnabled) {
+                                            if (effectiveSharedElementTransitionsEnabled && glassMotion == null) {
                                                 chromeState.setDetailsChromeTransitionPending(true)
                                                 chromeState.setHeroTransitionPhase(HeroTransitionPhase.ReturningFromDetails)
                                                 chromeState.setLastHeroTransitionStartedAtMs(heroTransitionTimestampMs())
@@ -2266,6 +2331,7 @@ private fun KototoroAppChromeEffects(
     currentTopBarOwnerKey: String?,
     currentTopLevelKey: TopLevelNavKey?,
     shouldUseMaterialTopBarScroll: Boolean,
+    preserveListOffset: Boolean,
     isChromeOffsetFromCurrentDestination: Boolean,
     navigationSpaceId: SpaceId,
     isLandscapeNavigation: Boolean,
@@ -2366,9 +2432,9 @@ private fun KototoroAppChromeEffects(
             chromeState.setLastChromeTopBarOwnerKey(currentTopBarOwnerKey)
         }
     }
-    LaunchedEffect(shouldUseMaterialTopBarScroll, topAppBarState) {
+    LaunchedEffect(shouldUseMaterialTopBarScroll, preserveListOffset, topAppBarState) {
         chromeState.setMaterialTopBarScrollEnabled(shouldUseMaterialTopBarScroll)
-        if (!shouldUseMaterialTopBarScroll) {
+        if (!shouldUseMaterialTopBarScroll && !preserveListOffset) {
             topAppBarState.heightOffset = 0f
         }
     }

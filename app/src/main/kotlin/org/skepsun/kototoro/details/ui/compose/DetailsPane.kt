@@ -1,6 +1,7 @@
 package org.skepsun.kototoro.details.ui.compose
 
 
+import androidx.compose.animation.EnterExitState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -29,6 +30,7 @@ import androidx.compose.ui.platform.LocalDensity
 
 import androidx.compose.ui.unit.dp
 import org.skepsun.kototoro.core.ui.compose.CompactTopBarHorizontalPadding
+import org.skepsun.kototoro.core.ui.compose.LocalNavAnimatedVisibilityScope
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.BackdropQuality
 import com.kyant.backdrop.BottomClippedBackdrop
@@ -258,6 +260,7 @@ internal fun DetailsPaneContent(
                         if (isModernDetailsDockEnabled) {
                             Modifier
                                 .padding(top = modernPanelTopPadding)
+                                .detailsReveal(RevealGroup.Dock)
                                 .graphicsLayer {
                                     val modernPanelRevealProgress = if (!showCollapsedHandle) {
                                         1f
@@ -280,6 +283,11 @@ internal fun DetailsPaneContent(
                 backdropOverride = panelBackdrop,
                 pressFeedbackEnabled = DETAILS_PANE_PRESS_FEEDBACK_ENABLED,
             ) {
+                // The collapsed panel is unplaced. Keep its pager and collectors
+                // out of the entry composition, then retain them across collapses.
+                if (LocalDetailsReveal.current != null && !panelVisible &&
+                    LocalNavAnimatedVisibilityScope.current?.transition?.currentState == EnterExitState.PreEnter
+                ) return@GlassSurface
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -332,9 +340,12 @@ internal fun DetailsPaneContent(
                 }
             }
             if (isModernDetailsDockEnabled) {
+                // Fade only the row while collapsed. An alpha layer around the
+                // entire translated pane would allocate a screen-sized buffer.
                 actionsRow(
                     Modifier
                         .fillMaxWidth()
+                        .detailsReveal(RevealGroup.Dock)
                         .padding(
                             horizontal = CompactTopBarHorizontalPadding - DetailsDockContentHorizontalPadding,
                         )

@@ -80,6 +80,8 @@ import org.skepsun.kototoro.core.ui.compose.HorizontalRailAnimatedVisibility
 import org.skepsun.kototoro.core.ui.compose.HeroCoverSnapshotStore
 import org.skepsun.kototoro.core.ui.compose.LocalNavAnimatedVisibilityScope
 import org.skepsun.kototoro.core.ui.compose.LocalSharedTransitionScope
+import org.skepsun.kototoro.core.ui.compose.listCoverElement
+import org.skepsun.kototoro.core.ui.compose.returningCover
 import org.skepsun.kototoro.core.ui.compose.contentCoverSharedKey
 import org.skepsun.kototoro.core.ui.compose.rememberRailAnimationFactor
 import org.skepsun.kototoro.core.ui.compose.rememberHorizontalRailScrollIntensity
@@ -410,10 +412,7 @@ private fun HomeListRailRowItem(
             .then(
                 if (sharedTransitionScope != null && animatedVisibilityScope != null) {
                     with(sharedTransitionScope) {
-                        Modifier.sharedElement(
-                            rememberSharedContentState(key = sharedElementKey),
-                            animatedVisibilityScope = animatedVisibilityScope,
-                        )
+                        listCoverElement(sharedElementKey, animatedVisibilityScope, coverRadius)
                     }
                 } else Modifier
             ),
@@ -421,6 +420,7 @@ private fun HomeListRailRowItem(
             if (imageRequest != null) {
                 AsyncImage(
                     model = imageRequest,
+                    placeholder = returningCover(sharedElementKey),
                     contentDescription = content.title,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,

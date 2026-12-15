@@ -35,6 +35,8 @@ import org.skepsun.kototoro.core.ui.compose.CompactTopBarHorizontalPadding
 import org.skepsun.kototoro.core.ui.compose.LocalHeroTransitionInProgress
 import org.skepsun.kototoro.core.ui.compose.LocalNavAnimatedVisibilityScope
 import org.skepsun.kototoro.core.ui.compose.LocalSharedTransitionScope
+import org.skepsun.kototoro.core.ui.compose.listCoverElement
+import org.skepsun.kototoro.core.ui.compose.returningCover
 import org.skepsun.kototoro.core.ui.compose.HeroCoverSnapshotStore
 import org.skepsun.kototoro.core.ui.compose.logHeroTransition
 import org.skepsun.kototoro.core.ui.compose.sharedCoverMemoryCacheKey
@@ -99,10 +101,7 @@ internal fun TrackingCompactPoster(
                 .then(
                     if (sharedTransitionScope != null && animatedVisibilityScope != null) {
                         with(sharedTransitionScope) {
-                            Modifier.sharedElement(
-                                rememberSharedContentState(key = sharedElementKey),
-                                animatedVisibilityScope = animatedVisibilityScope,
-                            )
+                            listCoverElement(sharedElementKey, animatedVisibilityScope)
                         }
                     } else Modifier
                 )
@@ -111,6 +110,7 @@ internal fun TrackingCompactPoster(
         ) {
             AsyncImage(
                 model = imageRequest,
+                placeholder = returningCover(sharedElementKey),
                 contentDescription = item.title,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),

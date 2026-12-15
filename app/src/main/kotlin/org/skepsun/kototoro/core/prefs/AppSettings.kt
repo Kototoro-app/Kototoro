@@ -2021,6 +2021,10 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
             prefs.edit { putEnumValue(KEY_LIST_TO_DETAILS_TRANSITION, value) }
         }
 
+    var detailsTransitionSpeedPercent: Int
+        get() = prefs.getSafeInt(KEY_DETAILS_TRANSITION_SPEED, 100).coerceIn(DETAILS_TRANSITION_SPEED_RANGE)
+        set(value) = prefs.edit { putInt(KEY_DETAILS_TRANSITION_SPEED, value.coerceIn(DETAILS_TRANSITION_SPEED_RANGE)) }
+
     var isReducedVisualEffectsEnabled: Boolean
         get() = prefs.getBoolean(KEY_REDUCED_VISUAL_EFFECTS, false)
         set(value) = prefs.edit { putBoolean(KEY_REDUCED_VISUAL_EFFECTS, value) }
@@ -3904,6 +3908,8 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_SHOW_SOURCE_ON_CARDS = "show_source_on_cards"
         const val KEY_SHARED_ELEMENT_TRANSITIONS = "shared_element_transitions"
         const val KEY_LIST_TO_DETAILS_TRANSITION = "list_to_details_transition"
+        const val KEY_DETAILS_TRANSITION_SPEED = "details_transition_speed_percent"
+        val DETAILS_TRANSITION_SPEED_RANGE = 50..200
         const val KEY_UPDATES_UNSTABLE = "updates_unstable"
         const val KEY_TIPS_CLOSED = "tips_closed"
         const val KEY_SSL_BYPASS = "ssl_bypass"

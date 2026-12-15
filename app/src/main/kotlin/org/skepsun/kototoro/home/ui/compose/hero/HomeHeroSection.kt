@@ -76,6 +76,7 @@ import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
 import org.skepsun.kototoro.core.ui.compose.HeroCoverSnapshotStore
 import org.skepsun.kototoro.core.ui.compose.LocalNavAnimatedVisibilityScope
 import org.skepsun.kototoro.core.ui.compose.LocalSharedTransitionScope
+import org.skepsun.kototoro.core.ui.compose.listCoverElement
 import org.skepsun.kototoro.core.ui.compose.contentCoverSharedKey
 import org.skepsun.kototoro.core.ui.compose.unclippedBoundsInWindow
 import org.skepsun.kototoro.core.model.isNsfw
@@ -463,10 +464,7 @@ private fun HomeHeroPoster(
             .then(
                 if (sharedTransitionScope != null && animatedVisibilityScope != null) {
                     with(sharedTransitionScope) {
-                        Modifier.sharedElement(
-                            rememberSharedContentState(key = snapshotKey),
-                            animatedVisibilityScope = animatedVisibilityScope,
-                        )
+                        listCoverElement(snapshotKey, animatedVisibilityScope)
                     }
                 } else Modifier,
             )

@@ -1058,6 +1058,7 @@ private fun DetailsScreenContent(
         isReducedVisualEffectsEnabled
     }
     val routeLayerBackdrop = LocalLiquidGlassLayerBackdrop.current
+    val reveal = rememberDetailsReveal()
     val routeTransition = LocalNavAnimatedVisibilityScope.current?.transition
     val baseDetailsSurfaceColor = MaterialTheme.colorScheme.surface.copy(alpha = 1f)
     val dominantCoverColor = rememberCoverDominantColor(
@@ -1205,6 +1206,7 @@ private fun DetailsScreenContent(
     }
 
     CompositionLocalProvider(
+        LocalDetailsReveal provides reveal,
         LocalLiquidGlassBackdrop provides detailsBackgroundBackdrop,
         LocalLiquidGlassLayerBackdrop provides detailsBackgroundBackdrop,
     ) {
@@ -1214,14 +1216,18 @@ private fun DetailsScreenContent(
                 .then(routeLiquidGlassSourceModifier)
                 .graphicsLayer {
                     // The wide panes and shared cover already have their own layers on both legs.
-                    compositingStrategy = if (!isWideAdaptiveLayout && routeTransition != null &&
+                    compositingStrategy = if (reveal == null && !isWideAdaptiveLayout && routeTransition != null &&
                         (routeTransition.currentState != routeTransition.targetState || routeTransition.isRunning)
                     ) CompositingStrategy.Offscreen else CompositingStrategy.Auto
                 },
         ) {
+            if (reveal != null) {
+                Box(Modifier.matchParentSize().dimOrigin(reveal).background(baseDetailsSurfaceColor))
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .detailsReveal(RevealGroup.Artwork)
                     .then(detailsBackgroundSourceModifier),
             ) {
                 Box(
@@ -1339,6 +1345,7 @@ private fun DetailsScreenContent(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .detailsReveal(RevealGroup.Toolbar)
                             .statusBarsPadding()
                             .height(interfaceStyleTokens.mainTopBarHeight)
                             .padding(
@@ -1675,6 +1682,7 @@ private fun DetailsScreenContent(
                                 (interfaceStyleTokens.mainTopBarHeight - interfaceStyleTokens.topBarButtonSize) / 2
                             Surface(
                                 modifier = paneModifier
+                                    .detailsReveal(RevealGroup.Dock)
                                     .padding(
                                         top = widePaneTopPadding,
                                         bottom = navigationBarBottomPadding,
@@ -1926,6 +1934,7 @@ private fun DetailsScreenContent(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
                             .fillMaxWidth()
+                            .then(if (isModernDetailsDockEnabled) Modifier else Modifier.detailsReveal(RevealGroup.Dock))
                             .zIndex(1f),
                     ) {
                                 CompositionLocalProvider(
@@ -2021,6 +2030,7 @@ private fun DetailsScreenContent(
                     progress = edgeProgress,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
+                        .detailsReveal(RevealGroup.Artwork)
                         .fillMaxWidth(),
                 )
             }
@@ -2029,6 +2039,7 @@ private fun DetailsScreenContent(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
+                        .detailsReveal(RevealGroup.Artwork)
                         .graphicsLayer { alpha = edgeProgress() },
                     height = detailsTopImmersiveHeight + ImmersiveEdgeFeatherExtension,
                     color = detailsImmersiveBase.copy(

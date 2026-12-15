@@ -2,6 +2,8 @@ package org.skepsun.kototoro.main.ui.navigation3
 
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -10,6 +12,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import org.skepsun.kototoro.core.ui.compose.GlassDetailsMotion
 import org.skepsun.kototoro.main.ui.compose.MainNavigationMotion
 
 /**
@@ -92,6 +95,21 @@ internal object KototoroMotionCatalog {
                 ) + fadeOut(tween(MainNavigationMotion.DetailsPopExitFadeOutMillis, easing = LinearEasing))
                 )
         },
+    )
+
+    // Keep the list stationary and alive under the details backdrop. The child visibility
+    // transition supplies the clock, including during interactive Back.
+    private fun stationary(scope: AnimatedContentTransitionScope<*>): ContentTransform = with(scope) {
+        EnterTransition.None togetherWith ExitTransition.KeepUntilTransitionsFinished
+    }
+
+    fun glassDetails(motion: GlassDetailsMotion): KototoroMotionPreset =
+        if (motion.reduced) reducedReveal else stagedReveal
+
+    private val stagedReveal = preset(enter = ::stationary, pop = ::stationary)
+    private val reducedReveal = preset(
+        enter = { EnterTransition.None togetherWith ExitTransition.None },
+        pop = { EnterTransition.None togetherWith ExitTransition.None },
     )
 
     private val fade: FiniteAnimationSpec<Float> = tween(MainNavigationMotion.FadeMillis, easing = LinearEasing)
