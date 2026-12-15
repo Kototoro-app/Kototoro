@@ -35,6 +35,8 @@ import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import org.skepsun.kototoro.reader.ui.pager.ReaderUiState
 import org.skepsun.kototoro.scrobbling.discord.data.DiscordRepository
 import java.io.File
+import java.net.URI
+import java.net.URISyntaxException
 import java.util.Collections
 import javax.inject.Inject
 
@@ -92,14 +94,23 @@ internal fun buildDiscordButtons(
     candidates: List<Pair<String, String>>,
 ): List<Map<String, String>> = candidates.mapNotNull { (label, url) ->
     val trimmedUrl = url.trim()
-    val isHttp = trimmedUrl.startsWith("http://", ignoreCase = true) ||
-        trimmedUrl.startsWith("https://", ignoreCase = true)
-    if (label.isNotBlank() && label.utf8Size() <= BUTTON_TEXT_LIMIT && isHttp) {
+    if (label.isNotBlank() && label.utf8Size() <= BUTTON_TEXT_LIMIT && isDiscordButtonUrl(trimmedUrl)) {
         mapOf("name" to label, "url" to trimmedUrl)
     } else {
         null
     }
 }.take(2)
+
+// Match OAuth2-RPC's URI syntax check before passing optional source links to the SDK.
+private fun isDiscordButtonUrl(url: String): Boolean {
+    val uri = try {
+        URI(url)
+    } catch (_: URISyntaxException) {
+        return false
+    }
+    return (uri.scheme.equals("http", ignoreCase = true) || uri.scheme.equals("https", ignoreCase = true)) &&
+        !uri.rawAuthority.isNullOrBlank()
+}
 
 @ViewModelScoped
 class DiscordRpc @Inject constructor(

@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.scrobbling.discord.ui
 
+import com.discord.oauth2rpc.structures.RichPresence
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
@@ -95,5 +96,30 @@ class DiscordRpcVideoTest {
         assertEquals("https://kototoro.app/manga/1", buttons[0]["url"])
         assertEquals("Watch on Source", buttons[1]["name"])
         assertEquals("http://example.com/anime/1", buttons[1]["url"])
+    }
+
+    @Test
+    fun `invalid optional source link leaves a valid button and presence metadata`() {
+        val valid = "https://example.com/works/Example%20Title"
+        val buttons = buildDiscordButtons(
+            listOf(
+                "Invalid source" to "https://example.com/works/Example Title",
+                "Watch on Source" to " $valid ",
+            ),
+        )
+
+        val presence = RichPresence().setDetails("Episode").setButtons(*buttons.toTypedArray())
+        assertEquals(listOf("Watch on Source"), presence.buttons)
+        assertEquals(listOf(valid), presence.metadata["button_urls"])
+        assertEquals("Episode", presence.details)
+    }
+
+    @Test
+    fun `missing host or relative link is omitted`() {
+        val buttons = buildDiscordButtons(
+            listOf("Incomplete" to "https://", "No host" to "https:///watch", "Relative" to "/works/12"),
+        )
+
+        assertEquals(emptyList<Map<String, String>>(), buttons)
     }
 }
