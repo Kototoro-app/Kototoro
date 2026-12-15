@@ -44,7 +44,6 @@ import org.skepsun.kototoro.core.model.getLocale
 import org.skepsun.kototoro.core.nav.ContentIntent
 import org.skepsun.kototoro.core.nav.ReaderIntent
 import org.skepsun.kototoro.core.os.AppShortcutManager
-import org.skepsun.kototoro.core.os.NetworkState
 import org.skepsun.kototoro.core.parser.ContentDataRepository
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.ReaderControl
@@ -127,7 +126,6 @@ class ReaderViewModel @Inject constructor(
     private val pageLoader: PageLoader,
     private val enhancementController: ReaderPageEnhancementController,
     private val chaptersLoader: ChaptersLoader,
-    private val networkState: NetworkState,
     private val appShortcutManager: AppShortcutManager,
     private val detailsLoadUseCase: DetailsLoadUseCase,
     private val historyUpdateUseCase: HistoryUpdateUseCase,
@@ -1233,15 +1231,6 @@ class ReaderViewModel @Inject constructor(
                                 onRedirectToReader.call(manga.copy(source = LocalNovelSource))
                                 return@FlowCollector
                             }
-                            if (contentType.isManga() &&
-                                savedStateHandle.get<Boolean>(ReaderIntent.EXTRA_CONTINUE_AFTER_LAST_PAGE) == true
-                            ) {
-                                // Only initial Continue Reading may advance; restore, bookmarks and explicit chapter taps do not.
-                                val resumedState = tryContinueAfterLastPage(manga, newState, initialPages.size)
-                                readingState.value = resumedState
-                                savedStateHandle[ReaderIntent.EXTRA_STATE] = resumedState
-                                savedStateHandle.remove<Boolean>(ReaderIntent.EXTRA_CONTINUE_AFTER_LAST_PAGE)
-                            }
                         } else {
                             val state = readingState.value!!
                             if (chaptersLoader.isChapterLocal(state.chapterId)) {
@@ -1661,18 +1650,6 @@ class ReaderViewModel @Inject constructor(
             }
         }
     }
-
-    private suspend fun tryContinueAfterLastPage(manga: Content, saved: ReaderState, pageCount: Int): ReaderState =
-        resumeAfterFinishedChapter(manga.chapters.orEmpty(), saved, pageCount) { chapterId ->
-            if (networkState.isOfflineOrRestricted() && !chaptersLoader.isChapterLocal(chapterId)) {
-                false
-            } else {
-                // If the successor fails to load, keep the chapter and pages we already opened.
-                runCatchingCancellable {
-                    chaptersLoader.loadSingleChapter(chapterId, keepCurrentOnEmpty = true)
-                }.getOrDefault(false)
-            }
-        }
 
     private suspend fun getStateFromIntent(manga: Content): ReaderState? {
         // check if we have at least some chapters loaded

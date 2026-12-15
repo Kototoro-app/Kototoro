@@ -10,6 +10,7 @@ import io.mockk.unmockkStatic
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.core.db.MangaDatabase
+import org.skepsun.kototoro.core.db.dao.HistoryDao
 import org.skepsun.kototoro.core.parser.ContentDataRepository
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.parsers.model.Content
@@ -64,7 +65,7 @@ class HistoryRepositoryUpdateIdentityTest {
                 force = true, finishedChapterIds = setOf(342L),
             )
 
-            coVerify { history.upsert(match<HistoryEntity> { it.mangaId == canonical.id && it.chapterId == 342L && it.page == 15 }) }
+            coVerify { history.upsert(match { it.mangaId == canonical.id && it.chapterId == 342L && it.page == 15 }) }
             coVerify(exactly = 1) { update(canonical, 342, 1f, setOf(342L)) }
             coVerify(exactly = 0) { update(readerWork, any(), any(), any()) }
         } finally {
