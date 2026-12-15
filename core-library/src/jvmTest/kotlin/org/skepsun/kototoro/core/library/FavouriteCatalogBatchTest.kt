@@ -10,6 +10,8 @@ import org.skepsun.kototoro.core.db.entity.TrackingSiteItemEntity
 import org.skepsun.kototoro.favourites.data.FavouriteCategoryEntity
 import org.skepsun.kototoro.favourites.data.FavouriteEntity
 import org.skepsun.kototoro.tracking.domain.confirmManualTrackingLink
+import org.skepsun.kototoro.scrobbling.common.data.ScrobblingEntity
+import org.skepsun.kototoro.tracking.domain.TitleKeys
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -100,4 +102,58 @@ class FavouriteCatalogBatchTest {
             db.close()
         }
     }
+
+    @Test
+    fun personalLibraryKeepsExistingProgressRejectsAmbiguityAndRevalidatesBeforeWriting() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder<MangaDatabase>().setDriver(BundledSQLiteDriver())
+            .setQueryCoroutineContext(Dispatchers.IO).build()
+        try {
+            val other = work.copy(id = 43, url = "/dup")
+            val named = work.copy(id = 44, url = "/manual", title = "Renamed", aliases = emptyList())
+            db.getFavouriteCategoriesDao().upsert(FavouriteCategoryEntity(1, 1, 1, "Test", "", false, true, 0))
+            val works = listOf(work, other, named)
+            works.forEach {
+                db.getMangaDao().upsert(MangaEntity(id = it.id, title = it.title, altTitles = null, url = it.url,
+                    publicUrl = "https://example.org${it.url}", rating = 0f, isNsfw = false, contentRating = null,
+                    coverUrl = "", largeCoverUrl = null, state = null, authors = null, source = it.source))
+                db.getFavouritesDao().upsert(FavouriteEntity(it.id, 1, 1, false, 1, 0, 1))
+            }
+            val dao = db.getTrackingSiteDao()
+            dao.confirmManualTrackingLink(2, 102, named.id, named.source, 1)
+            fun entry(id: Long, title: String, type: String = "manga") = PersonalLibraryEntry(
+                item(id).copy(title = title), ScrobblingEntity(2, id.toInt(), 0, id, "COMPLETED", 17, "note", 0.8f, type),
+                if (type == "anime") TrackerTitleKind.WATCH else TrackerTitleKind.READ,
+            )
+            val entries = listOf(entry(101, "book"), entry(102, "Other title"), entry(103, "book", "anime"))
+            val batch = FavouritePersonalLibrary(db)
+            val ambiguous = batch.preview(2, works, entries, TitleKeys::normalize)
+            assertEquals(listOf(named.id), ambiguous.map { it.candidate.work.id })
+            assertTrue(ambiguous.single().viaSiteLink)
+            assertTrue(db.getScrobblingDao().findAllByScrobbler(2).isEmpty())
+            val unambiguous = batch.preview(2, listOf(work, named), entries, TitleKeys::normalize)
+            assertEquals(setOf(101L, 102L), unambiguous.map { it.candidate.item.remoteId }.toSet())
+            val retained = unambiguous.single { it.candidate.work.id == named.id }
+            assertEquals(1, batch.apply(listOf(retained)))
+            assertEquals(retained.entry.accountRow.copy(mangaId = named.id),
+                db.getScrobblingDao().findByLocalManga(2, named.id))
+            assertNull(db.getPreferencesDao().find(named.id))
+            // A confirmed personal-list binding does not exclude this work from another site's public search.
+            val catalog = FavouriteCatalogBatch(db)
+            val otherSite = catalog.preview(3, listOf(named)) {
+                listOf(item(104).copy(service = 3, title = named.title))
+            }
+            assertEquals(1, catalog.apply(otherSite.matches))
+            assertEquals(setOf(2, 3), SourceTracking(db).bindings(named.id).map { it.service }.toSet())
+            assertEquals(retained.entry.accountRow.copy(mangaId = named.id),
+                db.getScrobblingDao().findByLocalManga(2, named.id))
+            assertNull(db.getScrobblingDao().findByLocalManga(3, named.id))
+            assertNull(db.getPreferencesDao().find(named.id))
+            db.getFavouritesDao().upsert(FavouriteEntity(work.id, 1, 1, false, 1, 2, 2))
+            assertEquals(0, batch.apply(unambiguous))
+            assertNull(db.getScrobblingDao().findByLocalManga(2, work.id))
+        } finally {
+            db.close()
+        }
+    }
+
 }

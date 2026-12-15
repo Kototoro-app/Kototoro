@@ -201,7 +201,7 @@ struct LibraryView: View {
             }
             .sheet(item: $trackingScope) { scope in
                 if let tracking = library.library?.tracking {
-                    LibraryTrackingSheet(works: scope.works, tracking: tracking)
+                    LibraryTrackingSheet(works: scope.works, tracking: tracking, accounts: library.trackingAccounts)
                 }
             }
             .sheet(item: $editor) { CategoryEditorSheet(editor: $0) }
@@ -808,13 +808,25 @@ private struct LibraryTrackingScope: Identifiable {
 private struct LibraryTrackingSheet: View {
     let works: [IosSourceContent]
     let tracking: IosTracking
+    @ObservedObject var accounts: TrackingAccountsModel
     @Environment(\.dismiss) private var dismiss
     @State private var preview: IosFavouritePreview?
+    @State private var personalPreview: IosPersonalFavouritePreview?
+    @State private var personalMode = false
+    @State private var personalSite: Int32?
     @State private var selected: Set<String> = []
     @State private var request: Task<Void, Never>?
     @State private var applying = false
     @State private var linked: Int?
     @State private var failure: String?
+
+    private var publicSites: [IosTrackingSite] {
+        tracking.sites.filter { site in works.contains { site.supports(mediaKind: $0.mediaKind) } }
+    }
+
+    private var personalSites: [IosTrackingSite] {
+        publicSites.filter { $0.supportsAccount && accounts.accounts[$0.id] != nil }
+    }
 
     var body: some View {
         NavigationStack {
@@ -822,62 +834,114 @@ private struct LibraryTrackingSheet: View {
                 if let failure { Text(failure).foregroundStyle(.secondary) }
                 if request != nil {
                     ProgressView()
-                } else if let preview {
-                    if let linked {
-                        Text("已关联 \(linked) 部作品")
+                } else if let linked {
+                    Text("已关联 \(linked) 部作品")
+                    if let preview { nextBatch(preview) }
+                } else if let personalPreview {
+                    if personalPreview.matches.isEmpty {
+                        Text("个人追踪列表中没有找到唯一匹配。")
                     } else {
-                        Text("已查询 \(Int(preview.searched)) · 失败 \(Int(preview.failed)) · 剩余 \(Int(preview.remaining))")
-                        if preview.matches.isEmpty {
-                            Text("本批没有唯一匹配的结果。")
-                        } else {
-                            Button(selected.count == preview.matches.count ? String(localized: "取消全选") : String(localized: "全选")) {
-                                selected = selected.count == preview.matches.count ? [] : Set(preview.matches.map(\.key))
-                            }
-                            ForEach(preview.matches, id: \.key) { match in
-                                Button {
-                                    if !selected.insert(match.key).inserted { selected.remove(match.key) }
-                                } label: {
-                                    HStack {
-                                        Image(systemName: selected.contains(match.key) ? "checkmark.circle.fill" : "circle")
-                                        VStack(alignment: .leading) {
-                                            Text(match.title)
-                                            Text("\(match.source) → \(match.remoteTitle) (#\(match.remoteId))")
-                                                .font(.caption).foregroundStyle(.secondary)
-                                        }
-                                    }
-                                }
-                                .accessibilityAddTraits(selected.contains(match.key) ? .isSelected : [])
-                            }
-                        }
+                        matches(personalPreview.matches)
                     }
-                    if preview.remaining > 0 && selected.isEmpty {
-                        Button("下一批") { search(preview.service, after: preview) }
+                } else if let preview {
+                    Text("已查询 \(Int(preview.searched)) · 失败 \(Int(preview.failed)) · 剩余 \(Int(preview.remaining))")
+                    if preview.matches.isEmpty {
+                        Text("本批没有唯一匹配的结果。")
+                    } else {
+                        matches(preview.matches)
+                    }
+                    nextBatch(preview)
+                } else if personalMode {
+                    Section {
+                        ForEach(personalSites, id: \.id) { site in
+                            Button(site.title) { searchPersonal(site.id) }
+                        }
+                    } header: {
+                        Text("仅匹配你已加入个人追踪列表的条目，不会修改网站上的状态或进度。")
                     }
                 } else {
                     Section {
-                        ForEach(tracking.sites.filter { site in works.contains { site.supports(mediaKind: $0.mediaKind) } }, id: \.id) { site in
+                        ForEach(publicSites, id: \.id) { site in
                             Button(site.title) { search(site.id, after: nil) }
                         }
                     } header: {
                         Text("无需登录。每批最多向所选网站查询 12 部未关联作品的标题，只在本机保存勾选的关联。")
                     }
+                    if !personalSites.isEmpty {
+                        Section {
+                            Button("从我的追踪列表匹配", systemImage: "person.crop.circle") { personalMode = true }
+                                .accessibilityIdentifier("library.personalTrackerList")
+                        }
+                    }
+                }
+                if request == nil, personalMode, let personalSite, linked == nil {
+                    Button("刷新作品库") { searchPersonal(personalSite) }
                 }
             }
-            .navigationTitle("批量关联追踪网站")
+            .navigationTitle(personalMode ? String(localized: "从我的追踪列表匹配") : String(localized: "批量关联追踪网站"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("关闭") { dismiss() }.disabled(applying)
+                    if personalMode {
+                        Button("返回") { backFromPersonal() }.disabled(request != nil)
+                    } else {
+                        Button("关闭") { dismiss() }.disabled(applying)
+                    }
                 }
-                if let preview, !selected.isEmpty {
+                if linked == nil, !selected.isEmpty {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("关联 \(selected.count) 部") { apply(preview) }.disabled(applying)
+                        Button("关联 \(selected.count) 部") { apply() }.disabled(request != nil)
                     }
                 }
             }
         }
+        .task { await accounts.prepare(tracking) }
         .interactiveDismissDisabled(applying)
         .onDisappear { request?.cancel() }
+    }
+
+    @ViewBuilder
+    private func nextBatch(_ page: IosFavouritePreview) -> some View {
+        if page.remaining > 0 && selected.isEmpty {
+            Button("下一批") { search(page.service, after: page) }
+        }
+    }
+
+    @ViewBuilder
+    private func matches(_ rows: [IosFavouriteMatch]) -> some View {
+        Button(selected.count == rows.count ? String(localized: "取消全选") : String(localized: "全选")) {
+            selected = selected.count == rows.count ? [] : Set(rows.map(\.key))
+        }
+        ForEach(rows, id: \.key) { match in
+            Button {
+                if !selected.insert(match.key).inserted { selected.remove(match.key) }
+            } label: {
+                HStack {
+                    Image(systemName: selected.contains(match.key) ? "checkmark.circle.fill" : "circle")
+                    VStack(alignment: .leading) {
+                        Text(match.title)
+                        Text("\(match.source) → \(match.remoteTitle) (#\(match.remoteId))")
+                            .font(.caption).foregroundStyle(.secondary)
+                        if match.viaSiteLink {
+                            Text("已在详情页关联到此条目").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            .accessibilityAddTraits(selected.contains(match.key) ? .isSelected : [])
+        }
+    }
+
+    private func backFromPersonal() {
+        failure = nil
+        linked = nil
+        selected.removeAll()
+        if personalSite != nil {
+            personalSite = nil
+            personalPreview = nil
+        } else {
+            personalMode = false
+        }
     }
 
     private func search(_ service: Int32, after previous: IosFavouritePreview?) {
@@ -893,13 +957,37 @@ private struct LibraryTrackingSheet: View {
         }
     }
 
-    private func apply(_ page: IosFavouritePreview) {
+    private func searchPersonal(_ service: Int32) {
+        personalSite = service
+        personalPreview = nil
+        failure = nil
+        linked = nil
+        selected.removeAll()
+        request = Task {
+            defer { request = nil }
+            do {
+                let result = try await accounts.previewPersonalFavourites(service: service, works: works)
+                guard !Task.isCancelled else { return }
+                selected = Set(result.matches.filter(\.viaSiteLink).map(\.key))
+                personalPreview = result
+            } catch {
+                if !Task.isCancelled { failure = error.localizedDescription }
+            }
+        }
+    }
+
+    private func apply() {
         applying = true
         failure = nil
+        let keys = Array(selected)
         request = Task {
             defer { applying = false; request = nil }
             do {
-                linked = try await tracking.applyFavouriteLinks(preview: page, keys: Array(selected)).intValue
+                if let personalPreview {
+                    linked = try await accounts.applyPersonalFavourites(preview: personalPreview, keys: keys)
+                } else if let preview {
+                    linked = try await tracking.applyFavouriteLinks(preview: preview, keys: keys).intValue
+                }
                 selected.removeAll()
             } catch {
                 failure = error.localizedDescription

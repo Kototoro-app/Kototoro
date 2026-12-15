@@ -43,7 +43,7 @@ import org.skepsun.kototoro.tracking.discovery.TrackingSeason
 import org.skepsun.kototoro.tracking.domain.TrackingDiscoveryCatalog
 import org.skepsun.kototoro.tracking.domain.TrackingDiscoverySection
 
-class IosFavouriteMatch internal constructor(candidate: FavouriteCandidate) {
+class IosFavouriteMatch internal constructor(candidate: FavouriteCandidate, val viaSiteLink: Boolean = false) {
     val key = candidate.work.id.toString()
     val title = candidate.work.title
     val source = candidate.work.source
@@ -52,7 +52,7 @@ class IosFavouriteMatch internal constructor(candidate: FavouriteCandidate) {
 }
 
 class IosFavouritePreview internal constructor(val service: Int, internal val value: FavouritePreview) {
-    val matches = value.matches.map(::IosFavouriteMatch)
+    val matches = value.matches.map { IosFavouriteMatch(it) }
     val searched = value.searched
     val failed = value.failed
     val remaining = value.remaining.size

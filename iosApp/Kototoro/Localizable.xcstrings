@@ -1,6 +1,150 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "从我的追踪列表匹配": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Match from my tracker list"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "從我的追蹤清單比對"
+          }
+        }
+      }
+    },
+    "刷新作品库": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh library"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新整理作品庫"
+          }
+        }
+      }
+    },
+    "已在详情页关联到此条目": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already linked to this entry in Details"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已在詳情頁連結至此項目"
+          }
+        }
+      }
+    },
+    "个人追踪列表中没有找到唯一匹配。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No unique matches in your tracker list."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "個人追蹤清單中找不到唯一相符項目。"
+          }
+        }
+      }
+    },
+    "仅匹配你已加入个人追踪列表的条目，不会修改网站上的状态或进度。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Matches only entries already in your tracker list. Status and progress on the site are unchanged."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只比對已加入個人追蹤清單的項目，不會更改網站上的狀態或進度。"
+          }
+        }
+      }
+    },
+    "作品库太大，暂时无法完成匹配。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The tracker list is too large to finish matching."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "作品庫太大，暫時無法完成比對。"
+          }
+        }
+      }
+    },
+    "网站返回了重复的作品库页面，请重试。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The tracker returned a repeated page. Please retry."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "網站傳回了重複的作品庫頁面，請重試。"
+          }
+        }
+      }
+    },
+    "读取作品库超时，请重试。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading your tracker list timed out. Please retry."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "讀取作品庫逾時，請重試。"
+          }
+        }
+      }
+    },
+    "账号已变更，请重新读取作品库。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connected account changed. Reload your tracker list."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "帳號已變更，請重新讀取作品庫。"
+          }
+        }
+      }
+    },
     "手动输入地址": {
       "localizations": {
         "en": {
