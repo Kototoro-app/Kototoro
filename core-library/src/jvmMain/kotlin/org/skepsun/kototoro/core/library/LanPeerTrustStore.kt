@@ -124,7 +124,7 @@ internal class LanPeerTrustStore(
             try {
                 authenticate(tcp, localIdentity, peerFingerprint, initiator).use { channel ->
                     val sources = enabledOnlineSources().toSet()
-                    var report = LanProgressImportResult(0, 0)
+                    var report = LanProgressImportResult(changed = 0)
                     LanProgressExchange.exchange(channel, initiator, export = {
                         requireGrant(peerFingerprint, transfer)
                         library.exportBatches(sources.intersect(enabledOnlineSources()))
