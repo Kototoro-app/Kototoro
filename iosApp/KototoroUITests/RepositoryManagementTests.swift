@@ -21,7 +21,18 @@ final class RepositoryManagementTests: XCTestCase {
             tabs.buttons[title].tap()
             XCTAssertTrue(tabs.buttons[title].isSelected, "\(title): \(app.debugDescription)")
             if let filter {
-                XCTAssertTrue(app.segmentedControls[filter].waitForExistence(timeout: 10), "\(title): \(app.debugDescription)")
+                let scope = app.segmentedControls[filter]
+                XCTAssertTrue(scope.waitForExistence(timeout: 10), "\(title): \(app.debugDescription)")
+                let language = app.descendants(matching: .any)["extension.language"].firstMatch
+                XCTAssertTrue(language.waitForExistence(timeout: 5), app.debugDescription)
+                XCTAssertGreaterThan(language.frame.minX, scope.frame.minX + 4, "Leave the rounded list edge clear")
+                XCTAssertGreaterThan(language.frame.width, language.frame.height, "Keep the language label horizontal")
+                if title == "源" {
+                    let screenshot = XCTAttachment(screenshot: app.screenshot())
+                    screenshot.name = "Sources with language capsule"
+                    screenshot.lifetime = .keepAlways
+                    add(screenshot)
+                }
             }
             // Switching lists never leaves the page: its own navigation bar stays on screen.
             XCTAssertTrue(app.navigationBars["仓库与扩展"].exists, app.debugDescription)
@@ -36,6 +47,32 @@ final class RepositoryManagementTests: XCTestCase {
         entry.tap()
         XCTAssertTrue(tabs.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(tabs.buttons["扩展"].isSelected)
+    }
+
+    @MainActor
+    func testSourceGroupCollapsesAndRestoresWithoutChangingSwitch() throws {
+        let app = XCUIApplication()
+        app.launch()
+        app.openSourceCatalog()
+        let entry = app.buttons["sources.repositories"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 30))
+        entry.tap()
+        app.openManagementTab("源")
+        let first = app.switches.matching(NSPredicate(format: "identifier BEGINSWITH %@", "source.toggle.")).firstMatch
+        guard first.waitForExistence(timeout: 15) else { throw XCTSkip("Requires an installed visible source") }
+        let row = app.switches[first.identifier]
+        let value = row.value as? String
+        let header = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "source.disclosure.")).firstMatch
+        XCTAssertTrue(header.waitForExistence(timeout: 5), app.debugDescription)
+        let disclosure = app.buttons[header.identifier]
+        disclosure.tap()
+        XCTAssertTrue(row.waitForNonExistence(timeout: 5), app.debugDescription)
+        app.openManagementTab("扩展")
+        app.openManagementTab("源")
+        XCTAssertFalse(row.exists)
+        disclosure.tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(row.value as? String, value)
     }
 
     /// A special entry keeps its own destination: the 内容源 footer opens the 源 list directly.
