@@ -9,6 +9,7 @@ import org.skepsun.kototoro.core.db.entity.TrackingSiteLinkEntity
 import org.skepsun.kototoro.core.db.entity.toContent
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.model.ContentType
+import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
 import org.skepsun.kototoro.tracking.animeoffline.data.AnimeOfflineRepository
 import org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteCatalog
@@ -17,6 +18,7 @@ import org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteItem
 import org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteMatchResult
 import org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteMatcher
 import org.skepsun.kototoro.tracking.discovery.domain.normalizeStrictTitleKey
+import org.skepsun.kototoro.tracking.discovery.domain.resolveCardContentType
 import org.skepsun.kototoro.tracking.discovery.domain.titleSimilarityScore
 import org.skepsun.kototoro.tracking.domain.confirmManualTrackingLink
 import javax.inject.Inject
@@ -36,6 +38,7 @@ class DefaultTrackingSiteMatcher @Inject constructor(
         content: Content,
         limit: Int,
         persistAutoMatch: Boolean,
+        contentType: ContentType,
     ): List<TrackingSiteMatchResult> = withContext(Dispatchers.Default) {
         if (!discoveryService.getCapabilities(service).supportsSearch) {
             return@withContext emptyList()
@@ -47,7 +50,12 @@ class DefaultTrackingSiteMatcher @Inject constructor(
             return@withContext listOf(linked.toMatchResult(content))
         }
 
-        if (content.source.contentType == ContentType.VIDEO || content.source.contentType == ContentType.HENTAI_VIDEO) {
+        val expected = when (contentType) {
+            ContentType.VIDEO, ContentType.HENTAI_VIDEO -> ContentType.VIDEO
+            ContentType.NOVEL, ContentType.HENTAI_NOVEL -> ContentType.NOVEL
+            else -> ContentType.MANGA
+        }
+        if (expected == ContentType.VIDEO) {
             val offlineMatches = animeOfflineRepository.matchLocalVideoContent(
                 service = service,
                 content = content,
@@ -60,11 +68,12 @@ class DefaultTrackingSiteMatcher @Inject constructor(
 
         val candidateQueries = buildCandidateQueries(content)
         val remoteCandidates = LinkedHashMap<Long, RemoteCandidate>()
-        for (query in candidateQueries) {
-            val items = runCatching {
-                discoveryService.search(TrackingSiteCatalog(service = service, query = query))
+        for (query in candidateQueries.take(2)) {
+            val items = runCatchingCancellable {
+                discoveryService.search(TrackingSiteCatalog(service = service, query = query, contentType = contentType))
             }.getOrDefault(emptyList())
             items.forEach { item ->
+                if (item.resolveCardContentType()?.let { it != expected } == true) return@forEach
                 val score = score(content, item)
                 val candidate = remoteCandidates[item.remoteId]
                 if (candidate == null || score > candidate.confidence) {
@@ -81,6 +90,7 @@ class DefaultTrackingSiteMatcher @Inject constructor(
                     )
                 }
             }
+            if (remoteCandidates.values.any { it.confidence == 1f }) break
         }
 
         val resultLimit = if (limit > 0) limit else SUGGESTION_LIMIT
@@ -95,7 +105,7 @@ class DefaultTrackingSiteMatcher @Inject constructor(
                     service = service,
                     remoteId = it.remoteId,
                     localContent = content,
-                    contentType = content.source.contentType,
+                    contentType = contentType,
                     confidence = it.confidence,
                     title = it.title,
                     url = it.url,

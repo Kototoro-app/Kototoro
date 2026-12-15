@@ -956,10 +956,7 @@ private fun DetailsScreenContent(
                 trackingPanelServiceId = action.service.id
                 detailsScreenState.setShowMetadataSourceDialog(true)
             }
-            is DetailsAction.BindTrackingMatch -> {
-                trackingPanelServiceId = action.match.service.id
-                detailsScreenState.setShowMetadataSourceDialog(true)
-            }
+            is DetailsAction.BindTrackingMatch -> viewModel.bindTrackingMatch(action.match)
             is DetailsAction.RemoveTrackingMatch -> {
                 trackingPanelServiceId = action.match.service.id
                 detailsScreenState.setShowMetadataSourceDialog(true)
