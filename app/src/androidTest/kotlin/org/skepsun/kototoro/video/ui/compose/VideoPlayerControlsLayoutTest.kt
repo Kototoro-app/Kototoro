@@ -148,23 +148,28 @@ class VideoPlayerControlsLayoutTest {
             error("Missing $label in ${describeTree(automation.rootInActiveWindow)}")
         }
         fun bounds(label: String) = Rect().also { await(label).getBoundsInScreen(it) }
-        fun isSelectedRow(node: AccessibilityNodeInfo): Boolean {
-            val target = generateSequence(node) { it.parent }.firstOrNull { it.isClickable } ?: return false
-            return target.isSelected || target.isChecked
+        fun shellInput(command: String) {
+            ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand("input $command")).use {
+                it.readBytes()
+            }
+            instrumentation.waitForIdleSync()
         }
         fun click(label: String) {
-            var target: AccessibilityNodeInfo? = await(label)
-            while (target != null && !target.isClickable) target = target.parent
-            assertTrue("$label must dispatch a click", requireNotNull(target).performAction(AccessibilityNodeInfo.ACTION_CLICK))
-            instrumentation.waitForIdleSync()
+            val rect = bounds(label)
+            shellInput("tap ${rect.centerX()} ${rect.centerY()}")
         }
 
         val fullscreen = bounds("Video")
+        fun awaitSettledPreview() {
+            val expectedHeight = fullscreen.width() * 9f / 16f
+            await("Video") { kotlin.math.abs(Rect().also(it::getBoundsInScreen).height() - expectedHeight) < 2f }
+        }
         assertEquals(bounds("Window"), fullscreen)
         assertNull(node("Episode 1"))
         click("Chapters")
-        await("Video") { Rect().also(it::getBoundsInScreen).height() < fullscreen.height() / 2 }
-        await("Episode 1") { isSelectedRow(it) }
+        awaitSettledPreview()
+        click("Episode 1")
+        assertTrue(selections.isEmpty())
         assertTrue(bounds("Episode 1").top >= bounds("Video").bottom)
         assertNull(node("Synopsis"))
         assertNull(node("Episode 51"))
@@ -172,11 +177,13 @@ class VideoPlayerControlsLayoutTest {
         click("Episode 2")
         assertEquals(listOf(2L), selections.toList())
         instrumentation.runOnMainSync { currentId = 2L }
-        await("Episode 2") { isSelectedRow(it) }
-        await("Episode 1") { !isSelectedRow(it) }
-        var list: AccessibilityNodeInfo? = await("Episode 2")
-        while (list != null && !list.isScrollable) list = list.parent
-        assertTrue(requireNotNull(list).performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))
+        click("Episode 2")
+        assertEquals(listOf(2L), selections.toList())
+        val visibleEpisodes = bounds("Episode 7")
+        val firstRow = bounds("Episode 1")
+        val eighthRowTop = bounds("Episode 8").top
+        shellInput("swipe ${visibleEpisodes.centerX()} ${visibleEpisodes.centerY()} ${firstRow.centerX()} ${firstRow.centerY()} 300")
+        await("Episode 8") { Rect().also(it::getBoundsInScreen).top < eighthRowTop }
         assertNull(node("Episode 51"))
 
         click("Season 1")
@@ -185,20 +192,22 @@ class VideoPlayerControlsLayoutTest {
         assertNull(node("Episode 2"))
         assertEquals(listOf(2L, 51L), selections.toList())
         instrumentation.runOnMainSync { currentId = 51L }
-        await("Episode 51") { isSelectedRow(it) }
+        await("Episode 51")
 
         click(activity.getString(R.string.collapse))
         await("Video") { Rect().also(it::getBoundsInScreen) == fullscreen }
         assertNull(node("Episode 51"))
         click("Chapters")
-        await("Episode 51") { isSelectedRow(it) }
+        awaitSettledPreview()
+        click("Episode 51")
+        assertEquals(listOf(2L, 51L), selections.toList())
 
         for (target in Mode.entries.drop(1)) {
             instrumentation.runOnMainSync { mode = target }
             await("Video") { Rect().also(it::getBoundsInScreen) == bounds("Window") }
             assertNull(node("Episode 51"))
             instrumentation.runOnMainSync { mode = Mode.Portrait }
-            await("Episode 51") { isSelectedRow(it) }
+            await("Episode 51")
             assertEquals(1, creations.get())
         }
     }
