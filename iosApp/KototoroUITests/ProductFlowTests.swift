@@ -431,13 +431,13 @@ final class ProductFlowTests: XCTestCase {
     func testChangeSourcePickerRequiresASelectionAndFiltersByName() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-space.enabled", "NO"]
+        app.launchArguments = ["-space.enabled", "NO", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
         app.launch()
         let tag = String(UUID().uuidString.prefix(6))
         // The fixture names its two sites by the run tag, so each run imports a distinct pair.
         let originSource = "使用排序\(tag)甲"
         let targetSource = "使用排序\(tag)乙"
-        importVideoSite(app, url: "http://127.0.0.1:8765/usage-sites.json?run=\(tag)", title: nil)
+        importVideoSite(app, url: "http://127.0.0.1:8765/usage-sites.json?run=\(tag)&grid=1", title: nil)
         // The browse catalog reads imported sites on launch; searching right after the back navigation misses them.
         app.terminate(); app.launch()
         app.openSourceCatalog()
@@ -447,7 +447,8 @@ final class ProductFlowTests: XCTestCase {
                                                       "source.JSON_TVBOX_", originSource)).firstMatch
         XCTAssertTrue(source.waitForExistence(timeout: 15), app.debugDescription); source.tap()
         let work = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "source.content.")).firstMatch
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                                  "source.content.", "测试动画")).firstMatch
         XCTAssertTrue(work.waitForExistence(timeout: 60), app.debugDescription)
         work.tap()
         XCTAssertTrue(app.staticTexts["details.title"].waitForExistence(timeout: 20), app.debugDescription)
@@ -491,6 +492,48 @@ final class ProductFlowTests: XCTestCase {
         XCTAssertTrue(app.buttons["清空选择"].waitForExistence(timeout: 5), "Reopening keeps the answer")
         app.buttons["取消"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["换源"].waitForExistence(timeout: 5), "Cancelling keeps the search screen")
+
+        let expand = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "sourceChange.expand.")).firstMatch
+        XCTAssertTrue(expand.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertEqual(expand.label, "8 个结果")
+        XCTAssertEqual(expand.value as? String, "已收起")
+        func card(_ title: String) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                                             "sourceChange.candidate.", title)).firstMatch
+        }
+        let first = card("测试动画 1")
+        let second = card("测试动画 2")
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        XCTAssertTrue(second.exists)
+        XCTAssertEqual(first.frame.minY, second.frame.minY, accuracy: 4)
+        XCTAssertFalse(card("测试动画 5").exists)
+        let compact = XCTAttachment(screenshot: app.screenshot())
+        compact.name = "Source change compact results"; compact.lifetime = .keepAlways; add(compact)
+
+        expand.tap()
+        let fourth = card("测试动画 4")
+        let opened = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            expand.value as? String == "已展开" && first.exists && second.exists && fourth.exists &&
+                abs(first.frame.minY - second.frame.minY) < 4 && fourth.frame.minY - first.frame.minY > 30
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [opened], timeout: 5), .completed, app.debugDescription)
+        let expanded = XCTAttachment(screenshot: app.screenshot())
+        expanded.name = "Source change expanded grid"; expanded.lifetime = .keepAlways; add(expanded)
+        let last = card("测试动画 8")
+        for _ in 0..<3 where !last.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(last.isHittable, "Vertical page scrolling reaches the last result")
+        for _ in 0..<3 where !expand.isHittable {
+            app.swipeDown()
+        }
+        XCTAssertTrue(expand.isHittable, app.debugDescription)
+        expand.tap()
+        XCTAssertTrue(card("测试动画 5").waitForNonExistence(timeout: 5))
+        XCTAssertEqual(expand.value as? String, "已收起")
+        first.tap()
+        XCTAssertTrue(app.navigationBars["确认换源"].waitForExistence(timeout: 10), app.debugDescription)
+
     }
 
     /// The scheduled update check (BackgroundUpdates.run, started by KOTOTORO_RUN_UPDATE_REFRESH) opens the shared
