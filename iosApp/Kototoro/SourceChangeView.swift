@@ -268,6 +268,7 @@ private struct SourceChangeResultsGrid: View {
                 .scrollIndicators(.hidden)
             }
         }
+        .navigationLinkIndicatorVisibility(.hidden)
         .accessibilityIdentifier("sourceChange.grid.\(group.id)")
     }
 
