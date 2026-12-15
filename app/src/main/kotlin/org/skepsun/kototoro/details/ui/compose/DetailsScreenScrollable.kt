@@ -51,6 +51,9 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import org.skepsun.kototoro.migration.data.FavouriteTitle
+import org.skepsun.kototoro.migration.ui.migrationTitle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -203,6 +206,8 @@ internal fun DetailsScrollableContent(
     content: org.skepsun.kototoro.parsers.model.Content?,
     isTemporaryReadOnly: Boolean,
     isWorkDetails: Boolean,
+    savedElsewhere: FavouriteTitle? = null,
+    onOpenFavourite: (Long) -> Unit = {},
     /** Inline source-health warning (message + Migrate), null when the source is fine. */
     sourceHealthNotice: String? = null,
     onMigrateSource: () -> Unit = {},
@@ -269,6 +274,15 @@ internal fun DetailsScrollableContent(
                     .fillMaxWidth()
                     .padding(horizontal = outerHorizontalPadding, vertical = 8.dp),
             )
+        }
+        if (savedElsewhere != null) {
+            TextButton(
+                onClick = { onOpenFavourite(savedElsewhere.id) },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = outerHorizontalPadding),
+            ) {
+                val source = org.skepsun.kototoro.core.model.ContentSource(savedElsewhere.source)
+                Text(stringResource(R.string.details_possible_favourite, source.migrationTitle()))
+            }
         }
         if (sourceHealthNotice != null) {
             DetailsSourceHealthNotice(

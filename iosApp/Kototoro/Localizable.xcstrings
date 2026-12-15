@@ -1,6 +1,70 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "可能已收藏其他来源的版本 · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Possible match in favourites · %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可能已收藏其他來源的版本 · %@"
+          }
+        }
+      }
+    },
+    "可能重复收藏": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Possible duplicate in favourites"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可能重複收藏"
+          }
+        }
+      }
+    },
+    "仍然收藏": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep both"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仍然收藏"
+          }
+        }
+      }
+    },
+    "收藏中已有「%@」（%@）。继续保存会保留不同来源的版本。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%1$@” (%2$@) is already in favourites. Saving will keep both versions."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收藏中已有「%1$@」（%2$@）。繼續儲存會保留不同來源的版本。"
+          }
+        }
+      }
+    },
     "%lld 个结果": {
       "localizations": {
         "en": {

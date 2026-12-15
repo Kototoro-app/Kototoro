@@ -155,7 +155,12 @@ class IosLibraryTest {
             try {
                 library.addCategory("甲"); library.addCategory("乙")
                 val ids = library.categories().map { it.id }
-                library.setCategories(further, listOf(ids[0])); library.setCategories(kept, listOf(ids[1]))
+                library.setCategories(further, listOf(ids[0]))
+                assertEquals(further.id, library.duplicates.savedElsewhere(listOf(kept))?.id)
+                assertNull(library.duplicates.savedElsewhere(listOf(video, near, further)))
+                assertEquals(setOf(further.id), library.favourites().map { it.content.id }.toSet())
+                library.setCategories(kept, listOf(ids[1]))
+                assertNull(library.duplicates.savedElsewhere(listOf(kept)))
                 library.setFavourite(video, true)
                 library.setFavourite(near, true)
                 library.recordPosition(further, further.chapters[2], 1, 10, 1000f)

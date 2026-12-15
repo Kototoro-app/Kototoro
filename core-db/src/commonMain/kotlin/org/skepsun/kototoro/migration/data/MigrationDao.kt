@@ -13,6 +13,15 @@ abstract class MigrationDao {
 
     @Query(
         """
+        SELECT manga_id AS id, source, content_type AS contentType, title, alt_title AS altTitles
+        FROM manga WHERE manga_id IN (SELECT manga_id FROM favourites WHERE deleted_at = 0)
+        ORDER BY manga_id
+        """,
+    )
+    abstract suspend fun findFavouriteTitles(): List<FavouriteTitle>
+
+    @Query(
+        """
         SELECT m.manga_id AS id, m.title AS title, m.alt_title AS altTitles, m.source AS source,
             m.content_type AS contentType, m.cover_url AS coverUrl, m.public_url AS publicUrl,
             (SELECT COUNT(*) FROM chapters c WHERE c.manga_id = m.manga_id) AS chaptersCount,
