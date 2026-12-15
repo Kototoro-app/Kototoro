@@ -230,54 +230,57 @@ struct SourceBrowseView: View {
 
     var body: some View {
         ScrollView {
-            categoryBar.disabled(selecting)
-            ContentCollection(runtime: model.runtime, items: model.contentItems, mode: mode,
-                              identifierPrefix: "source.content.", gridSize: gridSize,
-                              onItemAppear: { item in
-                                  // Ask for the next page about two screens early, so a fling does not hit the end
-                                  // and wait for the network there.
-                                  guard model.error == nil, model.items.suffix(12).contains(where: { $0.id == item.id })
-                                  else { return }
-                                  Task { await model.loadMore() }
-                              }, selectedKeys: onPick != nil ? [] : (selecting ? selectedKeys : nil),
-                              onSelect: { item in
-                                  if let onPick { onPick(item.content); return }
-                                  let key = ContentMarks.key(item.content)
-                                  if selectedKeys.contains(key) { selectedKeys.remove(key) }
-                                  else { selectedKeys.insert(key) }
-                              }) { item in
-                SourceDetailsView(runtime: model.runtime, content: item.content)
-            } actions: { item in
-                let favourited = item.marks.favourite
-                Button(favourited ? "整理收藏" : "收藏", systemImage: favourited ? "heart.fill" : "heart") {
-                    favouriteRequest = FavouriteCategoryRequest(contents: [item.content])
-                }
-                .accessibilityIdentifier("browse.favourite")
-                Button("选择多个", systemImage: "checkmark.circle") {
-                    searchPresented = false
-                    selectedKeys = [ContentMarks.key(item.content)]
-                    selecting = true
-                }
-                .accessibilityIdentifier("browse.select")
-                if favourited {
-                    Button("取消收藏", systemImage: "heart.slash", role: .destructive) {
-                        Task {
-                            do { try await library.setFavourite(item.content, favourite: false) }
-                            catch { showMessage(String(localized: "收藏失败"), SourceErrorText.describe(error)) }
+            // Keep the two outer gaps deliberate rather than adding implicit spacing.
+            VStack(spacing: 0) {
+                categoryBar.disabled(selecting)
+                ContentCollection(runtime: model.runtime, items: model.contentItems, mode: mode,
+                                  identifierPrefix: "source.content.", gridSize: gridSize,
+                                  onItemAppear: { item in
+                                      // Ask for the next page about two screens early, so a fling does not hit the end
+                                      // and wait for the network there.
+                                      guard model.error == nil, model.items.suffix(12).contains(where: { $0.id == item.id })
+                                      else { return }
+                                      Task { await model.loadMore() }
+                                  }, selectedKeys: onPick != nil ? [] : (selecting ? selectedKeys : nil),
+                                  onSelect: { item in
+                                      if let onPick { onPick(item.content); return }
+                                      let key = ContentMarks.key(item.content)
+                                      if selectedKeys.contains(key) { selectedKeys.remove(key) }
+                                      else { selectedKeys.insert(key) }
+                                  }) { item in
+                    SourceDetailsView(runtime: model.runtime, content: item.content)
+                } actions: { item in
+                    let favourited = item.marks.favourite
+                    Button(favourited ? "整理收藏" : "收藏", systemImage: favourited ? "heart.fill" : "heart") {
+                        favouriteRequest = FavouriteCategoryRequest(contents: [item.content])
+                    }
+                    .accessibilityIdentifier("browse.favourite")
+                    Button("选择多个", systemImage: "checkmark.circle") {
+                        searchPresented = false
+                        selectedKeys = [ContentMarks.key(item.content)]
+                        selecting = true
+                    }
+                    .accessibilityIdentifier("browse.select")
+                    if favourited {
+                        Button("取消收藏", systemImage: "heart.slash", role: .destructive) {
+                            Task {
+                                do { try await library.setFavourite(item.content, favourite: false) }
+                                catch { showMessage(String(localized: "收藏失败"), SourceErrorText.describe(error)) }
+                            }
                         }
                     }
-                }
-                if let url = URL(string: item.content.publicUrl), url.scheme?.hasPrefix("http") == true {
-                    ShareLink(item: url) { Label("分享", systemImage: "square.and.arrow.up") }
-                }
-                if isLocal {
-                    Button("删除文件", systemImage: "trash", role: .destructive) {
-                        Task {
-                            do {
-                                try await model.runtime.removeLocal(content: item.content)
-                                await model.reload()
-                            } catch {
-                                if !Task.isCancelled { showMessage(String(localized: "删除本地文件失败"), SourceErrorText.describe(error)) }
+                    if let url = URL(string: item.content.publicUrl), url.scheme?.hasPrefix("http") == true {
+                        ShareLink(item: url) { Label("分享", systemImage: "square.and.arrow.up") }
+                    }
+                    if isLocal {
+                        Button("删除文件", systemImage: "trash", role: .destructive) {
+                            Task {
+                                do {
+                                    try await model.runtime.removeLocal(content: item.content)
+                                    await model.reload()
+                                } catch {
+                                    if !Task.isCancelled { showMessage(String(localized: "删除本地文件失败"), SourceErrorText.describe(error)) }
+                                }
                             }
                         }
                     }
@@ -419,7 +422,8 @@ struct SourceBrowseView: View {
                     }
                 }
                 .padding(.horizontal)
-                .padding(.vertical, 6)
+                .padding(.top, 8)
+                .padding(.bottom, 10)
             }
         }
     }
