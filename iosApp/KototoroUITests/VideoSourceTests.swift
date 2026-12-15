@@ -48,6 +48,10 @@ final class VideoSourceTests: XCTestCase {
         feedback.tap()
         let publish = app.buttons["details.feedback.publish"]
         XCTAssertTrue(publish.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertFalse(app.textViews["tracking.community.editor"].exists)
+        let comment = app.switches["details.feedback.includeComment"]
+        XCTAssertTrue(comment.waitForExistence(timeout: 8), app.debugDescription)
+        comment.tap()
         XCTAssertTrue(app.textViews["tracking.community.editor"].exists)
         XCTAssertFalse(publish.isEnabled, "Publishing must require an explicitly selected destination")
     }

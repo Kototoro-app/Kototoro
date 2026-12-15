@@ -152,6 +152,7 @@ private struct DetailsFeedbackComposer: View {
 
     @State private var stars: Int32 = 0
     @State private var comment = ""
+    @State private var includesComment = false
     @State private var spoiler = false
     @State private var ratingSites: Set<Int32> = []
     @State private var commentSites: Set<Int32> = []
@@ -166,7 +167,9 @@ private struct DetailsFeedbackComposer: View {
     @AppStorage("community_share_sources") private var shareSources = true
 
     private static let nostr: Int32 = -1
-    private var bodyText: String { comment.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var bodyText: String {
+        includesComment ? comment.trimmingCharacters(in: .whitespacesAndNewlines) : ""
+    }
     private var commentBindings: [IosTrackingItem] {
         var seen: Set<Int32> = []
         return bindings.filter { item in
@@ -182,7 +185,7 @@ private struct DetailsFeedbackComposer: View {
         !sending && !tooLong && (!ratingSites.isEmpty || !commentSites.isEmpty) &&
             (ratingSites.isEmpty || stars > 0) &&
             (commentSites.isEmpty || !bodyText.isEmpty) &&
-            (submitted || bodyText.isEmpty || !commentSites.isEmpty)
+            (submitted || !includesComment || (!bodyText.isEmpty && !commentSites.isEmpty))
     }
 
     var body: some View {
@@ -202,21 +205,28 @@ private struct DetailsFeedbackComposer: View {
                 }
                 .disabled(submitted)
                 Section {
-                    TextEditor(text: $comment)
-                        .frame(minHeight: 100)
-                        .accessibilityIdentifier("tracking.community.editor")
-                    if community != nil {
-                        Toggle("Nostr", isOn: selected(Self.nostr, in: $commentSites)).disabled(identity == nil)
-                        if commentSites.contains(Self.nostr) {
-                            Toggle("包含剧透", isOn: $spoiler)
+                    Toggle("写评论", isOn: $includesComment)
+                        .accessibilityIdentifier("details.feedback.includeComment")
+                        .onChange(of: includesComment) { _, included in
+                            if !included { commentSites.removeAll() }
                         }
-                    }
-                    ForEach(commentBindings, id: \.service) { item in
-                        Toggle(item.siteTitle, isOn: selected(item.service, in: $commentSites))
-                    }
-                    if tooLong { Text("评论超过所选平台的字数限制").foregroundStyle(.red) }
-                    if !submitted && !bodyText.isEmpty && commentSites.isEmpty {
-                        Text("请选择评论发布平台").foregroundStyle(.secondary)
+                    if includesComment {
+                        TextEditor(text: $comment)
+                            .frame(minHeight: 100)
+                            .accessibilityIdentifier("tracking.community.editor")
+                        if community != nil {
+                            Toggle("Nostr", isOn: selected(Self.nostr, in: $commentSites)).disabled(identity == nil)
+                            if commentSites.contains(Self.nostr) {
+                                Toggle("包含剧透", isOn: $spoiler)
+                            }
+                        }
+                        ForEach(commentBindings, id: \.service) { item in
+                            Toggle(item.siteTitle, isOn: selected(item.service, in: $commentSites))
+                        }
+                        if tooLong { Text("评论超过所选平台的字数限制").foregroundStyle(.red) }
+                        if !submitted && !bodyText.isEmpty && commentSites.isEmpty {
+                            Text("请选择评论发布平台").foregroundStyle(.secondary)
+                        }
                     }
                     if commentSites.contains(Self.nostr) || ratingSites.contains(Self.nostr) {
                         Toggle("发布时附带来源", isOn: $shareSources)
