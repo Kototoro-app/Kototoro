@@ -3,6 +3,8 @@ package org.skepsun.kototoro.ios
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.skepsun.kototoro.migration.data.FavouriteTitle
+import org.skepsun.kototoro.migration.domain.CrossSourceFavourite
 import org.skepsun.kototoro.migration.data.LibraryRow
 import org.skepsun.kototoro.migration.domain.DuplicateGroupingRules
 import org.skepsun.kototoro.migration.domain.TitleMatchingRules
@@ -29,6 +31,19 @@ class IosDuplicateGroup internal constructor(val key: String, val entries: List<
 
 /** Android's library duplicate finder over the shared schema: grouping and merge rules are shared, not reimplemented. */
 class IosLibraryDuplicates internal constructor(private val library: IosLibrary) {
+
+    /** Only exact title keys, never the full library's pairwise fuzzy comparison. */
+    @Throws(Exception::class)
+    suspend fun savedElsewhere(contents: List<IosSourceContent>): IosSourceContent? = withContext(Dispatchers.Default) {
+        val candidates = contents.map { content ->
+            val value = content.value
+            FavouriteTitle(value.id, content.sourceName, content.contentType, value.title, value.altTitles.joinToString("\n"))
+        }
+        val match = CrossSourceFavourite.find(
+            candidates, library.database.getMigrationDao().findFavouriteTitles(), ::titleKeys, ::mediaKindOf,
+        ) ?: return@withContext null
+        library.records.findMany(listOf(match.id)).firstOrNull()?.let { IosSourceContent(it) }
+    }
 
     /**
      * Groups not dismissed by the user ([ignoredKeys]), entries best-first. With [fuzzy], titles at least [threshold]

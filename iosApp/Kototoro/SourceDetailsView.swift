@@ -396,6 +396,38 @@ struct SourceWorkDetailsView: View {
     @State private var browseInitialQuery: String?
     @State private var destinationGlobalSearchQuery: String?
     @State private var isFavourite = false
+    @State private var savedElsewhere: IosSourceContent?
+
+    private struct FavouriteLookup: Equatable {
+        let id: String
+        let title: String
+        let aliases: [String]
+        let revision: Int
+        let available: Bool
+    }
+
+    private var favouriteLookup: FavouriteLookup {
+        let item = model.details ?? model.content
+        return FavouriteLookup(id: item.id, title: item.title, aliases: item.altTitles,
+                               revision: library.recordsRevision, available: library.library != nil)
+    }
+
+    @ViewBuilder private var otherSourceNotice: some View {
+        if !isFavourite, let saved = savedElsewhere {
+            let source = sources.source(named: saved.sourceName)?.title
+                ?? library.missingSources.first { $0.key == saved.sourceName }?.title ?? saved.sourceName
+            Button { destinationDetails = saved } label: {
+                HStack {
+                    Label("可能已收藏其他来源的版本 · \(source)", systemImage: "heart.circle")
+                    Spacer()
+                    Image(systemName: "chevron.right").accessibilityHidden(true)
+                }
+                .font(.subheadline)
+            }
+            .accessibilityIdentifier("details.otherSourceFavourite")
+        }
+    }
+
     @State private var savingFavourite = false
     @State private var recordError: String?
     @State private var resume: IosReadingPosition?
@@ -638,6 +670,7 @@ struct SourceWorkDetailsView: View {
     private var detailsList: some View {
         List {
             header
+            otherSourceNotice
             if let recordError { Text(recordError).foregroundStyle(.red) }
             if model.isLoading && model.details == nil {
                 ProgressView("正在读取详情…").frame(maxWidth: .infinity)
@@ -717,6 +750,11 @@ struct SourceWorkDetailsView: View {
         .toolbar(headerReadVisible ? .hidden : .visible, for: .bottomBar)
         .detailsPresence()
         .modifier(DetailsBackdropModifier(artwork: .work(model.runtime, shownContent)))
+        .task(id: favouriteLookup) {
+            let item = model.details ?? model.content
+            let result = try? await library.library?.duplicates.savedElsewhere(contents: [item])
+            if !Task.isCancelled { savedElsewhere = result }
+        }
         .refreshable { await refreshDetails() }
         .overlay(alignment: .top) {
             if let toast = toastMessage {

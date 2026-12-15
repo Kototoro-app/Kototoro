@@ -92,6 +92,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import org.skepsun.kototoro.migration.data.FavouriteTitle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -595,6 +597,17 @@ private fun DetailsScreenContent(
     }
     val sourceHealth by duplicateViewModel.health.collectAsStateWithLifecycle()
     val isFavourite = favouriteCategories.isNotEmpty()
+    val previewContent = content?.takeIf { isWorkActionEnabled && !isFavourite }
+    var savedElsewhere by remember(previewContent?.id, previewContent?.source?.name) {
+        mutableStateOf<FavouriteTitle?>(null)
+    }
+    LaunchedEffect(lifecycleOwner, previewContent?.id, previewContent?.source?.name,
+        previewContent?.title, previewContent?.altTitles) {
+        val current = previewContent ?: return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            savedElsewhere = duplicateViewModel.preview(current)
+        }
+    }
     LaunchedEffect(content?.id, isFavourite) {
         val current = content ?: return@LaunchedEffect
         if (isFavourite) duplicateViewModel.loadHealth(current)
@@ -1614,6 +1627,8 @@ private fun DetailsScreenContent(
                                         content = content,
                                         isTemporaryReadOnly = isTemporaryReadOnly,
                                         isWorkDetails = isWorkDetails,
+                                        savedElsewhere = savedElsewhere,
+                                        onOpenFavourite = { appRouter.openDetails(it) },
                                         sourceHealthNotice = noticeMessage,
                                         onMigrateSource = onMigrateSource,
                                         onDisableSourceNotice = onDisableSourceNotice,
@@ -1838,6 +1853,8 @@ private fun DetailsScreenContent(
                                 content = content,
                                 isTemporaryReadOnly = isTemporaryReadOnly,
                                 isWorkDetails = isWorkDetails,
+                                savedElsewhere = savedElsewhere,
+                                onOpenFavourite = { appRouter.openDetails(it) },
                                 sourceHealthNotice = noticeMessage,
                                 onMigrateSource = onMigrateSource,
                                 onDisableSourceNotice = onDisableSourceNotice,

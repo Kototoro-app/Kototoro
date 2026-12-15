@@ -38,6 +38,11 @@ class DuplicateFavouriteViewModel @Inject constructor(
 
     val onSwitched = MutableEventFlow<Unit>()
 
+    // Keep previews independent of the pending add sheet, even when the user taps immediately.
+    suspend fun preview(content: Content) = kotlinx.coroutines.withContext(Dispatchers.Default) {
+        findDuplicates.preview(content)
+    }
+
     fun check(content: Content) {
         _duplicates.value = null
         launchJob(Dispatchers.Default) {

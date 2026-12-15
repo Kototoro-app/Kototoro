@@ -214,6 +214,28 @@ struct FavouriteCategoriesView: View {
         else { changes[id] = checked }
     }
 
+    @State private var duplicate: IosSourceContent?
+    @State private var confirmingDuplicate = false
+
+    private func save(checkDuplicates: Bool) {
+        saving = true
+        Task {
+            defer { saving = false }
+            // Recheck at save time, including adds from browse and suggestions. Never block on a failed lookup.
+            if checkDuplicates, changes.values.contains(true),
+               let match = try? await library.library?.duplicates.savedElsewhere(contents: contents) {
+                duplicate = match
+                confirmingDuplicate = true
+                return
+            }
+            do {
+                try await library.updateCategories(contents, changes: changes)
+                onSaved?()
+                dismiss()
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+
     var body: some View {
         NavigationStack {
             List {
@@ -257,17 +279,8 @@ struct FavouriteCategoriesView: View {
                     Button("取消") { dismiss() }.disabled(saving).accessibilityIdentifier("favourite.cancel")
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") {
-                        saving = true
-                        Task {
-                            do {
-                                try await library.updateCategories(contents, changes: changes)
-                                onSaved?()
-                                dismiss()
-                            } catch { self.error = error.localizedDescription }
-                            saving = false
-                        }
-                    }.disabled(saving || loading || changes.isEmpty)
+                    Button("保存") { save(checkDuplicates: true) }
+                        .disabled(saving || loading || changes.isEmpty)
                         .accessibilityIdentifier("favourite.save")
                 }
             }
@@ -282,6 +295,15 @@ struct FavouriteCategoriesView: View {
                 catch { self.error = error.localizedDescription }
             }
             .interactiveDismissDisabled(saving)
+            .alert("可能重复收藏", isPresented: $confirmingDuplicate, presenting: duplicate) { _ in
+                Button("取消", role: .cancel) {}
+                Button("仍然收藏") { save(checkDuplicates: false) }
+                    .accessibilityIdentifier("favourite.keepBoth")
+            } message: { match in
+                let source = SourcesModel.shared.source(named: match.sourceName)?.title
+                    ?? library.missingSources.first { $0.key == match.sourceName }?.title ?? match.sourceName
+                Text("收藏中已有「\(match.title)」（\(source)）。继续保存会保留不同来源的版本。")
+            }
             .alert("新建分类", isPresented: $addingCategory) {
                 TextField("分类名称", text: $categoryTitle).accessibilityIdentifier("favourite.category.title")
                 Button("取消", role: .cancel) {}
