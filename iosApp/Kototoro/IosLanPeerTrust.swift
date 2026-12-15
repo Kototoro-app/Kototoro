@@ -94,8 +94,9 @@ final class IosLanPeerTrust {
     /** Listen for precisely one already approved peer; forget stops listening and closes its channels. */
     func withPairedListener<Value>(
         peer: String, on host: NWEndpoint.Host, port: NWEndpoint.Port = .any, interface: NWInterface,
+        advertiseSync: Bool = false,
         onState: @escaping @MainActor (NWListener.State, NWEndpoint.Port?) -> Void,
-        process: @escaping @MainActor (LanProgressTlsChannel) async -> Void,
+        process: @escaping @MainActor (LanProgressTlsChannel) async -> Bool,
         use: (NWListener) async throws -> Value
     ) async throws -> Value {
         let pin = try requiredPin(peer)
@@ -103,13 +104,24 @@ final class IosLanPeerTrust {
         let window = PairedListenerWindow()
         let listener = try transport.listen(on: host, port: port) { channel in
             Task { @MainActor in
-                guard window.acceptsAnother else { channel.cancel(); return }
-                window.acceptsAnother = false
+                guard window.acceptsAnother, window.channel == nil else { channel.cancel(); return }
                 window.channel = channel
                 defer { window.channel = nil }
-                await self.receive(peer: peer, channel: channel, process: process)
+                // A rejected TLS handshake is not an exchange. Never reopen after stop or authenticated I/O.
+                do {
+                    let consumed = try await self.withTrackedChannel(peer, channel: channel, use: process)
+                    if consumed { window.acceptsAnother = false }
+                } catch {
+                    window.acceptsAnother = false
+                    channel.cancel()
+                }
             }
         }
+        #if canImport(KototoroLanPakeNative)
+        if advertiseSync {
+            listener.service = IosNearbySync.advertise(listener: localPin, client: peer)
+        }
+        #endif
         let stop = {
             window.acceptsAnother = false
             window.channel?.cancel()
@@ -126,12 +138,6 @@ final class IosLanPeerTrust {
         try Task.checkCancellation()
         guard Self.sessions[localPin]?[peer]?[token] != nil else { throw IosLanTrustError.notApproved }
         return value
-    }
-
-    private func receive(peer: String, channel: LanProgressTlsChannel,
-                         process: @MainActor (LanProgressTlsChannel) async -> Void) async {
-        do { try await withTrackedChannel(peer, channel: channel, use: process) }
-        catch { channel.cancel() }
     }
 
     private func requiredPin(_ peer: String) throws -> Data {

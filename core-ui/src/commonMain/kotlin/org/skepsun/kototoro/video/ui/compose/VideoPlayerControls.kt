@@ -163,6 +163,7 @@ fun VideoPlayerControls(
     onInteractionEnd: () -> Unit = {},
     noteButtonFocusRequester: FocusRequester? = null,
     modifier: Modifier = Modifier,
+    compactPreview: Boolean = false,
 ) {
     val isTvPresentation = LocalUiPresentationConfig.current.isTv
     val primaryFocusRequester = remember { FocusRequester() }
@@ -179,7 +180,11 @@ fun VideoPlayerControls(
         modifier = modifier,
     ) {
         val floating = LocalFloatingPlayerControls.current
-        if (floating) {
+        if (compactPreview) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                VideoPlayerCenterControls(state, onAction, primaryFocusRequester = null)
+            }
+        } else if (floating) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()

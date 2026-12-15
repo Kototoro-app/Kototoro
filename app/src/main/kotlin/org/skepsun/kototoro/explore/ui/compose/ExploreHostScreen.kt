@@ -236,6 +236,7 @@ fun KototoroExploreHostRoute(
     onSourceSelectionTopBarChanged: (ExploreSourceSelectionTopBarState?) -> Unit = {},
     onNavigateToDetails: ((DetailsOrigin, String?) -> Unit)? = null,
     onOpenSourceList: ((org.skepsun.kototoro.parsers.model.ContentSource) -> Unit)? = null,
+    modifier: Modifier = Modifier,
 ) {
     val sourceItems by exploreViewModel.content.collectAsStateWithLifecycle()
     val confirmedEmptySources by exploreViewModel.confirmedEmptySources.collectAsStateWithLifecycle()
@@ -638,7 +639,7 @@ fun KototoroExploreHostRoute(
             clearFailedContentSourceIcons()
             discoverViewModel.refresh()
         },
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize(),
         indicatorTopInset = contentPadding,
     ) {
         BoxWithConstraints(

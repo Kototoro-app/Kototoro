@@ -82,6 +82,10 @@ class DesktopLanPeerSession(
         return once { pairing.connect(credential, { link.connect(host, port) }, consent) != null }
     }
 
+    fun newSyncHint(peer: String): String = LanNearbySync.advertise(local.certificateSha256, peer)
+    fun <T> syncEndpoint(endpoints: List<T>, peer: String, hint: (T) -> String): T? =
+        LanNearbySync.select(endpoints, peer, local.certificateSha256, hint)
+
     suspend fun connectSync(
         link: DesktopLanLocalLink, peer: String, host: String, port: Int, includeWorks: Boolean = false,
     ): LanProgressImportResult = once {
@@ -96,7 +100,7 @@ class DesktopLanPeerSession(
     }
 
     suspend fun listenSync(
-        link: DesktopLanLocalLink, peer: String, includeWorks: Boolean = false, publish: (String, Int) -> Unit,
+        link: DesktopLanLocalLink, peer: String, includeWorks: Boolean = false, publish: suspend (String, Int) -> Unit,
     ): LanProgressImportResult = once {
         withTimeout(90_000) {
             requirePaired(peer)
@@ -110,7 +114,8 @@ class DesktopLanPeerSession(
                     result = withLanResource({
                         try { server.accept() } catch (_: SocketTimeoutException) { null }
                     }) { tcp ->
-                        if (tcp == null || !link.allowsPeer(tcp.inetAddress)) null else exchange(tcp, peer, false, includeWorks)
+                        if (tcp == null || !link.allowsPeer(tcp.inetAddress)) null
+                        else acceptAuthenticatedOrNull { exchange(tcp, peer, false, includeWorks) }
                     }
                 }
                 result

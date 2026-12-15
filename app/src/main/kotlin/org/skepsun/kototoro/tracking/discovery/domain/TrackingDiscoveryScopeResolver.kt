@@ -13,12 +13,21 @@ import org.skepsun.kototoro.space.ui.toPrimaryContentType
  */
 object TrackingDiscoveryScopeResolver {
 
+    // Mixed reading charts may still contain novels. Keep untyped works rather than guessing
+    // from the title, and never prune the raw response shared by multiple tabs.
+    fun visibleRecommendations(items: List<TrackingSiteItem>, tab: BrowseGroupTab?): List<TrackingSiteItem> =
+        if (tab == BrowseGroupTab.Content) items.filterNot { it.resolveCardContentType() == ContentType.NOVEL }
+        else items
+
     fun isCategoryVisibleInTab(
         categoryId: String,
         service: ScrobblerService,
         tab: BrowseGroupTab,
     ): Boolean {
         if (tab == BrowseGroupTab.All) return true
+
+        // MAL and AniList expose novels through the manga endpoint, not a manga-only shelf.
+        if (categoryId.contains("novel")) return tab == BrowseGroupTab.Novel
 
         val isVideo = categoryId.contains("anime") || categoryId.contains("movie") || categoryId.contains("ova") ||
             categoryId.contains("tv") ||
@@ -27,8 +36,7 @@ object TrackingDiscoveryScopeResolver {
             categoryId.contains("seasonal") || categoryId.startsWith("tmdb_") ||
             (service == ScrobblerService.KITSU && !categoryId.contains("manga"))
 
-        val isNovel = categoryId.contains("novel") || categoryId.contains("light_novel") ||
-            (service == ScrobblerService.BANGUMI && categoryId == "book")
+        val isNovel = service == ScrobblerService.BANGUMI && categoryId == "book"
 
         val isManga = categoryId.contains("manga") || categoryId.contains("doujin") ||
             categoryId.contains("oneshots") || categoryId.contains("manhwa") ||

@@ -29,6 +29,8 @@ struct RepositoriesView: View {
     let addKind: String?
 
     @State private var sourceScope = 0
+    @State private var collapsedSourceGroups: Set<String> = []
+    @State private var collapsedSearchGroups: Set<String> = []
     init(incoming: String? = nil, addKind: String? = nil, startTab: Int = 0) {
         self.incoming = incoming; self.addKind = addKind
         _tab = State(initialValue: startTab)
@@ -119,6 +121,7 @@ struct RepositoriesView: View {
         .sensoryFeedback(.selection, trigger: tab)
         .sensoryFeedback(.selection, trigger: scope)
         .sensoryFeedback(.selection, trigger: sourceScope)
+        .onChange(of: query) { collapsedSearchGroups.removeAll() }
         .toolbar {
             if tab != 1 {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -215,6 +218,8 @@ struct RepositoriesView: View {
                             }
                         } label: {
                             Label(languageSelectionTitle, systemImage: "globe")
+                                .labelStyle(.titleAndIcon)
+                                .lineLimit(1)
                         }.menuActionDismissBehavior(.disabled)
                             .buttonStyle(.glass).controlSize(.small)
                             .accessibilityLabel(String(localized: "筛选语言，当前") + (selectedLanguageTitles.isEmpty
@@ -234,9 +239,13 @@ struct RepositoriesView: View {
                             .accessibilityLabel("仅显示\(selected.title)，点按清除")
                             .accessibilityIdentifier("extension.ecosystem.clear")
                         }
-                        Spacer()
+                        Spacer(minLength: 0)
                     }
                 }
+                // A transparent inset-grouped row still clips its bottom corners.
+                // Inset only the glass controls, keeping the segmented picker full width.
+                .padding(.horizontal, 10)
+                .padding(.bottom, 6)
             }
             .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
             .listRowBackground(Color.clear)
@@ -450,6 +459,7 @@ struct RepositoriesView: View {
                  source.name.localizedCaseInsensitiveContains(text) ||
                  SourceLanguage.title(source.locale).localizedCaseInsensitiveContains(text))
         }
+        SharedWebsiteSection(visible: visible)
         let groups = Dictionary(grouping: visible) { source in
             source.kind == "video" ? "TVBOX" : source.group.isEmpty ? source.ecosystem : source.group
         }
@@ -469,10 +479,24 @@ struct RepositoriesView: View {
             let members = (groups[key] ?? []).sorted {
                 ($0.locale, $0.title.lowercased()) < ($1.locale, $1.title.lowercased())
             }
+            // Search reveals matches without changing which groups were folded in the full list.
+            let collapsed = text.isEmpty ? $collapsedSourceGroups : $collapsedSearchGroups
+            let expanded = Binding(
+                get: { !collapsed.wrappedValue.contains(key) },
+                set: { open in
+                    if open { collapsed.wrappedValue.remove(key) }
+                    else { collapsed.wrappedValue.insert(key) }
+                }
+            )
             Section {
-                ForEach(members, id: \.name) { SourceToggleRow(source: $0) }
+                if expanded.wrappedValue {
+                    ForEach(members, id: \.name) { SourceToggleRow(source: $0) }
+                }
             } header: {
-                SourceGroupHeader(title: key == "TVBOX" ? String(localized: "苹果 CMS / TVBox 站点") : titles[key] ?? key, members: members)
+                SourceGroupHeader(
+                    title: key == "TVBOX" ? String(localized: "苹果 CMS / TVBox 站点") : titles[key] ?? key,
+                    members: members, disclosure: (key, expanded)
+                )
             }
         }
     }
@@ -1144,5 +1168,45 @@ private struct ExtensionDetailsView: View {
                 }
         }.presentationDetents([.large])
             .onAppear { model.clearMessage() }
+    }
+}
+
+/// Alternate view of the current filtered sources. No separate tab or bulk changes.
+private struct SharedWebsiteSection: View {
+    let visible: [IosSource]
+    @EnvironmentObject private var model: RepositoriesModel
+    @State private var expanded = false
+
+    var body: some View {
+        let groups = model.siteIndex.groups(visible) { source in
+            let id = InstalledExtension.identity(ecosystem: source.ecosystem, package: source.group)
+            return (InstalledSiteIndex.Provider(packageID: id, key: source.name), source.mediaKind)
+        }
+        if !groups.isEmpty {
+            Section {
+                DisclosureGroup(isExpanded: $expanded) {
+                    ForEach(groups, id: \.0) { site, members in
+                        DisclosureGroup {
+                            ForEach(members, id: \.name) { source in
+                                let ecosystem = ExtensionEcosystem(rawValue: source.ecosystem)?.title ?? source.ecosystem
+                                SourceToggleRow(provider: ecosystem + " · " + source.group, source: source)
+                            }
+                        } label: {
+                            VStack(alignment: .leading) {
+                                Text(site.address).lineLimit(2)
+                                Text(SourcesView.kindName(site.media)).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                } label: {
+                    HStack {
+                        Label("同站多源", systemImage: "square.stack.3d.up")
+                        Spacer()
+                        Text(groups.count, format: .number).foregroundStyle(.secondary)
+                    }
+                }
+                .accessibilityIdentifier("source.sharedSites")
+            }
+        }
     }
 }

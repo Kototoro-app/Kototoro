@@ -301,7 +301,7 @@ class DiscoverViewModel @Inject constructor(
             val caps = discoveryService.getCapabilities(service)
             if (caps.discoveryCategories.isEmpty()) {
                 val cached = cacheRepository.readCategoryCache(service, "root_trending", nsfwRestricted = settings.isNsfwContentDisabled) ?: return
-                val flat = cached.toDiscoverModels()
+                val flat = cached.toRecommendationModels()
                 _contentState.value = flat.ifEmpty { listOf(org.skepsun.kototoro.list.ui.model.EmptyState(icon = R.drawable.ic_bangumi_outline, textPrimary = R.string.discover_empty_title, textSecondary = R.string.discover_empty_text, actionStringRes = 0)) }
             } else {
                 val visibleCategories = resolveVisibleCategoriesForTab(
@@ -314,7 +314,7 @@ class DiscoverViewModel @Inject constructor(
                 val rows = visibleCategories.mapNotNull { cat ->
                     val cached = cacheRepository.readCategoryCache(service, cat.id, nsfwRestricted = settings.isNsfwContentDisabled)
                     if (cached != null && cached.isNotEmpty()) {
-                        DiscoverCarouselRow(category = cat, items = cached.toDiscoverModels())
+                        cached.toRecommendationRow(cat)
                     } else null
                 }
                 if (rows.isNotEmpty()) {
@@ -332,7 +332,7 @@ class DiscoverViewModel @Inject constructor(
         val caps = discoveryService.getCapabilities(service)
         if (caps.discoveryCategories.isEmpty()) {
             val cached = cacheRepository.readCategoryCache(service, "root_trending", nsfwRestricted = nsfwRestricted) ?: return false
-            val flat = cached.toDiscoverModels()
+            val flat = cached.toRecommendationModels()
             _contentState.value = flat.ifEmpty {
                 listOf(
                     EmptyState(
@@ -365,7 +365,7 @@ class DiscoverViewModel @Inject constructor(
             if (cached.isNullOrEmpty()) {
                 return@mapNotNull null
             }
-            DiscoverCarouselRow(category = cat, items = cached.toDiscoverModels())
+            cached.toRecommendationRow(cat)
         }
         if (rows.isEmpty()) {
             return false
@@ -426,7 +426,7 @@ class DiscoverViewModel @Inject constructor(
                 val cached = cacheRepository.readCategoryCache(service, "root_trending", nsfwRestricted = nsfwRestricted)
                 if (cached != null) {
                     if (loadGeneration.get() != expectedGeneration) return
-                    val flat = cached.toDiscoverModels()
+                    val flat = cached.toRecommendationModels()
                     _contentState.value = flat.ifEmpty { listOf(EmptyState(icon = R.drawable.ic_bangumi_outline, textPrimary = R.string.discover_empty_title, textSecondary = R.string.discover_empty_text, actionStringRes = 0)) }
                     return
                 }
@@ -442,7 +442,7 @@ class DiscoverViewModel @Inject constructor(
                 if (items.isNotEmpty()) {
                     cacheRepository.saveCategoryCache(service, "root_trending", items, nsfwRestricted = nsfwRestricted)
                 }
-                val flat = items.toDiscoverModels()
+                val flat = items.toRecommendationModels()
                 _contentState.value = flat.ifEmpty { listOf(EmptyState(icon = R.drawable.ic_bangumi_outline, textPrimary = R.string.discover_empty_title, textSecondary = R.string.discover_empty_text, actionStringRes = 0)) }
                 return
             }
@@ -460,7 +460,7 @@ class DiscoverViewModel @Inject constructor(
                     async(Dispatchers.IO) {
                         val cached = cacheRepository.readCategoryCache(service, cat.id, nsfwRestricted = nsfwRestricted)
                         if (cached != null && cached.isNotEmpty()) {
-                            return@async DiscoverCarouselRow(category = cat, items = cached.toDiscoverModels()) to false
+                            return@async cached.toRecommendationRow(cat) to false
                         }
 
                         var items = emptyList<TrackingSiteItem>()
@@ -478,7 +478,7 @@ class DiscoverViewModel @Inject constructor(
 
                         val row = if (items.isNotEmpty()) {
                             cacheRepository.saveCategoryCache(service, cat.id, items, nsfwRestricted = nsfwRestricted)
-                            DiscoverCarouselRow(category = cat, items = items.toDiscoverModels())
+                            items.toRecommendationRow(cat)
                         } else null
                         row to requestFailed
                     }
@@ -543,7 +543,7 @@ class DiscoverViewModel @Inject constructor(
         val filtered = uniqueCategories.filter { category ->
             isCategoryVisibleInTab(category.id, service, currentTab)
         }
-        return filtered.ifEmpty { uniqueCategories }.withScheduleCategoryFirst(service)
+        return filtered.withScheduleCategoryFirst(service)
     }
 
     private fun List<TrackingSiteCategory>.withScheduleCategoryFirst(
@@ -651,6 +651,13 @@ class DiscoverViewModel @Inject constructor(
         tab = tab,
         capabilitiesOf = discoveryService::getCapabilities,
     )
+
+    private suspend fun List<TrackingSiteItem>.toRecommendationModels(): List<ListModel> =
+        TrackingDiscoveryScopeResolver.visibleRecommendations(this, getCurrentBrowseGroupTab()).toDiscoverModels()
+
+    private suspend fun List<TrackingSiteItem>.toRecommendationRow(
+        category: TrackingSiteCategory,
+    ): DiscoverCarouselRow? = toRecommendationModels().takeIf { it.isNotEmpty() }?.let { DiscoverCarouselRow(category, it) }
 
     private suspend fun List<TrackingSiteItem>.toDiscoverModels(): List<ListModel> {
         val itemById = associateBy { it.remoteId }

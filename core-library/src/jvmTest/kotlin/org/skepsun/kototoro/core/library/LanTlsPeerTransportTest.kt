@@ -24,11 +24,13 @@ import org.skepsun.kototoro.sync.google.data.model.SyncHistory
 import org.skepsun.kototoro.sync.lan.AuthenticatedLanPairingChannel
 import org.skepsun.kototoro.sync.lan.LanPairIdentity
 import org.skepsun.kototoro.sync.lan.LanPairingConsent
+import org.skepsun.kototoro.sync.lan.LanPairingDiscovery
 import org.skepsun.kototoro.sync.lan.LanProgressExchange
 import org.skepsun.kototoro.sync.lan.LanProgressFrame
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -169,7 +171,17 @@ class LanTlsPeerTransportTest {
             ServerSocket(0, 1, loopback).use { server ->
                 server.soTimeout = 5_000
                 val listener = async(Dispatchers.IO) {
+                    // An unrelated connection to the advertised port must not consume the waiting session.
+                    assertNull(acceptAuthenticatedOrNull {
+                        bStore.exchangeProgress(server.accept(), b.keyManagers, aIdentity.certificateSha256, false, bStorage) {
+                            error("Untrusted peer reached source selection")
+                        }
+                    })
                     bStore.exchangeProgress(server.accept(), b.keyManagers, aIdentity.certificateSha256, false, bStorage) { configured }
+                }
+                Socket(loopback, server.localPort).use { it.getOutputStream().write("noise".encodeToByteArray()) }
+                assertFailsWith<java.io.IOException> {
+                    acceptAuthenticatedOrNull<Unit> { throw java.io.IOException("Post-handshake failure") }
                 }
                 val outcome = aStore.exchangeProgress(Socket(loopback, server.localPort), a.keyManagers,
                     bIdentity.certificateSha256, true, aStorage) { configured }
@@ -195,9 +207,23 @@ class LanTlsPeerTransportTest {
                                 false, receiver) { configured }
                         }
                     }
+                    // Synthetic discovery result, not an actual multicast: exercise the same selection
+                    // as Android and desktop, then the real pinned TLS and Room transfer on loopback.
+                    val client = aIdentity.certificateSha256
+                    val selected = bIdentity.certificateSha256
+                    val third = "4".repeat(64)
+                    fun endpoint(pin: String, port: Int): Pair<String, Int> {
+                        val fields = LanPairingDiscovery.advertisement(LanNearbySync.advertise(pin, client))
+                        return requireNotNull(LanPairingDiscovery.parse(fields)) to port
+                    }
+                    val expected = endpoint(selected, server.localPort)
+                    val other = endpoint(third, 1)
+                    assertNull(LanNearbySync.select(listOf(other), selected, client) { it.first })
+                    assertNull(LanNearbySync.select(listOf(expected, expected), selected, client) { it.first })
+                    val match = requireNotNull(LanNearbySync.select(listOf(other, expected), selected, client) { it.first })
                     val outgoing = runCatching {
-                        aStore.exchangeProgress(Socket(loopback, server.localPort), a.keyManagers,
-                            bIdentity.certificateSha256, true, aStorage.forExchange(optIn)) { configured }
+                        aStore.exchangeProgress(Socket(loopback, match.second), a.keyManagers,
+                            selected, true, aStorage.forExchange(optIn)) { configured }
                     }
                     val incoming = withTimeout(8_000) { listening.await() }
                     if (optIn) {

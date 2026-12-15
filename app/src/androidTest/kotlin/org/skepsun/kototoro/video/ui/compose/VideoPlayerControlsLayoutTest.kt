@@ -4,6 +4,7 @@ import android.graphics.Rect
 import android.graphics.Bitmap
 import android.os.SystemClock
 import android.os.ParcelFileDescriptor
+import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
@@ -15,7 +16,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
@@ -34,7 +35,6 @@ import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -64,7 +64,7 @@ class VideoPlayerControlsLayoutTest {
     @Test
     fun wideToolbarKeepsCoreActionsVisibleAndClickable() = verifyControls(widthDp = 840, fontScale = 1f)
 
-    private enum class Mode { Portrait, Landscape, Pip, Locked, Tv, NoDetails, NoChapters }
+    private enum class Mode { Portrait, Landscape, Pip, Locked, Tv, NoChapters }
 
     @Test
     fun portraitEpisodesScrollAndSelectWithoutReplacingPlayer() = withFixture { activity ->
@@ -85,6 +85,7 @@ class VideoPlayerControlsLayoutTest {
         val creations = AtomicInteger()
         var currentId by mutableStateOf(1L)
         var mode by mutableStateOf(Mode.Portrait)
+        var showEpisodes by mutableStateOf(false)
         instrumentation.runOnMainSync {
             val metrics = activity.resources.displayMetrics
             val density = minOf(metrics.density, metrics.widthPixels / 640f, metrics.heightPixels / 800f)
@@ -95,7 +96,6 @@ class VideoPlayerControlsLayoutTest {
                         LocalDensity provides Density(density, fontScale = 1.5f),
                         LocalFloatingPlayerControls provides true,
                     ) {
-                        val landscape = mode == Mode.Landscape
                         val size = when (mode) {
                             Mode.Landscape -> Modifier.size(640.dp, 320.dp)
                             Mode.Pip -> Modifier.size(240.dp, 135.dp)
@@ -103,22 +103,30 @@ class VideoPlayerControlsLayoutTest {
                         }
                         Box(size.semantics { contentDescription = "Window" }) {
                             VideoPlaybackLayout(
-                                isPortrait = !landscape,
-                                isTv = mode == Mode.Tv,
-                                inPip = mode == Mode.Pip,
-                                screenLocked = mode == Mode.Locked,
-                                title = "Series".takeUnless { mode == Mode.NoDetails },
+                                showEpisodes = mode == Mode.Portrait && showEpisodes,
+                                animateEpisodeResize = mode == Mode.Portrait,
+                                onCollapseEpisodes = { showEpisodes = false },
+                                videoAspect = 16f / 9f,
+                                title = "Series",
                                 description = "Synopsis",
                                 chapters = if (mode == Mode.NoChapters) emptyList() else chapters,
                                 currentChapterId = currentId,
                                 onChapterSelected = { selections.add(it.id) },
-                            ) {
-                                remember { creations.incrementAndGet() }
+                            ) { compactPreview ->
                                 Box(Modifier.fillMaxSize().semantics { contentDescription = "Video" }) {
+                                    AndroidView(
+                                        factory = { context -> View(context).also { creations.incrementAndGet() } },
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
                                     if (mode == Mode.Portrait) {
                                         VideoPlayerControls(
                                             state = VideoPlayerControlState(canSeek = true, hasNextChapter = true),
-                                            onAction = {},
+                                            onAction = { action ->
+                                                if (action is VideoPlayerAction.OpenChapterSelection) {
+                                                    showEpisodes = !showEpisodes
+                                                }
+                                            },
+                                            compactPreview = compactPreview,
                                         )
                                     }
                                 }
@@ -140,42 +148,66 @@ class VideoPlayerControlsLayoutTest {
             error("Missing $label in ${describeTree(automation.rootInActiveWindow)}")
         }
         fun bounds(label: String) = Rect().also { await(label).getBoundsInScreen(it) }
+        fun shellInput(command: String) {
+            ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand("input $command")).use {
+                it.readBytes()
+            }
+            instrumentation.waitForIdleSync()
+        }
+        fun click(label: String) {
+            val rect = bounds(label)
+            shellInput("tap ${rect.centerX()} ${rect.centerY()}")
+        }
 
-        val video = bounds("Video")
-        assertTrue(bounds("Series").top >= video.bottom)
-        assertTrue(bounds("Synopsis").bottom <= bounds("Season 1").top)
-        assertTrue(bounds("Back").bottom <= bounds("Play").top)
-        assertTrue(bounds("Play").bottom <= bounds("Skip forward 85 seconds").top)
-        assertTrue(video.contains(bounds(activity.getString(R.string.rotate_screen))))
+        val fullscreen = bounds("Video")
+        fun awaitSettledPreview() {
+            val expectedHeight = fullscreen.width() * 9f / 16f
+            await("Video") { kotlin.math.abs(Rect().also(it::getBoundsInScreen).height() - expectedHeight) < 2f }
+        }
+        assertEquals(bounds("Window"), fullscreen)
+        assertNull(node("Episode 1"))
+        click("Chapters")
+        awaitSettledPreview()
+        click("Episode 1")
+        assertTrue(selections.isEmpty())
+        assertTrue(bounds("Episode 1").top >= bounds("Video").bottom)
+        assertNull(node("Synopsis"))
+        assertNull(node("Episode 51"))
 
-        // Compose exposes selectable rows through Android's checked accessibility state.
-        val first = await("Episode 1") { it.isChecked }
-        assertTrue(first.performAction(AccessibilityNodeInfo.ACTION_CLICK))
-        assertTrue(await("Episode 2").performAction(AccessibilityNodeInfo.ACTION_CLICK))
-        instrumentation.waitForIdleSync()
+        click("Episode 2")
         assertEquals(listOf(2L), selections.toList())
-        assertTrue(await("Episode 1").isChecked)
-        assertFalse(await("Episode 2").isChecked)
         instrumentation.runOnMainSync { currentId = 2L }
-        await("Episode 2") { it.isChecked }
-        assertFalse(await("Episode 1").isChecked)
-
-        var list: AccessibilityNodeInfo? = await("Episode 2")
-        while (list != null && !list.isScrollable) list = list.parent
-        assertTrue(requireNotNull(list).performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))
-        await("Episode 7") { node("Series") == null }
-        assertNull(node("Series"))
-        assertEquals(video, bounds("Video"))
+        click("Episode 2")
         assertEquals(listOf(2L), selections.toList())
+        val visibleEpisodes = bounds("Episode 7")
+        val firstRow = bounds("Episode 1")
+        val eighthRowTop = bounds("Episode 8").top
+        shellInput("swipe ${visibleEpisodes.centerX()} ${visibleEpisodes.centerY()} ${firstRow.centerX()} ${firstRow.centerY()} 300")
+        await("Episode 8") { Rect().also(it::getBoundsInScreen).top < eighthRowTop }
+        assertNull(node("Episode 51"))
+
+        click("Season 1")
+        click("Season 2")
+        click("Episode 51")
+        assertNull(node("Episode 2"))
+        assertEquals(listOf(2L, 51L), selections.toList())
+        instrumentation.runOnMainSync { currentId = 51L }
+        await("Episode 51")
+
+        click(activity.getString(R.string.collapse))
+        await("Video") { Rect().also(it::getBoundsInScreen) == fullscreen }
+        assertNull(node("Episode 51"))
+        click("Chapters")
+        awaitSettledPreview()
+        click("Episode 51")
+        assertEquals(listOf(2L, 51L), selections.toList())
 
         for (target in Mode.entries.drop(1)) {
             instrumentation.runOnMainSync { mode = target }
             await("Video") { Rect().also(it::getBoundsInScreen) == bounds("Window") }
-            assertNull(node("Episode 7"))
-            assertNull(node("Series"))
+            assertNull(node("Episode 51"))
             instrumentation.runOnMainSync { mode = Mode.Portrait }
-            await("Episode 2") { it.isChecked }
-            assertEquals(video, bounds("Video"))
+            await("Episode 51")
             assertEquals(1, creations.get())
         }
     }

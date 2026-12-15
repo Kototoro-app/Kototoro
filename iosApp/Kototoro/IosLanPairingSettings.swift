@@ -401,6 +401,11 @@ struct IosLanSyncSettings: View {
     @State private var peers: [String] = []
     @State private var peer: String?
     @State private var confirmingForget = false
+    #if canImport(KototoroLanPakeNative)
+    @State private var manualSync = false
+    #else
+    private let manualSync = true
+    #endif
     @State private var interfaces: [NWInterface] = []
     @State private var selected: NWInterface?
     @State private var monitor: NWPathMonitor?
@@ -502,33 +507,54 @@ struct IosLanSyncSettings: View {
             if job != nil {
                 if let listening {
                     LabeledContent("同步地址", value: listening)
-                    Text("在另一台设备选择本机，再输入这个地址和端口。").foregroundStyle(.secondary)
+                    if manualSync {
+                        Text("在另一台设备选择本机，再输入这个地址和端口。").foregroundStyle(.secondary)
+                    } else {
+                        Text("在另一台设备上选择「查找并同步」，也可以手动输入上面的地址和端口。").foregroundStyle(.secondary)
+                    }
                 } else {
                     ProgressView("正在连接已配对设备…")
                 }
                 Button("取消同步", role: .cancel) { stop() }
             } else if let selected {
-                Button("显示本机同步地址") {
+                #if canImport(KototoroLanPakeNative)
+                Text("一台选择「等待同步」，另一台选择「查找并同步」。两台设备需要直接配对。").font(.footnote)
+                Button("查找并同步") {
+                    run { ids, _, runtime in
+                        let local = trust.pairingIdentity(name: "Kototoro iOS").certificateSha256
+                        let endpoint = try await IosNearbySync.find(listener: peer, client: local, interface: selected)
+                        guard case .ipv4(let ip) = endpoint.host else { throw LanTlsError.nonLocalEndpoint }
+                        try Task.checkCancellation()
+                        return try await IosLanReconnect.connect(trust: trust, peer: peer,
+                            address: ip.rawValue.map(String.init).joined(separator: "."), port: endpoint.port.rawValue,
+                            interface: selected, library: library, enabledOnlineSources: ids, sourcesForWorkImport: runtime)
+                    }
+                }
+                Toggle("手动输入地址", isOn: $manualSync)
+                #endif
+                Button("等待同步") {
                     run { ids, token, runtime in
                         try await IosLanReconnect.listen(trust: trust, peer: peer, interface: selected,
-                            library: library, enabledOnlineSources: ids, sourcesForWorkImport: runtime) { host, port in
+                            library: library, enabledOnlineSources: ids, sourcesForWorkImport: runtime, advertiseSync: !manualSync) { host, port in
                             guard generation == token else { return }
                             listening = "\(host):\(port)"
                         }
                     }
                 }
-                TextField("局域网 IPv4 地址", text: $address)
-                    .keyboardType(.numbersAndPunctuation).textInputAutocapitalization(.never).autocorrectionDisabled()
-                TextField("端口", text: $port).keyboardType(.numberPad)
-                Button("同步阅读进度") {
-                    guard let number = UInt16(port), number != 0 else { return }
-                    let host = address
-                    run { ids, _, runtime in
-                        try await IosLanReconnect.connect(trust: trust, peer: peer, address: host, port: number,
-                            interface: selected, library: library, enabledOnlineSources: ids, sourcesForWorkImport: runtime)
+                if manualSync {
+                    TextField("局域网 IPv4 地址", text: $address)
+                        .keyboardType(.numbersAndPunctuation).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    TextField("端口", text: $port).keyboardType(.numberPad)
+                    Button("同步阅读进度") {
+                        guard let number = UInt16(port), number != 0 else { return }
+                        let host = address
+                        run { ids, _, runtime in
+                            try await IosLanReconnect.connect(trust: trust, peer: peer, address: host, port: number,
+                                interface: selected, library: library, enabledOnlineSources: ids, sourcesForWorkImport: runtime)
+                        }
                     }
+                    .disabled(address.isEmpty || UInt16(port) == nil || UInt16(port) == 0)
                 }
-                .disabled(address.isEmpty || UInt16(port) == nil || UInt16(port) == 0)
             } else if interfaces.isEmpty {
                 Text("请连接 Wi-Fi 或以太网，再尝试同步。").foregroundStyle(.secondary)
             }

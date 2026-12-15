@@ -192,6 +192,7 @@ fun KototoroContentListScreen(
     listState: LazyListState? = null,
     detailedListState: LazyListState? = null,
     highlightedItemId: Long? = null,
+    tvContentFocusRequester: FocusRequester? = null,
 ) {
     val leadingItemCount = if (pagingItems == null) 0 else items.size
     val pagingItemCount = pagingItems?.itemCount ?: 0
@@ -258,7 +259,7 @@ fun KototoroContentListScreen(
     val focusTargetIndex = focusedContentIndex ?: firstContentIndex
     val focusTargetId = focusTargetIndex?.let { index -> (peekItem(index) as? ContentListModel)?.id }
         ?: fallbackContentId
-    val firstContentFocusRequester = remember { FocusRequester() }
+    val firstContentFocusRequester = tvContentFocusRequester ?: remember { FocusRequester() }
     // Moving between cards updates focusTargetId; it must not schedule another focus request.
     // A paged list can hand out the target card several frames after its page arrives, so retry
     // instead of giving up silently: the first attempt often lands before the card is composed.
@@ -266,7 +267,7 @@ fun KototoroContentListScreen(
         if (isTvPresentation && focusTargetId != null) {
             repeat(TvInitialFocusAttempts) {
                 withFrameNanos { }
-                if (runCatching { firstContentFocusRequester.requestFocus() }.isSuccess) {
+                if (runCatching { firstContentFocusRequester.requestFocus() }.getOrDefault(false)) {
                     return@LaunchedEffect
                 }
             }

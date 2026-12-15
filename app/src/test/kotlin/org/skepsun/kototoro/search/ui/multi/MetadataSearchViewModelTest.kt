@@ -905,6 +905,19 @@ class MetadataSearchViewModelTest {
     }
 
     @Test
+    fun `MAL manga browse hides novel category and mixed cached novels`() = runTest(mainDispatcher) {
+        val site = ScrobblerService.MAL
+        val manga = TrackingSiteItem(site, 1L, "Manga", mediaType = "manga")
+        val novel = TrackingSiteItem(site, 2L, "LN", mediaType = "light_novel")
+        every { cacheRepository.readCategoryCacheInMemory(site, "manga_all", false) } returns listOf(novel, manga)
+        val vm = createVm("", site, ContentType.MANGA, fakeDiscoveryService())
+        vm.loadBrowseIfNeeded()
+        advanceUntilIdle()
+        assertEquals(listOf("manga_all"), vm.uiState.value.browseCategories.map { it.id })
+        assertEquals(listOf(manga), vm.uiState.value.browseItems)
+    }
+
+    @Test
     fun `kitsu novel blank browse does not fall back to anime calendar and skips cache and trending`() = runTest(mainDispatcher) {
         val animeCalendarItem = TrackingSiteItem(ScrobblerService.KITSU, 10L, "Seasonal Anime")
         val novelSearchResult = TrackingSiteItem(ScrobblerService.KITSU, 20L, "Spice and Wolf LN")

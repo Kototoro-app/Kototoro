@@ -875,6 +875,9 @@ class MetadataSearchViewModel @AssistedInject constructor(
             ?: state.browseCategories.firstOrNull()?.id
             ?: ""
         val nsfwRestricted = appSettings.isNsfwContentDisabled
+        fun visiblePreview(items: List<TrackingSiteItem>): List<TrackingSiteItem> =
+            TrackingDiscoveryScopeResolver.visibleRecommendations(items, browseTabFor(state.contentType)).take(18)
+
         val key = MetadataBrowseKey(state.service, categoryId, state.contentType, nsfwRestricted)
         if (!forceRefresh && settledBrowseKey == key && state.browseItems.isNotEmpty()) {
             return
@@ -894,7 +897,7 @@ class MetadataSearchViewModel @AssistedInject constructor(
                 _uiState.update {
                     it.copy(
                         selectedBrowseCategoryId = categoryId,
-                        browseItems = memCached.take(18),
+                        browseItems = visiblePreview(memCached),
                         isBrowseLoading = false,
                         browseError = null,
                     )
@@ -931,7 +934,7 @@ class MetadataSearchViewModel @AssistedInject constructor(
                                     current
                                 } else {
                                     current.copy(
-                                        browseItems = persisted.take(18),
+                                        browseItems = visiblePreview(persisted),
                                         isBrowseLoading = false,
                                         browseError = null,
                                     )
@@ -968,7 +971,7 @@ class MetadataSearchViewModel @AssistedInject constructor(
                             current
                         } else {
                             current.copy(
-                                browseItems = items.take(18),
+                                browseItems = visiblePreview(items),
                                 isBrowseLoading = false,
                                 browseError = null,
                             )
@@ -1720,7 +1723,14 @@ class MetadataSearchViewModel @AssistedInject constructor(
     ): List<TrackingSiteCategory> {
         val caps = trackingSiteDiscoveryService.getCapabilities(service)
         if (!caps.supportsTrending) return emptyList()
-        val tab = when (contentType) {
+        val tab = browseTabFor(contentType)
+        return caps.discoveryCategories.filter {
+            TrackingDiscoveryScopeResolver.isCategoryVisibleInTab(it.id, service, tab)
+        }
+    }
+
+    private fun browseTabFor(contentType: ContentType?): BrowseGroupTab =
+        when (contentType) {
             ContentType.VIDEO, ContentType.HENTAI_VIDEO -> BrowseGroupTab.Video
             ContentType.NOVEL, ContentType.HENTAI_NOVEL -> BrowseGroupTab.Novel
             ContentType.MANGA, ContentType.HENTAI_MANGA,
@@ -1728,10 +1738,6 @@ class MetadataSearchViewModel @AssistedInject constructor(
             null -> BrowseGroupTab.All
             else -> BrowseGroupTab.All
         }
-        return caps.discoveryCategories.filter {
-            TrackingDiscoveryScopeResolver.isCategoryVisibleInTab(it.id, service, tab)
-        }
-    }
 
     @AssistedFactory
     interface Factory {
