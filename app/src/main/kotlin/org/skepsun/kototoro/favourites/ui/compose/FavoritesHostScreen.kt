@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,6 +45,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.model.FavouriteCategory.Companion.NO_ID
 import org.skepsun.kototoro.core.nav.AppRouter
@@ -366,16 +369,19 @@ fun KototoroFavoritesHostRoute(
             modifier = Modifier.fillMaxSize(),
         ) {
                 // Only the current category participates in the shared return.
-                // Defer adjacent-page preloading until two frames after the return settles
-                // so pager cache measurement does not collide with final landing / disposal.
+                // Defer adjacent-page preloading briefly after the return settles so
+                // pager cache measurement does not collide with final landing / disposal,
+                // while still waking immediately if the user starts swiping categories.
                 val restoringList = LocalGlassDetailsMotion.current?.scene != null &&
                     LocalNavAnimatedVisibilityScope.current?.transition?.currentState == EnterExitState.PreEnter
                 var deferAdjacentPages by remember { mutableStateOf(restoringList) }
-                LaunchedEffect(restoringList) {
+                LaunchedEffect(restoringList, pagerState) {
                     if (restoringList) {
                         deferAdjacentPages = true
                     } else if (deferAdjacentPages) {
-                        withFrameNanos { }
+                        withTimeoutOrNull(180L) {
+                            snapshotFlow { pagerState.isScrollInProgress }.first { it }
+                        }
                         withFrameNanos { }
                         deferAdjacentPages = false
                     }

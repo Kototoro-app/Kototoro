@@ -205,4 +205,27 @@ class DetailsRevealTest {
         assertFalse(GlassDetailsMotion.shouldBlockTransparentInput(0.05f))
         assertFalse(GlassDetailsMotion.shouldBlockTransparentInput(1f))
     }
+
+    @Test
+    fun `return cover path takes off immediately and settles monotonically without overshooting`() {
+        assertEquals(poster, flight.atReturn(0f))
+        assertEquals(grid, flight.atReturn(1f))
+        assertEquals(0f, GlassDetailsMotion.returnCoverFraction(0f))
+        assertEquals(1f, GlassDetailsMotion.returnCoverFraction(1f))
+        // Frame 1 (~3% of 280 ms) must already move visibly instead of stalling on a dead zone.
+        assertTrue(GlassDetailsMotion.returnCoverFraction(0.03f) > 0.045f)
+        // Decelerate into the grid slot (velocity drops toward zero near progress = 1).
+        val startStep = GlassDetailsMotion.returnCoverFraction(0.05f) - GlassDetailsMotion.returnCoverFraction(0f)
+        val endStep = GlassDetailsMotion.returnCoverFraction(1f) - GlassDetailsMotion.returnCoverFraction(0.95f)
+        assertTrue(startStep > endStep * 5f)
+        var previous = poster
+        for (step in 1..100) {
+            val current = flight.atReturn(step / 100f)
+            assertTrue(current.left in previous.left..grid.left)
+            assertTrue(current.top in previous.top..grid.top)
+            assertTrue(current.width in previous.width..grid.width)
+            assertTrue(current.height in previous.height..grid.height)
+            previous = current
+        }
+    }
 }

@@ -74,9 +74,11 @@ import org.skepsun.kototoro.core.prefs.HomeHeroContentLayout
 import org.skepsun.kototoro.core.prefs.HomeHeroMode
 import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
 import org.skepsun.kototoro.core.ui.compose.HeroCoverSnapshotStore
+import org.skepsun.kototoro.core.ui.compose.LocalGlassDetailsMotion
 import org.skepsun.kototoro.core.ui.compose.LocalNavAnimatedVisibilityScope
 import org.skepsun.kototoro.core.ui.compose.LocalSharedTransitionScope
 import org.skepsun.kototoro.core.ui.compose.listCoverElement
+import org.skepsun.kototoro.core.ui.compose.listCoverOverlayAlpha
 import org.skepsun.kototoro.core.ui.compose.contentCoverSharedKey
 import org.skepsun.kototoro.core.ui.compose.unclippedBoundsInWindow
 import org.skepsun.kototoro.core.model.isNsfw
@@ -457,35 +459,51 @@ private fun HomeHeroPoster(
 ) {
     val sharedTransitionScope = LocalSharedTransitionScope.current
     val animatedVisibilityScope = LocalNavAnimatedVisibilityScope.current
+    val glassMotion = LocalGlassDetailsMotion.current
+    val sharedState = if (sharedTransitionScope != null && animatedVisibilityScope != null) {
+        with(sharedTransitionScope) { rememberSharedContentState(snapshotKey) }
+    } else null
     Box(
         modifier = modifier
             .size(width = width, height = height)
             .onGloballyPositioned { onBoundsChanged(it.unclippedBoundsInWindow()) }
-            .then(
-                if (sharedTransitionScope != null && animatedVisibilityScope != null) {
-                    with(sharedTransitionScope) {
-                        listCoverElement(snapshotKey, animatedVisibilityScope)
-                    }
-                } else Modifier,
-            )
             .clip(ContentCoverShape)
             .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.28f)),
     ) {
-        if (request != null) {
-            HomeHeroCoverImage(
-                request = request,
-                cacheKey = request.memoryCacheKey,
-                snapshotKey = snapshotKey,
-                contentDescription = content.title,
-                modifier = Modifier.fillMaxSize(),
-                onSuccess = { result -> HeroCoverSnapshotStore.put(snapshotKey, result.image) },
-            )
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .then(
+                    if (sharedState != null && sharedTransitionScope != null && animatedVisibilityScope != null) {
+                        with(sharedTransitionScope) {
+                            listCoverElement(snapshotKey, animatedVisibilityScope, state = sharedState)
+                        }
+                    } else Modifier,
+                )
+                .clip(ContentCoverShape),
+        ) {
+            if (request != null) {
+                HomeHeroCoverImage(
+                    request = request,
+                    cacheKey = request.memoryCacheKey,
+                    snapshotKey = snapshotKey,
+                    contentDescription = content.title,
+                    modifier = Modifier.fillMaxSize(),
+                    onSuccess = { result -> HeroCoverSnapshotStore.put(snapshotKey, result.image) },
+                )
+            }
         }
         if (content.isNsfw()) {
-            ContentCardNsfwBadge(
-                metrics = contentCardBadgeMetricsFor(width),
-                modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp),
-            )
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .listCoverOverlayAlpha(sharedState, snapshotKey, glassMotion),
+            ) {
+                ContentCardNsfwBadge(
+                    metrics = contentCardBadgeMetricsFor(width),
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp),
+                )
+            }
         }
     }
 }

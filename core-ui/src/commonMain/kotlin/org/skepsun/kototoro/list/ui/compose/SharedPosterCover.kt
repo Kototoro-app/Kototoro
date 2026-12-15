@@ -37,6 +37,8 @@ fun TabletPosterCover(
     compactOverlay: Boolean = true,
     titleBottomInset: Dp = 0.dp,
     isFolder: Boolean = false,
+    coverElementModifier: Modifier = Modifier,
+    overlayModifier: Modifier = Modifier,
     overlays: @Composable BoxScope.() -> Unit = {},
     progress: @Composable BoxScope.() -> Unit = {},
 ) {
@@ -46,12 +48,25 @@ fun TabletPosterCover(
         // title scrim are the only layers drawn over a cover.
         Box(modifier.clip(shape)
             .background(MaterialTheme.colorScheme.surfaceVariant).border(0.5.dp, rimBorderBrush, shape)) {
-            cover()
-            overlays()
-            if (compactOverlay) CompactGridTitleOverlay(title, compactGridTitleOverlayHeight(style.posterHeight),
-                compactPosterTitleFontSize(style), Modifier.align(Alignment.BottomCenter),
-                bottomInset = titleBottomInset)
-            progress()
+            if (coverElementModifier === Modifier && overlayModifier === Modifier) {
+                cover()
+                overlays()
+                if (compactOverlay) CompactGridTitleOverlay(title, compactGridTitleOverlayHeight(style.posterHeight),
+                    compactPosterTitleFontSize(style), Modifier.align(Alignment.BottomCenter),
+                    bottomInset = titleBottomInset)
+                progress()
+            } else {
+                Box(Modifier.matchParentSize().then(coverElementModifier).clip(shape)) {
+                    cover()
+                }
+                Box(Modifier.matchParentSize().then(overlayModifier)) {
+                    overlays()
+                    if (compactOverlay) CompactGridTitleOverlay(title, compactGridTitleOverlayHeight(style.posterHeight),
+                        compactPosterTitleFontSize(style), Modifier.align(Alignment.BottomCenter),
+                        bottomInset = titleBottomInset)
+                    progress()
+                }
+            }
         }
         return
     }
@@ -68,12 +83,25 @@ fun TabletPosterCover(
             .border(0.5.dp, rimBorderBrush, midShape))
         Box(Modifier.matchParentSize().padding(top = step * 2).clip(shape)
             .background(MaterialTheme.colorScheme.surfaceVariant).border(0.5.dp, rimBorderBrush, shape)) {
-            cover()
-            overlays()
-            if (compactOverlay) CompactGridTitleOverlay(title, compactGridTitleOverlayHeight(style.posterHeight),
-                compactPosterTitleFontSize(style), Modifier.align(Alignment.BottomCenter),
-                bottomInset = titleBottomInset)
-            progress()
+            if (coverElementModifier === Modifier && overlayModifier === Modifier) {
+                cover()
+                overlays()
+                if (compactOverlay) CompactGridTitleOverlay(title, compactGridTitleOverlayHeight(style.posterHeight),
+                    compactPosterTitleFontSize(style), Modifier.align(Alignment.BottomCenter),
+                    bottomInset = titleBottomInset)
+                progress()
+            } else {
+                Box(Modifier.matchParentSize().then(coverElementModifier).clip(shape)) {
+                    cover()
+                }
+                Box(Modifier.matchParentSize().then(overlayModifier)) {
+                    overlays()
+                    if (compactOverlay) CompactGridTitleOverlay(title, compactGridTitleOverlayHeight(style.posterHeight),
+                        compactPosterTitleFontSize(style), Modifier.align(Alignment.BottomCenter),
+                        bottomInset = titleBottomInset)
+                    progress()
+                }
+            }
         }
     }
 }

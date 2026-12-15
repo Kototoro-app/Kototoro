@@ -7,7 +7,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -39,16 +38,18 @@ internal enum class RevealGroup(
     val end: Int,
     val rise: Int = 0,
     val initialScale: Float = 1f,
+    val hasShadow: Boolean = false,
+    val defaultModulateAlpha: Boolean = false,
 ) {
     Artwork(20, 205, initialScale = 1.05f),
-    CoverFallback(25, 230, 6),
-    Toolbar(115, 345, -8),
-    Title(135, 345, 10),
+    CoverFallback(25, 230, 6, hasShadow = true),
+    Toolbar(115, 345, -8, hasShadow = true),
+    Title(135, 345, 10, defaultModulateAlpha = true),
     Metadata(180, 385, 14, 0.98f),
-    Description(225, 425, 16, 0.982f),
-    Tags(260, 450, 11),
-    Dock(195, 420, 19, 0.97f),
-    Frame(270, 395);
+    Description(225, 425, 16, 0.982f, defaultModulateAlpha = true),
+    Tags(260, 450, 11, defaultModulateAlpha = true),
+    Dock(195, 420, 19, 0.97f, hasShadow = true),
+    Frame(270, 395, hasShadow = true);
 
     fun fraction(millis: Float, onset: Int = start): Float {
         val finish = minOf(GlassDetailsMotion.OpenMillis, end + onset - start)
@@ -167,18 +168,22 @@ internal fun Modifier.detailsReveal(group: RevealGroup, modulateAlpha: Boolean =
     // Record bounds without triggering snapshot invalidations on settled scroll frames.
     val placed = if (onsetCache != null) onPlaced { onsetCache.place(it.revealBounds(), reveal.millis) } else this
     val inputGuarded = if (group != RevealGroup.Artwork) {
-        val blocked by remember(reveal, group, rtl, onsetCache) {
-            derivedStateOf {
+        val isBlocked = remember(reveal, group, rtl, onsetCache) {
+            {
                 val time = reveal.millis.value
-                if (time >= GlassDetailsMotion.OpenMillis) return@derivedStateOf false
-                val onset = onsetCache?.resolve(reveal.host.overlay.path, reveal.origin, rtl) ?: group.start
-                GlassDetailsMotion.shouldBlockTransparentInput(group.opacity(time, onset))
+                if (time >= GlassDetailsMotion.OpenMillis) {
+                    false
+                } else {
+                    val onset = onsetCache?.resolve(reveal.host.overlay.path, reveal.origin, rtl) ?: group.start
+                    GlassDetailsMotion.shouldBlockTransparentInput(group.opacity(time, onset))
+                }
             }
         }
-        placed.suppressTransitionInput(blocked)
+        placed.suppressTransitionInput(key = group, isBlocked = isBlocked)
     } else {
         placed
     }
+    val useModulateAlpha = modulateAlpha || group.defaultModulateAlpha
     return inputGuarded.graphicsLayer {
         val time = reveal.millis.value
         if (time >= GlassDetailsMotion.OpenMillis) {
@@ -186,7 +191,7 @@ internal fun Modifier.detailsReveal(group: RevealGroup, modulateAlpha: Boolean =
             scaleX = 1f
             scaleY = 1f
             alpha = 1f
-            if (modulateAlpha) compositingStrategy = CompositingStrategy.ModulateAlpha
+            if (useModulateAlpha) compositingStrategy = CompositingStrategy.ModulateAlpha
             outsets = LayerOutsets.Zero
             return@graphicsLayer
         }
@@ -200,9 +205,14 @@ internal fun Modifier.detailsReveal(group: RevealGroup, modulateAlpha: Boolean =
         translationY = group.rise.dp.toPx() * distance
         scaleX = 1f + (group.initialScale - 1f) * distance
         scaleY = scaleX
-        if (modulateAlpha) compositingStrategy = CompositingStrategy.ModulateAlpha
-        if (group != RevealGroup.Artwork && !modulateAlpha) outsets = shadowOutsets
-        alpha = group.opacity(time, onset)
+        if (useModulateAlpha) compositingStrategy = CompositingStrategy.ModulateAlpha
+        val resolvedAlpha = group.opacity(time, onset)
+        outsets = if (group.hasShadow && !useModulateAlpha && resolvedAlpha > 0f && resolvedAlpha < 1f) {
+            shadowOutsets
+        } else {
+            LayerOutsets.Zero
+        }
+        alpha = resolvedAlpha
     }
 }
 

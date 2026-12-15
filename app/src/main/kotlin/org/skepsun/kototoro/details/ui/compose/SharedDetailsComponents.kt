@@ -28,7 +28,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -202,16 +201,16 @@ fun DetailsCoverFrame(
             fun frameAlpha() = if (stagedState.isMatchFound) 1f else {
                 smoothOpacity(RevealGroup.CoverFallback.fraction(reveal.millis.value))
             }
-            val blocked by remember(reveal, stagedState) {
-                derivedStateOf {
+            val isBlocked = remember(reveal, stagedState) {
+                {
                     // The destination hit target stays put while the artwork flies in the overlay.
                     if (stagedState.isMatchFound) reveal.millis.value < GlassDetailsMotion.CoverMillis
                     else GlassDetailsMotion.shouldBlockTransparentInput(frameAlpha())
                 }
             }
-            modifier.suppressTransitionInput(blocked).graphicsLayer {
+            modifier.suppressTransitionInput(key = stagedState, isBlocked = isBlocked).graphicsLayer {
                 alpha = frameAlpha()
-                outsets = if (alpha < 1f) shadowOutsets else LayerOutsets.Zero
+                outsets = if (alpha > 0f && alpha < 1f) shadowOutsets else LayerOutsets.Zero
             }
         }
     }

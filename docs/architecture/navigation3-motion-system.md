@@ -62,8 +62,10 @@ its original preset.
 
 The details entry's seekable visibility transition supplies one 450 ms timeline. The cover
 travels for 385 ms, with horizontal movement and sizing slightly ahead of vertical travel
-and up to 9 dp of lift. The 280 ms return traverses the same path backwards. Predictive
-Back seeks this timeline directly. Chrome protection follows the scene lifecycle.
+and up to 9 dp of lift. The 280 ms return launches immediately from the details cover with an
+ease-out deceleration back into the list slot, keeping only the bare poster artwork in flight
+while card badges and progress bars fade on the stationary slot. Predictive Back seeks this
+timeline directly. Chrome protection follows the scene lifecycle.
 
 | Group | Nominal interval | Motion |
 | --- | --- | --- |
@@ -90,14 +92,17 @@ the finger at every speed. Other presets keep their system timing.
 Only a direct push from the visible list keeps its bars mounted before the clock attaches.
 Returning to an existing details entry from search or a source leaves those bars hidden.
 The shell retains the originating list's scroll offset through a seek or cancellation.
-Hidden controls suppress pointer input, focus and accessibility actions. Both top and bottom
-origin chrome bars follow the same `0–120 ms` seekable alpha window while suppressing input
-during the fade, and unmount once transparent. The shell backdrop and the screen reuse the
-same recorded scene. The collapsed dock fades its action row independently of the unplaced
-chapter panel, and the long supplemental section avoids a full-height offscreen buffer. A
-direct details push keeps the shell backdrop registered. While returning to Favourites, the
-pager measures the visible category first and resumes adjacent-page preloading two frames
-after the return settles. Shared book and video header modifiers default to no motion.
+Hidden controls suppress pointer input, focus and accessibility actions via a persistent
+`Modifier.Node` without mid-transition recomposition. Both top and bottom origin chrome bars
+follow the same `0–120 ms` seekable alpha window while suppressing input during the fade;
+while transparent across a direct push they remain mounted in composition but unplaced so
+touches, focus, and drawing pass straight through to Details without a mid-return cold mount.
+The shell backdrop and the screen reuse the same recorded scene. The collapsed dock fades its
+action row independently of the unplaced chapter panel, and the long supplemental section avoids
+a full-height offscreen buffer. A direct details push keeps the shell backdrop registered. While
+returning to Favourites, the pager measures the visible category first and defers adjacent-page
+preloading briefly after the return settles (waking immediately on horizontal swipe). Shared
+book and video header modifiers default to no motion.
 
 ## Implementation Architecture
 

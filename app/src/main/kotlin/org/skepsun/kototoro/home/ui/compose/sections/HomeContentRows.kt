@@ -78,9 +78,11 @@ import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
 import org.skepsun.kototoro.core.ui.adaptive.tvFocusable
 import org.skepsun.kototoro.core.ui.compose.HorizontalRailAnimatedVisibility
 import org.skepsun.kototoro.core.ui.compose.HeroCoverSnapshotStore
+import org.skepsun.kototoro.core.ui.compose.LocalGlassDetailsMotion
 import org.skepsun.kototoro.core.ui.compose.LocalNavAnimatedVisibilityScope
 import org.skepsun.kototoro.core.ui.compose.LocalSharedTransitionScope
 import org.skepsun.kototoro.core.ui.compose.listCoverElement
+import org.skepsun.kototoro.core.ui.compose.listCoverOverlayAlpha
 import org.skepsun.kototoro.core.ui.compose.returningCover
 import org.skepsun.kototoro.core.ui.compose.contentCoverSharedKey
 import org.skepsun.kototoro.core.ui.compose.rememberRailAnimationFactor
@@ -376,6 +378,10 @@ private fun HomeListRailRowItem(
     }
 
     val isIosStyle = LocalInterfaceStyle.current == InterfaceStyle.IOS
+    val glassMotion = LocalGlassDetailsMotion.current
+    val sharedState = if (sharedTransitionScope != null && animatedVisibilityScope != null) {
+        with(sharedTransitionScope) { rememberSharedContentState(sharedElementKey) }
+    } else null
     val coverShape = if (listMode == ListMode.DETAILED_LIST) ContentCoverShape else CompactContentCoverShape
     val coverRadius = if (listMode == ListMode.DETAILED_LIST) ContentCoverCornerRadius else CompactContentCoverCornerRadius
     val rimBorderBrush = rememberCoverRimBorderBrush(isIosStyle)
@@ -405,64 +411,75 @@ private fun HomeListRailRowItem(
         detailed = listMode == ListMode.DETAILED_LIST,
         supportingText = item.supportingText?.text,
         detailText = detailText,
-        coverModifier = Modifier
-            .onGloballyPositioned { coordinates ->
-                coverBounds.updateCoordinates(coordinates)
-            }
-            .then(
-                if (sharedTransitionScope != null && animatedVisibilityScope != null) {
-                    with(sharedTransitionScope) {
-                        listCoverElement(sharedElementKey, animatedVisibilityScope, coverRadius)
-                    }
-                } else Modifier
-            ),
+        coverModifier = Modifier.onGloballyPositioned { coordinates ->
+            coverBounds.updateCoordinates(coordinates)
+        },
         cover = {
-            if (imageRequest != null) {
-                AsyncImage(
-                    model = imageRequest,
-                    placeholder = returningCover(sharedElementKey),
-                    contentDescription = content.title,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                    onSuccess = onImageSuccess,
-                )
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .then(
+                        if (sharedState != null && sharedTransitionScope != null && animatedVisibilityScope != null) {
+                            with(sharedTransitionScope) {
+                                listCoverElement(sharedElementKey, animatedVisibilityScope, coverRadius, state = sharedState)
+                            }
+                        } else Modifier,
+                    )
+                    .clip(coverShape),
+            ) {
+                if (imageRequest != null) {
+                    AsyncImage(
+                        model = imageRequest,
+                        placeholder = returningCover(sharedElementKey),
+                        contentDescription = content.title,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                        onSuccess = onImageSuccess,
+                    )
+                }
             }
-            val badgeModel = remember(content, item.counter, item.progress) {
-                ContentGridModel(
-                    manga = content,
-                    override = null,
-                    subtitle = null,
-                    counter = item.counter,
-                    progress = item.progress,
-                    isFavorite = false,
-                    isSaved = false,
-                    readingStatus = deriveReadingStatus(null, item.progress),
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .listCoverOverlayAlpha(sharedState, sharedElementKey, glassMotion),
+            ) {
+                val badgeModel = remember(content, item.counter, item.progress) {
+                    ContentGridModel(
+                        manga = content,
+                        override = null,
+                        subtitle = null,
+                        counter = item.counter,
+                        progress = item.progress,
+                        isFavorite = false,
+                        isSaved = false,
+                        readingStatus = deriveReadingStatus(null, item.progress),
+                    )
+                }
+                val renderModel = remember(badgeModel) { badgeModel.toContentCardRenderModel() }
+                ContentCardCoverBadges(
+                    prefs = cardUiPrefs,
+                    item = renderModel,
+                    sourceMetadata = null,
+                    metrics = badgeMetrics,
+                    edgePadding = badgePadding,
                 )
-            }
-            val renderModel = remember(badgeModel) { badgeModel.toContentCardRenderModel() }
-            ContentCardCoverBadges(
-                prefs = cardUiPrefs,
-                item = renderModel,
-                sourceMetadata = null,
-                metrics = badgeMetrics,
-                edgePadding = badgePadding,
-            )
-            when (cardUiPrefs.cardProgressStyle) {
-                CardProgressStyle.BOTTOM_BAR -> {
-                    if (item.progress != null) {
-                        ContentCardBottomProgressBar(
+                when (cardUiPrefs.cardProgressStyle) {
+                    CardProgressStyle.BOTTOM_BAR -> {
+                        if (item.progress != null) {
+                            ContentCardBottomProgressBar(
+                                progress = item.progress,
+                                modifier = Modifier.align(Alignment.BottomCenter),
+                            )
+                        }
+                    }
+                    CardProgressStyle.CIRCULAR_BADGE -> {
+                        ContentCardCoverProgressIndicator(
                             progress = item.progress,
-                            modifier = Modifier.align(Alignment.BottomCenter),
+                            hasBottomRightBadge = false,
+                            metrics = badgeMetrics,
+                            modifier = Modifier.align(Alignment.BottomEnd),
                         )
                     }
-                }
-                CardProgressStyle.CIRCULAR_BADGE -> {
-                    ContentCardCoverProgressIndicator(
-                        progress = item.progress,
-                        hasBottomRightBadge = false,
-                        metrics = badgeMetrics,
-                        modifier = Modifier.align(Alignment.BottomEnd),
-                    )
                 }
             }
         },

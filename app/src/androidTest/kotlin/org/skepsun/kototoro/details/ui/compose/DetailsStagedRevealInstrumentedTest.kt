@@ -77,6 +77,7 @@ import org.skepsun.kototoro.core.ui.compose.GlassDetailsMotion
 import org.skepsun.kototoro.core.ui.compose.LocalGlassDetailsMotion
 import org.skepsun.kototoro.core.ui.compose.LocalNavAnimatedVisibilityScope
 import org.skepsun.kototoro.core.ui.compose.LocalSharedTransitionScope
+import org.skepsun.kototoro.core.ui.compose.OriginChromeVisibilityHost
 import org.skepsun.kototoro.core.ui.compose.VideoHeroHeaderContent
 import org.skepsun.kototoro.core.ui.compose.currentAnimatorScale
 import org.skepsun.kototoro.core.ui.compose.listCoverElement
@@ -495,6 +496,109 @@ class DetailsStagedRevealInstrumentedTest {
             tap(rect.center.x, rect.center.y)
             instrumentation.waitForIdleSync()
             assertEquals("Idle origin chrome must accept clicks", 1, clicks.get())
+        }
+    }
+
+    @Test
+    fun hiddenMountedOriginChromePassesClicksThroughToDetailsWithoutRemounting() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val revealMillis = mutableFloatStateOf(0f)
+        var active by mutableStateOf(true)
+        val detailsClicks = AtomicInteger(0)
+        val chromeClicks = AtomicInteger(0)
+        val chromeMountCount = AtomicInteger(0)
+        val targetBounds = AtomicReference<Rect>()
+
+        val intent = Intent(context, IdleProbeActivity::class.java).putExtra("scene_recovery", true)
+        ActivityScenario.launch<IdleProbeActivity>(intent).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    MaterialTheme {
+                        val placed = remember(active) {
+                            androidx.compose.runtime.derivedStateOf {
+                                !active || GlassDetailsMotion.shouldMountOriginChrome(
+                                    revealMillis = revealMillis.floatValue,
+                                    directPushPending = false,
+                                )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.White),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(96.dp)
+                                    .clickable { detailsClicks.incrementAndGet() }
+                                    .onGloballyPositioned {
+                                        targetBounds.set(Rect(it.positionOnScreen(), it.size.toSize()))
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text("Details Back")
+                            }
+                            OriginChromeVisibilityHost(
+                                isVisible = { placed.value },
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
+                                androidx.compose.runtime.DisposableEffect(Unit) {
+                                    chromeMountCount.incrementAndGet()
+                                    onDispose { }
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.Center)
+                                        .size(96.dp)
+                                        .suppressTransitionInput(active)
+                                        .clickable { chromeClicks.incrementAndGet() },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text("Origin Chrome")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            instrumentation.waitForIdleSync()
+            val rect = awaitRect(targetBounds)
+            assertEquals("Origin chrome should mount once", 1, chromeMountCount.get())
+
+            // While fading out (revealMillis = 60f -> alpha = 0.5f), origin chrome is placed and blocks taps.
+            scenario.onActivity { revealMillis.floatValue = 60f }
+            awaitFrames(scenario)
+            tap(rect.center.x, rect.center.y)
+            instrumentation.waitForIdleSync()
+            assertEquals("Fading origin chrome must not fire clicks", 0, chromeClicks.get())
+            assertEquals("Fading origin chrome must block underlying taps", 0, detailsClicks.get())
+
+            // Settled on Details (revealMillis = 450f -> alpha = 0f): unplaced -> Details receives taps!
+            scenario.onActivity { revealMillis.floatValue = GlassDetailsMotion.OpenMillis.toFloat() }
+            awaitFrames(scenario)
+            tap(rect.center.x, rect.center.y)
+            instrumentation.waitForIdleSync()
+            assertEquals("Hidden origin chrome must let taps reach Details", 1, detailsClicks.get())
+            assertEquals("Hidden origin chrome must not fire clicks", 0, chromeClicks.get())
+
+            // Returning (revealMillis = 60f -> alpha = 0.5f): re-placed without remounting, still suppresses clicks.
+            scenario.onActivity { revealMillis.floatValue = 60f }
+            awaitFrames(scenario)
+            assertEquals("Origin chrome must stay mounted without remounting", 1, chromeMountCount.get())
+            tap(rect.center.x, rect.center.y)
+            instrumentation.waitForIdleSync()
+            assertEquals("Returning origin chrome must suppress clicks during fade", 0, chromeClicks.get())
+            assertEquals("Returning origin chrome must block underlying taps", 1, detailsClicks.get())
+
+            // Settled back on list (active = false): origin chrome accepts clicks normally.
+            scenario.onActivity { active = false }
+            awaitFrames(scenario)
+            tap(rect.center.x, rect.center.y)
+            instrumentation.waitForIdleSync()
+            assertEquals("Settled origin chrome must accept clicks", 1, chromeClicks.get())
+            assertEquals("Origin chrome still mounted only once", 1, chromeMountCount.get())
         }
     }
 

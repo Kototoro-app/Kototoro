@@ -10,6 +10,9 @@ import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Transition
 import androidx.compose.animation.core.TwoWayConverter
 import androidx.compose.animation.core.VectorizedDurationBasedAnimationSpec
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
@@ -17,20 +20,34 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
-import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.FocusProperties
+import androidx.compose.ui.focus.FocusPropertiesModifierNode
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.MeasurePolicy
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.ObserverModifierNode
+import androidx.compose.ui.node.PointerInputModifierNode
+import androidx.compose.ui.node.SemanticsModifierNode
+import androidx.compose.ui.node.invalidateSemantics
+import androidx.compose.ui.node.observeReads
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import kotlin.math.pow
@@ -125,6 +142,14 @@ internal class GlassDetailsMotion private constructor(val reduced: Boolean, anim
             val remaining = 1f - t
             return 1f - remaining * remaining * remaining * (1f + 1.55f * t)
         }
+
+        // Immediate takeoff with a cushioned landing so Back moves on frame 1
+        // and Predictive Back tracks the user's finger without a dead zone.
+        fun returnCoverFraction(progress: Float): Float {
+            val p = progress.coerceIn(0f, 1f)
+            val remaining = 1f - p
+            return 1f - remaining * remaining * (1f + 0.35f * p)
+        }
     }
 }
 
@@ -160,6 +185,20 @@ internal data class CoverPath(val source: Rect, val destination: Rect, val lift:
             top + lerp(source.height, destination.height, size),
         )
     }
+
+    fun atReturn(progress: Float): Rect {
+        if (progress <= 0f) return destination
+        if (progress >= 1f) return source
+        val t = GlassDetailsMotion.returnCoverFraction(progress)
+        val arc = minOf(lift * 0.5f, (destination.center - source.center).getDistance() / 16f)
+        val left = lerp(destination.left, source.left, t)
+        val top = lerp(destination.top, source.top, t) - 4f * t * (1f - t) * arc
+        return Rect(
+            left, top,
+            left + lerp(destination.width, source.width, t),
+            top + lerp(destination.height, source.height, t),
+        )
+    }
 }
 
 // A retarget can reuse the same spec. Publish changed endpoints to clearance readers,
@@ -190,7 +229,7 @@ private class CoverBoundsSpec(
                 return if (opening) {
                     path.at(progress * GlassDetailsMotion.CoverMillis)
                 } else {
-                    path.at((1f - progress) * GlassDetailsMotion.OpenMillis)
+                    path.atReturn(progress)
                 }
             }
 
@@ -226,21 +265,153 @@ private class CoverBoundsSpec(
 internal val LocalGlassDetailsMotion = staticCompositionLocalOf<GlassDetailsMotion?> { null }
 
 internal fun Modifier.suppressTransitionInput(active: Boolean): Modifier =
-    if (!active) {
-        this
-    } else {
-        this
-            .focusProperties { canFocus = false }
-            .clearAndSetSemantics { hideFromAccessibility() }
-            .pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        event.changes.forEach { it.consume() }
-                    }
+    suppressTransitionInput(key = active) { active }
+
+internal fun Modifier.suppressTransitionInput(
+    key: Any? = null,
+    isBlocked: () -> Boolean,
+): Modifier = this then TransitionInputSuppressionElement(key, isBlocked)
+
+private class TransitionInputSuppressionElement(
+    private val key: Any?,
+    private val isBlocked: () -> Boolean,
+) : ModifierNodeElement<TransitionInputSuppressionNode>() {
+    override fun create(): TransitionInputSuppressionNode = TransitionInputSuppressionNode(isBlocked)
+
+    override fun update(node: TransitionInputSuppressionNode) {
+        node.update(isBlocked)
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "suppressTransitionInput"
+        properties["key"] = key
+    }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is TransitionInputSuppressionElement) return false
+        return key == other.key && isBlocked === other.isBlocked
+    }
+
+    override fun hashCode(): Int = 31 * (key?.hashCode() ?: 0) + isBlocked.hashCode()
+}
+
+private class TransitionInputSuppressionNode(
+    private var isBlocked: () -> Boolean,
+) : Modifier.Node(),
+    PointerInputModifierNode,
+    FocusPropertiesModifierNode,
+    SemanticsModifierNode,
+    ObserverModifierNode {
+
+    private var blocked = false
+
+    override val shouldClearDescendantSemantics: Boolean
+        get() = blocked
+
+    override val shouldMergeDescendantSemantics: Boolean
+        get() = false
+
+    override fun onAttach() {
+        refreshBlocked(notify = false)
+    }
+
+    fun update(isBlocked: () -> Boolean) {
+        this.isBlocked = isBlocked
+        if (isAttached) {
+            refreshBlocked(notify = true)
+        }
+    }
+
+    override fun onObservedReadsChanged() {
+        refreshBlocked(notify = true)
+    }
+
+    private fun refreshBlocked(notify: Boolean) {
+        var next = false
+        observeReads { next = isBlocked() }
+        if (next != blocked) {
+            blocked = next
+            if (notify) {
+                invalidateSemantics()
+            }
+        }
+    }
+
+    override fun applyFocusProperties(focusProperties: FocusProperties) {
+        if (isBlocked()) {
+            focusProperties.canFocus = false
+        }
+    }
+
+    override fun SemanticsPropertyReceiver.applySemantics() {
+        if (blocked) {
+            hideFromAccessibility()
+        }
+    }
+
+    override fun onPointerEvent(
+        pointerEvent: PointerEvent,
+        pass: PointerEventPass,
+        bounds: IntSize,
+    ) {
+        if (pass == PointerEventPass.Initial && isBlocked()) {
+            pointerEvent.changes.forEach { it.consume() }
+        }
+    }
+
+    override fun onCancelPointerInput() = Unit
+}
+
+// Keeps the origin shell chrome mounted across direct TopLevel <-> Details transitions
+// so Back never pays a mid-flight cold-compose / XML-inflation / layout stall, while
+// unplacing the subtree whenever [isVisible] is false so touches, focus, and drawing
+// pass straight through to the underlying Details screen.
+@Composable
+internal fun OriginChromeVisibilityHost(
+    isVisible: () -> Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val currentIsVisible = rememberUpdatedState(isVisible)
+    val measurePolicy = remember {
+        MeasurePolicy { measurables, constraints ->
+            val placeables = measurables.map { it.measure(constraints) }
+            val width = placeables.maxOfOrNull { it.width } ?: constraints.minWidth
+            val height = placeables.maxOfOrNull { it.height } ?: constraints.minHeight
+            layout(width, height) {
+                if (currentIsVisible.value()) {
+                    placeables.forEach { it.place(0, 0) }
                 }
             }
+        }
     }
+    Layout(
+        content = { Box(Modifier.fillMaxSize(), content = content) },
+        modifier = modifier,
+        measurePolicy = measurePolicy,
+    )
+}
+
+// Fade the tapped card's stationary overlays and progress bar in lockstep with
+// the origin chrome so badges neither flash onto the flying poster nor float
+// over an empty slot while the cover is in flight.
+@OptIn(ExperimentalSharedTransitionApi::class)
+internal fun Modifier.listCoverOverlayAlpha(
+    sharedState: SharedTransitionScope.SharedContentState?,
+    sharedKey: String,
+    host: GlassDetailsMotion?,
+): Modifier {
+    if (sharedState == null || host == null || host.reduced) return this
+    return graphicsLayer {
+        compositingStrategy = CompositingStrategy.ModulateAlpha
+        alpha = if (sharedState.isMatchFound || host.overlay.key == sharedKey) {
+            host.revealMillis?.value?.let(GlassDetailsMotion::originChromeAlpha) ?: 1f
+        } else {
+            1f
+        }
+    }
+}
 
 // The returning list can be recomposed before Coil has delivered its first frame.
 // Reuse only the selected poster. Other grid items keep their normal cache path.
@@ -276,8 +447,8 @@ internal fun SharedTransitionScope.listCoverElement(
     key: String,
     scope: AnimatedVisibilityScope,
     cornerRadius: Dp = ContentCoverCornerRadius,
+    state: SharedTransitionScope.SharedContentState = rememberSharedContentState(key),
 ): Modifier {
-    val state = rememberSharedContentState(key)
     val host = LocalGlassDetailsMotion.current
     return if (host != null) {
         if (cornerRadius != ContentCoverCornerRadius) {

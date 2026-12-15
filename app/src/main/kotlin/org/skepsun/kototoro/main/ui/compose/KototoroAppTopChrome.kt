@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
-import androidx.compose.ui.graphics.LayerOutsets
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.onFocusChanged
 import org.skepsun.kototoro.core.ui.compose.GlassDetailsMotion
@@ -143,7 +143,7 @@ internal fun BoxScope.MainTopChrome(
             sharedTransitionScope = chromeSharedTransitionScope,
             zIndexInOverlay = 2f,
             renderInOverlay = {
-                heroTransitionInProgress || isDetailsChromeTransitionPending
+                !fadeOriginTopChrome && (heroTransitionInProgress || isDetailsChromeTransitionPending)
             },
         )
         .suppressTransitionInput(fadeOriginTopChrome)
@@ -156,12 +156,12 @@ internal fun BoxScope.MainTopChrome(
             } else {
                 1f
             }
-            alpha = chromeAlpha * originAlpha * searchOverlayFadeProvider()
-            outsets = if (originAlpha > 0f && originAlpha < 1f) {
-                LayerOutsets(left = 28.dp, top = 28.dp, right = 28.dp, bottom = 28.dp)
+            compositingStrategy = if (fadeOriginTopChrome) {
+                CompositingStrategy.ModulateAlpha
             } else {
-                LayerOutsets.Zero
+                CompositingStrategy.Auto
             }
+            alpha = chromeAlpha * originAlpha * searchOverlayFadeProvider()
         }
         .onGloballyPositioned { coords -> onTopBarHeightMeasured(coords.size.height) }
 

@@ -18,7 +18,7 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.LayerOutsets
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import org.skepsun.kototoro.core.ui.compose.GlassDetailsMotion
 import org.skepsun.kototoro.core.ui.compose.LocalGlassDetailsMotion
@@ -180,21 +180,19 @@ internal fun BoxScope.MainBottomChrome(
                 sharedTransitionScope = chromeSharedTransitionScope,
                 zIndexInOverlay = 1f,
                 renderInOverlay = {
-                    heroTransitionInProgress || isDetailsChromeTransitionPending
+                    !fadeOriginBottomChrome && (heroTransitionInProgress || isDetailsChromeTransitionPending)
                 },
             )
             .suppressTransitionInput(fadeOriginBottomChrome)
-            .then(
+            .graphicsLayer {
                 if (fadeOriginBottomChrome) {
-                    Modifier.graphicsLayer {
-                        val time = glassMotion.revealMillis?.value ?: 0f
-                        alpha = GlassDetailsMotion.originChromeAlpha(time)
-                        outsets = if (alpha > 0f && alpha < 1f) {
-                            LayerOutsets(left = 28.dp, top = 28.dp, right = 28.dp, bottom = 28.dp)
-                        } else LayerOutsets.Zero
-                    }
-                } else Modifier,
-            )
+                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                    alpha = GlassDetailsMotion.originChromeAlpha(glassMotion.revealMillis?.value ?: 0f)
+                } else {
+                    compositingStrategy = CompositingStrategy.Auto
+                    alpha = 1f
+                }
+            }
             .then(
                 if (isLandscapeNavigation) {
                     Modifier.pointerInteropFilter { event ->

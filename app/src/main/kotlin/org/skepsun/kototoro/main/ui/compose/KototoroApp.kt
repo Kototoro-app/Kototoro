@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -144,6 +145,7 @@ import org.skepsun.kototoro.core.ui.compose.GlassDetailsMotion
 import org.skepsun.kototoro.core.ui.compose.currentAnimatorScale
 import org.skepsun.kototoro.core.ui.compose.rememberGlassDetailsMotion
 import org.skepsun.kototoro.core.ui.compose.LocalGlassDetailsMotion
+import org.skepsun.kototoro.core.ui.compose.OriginChromeVisibilityHost
 import org.skepsun.kototoro.core.ui.compose.HeroTransitionPhase
 import org.skepsun.kototoro.core.ui.compose.LocalHeroReturnTransitionInProgress
 import org.skepsun.kototoro.core.model.getContentType
@@ -799,9 +801,9 @@ fun KototoroApp(
     val directPushPending = rememberDirectDetailsPushPending(mainNavState, glassScene != null)
     val glassOriginChromeActive = glassMotion != null && !glassMotion.reduced && isUnderTopLevel &&
         (glassScene != null || directPushPending)
-    val glassOriginChromeVisible by remember(glassMotion, glassOriginChromeActive, directPushPending) {
+    val originChromePlacedState = remember(glassMotion, glassOriginChromeActive, directPushPending) {
         derivedStateOf {
-            glassOriginChromeActive && GlassDetailsMotion.shouldMountOriginChrome(
+            !glassOriginChromeActive || GlassDetailsMotion.shouldMountOriginChrome(
                 revealMillis = glassMotion?.revealMillis?.value,
                 directPushPending = directPushPending,
             )
@@ -1408,11 +1410,15 @@ fun KototoroApp(
             }
             val mainShellChrome: @Composable BoxScope.() -> Unit = {
                 val shouldMountMainShellChrome = if (glassMotion != null && !glassMotion.reduced && glassDetailsActive) {
-                    glassOriginChromeVisible
+                    glassOriginChromeActive
                 } else {
                     shouldShowChrome || isChromeVisible || chromeAlpha > 0f
                 }
                 if (shouldMountMainShellChrome) {
+                    OriginChromeVisibilityHost(
+                        isVisible = { originChromePlacedState.value },
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
                     if (!isImmersiveRoute) {
                         val glassPrefs = LocalGlassPrefs.current
                         val isTopImmersiveEdge = glassPrefs?.isTopImmersiveEdgeEnabled ?: true
@@ -1438,7 +1444,7 @@ fun KototoroApp(
                         } else {
                             chromeAlpha
                         }
-                        if (edgeBackdrop != null && topEdgeBlurRadius > 0.dp && isTopImmersiveEdge && isTopEdgeShown) {
+                        if (!glassOriginChromeActive && edgeBackdrop != null && topEdgeBlurRadius > 0.dp && isTopImmersiveEdge && isTopEdgeShown) {
                             ImmersiveEdgeBlur(
                                 backdrop = edgeBackdrop,
                                 edge = ImmersiveEdge.TOP,
@@ -1449,7 +1455,7 @@ fun KototoroApp(
                                     .fillMaxWidth(),
                             )
                         }
-                        if (edgeBackdrop != null && isEdgeBlurred && isBottomImmersiveEdge) {
+                        if (!glassOriginChromeActive && edgeBackdrop != null && isEdgeBlurred && isBottomImmersiveEdge) {
                             ImmersiveEdgeBlur(
                                 backdrop = edgeBackdrop,
                                 edge = ImmersiveEdge.BOTTOM,
@@ -1466,13 +1472,19 @@ fun KototoroApp(
                                     .align(Alignment.TopCenter)
                                     .fillMaxWidth()
                                     .graphicsLayer {
+                                        compositingStrategy = CompositingStrategy.ModulateAlpha
+                                        val originAlpha = if (glassOriginChromeActive) {
+                                            GlassDetailsMotion.originChromeAlpha(glassMotion?.revealMillis?.value ?: 0f)
+                                        } else {
+                                            1f
+                                        }
                                         val contentScrollAlpha = if (topBarHeightPx > 0) {
                                             (-chromeScrollState.totalContentScrollOffset.floatValue / topBarHeightPx.toFloat())
                                                 .coerceIn(0f, 1f)
                                         } else {
                                             0f
                                         }
-                                        alpha = if (surfaceStyle == SurfaceStyle.BACKDROP) {
+                                        alpha = originAlpha * if (surfaceStyle == SurfaceStyle.BACKDROP) {
                                             // iOS: the edge fade is overlap-driven (0 at the top, 1 once
                                             // content passes under the floating chrome), gated by chrome
                                             // visibility. Never velocity-driven.
@@ -1510,7 +1522,17 @@ fun KototoroApp(
                             ImmersiveEdgeGradient(
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
-                                    .fillMaxWidth(),
+                                    .fillMaxWidth()
+                                    .then(
+                                        if (glassOriginChromeActive) {
+                                            Modifier.graphicsLayer {
+                                                compositingStrategy = CompositingStrategy.ModulateAlpha
+                                                alpha = GlassDetailsMotion.originChromeAlpha(glassMotion?.revealMillis?.value ?: 0f)
+                                            }
+                                        } else {
+                                            Modifier
+                                        },
+                                    ),
                                 height = bottomEdgeHeight,
                                 color = immersiveBaseColor.copy(
                                     alpha = lerpFloat(0.60f, 0.90f, immersiveStrength) * edgeTintScale,
@@ -1530,7 +1552,15 @@ fun KototoroApp(
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
                                 .fillMaxWidth()
-                                .graphicsLayer { alpha = chromeAlpha * searchOverlayFadeProvider() },
+                                .graphicsLayer {
+                                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                                    val originAlpha = if (glassOriginChromeActive) {
+                                        GlassDetailsMotion.originChromeAlpha(glassMotion?.revealMillis?.value ?: 0f)
+                                    } else {
+                                        1f
+                                    }
+                                    alpha = chromeAlpha * originAlpha * searchOverlayFadeProvider()
+                                },
                         )
                     }
 
@@ -1759,6 +1789,7 @@ fun KototoroApp(
                         expandedContinueBarHeightPx = expandedContinueBarHeightPx,
                         expandedContinueBarGapPx = expandedContinueBarGapPx,
                     )
+                    }
                 }
             }
             DynamicArtworkBackdrop(
