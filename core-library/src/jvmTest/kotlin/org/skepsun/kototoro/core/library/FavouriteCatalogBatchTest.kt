@@ -156,4 +156,38 @@ class FavouriteCatalogBatchTest {
         }
     }
 
+
+    @Test
+    fun oneReviewCanSelectTheSameWorkOnTwoSitesAndSaveBothInOneApply() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder<MangaDatabase>().setDriver(BundledSQLiteDriver())
+            .setQueryCoroutineContext(Dispatchers.IO).build()
+        try {
+            db.getMangaDao().upsert(MangaEntity(
+                work.id, work.title, null, work.url, "https://example.org/series", 0f, false,
+                null, "", null, null, null, work.source,
+            ))
+            db.getFavouriteCategoriesDao().upsert(FavouriteCategoryEntity(1, 1, 1, "Test", "", false, true, 0))
+            db.getFavouritesDao().upsert(FavouriteEntity(work.id, 1, 1, false, 1, 0, 1))
+            val catalog = FavouriteCatalogBatch(db)
+            val first = catalog.preview(2, listOf(work)) { listOf(item(100)) }
+            val second = catalog.preview(3, listOf(work)) { listOf(item(100).copy(service = 3)) }
+            val review = FavouriteCatalogueReview().append(2, first).append(3, second)
+            val keys = review.matches.mapTo(hashSetOf()) { it.key }
+            assertEquals(2, keys.size, "Both sites can use the same numeric item ID for this work")
+            val one = first.matches.single().key
+            assertEquals(listOf(2), review.selected(setOf(one)).map { it.item.service })
+            assertEquals(listOf(3), review.without(setOf(one)).matches.map { it.item.service })
+            val emptyLaterPage = FavouritePreview(emptyList(), emptyList(), searched = 1, failed = 0)
+            val expanded = review.append(2, emptyLaterPage)
+            assertEquals(keys, expanded.matches.mapTo(hashSetOf()) { it.key })
+            assertEquals(2, catalog.apply(expanded.selected(keys)))
+            assertEquals(setOf(2, 3), SourceTracking(db).bindings(work.id).map { it.service }.toSet())
+            assertEquals(0, catalog.apply(expanded.selected(keys)))
+            assertTrue(db.getScrobblingDao().findAllByScrobblerEntries().isEmpty())
+            assertNull(db.getPreferencesDao().find(work.id))
+        } finally {
+            db.close()
+        }
+    }
+
 }

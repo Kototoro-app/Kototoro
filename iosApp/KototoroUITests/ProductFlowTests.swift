@@ -241,7 +241,16 @@ final class ProductFlowTests: XCTestCase {
         let linkTracker = app.toolbars.buttons["library.selection.linkTracker"]
         XCTAssertTrue(linkTracker.isHittable)
         linkTracker.tap()
-        XCTAssertTrue(app.buttons["AniList"].waitForExistence(timeout: 5), app.debugDescription)
+        let aniList = app.buttons["library.catalogSite.2"]
+        let bangumi = app.buttons["library.catalogSite.5"]
+        let searchSites = app.buttons["library.searchTrackerSites"]
+        XCTAssertTrue(aniList.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertFalse(searchSites.isEnabled, "No queries before sites are chosen")
+        aniList.tap()
+        bangumi.tap()
+        XCTAssertTrue(aniList.isSelected)
+        XCTAssertTrue(bangumi.isSelected)
+        XCTAssertTrue(searchSites.isEnabled)
         app.buttons["关闭"].firstMatch.tap()
         XCTAssertTrue(done.waitForExistence(timeout: 5))
         XCTAssertTrue(work.isSelected)

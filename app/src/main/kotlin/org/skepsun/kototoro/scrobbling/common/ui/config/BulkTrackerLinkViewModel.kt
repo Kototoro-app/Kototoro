@@ -12,8 +12,7 @@ import kotlinx.coroutines.withContext
 import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import org.skepsun.kototoro.scrobbling.common.domain.Scrobbler
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
-import org.skepsun.kototoro.core.library.FavouritePreview
-import org.skepsun.kototoro.scrobbling.common.data.ScrobblingTargetKey
+import org.skepsun.kototoro.core.library.FavouriteCatalogueReview
 import javax.inject.Inject
 
 internal sealed interface BulkTrackerLinkState {
@@ -24,10 +23,13 @@ internal sealed interface BulkTrackerLinkState {
         val service: ScrobblerService,
         val unboundEntries: Int,
         val matches: List<BulkTrackerLink>,
-        val catalog: FavouritePreview? = null,
+    ) : BulkTrackerLinkState
+    data class Catalogue(
+        val review: FavouriteCatalogueReview,
+        val failed: Boolean = false,
     ) : BulkTrackerLinkState
     data object Applying : BulkTrackerLinkState
-    data class Finished(val linked: Int, val requested: Int, val next: Preview? = null) : BulkTrackerLinkState
+    data class Finished(val linked: Int, val requested: Int, val next: Catalogue? = null) : BulkTrackerLinkState
     data object Failed : BulkTrackerLinkState
 }
 
@@ -44,18 +46,35 @@ internal class BulkTrackerLinkViewModel @Inject constructor(
 
     fun publicSites() = catalog.services()
 
-    fun search(service: ScrobblerService, ids: Set<Long>, previous: FavouritePreview? = null) {
-        if (job?.isActive == true) return
+    fun search(services: Set<ScrobblerService>, ids: Set<Long>, previous: FavouriteCatalogueReview? = null) {
+        if (job?.isActive == true || services.isEmpty()) return
         mutableState.value = BulkTrackerLinkState.Finding
         job = viewModelScope.launch {
+            var review = previous ?: FavouriteCatalogueReview()
+            var failed = false
+            for (service in services) {
+                val page = runCatchingCancellable {
+                    withContext(Dispatchers.IO) { catalog.preview(service, ids, review.sites[service.id]) }
+                }.getOrNull()
+                if (page == null) failed = true else review = review.append(service.id, page)
+            }
+            mutableState.value = BulkTrackerLinkState.Catalogue(review, failed)
+        }
+    }
+
+    fun applyCatalogue(page: BulkTrackerLinkState.Catalogue, ids: Set<Long>, keys: Set<String>) {
+        val current = mutableState.value
+        if (job?.isActive == true || keys.isEmpty() ||
+            (current != page && (current as? BulkTrackerLinkState.Finished)?.next != page)
+        ) return
+        val approved = page.review.selected(keys).filter { it.work.id in ids }.mapTo(hashSetOf()) { it.key }
+        if (approved.isEmpty()) return
+        mutableState.value = BulkTrackerLinkState.Applying
+        job = viewModelScope.launch {
             mutableState.value = runCatchingCancellable {
-                val result = withContext(Dispatchers.IO) { catalog.preview(service, ids, previous) }
-                val matches = result.matches.map { (work, item) ->
-                    BulkTrackerLink(work.id, work.title, work.source, ScrobblingTargetKey(item.remoteId, work.kind),
-                        item.title, viaSiteLink = false)
-                }
-                BulkTrackerLinkState.Preview(service, 0, matches, result)
-            }.getOrElse { BulkTrackerLinkState.Failed }
+                val linked = withContext(Dispatchers.IO) { catalog.apply(page.review, ids, approved) }
+                BulkTrackerLinkState.Finished(linked, approved.size, page.copy(review = page.review.without(approved), failed = false))
+            }.getOrElse { page.copy(failed = true) }
         }
     }
 
@@ -94,14 +113,10 @@ internal class BulkTrackerLinkViewModel @Inject constructor(
         job = viewModelScope.launch {
             mutableState.value = runCatchingCancellable {
                 val linked = withContext(Dispatchers.IO) {
-                    if (preview.catalog != null) {
-                        catalog.apply(preview.catalog, approved.map { it.localId }.intersect(ids))
-                    } else {
-                        check(trackers[preview.service]?.isEnabled == true)
-                        linker.apply(preview.service, ids, approved)
-                    }
+                    check(trackers[preview.service]?.isEnabled == true)
+                    linker.apply(preview.service, ids, approved)
                 }
-                BulkTrackerLinkState.Finished(linked, approved.size, preview.takeIf { it.catalog != null })
+                BulkTrackerLinkState.Finished(linked, approved.size)
             }.getOrElse { BulkTrackerLinkState.Failed }
         }
     }

@@ -4667,10 +4667,11 @@
     <string name="history_language_preset_show_all">顯示全部</string>
     <string name="bulk_tracker_link_title">批次綁定追蹤網站</string>
     <string name="bulk_tracker_personal_library">從我的追蹤清單比對</string>
-    <string name="bulk_tracker_public">無需登入。每批最多向所選網站查詢 12 部未關聯作品的標題，只在本機儲存勾選的關聯。</string>
+    <string name="bulk_tracker_public">可選擇多個網站，無須登入。每站每批最多查詢 12 部尚未連結的作品，只在本機儲存勾選的連結。</string>
     <string name="bulk_tracker_stats">已查詢 %1$d · 失敗 %2$d · 剩餘 %3$d</string>
     <string name="bulk_tracker_empty">本批沒有符合的唯一結果。</string>
-    <string name="bulk_tracker_next">下一批</string>
+    <string name="bulk_tracker_search_sites">搜尋所選網站</string>
+    <string name="bulk_tracker_next_site">查詢 %1$s 下一批</string>
     <string name="bulk_tracker_choose">選擇追蹤網站。收藏會與已同步至本機的追蹤作品庫比對：先用你在詳情頁確認過的追蹤網站關聯，再用只對應一個條目的標題與別名。</string>
     <string name="bulk_tracker_finding">正在尋找相符的作品…</string>
     <string name="bulk_tracker_applying">正在儲存綁定…</string>

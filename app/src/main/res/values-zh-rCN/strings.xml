@@ -4822,10 +4822,11 @@
     <string name="history_language_preset_show_all">显示全部</string>
     <string name="bulk_tracker_link_title">批量绑定追踪网站</string>
     <string name="bulk_tracker_personal_library">从我的追踪列表匹配</string>
-    <string name="bulk_tracker_public">无需登录。每批最多向所选网站查询 12 部未关联作品的标题，只在本机保存勾选的关联。</string>
+    <string name="bulk_tracker_public">可选择多个网站，无需登录。每站每批最多查询 12 部未关联作品，只在本机保存勾选的关联。</string>
     <string name="bulk_tracker_stats">已查询 %1$d · 失败 %2$d · 剩余 %3$d</string>
     <string name="bulk_tracker_empty">本批没有唯一匹配的结果。</string>
-    <string name="bulk_tracker_next">下一批</string>
+    <string name="bulk_tracker_search_sites">搜索所选网站</string>
+    <string name="bulk_tracker_next_site">查询 %1$s 下一批</string>
     <string name="bulk_tracker_choose">选择追踪网站。收藏会与已同步到本机的追踪作品库比对：先用你在详情页确认过的追踪网站关联，再用只对应一个条目的标题和别名。</string>
     <string name="bulk_tracker_finding">正在查找匹配作品…</string>
     <string name="bulk_tracker_applying">正在保存绑定…</string>

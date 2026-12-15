@@ -162,6 +162,7 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
      * Reuse the authenticated collection reader, not [link]: the latter can create remote entries.
      * Lists stay in memory for this preview and never replace the existing local library.
      */
+    @OptIn(kotlinx.cinterop.BetaInteropApi::class)
     @Throws(Exception::class)
     suspend fun previewPersonalFavourites(service: Int, contents: List<IosSourceContent>): IosPersonalFavouritePreview {
         requireAccountSupport(service)
@@ -240,7 +241,7 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
             }
             val selected = keys.toSet()
             FavouritePersonalLibrary(library.database).apply(preview.candidates.filter {
-                it.candidate.work.id.toString() in selected
+                it.candidate.key in selected
             })
         }
 

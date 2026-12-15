@@ -2,6 +2,7 @@ package org.skepsun.kototoro.scrobbling.common.ui.config
 
 import org.skepsun.kototoro.core.db.MangaDatabase
 import org.skepsun.kototoro.core.library.CatalogueFavourite
+import org.skepsun.kototoro.core.library.FavouriteCatalogueReview
 import org.skepsun.kototoro.core.library.FavouriteCatalogBatch
 import org.skepsun.kototoro.core.library.FavouritePreview
 import org.skepsun.kototoro.core.model.ContentTypeFamily
@@ -55,6 +56,6 @@ class BulkTrackerCatalogLinker @Inject constructor(
         }
     }
 
-    suspend fun apply(preview: FavouritePreview, ids: Set<Long>) =
-        batch.apply(preview.matches.filter { it.work.id in ids })
+    suspend fun apply(review: FavouriteCatalogueReview, ids: Set<Long>, keys: Set<String>) =
+        batch.apply(review.selected(keys).filter { it.work.id in ids })
 }

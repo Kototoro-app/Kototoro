@@ -1,6 +1,86 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "可选择多个网站，无需登录。每站每批最多查询 12 部作品，只在本机保存勾选的关联。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select one or more sites. No sign-in needed. Search up to 12 works per site in each batch; selected links stay on this device."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可選擇多個網站，無須登入。每站每批最多查詢 12 部作品，只在本機儲存勾選的連結。"
+          }
+        }
+      }
+    },
+    "搜索所选网站": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search selected sites"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜尋所選網站"
+          }
+        }
+      }
+    },
+    "查询 %@ 下一批": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search next batch on %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查詢 %@ 下一批"
+          }
+        }
+      }
+    },
+    "保存 %lld 项关联": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save %lld links"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "儲存 %lld 個連結"
+          }
+        }
+      }
+    },
+    "已保存 %lld 项关联": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved %lld links"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已儲存 %lld 個連結"
+          }
+        }
+      }
+    },
     "从我的追踪列表匹配": {
       "localizations": {
         "en": {

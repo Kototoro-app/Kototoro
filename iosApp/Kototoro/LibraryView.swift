@@ -810,7 +810,8 @@ private struct LibraryTrackingSheet: View {
     let tracking: IosTracking
     @ObservedObject var accounts: TrackingAccountsModel
     @Environment(\.dismiss) private var dismiss
-    @State private var preview: IosFavouritePreview?
+    @State private var review: IosFavouriteReview?
+    @State private var chosenSites: Set<Int32> = []
     @State private var personalPreview: IosPersonalFavouritePreview?
     @State private var personalMode = false
     @State private var personalSite: Int32?
@@ -834,23 +835,17 @@ private struct LibraryTrackingSheet: View {
                 if let failure { Text(failure).foregroundStyle(.secondary) }
                 if request != nil {
                     ProgressView()
+                } else if let review {
+                    catalogueResults(review)
                 } else if let linked {
                     Text("已关联 \(linked) 部作品")
-                    if let preview { nextBatch(preview) }
                 } else if let personalPreview {
                     if personalPreview.matches.isEmpty {
                         Text("个人追踪列表中没有找到唯一匹配。")
                     } else {
-                        matches(personalPreview.matches)
+                        selectAll(personalPreview.matches)
+                        ForEach(personalPreview.matches, id: \.key) { match in matchRow(match, showSite: false) }
                     }
-                } else if let preview {
-                    Text("已查询 \(Int(preview.searched)) · 失败 \(Int(preview.failed)) · 剩余 \(Int(preview.remaining))")
-                    if preview.matches.isEmpty {
-                        Text("本批没有唯一匹配的结果。")
-                    } else {
-                        matches(preview.matches)
-                    }
-                    nextBatch(preview)
                 } else if personalMode {
                     Section {
                         ForEach(personalSites, id: \.id) { site in
@@ -862,10 +857,16 @@ private struct LibraryTrackingSheet: View {
                 } else {
                     Section {
                         ForEach(publicSites, id: \.id) { site in
-                            Button(site.title) { search(site.id, after: nil) }
+                            Button {
+                                if !chosenSites.insert(site.id).inserted { chosenSites.remove(site.id) }
+                            } label: {
+                                Label(site.title, systemImage: chosenSites.contains(site.id) ? "checkmark.circle.fill" : "circle")
+                            }
+                            .accessibilityAddTraits(chosenSites.contains(site.id) ? .isSelected : [])
+                            .accessibilityIdentifier("library.catalogSite.\(site.id)")
                         }
                     } header: {
-                        Text("无需登录。每批最多向所选网站查询 12 部未关联作品的标题，只在本机保存勾选的关联。")
+                        Text("可选择多个网站，无需登录。每站每批最多查询 12 部作品，只在本机保存勾选的关联。")
                     }
                     if !personalSites.isEmpty {
                         Section {
@@ -888,9 +889,19 @@ private struct LibraryTrackingSheet: View {
                         Button("关闭") { dismiss() }.disabled(applying)
                     }
                 }
-                if linked == nil, !selected.isEmpty {
+                if !personalMode && review == nil {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("关联 \(selected.count) 部") { apply() }.disabled(request != nil)
+                        Button("搜索所选网站") { search(publicSites.map(\.id).filter(chosenSites.contains), after: nil) }
+                            .disabled(chosenSites.isEmpty || request != nil)
+                            .accessibilityIdentifier("library.searchTrackerSites")
+                    }
+                } else if !selected.isEmpty {
+                    ToolbarItem(placement: .confirmationAction) {
+                        if personalMode {
+                            Button("关联 \(selected.count) 部") { apply() }.disabled(request != nil)
+                        } else {
+                            Button("保存 \(selected.count) 项关联") { apply() }.disabled(request != nil)
+                        }
                     }
                 }
             }
@@ -901,35 +912,71 @@ private struct LibraryTrackingSheet: View {
     }
 
     @ViewBuilder
-    private func nextBatch(_ page: IosFavouritePreview) -> some View {
-        if page.remaining > 0 && selected.isEmpty {
-            Button("下一批") { search(page.service, after: page) }
-        }
-    }
-
-    @ViewBuilder
-    private func matches(_ rows: [IosFavouriteMatch]) -> some View {
-        Button(selected.count == rows.count ? String(localized: "取消全选") : String(localized: "全选")) {
-            selected = selected.count == rows.count ? [] : Set(rows.map(\.key))
-        }
-        ForEach(rows, id: \.key) { match in
-            Button {
-                if !selected.insert(match.key).inserted { selected.remove(match.key) }
-            } label: {
-                HStack {
-                    Image(systemName: selected.contains(match.key) ? "checkmark.circle.fill" : "circle")
-                    VStack(alignment: .leading) {
-                        Text(match.title)
-                        Text("\(match.source) → \(match.remoteTitle) (#\(match.remoteId))")
-                            .font(.caption).foregroundStyle(.secondary)
-                        if match.viaSiteLink {
-                            Text("已在详情页关联到此条目").font(.caption).foregroundStyle(.secondary)
+    private func catalogueResults(_ review: IosFavouriteReview) -> some View {
+        if let linked { Text("已保存 \(linked) 项关联") }
+        if review.matches.isEmpty {
+            if linked == nil { Text("本批没有唯一匹配的结果。") }
+        } else {
+            let groups = Dictionary(grouping: review.matches, by: \.workKey)
+            let order = orderedWorks(review.matches)
+            Section {
+                selectAll(review.matches)
+            }
+            ForEach(order, id: \.self) { key in
+                if let rows = groups[key], let first = rows.first {
+                    Section {
+                        ForEach(rows, id: \.key) { match in
+                            matchRow(match, showSite: true)
                         }
+                    } header: {
+                        Text(first.title)
                     }
                 }
             }
-            .accessibilityAddTraits(selected.contains(match.key) ? .isSelected : [])
         }
+        ForEach(review.sites, id: \.service) { page in
+            let title = page.title
+            Section {
+                Text("已查询 \(Int(page.searched)) · 失败 \(Int(page.failed)) · 剩余 \(Int(page.remaining))")
+                if page.remaining > 0 {
+                    Button("查询 \(title) 下一批") { search([page.service], after: review) }
+                }
+            } header: {
+                Text(title)
+            }
+        }
+    }
+
+    private func orderedWorks(_ rows: [IosFavouriteMatch]) -> [String] {
+        var seen = Set<String>()
+        return rows.map(\.workKey).filter { seen.insert($0).inserted }
+    }
+
+    private func selectAll(_ rows: [IosFavouriteMatch]) -> some View {
+        let keys = Set(rows.map(\.key))
+        let all = keys.isSubset(of: selected)
+        return Button(all ? String(localized: "取消全选") : String(localized: "全选")) {
+            selected = all ? [] : keys
+        }
+    }
+
+    private func matchRow(_ match: IosFavouriteMatch, showSite: Bool) -> some View {
+        Button {
+            if !selected.insert(match.key).inserted { selected.remove(match.key) }
+        } label: {
+            HStack {
+                Image(systemName: selected.contains(match.key) ? "checkmark.circle.fill" : "circle")
+                VStack(alignment: .leading) {
+                    Text(showSite ? match.siteTitle : match.title)
+                    Text("\(match.source) → \(match.remoteTitle) (#\(match.remoteId))")
+                        .font(.caption).foregroundStyle(.secondary)
+                    if match.viaSiteLink {
+                        Text("已在详情页关联到此条目").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .accessibilityAddTraits(selected.contains(match.key) ? .isSelected : [])
     }
 
     private func backFromPersonal() {
@@ -944,15 +991,22 @@ private struct LibraryTrackingSheet: View {
         }
     }
 
-    private func search(_ service: Int32, after previous: IosFavouritePreview?) {
+    private func search(_ sites: [Int32], after previous: IosFavouriteReview?) {
         failure = nil
         linked = nil
         request = Task {
             defer { request = nil }
-            do {
-                preview = try await tracking.previewFavourites(service: service, contents: works, previous: previous)
-            } catch {
-                failure = error.localizedDescription
+            var joined = previous
+            for site in sites {
+                do {
+                    let updated = try await tracking.previewFavouriteSite(service: site, contents: works, previous: joined)
+                    guard !Task.isCancelled else { return }
+                    joined = updated
+                    review = updated
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    failure = error.localizedDescription
+                }
             }
         }
     }
@@ -985,8 +1039,9 @@ private struct LibraryTrackingSheet: View {
             do {
                 if let personalPreview {
                     linked = try await accounts.applyPersonalFavourites(preview: personalPreview, keys: keys)
-                } else if let preview {
-                    linked = try await tracking.applyFavouriteLinks(preview: preview, keys: keys).intValue
+                } else if let review {
+                    linked = try await tracking.applyFavouriteLinks(review: review, keys: keys).intValue
+                    self.review = review.without(keys: keys)
                 }
                 selected.removeAll()
             } catch {

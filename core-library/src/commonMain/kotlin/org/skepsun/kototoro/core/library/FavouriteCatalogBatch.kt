@@ -13,7 +13,9 @@ data class CatalogueFavourite(
     val id: Long, val source: String, val url: String, val title: String, val aliases: Collection<String>, val kind: String,
 )
 
-data class FavouriteCandidate(val work: CatalogueFavourite, val item: TrackingSiteItemEntity)
+data class FavouriteCandidate(val work: CatalogueFavourite, val item: TrackingSiteItemEntity) {
+    val key: String get() = "${work.id}:${item.service}:${item.remoteId}"
+}
 
 class FavouritePreview(
     val matches: List<FavouriteCandidate>,
@@ -21,6 +23,31 @@ class FavouritePreview(
     val searched: Int,
     val failed: Int,
 )
+
+/** A review keeps independently selectable links for each work/site, even across more than one query batch. */
+class FavouriteCatalogueReview private constructor(val sites: Map<Int, FavouritePreview>) {
+    constructor() : this(emptyMap())
+
+    val matches: List<FavouriteCandidate> = sites.values.flatMap { it.matches }
+
+    fun append(service: Int, page: FavouritePreview): FavouriteCatalogueReview {
+        val prior = sites[service]
+        val combined = FavouritePreview(
+            matches = (prior?.matches.orEmpty() + page.matches.filter { it.item.service == service })
+                .distinctBy { it.work.id },
+            remaining = page.remaining,
+            searched = (prior?.searched ?: 0) + page.searched,
+            failed = (prior?.failed ?: 0) + page.failed,
+        )
+        return FavouriteCatalogueReview(sites + (service to combined))
+    }
+
+    fun selected(keys: Set<String>): List<FavouriteCandidate> = matches.filter { it.key in keys }
+
+    fun without(keys: Set<String>): FavouriteCatalogueReview = FavouriteCatalogueReview(sites.mapValues { (_, page) ->
+        FavouritePreview(page.matches.filterNot { it.key in keys }, page.remaining, page.searched, page.failed)
+    })
+}
 
 /** Public catalogue only: never reads an account library, changes display authority, or starts progress sync. */
 class FavouriteCatalogBatch(private val db: MangaDatabase) {

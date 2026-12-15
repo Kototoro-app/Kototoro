@@ -4872,10 +4872,11 @@
     <string name="history_language_preset_show_all">Show all</string>
     <string name="bulk_tracker_link_title">Link favorites to tracker</string>
     <string name="bulk_tracker_personal_library">Match from my tracker list</string>
-    <string name="bulk_tracker_public">Search public catalogs without signing in. Up to 12 unlinked titles per batch will be sent to the chosen site. Only selected links are saved locally.</string>
+    <string name="bulk_tracker_public">Select one or more sites. No sign-in needed. Each batch searches up to 12 unlinked works per site; selected links stay on this device.</string>
     <string name="bulk_tracker_stats">Searched: %1$d · Failed: %2$d · Remaining: %3$d</string>
     <string name="bulk_tracker_empty">No unique matches in this batch.</string>
-    <string name="bulk_tracker_next">Next batch</string>
+    <string name="bulk_tracker_search_sites">Search selected sites</string>
+    <string name="bulk_tracker_next_site">Search next batch on %1$s</string>
     <string name="bulk_tracker_choose">Choose a tracker. Favorites are matched against the tracker library synced to this device: first by tracking-site links you already confirmed, then by titles and aliases that match exactly one entry.</string>
     <string name="bulk_tracker_finding">Looking for matching titles…</string>
     <string name="bulk_tracker_applying">Saving links…</string>
