@@ -1,8 +1,11 @@
 package org.skepsun.kototoro.core.library
 
 import android.content.Context
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+class NearbySyncUnavailable internal constructor() : IOException("No unique nearby sync endpoint")
 
 /** Foreground reconnect/settings facade. The native pairing engine is not needed to reconnect. */
 class AndroidLanSyncSettingsSession private constructor(
@@ -30,6 +33,11 @@ class AndroidLanSyncSettingsSession private constructor(
     suspend fun listen(peer: Peer, publish: (String, Int) -> Unit): LanProgressImportResult? {
         val pin = checkedPin(peer)
         return transport()?.listen(pin, publish)
+    }
+
+    suspend fun findAndConnect(peer: Peer): LanProgressImportResult? {
+        val pin = checkedPin(peer)
+        return transport()?.findAndConnect(pin)
     }
 
     suspend fun connect(peer: Peer, ipv4: String, port: Int): LanProgressImportResult? {

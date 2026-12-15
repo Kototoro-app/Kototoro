@@ -1,10 +1,11 @@
 package org.skepsun.kototoro.desktop.app
 
 import javax.jmdns.ServiceInfo
-import org.skepsun.kototoro.sync.lan.LanPairingDiscovery
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.core.library.LanNearbySync
+import org.skepsun.kototoro.sync.lan.LanPairingDiscovery
 
 class DesktopLanDiscoveryTest {
     private val id = "0123456789abcdef0123456789abcdef"
@@ -22,6 +23,16 @@ class DesktopLanDiscoveryTest {
         val published = ServiceInfo.create("_kototoro-pair._tcp.local.", name, 43820, 0, 0,
             LanPairingDiscovery.advertisement(id))
         assertEquals(id, candidate(txt = published.textBytes)?.id)
+    }
+
+    @Test
+    fun syncHintSurvivesDnsSdWithoutExposingAPinOrName() {
+        val hint = "00112233445566778a856da94e47c420"
+        val instance = "Kototoro-" + hint.take(12)
+        val published = ServiceInfo.create(LanNearbySync.SERVICE_TYPE + ".local.", instance, 43820, 0, 0,
+            LanPairingDiscovery.advertisement(hint))
+        assertEquals(hint, candidate(instance = instance, txt = published.textBytes)?.id)
+        assertNull(candidate(instance = instance, txt = published.textBytes, addresses = listOf("8.8.8.8")))
     }
 
     @Test
