@@ -180,8 +180,6 @@ struct RepositoriesView: View {
             case .failure(let error): model.reportError(error.localizedDescription)
             }
         }
-        // Switching lists clears only the search text; the repository is loaded once by `task` above.
-        .onChange(of: tab) { _, _ in query = ""; searching = false }
     }
 
     private var filterSection: some View {
