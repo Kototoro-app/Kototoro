@@ -450,12 +450,9 @@ struct SourceWorkDetailsView: View {
     @State private var headerReadVisible = true
     /// Set by the header's rating button to scroll the rating section into view.
     @State private var ratingScrollRequest: UUID?
-    /// Set by the rating section's comment count to scroll the community comments into view.
-    @State private var commentsScrollRequest: UUID?
     /// Reported by the rating section; preferred over the source's score in the header, as on Android.
     @State private var communityScore: Double?
     private static let ratingSectionID = "details.ratingSection"
-    private static let commentsSectionID = "details.commentsSection"
     /// Opened from "continue reading": go straight on with the chapter being read, once.
     private let autoResume: Bool
     @State private var resumed = false
@@ -660,10 +657,6 @@ struct SourceWorkDetailsView: View {
                     guard request != nil else { return }
                     withAnimation(.snappy) { proxy.scrollTo(Self.ratingSectionID, anchor: .top) }
                 }
-                .onChange(of: commentsScrollRequest) { _, request in
-                    guard request != nil else { return }
-                    withAnimation(.snappy) { proxy.scrollTo(Self.commentsSectionID, anchor: .top) }
-                }
         }
     }
 
@@ -712,12 +705,9 @@ struct SourceWorkDetailsView: View {
                     sourceScore: details.sourceRating > 0 ? Double(details.sourceRating) * 10 : nil,
                     siteScores: boundBindings.compactMap(DetailsSiteScore.init),
                     tracking: library.library?.tracking, trackingModel: library.trackingAccounts,
-                    onCommunityScore: { communityScore = $0 },
-                    onShowComments: { commentsScrollRequest = UUID() }
+                    onCommunityScore: { communityScore = $0 }
                 )
                 .id(Self.ratingSectionID)
-                relatedSection
-                trackingSupplement
                 Section {
                     WorkCommunitySection(
                         content: details,
@@ -738,7 +728,8 @@ struct SourceWorkDetailsView: View {
                     .listRowInsets(EdgeInsets())
                 }
                 .listRowSeparator(.hidden)
-                .id(Self.commentsSectionID)
+                relatedSection
+                trackingSupplement
             }
         }
         .listStyle(.plain)

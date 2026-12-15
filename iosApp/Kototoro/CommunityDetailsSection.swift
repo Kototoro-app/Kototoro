@@ -31,8 +31,6 @@ struct DetailsRatingSection: View {
     @ObservedObject var trackingModel: TrackingAccountsModel
     /// The community's mean (0–10) once read, nil while unread, without ratings or unavailable; the header shows it.
     var onCommunityScore: (Double?) -> Void = { _ in }
-    /// The comments are listed further down the page; the header's comment count scrolls there.
-    var onShowComments: () -> Void = {}
     @State private var overview: IosCommunityOverview?
     @State private var unavailable = false
     @State private var loading = true
@@ -73,11 +71,7 @@ struct DetailsRatingSection: View {
     var body: some View {
         Section {
             VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 12) {
-                    Text("评分").font(.title3.weight(.bold))
-                    Spacer(minLength: 0)
-                    if let overview { commentsButton(count: Int(overview.commentCount)) }
-                }
+                Text("评分").font(.title3.weight(.bold))
                 if community != nil {
                     if loading {
                         Label { Text("正在读取社区评分…") } icon: { ProgressView() }
@@ -181,27 +175,6 @@ struct DetailsRatingSection: View {
             }
         }
         failure = failed.isEmpty ? nil : String(localized: "评分未同步。") + failed.joined(separator: "；")
-    }
-
-    /// The panel's trailing action, styled like the chapter section's “全部 N 集”.
-    private func commentsButton(count: Int) -> some View {
-        Button(action: onShowComments) {
-            HStack(spacing: 4) {
-                Image(systemName: "bubble.left.and.bubble.right")
-                    .font(.caption.weight(.semibold))
-                Text(count > 0 ? String(localized: "评论 \(count)") : String(localized: "评论"))
-                    .font(.subheadline.weight(.medium))
-                    .monospacedDigit()
-                Image(systemName: "chevron.right")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .buttonStyle(.borderless)
-        .tint(.primary)
-        .accessibilityLabel("社区评论")
-        .accessibilityValue(count > 0 ? String(localized: "\(count) 条评论") : "")
-        .accessibilityIdentifier("details.community.comments")
     }
 
     /// The reader's one rating, and the capsule that opens the picker.
