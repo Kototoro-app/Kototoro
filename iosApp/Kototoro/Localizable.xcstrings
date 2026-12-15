@@ -1,6 +1,182 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "请选择评论发布平台": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select a destination for your comment."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請選擇評論發佈平臺。"
+          }
+        }
+      }
+    },
+    "评分与评论": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ratings & Comments"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "評分與評論"
+          }
+        }
+      }
+    },
+    "写评价": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write Feedback"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "寫評價"
+          }
+        }
+      }
+    },
+    "评论（可选）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comment (Optional)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "評論（選填）"
+          }
+        }
+      }
+    },
+    "评论超过所选平台的字数限制": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The comment exceeds a selected service’s length limit."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "評論超過所選平臺的字數限制。"
+          }
+        }
+      }
+    },
+    "AniList 和 Bangumi 会更新收藏短评，且可能添加作品到账号收藏。剧透标记仅发往 Nostr。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AniList and Bangumi update your list notes and may add this title to your account’s list. Spoiler flags are sent only to Nostr."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AniList 和 Bangumi 會更新收藏短評，且可能新增作品至帳號收藏。劇透標記僅發往 Nostr。"
+          }
+        }
+      }
+    },
+    "设置 Nostr 身份": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set Up Nostr Identity"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定 Nostr 身分"
+          }
+        }
+      }
+    },
+    "登录已绑定的追踪平台后，可使用该平台支持的发布功能。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in to a linked tracking service to use its supported publishing features."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登入已連結的追蹤平臺後，即可使用該平臺支援的發佈功能。"
+          }
+        }
+      }
+    },
+    "重试失败项": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retry Failed Items"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重試失敗項目"
+          }
+        }
+      }
+    },
+    "已发布": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Published"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已發佈"
+          }
+        }
+      }
+    },
+    "请先在追踪平台收藏该作品": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add this title to your list on the tracking service first."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請先在追蹤平臺收藏此作品。"
+          }
+        }
+      }
+    },
     "可选择多个网站，无需登录。每站每批最多查询 12 部作品，只在本机保存勾选的关联。": {
       "localizations": {
         "en": {

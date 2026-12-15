@@ -152,7 +152,6 @@ struct DetailsBackdropModifier: ViewModifier {
             if panorama && isVideoHero {
                 VideoHeroBackdrop(
                     artwork: artwork,
-                    baseBackground: baseBackground,
                     scrollOffset: scrollOffset,
                     coverBottom: coverBottom
                 )
@@ -173,7 +172,6 @@ struct DetailsBackdropModifier: ViewModifier {
 /// Apple TV–style top poster that progressively blurs and dissolves seamlessly into `baseBackground` with no hard bottom edge.
 private struct VideoHeroBackdrop: View {
     let artwork: DetailsArtwork
-    let baseBackground: Color
     let scrollOffset: CGFloat
     let coverBottom: CGFloat?
     @State private var lastHeroBottom: CGFloat?
@@ -185,7 +183,6 @@ private struct VideoHeroBackdrop: View {
             let base = max(bottom + 76, 480)
             let stretch = max(-scrollOffset, 0)
             let height = base + stretch
-            let scrollAlpha = max(0.0, min(1.0, 1.0 - (max(scrollOffset, 0) / 260.0)))
             let width = geometry.size.width
 
             ZStack(alignment: .top) {
@@ -225,26 +222,28 @@ private struct VideoHeroBackdrop: View {
                     endPoint: .bottom
                 )
                 .frame(height: 112)
-
-                // Smooth ease-in-out dissolve into the page background so the bottom edge is completely invisible.
+            }
+            .frame(width: width, height: height)
+            .clipped()
+            // Fade the composite itself, so even the blurred layer has no visible
+            // bottom edge. Scrolling only moves the artwork, not its opacity.
+            .mask {
                 LinearGradient(
                     stops: [
-                        .init(color: baseBackground.opacity(0.00), location: 0.00),
-                        .init(color: baseBackground.opacity(0.00), location: 0.30),
-                        .init(color: baseBackground.opacity(0.08), location: 0.44),
-                        .init(color: baseBackground.opacity(0.26), location: 0.56),
-                        .init(color: baseBackground.opacity(0.54), location: 0.68),
-                        .init(color: baseBackground.opacity(0.80), location: 0.80),
-                        .init(color: baseBackground.opacity(0.95), location: 0.90),
-                        .init(color: baseBackground, location: 0.98),
-                        .init(color: baseBackground, location: 1.00),
+                        .init(color: .black, location: 0.00),
+                        .init(color: .black, location: 0.30),
+                        .init(color: .black.opacity(0.92), location: 0.44),
+                        .init(color: .black.opacity(0.74), location: 0.56),
+                        .init(color: .black.opacity(0.46), location: 0.68),
+                        .init(color: .black.opacity(0.20), location: 0.80),
+                        .init(color: .black.opacity(0.05), location: 0.90),
+                        .init(color: .clear, location: 0.98),
+                        .init(color: .clear, location: 1.00),
                     ],
                     startPoint: .top,
                     endPoint: .bottom
                 )
             }
-            .frame(width: width, height: height)
-            .opacity(scrollAlpha)
             .offset(y: -max(scrollOffset, 0))
         }
         .onChange(of: coverBottom, initial: true) { _, bottom in
