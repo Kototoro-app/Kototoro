@@ -80,6 +80,10 @@ class MALDiscoveryApiTest {
             for (media in MALMediaType.entries) api.ranking(media)
             assertEquals(listOf("/v2/anime/ranking", "/v2/manga/ranking"),
                 engine.requestHistory.map { it.url.encodedPath })
+            assertEquals(
+                listOf(MALMediaType.ANIME.discoveryFields, MALMediaType.MANGA.discoveryFields + ",media_type"),
+                engine.requestHistory.map { it.url.parameters["fields"] },
+            )
             for (request in engine.requestHistory) {
                 assertEquals("all", request.url.parameters["ranking_type"])
                 assertEquals("20", request.url.parameters["limit"])

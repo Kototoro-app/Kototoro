@@ -128,7 +128,11 @@ class TrackingSiteCacheRepository @Inject constructor(
             isAniListRecentlyReleasedCategory(category.substringBefore("_space_"))) {
             "${category}_${java.time.LocalDate.now()}"
         } else category
-        return if (nsfwRestricted) "${service.id}_${datedCategory}_sfw" else "${service.id}_$datedCategory"
+        // Previous MAL rankings stored "manga" for every subtype, including light novels.
+        val key = if (service == ScrobblerService.MAL && category.startsWith("manga_")) {
+            "${service.id}_typed_$datedCategory"
+        } else "${service.id}_$datedCategory"
+        return if (nsfwRestricted) "${key}_sfw" else key
     }
 
     fun readCategoryCacheInMemory(
