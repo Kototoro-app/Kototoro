@@ -1,16 +1,4 @@
 pluginManagement {
-	buildscript {
-		repositories {
-			google()
-			mavenCentral()
-			maven { url = uri("https://storage.googleapis.com/r8-releases/raw") }
-		}
-		// R8 override removed with AGP 9.3.1: its bundled R8 (9.3.16) is newer than the
-		// previously pinned 9.1.31 (kept for Kotlin 2.4 metadata compatibility, now satisfied
-		// by AGP's own toolchain).
-		dependencies {
-		}
-	}
 	repositories {
 		google {
 			content {
@@ -19,7 +7,10 @@ pluginManagement {
 				includeGroupByRegex("androidx.*")
 			}
 		}
-		mavenCentral()
+		// Google's Maven Central mirror instead of repo.maven.apache.org, which answers CI runners with
+		// HTTP 429 often enough to fail plugin resolution. The plugin portal still proxies Central for
+		// anything the mirror has not synced yet.
+		maven { url = 'https://maven-central.storage-download.googleapis.com/maven2' }
 		gradlePluginPortal()
 		maven {
 			url = 'https://jitpack.io'

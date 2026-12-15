@@ -21,6 +21,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okio.utf8Size
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.LocalizedAppContext
@@ -35,6 +36,8 @@ import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import org.skepsun.kototoro.reader.ui.pager.ReaderUiState
 import org.skepsun.kototoro.scrobbling.discord.data.DiscordRepository
 import java.io.File
+import java.net.URI
+import java.net.URISyntaxException
 import java.util.Collections
 import javax.inject.Inject
 
@@ -91,15 +94,31 @@ internal fun resolveVideoRpcStateText(
 internal fun buildDiscordButtons(
     candidates: List<Pair<String, String>>,
 ): List<Map<String, String>> = candidates.mapNotNull { (label, url) ->
-    val trimmedUrl = url.trim()
-    val isHttp = trimmedUrl.startsWith("http://", ignoreCase = true) ||
-        trimmedUrl.startsWith("https://", ignoreCase = true)
-    if (label.isNotBlank() && label.utf8Size() <= BUTTON_TEXT_LIMIT && isHttp) {
-        mapOf("name" to label, "url" to trimmedUrl)
-    } else {
-        null
-    }
+    if (label.isBlank() || label.utf8Size() > BUTTON_TEXT_LIMIT) return@mapNotNull null
+    val buttonUrl = normalizeDiscordButtonUrl(url) ?: return@mapNotNull null
+    mapOf("name" to label, "url" to buttonUrl)
 }.take(2)
+
+private fun normalizeDiscordButtonUrl(url: String): String? {
+    val trimmed = url.trim()
+    if (!trimmed.startsWith("https://", ignoreCase = true) &&
+        !trimmed.startsWith("http://", ignoreCase = true)
+    ) return null
+
+    // Do not let a lenient parser guess a host from a missing authority, or
+    // reinterpret a backslash/control character from an extension as navigation.
+    val authority = trimmed.substringAfter("://").takeWhile { it !in "/?#" }
+    if (authority.isBlank() || trimmed.any { it.isISOControl() || it == '\\' }) return null
+    val httpUrl = trimmed.toHttpUrlOrNull() ?: return null
+    return try {
+        URI(trimmed)
+        trimmed
+    } catch (_: URISyntaxException) {
+        // Some extensions return human-readable paths. Encode just the optional
+        // Discord link; never change the extension's playback or stored work URL.
+        httpUrl.toUri().toASCIIString()
+    }
+}
 
 @ViewModelScoped
 class DiscordRpc @Inject constructor(
