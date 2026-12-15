@@ -479,6 +479,8 @@ struct WorkCommunitySection: View {
     let community: IosCommunityDetails?
     @ObservedObject var accountsModel: TrackingAccountsModel
     let inset: CGFloat
+    var showsInlineComposer = true
+    var feedbackRevision = 0
     let onRefreshSupplement: () -> Void
 
     private enum CommentTab: Hashable {
@@ -536,7 +538,7 @@ struct WorkCommunitySection: View {
         let activeTotal = activeTab == .tracker ? trackerTotal : communityComments.count
         let shouldLoadCommunity = hasCommunity && (activeTab == .community || showingAllSheet)
         let communityTaskKey = shouldLoadCommunity
-            ? "\(content?.contentKey ?? "")|\(trackingItem?.key ?? "")|\(communityRequest)"
+            ? "\(content?.contentKey ?? "")|\(trackingItem?.key ?? "")|\(communityRequest)|\(feedbackRevision)"
             : ""
 
         if hasAnyTracker || hasCommunity {
@@ -672,7 +674,7 @@ struct WorkCommunitySection: View {
             Text(hasAnyTracker && !hasCommunity ? "\(trackingItem?.siteTitle ?? "") 评论" : String(localized: "评论"))
                 .font(.title3.weight(.bold))
             Spacer(minLength: 8)
-            composeButton(activeTab: activeTab)
+            if showsInlineComposer { composeButton(activeTab: activeTab) }
             if activeTotal > 0 {
                 Button {
                     showingAllSheet = true

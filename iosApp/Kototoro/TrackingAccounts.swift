@@ -185,7 +185,9 @@ final class TrackingAccountsModel: NSObject, ObservableObject, ASWebAuthenticati
     func rate(content: IosSourceContent, service: Int32, score: Float) async throws {
         guard let api else { throw TrackingError.message(String(localized: "请先连接账号")) }
         do {
-            _ = try await api.rate(content: content, service: service, score: score)
+            guard try await api.rate(content: content, service: service, score: score).boolValue else {
+                throw TrackingError.message(String(localized: "请先在追踪平台收藏该作品"))
+            }
             try await persist(service)
             revision += 1
         } catch { try? await persist(service); throw error }

@@ -5,6 +5,54 @@ final class VideoSourceTests: XCTestCase {
     private let api = "http://127.0.0.1:8765/api.php/provide/vod/"
 
     @MainActor
+    func testVideoDetailsFeedbackUsesOneComposerAndDoesNotPublishByDefault() throws {
+        try requireFixture()
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-space.enabled", "YES", "-space.kind", "VIDEO",
+                               "-details.panorama", "YES", "-community_enabled", "YES"]
+        app.launch()
+        app.openSourceCatalog()
+        func search() {
+            let field = app.pageSearchField()
+            field.tap()
+            field.typeText("评价面板验证")
+        }
+        search()
+        let source = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                                                      "source.JSON_TVBOX_", "评价面板验证")).firstMatch
+        if !source.waitForExistence(timeout: 4) {
+            app.terminate(); app.launch()
+            importVideoSite(app, url: "http://127.0.0.1:8765/feedback/api.php/provide/vod/", title: "评价面板验证")
+            search()
+        }
+        XCTAssertTrue(source.waitForExistence(timeout: 20), app.debugDescription)
+        source.tap()
+        let work = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                                                    "source.content.", "测试动画")).firstMatch
+        XCTAssertTrue(work.waitForExistence(timeout: 20), app.debugDescription)
+        work.tap()
+        XCTAssertTrue(app.staticTexts["details.title"].waitForExistence(timeout: 20), app.debugDescription)
+        attach(app, "Video hero before scrolling")
+
+        let feedback = app.buttons["details.community.rate"]
+        let list = app.collectionViews.firstMatch
+        let start = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+        let end = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.34))
+        start.press(forDuration: 0.08, thenDragTo: end)
+        attach(app, "Video hero during scroll")
+        for _ in 0..<8 where !feedback.isHittable { list.swipeUp(velocity: .slow) }
+        XCTAssertTrue(feedback.isHittable, app.debugDescription)
+        XCTAssertFalse(app.buttons["details.community.comments"].exists)
+        XCTAssertFalse(app.buttons["details.community.inlineCompose"].exists)
+        feedback.tap()
+        let publish = app.buttons["details.feedback.publish"]
+        XCTAssertTrue(publish.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(app.textViews["tracking.community.editor"].exists)
+        XCTAssertFalse(publish.isEnabled, "Publishing must require an explicitly selected destination")
+    }
+
+    @MainActor
     func testRelatedRecommendationsAlignAndOpenDetails() throws {
         try requireFixture()
         continueAfterFailure = false

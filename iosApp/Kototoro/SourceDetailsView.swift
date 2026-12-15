@@ -452,6 +452,7 @@ struct SourceWorkDetailsView: View {
     @State private var ratingScrollRequest: UUID?
     /// Reported by the rating section; preferred over the source's score in the header, as on Android.
     @State private var communityScore: Double?
+    @State private var feedbackRevision = 0
     private static let ratingSectionID = "details.ratingSection"
     /// Opened from "continue reading": go straight on with the chapter being read, once.
     private let autoResume: Bool
@@ -696,19 +697,21 @@ struct SourceWorkDetailsView: View {
                 chapterPreview(details)
                 if !model.isVideo && !bookmarks.isEmpty { bookmarkPreview(details) }
                 // After the chapters, as on Android: the community's view of the work, then what is related to it.
-                // Always present: with nothing to show yet it still says how to rate, instead of vanishing on adult
-                // works or before the community or a tracker is set up.
                 let community = communityEnabled && !shownContent.isNsfw ? library.library?.community : nil
                 DetailsRatingSection(
                     community: community, content: details,
                     sourceTitle: sources.source(named: shownContent.sourceName)?.title,
                     sourceScore: details.sourceRating > 0 ? Double(details.sourceRating) * 10 : nil,
                     siteScores: boundBindings.compactMap(DetailsSiteScore.init),
-                    tracking: library.library?.tracking, trackingModel: library.trackingAccounts,
-                    onCommunityScore: { communityScore = $0 }
-                )
-                .id(Self.ratingSectionID)
-                Section {
+                    tracking: library.library?.tracking, bindings: boundBindings, trackingModel: library.trackingAccounts,
+                    onCommunityScore: { communityScore = $0 },
+                    onPublished: {
+                        feedbackRevision += 1
+                        if let item = supplementItem, let tracking = library.library?.tracking {
+                            entry.loadSupplement(item, tracking: tracking, force: true)
+                        }
+                    }
+                ) {
                     WorkCommunitySection(
                         content: details,
                         trackingItem: supplementItem,
@@ -717,17 +720,16 @@ struct SourceWorkDetailsView: View {
                         community: community,
                         accountsModel: library.trackingAccounts,
                         inset: 0,
+                        showsInlineComposer: false,
+                        feedbackRevision: feedbackRevision,
                         onRefreshSupplement: {
                             if let item = supplementItem, let tracking = library.library?.tracking {
                                 entry.loadSupplement(item, tracking: tracking, force: true)
                             }
                         }
                     )
-                    .padding(.vertical, 6)
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets())
                 }
-                .listRowSeparator(.hidden)
+                .id(Self.ratingSectionID)
                 relatedSection
                 trackingSupplement
             }
