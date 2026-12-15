@@ -38,6 +38,32 @@ final class RepositoryManagementTests: XCTestCase {
         XCTAssertTrue(tabs.buttons["扩展"].isSelected)
     }
 
+    @MainActor
+    func testSourceGroupCollapsesAndRestoresWithoutChangingSwitch() throws {
+        let app = XCUIApplication()
+        app.launch()
+        app.openSourceCatalog()
+        let entry = app.buttons["sources.repositories"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 30))
+        entry.tap()
+        app.openManagementTab("源")
+        let first = app.switches.matching(NSPredicate(format: "identifier BEGINSWITH %@", "source.toggle.")).firstMatch
+        guard first.waitForExistence(timeout: 15) else { throw XCTSkip("Requires an installed visible source") }
+        let row = app.switches[first.identifier]
+        let value = row.value as? String
+        let header = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "source.disclosure.")).firstMatch
+        XCTAssertTrue(header.waitForExistence(timeout: 5), app.debugDescription)
+        let disclosure = app.buttons[header.identifier]
+        disclosure.tap()
+        XCTAssertTrue(row.waitForNonExistence(timeout: 5), app.debugDescription)
+        app.openManagementTab("扩展")
+        app.openManagementTab("源")
+        XCTAssertFalse(row.exists)
+        disclosure.tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(row.value as? String, value)
+    }
+
     /// A special entry keeps its own destination: the 内容源 footer opens the 源 list directly.
     @MainActor
     func testSourceManagementEntryOpensTheSourceTab() throws {
