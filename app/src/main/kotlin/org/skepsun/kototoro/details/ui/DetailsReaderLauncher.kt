@@ -135,7 +135,10 @@ internal fun openDetailsReader(
                 } else {
                     ReaderState(history.copy(chapterId = matchedChapter.id))
                 }
-                intentBuilder.state(targetState)
+                intentBuilder.state(targetState).continueAfterLastPage(
+                    enabled = contentType.isManga() && !isIncognitoMode &&
+                        !isCompleted && matchedChapter.id == history.chapterId,
+                )
             }
         }
     }.getOrElse { }

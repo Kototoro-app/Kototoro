@@ -357,6 +357,7 @@ class AppRouter(
         startOffset: Int? = null,
         endOffset: Int? = null,
         selectedText: String? = null,
+        continueAfterLastPage: Boolean = false,
     ) {
         val source = manga.source.unwrap()
         val contentType = contentTypeOverride ?: when {
@@ -386,6 +387,7 @@ class AppRouter(
                 ReaderIntent.Builder(contextOrNull() ?: return)
                     .manga(manga)
                     .state(state)
+                    .continueAfterLastPage(continueAfterLastPage)
                     .build(),
                 anchor,
             )

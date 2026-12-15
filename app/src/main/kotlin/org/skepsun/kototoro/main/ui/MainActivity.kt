@@ -655,7 +655,12 @@ class MainActivity : BaseComposeActivity(), SystemInstallLauncherHost {
             // without requiring a remote details request before starting the player.
             router.openVideo(localVideoUrl, manga = content, state = state)
         } else {
-            router.openReader(manga = content, state = state, contentTypeOverride = contentType)
+            router.openReader(
+                manga = content,
+                state = state,
+                contentTypeOverride = contentType,
+                continueAfterLastPage = state != null,
+            )
         }
     }
 

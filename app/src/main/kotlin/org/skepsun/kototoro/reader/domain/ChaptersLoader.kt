@@ -130,8 +130,9 @@ class ChaptersLoader @Inject constructor(
     }
 
     @CheckResult
-    suspend fun loadSingleChapter(chapterId: Long): Boolean {
+    suspend fun loadSingleChapter(chapterId: Long, keepCurrentOnEmpty: Boolean = false): Boolean {
         val pages = loadChapter(chapterId)
+        if (keepCurrentOnEmpty && pages.isEmpty()) return false
         return mutex.withLock {
             chapterPages.clear()
             chapterPages.addLast(chapterId, pages)
