@@ -377,7 +377,12 @@ internal fun QuickFilterPinnedRow(
     modifier: Modifier = Modifier,
 ) {
     LazyRow(
-        contentPadding = PaddingValues(horizontal = CompactTopBarHorizontalPadding, vertical = 4.dp),
+        contentPadding = PaddingValues(
+            start = CompactTopBarHorizontalPadding,
+            top = SearchPinnedRowTopPadding,
+            end = CompactTopBarHorizontalPadding,
+            bottom = SearchPinnedRowBottomPadding,
+        ),
         horizontalArrangement = Arrangement.spacedBy(CompactTopBarItemSpacing),
         modifier = modifier.fillMaxWidth(),
     ) {
@@ -437,7 +442,12 @@ internal fun SourceTagsPinnedRow(
 ) {
     if (tags.isEmpty() && activeQuery.isNullOrBlank()) return
     LazyRow(
-        contentPadding = PaddingValues(horizontal = CompactTopBarHorizontalPadding, vertical = 4.dp),
+        contentPadding = PaddingValues(
+            start = CompactTopBarHorizontalPadding,
+            top = SearchPinnedRowTopPadding,
+            end = CompactTopBarHorizontalPadding,
+            bottom = SearchPinnedRowBottomPadding,
+        ),
         horizontalArrangement = Arrangement.spacedBy(CompactTopBarItemSpacing),
         modifier = modifier.fillMaxWidth(),
     ) {
