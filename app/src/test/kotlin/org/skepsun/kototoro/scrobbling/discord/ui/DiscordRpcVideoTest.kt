@@ -99,27 +99,36 @@ class DiscordRpcVideoTest {
     }
 
     @Test
-    fun `invalid optional source link leaves a valid button and presence metadata`() {
-        val valid = "https://example.com/works/Example%20Title"
+    fun `readable absolute source links remain clickable through Discord RPC`() {
+        val builtIn = "https://kototoro.app/manga?name=Example%20Title"
+        val source = "https://example.com/anime/Example Title [HD]?kind=part%202&tag=[en]"
+        val expectedSource = "https://example.com/anime/Example%20Title%20%5BHD%5D?kind=part%202&tag=[en]"
         val buttons = buildDiscordButtons(
-            listOf(
-                "Invalid source" to "https://example.com/works/Example Title",
-                "Watch on Source" to " $valid ",
-            ),
+            listOf("Watch on Kototoro" to builtIn, "Watch on Source" to source),
         )
 
         val presence = RichPresence().setDetails("Episode").setButtons(*buttons.toTypedArray())
-        assertEquals(listOf("Watch on Source"), presence.buttons)
-        assertEquals(listOf(valid), presence.metadata["button_urls"])
+        assertEquals(listOf("Watch on Kototoro", "Watch on Source"), presence.buttons)
+        assertEquals(listOf(builtIn, expectedSource), presence.metadata["button_urls"])
         assertEquals("Episode", presence.details)
     }
 
     @Test
-    fun `missing host or relative link is omitted`() {
+    fun `bad host or relative source cannot remove valid presence button`() {
+        val valid = "https://kototoro.app/manga/1"
         val buttons = buildDiscordButtons(
-            listOf("Incomplete" to "https://", "No host" to "https:///watch", "Relative" to "/works/12"),
+            listOf(
+                "Incomplete" to "https://",
+                "No host" to "https:///watch",
+                "Bad host" to "https://bad host.example/watch",
+                "Relative" to "/works/12",
+                "Watch on Kototoro" to " $valid ",
+            ),
         )
 
-        assertEquals(emptyList<Map<String, String>>(), buttons)
+        val presence = RichPresence().setDetails("Episode").setButtons(*buttons.toTypedArray())
+        assertEquals(listOf("Watch on Kototoro"), presence.buttons)
+        assertEquals(listOf(valid), presence.metadata["button_urls"])
+        assertEquals("Episode", presence.details)
     }
 }
