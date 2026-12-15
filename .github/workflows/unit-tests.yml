@@ -19,6 +19,7 @@ on:
       - 'app/src/main/**'
       - 'reader-core/**'
       - '.github/workflows/unit-tests.yml'
+      - 'settings.gradle'
 
 concurrency:
   group: unit-tests-${{ github.ref }}
@@ -45,6 +46,8 @@ jobs:
       # compiling every test source - which is what catches a test that references something that does not exist.
       - name: Run unit tests
         env:
+          # setup-java already provides the JDK for this job.
+          KOTOTORO_SKIP_FOOJAY: "true"
           EVENT_NAME: ${{ github.event_name }}
           INPUT_TEST_FILTER: ${{ github.event.inputs.test_filter }}
         run: |
