@@ -280,7 +280,8 @@ class HistoryRepository @Inject constructor(
                     },
                 ),
             )
-            newChaptersUseCaseProvider.get()(manga, chapterId, percent, finishedChapterIds)
+            // The history row and tracked updates must use the same persisted work identity.
+            newChaptersUseCaseProvider.get()(storedManga, chapterId, percent, finishedChapterIds)
             scrobblers.forEach { it.tryScrobble(manga, chapterId) }
             storedManga.id
         }

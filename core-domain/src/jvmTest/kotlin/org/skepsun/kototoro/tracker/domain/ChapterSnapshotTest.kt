@@ -152,13 +152,22 @@ class ChapterSnapshotTest {
     @Test
     fun `a finished work is rescaled onto the longer list so it no longer reads as completed`() = withDb { db ->
         db.work()
+        db.store((1..3).map { chapter(it.toFloat()) })
         db.store((1..4).map { chapter(it.toFloat()) })
+        assertEquals(1, db.getTracksDao().find(1)?.newChapters)
         db.getHistoryDao().upsert(HistoryEntity(
             mangaId = 1, createdAt = 1, updatedAt = 7, chapterId = 40, page = 3, scroll = 0f, percent = 1f,
             chaptersCount = 4, deletedAt = 0, parentChapterId = null,
         ))
 
-        db.store((1..6).map { chapter(it.toFloat()) })
+        db.completeUpdateChapter(1, chapterId = 40, now = now + 1)
+        assertEquals(0, db.getTracksDao().find(1)?.newChapters)
+
+        val appended = db.store((1..6).map { chapter(it.toFloat()) })
+        assertEquals(listOf(50L, 60L), appended.reportedIds())
+        assertEquals(2, db.getTracksDao().find(1)?.newChapters)
+        val logs = db.getTrackLogsDao().findByOwner(1).flatMap { decodeUpdateChapters(it.chapterMetadata) }
+        assertEquals(listOf(40L), logs.filter { it.readAt > 0 }.map { it.chapterId })
 
         val history = db.getHistoryDao().find(1)!!
         assertEquals(4f / 6f, history.percent, 0.0001f)
