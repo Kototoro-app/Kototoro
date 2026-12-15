@@ -33,4 +33,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Merge debug resources
+        env:
+          # setup-java already provides the JDK for this job.
+          KOTOTORO_SKIP_FOOJAY: "true"
         run: ./gradlew :app:mergeDebugResources --no-daemon --stacktrace
