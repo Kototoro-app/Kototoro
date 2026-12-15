@@ -3,6 +3,7 @@ package org.skepsun.kototoro.core.library
 import java.io.Closeable
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.io.IOException
 import java.net.InetAddress
 import java.net.Socket
 import java.security.MessageDigest
@@ -14,6 +15,8 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.X509TrustManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runInterruptible
 import org.skepsun.kototoro.sync.lan.AuthenticatedLanProgressChannel
 import org.skepsun.kototoro.sync.lan.LanProgressCodec
@@ -64,6 +67,10 @@ class LanTlsPeerTransport(
             }
         } catch (error: Throwable) {
             runCatching { (tls ?: tcp).close() }
+            currentCoroutineContext().ensureActive()
+            if (!initiator && (error is IOException || error is CertificateException)) {
+                throw IncomingHandshakeRejected(error)
+            }
             throw error
         }
     }
@@ -89,6 +96,16 @@ class LanTlsPeerTransport(
             "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256", "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384",
         )
     }
+}
+
+private class IncomingHandshakeRejected(cause: Throwable) : IOException("Incoming LAN handshake rejected", cause)
+
+/** Only a connection that failed before authentication may be discarded. Never retry a transfer. */
+internal suspend fun <T : Any> acceptAuthenticatedOrNull(accept: suspend () -> T): T? = try {
+    accept()
+} catch (_: IncomingHandshakeRejected) {
+    currentCoroutineContext().ensureActive()
+    null
 }
 
 /** Unsigned big-endian lengths; zero is an authenticated terminator, not a socket EOF. */

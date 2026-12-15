@@ -30,7 +30,7 @@ class LibraryLanProgressSyncTest {
             val stale = SyncHistory(900, 10, 30, chapterId = 14)
             val deleted = SyncHistory(700, 10, 40, deletedAt = 40)
             assertEquals(LanProgressImportResult(1, 0), lan.importBatch(packet(deleted), configured))
-            assertEquals(LanProgressImportResult(0, 0), lan.importBatch(packet(deleted), configured))
+            assertEquals(LanProgressImportResult(0, unchanged = 1), lan.importBatch(packet(deleted), configured))
             assertNull(db.getHistoryDao().find(42))
             val merged = drive.merge(drivePacket(stale), "fixture", 9000)
             assertEquals(40L, merged.history.single().deletedAt)
@@ -42,7 +42,7 @@ class LibraryLanProgressSyncTest {
             assertEquals(2L, current.chapterId)
             assertEquals(50L, current.updatedAt)
             assertEquals(10L, current.createdAt)
-            assertEquals(LanProgressImportResult(0, 0), lan.importBatch(packet(deleted), configured))
+            assertEquals(LanProgressImportResult(0, unchanged = 1), lan.importBatch(packet(deleted), configured))
         } finally {
             db.close()
         }
@@ -56,15 +56,50 @@ class LibraryLanProgressSyncTest {
             val progress = SyncHistory(42, 10, 30, chapterId = 14)
             val remote = packet(progress)
             db.getMangaDao().upsert(work(42).copy(publicUrl = "https://example.org/unrelated"))
-            assertEquals(LanProgressImportResult(0, 1), lan.importBatch(remote, configured))
+            assertEquals(LanProgressImportResult(0, missingWork = 1), lan.importBatch(remote, configured))
             db.getMangaDao().upsert(work(200))
-            assertEquals(LanProgressImportResult(0, 1), lan.importBatch(remote, emptySet()))
+            assertEquals(LanProgressImportResult(0, unavailableSource = 1), lan.importBatch(remote, emptySet()))
             assertEquals(LanProgressImportResult(1, 0), lan.importBatch(remote, configured))
             assertNull(db.getHistoryDao().find(42))
             assertEquals(14L, db.getHistoryDao().find(200)?.chapterId)
             db.getMangaDao().upsert(work(201).copy(url = "/alternative"))
-            assertEquals(LanProgressImportResult(0, 1), lan.importBatch(packet(SyncHistory(42, 10, 50)), configured))
+            assertEquals(LanProgressImportResult(0, ambiguousWork = 1), lan.importBatch(packet(SyncHistory(42, 10, 50)), configured))
             assertNull(db.getHistoryDao().find(201))
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun largeTransferSeparatesMissingDisabledAmbiguousAndAlreadyCurrentRows() = runBlocking {
+        val db = database()
+        try {
+            val lan = LibraryLanProgressSync(db)
+            // Two out of 1,704 have unique enabled local identities. One is already current.
+            val rows = (1..1704).map { id ->
+                LanProgressEntry(
+                    if (id == 1703) "OFFLINE" else "ONLINE",
+                    "https://example.org/$id",
+                    SyncHistory(id.toLong(), 10, 30, chapterId = 14),
+                )
+            }
+            val works = db.getMangaDao()
+            works.upsert(work(10001).copy(publicUrl = rows[0].publicUrl))
+            works.upsert(work(10002).copy(publicUrl = rows[1].publicUrl))
+            works.upsert(work(10003).copy(publicUrl = rows.last().publicUrl))
+            works.upsert(work(10004).copy(publicUrl = rows.last().publicUrl))
+            works.upsert(work(10005).copy(publicUrl = rows[0].publicUrl, source = "OTHER"))
+            db.getHistoryDao().upsertSync(rows[1].progress.toEntity(10002))
+            val batches = rows.chunked(128).map { LanProgressCodec.encode(LanProgressBatch(1, it)) }
+            val expected = LanProgressImportResult(
+                changed = 1, unchanged = 1, unavailableSource = 1, missingWork = 1700, ambiguousWork = 1,
+            )
+            assertEquals(expected, lan.importBatches(batches, configured))
+            assertEquals(1702, expected.skipped)
+            assertEquals(expected.copy(changed = 0, unchanged = 2), lan.importBatches(batches, configured))
+            assertEquals(14L, db.getHistoryDao().find(10001)?.chapterId)
+            assertNull(db.getHistoryDao().find(10005))
+            assertNull(db.getHistoryDao().find(10003))
         } finally {
             db.close()
         }

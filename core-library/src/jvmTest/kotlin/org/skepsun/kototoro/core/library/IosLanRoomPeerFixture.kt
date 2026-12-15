@@ -59,7 +59,7 @@ object IosLanRoomPeerFixture {
                     }
                 }
             }
-            check(imported == LanProgressImportResult(if (first) 2 else 0, 0)) { "Unexpected JVM result: $imported" }
+            check(imported == LanProgressImportResult(if (first) 2 else 0, unchanged = if (first) 1 else 4)) { "Unexpected JVM result: $imported" }
             val rewind = requireNotNull(dao.find(501))
             check(rewind.chapterId == 3L && rewind.updatedAt == 300L && rewind.furthestChapterId == 9L)
             check(dao.find(502) == null && dao.findIncludingDeleted(502)?.deletedAt == 310L)

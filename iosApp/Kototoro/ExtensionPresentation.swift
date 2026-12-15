@@ -405,3 +405,59 @@ struct MarketRecommendationEvidence: Equatable {
         return result
     }
 }
+
+/// A comparison aid only. A catalog record is never a source and cannot change a user's selection.
+struct InstalledSiteIndex {
+    struct Provider: Hashable {
+        let packageID: String
+        let key: String
+    }
+
+    struct Site: Hashable {
+        let address: String
+        let media: String
+    }
+
+    private let addresses: [Provider: String]
+
+    init(installed: [InstalledExtension] = [], entries: [CatalogExtension] = []) {
+        let versions = Dictionary(installed.map { ($0.id, $0.versionCode) }, uniquingKeysWith: { first, _ in first })
+        var candidates = [Provider: Set<String>]()
+        for package in entries where versions[package.id] == package.versionCode {
+            for site in package.sites {
+                guard let key = site.runtimeKey, !key.isEmpty else { continue }
+                let provider = Provider(packageID: package.id, key: key)
+                candidates[provider, default: []].insert(Self.address(site.homeURL) ?? "")
+            }
+        }
+        addresses = candidates.compactMapValues { values in
+            guard values.count == 1, let value = values.first, !value.isEmpty else { return nil }
+            return value
+        }
+    }
+
+    /// Only compare declared homepages. Keep subdomains, port and non-root paths distinct.
+    private static func address(_ home: String) -> String? {
+        guard let url = URLComponents(string: home),
+              let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
+              let host = url.host?.lowercased(), host.contains("."),
+              url.user == nil, url.password == nil, url.query == nil, url.fragment == nil else { return nil }
+        let port = url.port.map { ":\($0)" } ?? ""
+        return host + port + (url.percentEncodedPath == "/" ? "" : url.percentEncodedPath)
+    }
+
+    func groups<Value>(_ values: [Value], identify: (Value) -> (Provider, String)) -> [(Site, [Value])] {
+        var sites = [Site: [Provider: Value]]()
+        for value in values {
+            let (provider, media) = identify(value)
+            guard let address = addresses[provider] else { continue }
+            sites[Site(address: address, media: media), default: [:]][provider] = value
+        }
+        // A multilingual extension alone is not a conflict.
+        return sites.compactMap { site, members -> (Site, [Value])? in
+            guard Set(members.keys.map(\.packageID)).count > 1 else { return nil }
+            let sorted = members.sorted { ($0.key.packageID, $0.key.key) < ($1.key.packageID, $1.key.key) }
+            return (site, sorted.map(\.value))
+        }.sorted { ($0.0.address, $0.0.media) < ($1.0.address, $1.0.media) }
+    }
+}

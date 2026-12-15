@@ -254,3 +254,37 @@ extension ExtensionPresentationTests {
             id: { $0.0 }, locale: { $0.1 }, evidence: { $0.2 }).isEmpty)
     }
 }
+
+extension ExtensionPresentationTests {
+    func testSharedSitesUseExactOwnerAndVisibleRuntimeKeys() {
+        typealias Provider = InstalledSiteIndex.Provider
+        func index(_ second: String, ambiguous: Bool = false, version: Int64 = 1) -> InstalledSiteIndex {
+            func site(_ key: String, _ url: String) -> MarketSiteMetadata {
+                MarketSiteMetadata(title: "Same title", locale: "en", homeURL: url, runtimeKey: key, contentType: nil)
+            }
+            var a = catalog(code: 1)
+            a.sites = [site("A", "https://ExAmple.org/"), site("A2", "https://example.org")]
+            var b = catalog(ecosystem: "JAR", code: version)
+            b.sites = [site("B", second)]
+            if ambiguous { b.sites.append(site("B", "https://another.org")) }
+            return InstalledSiteIndex(installed: [installed(), installed(ecosystem: "JAR")], entries: [a, b])
+        }
+        let a = Provider(packageID: installed().id, key: "A")
+        let b = Provider(packageID: installed(ecosystem: "JAR").id, key: "B")
+        let matches = index("https://example.org")
+        let groups = matches.groups([a, b, b]) { ($0, "MANGA") }
+        XCTAssertEqual(groups.map { $0.0.address }, ["example.org"])
+        XCTAssertEqual(groups.first?.1.count, 2)
+        XCTAssertTrue(matches.groups([a]) { ($0, "MANGA") }.isEmpty)
+        XCTAssertTrue(matches.groups([a, b]) { ($0, $0 == a ? "MANGA" : "VIDEO") }.isEmpty)
+        for other in [Provider(packageID: a.packageID, key: "A2"), Provider(packageID: "shadow", key: "B")] {
+            XCTAssertTrue(matches.groups([a, other]) { ($0, "MANGA") }.isEmpty)
+        }
+        for url in ["", "https://other.example.org", "https://example.org:88", "https://example.org/reader",
+                    "https://user@example.org", "https://example.org/?token=private", "file://example.org"] {
+            XCTAssertTrue(index(url).groups([a, b]) { ($0, "MANGA") }.isEmpty)
+        }
+        XCTAssertTrue(index("https://example.org", ambiguous: true).groups([a, b]) { ($0, "MANGA") }.isEmpty)
+        XCTAssertTrue(index("https://example.org", version: 2).groups([a, b]) { ($0, "MANGA") }.isEmpty)
+    }
+}

@@ -30,7 +30,14 @@ interface IosLanProgressPipe {
     fun cancel()
 }
 
-class IosLanProgressReport internal constructor(val changed: Int, val skipped: Int)
+class IosLanProgressReport internal constructor(
+    val changed: Int = 0,
+    val skipped: Int = 0,
+    val unchanged: Int = 0,
+    val unavailableSource: Int = 0,
+    val missingWork: Int = 0,
+    val ambiguousWork: Int = 0,
+)
 
 /** Owns the connection for one exchange against the app's shared Room database. */
 class IosLanProgressSync internal constructor(private val library: IosLibrary) {
@@ -46,7 +53,7 @@ class IosLanProgressSync internal constructor(private val library: IosLibrary) {
         val sources = enabledOnlineSources.asSequence()
             .filter { it in library.knownSources && storedStates[it] != false }
             .toSet()
-        var report = IosLanProgressReport(0, 0)
+        var report = IosLanProgressReport()
         LanProgressExchange.exchange(
             IosLanProgressChannel(pipe), initiator,
             { store.exportBatches(sources) },
@@ -56,7 +63,10 @@ class IosLanProgressSync internal constructor(private val library: IosLibrary) {
                     it in library.knownSources && refreshedStates[it] != false
                 }
                 val result = store.importBatches(payloads, permitted)
-                report = IosLanProgressReport(result.changed, result.skipped)
+                report = IosLanProgressReport(
+                    result.changed, result.skipped, result.unchanged,
+                    result.unavailableSource, result.missingWork, result.ambiguousWork,
+                )
             },
         )
         report

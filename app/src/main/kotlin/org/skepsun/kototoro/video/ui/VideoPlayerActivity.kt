@@ -459,6 +459,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
      * which on TV throws the remote user back to the player chrome while the note dialog is opening.
      */
     private var videoAnnotationCapturePending by mutableStateOf(false)
+    private var portraitEpisodesExpanded by mutableStateOf(false)
     private var chapterDialogState by mutableStateOf<VideoChapterDialogState?>(null)
     private var subtitleSettingsDialogVisible by mutableStateOf(false)
     private var submenuAnchorBounds = IntRect.Zero
@@ -939,18 +940,22 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                 val videoBackdrop = rememberLayerBackdrop()
                 val details by chaptersViewModel.mangaDetails.collectAsState()
                 val chapters = remember(details, mangaContent) { playerChapterList() }
+                val isPortrait = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
+                val canExpandEpisodes = canShowPortraitEpisodes(
+                    isPortrait, presentationConfig.isTv, inVideoPip, isScreenLocked, chapters.isNotEmpty(),
+                )
                 Box(modifier = Modifier.fillMaxSize()) {
                     VideoPlaybackLayout(
-                        isPortrait = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT,
-                        isTv = presentationConfig.isTv,
-                        inPip = inVideoPip,
-                        screenLocked = isScreenLocked,
+                        showEpisodes = portraitEpisodesExpanded && canExpandEpisodes,
+                        animateEpisodeResize = canExpandEpisodes,
+                        videoAspect = assVideoGeometry.aspect,
+                        onCollapseEpisodes = { collapsePortraitEpisodes() },
                         title = details?.toContent()?.title,
                         description = details?.description?.toString(),
                         chapters = chapters,
                         currentChapterId = readerState?.chapterId,
                         onChapterSelected = ::onChapterSelected,
-                    ) {
+                    ) { compactPreview ->
                         VideoPlayerRenderLayer(
                             onPlayerViewCreated = ::onPlayerViewCreated,
                             onEnhancementViewCreated = ::onEnhancementViewCreated,
@@ -990,6 +995,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                             onInteractionStart = ::pauseControlsAutoHide,
                             onInteractionEnd = ::restartControlsAutoHide,
                             noteButtonFocusRequester = noteButtonFocusRequester,
+                            compactPreview = compactPreview,
                             modifier = if (presentationConfig.isTv) {
                                 Modifier.padding(horizontal = 12.dp)
                             } else {
@@ -1301,7 +1307,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
 
     private fun onComposePlayerAction(action: VideoPlayerAction) {
         when (action) {
-            VideoPlayerAction.NavigateBack -> leaveVideoPlayer()
+            VideoPlayerAction.NavigateBack -> if (!collapsePortraitEpisodes()) leaveVideoPlayer()
             VideoPlayerAction.TogglePlayback -> videoPlayer?.let { player ->
                 if (player.isPlaying) player.pause() else player.play()
             }
@@ -1326,7 +1332,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                 prepareDirectMenu(action.anchorBounds)
                 showAudioTrackDialog()
             }
-            is VideoPlayerAction.OpenChapterSelection -> showChapterSelectionPanel(action.anchorBounds)
+            is VideoPlayerAction.OpenChapterSelection -> openEpisodeSelection(action.anchorBounds)
             is VideoPlayerAction.OpenPlaybackSpeed -> {
                 prepareDirectMenu(action.anchorBounds)
                 showPlaybackSpeedDialog()
@@ -1420,7 +1426,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             override fun handleOnBackPressed() {
                 if (tvPresentationEnabled) {
                     handleTvBackPressed()
-                } else {
+                } else if (!collapsePortraitEpisodes()) {
                     leaveVideoPlayer()
                 }
             }
@@ -3072,6 +3078,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        if (newConfig.orientation != Configuration.ORIENTATION_PORTRAIT) collapsePortraitEpisodes()
         applyPlayerUiState(playerUiState)
         applyControlsAlpha()
         applySubtitleOverlayStyle()
@@ -3169,6 +3176,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     private val hideLockUiRunnable = Runnable { unlockButtonVisible = false }
 
     private fun enterScreenLock() {
+        collapsePortraitEpisodes()
         isScreenLocked = true
         spaceSwitcherDelegate.invalidateAvailability()
         updateScreenLockButtonState()
@@ -3404,6 +3412,29 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                 },
             ).takeIf { supportsVideoPip },
         ).filterNotNull()
+    }
+
+    private fun collapsePortraitEpisodes(): Boolean {
+        if (!portraitEpisodesExpanded) return false
+        portraitEpisodesExpanded = false
+        return true
+    }
+
+    private fun openEpisodeSelection(anchorBounds: IntRect) {
+        if (canShowPortraitEpisodes(
+                resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT,
+                tvPresentationEnabled,
+                inVideoPip,
+                isScreenLocked,
+                playerChapterList().isNotEmpty(),
+            )
+        ) {
+            actionDialogState = null
+            chapterDialogState = null
+            portraitEpisodesExpanded = !portraitEpisodesExpanded
+        } else {
+            showChapterSelectionPanel(anchorBounds)
+        }
     }
 
     private fun showChapterSelectionPanel(anchorBounds: IntRect) {
@@ -4896,6 +4927,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         inVideoPip = isInPictureInPictureMode
+        if (inVideoPip) collapsePortraitEpisodes()
         danmakuController.setPipMode(inVideoPip)
         lastPipParams = null
         applySubtitleOverlayStyle()

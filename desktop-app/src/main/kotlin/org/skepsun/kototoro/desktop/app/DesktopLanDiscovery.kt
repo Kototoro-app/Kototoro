@@ -6,18 +6,21 @@ import java.util.UUID
 import javax.jmdns.JmDNS
 import javax.jmdns.ServiceInfo
 import org.skepsun.kototoro.core.library.DesktopLanLocalLink
+import org.skepsun.kototoro.core.library.LanNearbySync
 import org.skepsun.kototoro.sync.lan.LanPairingDiscovery
 
 /** Short-lived IPv4 DNS-SD; discovery supplies only an untrusted address and invitation selector. */
 internal object DesktopLanDiscovery {
-    private const val type = LanPairingDiscovery.SERVICE_TYPE + ".local."
+    private fun serviceType(sync: Boolean) =
+        (if (sync) LanNearbySync.SERVICE_TYPE else LanPairingDiscovery.SERVICE_TYPE) + ".local."
     private const val maxResults = 64
     private val anonymousName = Regex("Kototoro-[0-9a-f]{12}( \\(\\d{1,4}\\))?")
     private val localTarget = Regex("[A-Za-z0-9_-]{1,63}(\\.[A-Za-z0-9_-]{1,63})*\\.local\\.?", RegexOption.IGNORE_CASE)
 
     data class Candidate(val name: String, val id: String, val address: String, val port: Int)
 
-    fun browse(link: DesktopLanLocalLink): List<Candidate> = open(link).use { dns ->
+    fun browse(link: DesktopLanLocalLink, sync: Boolean = false): List<Candidate> = open(link).use { dns ->
+        val type = serviceType(sync)
         val entries = dns.list(type, 2_500)
         if (entries.size > maxResults) return@use emptyList()
         entries.mapNotNull { info ->
@@ -27,7 +30,8 @@ internal object DesktopLanDiscovery {
         }.groupBy { it.id }.values.mapNotNull { it.singleOrNull() }.sortedBy { it.name }
     }
 
-    fun advertise(link: DesktopLanLocalLink, inviteId: String, port: Int): Closeable {
+    fun advertise(link: DesktopLanLocalLink, inviteId: String, port: Int, sync: Boolean = false): Closeable {
+        val type = serviceType(sync)
         require(port in 1..65535)
         val data = LanPairingDiscovery.advertisement(inviteId)
         val dns = open(link)

@@ -77,7 +77,7 @@ object DesktopLanRoomFixture {
                 require(lines.size == 2)
                 session.connectSync(link, peer, lines[0], lines[1].toInt())
             }
-            check(imported == LanProgressImportResult(if (initial) 2 else 0, 0)) { "Unexpected import: $imported" }
+            check(imported == LanProgressImportResult(if (initial) 2 else 0, unchanged = if (initial) 1 else 4)) { "Unexpected import: $imported" }
             val rewind = requireNotNull(dao.find(base))
             check(rewind.chapterId == 3L && rewind.updatedAt == 300L && rewind.furthestChapterId == 9L)
             check(dao.find(base + 1) == null && dao.findIncludingDeleted(base + 1)?.deletedAt == 310L)

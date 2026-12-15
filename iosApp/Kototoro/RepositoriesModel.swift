@@ -44,6 +44,7 @@ final class RepositoriesModel: ObservableObject {
     @Published private(set) var batchResults: [BatchInstallResult] = []
     @Published private(set) var availableLanguages: [String] = []
     private(set) var repositoryRows: [String: [ExtensionSummary]] = [:]
+    private(set) var siteIndex = InstalledSiteIndex()
     private var store: IosRepositories?
     private weak var sources: SourcesModel?
     private var displayMetadata = RepositoriesModel.readDisplayMetadata()
@@ -81,6 +82,7 @@ final class RepositoriesModel: ObservableObject {
                                                         activeID: activeID, metadata: displayMetadata)
                 .filter { $0.available != nil }
         }
+        siteIndex = InstalledSiteIndex(installed: installed, entries: entries)
         repositoryRows = byRepository
         rows = ExtensionIndex.summaries(installed: installed, available: entries,
                                         activeID: activeID, metadata: displayMetadata)

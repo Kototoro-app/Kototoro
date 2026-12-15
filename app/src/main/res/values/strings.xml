@@ -4894,6 +4894,13 @@
     <string name="details_video_remaining_time">%1$s remaining</string>
     <string name="browser_history_back">Go back a page</string>
     <string name="browser_history_forward">Go forward a page</string>
+    <string name="lan_pairing_trust">Pair each device directly. A device paired with another peer is not automatically trusted.</string>
+    <string name="lan_sync_steps">On one device, choose Wait for sync. On the other, choose Find and sync.</string>
+    <string name="lan_sync_find">Find and sync</string>
+    <string name="lan_sync_ready">Wait for sync</string>
+    <string name="lan_sync_finding">Looking for the paired device and syncing…</string>
+    <string name="lan_sync_incoming">Choose Find and sync on the other device. If unavailable, use this address instead.</string>
+    <string name="lan_sync_no_match">No matching device found. Choose Wait for sync on the other device, or enter its address.</string>
     <string name="lan_pairing_experimental">Local network pairing (experimental)</string>
     <string name="lan_pairing_description">Keep both devices on the same local network. After pairing, use Paired devices to sync reading progress manually.</string>
     <string name="lan_pairing_allow_network">Allow local network access</string>
@@ -4939,7 +4946,8 @@
     <string name="lan_sync_listen">Show this device’s sync address</string>
     <string name="lan_sync_enter_endpoint">Enter the other device’s address</string>
     <string name="lan_sync_choose_another">Choose another device</string>
-    <string name="lan_sync_complete">Sync complete: %1$d updated, %2$d unmatched.</string>
+    <string name="lan_sync_summary">Updated: %1$d. Same or newer progress on this device: %2$d.</string>
+    <string name="lan_sync_unmatched">Missing locally: %1$d. Source unavailable: %2$d. Multiple matches: %3$d. Enable the same sources and open missing titles here before syncing again.</string>
     <string name="lan_sync_failed">Could not sync. Check the paired device, address, and local network, then retry.</string>
     <string name="reader_translation_retry_enabled">Automatically retry translation</string>
     <string name="reader_translation_retry_enabled_summary">Retry temporary failures up to twice. The provider may charge for each request.</string>

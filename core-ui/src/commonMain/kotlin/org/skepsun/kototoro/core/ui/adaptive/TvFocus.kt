@@ -321,7 +321,7 @@ fun Modifier.tvDownFocusLink(target: FocusRequester?): Modifier {
     return onPreviewKeyEvent { event ->
         event.type == KeyEventType.KeyDown &&
             event.key == Key.DirectionDown &&
-            runCatching { target.requestFocus() }.isSuccess
+            runCatching { target.requestFocus() }.getOrDefault(false)
     }
 }
 
