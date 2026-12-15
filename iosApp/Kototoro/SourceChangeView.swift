@@ -111,19 +111,31 @@ struct SourceChangeView: View {
                         HStack {
                             Text(group.title).lineLimit(1)
                             Spacer(minLength: 6)
-                            Text("\(group.items.count) 个结果")
-                                .foregroundStyle(.secondary)
                             if group.items.count > SourceChangeResultsGrid.previewCount {
                                 let expanded = expandedSources.contains(group.id)
                                 Button {
                                     if !expandedSources.insert(group.id).inserted { expandedSources.remove(group.id) }
                                 } label: {
-                                    Label(expanded ? String(localized: "收起结果") : String(localized: "展开结果"),
-                                          systemImage: expanded ? "chevron.up" : "chevron.down")
+                                    HStack(spacing: 5) {
+                                        Text("\(group.items.count) 个结果")
+                                            .font(.subheadline.weight(.medium))
+                                        Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                                            .font(.caption2.weight(.semibold))
+                                            .accessibilityHidden(true)
+                                    }
+                                    .fixedSize(horizontal: true, vertical: false)
+                                    .padding(.leading, 8)
+                                    .frame(minHeight: 44)
+                                    .contentShape(.rect)
                                 }
                                 .buttonStyle(.borderless)
-                                .accessibilityIdentifier("sourceChange.expand.\(group.id)")
+                                .accessibilityLabel(Text("\(group.items.count) 个结果"))
                                 .accessibilityValue(expanded ? String(localized: "已展开") : String(localized: "已收起"))
+                                .accessibilityHint(expanded ? String(localized: "收起结果") : String(localized: "展开结果"))
+                                .accessibilityIdentifier("sourceChange.expand.\(group.id)")
+                            } else {
+                                Text("\(group.items.count) 个结果")
+                                    .foregroundStyle(.secondary)
                             }
                         }
                         .textCase(nil)
@@ -224,7 +236,7 @@ struct SourceChangeView: View {
     }
 }
 
-/// The scroll strip is the same horizontal grid in both modes. Opening one source does not affect other sources.
+/// Preview scrolls across the first covers; expanded results use the parent list's vertical scroll.
 private struct SourceChangeResultsGrid: View {
     static let previewCount = 4
     let group: SourceChangeResultGroup
@@ -232,55 +244,67 @@ private struct SourceChangeResultsGrid: View {
     let expanded: Bool
     let destination: (IosSourceContent) -> SourceChangeConfirmView
     @ScaledMetric(relativeTo: .subheadline) private var scaledWidth: CGFloat = 102
-    @ScaledMetric(relativeTo: .caption) private var textHeight: CGFloat = 64
 
-    private var width: CGFloat { min(max(scaledWidth, 102), 180) }
-    private var coverHeight: CGFloat { width * 1.38 }
-    private var gridRows: [GridItem] {
-        Array(repeating: GridItem(.fixed(coverHeight + textHeight), spacing: 16, alignment: .top),
-              count: expanded ? 2 : 1)
-    }
+    private var width: CGFloat { min(max(scaledWidth, 102), 220) }
 
     var body: some View {
-        let items = expanded ? group.items : Array(group.items.prefix(Self.previewCount))
-        ScrollView(.horizontal) {
-            LazyHGrid(rows: gridRows, alignment: .top, spacing: 12) {
-                ForEach(items) { candidate in
-                    NavigationLink {
-                        destination(candidate.item)
-                    } label: {
-                        VStack(alignment: .leading, spacing: 5) {
-                            CoverImage(runtime: runtime, content: candidate.item)
-                                .frame(width: width, height: coverHeight)
-                                .clipped()
-                                .clipShape(RoundedRectangle(cornerRadius: 9))
-                                .overlay(alignment: .bottomLeading) {
-                                    if candidate.exact {
-                                        Text("标题一致")
-                                            .font(.caption2).fontWeight(.medium)
-                                            .padding(.horizontal, 5).padding(.vertical, 3)
-                                            .background(.regularMaterial, in: Capsule())
-                                            .padding(4)
-                                    }
-                                }
-                            Text(candidate.item.title)
-                                .font(.subheadline.weight(.semibold)).lineLimit(2)
-                            if !candidate.item.authors.isEmpty {
-                                Text(candidate.item.authors.joined(separator: "、"))
-                                    .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                            }
-                        }
-                        .frame(width: width, alignment: .topLeading)
-                        .contentShape(.rect)
-                        .accessibilityElement(children: .combine)
+        Group {
+            if expanded {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: width), spacing: 12, alignment: .top)],
+                          alignment: .leading, spacing: 16) {
+                    ForEach(group.items) { candidate in
+                        candidateCard(candidate)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("sourceChange.candidate.\(candidate.id)")
                 }
+            } else {
+                ScrollView(.horizontal) {
+                    HStack(alignment: .top, spacing: 12) {
+                        ForEach(group.items.prefix(Self.previewCount)) { candidate in
+                            candidateCard(candidate)
+                                .frame(width: width)
+                        }
+                    }
+                }
+                .scrollIndicators(.hidden)
             }
         }
-        .id(expanded)
         .accessibilityIdentifier("sourceChange.grid.\(group.id)")
+    }
+
+    private func candidateCard(_ candidate: SourceChangeCandidate) -> some View {
+        NavigationLink {
+            destination(candidate.item)
+        } label: {
+            VStack(alignment: .leading, spacing: 5) {
+                Color.clear
+                    .aspectRatio(1 / 1.38, contentMode: .fit)
+                    .overlay {
+                        CoverImage(runtime: runtime, content: candidate.item)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 9))
+                    .overlay(alignment: .bottomLeading) {
+                        if candidate.exact {
+                            Text("标题一致")
+                                .font(.caption2).fontWeight(.medium)
+                                .padding(.horizontal, 5).padding(.vertical, 3)
+                                .background(.regularMaterial, in: Capsule())
+                                .padding(4)
+                        }
+                    }
+                Text(candidate.item.title)
+                    .font(.subheadline.weight(.semibold)).lineLimit(2)
+                if !candidate.item.authors.isEmpty {
+                    Text(candidate.item.authors.joined(separator: "、"))
+                        .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .contentShape(.rect)
+            .accessibilityElement(children: .combine)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("sourceChange.candidate.\(candidate.id)")
     }
 }
 

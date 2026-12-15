@@ -495,7 +495,8 @@ final class ProductFlowTests: XCTestCase {
 
         let expand = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "sourceChange.expand.")).firstMatch
         XCTAssertTrue(expand.waitForExistence(timeout: 15), app.debugDescription)
-        XCTAssertTrue(app.staticTexts["8 个结果"].exists)
+        XCTAssertEqual(expand.label, "8 个结果")
+        XCTAssertEqual(expand.value as? String, "已收起")
         func card(_ title: String) -> XCUIElement {
             app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
                                              "sourceChange.candidate.", title)).firstMatch
@@ -510,19 +511,26 @@ final class ProductFlowTests: XCTestCase {
         compact.name = "Source change compact results"; compact.lifetime = .keepAlways; add(compact)
 
         expand.tap()
+        let fourth = card("测试动画 4")
         let opened = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            first.exists && second.exists && abs(first.frame.minY - second.frame.minY) > 30
+            expand.value as? String == "已展开" && first.exists && second.exists && fourth.exists &&
+                abs(first.frame.minY - second.frame.minY) < 4 && fourth.frame.minY - first.frame.minY > 30
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [opened], timeout: 5), .completed, app.debugDescription)
         let expanded = XCTAttachment(screenshot: app.screenshot())
         expanded.name = "Source change expanded grid"; expanded.lifetime = .keepAlways; add(expanded)
-        let grid = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "sourceChange.grid.")).firstMatch
-        XCTAssertTrue(grid.exists, app.debugDescription)
-        grid.swipeLeft()
-        XCTAssertTrue(card("测试动画 8").waitForExistence(timeout: 5), "Horizontal scrolling reaches the last result")
+        let last = card("测试动画 8")
+        for _ in 0..<3 where !last.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(last.isHittable, "Vertical page scrolling reaches the last result")
+        for _ in 0..<3 where !expand.isHittable {
+            app.swipeDown()
+        }
+        XCTAssertTrue(expand.isHittable, app.debugDescription)
         expand.tap()
         XCTAssertTrue(card("测试动画 5").waitForNonExistence(timeout: 5))
+        XCTAssertEqual(expand.value as? String, "已收起")
         first.tap()
         XCTAssertTrue(app.navigationBars["确认换源"].waitForExistence(timeout: 10), app.debugDescription)
 
