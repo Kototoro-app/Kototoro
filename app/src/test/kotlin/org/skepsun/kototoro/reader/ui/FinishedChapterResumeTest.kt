@@ -4,8 +4,9 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
-import org.skepsun.kototoro.parsers.model.ContentChapter
+import org.skepsun.kototoro.core.model.LocalMangaSource
 import org.skepsun.kototoro.core.model.UnknownContentSource
+import org.skepsun.kototoro.parsers.model.ContentChapter
 
 class FinishedChapterResumeTest {
 
@@ -46,6 +47,18 @@ class FinishedChapterResumeTest {
         val chapters = listOf(chapter(1, id = 10, volume = 2), chapter(21, volume = 1))
         assertEquals(10L, nextChapterAfterFinishedPage(chapters, ReaderState(21, 0, 0), 1)?.id)
         assertNull(nextChapterAfterFinishedPage(chapters, ReaderState(99, 0, 0), 1))
+    }
+
+    @Test
+    fun `unnumbered local archives follow the file order but not online duplicates`() {
+        val local1 = chapter(0, id = 90).copy(source = LocalMangaSource)
+        val local2 = chapter(0, id = 10).copy(source = LocalMangaSource)
+        val anotherRelease = local2.copy(id = 30, branch = "other")
+        val saved = ReaderState(90, 2, 0)
+        assertEquals(10L, nextChapterAfterFinishedPage(listOf(local1, anotherRelease, local2), saved, 3)?.id)
+        assertNull(nextChapterAfterFinishedPage(listOf(local1, local2), saved.copy(page = 1), 3))
+        assertNull(nextChapterAfterFinishedPage(listOf(local1, local2), saved.copy(chapterId = 10), 3))
+        assertNull(nextChapterAfterFinishedPage(listOf(chapter(0, id = 90), chapter(0, id = 10)), saved, 3))
     }
 
     @Test
