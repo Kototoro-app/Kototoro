@@ -1249,7 +1249,7 @@ private struct SharedWebsiteSection: View {
                 }
                 .accessibilityIdentifier("source.sharedSites")
             } footer: {
-                Text("这些网站由多个扩展同时提供，通常只需开启其中一个，搜索结果才不会重复。")
+                Text("这些网站由多个扩展同时提供，通常只需开启其中一个，避免搜索结果重复。")
             }
         }
     }
