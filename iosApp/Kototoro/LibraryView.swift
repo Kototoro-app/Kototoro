@@ -56,6 +56,7 @@ struct LibraryView: View {
     @State private var categoryContent: CategoryContent?
     @State private var managingCategories = false
     @State private var migrating = false
+    @State private var trackingScope: LibraryTrackingScope?
     @State private var findingDuplicates = false
     @State private var filtering = false
     @State private var shelf = LibraryShelfSelection()
@@ -179,6 +180,11 @@ struct LibraryView: View {
                                     migrating = true
                                 }
                                 .accessibilityIdentifier("library.migrate")
+                                Button("批量关联追踪网站", systemImage: "link") {
+                                    trackingScope = LibraryTrackingScope(works: items.map { $0.content })
+                                }
+                                .disabled(items.isEmpty || library.library == nil)
+                                .accessibilityIdentifier("library.linkTracker")
                                 Button("查找重复", systemImage: "square.on.square") { findingDuplicates = true }
                                     .accessibilityIdentifier("library.duplicates")
                             }
@@ -192,6 +198,11 @@ struct LibraryView: View {
             .navigationDestination(isPresented: $findingDuplicates) { LibraryDuplicatesView() }
             .navigationDestination(isPresented: $migrating) {
                 LibraryMigrationView(favourites: migrationSubset ?? kindFavourites.map(\.content))
+            }
+            .sheet(item: $trackingScope) { scope in
+                if let tracking = library.library?.tracking {
+                    LibraryTrackingSheet(works: scope.works, tracking: tracking)
+                }
             }
             .sheet(item: $editor) { CategoryEditorSheet(editor: $0) }
             .sheet(isPresented: $filtering) { LibraryFilterSheet(selection: $shelf, entries: kindFavourites) }
@@ -282,6 +293,11 @@ struct LibraryView: View {
             }
             .disabled(selected.isEmpty)
             .accessibilityIdentifier("library.selection.migrate")
+            Button("批量关联追踪网站", systemImage: "link") {
+                trackingScope = LibraryTrackingScope(works: selectedContents)
+            }
+            .disabled(selected.isEmpty || library.library == nil)
+            .accessibilityIdentifier("library.selection.linkTracker")
             if let category = selectedCategory {
                 Button("移出分类", systemImage: "folder.badge.minus") {
                     let contents = selectedContents
@@ -780,6 +796,114 @@ struct HorizontalSwipeGesture: UIGestureRecognizerRepresentable {
         func gestureRecognizer(_ recognizer: UIGestureRecognizer,
                                shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
             other.view is UIScrollView && other is UIPanGestureRecognizer
+        }
+    }
+}
+
+private struct LibraryTrackingScope: Identifiable {
+    let id = UUID()
+    let works: [IosSourceContent]
+}
+
+private struct LibraryTrackingSheet: View {
+    let works: [IosSourceContent]
+    let tracking: IosTracking
+    @Environment(\.dismiss) private var dismiss
+    @State private var preview: IosFavouritePreview?
+    @State private var selected: Set<String> = []
+    @State private var request: Task<Void, Never>?
+    @State private var applying = false
+    @State private var linked: Int?
+    @State private var failure: String?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let failure { Text(failure).foregroundStyle(.secondary) }
+                if request != nil {
+                    ProgressView()
+                } else if let preview {
+                    if let linked {
+                        Text("已关联 \(linked) 部作品")
+                    } else {
+                        Text("已查询 \(Int(preview.searched)) · 失败 \(Int(preview.failed)) · 剩余 \(Int(preview.remaining))")
+                        if preview.matches.isEmpty {
+                            Text("本批没有唯一匹配的结果。")
+                        } else {
+                            Button(selected.count == preview.matches.count ? String(localized: "取消全选") : String(localized: "全选")) {
+                                selected = selected.count == preview.matches.count ? [] : Set(preview.matches.map(\.key))
+                            }
+                            ForEach(preview.matches, id: \.key) { match in
+                                Button {
+                                    if !selected.insert(match.key).inserted { selected.remove(match.key) }
+                                } label: {
+                                    HStack {
+                                        Image(systemName: selected.contains(match.key) ? "checkmark.circle.fill" : "circle")
+                                        VStack(alignment: .leading) {
+                                            Text(match.title)
+                                            Text("\(match.source) → \(match.remoteTitle) (#\(match.remoteId))")
+                                                .font(.caption).foregroundStyle(.secondary)
+                                        }
+                                    }
+                                }
+                                .accessibilityAddTraits(selected.contains(match.key) ? .isSelected : [])
+                            }
+                        }
+                    }
+                    if preview.remaining > 0 && selected.isEmpty {
+                        Button("下一批") { search(preview.service, after: preview) }
+                    }
+                } else {
+                    Section {
+                        ForEach(tracking.sites.filter { site in works.contains { site.supports(mediaKind: $0.mediaKind) } }, id: \.id) { site in
+                            Button(site.title) { search(site.id, after: nil) }
+                        }
+                    } header: {
+                        Text("无需登录。每批最多向所选网站查询 12 部未关联作品的标题，只在本机保存勾选的关联。")
+                    }
+                }
+            }
+            .navigationTitle("批量关联追踪网站")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭") { dismiss() }.disabled(applying)
+                }
+                if let preview, !selected.isEmpty {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("关联 \(selected.count) 部") { apply(preview) }.disabled(applying)
+                    }
+                }
+            }
+        }
+        .interactiveDismissDisabled(applying)
+        .onDisappear { request?.cancel() }
+    }
+
+    private func search(_ service: Int32, after previous: IosFavouritePreview?) {
+        failure = nil
+        linked = nil
+        request = Task {
+            defer { request = nil }
+            do {
+                preview = try await tracking.previewFavourites(service: service, contents: works, previous: previous)
+            } catch {
+                failure = error.localizedDescription
+            }
+        }
+    }
+
+    private func apply(_ page: IosFavouritePreview) {
+        applying = true
+        failure = nil
+        request = Task {
+            defer { applying = false; request = nil }
+            do {
+                linked = try await tracking.applyFavouriteLinks(preview: page, keys: Array(selected)).intValue
+                selected.removeAll()
+            } catch {
+                failure = error.localizedDescription
+            }
         }
     }
 }

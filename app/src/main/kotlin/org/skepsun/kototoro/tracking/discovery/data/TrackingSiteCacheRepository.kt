@@ -204,6 +204,11 @@ class TrackingSiteCacheRepository @Inject constructor(
             .map { it.toTrackingItem() }
     }
 
+    internal fun catalogueSummary(item: TrackingSiteItem): TrackingSiteItemEntity {
+        val now = System.currentTimeMillis()
+        return null.mergeWith(item, cachedAt = now, updatedAt = now)
+    }
+
     suspend fun saveTrending(items: List<TrackingSiteItem>) {
         if (items.isEmpty()) {
             return

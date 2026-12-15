@@ -16,6 +16,10 @@ import kotlin.native.Platform
 import platform.Foundation.NSProcessInfo
 import platform.Foundation.NSUserDefaults
 import org.skepsun.kototoro.core.db.entity.TrackingSiteItemEntity
+import org.skepsun.kototoro.core.library.CatalogueFavourite
+import org.skepsun.kototoro.core.library.FavouriteCatalogBatch
+import org.skepsun.kototoro.core.library.FavouriteCandidate
+import org.skepsun.kototoro.core.library.FavouritePreview
 import org.skepsun.kototoro.core.library.SourceTracking
 import org.skepsun.kototoro.core.library.encodeTrackingStrings
 import org.skepsun.kototoro.core.library.decodeTrackingStrings
@@ -38,6 +42,21 @@ import org.skepsun.kototoro.tracking.discovery.TrackingQuery
 import org.skepsun.kototoro.tracking.discovery.TrackingSeason
 import org.skepsun.kototoro.tracking.domain.TrackingDiscoveryCatalog
 import org.skepsun.kototoro.tracking.domain.TrackingDiscoverySection
+
+class IosFavouriteMatch internal constructor(candidate: FavouriteCandidate) {
+    val key = candidate.work.id.toString()
+    val title = candidate.work.title
+    val source = candidate.work.source
+    val remoteTitle = candidate.item.title
+    val remoteId = candidate.item.remoteId.toString()
+}
+
+class IosFavouritePreview internal constructor(val service: Int, internal val value: FavouritePreview) {
+    val matches = value.matches.map(::IosFavouriteMatch)
+    val searched = value.searched
+    val failed = value.failed
+    val remaining = value.remaining.size
+}
 
 class IosTrackingSite internal constructor(private val value: PublicTrackingSite) {
     val id: Int get() = value.id
@@ -415,6 +434,28 @@ class IosTracking internal constructor(
     },
 ) {
     private val store = SourceTracking(library.database)
+    private val batch = FavouriteCatalogBatch(library.database)
+
+    @Throws(Exception::class)
+    suspend fun previewFavourites(service: Int, contents: List<IosSourceContent>, previous: IosFavouritePreview?): IosFavouritePreview {
+        val provider = site(service)
+        require(previous == null || previous.service == service)
+        val works = previous?.value?.remaining ?: contents.filter { provider.supports(it.mediaKind) }.map {
+            val work = it.value
+            CatalogueFavourite(work.id, work.source.name, work.url, work.title, work.altTitles, it.mediaKind)
+        }
+        return IosFavouritePreview(service, batch.preview(service, works) { work ->
+            api.searchPage(provider, work.title.trim(), work.kind, 1).items
+                .filter { it.mediaKind == work.kind }.map { it.toEntity() }
+        })
+    }
+
+    @Throws(Exception::class)
+    suspend fun applyFavouriteLinks(preview: IosFavouritePreview, keys: List<String>): Int {
+        val selected = keys.toSet()
+        return batch.apply(preview.value.matches.filter { it.work.id.toString() in selected })
+    }
+
     val sites: List<IosTrackingSite> = listOf(PublicTrackingSite.BANGUMI, PublicTrackingSite.ANILIST,
         PublicTrackingSite.MAL, PublicTrackingSite.KITSU, PublicTrackingSite.SHIKIMORI,
         PublicTrackingSite.MANGAUPDATES, PublicTrackingSite.SIMKL, PublicTrackingSite.TMDB,

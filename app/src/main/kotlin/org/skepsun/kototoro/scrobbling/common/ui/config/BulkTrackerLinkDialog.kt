@@ -55,13 +55,15 @@ internal fun BulkTrackerLinkDialog(
             when (val page = state) {
                 BulkTrackerLinkState.ChooseService -> {
                     val services = viewModel.services()
-                    if (services.isEmpty()) {
-                        Text(stringResource(R.string.bulk_tracker_no_accounts))
-                    } else {
-                        LazyColumn(Modifier.heightIn(max = 380.dp)) {
-                            item {
-                                Text(stringResource(R.string.bulk_tracker_choose))
+                    LazyColumn(Modifier.heightIn(max = 380.dp)) {
+                        item { Text(stringResource(R.string.bulk_tracker_public)) }
+                        items(viewModel.publicSites()) { service ->
+                            TvTextButton(onClick = { viewModel.search(service, favouriteIds) }) {
+                                Text(stringResource(service.titleResId))
                             }
+                        }
+                        if (services.isNotEmpty()) {
+                            item { Text(stringResource(R.string.bulk_tracker_choose)) }
                             items(services) { service ->
                                 TvTextButton(onClick = { viewModel.preview(service, favouriteIds) }) {
                                     Text(stringResource(service.titleResId))
@@ -78,11 +80,13 @@ internal fun BulkTrackerLinkDialog(
                 )
                 BulkTrackerLinkState.Failed -> Text(stringResource(R.string.error_occurred))
                 is BulkTrackerLinkState.Preview -> {
-                    val libraryText = pluralStringResource(
+                    val libraryText = if (page.catalog != null) {
+                        stringResource(R.string.bulk_tracker_stats, page.catalog.searched, page.catalog.failed, page.catalog.remaining.size)
+                    } else pluralStringResource(
                         R.plurals.bulk_tracker_unbound_entries, page.unboundEntries, page.unboundEntries,
                     )
                     if (page.matches.isEmpty()) {
-                        Text(libraryText + "\n\n" + stringResource(R.string.bulk_tracker_no_matches))
+                        Text(libraryText + "\n\n" + stringResource(if (page.catalog == null) R.string.bulk_tracker_no_matches else R.string.bulk_tracker_empty))
                     } else {
                         LazyColumn(Modifier.heightIn(max = 380.dp)) {
                             item {
@@ -142,7 +146,13 @@ internal fun BulkTrackerLinkDialog(
         dismissButton = {
             if (!applying) {
                 Row {
-                    if (preview != null) {
+                    val current = preview ?: (state as? BulkTrackerLinkState.Finished)?.next
+                    val batch = current?.catalog
+                    if (current != null && batch != null && batch.remaining.isNotEmpty() && selected.isEmpty()) {
+                        TvTextButton(onClick = { viewModel.search(current.service, favouriteIds, batch) }) {
+                            Text(stringResource(R.string.bulk_tracker_next))
+                        }
+                    } else if (preview != null && preview.catalog == null) {
                         TvTextButton(onClick = { viewModel.syncAndPreview(preview.service, favouriteIds) }) {
                             Text(stringResource(R.string.bulk_tracker_sync))
                         }

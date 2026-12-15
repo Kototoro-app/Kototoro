@@ -2484,9 +2484,10 @@ internal fun FavoritesTopLevelRouteContent(
                                 org.skepsun.kototoro.R.string.bulk_tracker_link_title,
                                 org.skepsun.kototoro.R.drawable.ic_sync,
                             ) {
-                                val visibleIds = viewModel.libraryState.value.visibleIdsByCategory[
-                                    org.skepsun.kototoro.core.model.FavouriteCategory.NO_ID
-                                ].orEmpty().toSet()
+                                // A public lookup must never widen the scope to other categories.
+                                val visibleIds = activeFavouritesHostRef.value?.let { host ->
+                                    viewModel.libraryState.value.visibleIdsByCategory[host.categoryId]
+                                }.orEmpty().toSet()
                                 val mangaIds = viewModel.resolveSelectionToMangaIds(visibleIds)
                                 if (mangaIds.isEmpty()) {
                                     showToast(org.skepsun.kototoro.R.string.you_have_not_favourites_yet)

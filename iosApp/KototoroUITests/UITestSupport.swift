@@ -105,6 +105,7 @@ extension XCUIApplication {
         "category.manage": "管理分类",
         "library.select": "选择",
         "library.migrate": "换源 / 迁移",
+        "library.linkTracker": "批量关联追踪网站",
         "library.duplicates": "查找重复",
     ]
 

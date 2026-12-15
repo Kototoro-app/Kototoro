@@ -1,0 +1,103 @@
+package org.skepsun.kototoro.core.library
+
+import androidx.room.Room
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import org.skepsun.kototoro.core.db.MangaDatabase
+import org.skepsun.kototoro.core.db.entity.MangaEntity
+import org.skepsun.kototoro.core.db.entity.TrackingSiteItemEntity
+import org.skepsun.kototoro.favourites.data.FavouriteCategoryEntity
+import org.skepsun.kototoro.favourites.data.FavouriteEntity
+import org.skepsun.kototoro.tracking.domain.confirmManualTrackingLink
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class FavouriteCatalogBatchTest {
+    private val work = CatalogueFavourite(42, "ONLINE", "/series", "漫画", listOf("Book!"), "MANGA")
+    private fun item(id: Long) = TrackingSiteItemEntity(
+        service = 2, remoteId = id, title = "book", altTitles = null, primaryTitle = null, secondaryTitle = null,
+        rating = null, scoreMax = null, rank = null, summary = null, progressText = null, updatedAtText = null,
+        tags = null, year = null, authors = null, coverUrl = null, totalEpisodes = null, publishDate = null,
+        siteUrl = "https://example.org/manga/$id", cachedAt = 1, updatedAt = 1,
+    )
+
+    @Test
+    fun requiresOneExactTitleOrAliasOnRequestedSite() {
+        fun candidate(vararg rows: TrackingSiteItemEntity) = FavouriteCatalogBatch.candidate(2, work, rows.toList())
+        assertEquals(item(1), candidate(item(1), item(1))?.item)
+        assertNull(candidate(item(1), item(2)))
+        assertNull(candidate(item(1).copy(service = 3)))
+        assertNull(candidate(item(1).copy(title = "Book 2")))
+    }
+
+    @Test
+    fun emptyBatchStillOffersRemainingTitlesWithoutRequeryingEarlierWorks() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder<MangaDatabase>().setDriver(BundledSQLiteDriver())
+            .setQueryCoroutineContext(Dispatchers.IO).build()
+        try {
+            db.getFavouriteCategoriesDao().upsert(FavouriteCategoryEntity(1, 1, 1, "Test", "", false, true, 0))
+            val scope = (1L..13L).map { id ->
+                val local = work.copy(id = id, url = "/$id", title = "Work $id")
+                db.getMangaDao().upsert(MangaEntity(
+                    id = id, title = local.title, altTitles = null, url = local.url, publicUrl = "https://example.org/$id",
+                    rating = 0f, isNsfw = false, contentRating = null, coverUrl = "", largeCoverUrl = null,
+                    state = null, authors = null, source = local.source,
+                ))
+                db.getFavouritesDao().upsert(FavouriteEntity(id, 1, 1, false, 1, 0, 1))
+                local
+            }
+            val catalog = FavouriteCatalogBatch(db)
+            val queries = mutableListOf<Long>()
+            val first = catalog.preview(2, scope) { queries += it.id; emptyList() }
+            assertEquals((1L..12L).toList(), queries)
+            assertTrue(first.matches.isEmpty())
+            assertEquals(listOf(scope.last()), first.remaining)
+            val second = catalog.preview(2, first.remaining) { queries += it.id; listOf(item(120)) }
+            assertEquals((1L..13L).toList(), queries)
+            assertEquals(scope.last(), second.matches.single().work)
+            assertTrue(second.remaining.isEmpty())
+            db.getFavouritesDao().upsert(FavouriteEntity(13, 1, 1, false, 1, 2, 2))
+            assertEquals(0, catalog.apply(second.matches))
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun anonymousPreviewAndApplyDoNotTouchAccountOrDisplayPreferences() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder<MangaDatabase>().setDriver(BundledSQLiteDriver())
+            .setQueryCoroutineContext(Dispatchers.IO).build()
+        try {
+            db.getMangaDao().upsert(MangaEntity(
+                id = 42, title = work.title, altTitles = null, url = work.url, publicUrl = "https://example.org/series",
+                rating = 0f, isNsfw = false, contentRating = null, coverUrl = "", largeCoverUrl = null,
+                state = null, authors = null, source = work.source,
+            ))
+            db.getFavouriteCategoriesDao().upsert(FavouriteCategoryEntity(1, 1, 1, "Test", "", false, true, 0))
+            db.getFavouritesDao().upsert(FavouriteEntity(42, 1, 1, false, 1, 0, 1))
+            val catalog = FavouriteCatalogBatch(db)
+            val scope = listOf(work, work, work.copy(id = 77))
+            val failed = catalog.preview(2, scope) { error("offline") }
+            assertEquals(1, failed.failed)
+            val preview = catalog.preview(2, scope) { listOf(item(100)) }
+            assertEquals(1, preview.searched)
+            val dao = db.getTrackingSiteDao()
+            assertTrue(dao.findAllLinks().isEmpty())
+            assertNull(dao.findItem(2, 100))
+            assertEquals(1, catalog.apply(preview.matches))
+            assertTrue(dao.findAllLinks().single().isManual)
+            assertEquals(100L, dao.findAllLinks().single().remoteId)
+            assertTrue(db.getScrobblingDao().findAllByScrobbler(2).isEmpty())
+            assertNull(db.getPreferencesDao().find(42))
+            assertEquals(0, catalog.preview(2, scope) { error("already linked") }.searched)
+            dao.confirmManualTrackingLink(2, 101, 42, work.source, 10)
+            assertEquals(0, catalog.apply(preview.matches))
+            assertEquals(101L, dao.findAllLinks().single().remoteId)
+        } finally {
+            db.close()
+        }
+    }
+}

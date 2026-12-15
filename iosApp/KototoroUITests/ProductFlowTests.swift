@@ -238,6 +238,13 @@ final class ProductFlowTests: XCTestCase {
         XCTAssertTrue(app.toolbars.buttons["library.selection.unfavourite"].isHittable,
                       "Nothing (tab bar, resume accessory) may cover the batch actions: \(app.debugDescription)")
         XCTAssertTrue(app.toolbars.buttons["library.selection.migrate"].exists)
+        let linkTracker = app.toolbars.buttons["library.selection.linkTracker"]
+        XCTAssertTrue(linkTracker.isHittable)
+        linkTracker.tap()
+        XCTAssertTrue(app.buttons["AniList"].waitForExistence(timeout: 5), app.debugDescription)
+        app.buttons["关闭"].firstMatch.tap()
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        XCTAssertTrue(work.isSelected)
         XCTAssertFalse(app.mainTab("浏览").isHittable)
         XCTAssertFalse(app.buttons["library.more"].exists, "Selection replaces the toolbar's buttons")
         shot("Library selection toolbar")
@@ -248,6 +255,7 @@ final class ProductFlowTests: XCTestCase {
 
         app.buttons["library.more"].tap()
         XCTAssertTrue(app.libraryMenuItem("library.migrate").waitForExistence(timeout: 5))
+        XCTAssertTrue(app.libraryMenuItem("library.linkTracker").isEnabled)
         shot("Library more menu")
         app.libraryMenuItem("library.duplicates").tap()
         let empty = app.descendants(matching: .any)["duplicates.empty"]

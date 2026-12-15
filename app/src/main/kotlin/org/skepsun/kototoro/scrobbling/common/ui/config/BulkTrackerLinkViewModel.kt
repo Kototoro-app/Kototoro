@@ -12,6 +12,8 @@ import kotlinx.coroutines.withContext
 import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import org.skepsun.kototoro.scrobbling.common.domain.Scrobbler
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
+import org.skepsun.kototoro.core.library.FavouritePreview
+import org.skepsun.kototoro.scrobbling.common.data.ScrobblingTargetKey
 import javax.inject.Inject
 
 internal sealed interface BulkTrackerLinkState {
@@ -22,14 +24,16 @@ internal sealed interface BulkTrackerLinkState {
         val service: ScrobblerService,
         val unboundEntries: Int,
         val matches: List<BulkTrackerLink>,
+        val catalog: FavouritePreview? = null,
     ) : BulkTrackerLinkState
     data object Applying : BulkTrackerLinkState
-    data class Finished(val linked: Int, val requested: Int) : BulkTrackerLinkState
+    data class Finished(val linked: Int, val requested: Int, val next: Preview? = null) : BulkTrackerLinkState
     data object Failed : BulkTrackerLinkState
 }
 
 @HiltViewModel
 internal class BulkTrackerLinkViewModel @Inject constructor(
+    private val catalog: BulkTrackerCatalogLinker,
     private val linker: BulkTrackerLibraryLinker,
     scrobblers: Set<@JvmSuppressWildcards Scrobbler>,
 ) : ViewModel() {
@@ -37,6 +41,23 @@ internal class BulkTrackerLinkViewModel @Inject constructor(
     private val mutableState = MutableStateFlow<BulkTrackerLinkState>(BulkTrackerLinkState.ChooseService)
     val state = mutableState.asStateFlow()
     private var job: Job? = null
+
+    fun publicSites() = catalog.services()
+
+    fun search(service: ScrobblerService, ids: Set<Long>, previous: FavouritePreview? = null) {
+        if (job?.isActive == true) return
+        mutableState.value = BulkTrackerLinkState.Finding
+        job = viewModelScope.launch {
+            mutableState.value = runCatchingCancellable {
+                val result = withContext(Dispatchers.IO) { catalog.preview(service, ids, previous) }
+                val matches = result.matches.map { (work, item) ->
+                    BulkTrackerLink(work.id, work.title, work.source, ScrobblingTargetKey(item.remoteId, work.kind),
+                        item.title, viaSiteLink = false)
+                }
+                BulkTrackerLinkState.Preview(service, 0, matches, result)
+            }.getOrElse { BulkTrackerLinkState.Failed }
+        }
+    }
 
     fun services() = trackers.values.filter { it.isEnabled }.map { it.scrobblerService }.sortedBy { it.id }
 
@@ -72,9 +93,15 @@ internal class BulkTrackerLinkViewModel @Inject constructor(
         mutableState.value = BulkTrackerLinkState.Applying
         job = viewModelScope.launch {
             mutableState.value = runCatchingCancellable {
-                check(trackers[preview.service]?.isEnabled == true)
-                val linked = withContext(Dispatchers.IO) { linker.apply(preview.service, ids, approved) }
-                BulkTrackerLinkState.Finished(linked, approved.size)
+                val linked = withContext(Dispatchers.IO) {
+                    if (preview.catalog != null) {
+                        catalog.apply(preview.catalog, approved.map { it.localId }.intersect(ids))
+                    } else {
+                        check(trackers[preview.service]?.isEnabled == true)
+                        linker.apply(preview.service, ids, approved)
+                    }
+                }
+                BulkTrackerLinkState.Finished(linked, approved.size, preview.takeIf { it.catalog != null })
             }.getOrElse { BulkTrackerLinkState.Failed }
         }
     }
