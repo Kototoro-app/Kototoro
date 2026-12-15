@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collectLatest
 import org.skepsun.kototoro.core.util.ext.combine as extCombine
 import org.skepsun.kototoro.core.util.ext.sanitize
 import kotlinx.coroutines.flow.debounce
@@ -200,8 +201,6 @@ internal fun DetailsOrigin.initialContentIntentOrNull(): ContentIntent? = when (
 }
 
 private const val ENTITY_RELATION_SECTIONS_DEBOUNCE_MS = 120L
-private const val TRACKING_SUGGESTION_THRESHOLD = 0.9f
-private const val TRACKING_SUGGESTION_GAP_THRESHOLD = 0.03f
 private const val TRACKING_SUGGESTION_RESULT_LIMIT = 3
 private const val SOURCE_SEARCH_TIMEOUT_MS = 12_000L
 private const val READING_SEARCH_MAX_PARALLELISM = 4
@@ -2730,7 +2729,9 @@ class DetailsViewModel @Inject constructor(
             mangaDetails = mangaDetails,
             favouriteCategories = favouriteCategories,
             historyInfo = historyInfo,
-            trackingSuggestion = trackingSuggestion,
+            trackingSuggestion = trackingSuggestion?.takeIf {
+                linkedTrackingItems.isEmpty() && it.localContent?.id == mangaDetails?.id
+            },
             linkedTrackingItems = linkedTrackingItems,
         )
     }.combine(unifiedRating) { header, unifiedRating ->
@@ -2798,11 +2799,7 @@ class DetailsViewModel @Inject constructor(
         if (initialContentIntentOverride?.mangaId?.takeIf { it != 0L } != null || intent.mangaId != 0L || intent.manga != null) {
             loadingJob = doLoad(force = false)
         }
-        scrobblingInfo
-            .onEach {
-                refreshTrackingMatchSuggestion()
-            }
-            .launchIn(viewModelScope + Dispatchers.Default)
+        observeTrackingSuggestions()
         launchJob(Dispatchers.Default + SkipErrors) {
             val manga = mangaDetails.firstOrNull { !it?.chapters.isNullOrEmpty() } ?: return@launchJob
             val h = history.firstOrNull()
@@ -2813,14 +2810,6 @@ class DetailsViewModel @Inject constructor(
         launchJob(Dispatchers.Default) {
             val manga = mangaDetails.firstOrNull { it != null && it.isLocal } ?: return@launchJob
             remoteContent.value = interactor.findRemote(manga.toContent())
-        }
-        launchJob(Dispatchers.Default) {
-            val content = resolveCurrentLocalContent() ?: return@launchJob
-            if (!content.isLocal) {
-                trackingMatchSuggestion.value = null
-                return@launchJob
-            }
-            refreshTrackingMatchSuggestion()
         }
         launchJob(Dispatchers.Default) {
             mangaDetails.filterNotNull().collect { details ->
@@ -3114,12 +3103,19 @@ class DetailsViewModel @Inject constructor(
 
     val trackingEditBusy = MutableStateFlow(false)
 
-    fun bindTrackingSource(item: TrackingSiteItem) {
+    fun bindTrackingSource(item: TrackingSiteItem) = bindTrackingSource(item, suggestion = null)
+
+    private fun bindTrackingSource(item: TrackingSiteItem, suggestion: TrackingSiteMatchResult?) {
         if (!trackingEditBusy.compareAndSet(false, true)) return
         launchJob(Dispatchers.IO) {
             try {
                 val localMangaId = ensureCurrentWorkContent() ?: return@launchJob
+                if (suggestion != null && suggestion.localContent?.id != localMangaId) return@launchJob
                 val details = trackingSiteDiscoveryService.getDetails(item.service, item.remoteId, item.url)
+                if (suggestion != null && (trackingMatchSuggestion.value !== suggestion ||
+                        currentObservedLocalMangaIdSnapshot() != localMangaId || hasTrackingBinding(localMangaId))) {
+                    return@launchJob
+                }
                 cacheTrackingDetails(details)
                 trackingSiteCacheRepository.saveDetails(details)
                 // Linking must preserve the remote entry's existing status, score and progress.
@@ -3831,14 +3827,17 @@ class DetailsViewModel @Inject constructor(
     }
 
     fun bindTrackingMatch(match: TrackingSiteMatchResult) {
-        bindTrackingSource(TrackingSiteItem(
-            service = match.service, remoteId = match.remoteId, title = match.title, url = match.url,
-        ))
+        if (trackingMatchSuggestion.value !== match || linkedTrackingItems.value.isNotEmpty()) return
+        bindTrackingSource(
+            TrackingSiteItem(service = match.service, remoteId = match.remoteId, title = match.title, url = match.url),
+            suggestion = match,
+        )
     }
 
     fun ignoreTrackingSuggestion(match: TrackingSiteMatchResult) {
         launchJob(Dispatchers.Default) {
-            val content = resolveCurrentLocalContent() ?: return@launchJob
+            val content = match.localContent ?: return@launchJob
+            if (trackingMatchSuggestion.value !== match) return@launchJob
             dataRepository.setIgnoredTrackingSuggestion(
                 mangaId = content.id,
                 suggestion = org.skepsun.kototoro.core.parser.ContentDataRepository.IgnoredTrackingSuggestion(
@@ -3846,7 +3845,7 @@ class DetailsViewModel @Inject constructor(
                     remoteId = match.remoteId,
                 ),
             )
-            trackingMatchSuggestion.value = null
+            trackingMatchSuggestion.compareAndSet(match, null)
         }
     }
 
@@ -4062,84 +4061,43 @@ class DetailsViewModel @Inject constructor(
         return service.name
     }
 
-    private fun refreshTrackingMatchSuggestion() {
-        launchJob(Dispatchers.Default) {
-            val content = resolveCurrentLocalContent() ?: return@launchJob
-            if (!content.isLocal) {
-                trackingMatchSuggestion.value = null
-                return@launchJob
-            }
-            if (selectedMetadataSource.value is MetadataSourceSelection.Tracking || linkedTrackingItems.value.isNotEmpty()) {
-                trackingMatchSuggestion.value = null
-                return@launchJob
-            }
-            val ignored = dataRepository.getIgnoredTrackingSuggestion(content.id)
-            val suggestions = findTrackingSuggestions(content)
-            val best = selectTrackingSuggestion(
-                candidates = suggestions,
-                preferredService = settings.preferredTrackingSite,
-                ignored = ignored,
-            )
-            trackingMatchSuggestion.value = best
-        }
-    }
+    // Eager state flows start with empty lists before Room has read this work's bindings.
+    private suspend fun hasTrackingBinding(id: Long): Boolean =
+        db.getTrackingSiteDao().findLinksByManga(id).isNotEmpty() ||
+            interactor.observeScrobblingInfo(id).first().isNotEmpty()
 
-    private suspend fun findTrackingSuggestions(content: Content): List<TrackingSiteMatchResult> {
-        val services = candidateTrackingSuggestionServices()
-        if (services.isEmpty()) {
-            return emptyList()
-        }
-        return services.flatMap { service ->
-            runCatchingCancellable {
-                withTimeout(8_000) {
+    private fun observeTrackingSuggestions() {
+        if (isTemporaryReadOnly || activeExternalOrigin is DetailsOrigin.TrackingItem ||
+            activeExternalOrigin is DetailsOrigin.TrackingEntity
+        ) return
+        launchJob(Dispatchers.Default + SkipErrors) {
+            combine(mangaDetails, activeMangaIdFlow, isWorkDetails, selectedMetadataSource, linkedTrackingItems) {
+                    details, activeId, work, selection, links ->
+                if (details == null || !details.isLoaded || !work || selection is MetadataSourceSelection.Tracking ||
+                    links.isNotEmpty() || (activeId != null && activeId != details.id)
+                ) return@combine null
+                val content = details.toContent()
+                if (settings.isIncognitoModeEnabled(content.isNsfw())) return@combine null
+                content to (currentDetailsContentType() ?: content.source.contentType)
+            }.distinctUntilChanged { old, new ->
+                old?.second == new?.second && old?.first?.id == new?.first?.id &&
+                    old?.first?.title == new?.first?.title && old?.first?.altTitles == new?.first?.altTitles
+            }.collectLatest { request ->
+                trackingMatchSuggestion.value = null
+                val (content, type) = request ?: return@collectLatest
+                if (hasTrackingBinding(content.id)) return@collectLatest
+                val ignored = dataRepository.getIgnoredTrackingSuggestion(content.id)
+                val services = suggestionServices(settings.preferredTrackingSite, type, metadataSearchServices.value)
+                trackingMatchSuggestion.value = findDetailsSuggestion(services, ignored?.let { it.serviceId to it.remoteId }) { site ->
                     trackingSiteMatcher.matchLocalContent(
-                        service = service,
+                        service = site,
                         content = content,
                         limit = TRACKING_SUGGESTION_RESULT_LIMIT,
                         persistAutoMatch = false,
+                        contentType = type,
                     )
                 }
-            }.getOrElse { emptyList() }
-        }.distinctBy { "${it.service.id}:${it.remoteId}" }
-    }
-
-    private fun candidateTrackingSuggestionServices(): List<ScrobblerService> {
-        val searchable = metadataSearchServices.value.ifEmpty {
-            ScrobblerService.entries.filter { service ->
-                trackingSiteDiscoveryService.getCapabilities(service).supportsSearch
             }
-        }
-        val preferred = settings.preferredTrackingSite
-        return buildList {
-            searchable.firstOrNull { it == preferred }?.let(::add)
-            addAll(searchable.filterNot { it == preferred })
-        }
-    }
-
-    private fun selectTrackingSuggestion(
-        candidates: List<TrackingSiteMatchResult>,
-        preferredService: ScrobblerService,
-        ignored: org.skepsun.kototoro.core.parser.ContentDataRepository.IgnoredTrackingSuggestion?,
-    ): TrackingSiteMatchResult? {
-        val filtered = candidates
-            .asSequence()
-            .filterNot(TrackingSiteMatchResult::isLinked)
-            .filter { it.confidence >= TRACKING_SUGGESTION_THRESHOLD }
-            .filterNot { candidate ->
-                ignored?.serviceId == candidate.service.id && ignored.remoteId == candidate.remoteId
-            }
-            .sortedWith(
-                compareByDescending<TrackingSiteMatchResult> { it.confidence }
-                    .thenByDescending { it.service == preferredService }
-                    .thenBy { it.title },
-            )
-            .toList()
-        val best = filtered.firstOrNull() ?: return null
-        val runnerUp = filtered.getOrNull(1) ?: return best
-        return if (best.confidence - runnerUp.confidence >= TRACKING_SUGGESTION_GAP_THRESHOLD) {
-            best
-        } else {
-            null
         }
     }
 

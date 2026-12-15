@@ -4095,6 +4095,7 @@
     </plurals>
     <string name="migration_no_available_sources">還沒有啟用這類來源</string>
     <string name="migration_health_details_warning">此來源可能已失效（%s）</string>
+    <string name="details_possible_favourite">可能已收藏其他來源的版本 · %1$s · 查看</string>
     <string name="duplicate_title">書架裡可能已經有這部作品</string>
     <string name="duplicate_subtitle">你正在收藏：%1$s · %2$s · %3$d 話</string>
     <string name="duplicate_read_to">讀到 第 %s 話</string>

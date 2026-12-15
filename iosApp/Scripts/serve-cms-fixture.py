@@ -44,10 +44,11 @@ def generate():
     (ROOT / "usage-sites.json").write_text(json.dumps(usage_sites(), ensure_ascii=False), encoding="utf-8")
 
 
-def usage_sites(tag=""):
+def usage_sites(tag="", wide_grid=False):
     return {"sites": [
         {"key": f"ios_usage_a_{tag}", "name": f"使用排序{tag}甲", "type": 1, "api": f"{BASE}/api.php/provide/vod/"},
-        {"key": f"ios_usage_b_{tag}", "name": f"使用排序{tag}乙", "type": 1, "api": f"{BASE}/api.php/provide/vod/"},
+        {"key": f"ios_usage_b_{tag}", "name": f"使用排序{tag}乙", "type": 1,
+         "api": f"{BASE}{'/change-grid' if wide_grid else ''}/api.php/provide/vod/"},
     ]}
 
 
@@ -98,8 +99,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             item_id = int(url.path.rsplit("/", 1)[-1])
             return self.reply(self.tracking_work(item_id, 2, f"放送作品 {item_id}"))
         if url.path == "/usage-sites.json":
-            tag = urllib.parse.parse_qs(url.query).get("run", [""])[0]
-            return self.reply(usage_sites(tag))
+            params = urllib.parse.parse_qs(url.query)
+            return self.reply(usage_sites(params.get("run", [""])[0], params.get("grid") == ["1"]))
         if url.path == "/recommendation-sites.json":
             return self.reply({"sites": [
                 {"key": f"recommendation_{i}", "name": f"推荐压力来源 {i}", "type": 1,
@@ -111,7 +112,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if url.path == "/recover-page-2":
             PAGE_TWO_MODE = "ok"
             return self.reply({"ok": True})
-        if (url.path.rstrip("/") in ("/api.php/provide/vod", "/related/api.php/provide/vod", "/binding/api.php/provide/vod")
+        if (url.path.rstrip("/") in ("/api.php/provide/vod", "/related/api.php/provide/vod", "/binding/api.php/provide/vod",
+                                     "/change-grid/api.php/provide/vod")
                 or url.path.startswith("/recommendations/") and url.path.rstrip("/").endswith("/api.php/provide/vod")):
             query = urllib.parse.parse_qs(url.query)
             ids = query.get("ids", query.get("id", []))
@@ -119,6 +121,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             category = query.get("t", [])
             catalog = ([(i, f"测试动画 {i}", 2, "动画") for i in range(101, 121)]
                        if url.path.startswith("/recommendations/") else CATALOG)
+            if url.path.startswith("/change-grid/"):
+                catalog = [(200 + i, f"测试动画 {i}", 2, "动画") for i in range(1, 9)]
             items = [vod(i, n, t, tn, bool(ids)) for i, n, t, tn in catalog
                      if (not ids or str(i) in ids) and
                      (not words or url.path.startswith("/related/") or words[0] in n) and

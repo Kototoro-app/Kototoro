@@ -1,6 +1,9 @@
 package org.skepsun.kototoro.migration.domain
 
 import org.skepsun.kototoro.core.db.MangaDatabase
+import org.skepsun.kototoro.core.model.contentFamily
+import org.skepsun.kototoro.migration.data.FavouriteTitle
+import org.skepsun.kototoro.parsers.model.ContentType
 import org.skepsun.kototoro.core.model.getContentType
 import org.skepsun.kototoro.migration.data.LibraryRow
 import org.skepsun.kototoro.parsers.model.Content
@@ -11,6 +14,17 @@ class FindLibraryDuplicatesUseCase @Inject constructor(
     private val database: MangaDatabase,
     private val settings: MigrationSettings,
 ) {
+
+    suspend fun preview(content: Content): FavouriteTitle? {
+        if (!settings.isDuplicateCheckEnabled) return null
+        return runCatchingCancellable {
+            val candidate = FavouriteTitle(content.id, content.source.name, content.source.getContentType().name,
+                content.title, content.altTitles.joinToString("\n"))
+            CrossSourceFavourite.find(
+                listOf(candidate), database.getMigrationDao().findFavouriteTitles(), DuplicateMatcher::keys,
+            ) { type -> ContentType.entries.firstOrNull { it.name == type }?.contentFamily()?.name }
+        }.getOrNull()
+    }
 
     /**
      * Favourited entries that look like the same work as [content]. Empty when the check is

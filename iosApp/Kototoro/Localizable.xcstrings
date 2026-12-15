@@ -225,6 +225,262 @@
         }
       }
     },
+    "批量关联追踪网站": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link favorites to tracker"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "批次關聯追蹤網站"
+          }
+        }
+      }
+    },
+    "已关联 %lld 部作品": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linked %lld works"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已關聯 %lld 部作品"
+          }
+        }
+      }
+    },
+    "已查询 %lld · 失败 %lld · 剩余 %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Searched: %lld · Failed: %lld · Remaining: %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已查詢 %lld · 失敗 %lld · 剩餘 %lld"
+          }
+        }
+      }
+    },
+    "本批没有唯一匹配的结果。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No unique matches in this batch."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本批沒有符合的唯一結果。"
+          }
+        }
+      }
+    },
+    "下一批": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next batch"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下一批"
+          }
+        }
+      }
+    },
+    "无需登录。每批最多向所选网站查询 12 部未关联作品的标题，只在本机保存勾选的关联。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No sign-in required. Up to 12 unlinked titles per batch are sent to the chosen site. Only selected links are saved locally."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無需登入。每批最多向所選網站查詢 12 部未關聯作品的標題，只在本機儲存勾選的關聯。"
+          }
+        }
+      }
+    },
+    "关联 %lld 部": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "關聯 %lld 部"
+          }
+        }
+      }
+    },
+    "可能已收藏其他来源的版本 · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Possible match in favourites · %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可能已收藏其他來源的版本 · %@"
+          }
+        }
+      }
+    },
+    "可能重复收藏": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Possible duplicate in favourites"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可能重複收藏"
+          }
+        }
+      }
+    },
+    "仍然收藏": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep both"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仍然收藏"
+          }
+        }
+      }
+    },
+    "收藏中已有「%@」（%@）。继续保存会保留不同来源的版本。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%1$@” (%2$@) is already in favourites. Saving will keep both versions."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收藏中已有「%1$@」（%2$@）。繼續儲存會保留不同來源的版本。"
+          }
+        }
+      }
+    },
+    "%lld 个结果": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld results"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 個結果"
+          }
+        }
+      }
+    },
+    "收起结果": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collapse results"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收合結果"
+          }
+        }
+      }
+    },
+    "展开结果": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expand results"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "展開結果"
+          }
+        }
+      }
+    },
+    "已展开": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expanded"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已展開"
+          }
+        }
+      }
+    },
+    "已收起": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collapsed"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已收合"
+          }
+        }
+      }
+    },
     "手动输入地址": {
       "localizations": {
         "en": {
@@ -19619,118 +19875,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "查詢倉庫"
-          }
-        }
-      }
-    },
-    "批量关联追踪网站": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Link favorites to tracker"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "批次關聯追蹤網站"
-          }
-        }
-      }
-    },
-    "已关联 %lld 部作品": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Linked %lld works"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已關聯 %lld 部作品"
-          }
-        }
-      }
-    },
-    "已查询 %lld · 失败 %lld · 剩余 %lld": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Searched: %lld · Failed: %lld · Remaining: %lld"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已查詢 %lld · 失敗 %lld · 剩餘 %lld"
-          }
-        }
-      }
-    },
-    "本批没有唯一匹配的结果。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No unique matches in this batch."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "本批沒有符合的唯一結果。"
-          }
-        }
-      }
-    },
-    "下一批": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Next batch"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "下一批"
-          }
-        }
-      }
-    },
-    "无需登录。每批最多向所选网站查询 12 部未关联作品的标题，只在本机保存勾选的关联。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No sign-in required. Up to 12 unlinked titles per batch are sent to the chosen site. Only selected links are saved locally."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "無需登入。每批最多向所選網站查詢 12 部未關聯作品的標題，只在本機儲存勾選的關聯。"
-          }
-        }
-      }
-    },
-    "关联 %lld 部": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Link %lld"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "關聯 %lld 部"
           }
         }
       }
