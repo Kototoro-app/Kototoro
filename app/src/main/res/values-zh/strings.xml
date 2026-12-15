@@ -3927,6 +3927,8 @@
     <string name="pref_list_to_details_transition_summary">选择从列表中打开作品时的封面变换效果。</string>
     <string name="pref_list_to_details_transition_hero">元素展开（默认）</string>
     <string name="pref_list_to_details_transition_legacy">传统页面滑动</string>
+    <string name="pref_details_transition_speed">详情页转场速度</string>
+    <string name="pref_details_transition_speed_summary" formatted="false">调整打开和关闭详情页的动画速度，默认为 100%。</string>
     <string name="details_copy_title">复制标题</string>
     <string name="details_title_copied">标题已复制到剪贴板</string>
     <string name="space_switcher_position">空间按钮位置</string>

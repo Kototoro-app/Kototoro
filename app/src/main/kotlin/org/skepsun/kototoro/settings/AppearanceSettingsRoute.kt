@@ -454,6 +454,9 @@ fun AppearanceSettingsRoute(
         defaultDetailsTab = defaultDetailsTab,
         searchSuggestionTypes = searchSuggestionTypes,
         listToDetailsTransition = listToDetailsTransition,
+        detailsTransitionSpeedPercent = settings.observeAsState(AppSettings.KEY_DETAILS_TRANSITION_SPEED) {
+            detailsTransitionSpeedPercent
+        }.value,
         isListToDetailsTransitionSettingsEnabled = !isReducedVisualEffectsEnabled,
         isShowLanguagePresetFilter = isShowLanguagePresetFilter,
         hiddenLanguagePreset = hiddenLanguagePreset,
@@ -556,6 +559,7 @@ fun AppearanceSettingsRoute(
         onSearchSuggestionTypesChange = { settings.searchSuggestionTypes = it },
         onNavConfigClick = onOpenNavConfig,
         onListToDetailsTransitionChange = { settings.listToDetailsTransition = it },
+        onDetailsTransitionSpeedChange = { settings.detailsTransitionSpeedPercent = it },
         onShowLanguagePresetFilterChange = { settings.isShowLanguagePresetFilter = it },
         onHiddenLanguagePresetChange = { settings.hiddenLanguagePreset = it },
         onShowContentTypeFilterChange = { settings.isShowContentTypeFilter = it },

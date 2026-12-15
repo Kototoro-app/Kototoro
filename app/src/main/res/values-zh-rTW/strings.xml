@@ -3606,6 +3606,8 @@
     <string name="pref_list_to_details_transition_summary">選擇從列表開啟作品時封面的變形方式。</string>
     <string name="pref_list_to_details_transition_hero">封面展開（預設）</string>
     <string name="pref_list_to_details_transition_legacy">舊版頁面滑動</string>
+    <string name="pref_details_transition_speed">詳情頁轉場速度</string>
+    <string name="pref_details_transition_speed_summary" formatted="false">調整開啟和關閉詳情頁的動畫速度，預設為 100%。</string>
     <string name="details_copy_title">複製標題</string>
     <string name="details_title_copied">標題已複製到剪貼簿</string>
     <string name="space_switcher_position">空間切換按鈕位置</string>
