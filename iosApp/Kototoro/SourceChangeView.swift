@@ -1,6 +1,18 @@
 import KototoroShared
 import SwiftUI
 
+private struct SourceChangeCandidate: Identifiable {
+    let item: IosSourceContent
+    let exact: Bool
+    var id: String { ContentMarks.key(item) }
+}
+
+private struct SourceChangeResultGroup: Identifiable {
+    let id: String
+    let title: String
+    var items: [SourceChangeCandidate]
+}
+
 /// Source selection and multi-source parallel search reuse the global search pipeline.
 struct SourceChangeView: View {
     @EnvironmentObject private var sources: SourcesModel
@@ -18,6 +30,7 @@ struct SourceChangeView: View {
     /// Until the picker is answered every candidate is searched; an emptied answer never means "all".
     @State private var sourcesChosen = false
     @State private var showingSourceFilter = false
+    @State private var expandedSources: Set<String> = []
     @EnvironmentObject private var library: LibraryModel
     /// Whether the work is a favourite or was read: only then is "keep original" meaningful.
     @State private var hasRecords = false
@@ -76,17 +89,6 @@ struct SourceChangeView: View {
                     }
                 }
 
-                let preloaded = reusableMatches
-                let preloadedKeys = Set(preloaded.map { ContentMarks.key($0.content) })
-
-                if !preloaded.isEmpty {
-                    Section("已匹配来源") {
-                        ForEach(preloaded) { match in
-                            candidateRow(item: match.content, sourceTitle: match.sourceTitle, exact: match.exact)
-                        }
-                    }
-                }
-
                 if searchModel.isSearching {
                     Section {
                         HStack(spacing: 12) {
@@ -97,24 +99,37 @@ struct SourceChangeView: View {
                     }
                 }
 
-                let successfulRows = searchModel.rows.compactMap { row -> (GlobalSearchModel.Row, [IosSourceContent])? in
-                    guard case .done(let items) = row.status else { return nil }
-                    let filtered = items.filter {
-                        $0.mediaKind == content.mediaKind && $0.sourceName != content.sourceName &&
-                            !preloadedKeys.contains(ContentMarks.key($0))
-                    }
-                    return filtered.isEmpty ? nil : (row, filtered)
-                }
-
-                if !successfulRows.isEmpty {
-                    ForEach(successfulRows, id: \.0.id) { row, items in
-                        Section(row.source.title) {
-                            ForEach(items, id: \.id) { item in
-                                candidateRow(item: item, sourceTitle: row.source.title, exact: false)
+                let groups = resultGroups()
+                ForEach(groups) { group in
+                    Section {
+                        SourceChangeResultsGrid(
+                            group: group, runtime: runtime, expanded: expandedSources.contains(group.id),
+                            destination: destination(for:)
+                        )
+                        .listRowInsets(EdgeInsets(top: 10, leading: 12, bottom: 12, trailing: 12))
+                    } header: {
+                        HStack {
+                            Text(group.title).lineLimit(1)
+                            Spacer(minLength: 6)
+                            Text("\(group.items.count) 个结果")
+                                .foregroundStyle(.secondary)
+                            if group.items.count > SourceChangeResultsGrid.previewCount {
+                                let expanded = expandedSources.contains(group.id)
+                                Button {
+                                    if !expandedSources.insert(group.id).inserted { expandedSources.remove(group.id) }
+                                } label: {
+                                    Label(expanded ? String(localized: "收起结果") : String(localized: "展开结果"),
+                                          systemImage: expanded ? "chevron.up" : "chevron.down")
+                                }
+                                .buttonStyle(.borderless)
+                                .accessibilityIdentifier("sourceChange.expand.\(group.id)")
+                                .accessibilityValue(expanded ? String(localized: "已展开") : String(localized: "已收起"))
                             }
                         }
+                        .textCase(nil)
                     }
-                } else if !searchModel.isSearching && searchModel.completed > 0 && preloaded.isEmpty {
+                }
+                if groups.isEmpty && !searchModel.isSearching && searchModel.completed > 0 && !activeSources.isEmpty {
                     Section {
                         Text("未在所选来源中找到相关作品，请尝试调整搜索关键词。")
                             .foregroundStyle(.secondary)
@@ -166,38 +181,36 @@ struct SourceChangeView: View {
         } catch {}
     }
 
-    @ViewBuilder
-    private func candidateRow(item: IosSourceContent, sourceTitle: String, exact: Bool) -> some View {
-        NavigationLink {
-            SourceChangeConfirmView(runtime: runtime, original: content, target: item,
-                                    hasRecords: hasRecords, onChanged: onChanged)
-        } label: {
-            HStack(alignment: .top, spacing: 12) {
-                CoverImage(runtime: runtime, content: item)
-                    .frame(width: 48, height: 72)
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(item.title).font(.headline).lineLimit(2)
-                    if !item.authors.isEmpty {
-                        Text(item.authors.joined(separator: "、"))
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    HStack(spacing: 6) {
-                        Text(sourceTitle)
-                            .font(.caption2)
-                            .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(Color(.tertiarySystemFill), in: Capsule())
-                        if exact {
-                            Text("标题一致")
-                                .font(.caption2)
-                                .padding(.horizontal, 6).padding(.vertical, 2)
-                                .background(Color.green.opacity(0.15), in: Capsule())
-                                .foregroundStyle(.green)
-                        }
-                    }
-                }
+    private func resultGroups() -> [SourceChangeResultGroup] {
+        let active = Set(activeSources.map(\.name))
+        var groups: [SourceChangeResultGroup] = []
+        var index: [String: Int] = [:]
+        var seen = Set<String>()
+        func add(_ item: IosSourceContent, title: String, exact: Bool) {
+            let candidate = SourceChangeCandidate(item: item, exact: exact)
+            guard seen.insert(candidate.id).inserted else { return }
+            if let existing = index[item.sourceName] {
+                groups[existing].items.append(candidate)
+            } else {
+                index[item.sourceName] = groups.count
+                groups.append(SourceChangeResultGroup(id: item.sourceName, title: title, items: [candidate]))
             }
         }
+        for match in reusableMatches where !sourcesChosen || active.contains(match.content.sourceName) {
+            add(match.content, title: match.sourceTitle, exact: match.exact)
+        }
+        for row in searchModel.arrived where active.contains(row.source.name) {
+            guard case .done(let items) = row.status else { continue }
+            for item in items where item.mediaKind == content.mediaKind && item.sourceName != content.sourceName {
+                add(item, title: row.source.title, exact: false)
+            }
+        }
+        return groups
+    }
+
+    private func destination(for target: IosSourceContent) -> SourceChangeConfirmView {
+        SourceChangeConfirmView(runtime: runtime, original: content, target: target,
+                                hasRecords: hasRecords, onChanged: onChanged)
     }
 
     private func triggerSearch(force: Bool = false) {
@@ -206,7 +219,68 @@ struct SourceChangeView: View {
         if !force && searchModel.submitted == text && !searchModel.rows.isEmpty {
             return
         }
+        expandedSources.removeAll()
         searchModel.search(text, sources: activeSources, runtime: runtime)
+    }
+}
+
+/// The scroll strip is the same horizontal grid in both modes. Opening one source does not affect other sources.
+private struct SourceChangeResultsGrid: View {
+    static let previewCount = 4
+    let group: SourceChangeResultGroup
+    let runtime: IosSources
+    let expanded: Bool
+    let destination: (IosSourceContent) -> SourceChangeConfirmView
+    @ScaledMetric(relativeTo: .subheadline) private var scaledWidth: CGFloat = 102
+    @ScaledMetric(relativeTo: .caption) private var textHeight: CGFloat = 64
+
+    private var width: CGFloat { min(max(scaledWidth, 102), 180) }
+    private var coverHeight: CGFloat { width * 1.38 }
+    private var gridRows: [GridItem] {
+        Array(repeating: GridItem(.fixed(coverHeight + textHeight), spacing: 16, alignment: .top),
+              count: expanded ? 2 : 1)
+    }
+
+    var body: some View {
+        let items = expanded ? group.items : Array(group.items.prefix(Self.previewCount))
+        ScrollView(.horizontal) {
+            LazyHGrid(rows: gridRows, alignment: .top, spacing: 12) {
+                ForEach(items) { candidate in
+                    NavigationLink {
+                        destination(candidate.item)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 5) {
+                            CoverImage(runtime: runtime, content: candidate.item)
+                                .frame(width: width, height: coverHeight)
+                                .clipped()
+                                .clipShape(RoundedRectangle(cornerRadius: 9))
+                                .overlay(alignment: .bottomLeading) {
+                                    if candidate.exact {
+                                        Text("标题一致")
+                                            .font(.caption2).fontWeight(.medium)
+                                            .padding(.horizontal, 5).padding(.vertical, 3)
+                                            .background(.regularMaterial, in: Capsule())
+                                            .padding(4)
+                                    }
+                                }
+                            Text(candidate.item.title)
+                                .font(.subheadline.weight(.semibold)).lineLimit(2)
+                            if !candidate.item.authors.isEmpty {
+                                Text(candidate.item.authors.joined(separator: "、"))
+                                    .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                        }
+                        .frame(width: width, alignment: .topLeading)
+                        .contentShape(.rect)
+                        .accessibilityElement(children: .combine)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("sourceChange.candidate.\(candidate.id)")
+                }
+            }
+        }
+        .id(expanded)
+        .accessibilityIdentifier("sourceChange.grid.\(group.id)")
     }
 }
 
