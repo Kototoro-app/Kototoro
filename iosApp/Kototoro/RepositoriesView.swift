@@ -109,9 +109,11 @@ struct RepositoriesView: View {
         .searchable(text: $query, isPresented: $searching, placement: .navigationBarDrawer(displayMode: .automatic),
                     prompt: tab == 0 ? "搜索扩展、来源或语言" : tab == 2 ? "搜索来源" : "搜索仓库")
         .safeAreaInset(edge: .top, spacing: 0) {
+            // The order is the usual path: install an extension, switch its sources on, then where they came from.
+            // The page opens on the first one.
             Picker("管理内容", selection: $tab) {
-                Text("源").tag(2)
                 Text("扩展").tag(0)
+                Text("来源").tag(2)
                 Text("仓库").tag(1)
             }
             .pickerStyle(.segmented)
@@ -123,30 +125,15 @@ struct RepositoriesView: View {
         .sensoryFeedback(.selection, trigger: sourceScope)
         .onChange(of: query) { collapsedSearchGroups.removeAll() }
         .toolbar {
-            if tab != 1 {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu("筛选", systemImage: hasFilters ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease") {
-                        Picker("生态", selection: $ecosystem) {
-                            Text("全部生态").tag("")
-                            ForEach(ExtensionEcosystem.allCases) { Text($0.title).tag($0.rawValue) }
-                        }
-                        Toggle("显示成人内容", isOn: $showAdult)
-                        if hasFilters {
-                            Button("清除筛选") { resetFilter() }
-                                .accessibilityIdentifier("extension.filters.reset")
-                        }
-                    }.accessibilityIdentifier("extension.filters")
-                }
-            }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu("添加", systemImage: "plus") {
-                    Button("添加仓库", systemImage: "link.badge.plus") { addingRepository = true }
+                    Button("输入仓库或站点地址…", systemImage: "link.badge.plus") { addingRepository = true }
                         .accessibilityIdentifier("repository.add")
-                    Button("从文件安装", systemImage: "doc.badge.plus") { importingFile = true }
+                    Button("从文件安装扩展…", systemImage: "doc.badge.plus") { importingFile = true }
                         .disabled(model.busy || NativeSourceTransport.isFixtureRuntime)
                         .accessibilityIdentifier("repository.importFile")
                     Link(destination: URL(string: "https://skepsun.github.io/kototoro-repo-hub/")!) {
-                        Label("查找仓库", systemImage: "safari")
+                        Label("在 Repo Hub 查找仓库", systemImage: "safari")
                     }
                 }.disabled(library.library == nil || model.busy)
                     .accessibilityIdentifier("repository.actions")
@@ -200,7 +187,7 @@ struct RepositoriesView: View {
                     .accessibilityIdentifier("extension.scope")
                 } else {
                     Picker("来源状态", selection: $sourceScope) {
-                        Text("全部").tag(0); Text("已启用").tag(1); Text("未启用").tag(2)
+                        Text("全部").tag(0); Text("已开启").tag(1); Text("已关闭").tag(2)
                     }
                     .pickerStyle(.segmented)
                     .accessibilityIdentifier("source.scope")
@@ -229,11 +216,12 @@ struct RepositoriesView: View {
                             Button("重置") { setLanguages([]) }
                                 .font(.subheadline).accessibilityIdentifier("extension.language.reset")
                         }
-                        // The ecosystem choice lives in the toolbar menu and persists; show it here so a list
-                        // narrowed to one ecosystem never looks like missing extensions.
+                        // Every filter sits in this one row. The type choice persists, so its chip names it and
+                        // a clear button sits beside it: a narrowed list never looks like missing extensions.
+                        typeMenu
                         if let selected = ExtensionEcosystem(rawValue: ecosystem) {
                             Button { ecosystem = "" } label: {
-                                Label(selected.title, systemImage: "xmark.circle.fill")
+                                Image(systemName: "xmark.circle.fill")
                             }
                             .buttonStyle(.glass).controlSize(.small)
                             .accessibilityLabel("仅显示\(selected.title)，点按清除")
@@ -250,6 +238,30 @@ struct RepositoriesView: View {
             .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
             .listRowBackground(Color.clear)
         }
+    }
+
+    /// Picks one extension type, each named with what it provides, plus the adult switch, which narrows the
+    /// same lists.
+    private var typeMenu: some View {
+        Menu {
+            Picker("类型", selection: $ecosystem) {
+                Text("全部类型").tag("")
+                ForEach(ExtensionEcosystem.allCases) { item in
+                    Text(verbatim: "\(item.title) · \(item.description)").tag(item.rawValue)
+                }
+            }
+            .pickerStyle(.inline)
+            Toggle("显示成人内容", isOn: $showAdult)
+        } label: {
+            let kindTitle = ExtensionEcosystem(rawValue: ecosystem)?.title ?? String(localized: "全部类型")
+            Label(showAdult ? kindTitle + " · " + String(localized: "含成人") : kindTitle,
+                  systemImage: "square.stack")
+                .labelStyle(.titleAndIcon)
+                .lineLimit(1)
+        }
+        .menuActionDismissBehavior(.disabled)
+        .buttonStyle(.glass).controlSize(.small)
+        .accessibilityIdentifier("extension.filters")
     }
 
     private var installOfferView: some View {
@@ -295,7 +307,6 @@ struct RepositoriesView: View {
         }
     }
 
-    private var hasFilters: Bool { !ecosystem.isEmpty || !selectedLanguages.isEmpty || scope != .all }
     private var selectedLanguages: Set<String> {
         (try? JSONDecoder().decode(Set<String>.self, from: storedLanguages)) ?? []
     }
@@ -375,7 +386,7 @@ struct RepositoriesView: View {
                 ContentUnavailableView {
                     Label(model.rows.isEmpty ? "发现更多内容" : "没有符合条件的扩展", systemImage: "shippingbox")
                 } description: {
-                    Text(model.rows.isEmpty ? "添加扩展仓库，获取漫画、小说和视频来源。" : "试试其他关键词，或调整语言与生态筛选。")
+                    Text(model.rows.isEmpty ? "添加扩展仓库，获取漫画、小说和视频来源。" : "试试其他关键词，或调整语言与类型筛选。")
                 } actions: {
                     if model.rows.isEmpty {
                         Button("添加仓库") { addingRepository = true }.buttonStyle(.glassProminent)
@@ -548,6 +559,8 @@ struct RepositoriesView: View {
                     }
                     .contextMenu {
                         Button("刷新", systemImage: "arrow.clockwise") { Task { await model.open(repository) } }
+                            .disabled(model.busy || model.isRefreshing)
+                        Button("移除仓库", systemImage: "trash", role: .destructive) { removingRepository = repository }
                             .disabled(model.busy || model.isRefreshing)
                     }
             }
@@ -781,7 +794,16 @@ private struct ExtensionRow: View {
                         Button("重新安装", systemImage: "arrow.clockwise") { Task { await model.install(row) } }
                             .disabled(model.busy || NativeSourceTransport.isFixtureRuntime)
                     }
-                } label: { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).frame(minWidth: 44, minHeight: 44) }
+                } label: {
+                    // Says the state in words; the menu behind it holds the details and a reinstall.
+                    Label("已安装", systemImage: "checkmark.circle.fill")
+                        .labelStyle(.titleAndIcon)
+                        .font(.caption)
+                        .foregroundStyle(.green)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .frame(minWidth: 44, minHeight: 44)
+                }
                     .accessibilityLabel("\(row.title)，已安装")
                     .accessibilityIdentifier("extension.install.\(row.packageName)")
             } else {
@@ -926,6 +948,8 @@ private struct RepositoryDetailsView: View {
     let repository: IosRepository
     @State private var query = ""
     @State private var selection: ExtensionSelection?
+    @State private var confirmingRemoval = false
+    @Environment(\.dismiss) private var dismiss
     @AppStorage("sources.showAdult") private var showAdult = false
     private var repositoryID: String { RepositoriesModel.key(repository) }
     var body: some View {
@@ -975,7 +999,25 @@ private struct RepositoryDetailsView: View {
                     }
                 }
             }
+            // Removal sits on the repository's own page, where people look for it, as well as behind the swipe.
+            Section {
+                Button("移除仓库", systemImage: "trash", role: .destructive) { confirmingRemoval = true }
+                    .disabled(model.busy || model.isRefreshing)
+                    .accessibilityIdentifier("repository.remove")
+            } footer: {
+                Text("已安装的扩展会保留。")
+            }
         }.navigationTitle(repository.title).navigationBarTitleDisplayMode(.inline)
+            .confirmationDialog("移除仓库？", isPresented: $confirmingRemoval, titleVisibility: .visible) {
+                Button("移除仓库", role: .destructive) {
+                    Task {
+                        await model.remove(repository)
+                        dismiss()
+                    }
+                }
+            } message: {
+                Text("移除“\(repository.title)”的仓库记录，已安装的扩展会保留。")
+            }
             .searchable(text: $query, prompt: "搜索此仓库的扩展")
             .refreshable { await model.open(repository) }
             .sheet(item: $selection) {
@@ -1200,12 +1242,14 @@ private struct SharedWebsiteSection: View {
                     }
                 } label: {
                     HStack {
-                        Label("同站多源", systemImage: "square.stack.3d.up")
+                        Label("同一网站的多个来源", systemImage: "square.stack.3d.up")
                         Spacer()
                         Text(groups.count, format: .number).foregroundStyle(.secondary)
                     }
                 }
                 .accessibilityIdentifier("source.sharedSites")
+            } footer: {
+                Text("这些网站由多个扩展同时提供，通常只需开启其中一个，搜索结果才不会重复。")
             }
         }
     }

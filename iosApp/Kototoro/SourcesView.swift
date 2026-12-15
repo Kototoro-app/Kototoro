@@ -542,7 +542,7 @@ struct SourceCatalogView: View {
                                 if source.kind == "video" {
                                     Button("删除", systemImage: "trash", role: .destructive) { Task { await model.delete(source) } }
                                 } else {
-                                    Button("停用", systemImage: "eye.slash") { Task { await model.setEnabled([source], false) } }
+                                    Button("关闭", systemImage: "eye.slash") { Task { await model.setEnabled([source], false) } }
                                 }
                             }
                     }
@@ -640,7 +640,7 @@ struct SourceCatalogView: View {
         if source.kind == "video" {
             Button("删除站点", systemImage: "trash", role: .destructive) { Task { await model.delete(source) } }
         } else {
-            Button("停用此来源", systemImage: "eye.slash") { Task { await model.setEnabled([source], false) } }
+            Button("关闭此来源", systemImage: "eye.slash") { Task { await model.setEnabled([source], false) } }
         }
     }
 
@@ -727,45 +727,51 @@ struct SourceCatalogView: View {
 
     private var disabledFooter: some View {
         NavigationLink { RepositoriesView(startTab: 2) } label: {
-            Label("\(disabledCount) 个来源未启用 · 管理来源", systemImage: "slider.horizontal.3")
+            // Says where a source that was switched off went and what the link does, in the switches' own words.
+            Label("已关闭 \(disabledCount) 个来源 · 去开启", systemImage: "slider.horizontal.3")
                 .font(.footnote)
         }
         .accessibilityIdentifier("sources.manage")
     }
 
-    /// Layout and filters in one menu that stays open while toggling.
+    /// Layout and filters in one menu that stays open while toggling, in three titled parts: how the page looks,
+    /// how sources are arranged, and which sources show. A reset sits at the top while anything is hidden.
     private var displayMenu: some View {
         Menu {
-            Picker("布局", selection: $layout) {
-                Label("列表", systemImage: "list.bullet").tag(SourceListLayout.list)
-                Label("网格", systemImage: "square.grid.2x2").tag(SourceListLayout.grid)
+            if filtersActive {
+                Button("显示全部类型", systemImage: "arrow.counterclockwise") {
+                    hiddenEcosystems = ""; newOnly = false
+                }
             }
-            .pickerStyle(.inline)
-            Picker("分组", systemImage: "rectangle.3.group",
-                   selection: Binding(get: { effectiveGrouping }, set: { grouping = $0 })) {
-                ForEach(SourceGrouping.allCases.filter { !isKindSelected || $0 != .content }) { Text($0.title).tag($0) }
+            Section("外观") {
+                Picker("布局", selection: $layout) {
+                    Label("列表", systemImage: "list.bullet").tag(SourceListLayout.list)
+                    Label("网格", systemImage: "square.grid.2x2").tag(SourceListLayout.grid)
+                }
+                .pickerStyle(.inline)
             }
-            .pickerStyle(.menu)
-            Picker("排序", systemImage: "arrow.up.arrow.down", selection: $sort) {
-                ForEach(SourceSort.allCases) { Text($0.title).tag($0) }
+            Section("排列") {
+                Picker("分组", systemImage: "rectangle.3.group",
+                       selection: Binding(get: { effectiveGrouping }, set: { grouping = $0 })) {
+                    ForEach(SourceGrouping.allCases.filter { !isKindSelected || $0 != .content }) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.menu)
+                Picker("排序", systemImage: "arrow.up.arrow.down", selection: $sort) {
+                    ForEach(SourceSort.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.menu)
+                Button("手动调整顺序…", systemImage: "line.3.horizontal") { sort = .manual; reordering = true }
+                    .accessibilityIdentifier("sources.reorder")
             }
-            .pickerStyle(.menu)
-            Button("调整顺序…", systemImage: "line.3.horizontal") { sort = .manual; reordering = true }
-                .accessibilityIdentifier("sources.reorder")
-            Section("来源类型") {
+            Section("显示哪些来源") {
                 ForEach(SourcesModel.ecosystems.filter { eco in model.sources.contains { SourceFilterOption.ecosystemKey($0) == eco.id } },
                         id: \.id) { ecosystem in
                     Toggle(isOn: hiddenBinding(ecosystem.id, in: $hiddenEcosystems)) {
                         Label(ecosystem.title, systemImage: ecosystem.icon)
                     }
                 }
-            }
-            Toggle("显示成人内容源", isOn: $showAdult)
-            Toggle("仅显示本版本新来源", isOn: $newOnly).accessibilityIdentifier("sources.newOnly")
-            if filtersActive {
-                Button("显示全部类型", systemImage: "arrow.counterclockwise") {
-                    hiddenEcosystems = ""; newOnly = false
-                }
+                Toggle("成人内容", isOn: $showAdult)
+                Toggle("仅本版本新增", isOn: $newOnly).accessibilityIdentifier("sources.newOnly")
             }
         } label: {
             Label("显示", systemImage: filtersActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease")

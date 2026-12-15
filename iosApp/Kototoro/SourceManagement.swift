@@ -441,6 +441,7 @@ struct SourceGroupHeader: View {
                 Image(systemName: "ellipsis.circle").imageScale(.large)
             }
             .textCase(nil)
+            .accessibilityLabel("批量开关\(title)")
             .accessibilityIdentifier("source.group.\(title)")
         }
     }
