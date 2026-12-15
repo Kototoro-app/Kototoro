@@ -1,6 +1,10 @@
 package org.skepsun.kototoro.main.ui.compose
 
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
+import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
 import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -1091,9 +1095,19 @@ internal fun BrowseTopLevelRouteContent(
             ),
             modifier = Modifier.fillMaxSize(),
         ) { page ->
+            // The pager can compose both pages. Only the settled page owns DOWN from the switcher.
+            val pageModifier = if (LocalUiPresentationConfig.current.isTv) {
+                val entry = rememberMainContentFocusAnchorRequester(
+                    enabled = explorePageAt(page) == settledExplorePage,
+                )
+                Modifier.focusRequester(entry).focusRestorer().focusGroup()
+            } else {
+                Modifier
+            }
             when (explorePageAt(page)) {
                 org.skepsun.kototoro.core.prefs.ExplorePage.SOURCES -> {
                     KototoroExploreHostRoute(
+                        modifier = pageModifier,
                         appRouter = appRouter,
                         contentPadding = contentPadding,
                         exploreViewModel = exploreViewModel,
@@ -1110,6 +1124,7 @@ internal fun BrowseTopLevelRouteContent(
 
                 org.skepsun.kototoro.core.prefs.ExplorePage.DISCOVERY -> {
                     org.skepsun.kototoro.explore.ui.compose.DiscoveryFeedPage(
+                        modifier = pageModifier,
                         uiState = discoveryFeedUiState,
                         sourcesByName = discoveryFeedSourcesByName,
                         contentPadding = contentPadding,

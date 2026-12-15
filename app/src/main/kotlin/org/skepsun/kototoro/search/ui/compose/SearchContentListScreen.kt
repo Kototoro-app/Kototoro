@@ -9,6 +9,9 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.foundation.focusGroup
+import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
+import org.skepsun.kototoro.core.ui.adaptive.tvDownFocusLink
 import org.skepsun.kototoro.core.ui.adaptive.TabletLayoutTokens
 import org.skepsun.kototoro.core.ui.adaptive.tabletOverlaysFitTogether
 import org.skepsun.kototoro.core.ui.adaptive.tabletPreviewCardWidth
@@ -22,6 +25,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.fillMaxSize
@@ -56,6 +60,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -458,6 +463,9 @@ fun AppSearchContentListRoute(
     var selectedItemsIds by rememberSaveable { mutableStateOf<Set<Long>>(emptySet()) }
     val hapticFeedback = LocalHapticFeedback.current
     val focusRequester = remember { FocusRequester() }
+    val isTv = LocalUiPresentationConfig.current.isTv
+    val cardFocus = if (isTv) remember { FocusRequester() } else null
+    val visibleCards = if (isTv) remember { FocusRequester() } else null
     val selectedItems: Set<Content> = remember(selectedItemsIds, contentListItems) {
         contentListItems
             .asSequence()
@@ -782,6 +790,13 @@ fun AppSearchContentListRoute(
                         searchMode = false
                     },
                     focusRequester = focusRequester,
+                    // The pinned row overlays the full-height list. Prefer the last card, then let
+                    // the visible group pick a child if the original card was recycled.
+                    pinnedRowModifier = if (isTv && contentListItems.isNotEmpty()) {
+                        Modifier.tvDownFocusLink(cardFocus).tvDownFocusLink(visibleCards)
+                    } else {
+                        Modifier
+                    },
                     sourceTitle = resolvedSourceTitle,
                 activeQuery = filterSnapshot.listFilter.query,
                 currentSortLabel = stringResource(filterSnapshot.sortOrder.titleRes),
@@ -857,7 +872,10 @@ fun AppSearchContentListRoute(
                             bottom = paddingValues.calculateBottomPadding(),
                         ),
                         sharedTransitionEnabled = sharedTransitionEnabled,
-                        modifier = Modifier.nestedScroll(nestedScrollConnection),
+                        tvContentFocusRequester = cardFocus,
+                        modifier = Modifier.nestedScroll(nestedScrollConnection).then(
+                            if (visibleCards != null) Modifier.focusRequester(visibleCards).focusGroup() else Modifier,
+                        ),
                         onPrepareItemTransition = { _, _ -> },
                         onItemClick = itemClick@{ item ->
                             if (selectedItemsIds.isNotEmpty()) {
@@ -985,10 +1003,9 @@ fun AppSearchContentListRoute(
                                 )
                         }
                     }
-                    AnimatedVisibility(
+                    SearchPreviewHost(
                         visible = previewContent != null,
-                        enter = slideInHorizontally { it } + fadeIn(),
-                        exit = slideOutHorizontally { it } + fadeOut(),
+                        onDismiss = viewModel.panels::closePreview,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(
@@ -1002,8 +1019,8 @@ fun AppSearchContentListRoute(
                         // Keeps the last card on screen while it slides out.
                         var lastPreview by remember { mutableStateOf(previewContent) }
                         if (previewContent != null) lastPreview = previewContent
-                        val shownPreview = lastPreview ?: return@AnimatedVisibility
-                        Crossfade(targetState = shownPreview, label = "search-preview-card") { content ->
+                        val shownPreview = lastPreview ?: return@SearchPreviewHost
+                        SearchPreviewTransition(shownPreview) { content ->
                             SearchPreviewCard(
                                 content = content,
                                 isLoading = isPreviewDetailsLoading,
@@ -1140,4 +1157,50 @@ private fun SearchFilterDrawerSurface(
         modifier = modifier,
         content = content,
     )
+}
+
+/**
+ * A TV remote needs a separate focus owner: an overlay drawn in the same window otherwise
+ * leaves D-pad events on the grid underneath. Closing the window returns to the same card.
+ * Touch layouts intentionally keep the non-modal preview and its slide animation.
+ */
+@Composable
+internal fun BoxScope.SearchPreviewHost(
+    visible: Boolean,
+    onDismiss: () -> Unit,
+    modifier: Modifier,
+    content: @Composable () -> Unit,
+) {
+    if (!LocalUiPresentationConfig.current.isTv) {
+        AnimatedVisibility(
+            visible = visible,
+            enter = slideInHorizontally { it } + fadeIn(),
+            exit = slideOutHorizontally { it } + fadeOut(),
+            modifier = modifier,
+        ) { content() }
+    } else if (visible) {
+        Dialog(
+            onDismissRequest = onDismiss,
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        ) {
+            val previewFocus = remember { FocusRequester() }
+            Box(Modifier.fillMaxSize()) {
+                Box(modifier.focusRequester(previewFocus).focusGroup()) { content() }
+            }
+            LaunchedEffect(previewFocus) {
+                withFrameNanos { }
+                previewFocus.requestFocus()
+            }
+        }
+    }
+}
+
+/** A same-work metadata refresh must not dispose the remote's currently focused action. */
+@Composable
+private fun SearchPreviewTransition(target: Content, content: @Composable (Content) -> Unit) {
+    if (LocalUiPresentationConfig.current.isTv) {
+        content(target)
+    } else {
+        Crossfade(targetState = target, label = "search-preview-card", content = content)
+    }
 }
