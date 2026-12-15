@@ -50,6 +50,33 @@ final class RepositoryManagementTests: XCTestCase {
     }
 
     @MainActor
+    func testManagementTabsKeepTheActiveSearchQuery() {
+        let app = XCUIApplication()
+        app.launch()
+        app.openSourceCatalog()
+        let entry = app.buttons["sources.repositories"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 30), app.debugDescription)
+        entry.tap()
+
+        let tabs = app.segmentedControls["repository.tabs"]
+        XCTAssertTrue(tabs.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(tabs.buttons["扩展"].isSelected)
+        let query = "MangaDex"
+        let search = app.pageSearchField()
+        XCTAssertTrue(search.waitForExistence(timeout: 10), app.debugDescription)
+        search.tap()
+        search.typeText(query)
+
+        for title in ["源", "仓库", "扩展"] {
+            tabs.buttons[title].tap()
+            XCTAssertTrue(tabs.buttons[title].isSelected, app.debugDescription)
+            let matchingSearch = app.searchFields.matching(NSPredicate(format: "value == %@", query)).firstMatch
+            XCTAssertTrue(matchingSearch.waitForExistence(timeout: 5),
+                          "Switching to \(title) must preserve the search text")
+        }
+    }
+
+    @MainActor
     func testSourceGroupCollapsesAndRestoresWithoutChangingSwitch() throws {
         let app = XCUIApplication()
         app.launch()
