@@ -4871,6 +4871,7 @@
     <string name="history_language_preset_apply">Apply preset</string>
     <string name="history_language_preset_show_all">Show all</string>
     <string name="bulk_tracker_link_title">Link favorites to tracker</string>
+    <string name="bulk_tracker_personal_library">Match from my tracker list</string>
     <string name="bulk_tracker_public">Search public catalogs without signing in. Up to 12 unlinked titles per batch will be sent to the chosen site. Only selected links are saved locally.</string>
     <string name="bulk_tracker_stats">Searched: %1$d · Failed: %2$d · Remaining: %3$d</string>
     <string name="bulk_tracker_empty">No unique matches in this batch.</string>

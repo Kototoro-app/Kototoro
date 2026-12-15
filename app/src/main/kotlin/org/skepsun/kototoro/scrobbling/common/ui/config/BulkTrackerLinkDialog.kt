@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +41,7 @@ internal fun BulkTrackerLinkDialog(
     var selected by remember(preview) {
         mutableStateOf(preview?.matches.orEmpty().filter { it.viaSiteLink }.toSet())
     }
+    var choosingPersonalLibrary by rememberSaveable { mutableStateOf(false) }
     val applying = state == BulkTrackerLinkState.Applying
     val dismiss: () -> Unit = {
         if (!applying) {
@@ -48,25 +50,49 @@ internal fun BulkTrackerLinkDialog(
         }
     }
 
+    val back: () -> Unit = {
+        if (!applying) {
+            if (state == BulkTrackerLinkState.ChooseService) choosingPersonalLibrary = false
+            viewModel.reset()
+        }
+    }
+
     AlertDialog(
-        onDismissRequest = dismiss,
-        title = { Text(stringResource(R.string.bulk_tracker_link_title)) },
+        onDismissRequest = if (choosingPersonalLibrary) back else dismiss,
+        title = {
+            val title = if (choosingPersonalLibrary) {
+                R.string.bulk_tracker_personal_library
+            } else {
+                R.string.bulk_tracker_link_title
+            }
+            Text(stringResource(title))
+        },
         text = {
             when (val page = state) {
                 BulkTrackerLinkState.ChooseService -> {
                     val services = viewModel.services()
-                    LazyColumn(Modifier.heightIn(max = 380.dp)) {
-                        item { Text(stringResource(R.string.bulk_tracker_public)) }
-                        items(viewModel.publicSites()) { service ->
-                            TvTextButton(onClick = { viewModel.search(service, favouriteIds) }) {
-                                Text(stringResource(service.titleResId))
-                            }
-                        }
-                        if (services.isNotEmpty()) {
+                    if (choosingPersonalLibrary) {
+                        LazyColumn(Modifier.heightIn(max = 380.dp)) {
                             item { Text(stringResource(R.string.bulk_tracker_choose)) }
                             items(services) { service ->
                                 TvTextButton(onClick = { viewModel.preview(service, favouriteIds) }) {
                                     Text(stringResource(service.titleResId))
+                                }
+                            }
+                        }
+                    } else {
+                        Column {
+                            LazyColumn(Modifier.heightIn(max = 300.dp)) {
+                                item { Text(stringResource(R.string.bulk_tracker_public)) }
+                                items(viewModel.publicSites()) { service ->
+                                    TvTextButton(onClick = { viewModel.search(service, favouriteIds) }) {
+                                        Text(stringResource(service.titleResId))
+                                    }
+                                }
+                            }
+                            if (services.isNotEmpty()) {
+                                TvTextButton(onClick = { choosingPersonalLibrary = true }) {
+                                    Text(stringResource(R.string.bulk_tracker_personal_library))
                                 }
                             }
                         }
@@ -157,8 +183,8 @@ internal fun BulkTrackerLinkDialog(
                             Text(stringResource(R.string.bulk_tracker_sync))
                         }
                     }
-                    TvTextButton(onClick = dismiss) {
-                        Text(stringResource(R.string.close))
+                    TvTextButton(onClick = if (choosingPersonalLibrary) back else dismiss) {
+                        Text(stringResource(if (choosingPersonalLibrary) R.string.back else R.string.close))
                     }
                 }
             }

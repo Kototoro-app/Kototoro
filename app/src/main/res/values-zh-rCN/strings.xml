@@ -4821,6 +4821,7 @@
     <string name="history_language_preset_apply">应用预设</string>
     <string name="history_language_preset_show_all">显示全部</string>
     <string name="bulk_tracker_link_title">批量绑定追踪网站</string>
+    <string name="bulk_tracker_personal_library">从我的追踪列表匹配</string>
     <string name="bulk_tracker_public">无需登录。每批最多向所选网站查询 12 部未关联作品的标题，只在本机保存勾选的关联。</string>
     <string name="bulk_tracker_stats">已查询 %1$d · 失败 %2$d · 剩余 %3$d</string>
     <string name="bulk_tracker_empty">本批没有唯一匹配的结果。</string>
