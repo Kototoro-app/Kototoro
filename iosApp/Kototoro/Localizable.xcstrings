@@ -12,7 +12,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "請選擇評論發佈平台。"
+            "value": "請選擇評論發佈平臺。"
           }
         }
       }
@@ -76,7 +76,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "評論超過所選平台的字數限制。"
+            "value": "評論超過所選平臺的字數限制。"
           }
         }
       }
@@ -124,7 +124,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "登入已連結的追蹤平台後，即可使用該平台支援的發佈功能。"
+            "value": "登入已連結的追蹤平臺後，即可使用該平臺支援的發佈功能。"
           }
         }
       }
@@ -172,7 +172,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "請先在追蹤平台收藏此作品。"
+            "value": "請先在追蹤平臺收藏此作品。"
           }
         }
       }
