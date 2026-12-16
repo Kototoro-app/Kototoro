@@ -201,6 +201,7 @@ internal class TmdbSections(
                 excerpt = content.take(280),
                 url = r.str("url").orEmpty(),
                 rating = r.obj("author_details").decimal("rating"),
+                body = completeTrackingArticleBody(r.str("content"), TrackingArticleFormat.MARKDOWN),
             )
         }.take(10)
         val episodes = if (isTv) {

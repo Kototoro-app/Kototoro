@@ -30,6 +30,9 @@ data class TrackingCommentThread(
     val content: String,
     val replies: List<TrackingCommentReply> = emptyList(),
     val replyTargetId: String? = null,
+    val title: String? = null,
+    val url: String? = null,
+    val body: TrackingArticleBody? = null,
 )
 data class TrackingReview(
     val id: String,
@@ -42,7 +45,32 @@ data class TrackingReview(
     val url: String,
     val repliesCount: Int? = null,
     val rating: Float? = null,
+    val body: TrackingArticleBody? = null,
 )
+
+enum class TrackingArticleFormat { PLAIN, MARKDOWN }
+
+data class TrackingArticleBody(val text: String, val format: TrackingArticleFormat)
+
+internal fun completeTrackingArticleBody(raw: String?, format: TrackingArticleFormat): TrackingArticleBody? =
+    raw?.trim()?.takeIf { it.isNotEmpty() && it.length <= 64_000 }?.let { TrackingArticleBody(it, format) }
+
+internal fun hideAniListReviewSpoilers(text: String): String = buildString {
+    var start = 0
+    while (start < text.length) {
+        val opening = text.indexOf("~!", start)
+        if (opening < 0) {
+            append(text, start, text.length)
+            break
+        }
+        append(text, start, opening)
+        append("•••")
+        val closing = text.indexOf("!~", opening + 2)
+        if (closing < 0) break
+        start = closing + 2
+    }
+}
+
 data class TrackingEpisode(
     val id: Long,
     val number: Float,
@@ -122,8 +150,8 @@ internal class TrackingSupplementApi(
         val reviews = data.obj("reviews").arr("nodes").mapNotNull { el ->
             val j = el as? JsonObject ?: return@mapNotNull null
             val user = j.obj("user")
-            val body = cleanTrackingDescription(j.str("body")).orEmpty().trim()
-            val summary = j.str("summary").orEmpty().trim()
+            val body = cleanTrackingDescription(j.str("body")?.let(::hideAniListReviewSpoilers)).orEmpty().trim()
+            val summary = hideAniListReviewSpoilers(j.str("summary").orEmpty()).trim()
             val url = j.str("siteUrl").orEmpty()
             val author = user.str("name").orEmpty()
             if (author.isBlank() || (summary.isBlank() && body.isBlank())) return@mapNotNull null
@@ -137,6 +165,7 @@ internal class TrackingSupplementApi(
                 excerpt = body.take(280),
                 url = url,
                 rating = j.decimal("score")?.let { it / 10f },
+                body = completeTrackingArticleBody(j.str("body"), TrackingArticleFormat.MARKDOWN),
             )
         }
         val comments = threadsDeferred.await().mapNotNull { el ->
@@ -144,7 +173,7 @@ internal class TrackingSupplementApi(
             val user = j.obj("user")
             val author = user.str("name").orEmpty()
             val title = j.str("title").orEmpty().trim()
-            val body = cleanTrackingDescription(j.str("body")).orEmpty().trim()
+            val body = cleanTrackingDescription(j.str("body")?.let(::hideAniListReviewSpoilers)).orEmpty().trim()
             val text = listOfNotNull(title.takeIf { it.isNotBlank() }, body.takeIf { it.isNotBlank() })
                 .joinToString("\n").take(600)
             if (author.isBlank() || text.isBlank()) return@mapNotNull null
@@ -157,6 +186,9 @@ internal class TrackingSupplementApi(
                 postedAt = j.number("createdAt")?.let(::formatEpochSeconds),
                 content = text,
                 replyTargetId = threadId.takeIf { it.isNotBlank() },
+                title = title.takeIf { it.isNotBlank() },
+                url = j.str("siteUrl"),
+                body = completeTrackingArticleBody(j.str("body"), TrackingArticleFormat.MARKDOWN),
             )
         }
         val episodes = if (kind == "VIDEO") parseAniListEpisodes(data) else emptyList()
@@ -347,6 +379,7 @@ internal class TrackingSupplementApi(
                 excerpt = body.take(280),
                 url = j.str("url").orEmpty(),
                 rating = j.decimal("score"),
+                body = completeTrackingArticleBody(body, TrackingArticleFormat.PLAIN),
             )
         }
         TrackingSupplement(
@@ -505,6 +538,7 @@ internal fun parseKitsuReviews(json: JsonObject): List<TrackingReview> {
             excerpt = content.take(280),
             url = "https://kitsu.io/reviews/$id",
             rating = attr.decimal("rating")?.let { it / 2f },
+            body = completeTrackingArticleBody(attr.str("content"), TrackingArticleFormat.PLAIN),
         )
     }
 }
@@ -527,6 +561,7 @@ internal fun parseKitsuReactions(json: JsonObject): List<TrackingCommentThread> 
             avatarUrl = userAttr?.obj("avatar")?.str("medium") ?: userAttr?.obj("avatar")?.str("small"),
             postedAt = attr.str("createdAt")?.take(10),
             content = reaction,
+            body = completeTrackingArticleBody(reaction, TrackingArticleFormat.PLAIN),
         )
     }
 }

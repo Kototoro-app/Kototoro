@@ -1,5 +1,7 @@
 package org.skepsun.kototoro.ios
 
+import org.skepsun.kototoro.core.ui.markdown.MarkdownBlock
+import org.skepsun.kototoro.core.ui.markdown.parseMarkdownBlocks
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.darwin.Darwin
 import io.ktor.client.engine.ProxyBuilder
@@ -29,6 +31,7 @@ import org.skepsun.kototoro.core.library.decodeTrackingStrings
 import org.skepsun.kototoro.explore.home.BrowseHomeRules
 import org.skepsun.kototoro.tracking.discovery.PublicTrackingApi
 import org.skepsun.kototoro.tracking.discovery.PublicTrackingSite
+import org.skepsun.kototoro.tracking.discovery.TrackingArticleFormat
 import org.skepsun.kototoro.tracking.discovery.TrackingCommentReply
 import org.skepsun.kototoro.tracking.discovery.TrackingCommentThread
 import org.skepsun.kototoro.tracking.discovery.TrackingCommunityPage
@@ -229,6 +232,7 @@ class IosTrackingItem internal constructor(
     val service: Int get() = value.service
     val remoteId: String get() = value.remoteId.toString()
     val siteTitle: String get() = trackingSiteTitle(service)
+    val usesAniListMarkup: Boolean get() = service == PublicTrackingSite.ANILIST.id
     val title: String get() = value.title
     val alternateTitles: List<String> get() = value.alternateTitles.filter { it != title }.distinct()
     val coverUrl: String? get() = value.coverUrl
@@ -372,6 +376,10 @@ class IosTrackingCommentThread internal constructor(value: TrackingCommentThread
     val content = value.content
     val replies = value.replies.map(::IosTrackingCommentReply)
     val replyTargetId = value.replyTargetId
+    val title = value.title
+    val url = value.url
+    val body = value.body?.text
+    val bodyIsMarkdown = value.body?.format == TrackingArticleFormat.MARKDOWN
 }
 
 class IosTrackingReview internal constructor(value: TrackingReview) {
@@ -382,10 +390,44 @@ class IosTrackingReview internal constructor(value: TrackingReview) {
     val userUrl = value.userUrl
     val postedAt = value.postedAt
     val excerpt = value.excerpt
+    val body = value.body?.text
+    val bodyIsMarkdown = value.body?.format == TrackingArticleFormat.MARKDOWN
     val url = value.url
     val repliesCount = value.repliesCount
     val rating = value.rating
 }
+
+object IosTrackingArticleMarkdown {
+    fun blocks(text: String): List<IosTrackingReviewBlock> = parseMarkdownBlocks(text).map { block ->
+        when (block) {
+            is MarkdownBlock.Heading -> IosTrackingReviewBlock("heading", block.text, block.level)
+            is MarkdownBlock.Paragraph -> IosTrackingReviewBlock("paragraph", block.text)
+            is MarkdownBlock.Quote -> IosTrackingReviewBlock("quote", block.text)
+            is MarkdownBlock.ListItem -> IosTrackingReviewBlock("list", block.text, block.depth, block.marker)
+            is MarkdownBlock.Code -> IosTrackingReviewBlock("code", block.text, marker = block.language.orEmpty())
+            MarkdownBlock.Rule -> IosTrackingReviewBlock("rule", "")
+            is MarkdownBlock.Table -> IosTrackingReviewBlock(
+                "table",
+                "",
+                header = block.header,
+                rows = block.rows.map(::IosTrackingReviewTableRow),
+                alignments = block.alignments.map { it.name },
+            )
+        }
+    }
+}
+
+class IosTrackingReviewBlock internal constructor(
+    val kind: String,
+    val text: String,
+    val depth: Int = 0,
+    val marker: String = "",
+    val header: List<String> = emptyList(),
+    val rows: List<IosTrackingReviewTableRow> = emptyList(),
+    val alignments: List<String> = emptyList(),
+)
+
+class IosTrackingReviewTableRow internal constructor(val cells: List<String>)
 
 class IosTrackingCommunityPost internal constructor(value: TrackingCommunityPost) {
     val id = value.id

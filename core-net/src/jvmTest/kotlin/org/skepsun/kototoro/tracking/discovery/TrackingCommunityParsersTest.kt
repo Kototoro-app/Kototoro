@@ -75,6 +75,18 @@ class TrackingCommunityParsersTest {
     }
 
     @Test
+    fun fullReviewPreservesFormattingAndRefusesTruncation() {
+        val markdown = "# Heading\n\n> Quote\n\n| First | Second |"
+        assertEquals(
+            TrackingArticleBody(markdown, TrackingArticleFormat.MARKDOWN),
+            completeTrackingArticleBody(markdown, TrackingArticleFormat.MARKDOWN),
+        )
+        assertEquals(null, completeTrackingArticleBody(" ", TrackingArticleFormat.PLAIN))
+        assertEquals(null, completeTrackingArticleBody("a".repeat(64_001), TrackingArticleFormat.MARKDOWN))
+        assertEquals("Before ••• middle •••", hideAniListReviewSpoilers("Before ~!reveal!~ middle ~!unclosed"))
+    }
+
+    @Test
     fun parseKitsuReviewsAndReactionsExtractsAuthors() {
         val reviewsJson = Json.parseToJsonElement(
             """
@@ -99,6 +111,7 @@ class TrackingCommunityParsersTest {
         assertEquals("KitsuUser", reviews[0].author)
         assertEquals(9f, reviews[0].rating)
         assertTrue(reviews[0].excerpt.contains("Great pacing"))
+        assertEquals(TrackingArticleBody("Great pacing\nLoved the art.", TrackingArticleFormat.PLAIN), reviews[0].body)
 
         val reactionsJson = Json.parseToJsonElement(
             """

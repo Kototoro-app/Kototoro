@@ -129,6 +129,7 @@ internal class DoubanSections(private val client: HttpClient) {
                 rating = j.obj("rating").decimal("value")?.let { it * 2f },
                 postedAt = j.str("create_time")?.take(10),
                 content = comment,
+                body = completeTrackingArticleBody(comment, TrackingArticleFormat.PLAIN),
             )
         }
         val reviews = reviewsDeferred.await()?.arr("reviews").orEmpty().mapNotNull { el ->
