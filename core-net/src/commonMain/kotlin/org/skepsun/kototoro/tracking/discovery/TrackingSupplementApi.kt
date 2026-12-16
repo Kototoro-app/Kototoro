@@ -46,9 +46,10 @@ data class TrackingReview(
     val repliesCount: Int? = null,
     val rating: Float? = null,
     val body: TrackingArticleBody? = null,
+    val isSpoiler: Boolean = false,
 )
 
-enum class TrackingArticleFormat { PLAIN, MARKDOWN }
+enum class TrackingArticleFormat { PLAIN, MARKDOWN, ANILIST_MARKDOWN, SHIKIMORI_BBCODE, MANGAUPDATES_BBCODE }
 
 data class TrackingArticleBody(val text: String, val format: TrackingArticleFormat)
 
@@ -165,7 +166,7 @@ internal class TrackingSupplementApi(
                 excerpt = body.take(280),
                 url = url,
                 rating = j.decimal("score")?.let { it / 10f },
-                body = completeTrackingArticleBody(j.str("body"), TrackingArticleFormat.MARKDOWN),
+                body = completeTrackingArticleBody(j.str("body"), TrackingArticleFormat.ANILIST_MARKDOWN),
             )
         }
         val comments = threadsDeferred.await().mapNotNull { el ->
@@ -188,7 +189,7 @@ internal class TrackingSupplementApi(
                 replyTargetId = threadId.takeIf { it.isNotBlank() },
                 title = title.takeIf { it.isNotBlank() },
                 url = j.str("siteUrl"),
-                body = completeTrackingArticleBody(j.str("body"), TrackingArticleFormat.MARKDOWN),
+                body = completeTrackingArticleBody(j.str("body"), TrackingArticleFormat.ANILIST_MARKDOWN),
             )
         }
         val episodes = if (kind == "VIDEO") parseAniListEpisodes(data) else emptyList()
@@ -272,9 +273,9 @@ internal class TrackingSupplementApi(
             j.str("url")?.let { if (it.startsWith('/')) "https://shikimori.io$it" else it }, role)
         val people = roles.await().map { it.jsonObject }
         val topicObjects = topics.await().mapNotNull { it as? JsonObject }
-        val reviews = topicObjects.filter { it.str("type") == "Review" || it.str("kind") == "review" }.mapNotNull { t ->
+        val reviews = topicObjects.filter(::isShikimoriReviewTopic).mapNotNull { t ->
             val user = t.obj("user")
-            val body = cleanTrackingDescription(t.str("body") ?: t.str("html_body")).orEmpty().trim()
+            val body = t.str("body")?.take(8_000)?.let(::shikimoriArticleMarkdown)?.let(::hideAniListReviewSpoilers).orEmpty().trim()
             val title = t.str("topic_title").orEmpty().trim()
             val author = user.str("nickname").orEmpty()
             if (author.isBlank() || (title.isBlank() && body.isBlank())) return@mapNotNull null
@@ -287,15 +288,16 @@ internal class TrackingSupplementApi(
                 userUrl = user.str("url"),
                 postedAt = t.str("created_at")?.take(10),
                 excerpt = body.take(280),
-                url = "https://shikimori.io/forum/$topicId",
+                url = shikimoriTopicUrl(t).orEmpty(),
+                body = shikimoriArticleBody(t),
                 repliesCount = t.integer("comments_count"),
             )
         }
-        val comments = topicObjects.filter { it.str("type") != "Review" && it.str("kind") != "review" }.mapNotNull { t ->
+        val comments = topicObjects.filterNot(::isShikimoriReviewTopic).mapNotNull { t ->
             val user = t.obj("user")
-            val body = cleanTrackingDescription(t.str("body") ?: t.str("html_body")).orEmpty().trim()
+            val body = t.str("body")?.take(8_000)?.let(::shikimoriArticleMarkdown)?.let(::hideAniListReviewSpoilers).orEmpty().trim()
             val title = t.str("topic_title").orEmpty().trim()
-            val text = listOfNotNull(title.takeIf { it.isNotBlank() }, body.takeIf { it.isNotBlank() }).joinToString("\n")
+            val text = listOfNotNull(title.takeIf { it.isNotBlank() }, body.takeIf { it.isNotBlank() }).joinToString("\n").take(600)
             val author = user.str("nickname").orEmpty()
             if (author.isBlank() || text.isBlank()) return@mapNotNull null
             val topicId = t.str("id").orEmpty()
@@ -307,6 +309,9 @@ internal class TrackingSupplementApi(
                 postedAt = t.str("created_at")?.take(10),
                 content = text,
                 replyTargetId = topicId.takeIf { it.isNotBlank() },
+                title = title.takeIf { it.isNotBlank() },
+                url = shikimoriTopicUrl(t),
+                body = shikimoriArticleBody(t),
             )
         }
         TrackingSupplement(
@@ -363,25 +368,7 @@ internal class TrackingSupplementApi(
         fun related(key: String, mediaKind: String) = data.arr(key).map { it.jsonObject }.map {
             TrackingRelated(catalog(PublicTrackingSite.MAL, it.obj("node"), mediaKind), it.str("relation_type_formatted").orEmpty())
         }
-        val reviews = reviewsDeferred.await().take(10).mapNotNull { el ->
-            val j = el as? JsonObject ?: return@mapNotNull null
-            val user = j.obj("user")
-            val body = j.str("review").orEmpty().trim()
-            val author = user.str("username").orEmpty()
-            if (author.isBlank() || body.isBlank()) return@mapNotNull null
-            TrackingReview(
-                id = j.str("mal_id").orEmpty(),
-                title = body.lineSequence().firstOrNull()?.take(48).orEmpty(),
-                author = author,
-                avatarUrl = user.obj("images").obj("jpg").str("image_url"),
-                userUrl = user.str("url"),
-                postedAt = j.str("date")?.take(10),
-                excerpt = body.take(280),
-                url = j.str("url").orEmpty(),
-                rating = j.decimal("score"),
-                body = completeTrackingArticleBody(body, TrackingArticleFormat.PLAIN),
-            )
-        }
+        val reviews = parseJikanReviews(reviewsDeferred.await())
         TrackingSupplement(
             related = related("related_anime", "VIDEO") + related("related_manga", "MANGA"),
             recommendations = related("recommendations", kind),
@@ -457,18 +444,7 @@ internal class TrackingSupplementApi(
                 expectSuccess = true
                 jsonBody(buildJsonObject { put("page", 1); put("perpage", 12) })
             }.bodyAsText().let { Json.parseToJsonElement(it).jsonObject }
-            res.arr("results").mapNotNull { el ->
-                val item = (el as? JsonObject)?.obj("record") ?: return@mapNotNull null
-                val author = item.obj("author").str("username").orEmpty()
-                val content = cleanTrackingDescription(item.str("content")).orEmpty().trim()
-                if (author.isBlank() || content.isBlank()) return@mapNotNull null
-                TrackingCommentThread(
-                    id = item.str("id").orEmpty(),
-                    author = author,
-                    postedAt = item.obj("time_added").str("as_string")?.take(10),
-                    content = content,
-                )
-            }
+            parseMangaUpdatesComments(res)
         }.getOrDefault(emptyList())
         return TrackingSupplement(comments = comments)
     }
@@ -516,6 +492,28 @@ internal fun parseAniListEpisodes(media: JsonObject): List<TrackingEpisode> {
     }
 }
 
+internal fun parseJikanReviews(reviews: List<JsonElement>): List<TrackingReview> = reviews.take(10).mapNotNull { el ->
+    val j = el as? JsonObject ?: return@mapNotNull null
+    val user = j.obj("user")
+    val body = j.str("review").orEmpty().trim()
+    val author = user.str("username").orEmpty()
+    val spoiler = (j["is_spoiler"] as? JsonPrimitive)?.booleanOrNull == true
+    if (author.isBlank() || body.isBlank()) return@mapNotNull null
+    TrackingReview(
+        id = j.str("mal_id").orEmpty(),
+        title = body.lineSequence().firstOrNull()?.take(48).orEmpty(),
+        author = author,
+        avatarUrl = user.obj("images").obj("jpg").str("image_url"),
+        userUrl = user.str("url"),
+        postedAt = j.str("date")?.take(10),
+        excerpt = body.take(280),
+        url = j.str("url").orEmpty(),
+        rating = j.decimal("score"),
+        body = completeTrackingArticleBody(body, TrackingArticleFormat.PLAIN),
+        isSpoiler = spoiler,
+    )
+}
+
 internal fun parseKitsuReviews(json: JsonObject): List<TrackingReview> {
     val users = json.arr("included").mapNotNull { it as? JsonObject }
         .filter { it.str("type") == "users" }
@@ -523,7 +521,8 @@ internal fun parseKitsuReviews(json: JsonObject): List<TrackingReview> {
     return json.arr("data").mapNotNull { el ->
         val item = el as? JsonObject ?: return@mapNotNull null
         val attr = item.obj("attributes")
-        val content = cleanTrackingDescription(attr.str("content")).orEmpty().trim()
+        val content = attr.str("content").orEmpty().trim()
+        val spoiler = (attr["spoiler"] as? JsonPrimitive)?.booleanOrNull == true
         if (content.isBlank()) return@mapNotNull null
         val userId = item.obj("relationships").obj("user").obj("data").str("id")
         val userAttr = userId?.let { users[it]?.obj("attributes") }
@@ -535,10 +534,11 @@ internal fun parseKitsuReviews(json: JsonObject): List<TrackingReview> {
             author = author,
             avatarUrl = userAttr?.obj("avatar")?.str("medium") ?: userAttr?.obj("avatar")?.str("small"),
             postedAt = attr.str("createdAt")?.take(10),
-            excerpt = content.take(280),
+            excerpt = cleanTrackingDescription(content).orEmpty().take(280),
             url = "https://kitsu.io/reviews/$id",
             rating = attr.decimal("rating")?.let { it / 2f },
-            body = completeTrackingArticleBody(attr.str("content"), TrackingArticleFormat.PLAIN),
+            body = completeTrackingArticleBody(content, TrackingArticleFormat.MARKDOWN),
+            isSpoiler = spoiler,
         )
     }
 }

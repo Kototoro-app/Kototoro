@@ -1218,7 +1218,8 @@ private struct TrackerArticleRoute: Identifiable, Hashable {
     let id: String
     let site: String
     let isDiscussion: Bool
-    let containsAniListMarkup: Bool
+    let containsSpoilerMarkup: Bool
+    let hasSpoilerFlag: Bool
     let author: String
     let avatarUrl: String?
     let postedAt: String?
@@ -1232,7 +1233,8 @@ private struct TrackerArticleRoute: Identifiable, Hashable {
         site = item.siteTitle
         id = "review:\(item.service):\(review.id):\(review.url)"
         isDiscussion = false
-        containsAniListMarkup = item.usesAniListMarkup
+        containsSpoilerMarkup = review.bodyUsesSpoilerMarkup
+        hasSpoilerFlag = review.isSpoiler
         author = review.author
         avatarUrl = review.avatarUrl
         postedAt = review.postedAt
@@ -1247,7 +1249,8 @@ private struct TrackerArticleRoute: Identifiable, Hashable {
         site = item.siteTitle
         id = "discussion:\(item.service):\(thread.id)"
         isDiscussion = true
-        containsAniListMarkup = item.usesAniListMarkup
+        containsSpoilerMarkup = thread.bodyUsesSpoilerMarkup
+        hasSpoilerFlag = false
         author = thread.author
         avatarUrl = thread.avatarUrl
         postedAt = thread.postedAt
@@ -1335,6 +1338,11 @@ private struct TrackerReviewCard: View {
         VStack(alignment: .leading, spacing: 8) {
             TrackerReviewByline(author: review.author, avatarUrl: review.avatarUrl,
                                     postedAt: review.postedAt, rating: review.rating?.floatValue)
+            if review.isSpoiler {
+                Label("包含剧透", systemImage: "eye.slash")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             if !review.title.isEmpty {
                 Text(verbatim: review.title).font(.subheadline.weight(.semibold)).lineLimit(compact ? 1 : 2)
             }
@@ -1364,6 +1372,7 @@ private struct TrackerArticleReader: View {
     let route: TrackerArticleRoute
     let showsClose: Bool
     @Environment(\.dismiss) private var dismiss
+    @State private var revealsFlaggedBody = false
 
     var body: some View {
         ScrollView {
@@ -1378,8 +1387,20 @@ private struct TrackerArticleReader: View {
                                     rating: route.rating, avatarSize: 38)
                 Divider()
                 if let body = route.body {
-                    TrackerArticleText(source: body, markdown: route.markdown, isAniList: route.containsAniListMarkup)
-                        .textSelection(.enabled)
+                    if route.hasSpoilerFlag {
+                        Button { revealsFlaggedBody.toggle() } label: {
+                            if revealsFlaggedBody {
+                                Label("隐藏剧透", systemImage: "eye.slash")
+                            } else {
+                                Label("显示剧透", systemImage: "eye")
+                            }
+                        }
+                        .font(.subheadline.weight(.medium))
+                    }
+                    if !route.hasSpoilerFlag || revealsFlaggedBody {
+                        TrackerArticleText(source: body, markdown: route.markdown, supportsSpoilers: route.containsSpoilerMarkup)
+                            .textSelection(.enabled)
+                    }
                 }
                 if let link = route.url, let url = trackerReviewWebURL(link) {
                     Divider()
@@ -1411,13 +1432,13 @@ private struct TrackerArticleReader: View {
 private struct TrackerArticleText: View {
     let source: String
     let markdown: Bool
-    let isAniList: Bool
+    let supportsSpoilers: Bool
     @State private var showsSpoilers = false
 
     var body: some View {
         if markdown {
             VStack(alignment: .leading, spacing: 14) {
-                let containsSpoiler = isAniList && source.contains("~!")
+                let containsSpoiler = supportsSpoilers && source.contains("~!")
                 if containsSpoiler {
                     Button { showsSpoilers.toggle() } label: {
                         if showsSpoilers {
@@ -1438,7 +1459,7 @@ private struct TrackerArticleText: View {
         }
     }
 
-    // AniList extends Markdown with ~!spoiler!~. An unclosed marker remains hidden to the end.
+    // Provider spoiler syntax is normalized to ~!spoiler!~. An unclosed marker stays hidden to the end.
     private func spoilerText(reveal: Bool) -> String {
         var remaining = source[...]
         var visible = ""

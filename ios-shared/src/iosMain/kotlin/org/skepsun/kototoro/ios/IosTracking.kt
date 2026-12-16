@@ -31,6 +31,7 @@ import org.skepsun.kototoro.core.library.decodeTrackingStrings
 import org.skepsun.kototoro.explore.home.BrowseHomeRules
 import org.skepsun.kototoro.tracking.discovery.PublicTrackingApi
 import org.skepsun.kototoro.tracking.discovery.PublicTrackingSite
+import org.skepsun.kototoro.tracking.discovery.TrackingArticleBody
 import org.skepsun.kototoro.tracking.discovery.TrackingArticleFormat
 import org.skepsun.kototoro.tracking.discovery.TrackingCommentReply
 import org.skepsun.kototoro.tracking.discovery.TrackingCommentThread
@@ -48,6 +49,8 @@ import org.skepsun.kototoro.tracking.discovery.TrackingQuery
 import org.skepsun.kototoro.tracking.discovery.TrackingSeason
 import org.skepsun.kototoro.tracking.domain.TrackingDiscoveryCatalog
 import org.skepsun.kototoro.tracking.domain.TrackingDiscoverySection
+import org.skepsun.kototoro.tracking.discovery.mangaUpdatesArticleMarkdown
+import org.skepsun.kototoro.tracking.discovery.shikimoriArticleMarkdown
 
 interface IosFavouriteSearchListener {
     fun onProgress(completed: Int, total: Int, matched: Int, failed: Int)
@@ -232,7 +235,6 @@ class IosTrackingItem internal constructor(
     val service: Int get() = value.service
     val remoteId: String get() = value.remoteId.toString()
     val siteTitle: String get() = trackingSiteTitle(service)
-    val usesAniListMarkup: Boolean get() = service == PublicTrackingSite.ANILIST.id
     val title: String get() = value.title
     val alternateTitles: List<String> get() = value.alternateTitles.filter { it != title }.distinct()
     val coverUrl: String? get() = value.coverUrl
@@ -378,23 +380,38 @@ class IosTrackingCommentThread internal constructor(value: TrackingCommentThread
     val replyTargetId = value.replyTargetId
     val title = value.title
     val url = value.url
-    val body = value.body?.text
-    val bodyIsMarkdown = value.body?.format == TrackingArticleFormat.MARKDOWN
+    val body = value.body?.renderableText()
+    val bodyIsMarkdown = value.body?.let { it.format != TrackingArticleFormat.PLAIN } == true
+    val bodyUsesSpoilerMarkup = value.body?.usesSpoilerMarkup() == true
 }
 
 class IosTrackingReview internal constructor(value: TrackingReview) {
     val id = value.id
-    val title = value.title
+    val title = value.title.takeUnless { value.isSpoiler }.orEmpty()
     val author = value.author
     val avatarUrl = value.avatarUrl
     val userUrl = value.userUrl
     val postedAt = value.postedAt
-    val excerpt = value.excerpt
-    val body = value.body?.text
-    val bodyIsMarkdown = value.body?.format == TrackingArticleFormat.MARKDOWN
+    val excerpt = value.excerpt.takeUnless { value.isSpoiler }.orEmpty()
+    val body = value.body?.renderableText()
+    val bodyIsMarkdown = value.body?.let { it.format != TrackingArticleFormat.PLAIN } == true
+    val bodyUsesSpoilerMarkup = value.body?.usesSpoilerMarkup() == true
     val url = value.url
     val repliesCount = value.repliesCount
     val rating = value.rating
+    val isSpoiler = value.isSpoiler
+}
+
+private fun TrackingArticleBody.renderableText(): String = when (format) {
+    TrackingArticleFormat.SHIKIMORI_BBCODE -> shikimoriArticleMarkdown(text)
+    TrackingArticleFormat.MANGAUPDATES_BBCODE -> mangaUpdatesArticleMarkdown(text)
+    else -> text
+}
+
+private fun TrackingArticleBody.usesSpoilerMarkup(): Boolean = when (format) {
+    TrackingArticleFormat.ANILIST_MARKDOWN, TrackingArticleFormat.SHIKIMORI_BBCODE,
+    TrackingArticleFormat.MANGAUPDATES_BBCODE -> true
+    else -> false
 }
 
 object IosTrackingArticleMarkdown {

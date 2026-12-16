@@ -1,6 +1,7 @@
 package org.skepsun.kototoro.tracking.discovery
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -87,6 +88,102 @@ class TrackingCommunityParsersTest {
     }
 
     @Test
+    fun shikimoriCanonicalTopicKeepsOriginalBodyAndUrl() {
+        val topic = Json.parseToJsonElement(
+            """
+            {
+              "id": 123,
+              "type": "Topics::EntryTopics::ReviewTopic",
+              "linked_type": "Review",
+              "linked_id": 12345,
+              "url": "https://shikimori.io/animes/19-monster/reviews/12345",
+              "body": "First paragraph.\n\n[b]Second paragraph.[/b]",
+              "html_body": "<article>Website decorations</article>"
+            }
+            """.trimIndent(),
+        ).jsonObject
+        assertTrue(isShikimoriReviewTopic(topic))
+        val body = shikimoriArticleBody(topic)
+        assertEquals(TrackingArticleFormat.SHIKIMORI_BBCODE, body?.format)
+        assertEquals("First paragraph.\n\n[b]Second paragraph.[/b]", body?.text)
+        assertEquals("First paragraph.\n\n**Second paragraph.**", shikimoriArticleMarkdown(body!!.text))
+        assertEquals("https://shikimori.io/animes/19-monster/reviews/12345", shikimoriTopicUrl(topic))
+        val generated = Json.parseToJsonElement(
+            """{"id":123,"type":"Topics::NewsTopic","body":"","html_body":"<article>Generated card</article>"}""",
+        ).jsonObject
+        assertEquals(null, shikimoriArticleBody(generated))
+        assertEquals("https://shikimori.io/forum/123", shikimoriTopicUrl(generated))
+        assertEquals(false, isShikimoriReviewTopic(generated))
+    }
+
+    @Test
+    fun shikimoriNativeFormattingMasksNestedSpoilersAndDoesNotLoadMedia() {
+        val raw = "[h3]Heading[/h3][quote]Quoted[/quote][list][*][i]Item[/i][/list]" +
+            "[anime=19]Monster[/anime] [url=javascript:example]Bad link[/url]" +
+            "[img]https://example.com/image.png[/img]" +
+            "[spoiler=label]Hidden ||Nested|| still hidden[spoiler]Deeper[/spoiler][/spoiler]" +
+            " shown ||also hidden|| [spoiler]Unclosed"
+        val markdown = shikimoriArticleMarkdown(raw)
+        val preview = hideAniListReviewSpoilers(markdown)
+        assertTrue(markdown.contains("### Heading"))
+        assertTrue(markdown.contains("> Quoted"))
+        assertTrue(markdown.contains("- *Item*"))
+        assertTrue(markdown.contains("[Monster](https://shikimori.io/animes/19)"))
+        assertTrue(preview.contains("Bad link"))
+        assertTrue(preview.contains("shown"))
+        assertTrue(shikimoriArticleMarkdown("Before [img]unfinished text").contains("unfinished text"))
+        for (notVisible in listOf("javascript:", "example.com", "Hidden", "Nested", "Deeper", "also hidden", "Unclosed")) {
+            assertEquals(false, preview.contains(notVisible), notVisible)
+        }
+    }
+
+    @Test
+    fun mangaUpdatesDiscussionKeepsFullBodyAndNestedAuthorWithoutGuessingOriginalUrl() {
+        val text = "[b]Detailed review[/b] " + "a long passage ".repeat(30) + "[spoiler]ending[/spoiler]"
+        val json = Json.parseToJsonElement(
+            """
+            {"results":[
+              {"record":{"id":11, "subject":"A title","content":"$text",
+                "author":{"name":"Display","user_info":{"username":"Handle",
+                  "url":"https://www.mangaupdates.com/member/identity",
+                  "avatar":{"url":"https://cdn.mangaupdates.com/avatar/example.png"}}},
+                "time_added":{"as_rfc3339":"2023-05-08T08:55:34-07:00"}}},
+              {"record":{"id":12,"content":"Short comment","author":{"name":"Guest"}}},
+              {"record":{"id":13,"content":"Legacy author shape","author":{"username":"Old"}}}
+            ]}
+            """.trimIndent(),
+        ).jsonObject
+        val comments = parseMangaUpdatesComments(json)
+        assertEquals(listOf("Handle", "Guest", "Old"), comments.map { it.author })
+        val first = comments.first()
+        assertEquals("A title", first.title)
+        assertEquals("2023-05-08", first.postedAt)
+        assertEquals("https://cdn.mangaupdates.com/avatar/example.png", first.avatarUrl)
+        assertEquals("https://www.mangaupdates.com/member/identity", first.userUrl)
+        assertEquals(null, first.url)
+        assertEquals(null, first.replyTargetId)
+        assertEquals(TrackingArticleBody(text.trim(), TrackingArticleFormat.MANGAUPDATES_BBCODE), first.body)
+        assertTrue(first.content.contains("Detailed review"))
+        assertEquals(false, first.content.contains("ending"))
+    }
+
+    @Test
+    fun jikanAndKitsuKeepProviderSpoilerFlagsAndUnrenderedBodies() {
+        val jikan = Json.parseToJsonElement(
+            """[{"mal_id":123,"review":"I know the ending","is_spoiler":true,"user":{"username":"A"}}]""",
+        ).jsonArray
+        val kitsu = Json.parseToJsonElement(
+            """{"data":[{"id":"42","attributes":{"content":"**Secret**","spoiler":true,"contentFormatted":"<p>Secret</p>"}}]}""",
+        ).jsonObject
+        val jikanReview = parseJikanReviews(jikan).single()
+        val kitsuReview = parseKitsuReviews(kitsu).single()
+        assertTrue(jikanReview.isSpoiler)
+        assertTrue(kitsuReview.isSpoiler)
+        assertEquals(TrackingArticleBody("I know the ending", TrackingArticleFormat.PLAIN), jikanReview.body)
+        assertEquals(TrackingArticleBody("**Secret**", TrackingArticleFormat.MARKDOWN), kitsuReview.body)
+    }
+
+    @Test
     fun parseKitsuReviewsAndReactionsExtractsAuthors() {
         val reviewsJson = Json.parseToJsonElement(
             """
@@ -111,7 +208,7 @@ class TrackingCommunityParsersTest {
         assertEquals("KitsuUser", reviews[0].author)
         assertEquals(9f, reviews[0].rating)
         assertTrue(reviews[0].excerpt.contains("Great pacing"))
-        assertEquals(TrackingArticleBody("Great pacing\nLoved the art.", TrackingArticleFormat.PLAIN), reviews[0].body)
+        assertEquals(TrackingArticleBody("Great pacing\nLoved the art.", TrackingArticleFormat.MARKDOWN), reviews[0].body)
 
         val reactionsJson = Json.parseToJsonElement(
             """
