@@ -23,6 +23,7 @@ kotlin {
 		getByName('commonMain') {
 			dependencies {
 				api libs.ktor.client.core
+            implementation libs.ksoup.cloudstream
 				implementation "org.jetbrains.kotlinx:kotlinx-serialization-json:${libs.versions.serialization.get()}"
 				// Nostr: BIP-340 signatures, event ids and key generation for the community features.
 				implementation libs.secp256k1.kmp
