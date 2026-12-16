@@ -630,7 +630,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         }
 
         override fun onLoopbackDashPreparationFailed(message: String) {
-            onPlaybackFailed(message)
+            finishPlaybackFailure(message)
             loopbackDashErrorJob?.cancel()
             loopbackDashErrorJob = lifecycleScope.launch {
                 val result = snackbarHostState.showSnackbar(
@@ -644,16 +644,20 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
 
         override fun onPlaybackFailed(message: String?) {
             runOnUiThread {
-                pendingSubtitleReload?.let { pending ->
-                    pending.completion.complete(
-                        SubtitleSelectionResult.Failed(message ?: "Playback failed while reloading subtitle"),
-                    )
-                    pendingSubtitleReload = null
-                }
-                setPlaybackKeepScreenOn(false)
-                startup.finishLoad()
+                finishPlaybackFailure(message)
                 handlePlaybackFallback("media3_playback_error", message)
             }
+        }
+
+        private fun finishPlaybackFailure(message: String?) {
+            pendingSubtitleReload?.let { pending ->
+                pending.completion.complete(
+                    SubtitleSelectionResult.Failed(message ?: "Playback failed while reloading subtitle"),
+                )
+                pendingSubtitleReload = null
+            }
+            setPlaybackKeepScreenOn(false)
+            startup.finishLoad()
         }
 
         override fun onVideoAspectChanged(aspect: Float) {

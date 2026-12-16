@@ -225,6 +225,11 @@ class Media3VideoPlayerEngine(
 
     private fun createMediaSource(request: PlaybackRequest): MediaSource {
         val interceptor = request.httpInterceptor
+        val aniyomiLoopback = if (request.allowAniyomiLoopbackDashCodecProbe &&
+            request.mediaKind == PlaybackMediaKind.DASH && interceptor == null
+        ) AniyomiLoopbackDashLocation.parse(request.uri.toString()) else null
+        val preparation = aniyomiLoopback?.let { AniyomiLoopbackDashPreparation(request.requestId) }
+        loopbackDashPreparation = preparation
         return buildPlaybackMediaSource(
             request = request,
             createSubtitleSource = { track ->
@@ -241,13 +246,9 @@ class Media3VideoPlayerEngine(
                 )
             },
             createStreamSource = { item, headers ->
-                val aniyomiLoopback = if (request.allowAniyomiLoopbackDashCodecProbe &&
-                    request.mediaKind == PlaybackMediaKind.DASH && item.mediaId == request.requestId &&
-                    interceptor == null
-                ) AniyomiLoopbackDashLocation.parse(request.uri.toString()) else null
-                val preparation = aniyomiLoopback?.let { AniyomiLoopbackDashPreparation(request.requestId) }
-                loopbackDashPreparation = preparation
-                createStreamMediaSource(item, headers, interceptor, aniyomiLoopback, preparation)
+                // A merged external-audio child must neither use nor clear the primary's preparation.
+                val primaryPreparation = preparation?.takeIf { it.ownsMediaItem(item.mediaId) }
+                createStreamMediaSource(item, headers, interceptor, aniyomiLoopback, primaryPreparation)
             },
         )
     }

@@ -11,13 +11,15 @@ internal class AniyomiLoopbackDashPreparation(private val requestId: String) {
         qualifyingManifest = true
     }
 
+    fun ownsMediaItem(mediaItemId: String?) = requestId == mediaItemId
+
     fun hasNoPlayableTracks(
         activeRequestId: String?,
         activeMediaItemId: String?,
         playbackState: Int,
         hasSelectedVideo: Boolean,
         hasSelectedAudio: Boolean,
-    ): Boolean = qualifyingManifest && requestId == activeRequestId && requestId == activeMediaItemId &&
+    ): Boolean = qualifyingManifest && requestId == activeRequestId && ownsMediaItem(activeMediaItemId) &&
         (playbackState == Player.STATE_READY || playbackState == Player.STATE_ENDED) &&
         !hasSelectedVideo && !hasSelectedAudio
 }
