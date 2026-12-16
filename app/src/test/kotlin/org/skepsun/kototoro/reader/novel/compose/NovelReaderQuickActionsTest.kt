@@ -7,15 +7,17 @@ import org.junit.jupiter.api.Test
 class NovelReaderQuickActionsTest {
 
     @Test
-    fun `five actions with translation toggle last and auto scroll highlighted when active`() {
+    fun `ambience opens a destination after the translation toggle without reordering existing actions`() {
         val actions = novelQuickActions(translationEnabled = true)
         assertEquals(
-            listOf("TTS", "BOOKMARK", "MARKINGS", "AUTO_SCROLL", "TRANSLATE"),
+            listOf("TTS", "BOOKMARK", "MARKINGS", "AUTO_SCROLL", "TRANSLATE", "AMBIENCE"),
             actions.map { it.id },
         )
-        actions.dropLast(1).forEach { assertNull(it.toggled) }
-        assertEquals(true, actions.last().toggled)
-        assertEquals(false, novelQuickActions(translationEnabled = false).last().toggled)
+        actions.filterNot { it.id == "TRANSLATE" }.forEach { assertNull(it.toggled) }
+        assertEquals(true, actions.first { it.id == "TRANSLATE" }.toggled)
+        val unavailable = novelQuickActions(translationEnabled = false, ambienceAvailable = false)
+        assertEquals(actions.dropLast(1).map { it.id }, unavailable.map { it.id })
+        assertEquals(false, unavailable.last().toggled)
 
         val activeAutoScroll = novelQuickActions(translationEnabled = false, autoScrollActive = true)
         assertEquals(true, activeAutoScroll.first { it.id == "AUTO_SCROLL" }.toggled)

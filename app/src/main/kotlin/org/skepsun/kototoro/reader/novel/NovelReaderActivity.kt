@@ -147,6 +147,9 @@ import org.skepsun.kototoro.reader.novel.compose.ComposeNovelChaptersSheet
 import androidx.compose.foundation.isSystemInDarkTheme
 import org.skepsun.kototoro.reader.novel.compose.NovelChromeTheme
 import org.skepsun.kototoro.reader.novel.NovelReaderThemePreset
+import org.skepsun.kototoro.reader.novel.ambience.AndroidAmbienceOutput
+import org.skepsun.kototoro.reader.novel.ambience.NovelAmbienceSession
+import org.skepsun.kototoro.reader.novel.ambience.ReaderAmbienceStore
 import org.skepsun.kototoro.reader.novel.compose.ComposeNovelReaderOptionsSheet
 import org.skepsun.kototoro.reader.novel.compose.TranslationTextEditorDialog
 import org.skepsun.kototoro.core.dictionary.DictPair
@@ -286,6 +289,7 @@ class NovelReaderActivity :
 
     private lateinit var scrollTimer: org.skepsun.kototoro.reader.ui.ScrollTimer
     private lateinit var manga: Content
+    private var ambience by mutableStateOf<NovelAmbienceSession?>(null)
 
     /** Chapters whose translation is stored for the current settings; drives the chapter panel badge. */
     private val translatedChapterIds = MutableStateFlow<Set<Long>>(emptySet())
@@ -509,6 +513,7 @@ class NovelReaderActivity :
 
             lifecycleScope.launch {
                 ttsService?.getState()?.collect { state ->
+                    ambience?.speechChanged(state)
                     composeReaderViewModel.publishTtsState(state)
 
                     if (state == org.skepsun.kototoro.reader.novel.tts.TtsState.PLAYING) {
@@ -546,6 +551,7 @@ class NovelReaderActivity :
         override fun onServiceDisconnected(name: android.content.ComponentName?) {
             isTtsBound = false
             ttsService = null
+            ambience?.speechChanged(org.skepsun.kototoro.reader.novel.tts.TtsState.IDLE)
         }
     }
 
@@ -560,6 +566,7 @@ class NovelReaderActivity :
     }
 
     override fun onPause() {
+        ambience?.interrupt()
         tvKeyDispatcher.reset()
         super.onPause()
         if (::scrollTimer.isInitialized && scrollTimer.isActive.value) {
@@ -617,6 +624,7 @@ class NovelReaderActivity :
     }
 
     override fun onDestroy() {
+        ambience?.release()
         restoreNovelSystemTextToolbar()
         super.onDestroy()
     }
@@ -773,6 +781,12 @@ class NovelReaderActivity :
     private fun onContentResolved(resolved: ResolvedNovelContent) {
         originalContent = resolved.originalContent
         manga = resolved.manga
+        ambience?.release()
+        ambience = NovelAmbienceSession(
+            store = ReaderAmbienceStore(applicationContext),
+            output = AndroidAmbienceOutput(applicationContext),
+            book = manga.id.takeUnless { it == 0L || settings.isIncognitoModeEnabled(manga.isNsfw()) },
+        ).also { session -> ttsService?.getState()?.value?.let(session::speechChanged) }
 
         replaceRulesEnabled = novelBookPreferences.areReplaceRulesEnabled(manga)
         disabledReplaceRuleIds = novelBookPreferences.getDisabledReplaceRuleIds(manga)
@@ -1146,6 +1160,7 @@ class NovelReaderActivity :
                                 // chrome) so the panel covers the screen and its glass shows the page.
                                 ComposeNovelReaderOptionsSheet(
                                     settings = novelSettings,
+                                    ambience = ambience,
                                     onDismiss = callbacks.onDismissSettings,
                                     onSettingsChanged = callbacks.onSettingsChanged,
                                     onToggleTranslation = callbacks.onToggleTranslation,
@@ -2561,6 +2576,7 @@ class NovelReaderActivity :
         runCatching {
             val intent = Intent(this, org.skepsun.kototoro.reader.novel.tts.TtsService::class.java)
             androidx.core.content.ContextCompat.startForegroundService(this, intent)
+            ambience?.interrupt()
             service.startTts(tokens, startIndex)
         }.onFailure {
             android.util.Log.e("NovelReaderActivity", "Failed to start selected text TTS", it)
@@ -2908,6 +2924,7 @@ class NovelReaderActivity :
         try {
             val intent = android.content.Intent(this, org.skepsun.kototoro.reader.novel.tts.TtsService::class.java)
             androidx.core.content.ContextCompat.startForegroundService(this, intent)
+            ambience?.interrupt()
             ttsService?.startTts(tokens, 0)
         } catch (e: Exception) {
             // On Android 12+, ForegroundServiceStartNotAllowedException can be thrown.
@@ -2926,6 +2943,7 @@ class NovelReaderActivity :
         } else if (state == org.skepsun.kototoro.reader.novel.tts.TtsState.PAUSED) {
             val intent = android.content.Intent(this, org.skepsun.kototoro.reader.novel.tts.TtsService::class.java)
             androidx.core.content.ContextCompat.startForegroundService(this, intent)
+            ambience?.interrupt()
             ttsService?.resume()
         } else {
             startTtsFromCurrentPage()

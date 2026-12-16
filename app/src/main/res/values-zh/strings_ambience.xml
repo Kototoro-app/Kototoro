@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="novel_ambience">阅读氛围</string>
+    <string name="novel_ambience_last">上次使用 · %1$s</string>
+    <string name="novel_ambience_resume">继续播放</string>
+    <string name="novel_ambience_stop">停止</string>
+    <string name="novel_ambience_stopped">尚未播放</string>
+    <string name="novel_ambience_playing">播放中</string>
+    <string name="novel_ambience_muted">已静音</string>
+    <string name="novel_ambience_paused">已暂停</string>
+    <string name="novel_ambience_error">音频暂不可用</string>
+    <string name="novel_ambience_speech">朗读时暂停氛围，结束后可手动继续。</string>
+    <string name="novel_ambience_remember">为这本书记住</string>
+    <string name="novel_ambience_memory_note">下次只提示继续，不自动播放</string>
+    <string name="novel_ambience_custom">自定义混音</string>
+    <string name="novel_ambience_fold">收起混音</string>
+    <string name="novel_ambience_volume">总音量</string>
+    <string name="novel_ambience_rain">雨声</string>
+    <string name="novel_ambience_thunder">远雷</string>
+    <string name="novel_ambience_fire">木柴</string>
+    <string name="novel_ambience_waves">海浪</string>
+    <string name="novel_ambience_rainy_night">雨夜</string>
+    <string name="novel_ambience_fireplace">壁炉</string>
+    <string name="novel_ambience_seaside">海边</string>
+    <string name="novel_ambience_rain_mix">雨声 · 远雷</string>
+    <string name="novel_ambience_fire_mix">木柴 · 微雨</string>
+</resources>

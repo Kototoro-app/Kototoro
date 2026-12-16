@@ -17,7 +17,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,6 +44,7 @@ import org.skepsun.kototoro.reader.novel.NovelTranslationDisplayMode
 import org.skepsun.kototoro.reader.novel.NovelTranslationStyle
 import org.skepsun.kototoro.reader.novel.ReadingMode
 import org.skepsun.kototoro.reader.novel.TextDirection
+import org.skepsun.kototoro.reader.novel.ambience.NovelAmbienceSession
 import org.skepsun.kototoro.reader.novel.novelReaderPalette
 import org.skepsun.kototoro.reader.ui.compose.ReaderAnimationIcon
 import org.skepsun.kototoro.reader.ui.compose.ReaderOptionsDetailTabs
@@ -57,7 +61,8 @@ import org.skepsun.kototoro.reader.ui.compose.design.ReaderSliderRow
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderStepperRow
 import org.skepsun.kototoro.reader.ui.compose.design.currentReaderPanelColors
 import org.skepsun.kototoro.reader.ui.compose.design.forEInk
-import org.skepsun.kototoro.reader.ui.compose.panel.ReaderOptionsPanelHost
+import org.skepsun.kototoro.reader.ui.compose.panel.LocalReaderSheetActions
+import org.skepsun.kototoro.reader.ui.compose.panel.ReaderPanelHost
 import org.skepsun.kototoro.reader.ui.compose.panel.rememberReaderPanelSurfaceMode
 import kotlin.math.roundToInt
 
@@ -85,6 +90,7 @@ internal fun ComposeNovelReaderOptionsSheet(
     onEditGlossary: (() -> Unit)? = null,
     eInkMode: Boolean = false,
     onImportLocalFont: (() -> Unit)? = null,
+    ambience: NovelAmbienceSession? = null,
 ) {
     // A lambda, not a local fun: `::update` references compare equal across recompositions whatever they
     // capture, so Compose kept the first one and every control copied the settings the panel opened with,
@@ -93,50 +99,83 @@ internal fun ComposeNovelReaderOptionsSheet(
         onSettingsChanged(settings.transform().normalized())
     }
     val colors = novelReaderPanelColors(novelReaderPalette(settings.themePreset, isSystemInDarkTheme()))
-    ReaderOptionsPanelHost(
-        colors = if (eInkMode) colors.forEInk() else colors,
-        surfaceMode = rememberReaderPanelSurfaceMode(eInkMode),
-        onDismissRequest = onDismiss,
-        quickLayer = {
-            NovelQuickLayer(
-                settings = settings,
-                autoScrollActive = autoScrollActive,
-                update = update,
-                onQuickAction = { id ->
-                    when (id) {
-                        NovelQuickActionId.TTS -> { onTts(); onDismiss() }
-                        NovelQuickActionId.BOOKMARK -> { onBookmark(); onDismiss() }
-                        NovelQuickActionId.MARKINGS -> { onShowMarkings(); onDismiss() }
-                        NovelQuickActionId.AUTO_SCROLL -> { onDismiss(); onAutoScroll() }
-                        NovelQuickActionId.TRANSLATE -> onToggleTranslation()
-                    }
-                },
-            )
-        },
-        details = { dragModifier ->
-            NovelDetailTabs(
-                settings = settings,
-                update = update,
-                dragModifier = dragModifier,
-                onToggleTranslation = onToggleTranslation,
-                onClearTranslationCache = onClearTranslationCache,
-                onEditTranslation = onEditTranslation?.let { edit -> { onDismiss(); edit() } },
-                onEditGlossary = onEditGlossary?.let { edit -> { onDismiss(); edit() } },
-                replaceRulesEnabled = replaceRulesEnabled,
-                onToggleReplaceRules = onToggleReplaceRules,
-                onShowReplaceRules = { onShowReplaceRules(); onDismiss() },
-                onReset = { onSettingsChanged(NovelReaderSettings(localFontRevision = settings.localFontRevision)) },
-                importLocalFont = onImportLocalFont,
-                onOpenSettings = { onDismiss(); onOpenSettings() },
-            )
-        },
-    )
+    var showAmbience by remember(ambience) { mutableStateOf(false) }
+    var quickRevision by remember { mutableIntStateOf(0) }
+    fun returnToQuickLayer(): Boolean {
+        showAmbience = false
+        // A user may have dragged the mixer to full height. Reopen at the quick layer, not the tabs.
+        quickRevision++
+        return true
+    }
+    key(quickRevision) {
+        ReaderPanelHost(
+            colors = if (eInkMode) colors.forEInk() else colors,
+            surfaceMode = rememberReaderPanelSurfaceMode(eInkMode),
+            onDismissRequest = onDismiss,
+            usePeekAnchor = !showAmbience,
+            onBackOverride = {
+                if (showAmbience) returnToQuickLayer()
+                else false
+            },
+            header = {
+                if (showAmbience) return@ReaderPanelHost
+                val sheetActions = LocalReaderSheetActions.current
+                NovelQuickLayer(
+                    settings = settings,
+                    autoScrollActive = autoScrollActive,
+                    ambienceAvailable = ambience != null,
+                    update = update,
+                    onQuickAction = { id ->
+                        when (id) {
+                            NovelQuickActionId.AMBIENCE -> {
+                                showAmbience = true
+                                sheetActions.expandToThreeQuarter()
+                            }
+                            NovelQuickActionId.TTS -> { onTts(); onDismiss() }
+                            NovelQuickActionId.BOOKMARK -> { onBookmark(); onDismiss() }
+                            NovelQuickActionId.MARKINGS -> { onShowMarkings(); onDismiss() }
+                            NovelQuickActionId.AUTO_SCROLL -> { onDismiss(); onAutoScroll() }
+                            NovelQuickActionId.TRANSLATE -> onToggleTranslation()
+                        }
+                    },
+                )
+            },
+            content = { dragModifier ->
+                if (showAmbience && ambience != null) {
+                    NovelAmbiencePanel(
+                        session = ambience,
+                        onBack = { returnToQuickLayer() },
+                        onClose = onDismiss,
+                        dragModifier = dragModifier,
+                        eInk = eInkMode,
+                    )
+                    return@ReaderPanelHost
+                }
+                NovelDetailTabs(
+                    settings = settings,
+                    update = update,
+                    dragModifier = dragModifier,
+                    onToggleTranslation = onToggleTranslation,
+                    onClearTranslationCache = onClearTranslationCache,
+                    onEditTranslation = onEditTranslation?.let { edit -> { onDismiss(); edit() } },
+                    onEditGlossary = onEditGlossary?.let { edit -> { onDismiss(); edit() } },
+                    replaceRulesEnabled = replaceRulesEnabled,
+                    onToggleReplaceRules = onToggleReplaceRules,
+                    onShowReplaceRules = { onShowReplaceRules(); onDismiss() },
+                    onReset = { onSettingsChanged(NovelReaderSettings(localFontRevision = settings.localFontRevision)) },
+                    importLocalFont = onImportLocalFont,
+                    onOpenSettings = { onDismiss(); onOpenSettings() },
+                )
+            },
+        )
+    }
 }
 
 @Composable
 private fun NovelQuickLayer(
     settings: NovelReaderSettings,
     autoScrollActive: Boolean,
+    ambienceAvailable: Boolean,
     update: NovelSettingsUpdate,
     onQuickAction: (NovelQuickActionId) -> Unit,
 ) {
@@ -176,6 +215,7 @@ private fun NovelQuickLayer(
             ReaderQuickActionGrid(
                 actions = novelQuickActions(
                     translationEnabled = settings.isTranslationEnabled,
+                    ambienceAvailable = ambienceAvailable,
                     autoScrollActive = autoScrollActive,
                 ),
                 onClick = { onQuickAction(NovelQuickActionId.valueOf(it.id)) },
