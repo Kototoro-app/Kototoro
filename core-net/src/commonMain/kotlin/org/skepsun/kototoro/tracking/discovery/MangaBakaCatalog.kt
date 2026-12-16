@@ -44,7 +44,7 @@ internal class MangaBakaCatalog(private val client: HttpClient) {
         }
     }
 
-    private fun item(row: JsonObject): TrackingMetadata? {
+    internal fun item(row: JsonObject): TrackingMetadata? {
         val id = row.number("id")?.takeIf { it > 0 } ?: return null
         if (row.str("state") != "active") return null
         if (row.str("content_rating") !in listOf("safe", "suggestive")) return null
