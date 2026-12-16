@@ -381,6 +381,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     private var torrentConsent: Boolean? = null
     private var cloudstreamPlaybackInstance: Long = 0L
     private var playbackRequestGeneration: Long = 0L
+    private var loopbackDashErrorJob: Job? = null
     private var currentVideoIndex: Int = 0
     private var currentVideoSource: ParsersContentSource? = null
     private var currentMediaHeaders: Map<String, String>? = null
@@ -625,6 +626,19 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                 syncComposeControlState()
                 updateVideoDiscordRpc()
                 scheduleCloudstreamPlaybackHealthCheck()
+            }
+        }
+
+        override fun onLoopbackDashPreparationFailed(message: String) {
+            onPlaybackFailed(message)
+            loopbackDashErrorJob?.cancel()
+            loopbackDashErrorJob = lifecycleScope.launch {
+                val result = snackbarHostState.showSnackbar(
+                    message,
+                    actionLabel = getString(R.string.video_loopback_dash_choose_stream),
+                    duration = SnackbarDuration.Long,
+                )
+                if (result == SnackbarResult.ActionPerformed) showQualityDialog()
             }
         }
 
@@ -2497,6 +2511,8 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                 "aniyomiCompat=${aniyomiPlaylistProxyUrl != null}",
         )
 
+        loopbackDashErrorJob?.cancel()
+        loopbackDashErrorJob = null
         val requestId = "${++playbackRequestGeneration}:${playUrl.hashCode()}"
         val mediaKind = normalized.mediaKind.takeUnless { dynamicCloudstreamPlaylistUrl != null }
             ?: PlaybackMediaKind.HLS

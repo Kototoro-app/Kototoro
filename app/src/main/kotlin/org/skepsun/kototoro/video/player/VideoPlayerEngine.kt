@@ -97,6 +97,7 @@ interface VideoPlayerEngine {
         fun onBufferingChanged(isBuffering: Boolean) = Unit
         fun onPlaybackEnded() = Unit
         fun onFileLoaded() = Unit
+        fun onLoopbackDashPreparationFailed(message: String) = onPlaybackFailed(message)
         fun onPlaybackFailed(message: String?) = Unit
         fun onSeek(positionMs: Long) = Unit
         fun onSubtitleChanged(text: String?) = Unit

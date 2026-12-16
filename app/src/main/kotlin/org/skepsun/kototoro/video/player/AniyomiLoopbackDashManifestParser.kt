@@ -46,6 +46,7 @@ internal class AniyomiLoopbackDashLocation private constructor(val manifest: Htt
 internal class AniyomiLoopbackDashManifestParser(
     private val location: AniyomiLoopbackDashLocation,
     private val loadInit: (HttpUrl, Long) -> ByteArray?,
+    private val onQualified: () -> Unit = {},
 ) : DashManifestParser() {
     // Keep the deterministic init-source seam convenient for offline parser fixtures.
     constructor(location: AniyomiLoopbackDashLocation, loadInit: (HttpUrl) -> ByteArray?) :
@@ -84,32 +85,27 @@ internal class AniyomiLoopbackDashManifestParser(
             val init = rep.initializationUri ?: return original
             if (base != location.manifest.toString() || init.start != 0L || init.length != C.LENGTH_UNSET.toLong() ||
                 init.resolveUriString(base) != initUrl.toString()
-            ) {
-
-                return original
-            }
+            ) return original
             unresolved[id] = rep to initUrl
         }
         if (unresolved.isEmpty()) return original
+        onQualified()
         val formats = LinkedHashMap<String, Format>()
         val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(AniyomiLoopbackDashInitClient.TOTAL_BUDGET_MS)
         for ((id, target) in unresolved) {
             val trackType = if (id == "video") C.TRACK_TYPE_VIDEO else C.TRACK_TYPE_AUDIO
             val (representation, initUrl) = target
-
             val initBytes = loadInit(initUrl, deadline)?.takeIf {
                 it.isNotEmpty() && it.size <= AniyomiLoopbackDashInitClient.MAX_INIT_BYTES
-            } ?: return original
+            } ?: continue
             val sample = readSampleFormat(initBytes, trackType, representation)
-                ?: return original
+                ?: continue
             if (MimeTypes.getTrackType(sample.sampleMimeType) != trackType ||
                 sample.drmInitData != null || sample.cryptoType != C.CRYPTO_TYPE_NONE
-            ) return original
+            ) continue
             formats[id] = sample
         }
-        val result = ParserWithSampleFormats(formats).parse(uri, bytes.inputStream())
-
-        return result
+        return if (formats.isEmpty()) original else ParserWithSampleFormats(formats).parse(uri, bytes.inputStream())
     }
 
     private fun readSampleFormat(bytes: ByteArray, trackType: Int, representation: Representation): Format? =
@@ -169,9 +165,9 @@ internal class AniyomiLoopbackDashManifestParser(
     companion object {
         private const val MAX_MANIFEST_BYTES = 512L * 1024
 
-        fun create(location: AniyomiLoopbackDashLocation): AniyomiLoopbackDashManifestParser {
+        fun create(location: AniyomiLoopbackDashLocation, onQualified: () -> Unit): AniyomiLoopbackDashManifestParser {
             val initClient = AniyomiLoopbackDashInitClient(location)
-            return AniyomiLoopbackDashManifestParser(location, initClient::load)
+            return AniyomiLoopbackDashManifestParser(location, initClient::load, onQualified)
         }
     }
 }

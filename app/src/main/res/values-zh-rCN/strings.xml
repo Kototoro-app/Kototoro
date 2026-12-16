@@ -4922,4 +4922,6 @@
     <string name="novel_reader_font_import">导入字体（.ttf 或 .otf）</string>
     <string name="novel_reader_font_import_failed">无法导入字体。请选择有效的 TTF 或 OTF 文件（不超过 64 MB）。</string>
     <string name="novel_reader_font_picker_unavailable">此设备没有可用的文件选择器。</string>
+    <string name="video_loopback_dash_no_playable_tracks">此线路没有可播放的画面或声音，请重试或切换线路。</string>
+    <string name="video_loopback_dash_choose_stream">切换线路</string>
 </resources>
