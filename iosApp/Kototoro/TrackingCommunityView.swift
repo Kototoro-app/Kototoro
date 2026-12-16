@@ -1,3 +1,4 @@
+import ImageIO
 import KototoroShared
 import SwiftUI
 
@@ -21,6 +22,7 @@ struct TrackingCommunityFeedView: View {
     @State private var loading = false
     @State private var error: String?
     @State private var expandedIds: Set<String> = []
+    @State private var openedBlog: TrackerArticleRoute?
     @State private var showingLogin = false
     @State private var showingComposer = false
     @State private var replyTarget: ReplyPostTarget?
@@ -92,6 +94,9 @@ struct TrackingCommunityFeedView: View {
         .task(id: requestIdentity) {
             await accountsModel.prepare(tracking)
             await load(page: 1, reset: true)
+        }
+        .sheet(item: $openedBlog) { route in
+            NavigationStack { TrackerArticleReader(route: route, showsClose: true) }
         }
         .sheet(isPresented: $showingLogin) {
             if let site {
@@ -167,6 +172,7 @@ struct TrackingCommunityFeedView: View {
     }
 
     private func communityPostCard(_ post: IosTrackingCommunityPost) -> some View {
+        let blog = TrackerArticleRoute(bangumiPost: post)
         let expanded = expandedIds.contains(post.id)
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
@@ -200,7 +206,7 @@ struct TrackingCommunityFeedView: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(expanded ? nil : 4)
                     .textSelection(.enabled)
-                if post.content.count > 120 {
+                if blog == nil && post.content.count > 120 {
                     Button(expanded ? "收起" : "展开全文") {
                         if expanded { expandedIds.remove(post.id) } else { expandedIds.insert(post.id) }
                     }
@@ -250,7 +256,11 @@ struct TrackingCommunityFeedView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.mini)
                 }
-                if let urlStr = post.url, let url = URL(string: urlStr) {
+                if let blog {
+                    Button { openedBlog = blog } label: {
+                        Label("阅读全文", systemImage: "book").font(.caption.weight(.medium))
+                    }
+                } else if let urlStr = post.url, let url = URL(string: urlStr) {
                     Link(destination: url) {
                         Label("原文", systemImage: "arrow.up.right.square").font(.caption.weight(.medium))
                     }
@@ -305,6 +315,7 @@ struct BrowseCommunitySection: View {
     @State private var posts: [IosTrackingCommunityPost] = []
     @State private var loading = false
     @State private var showingComposer = false
+    @State private var openedBlog: TrackerArticleRoute?
 
     private var service32: Int32 { site.id }
     private var isLoggedIn: Bool { accountsModel.accounts[service32] != nil }
@@ -365,7 +376,8 @@ struct BrowseCommunitySection: View {
                         LazyHStack(alignment: .top, spacing: 12) {
                             ForEach(posts.prefix(10), id: \.id) { post in
                                 Button {
-                                    if let subject = post.subject { onOpenWork(subject) }
+                                    if let blog = TrackerArticleRoute(bangumiPost: post) { openedBlog = blog }
+                                    else if let subject = post.subject { onOpenWork(subject) }
                                 } label: {
                                     VStack(alignment: .leading, spacing: 8) {
                                         HStack(spacing: 6) {
@@ -419,6 +431,9 @@ struct BrowseCommunitySection: View {
                     posts = comments
                 }
                 loading = false
+            }
+            .sheet(item: $openedBlog) { route in
+                NavigationStack { TrackerArticleReader(route: route, showsClose: true) }
             }
             .sheet(isPresented: $showingComposer) {
                 TrackingCommunityComposerSheet(
@@ -738,7 +753,7 @@ struct WorkCommunitySection: View {
         } else {
             VStack(alignment: .leading, spacing: 10) {
                 ForEach(previewReviews, id: \.id) { review in
-                    TrackerReviewCard(review: review, compact: true) {
+                    TrackerReviewCard(review: review, service: item.service, compact: true) {
                         openedReview = TrackerArticleRoute(review: review, item: item)
                     }
                     .padding(.horizontal, inset)
@@ -1000,7 +1015,7 @@ private struct WorkAllCommentsSheet: View {
                                     .foregroundStyle(.secondary)
                                     .padding(.horizontal, 16)
                                 ForEach(reviews, id: \.id) { review in
-                                    TrackerReviewCard(review: review, compact: false) {
+                                    TrackerReviewCard(review: review, service: item.service, compact: false) {
                                         openedReview = TrackerArticleRoute(review: review, item: item)
                                     }
                                     .padding(.horizontal, 16)
@@ -1228,6 +1243,7 @@ private struct TrackerArticleRoute: Identifiable, Hashable {
     let url: String?
     let body: String?
     let markdown: Bool
+    let bangumiBlog: URL?
 
     init(review: IosTrackingReview, item: IosTrackingItem) {
         site = item.siteTitle
@@ -1243,6 +1259,7 @@ private struct TrackerArticleRoute: Identifiable, Hashable {
         url = review.url
         body = review.body
         markdown = review.bodyIsMarkdown
+        bangumiBlog = Self.blogURL(service: item.service, value: review.url)
     }
 
     init(thread: IosTrackingCommentThread, item: IosTrackingItem) {
@@ -1259,6 +1276,36 @@ private struct TrackerArticleRoute: Identifiable, Hashable {
         url = thread.url
         body = thread.body
         markdown = thread.bodyIsMarkdown
+        bangumiBlog = nil
+    }
+
+    init?(bangumiPost post: IosTrackingCommunityPost) {
+        guard let blog = Self.blogURL(service: post.service, value: post.url) else { return nil }
+        id = "bangumi-blog:\(blog.path)"
+        site = "Bangumi"
+        isDiscussion = false
+        containsSpoilerMarkup = false
+        hasSpoilerFlag = false
+        author = post.author
+        avatarUrl = post.authorAvatarUrl
+        postedAt = post.postedAt
+        rating = post.rating?.floatValue
+        title = post.title
+        url = post.url
+        body = nil
+        markdown = false
+        bangumiBlog = blog
+    }
+
+    static func blogURL(service: Int32, value: String?) -> URL? {
+        // PublicTrackingSite.BANGUMI; only fetch public, canonical numeric blog pages.
+        guard service == 5, let value, let parts = URLComponents(string: value),
+              ["http", "https"].contains(parts.scheme?.lowercased() ?? ""),
+              parts.host?.lowercased() == "bgm.tv", parts.port == nil,
+              parts.user == nil, parts.password == nil, parts.query == nil, parts.fragment == nil,
+              parts.percentEncodedPath.range(of: "^/blog/[1-9][0-9]{0,11}$", options: .regularExpression) != nil
+        else { return nil }
+        return URL(string: "https://bgm.tv" + parts.percentEncodedPath)
     }
 
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
@@ -1331,6 +1378,7 @@ private struct TrackerReviewByline: View {
 
 private struct TrackerReviewCard: View {
     let review: IosTrackingReview
+    let service: Int32
     let compact: Bool
     let onRead: () -> Void
 
@@ -1350,7 +1398,7 @@ private struct TrackerReviewCard: View {
                 Text(verbatim: review.excerpt).font(.callout).foregroundStyle(.secondary)
                     .lineLimit(compact ? 2 : 4)
             }
-            if review.body != nil {
+            if review.body != nil || TrackerArticleRoute.blogURL(service: service, value: review.url) != nil {
                 Button(action: onRead) {
                     Label("阅读全文", systemImage: "book")
                 }
@@ -1373,6 +1421,8 @@ private struct TrackerArticleReader: View {
     let showsClose: Bool
     @Environment(\.dismiss) private var dismiss
     @State private var revealsFlaggedBody = false
+    @State private var blogBlocks: [IosBangumiBlogBlock]?
+    @State private var retryBlog = 0
 
     var body: some View {
         ScrollView {
@@ -1402,6 +1452,14 @@ private struct TrackerArticleReader: View {
                             .textSelection(.enabled)
                     }
                 }
+                if route.body == nil, let blog = route.bangumiBlog {
+                    bangumiContent
+                        .task(id: retryBlog) {
+                            blogBlocks = nil
+                            let result = await BangumiBlogTransport.read(blog)
+                            if !Task.isCancelled { blogBlocks = result }
+                        }
+                }
                 if let link = route.url, let url = trackerReviewWebURL(link) {
                     Divider()
                     Link(destination: url) {
@@ -1426,6 +1484,113 @@ private struct TrackerArticleReader: View {
         .environment(\.openURL, OpenURLAction { url in
             trackerReviewWebURL(url.absoluteString) == nil ? .discarded : .systemAction
         })
+    }
+    @ViewBuilder
+    private var bangumiContent: some View {
+        if let blogBlocks {
+            if blogBlocks.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("无法加载正文").foregroundStyle(.secondary)
+                    Button("重试") { retryBlog += 1 }
+                }
+            } else {
+                LazyVStack(alignment: .leading, spacing: 16) {
+                    ForEach(Array(blogBlocks.enumerated()), id: \.offset) { _, block in
+                        if let imageUrl = block.imageUrl, let url = URL(string: imageUrl) {
+                            BangumiBlogImage(url: url, caption: block.text)
+                        } else {
+                            Text(verbatim: block.text)
+                                .font(.body).lineSpacing(5).textSelection(.enabled)
+                        }
+                    }
+                }
+                .accessibilityIdentifier("tracking.bangumi.article.body")
+            }
+        } else {
+            ProgressView("加载中")
+        }
+    }
+}
+
+private final class BangumiBlogNoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+                    completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
+private enum BangumiBlogTransport {
+    private static let session: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpShouldSetCookies = false
+        config.httpCookieStorage = nil
+        config.urlCredentialStorage = nil
+        config.timeoutIntervalForRequest = 8
+        config.timeoutIntervalForResource = 15
+        return URLSession(configuration: config, delegate: BangumiBlogNoRedirect(), delegateQueue: nil)
+    }()
+
+    @MainActor
+    static func read(_ url: URL) async -> [IosBangumiBlogBlock] {
+        guard let data = try? await load(url, limit: 768 * 1024, mimePrefix: "text/html"),
+              let html = String(data: data, encoding: .utf8), !Task.isCancelled else { return [] }
+        return IosTrackingArticleMarkdown.shared.bangumiBlogBlocks(html: html)
+    }
+
+    static func load(_ url: URL, limit: Int, mimePrefix: String) async throws -> Data? {
+        var request = URLRequest(url: url)
+        request.setValue("Kototoro-iOS/1.0", forHTTPHeaderField: "User-Agent")
+        let (bytes, response) = try await session.bytes(for: request)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+              http.mimeType?.hasPrefix(mimePrefix) == true, http.expectedContentLength <= Int64(limit)
+        else { return nil }
+        var data = Data()
+        for try await byte in bytes {
+            guard data.count < limit else { return nil }
+            data.append(byte)
+        }
+        return data
+    }
+}
+
+private struct BangumiBlogImage: View {
+    let url: URL
+    let caption: String
+    @State private var image: UIImage?
+    @State private var failed = false
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image).resizable().scaledToFit()
+                    .accessibilityLabel(caption.isEmpty ? Text("图片") : Text(verbatim: caption))
+            } else if failed {
+                Label("图片加载失败", systemImage: "photo").foregroundStyle(.secondary)
+            } else {
+                ProgressView().frame(maxWidth: .infinity, minHeight: 80)
+            }
+        }
+        .task(id: url) {
+            guard image == nil, !failed else { return }
+            let data = try? await BangumiBlogTransport.load(url, limit: 8 * 1024 * 1024, mimePrefix: "image/")
+            guard !Task.isCancelled else { return }
+            if let data, let thumbnail = Self.thumbnail(data) {
+                image = thumbnail
+            } else {
+                failed = true
+            }
+        }
+    }
+
+    private static func thumbnail(_ data: Data) -> UIImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 2048,
+              ] as CFDictionary) else { return nil }
+        return UIImage(cgImage: image)
     }
 }
 

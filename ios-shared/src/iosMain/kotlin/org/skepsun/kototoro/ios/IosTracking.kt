@@ -436,6 +436,11 @@ private fun TrackingArticleBody.usesSpoilerMarkup(): Boolean = when (format) {
 }
 
 object IosTrackingArticleMarkdown {
+    fun bangumiBlogBlocks(html: String): List<IosBangumiBlogBlock> =
+        org.skepsun.kototoro.tracking.discovery.parseBangumiBlogArticle(html).map {
+            IosBangumiBlogBlock(it.text, it.imageUrl)
+        }
+
     fun blocks(text: String): List<IosTrackingReviewBlock> = parseMarkdownBlocks(text).map { block ->
         when (block) {
             is MarkdownBlock.Heading -> IosTrackingReviewBlock("heading", block.text, block.level)
@@ -454,6 +459,8 @@ object IosTrackingArticleMarkdown {
         }
     }
 }
+
+class IosBangumiBlogBlock internal constructor(val text: String, val imageUrl: String?)
 
 class IosTrackingReviewBlock internal constructor(
     val kind: String,
