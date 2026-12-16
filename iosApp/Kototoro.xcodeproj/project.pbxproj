@@ -171,6 +171,13 @@
 		AD0000000000000000000001 /* DetailsChapterPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD0000000000000000000004 /* DetailsChapterPreview.swift */; };
 		AD0000000000000000000002 /* DetailsChapterPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD0000000000000000000004 /* DetailsChapterPreview.swift */; };
 		AD0000000000000000000003 /* DetailsChapterPreviewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD0000000000000000000005 /* DetailsChapterPreviewTests.swift */; };
+		A1011A00000000000000000B /* ambience_rain.wav in Resources */ = {isa = PBXBuildFile; fileRef = A1011A000000000000000001 /* ambience_rain.wav */; };
+		A1011A00000000000000000C /* ambience_thunder.wav in Resources */ = {isa = PBXBuildFile; fileRef = A1011A000000000000000002 /* ambience_thunder.wav */; };
+		A1011A00000000000000000D /* ambience_fire.wav in Resources */ = {isa = PBXBuildFile; fileRef = A1011A000000000000000003 /* ambience_fire.wav */; };
+		A1011A00000000000000000E /* ambience_waves.wav in Resources */ = {isa = PBXBuildFile; fileRef = A1011A000000000000000004 /* ambience_waves.wav */; };
+		A1011A00000000000000000F /* NovelAmbience.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1011A000000000000000005 /* NovelAmbience.swift */; };
+		A1011A000000000000000010 /* NovelAmbience.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1011A000000000000000005 /* NovelAmbience.swift */; };
+		A1011A000000000000000011 /* NovelAmbienceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1011A000000000000000006 /* NovelAmbienceTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -355,6 +362,12 @@
 		FB0000000000000000000099 /* UITestSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UITestSupport.swift; sourceTree = "<group>"; };
 		AD0000000000000000000004 /* DetailsChapterPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DetailsChapterPreview.swift; sourceTree = "<group>"; };
 		AD0000000000000000000005 /* DetailsChapterPreviewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DetailsChapterPreviewTests.swift; sourceTree = "<group>"; };
+		A1011A000000000000000001 /* ambience_rain.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "../app/src/main/res/raw/ambience_rain.wav"; sourceTree = SOURCE_ROOT; };
+		A1011A000000000000000002 /* ambience_thunder.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "../app/src/main/res/raw/ambience_thunder.wav"; sourceTree = SOURCE_ROOT; };
+		A1011A000000000000000003 /* ambience_fire.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "../app/src/main/res/raw/ambience_fire.wav"; sourceTree = SOURCE_ROOT; };
+		A1011A000000000000000004 /* ambience_waves.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "../app/src/main/res/raw/ambience_waves.wav"; sourceTree = SOURCE_ROOT; };
+		A1011A000000000000000005 /* NovelAmbience.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NovelAmbience.swift"; sourceTree = "<group>"; };
+		A1011A000000000000000006 /* NovelAmbienceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NovelAmbienceTests.swift"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -461,6 +474,11 @@
 				C0FFEE0000000000000000B2 /* SettingsView.swift */,
 				AC3500000000000000000011 /* AppUpdates.swift */,
 				AC3500000000000000000012 /* AppUpdateView.swift */,
+				A1011A000000000000000001 /* ambience_rain.wav */,
+				A1011A000000000000000002 /* ambience_thunder.wav */,
+				A1011A000000000000000003 /* ambience_fire.wav */,
+				A1011A000000000000000004 /* ambience_waves.wav */,
+				A1011A000000000000000005 /* NovelAmbience.swift */,
 				C0FFEE00000000000000000A /* NovelSpeech.swift */,
 				C0FFEE00000000000000000C /* ReplaceRulesView.swift */,
 				C0FFEE00000000000000000E /* NotesView.swift */,
@@ -541,6 +559,7 @@
 				B00000000000000000000014 /* SourceRuntimeTests.swift */,
 				C00000000000000000000015 /* SourceImageFileTests.swift */,
 				FD0000000000000000000002 /* ReaderDownloadStoreTests.swift */,
+				A1011A000000000000000006 /* NovelAmbienceTests.swift */,
 				FD0000000000000000000003 /* ReaderSettingsTests.swift */,
 				C7A000000000000000000005 /* ReaderStripZoomSessionTests.swift */,
 				C7B000000000000000000005 /* WidgetSnapshotStoreTests.swift */,
@@ -678,6 +697,10 @@
 			buildActionMask = 2147483647;
 			files = (
 				F60000000000000000000001 /* Assets.xcassets in Resources */,
+				A1011A00000000000000000B /* ambience_rain.wav in Resources */,
+				A1011A00000000000000000C /* ambience_thunder.wav in Resources */,
+				A1011A00000000000000000D /* ambience_fire.wav in Resources */,
+				A1011A00000000000000000E /* ambience_waves.wav in Resources */,
 				F60000000000000000000002 /* Localizable.xcstrings in Resources */,
 				F60000000000000000000003 /* InfoPlist.xcstrings in Resources */,
 			);
@@ -786,6 +809,7 @@
 				C0FFEE0000000000000000B1 /* SettingsView.swift in Sources */,
 				AC3500000000000000000001 /* AppUpdates.swift in Sources */,
 				AC3500000000000000000003 /* AppUpdateView.swift in Sources */,
+				A1011A00000000000000000F /* NovelAmbience.swift in Sources */,
 				C0FFEE000000000000000009 /* NovelSpeech.swift in Sources */,
 				C0FFEE00000000000000000B /* ReplaceRulesView.swift in Sources */,
 				C0FFEE00000000000000000D /* NotesView.swift in Sources */,
@@ -895,6 +919,8 @@
 				FC0000000000000000000002 /* ReaderDownloadStore.swift in Sources */,
 				FC0000000000000000000003 /* ReaderDownloadStoreTests.swift in Sources */,
 				FC0000000000000000000004 /* ReaderSettings.swift in Sources */,
+				A1011A000000000000000010 /* NovelAmbience.swift in Sources */,
+				A1011A000000000000000011 /* NovelAmbienceTests.swift in Sources */,
 				FC0000000000000000000005 /* ReaderSettingsTests.swift in Sources */,
 				C7A000000000000000000002 /* ReaderStripZoomSession.swift in Sources */,
 				C7A000000000000000000003 /* ReaderStripZoomSessionTests.swift in Sources */,
