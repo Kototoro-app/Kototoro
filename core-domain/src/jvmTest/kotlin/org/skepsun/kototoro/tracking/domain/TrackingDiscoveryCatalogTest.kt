@@ -17,7 +17,7 @@ class TrackingDiscoveryCatalogTest {
     fun `every described section is served by the network layer for exactly the kinds the site covers`() {
         for (site in PublicTrackingSite.entries) for (kind in kinds) {
             val sections = C.sections(site.id, kind)
-            assertEquals(site.supports(kind), sections.isNotEmpty(), "$site $kind")
+            assertEquals(site.supportsCharts && site.supports(kind), sections.isNotEmpty(), "$site $kind")
             val served = TrackingSectionIds.supported(site, kind)
             for (section in sections) {
                 assertTrue(section.sectionId in served, "$site $kind ${section.sectionId}")
@@ -40,12 +40,12 @@ class TrackingDiscoveryCatalogTest {
         assertEquals(TrackingSectionIds.NOW_PLAYING, C.NOW_PLAYING)
         assertEquals(TrackingSectionIds.GLOBAL_TV, C.GLOBAL_TV)
         assertEquals(listOf(C.SHIKIMORI, C.ANILIST, C.MAL, C.KITSU, C.BANGUMI, C.MANGAUPDATES, C.SIMKL, C.TMDB, C.DOUBAN),
-            PublicTrackingSite.entries.map { it.id })
+            PublicTrackingSite.entries.filter { it.supportsCharts }.map { it.id })
     }
 
     @Test
     fun `parameters options notes and SIMKL catalogs are stated honestly`() {
-        for (site in PublicTrackingSite.entries.map { it.id }) for (kind in kinds) for (section in C.sections(site, kind)) {
+        for (site in PublicTrackingSite.entries.filter { it.supportsCharts }.map { it.id }) for (kind in kinds) for (section in C.sections(site, kind)) {
             val choice = section.parameter in listOf(TrackingSectionParameter.GENRE, TrackingSectionParameter.STATUS,
                 TrackingSectionParameter.FORMAT)
             assertEquals(choice, section.options.isNotEmpty(), section.toString())

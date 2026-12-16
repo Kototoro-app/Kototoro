@@ -29,6 +29,7 @@ struct TrackingSitesView: View {
     @AppStorage("tracking.bangumi.apiBase") private var bangumiApiBase = "https://api.bgm.tv"
     @AppStorage("tracking.tmdb.apiKey") private var tmdbApiKey = ""
     @State private var catalogKind: String?
+    @State private var searchOnlySite: Int?
     @State private var initialized = false
     @State private var resultsIdentity = ""
     @State private var date: Date?
@@ -74,7 +75,12 @@ struct TrackingSitesView: View {
     private var allSites: [IosTrackingSite] { library.library?.tracking.sites ?? [] }
     private var availableSites: [IosTrackingSite] { allSites.filter { $0.supports(mediaKind: mediaKind) } }
     private var service: Int {
-        if content == nil { return preferences.selected(for: mediaKind, among: allSites) }
+        if content == nil {
+            if let searchOnlySite, availableSites.contains(where: { Int($0.id) == searchOnlySite }) {
+                return searchOnlySite
+            }
+            return preferences.selected(for: mediaKind, among: allSites.filter(\.supportsCharts))
+        }
         return availableSites.first(where: { Int($0.id) == metadataSite }).map { Int($0.id) } ??
             availableSites.first.map { Int($0.id) } ?? 0
     }
@@ -130,8 +136,11 @@ struct TrackingSitesView: View {
                         HStack(spacing: 8) {
                             ForEach(availableSites, id: \.id) { site in
                                 Button {
-                                    if content == nil { preferences.select(Int(site.id), for: mediaKind) }
-                                    else { metadataSite = Int(site.id) }
+                                    if content != nil { metadataSite = Int(site.id) }
+                                    else if site.supportsCharts {
+                                        searchOnlySite = nil
+                                        preferences.select(Int(site.id), for: mediaKind)
+                                    } else { searchOnlySite = Int(site.id) }
                                 } label: {
                                     Text(site.title).font(.subheadline.weight(.medium))
                                         .padding(.horizontal, 14).padding(.vertical, 8)
@@ -166,7 +175,7 @@ struct TrackingSitesView: View {
                         Toggle("关联后用它的资料展示", isOn: $useMetadata).font(.subheadline)
                             .accessibilityIdentifier("tracking.useMetadata")
                     }
-                    if submittedQuery.isEmpty {
+                    if submittedQuery.isEmpty && !catalogSections.isEmpty {
                         Picker("榜单", selection: Binding(get: { effectiveCategory }, set: { category = $0 })) {
                             ForEach(catalogSections, id: \.id) { Text($0.title).tag($0.id) }
                         }.pickerStyle(.segmented).accessibilityIdentifier("tracking.ranking")
@@ -187,9 +196,11 @@ struct TrackingSitesView: View {
                             }
                         }
                     } else if !submittedQuery.isEmpty {
-                        Button("清除搜索，浏览榜单", systemImage: "xmark.circle") {
-                            query = ""; submittedQuery = ""
-                        }.font(.caption)
+                        if catalogSections.isEmpty {
+                            Button("清除搜索", systemImage: "xmark.circle") { query = ""; submittedQuery = "" }.font(.caption)
+                        } else {
+                            Button("清除搜索，浏览榜单", systemImage: "xmark.circle") { query = ""; submittedQuery = "" }.font(.caption)
+                        }
                     }
                 } header: { Text(content == nil ? "检索追踪网站" : "添加关联 · 已登录的网站自动同步进度") }
                 if service == 5 && content == nil {
@@ -267,10 +278,11 @@ struct TrackingSitesView: View {
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in today = Date() }
         .task(id: allSites.map(\.id)) {
             guard let tracking = library.library?.tracking, !initialized else { return }
-            preferences.migrate(allSites)
+            preferences.migrate(allSites.filter(\.supportsCharts))
             if let initialService, content == nil,
-               availableSites.contains(where: { Int($0.id) == initialService }) {
-                preferences.select(initialService, for: mediaKind)
+               let site = availableSites.first(where: { Int($0.id) == initialService }) {
+                if site.supportsCharts { preferences.select(initialService, for: mediaKind) }
+                else { searchOnlySite = initialService }
             }
             category = initialCategory ?? "popular"
             if service == 7 && category == "calendar_tv" { videoType = "tv" }
@@ -333,6 +345,7 @@ struct TrackingSitesView: View {
             if service == 7 && (!submittedQuery.isEmpty || !effectiveCategory.hasPrefix("calendar")) {
                 result = try await tracking.videosPage(query: submittedQuery, remoteType: videoType, page: next)
             } else if submittedQuery.isEmpty {
+                if catalogSections.isEmpty { return }
                 let window = window
                 result = try await tracking.recommendationsPage(service: Int32(service), mediaKind: mediaKind,
                     category: effectiveCategory, weekday: Int32(window.weekday), page: next,

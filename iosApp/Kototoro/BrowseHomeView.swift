@@ -171,7 +171,7 @@ struct BrowseHomeView: View {
     }
 
     private var tracking: IosTracking? { library.library?.tracking }
-    private var allSites: [IosTrackingSite] { tracking?.sites ?? [] }
+    private var allSites: [IosTrackingSite] { (tracking?.sites ?? []).filter(\.supportsCharts) }
     private var sites: [IosTrackingSite] { allSites.filter { $0.supports(mediaKind: siteKind) } }
 
     /// Whether the page shows the reader's own reading, library and community instead of a tracking site.
