@@ -132,6 +132,8 @@ final class NovelReaderModel: NSObject, ObservableObject {
 
     /// Reading aloud; follows the reader into the next chapter.
     let speech = NovelSpeech()
+    // Incognito is applied just after the reader model is created, before its first appearance.
+    lazy var ambience = NovelAmbience(book: incognito ? nil : String(describing: content.id))
 
     /// Highlights of the current chapter (Android's novel markings), and where they lie in its text.
     @Published private(set) var markings: [IosNovelMarking] = []
@@ -258,6 +260,8 @@ final class NovelReaderModel: NSObject, ObservableObject {
         let language: Locale.Language? = translations.isEmpty || !translationEnabled
             ? translationSource ?? NovelTranslationSettings.source(of: texts.prefix(40).map(\.1)) : translationTarget
         speech.nowPlayingTitle = "\(content.title) · \(displayTitle)"
+        // Release the ambient session before speech adopts its own playback category.
+        ambience.pause()
         speech.start(texts, from: index, language: language.flatMap(Self.speechLanguage))
     }
 
@@ -653,6 +657,7 @@ struct NovelReaderView: View {
     @State private var downloadError: String?
     @State private var chromeHidden = false
     @State private var showingMore = false
+    @State private var showingAmbience = false
     /// The contents and bookmarks panel, grown in place of the top controls as the more panel is.
     @State private var showingChapters = false
     @State private var chapterQuery = ""
@@ -726,6 +731,7 @@ struct NovelReaderView: View {
                 Button("更多", systemImage: "ellipsis") {
                     withAnimation(chromeAnimation) {
                         moreTab = 0
+                        showingAmbience = false
                         showingChapters = false
                         showingMore = true
                     }
@@ -758,6 +764,7 @@ struct NovelReaderView: View {
             model.library = library.library
             await model.load()
         }
+        .modifier(NovelAmbienceLifecycle(speech: model.speech.$isActive, ambience: model.ambience))
         .onAppear { model.setReadingActive(scenePhase == .active) }
         .onChange(of: scenePhase) { _, phase in
             model.setReadingActive(phase == .active)
@@ -930,12 +937,36 @@ struct NovelReaderView: View {
     private var morePanel: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("更多").font(.headline)
+                if showingAmbience {
+                    Button("返回", systemImage: "chevron.backward") {
+                        withAnimation(chromeAnimation) { showingAmbience = false }
+                    }
+                    .labelStyle(.iconOnly).buttonStyle(.borderless)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .accessibilityIdentifier("novel.ambience.back")
+                    Text("阅读氛围").font(.headline)
+                } else {
+                    Text("更多").font(.headline)
+                }
                 Spacer()
                 Button("收起", systemImage: "xmark") { closePanels() }
                     .labelStyle(.iconOnly).buttonStyle(.borderless).accessibilityIdentifier("novel.panel.close")
             }.padding(16)
             Divider()
+            if showingAmbience {
+                ScrollView { NovelAmbienceControls(ambience: model.ambience) }
+            } else {
+                moreOptions
+            }
+        }.glassEffect(.regular, in: .rect(cornerRadius: 28))
+            .glassEffectID("more", in: chrome)
+            .glassEffectTransition(.matchedGeometry)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("novel.morePanel")
+    }
+
+    private var moreOptions: some View {
+        VStack(spacing: 0) {
             Picker("内容", selection: $moreTab) {
                 Text("快捷").tag(0); Text("控件").tag(1)
             }.pickerStyle(.segmented).padding(12)
@@ -966,6 +997,9 @@ struct NovelReaderView: View {
                             }
                             .disabled(unavailable)
                             .accessibilityIdentifier("novel.markParagraph")
+                        }
+                        NovelAmbienceEntry(ambience: model.ambience) {
+                            withAnimation(chromeAnimation) { showingAmbience = true }
                         }
                         if model.translationEnabled, let status = model.translationStatus.text {
                             Text(status).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4)
@@ -1000,11 +1034,7 @@ struct NovelReaderView: View {
                     }
                 }.padding(.horizontal, 12).padding(.vertical, 14).frame(maxWidth: .infinity, alignment: .leading)
             }
-        }.glassEffect(.regular, in: .rect(cornerRadius: 28))
-            .glassEffectID("more", in: chrome)
-            .glassEffectTransition(.matchedGeometry)
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("novel.morePanel")
+        }
     }
 
     /// One line of the scrolling reader, with the book's alignment, heading size, emphasis and readings when enabled.

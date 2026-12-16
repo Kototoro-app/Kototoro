@@ -2711,6 +2711,32 @@ final class LocalImportTests: XCTestCase {
         attach("本章搜索跳转")
     }
 
+    @MainActor
+    func testNovelAmbienceOpensInsideMoreAndSurvivesClosingThePanel() throws {
+        openNovelControls(mode: "SCROLL")
+        let more = app.buttons["novel.more"]
+        more.tap()
+        let entry = app.buttons["novel.ambience.open"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 10), app.debugDescription)
+        entry.tap()
+        let rain = app.buttons["novel.ambience.scene.rain"]
+        XCTAssertTrue(rain.waitForExistence(timeout: 5))
+        rain.tap()
+        let stop = app.buttons["novel.ambience.stop"]
+        XCTAssertTrue(stop.waitForExistence(timeout: 5), app.debugDescription)
+        attach("小说阅读氛围")
+        app.buttons["novel.ambience.back"].tap()
+        XCTAssertTrue(entry.waitForExistence(timeout: 5))
+        app.buttons["novel.panel.close"].tap()
+        XCTAssertTrue(more.waitForExistence(timeout: 5))
+        more.tap()
+        XCTAssertTrue(entry.waitForExistence(timeout: 5))
+        entry.tap()
+        XCTAssertTrue(stop.waitForExistence(timeout: 5))
+        stop.tap()
+        XCTAssertTrue(app.buttons["novel.ambience.resume"].waitForExistence(timeout: 5))
+    }
+
     /// Reading aloud shows its bar, the reader follows the spoken line, and stopping removes the bar.
     @MainActor
     func testNovelReadAloudFollowsTheSpokenLine() throws {

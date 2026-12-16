@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="novel_ambience">Ambience</string>
+    <string name="novel_ambience_last">Last time · %1$s</string>
+    <string name="novel_ambience_resume">Resume</string>
+    <string name="novel_ambience_stop">Stop</string>
+    <string name="novel_ambience_stopped">Not playing</string>
+    <string name="novel_ambience_playing">Playing</string>
+    <string name="novel_ambience_muted">Muted</string>
+    <string name="novel_ambience_paused">Paused</string>
+    <string name="novel_ambience_error">Audio unavailable</string>
+    <string name="novel_ambience_speech">Ambience is paused during read-aloud. Resume manually afterwards.</string>
+    <string name="novel_ambience_remember">Remember for this book</string>
+    <string name="novel_ambience_memory_note">Offer to resume next time, never autoplay</string>
+    <string name="novel_ambience_custom">Customize mix</string>
+    <string name="novel_ambience_fold">Hide mixer</string>
+    <string name="novel_ambience_volume">Master volume</string>
+    <string name="novel_ambience_rain">Rain</string>
+    <string name="novel_ambience_thunder">Distant thunder</string>
+    <string name="novel_ambience_fire">Crackling fire</string>
+    <string name="novel_ambience_waves">Waves</string>
+    <string name="novel_ambience_rainy_night">Rainy night</string>
+    <string name="novel_ambience_fireplace">Fireplace</string>
+    <string name="novel_ambience_seaside">Seaside</string>
+    <string name="novel_ambience_rain_mix">Rain · thunder</string>
+    <string name="novel_ambience_fire_mix">Fire · light rain</string>
+</resources>
