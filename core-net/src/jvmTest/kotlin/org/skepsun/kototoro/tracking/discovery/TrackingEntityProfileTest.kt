@@ -85,7 +85,7 @@ class TrackingEntityProfileTest {
     fun `unsupported provider requires no request`() = runTest {
         HttpClient(MockEngine { error("No request expected") }).use { client ->
             assertNull(PublicTrackingApi(client)
-                .entityProfile(PublicTrackingSite.SHIKIMORI, TrackingEntityKind.PERSON, 42))
+                .entityProfile(PublicTrackingSite.SIMKL, TrackingEntityKind.PERSON, 42))
         }
     }
 

@@ -669,6 +669,22 @@ class IosTracking internal constructor(
         IosTrackingSupplement(api.supplement(site(item.service), item.value.remoteId, item.mediaKind, item.remoteType))
     }
 
+    fun supportsSeparateEntityRails(item: IosTrackingItem): Boolean =
+        item.service in listOf(PublicTrackingSite.KITSU.id, PublicTrackingSite.MAL.id, PublicTrackingSite.MANGAUPDATES.id)
+
+    @Throws(Exception::class)
+    suspend fun entityRails(item: IosTrackingItem, cancellation: IosCancellation): IosTrackingSupplement = request {
+        coroutineScope {
+            val loadJob = coroutineContext.job
+            val registration = cancellation.signal.invokeOnCompletion { loadJob.cancel() }
+            try {
+                IosTrackingSupplement(api.entityRails(site(item.service), item.value.remoteId, item.mediaKind))
+            } finally {
+                registration.dispose()
+            }
+        }
+    }
+
     @Throws(Exception::class)
     suspend fun entityProfile(
         service: Int,
@@ -676,7 +692,7 @@ class IosTracking internal constructor(
         remoteId: String,
         cancellation: IosCancellation,
     ): IosTrackingEntityProfile? = request {
-        val id = remoteId.toIntOrNull()?.takeIf { it > 0 } ?: return@request null
+        val id = remoteId.toLongOrNull()?.takeIf { it > 0 } ?: return@request null
         val kind = if (character) TrackingEntityKind.CHARACTER else TrackingEntityKind.PERSON
         coroutineScope {
             val loadJob = coroutineContext.job

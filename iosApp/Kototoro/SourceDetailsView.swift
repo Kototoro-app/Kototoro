@@ -489,27 +489,29 @@ struct SourceWorkDetailsView: View {
 
     @ViewBuilder private var trackingSupplement: some View {
         if let tracking = library.library?.tracking, let item = supplementItem {
+            let characters = entry.people(for: item, characters: true)
+            let staff = entry.people(for: item, characters: false)
+            if !characters.isEmpty {
+                Section {
+                    TrackingPeopleRow(values: characters, title: item.castRailTitle,
+                                      inset: 0, origin: item, tracking: tracking, character: true) { entitySelection = $0 }
+                        .padding(.vertical, 6)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets())
+                }
+                .listRowSeparator(.hidden)
+            }
+            if !staff.isEmpty {
+                Section {
+                    TrackingPeopleRow(values: staff, title: String(localized: "创作者与制作人员"),
+                                      inset: 0, origin: item, tracking: tracking, character: false) { entitySelection = $0 }
+                        .padding(.vertical, 6)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets())
+                }
+                .listRowSeparator(.hidden)
+            }
             if let supplement = entry.supplement {
-                if !supplement.characters.isEmpty {
-                    Section {
-                        TrackingPeopleRow(values: supplement.characters, title: String(localized: "角色与声优"),
-                                          inset: 0, origin: item, tracking: tracking, character: true) { entitySelection = $0 }
-                            .padding(.vertical, 6)
-                            .listRowBackground(Color.clear)
-                            .listRowInsets(EdgeInsets())
-                    }
-                    .listRowSeparator(.hidden)
-                }
-                if !supplement.staff.isEmpty {
-                    Section {
-                        TrackingPeopleRow(values: supplement.staff, title: String(localized: "创作者与制作人员"),
-                                          inset: 0, origin: item, tracking: tracking, character: false) { entitySelection = $0 }
-                            .padding(.vertical, 6)
-                            .listRowBackground(Color.clear)
-                            .listRowInsets(EdgeInsets())
-                    }
-                    .listRowSeparator(.hidden)
-                }
                 if !supplement.related.isEmpty {
                     Section {
                         TrackingRelatedRow(values: supplement.related, title: String(localized: "关联作品"),
@@ -889,6 +891,10 @@ struct SourceWorkDetailsView: View {
         }
         .navigationDestination(item: $relatedSelection) { selection in
             SourceDetailsView(trackingItem: selection.item, tracking: selection.tracking)
+        }
+        .task(id: supplementItem.map(TrackingEntityTrail.workID)) {
+            guard let item = supplementItem, let tracking = library.library?.tracking else { return }
+            await entry.loadEntityRails(item, tracking: tracking)
         }
         .task(id: supplementItem?.key) {
             guard let item = supplementItem, let tracking = library.library?.tracking else { return }

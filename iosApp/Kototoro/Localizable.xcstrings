@@ -37856,6 +37856,22 @@
           }
         }
       }
+    },
+    "演员": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cast"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "演員"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

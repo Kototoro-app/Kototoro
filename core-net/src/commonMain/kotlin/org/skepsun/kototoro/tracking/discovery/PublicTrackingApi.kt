@@ -284,8 +284,20 @@ class PublicTrackingApi(
         }
     }
 
-    suspend fun entityProfile(site: PublicTrackingSite, kind: TrackingEntityKind, id: Int): TrackingEntityProfile? =
-        entityProfiles.load(site, kind, id)
+    /** Optional person data does not block or replace the work's metadata, reviews, or episode list. */
+    suspend fun entityRails(site: PublicTrackingSite, id: Long, kind: String): TrackingSupplement {
+        require(id > 0 && site.supports(kind))
+        val rails = entityProfiles.rails(site, id, kind)
+        return TrackingSupplement(characters = rails.characters, staff = rails.staff)
+    }
+
+    suspend fun entityProfile(site: PublicTrackingSite, kind: TrackingEntityKind, id: Long): TrackingEntityProfile? =
+        if (site == PublicTrackingSite.TMDB && kind == TrackingEntityKind.PERSON) {
+            require(id > 0)
+            if (id > Int.MAX_VALUE) null else tmdbSections.personProfile(id.toInt())
+        } else {
+            entityProfiles.load(site, kind, id)
+        }
 
     fun supportsCommunity(site: PublicTrackingSite, mediaKind: String): Boolean =
         community.supports(site, mediaKind)

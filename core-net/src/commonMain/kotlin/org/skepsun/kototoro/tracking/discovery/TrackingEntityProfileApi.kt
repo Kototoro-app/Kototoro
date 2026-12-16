@@ -12,7 +12,7 @@ import kotlinx.serialization.json.*
 
 enum class TrackingEntityKind { CHARACTER, PERSON }
 
-data class TrackingEntityExternalWork(val id: Int, val title: String, val role: String?, val url: String)
+data class TrackingEntityExternalWork(val id: Long, val title: String, val role: String?, val url: String)
 
 data class TrackingEntityProfile(
     val identity: TrackingPerson,
@@ -29,13 +29,30 @@ internal class TrackingEntityProfileApi(
     private val catalog: (PublicTrackingSite, JsonObject, String) -> TrackingMetadata,
     private val bangumiBaseUrl: String,
 ) {
-    suspend fun load(site: PublicTrackingSite, kind: TrackingEntityKind, id: Int): TrackingEntityProfile? {
-        require(id > 0)
+    private val additional = TrackingEntityPublicProviders(client, catalog)
+
+    suspend fun load(site: PublicTrackingSite, kind: TrackingEntityKind, remoteId: Long): TrackingEntityProfile? {
+        require(remoteId > 0)
+        if (site == PublicTrackingSite.MANGAUPDATES) {
+            return if (kind == TrackingEntityKind.PERSON) additional.mangaUpdatesAuthor(remoteId) else null
+        }
+        if (remoteId > Int.MAX_VALUE) return null
+        val id = remoteId.toInt()
         return when (site) {
             PublicTrackingSite.ANILIST -> anilist(kind, id)
             PublicTrackingSite.BANGUMI -> bangumi(kind, id)
+            PublicTrackingSite.SHIKIMORI -> additional.shikimori(kind, id)
+            PublicTrackingSite.MAL -> additional.mal(kind, id)
+            PublicTrackingSite.KITSU -> additional.kitsu(kind, id)
             else -> null
         }
+    }
+
+    suspend fun rails(site: PublicTrackingSite, id: Long, mediaKind: String): TrackingEntityRails = when (site) {
+        PublicTrackingSite.MAL -> additional.malRails(id, mediaKind)
+        PublicTrackingSite.KITSU -> additional.kitsuRails(id, mediaKind)
+        PublicTrackingSite.MANGAUPDATES -> additional.mangaUpdatesRails(id)
+        else -> TrackingEntityRails(emptyList(), emptyList())
     }
 
     private suspend fun anilist(kind: TrackingEntityKind, id: Int): TrackingEntityProfile {
@@ -131,7 +148,7 @@ internal class TrackingEntityProfileApi(
                 if (work.entityText("type") in setOf("2", "6")) return@mapNotNull null
                 val workId = work.entityId() ?: return@mapNotNull null
                 val title = work.entityText("name_cn") ?: work.entityText("name") ?: return@mapNotNull null
-                TrackingEntityExternalWork(workId, title, work.entityText("staff"), "https://bgm.tv/subject/$workId")
+                TrackingEntityExternalWork(workId.toLong(), title, work.entityText("staff"), "https://bgm.tv/subject/$workId")
             }.distinctBy { it.id }.take(LIMIT),
         )
     }

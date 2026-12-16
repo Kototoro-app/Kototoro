@@ -7,6 +7,7 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.isSuccess
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import org.skepsun.kototoro.tracking.discovery.TrackingSectionIds as Ids
 
@@ -159,10 +160,10 @@ internal class TmdbSections(
             val actorName = person.str("name") ?: return@mapNotNull null
             TrackingPerson(
                 id = pid,
-                name = person.str("character") ?: actorName,
+                name = actorName,
                 image = person.str("profile_path")?.let { AVATAR_URL + it },
                 url = "$BASE_WEB_URL/person/$pid",
-                role = actorName,
+                role = person.str("character"),
             )
         }.take(MAX_PEOPLE)
         val staff = credits.arr("crew").mapNotNull { entry ->
@@ -241,6 +242,37 @@ internal class TmdbSections(
             reviews = reviews,
             logoUrl = bestLogoUrl(data.obj("images")),
             episodes = episodes,
+        )
+    }
+
+    suspend fun personProfile(id: Int): TrackingEntityProfile {
+        val data = get("/person/$id", mapOf("append_to_response" to "combined_credits"))
+        val name = data.str("name") ?: error("Person unavailable")
+        check(data.integer("id") == id) { "Invalid profile identity" }
+        val credits = data.obj("combined_credits")
+        val allCredits = buildList {
+            for ((list, role) in listOf("cast" to "character", "crew" to "job")) {
+                credits.arr(list).forEach { element ->
+                    val row = element as? JsonObject ?: return@forEach
+                    if (row.str("media_type") !in listOf("movie", "tv")) return@forEach
+                    val item = toMetadata(row, defaultIsTv = null) ?: return@forEach
+                    add(TrackingRelated(item, row.str(role).orEmpty()))
+                }
+            }
+        }
+        val works = allCredits.groupBy { it.item.remoteId }.values.take(24).map { sameWork ->
+            sameWork.first().copy(relation = sameWork.map { it.relation }.filter(String::isNotBlank)
+                .distinct().joinToString(" · "))
+        }
+        return TrackingEntityProfile(
+            TrackingPerson(id.toString(), name, data.str("profile_path")?.let { AVATAR_URL + it },
+                "$BASE_WEB_URL/person/$id", data.str("known_for_department")),
+            data.arr("also_known_as").mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull }
+                .filter { it.isNotBlank() && it != name }.distinct().take(8),
+            cleanTrackingDescription(data.str("biography")),
+            emptyList(),
+            works,
+            incomplete = data["combined_credits"] !is JsonObject,
         )
     }
 

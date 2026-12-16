@@ -9,7 +9,7 @@ struct TrackingEntitySelection: Identifiable, Hashable {
     let character: Bool
 
     var id: String {
-        let remote = Int32(person.id).flatMap { $0 > 0 ? String($0) : nil }
+        let remote = Int64(person.id).flatMap { $0 > 0 ? String($0) : nil }
         return "\(origin.service):\(character ? "character" : "person"):" +
             (remote ?? "seed:\(person.url ?? ""):\(person.name)")
     }
@@ -171,9 +171,10 @@ struct TrackingEntityProfilePage: View {
 
     private var identityText: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(selection.origin.siteTitle).font(.caption.weight(.semibold)).foregroundStyle(Color.accentColor)
+            let providerName = selection.origin.service == 3 ? "MyAnimeList · Jikan" : selection.origin.siteTitle
+            Text(providerName).font(.caption.weight(.semibold)).foregroundStyle(Color.accentColor)
             Text(name).font(.title2.bold()).accessibilityAddTraits(.isHeader)
-            if let role = selection.person.role, !role.isEmpty {
+            if let role = selection.person.role ?? profile?.identity.role, !role.isEmpty {
                 Text(role).font(.subheadline).foregroundStyle(.secondary)
             }
             if let aliases = profile?.aliases, !aliases.isEmpty {
