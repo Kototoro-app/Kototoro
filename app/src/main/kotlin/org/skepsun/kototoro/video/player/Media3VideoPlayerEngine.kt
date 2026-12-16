@@ -135,7 +135,7 @@ class Media3VideoPlayerEngine(
 
     private val positionTicker = object : Runnable {
         override fun run() {
-            if (currentRequest != null) {
+            if (currentRequest != null && loopbackDashPreparation?.failureReported != true) {
                 val position = positionMs
                 listeners.forEach { it.onPositionChanged(position) }
             }
@@ -524,6 +524,7 @@ class Media3VideoPlayerEngine(
                         isMissingLoopbackDashTracks(preparation, exoPlayer.playbackState)
                     ) {
                         val message = appContext.getString(R.string.video_loopback_dash_no_playable_tracks)
+                        preparation.failureReported = true
                         currentError = message
                         currentStatus = VideoPlaybackStatus.FAILED
                         exoPlayer.pause()

@@ -7,6 +7,9 @@ internal class AniyomiLoopbackDashPreparation(private val requestId: String) {
     @Volatile
     private var qualifyingManifest = false
 
+    // Read and written only on the player application thread.
+    var failureReported = false
+
     fun markQualifyingManifest() {
         qualifyingManifest = true
     }
