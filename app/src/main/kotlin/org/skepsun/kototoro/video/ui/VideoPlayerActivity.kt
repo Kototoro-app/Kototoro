@@ -154,7 +154,7 @@ import org.skepsun.kototoro.video.performance.PlaybackFallbackController
 import org.skepsun.kototoro.video.performance.PlaybackFallbackReason
 import org.skepsun.kototoro.video.performance.PlaybackSessionDiagnostics
 import org.skepsun.kototoro.video.performance.VideoPlaybackPolicy
-import org.skepsun.kototoro.video.domain.resolveCloudstreamVideo
+import org.skepsun.kototoro.video.domain.PlaybackVideoCatalog
 import org.skepsun.kototoro.video.domain.formatVideoSize
 import org.skepsun.kototoro.video.domain.parseVideoSizeHint
 import org.skepsun.kototoro.video.domain.isSuspiciousCloudstreamPlaybackDuration
@@ -360,7 +360,10 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     private var initialTouchX: Float = 0f
     private var initialScrubPositionStart: Long = 0L
     private var lastScrubPosition: Long = 0L
-    private var availableVideos: List<Video> = emptyList()
+    private var videoCatalog = PlaybackVideoCatalog.other()
+    private var availableVideos: List<Video>
+        get() = videoCatalog.videos
+        set(value) { videoCatalog = PlaybackVideoCatalog.other(value) }
     // Best-effort stream sizes for the quality list: cached per url, probed once per session.
     private val videoSizeCache = HashMap<String, Long>()
     private val probedVideoSizeUrls = HashSet<String>()
@@ -378,6 +381,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     private var torrentConsent: Boolean? = null
     private var cloudstreamPlaybackInstance: Long = 0L
     private var playbackRequestGeneration: Long = 0L
+    private var loopbackDashErrorJob: Job? = null
     private var currentVideoIndex: Int = 0
     private var currentVideoSource: ParsersContentSource? = null
     private var currentMediaHeaders: Map<String, String>? = null
@@ -625,18 +629,35 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             }
         }
 
+        override fun onLoopbackDashPreparationFailed(message: String) {
+            finishPlaybackFailure(message)
+            loopbackDashErrorJob?.cancel()
+            loopbackDashErrorJob = lifecycleScope.launch {
+                val result = snackbarHostState.showSnackbar(
+                    message,
+                    actionLabel = getString(R.string.video_loopback_dash_choose_stream),
+                    duration = SnackbarDuration.Long,
+                )
+                if (result == SnackbarResult.ActionPerformed) showQualityDialog()
+            }
+        }
+
         override fun onPlaybackFailed(message: String?) {
             runOnUiThread {
-                pendingSubtitleReload?.let { pending ->
-                    pending.completion.complete(
-                        SubtitleSelectionResult.Failed(message ?: "Playback failed while reloading subtitle"),
-                    )
-                    pendingSubtitleReload = null
-                }
-                setPlaybackKeepScreenOn(false)
-                startup.finishLoad()
+                finishPlaybackFailure(message)
                 handlePlaybackFallback("media3_playback_error", message)
             }
+        }
+
+        private fun finishPlaybackFailure(message: String?) {
+            pendingSubtitleReload?.let { pending ->
+                pending.completion.complete(
+                    SubtitleSelectionResult.Failed(message ?: "Playback failed while reloading subtitle"),
+                )
+                pendingSubtitleReload = null
+            }
+            setPlaybackKeepScreenOn(false)
+            startup.finishLoad()
         }
 
         override fun onVideoAspectChanged(aspect: Float) {
@@ -2130,7 +2151,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                                                     videos.joinToString { it.videoTitle.ifBlank { "<untitled>" } },
                                             )
                                         }
-                                        availableVideos = videos
+                                        videoCatalog = PlaybackVideoCatalog.fromAniyomi(videos)
                                         updateQualityButtonVisibility()
                                         currentVideoSource = manga.source
                                         currentVideoIndex = initialVideoIndex(videos, manga.id)
@@ -2494,6 +2515,8 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                 "aniyomiCompat=${aniyomiPlaylistProxyUrl != null}",
         )
 
+        loopbackDashErrorJob?.cancel()
+        loopbackDashErrorJob = null
         val requestId = "${++playbackRequestGeneration}:${playUrl.hashCode()}"
         val mediaKind = normalized.mediaKind.takeUnless { dynamicCloudstreamPlaylistUrl != null }
             ?: PlaybackMediaKind.HLS
@@ -2524,6 +2547,8 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                         ?: pendingExternalAudio.map { ContentExternalTrack(it.url, it.lang) },
                     startPositionMs = initialStartMs ?: 0L,
                     httpInterceptor = videoInterceptor,
+                    allowAniyomiLoopbackDashCodecProbe =
+                        videoCatalog.allowsAniyomiLoopbackProbe(source, currentVideoIndex, url, playUrl),
                 ),
             )
         }
@@ -4395,7 +4420,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         selection: Video,
         resumeMs: Long = videoPlayer?.positionMs ?: 0L,
     ) {
-        val resolved = availableVideos.resolveCloudstreamVideo(selection)
+        val resolved = videoCatalog.resolveSelection(selection)
         if (resolved == null) {
             Log.d("VideoPlayer", "Ignoring stale video selection url=${selection.videoUrl}")
             return
@@ -5651,7 +5676,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                     }.getOrNull()
 
                     if (!videos.isNullOrEmpty()) {
-                        availableVideos = videos
+                        videoCatalog = PlaybackVideoCatalog.fromAniyomi(videos)
                         updateQualityButtonVisibility()
                         currentVideoSource = manga.source
                         currentVideoIndex = initialVideoIndex(videos, manga.id)

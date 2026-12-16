@@ -4707,4 +4707,6 @@
     <string name="novel_reader_font_import">匯入字型（.ttf 或 .otf）</string>
     <string name="novel_reader_font_import_failed">無法匯入字型。請選擇有效的 TTF 或 OTF 檔案（不超過 64 MB）。</string>
     <string name="novel_reader_font_picker_unavailable">此裝置沒有可用的檔案選擇器。</string>
+    <string name="video_loopback_dash_no_playable_tracks">此串流沒有可播放的畫面或聲音，請重試或切換串流。</string>
+    <string name="video_loopback_dash_choose_stream">切換串流</string>
 </resources>

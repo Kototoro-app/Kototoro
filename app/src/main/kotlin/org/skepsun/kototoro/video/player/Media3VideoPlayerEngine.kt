@@ -32,6 +32,7 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.RenderersFactory
 import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.dash.DashMediaSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
@@ -55,6 +56,7 @@ import io.github.peerless2012.ass.media.kt.withAssMkvSupport
 import io.github.peerless2012.ass.media.kt.withAssSupport
 import io.github.peerless2012.ass.media.parser.AssSubtitleParserFactory
 import io.github.peerless2012.ass.media.type.AssRenderType
+import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.prefs.VideoDecoderMode
 import org.skepsun.kototoro.video.domain.PlaybackSubtitle
 import org.skepsun.kototoro.video.domain.SubtitleOrigin
@@ -108,6 +110,7 @@ class Media3VideoPlayerEngine(
     private val trackTargets = LinkedHashMap<String, TrackTarget>()
     private val failedExternalSubtitleIds = CopyOnWriteArraySet<String>()
     private var currentRequest: PlaybackRequest? = null
+    private var loopbackDashPreparation: AniyomiLoopbackDashPreparation? = null
     private var lastDuration = C.TIME_UNSET
     private var lastIsPlaying = false
     private var fileLoadedForRequest: String? = null
@@ -132,7 +135,7 @@ class Media3VideoPlayerEngine(
 
     private val positionTicker = object : Runnable {
         override fun run() {
-            if (currentRequest != null) {
+            if (currentRequest != null && loopbackDashPreparation?.failureReported != true) {
                 val position = positionMs
                 listeners.forEach { it.onPositionChanged(position) }
             }
@@ -203,6 +206,7 @@ class Media3VideoPlayerEngine(
 
     override fun load(request: PlaybackRequest) {
         currentRequest = request
+        loopbackDashPreparation = null
         currentError = null
         currentStatus = VideoPlaybackStatus.PREPARING
         fileLoadedForRequest = null
@@ -221,6 +225,11 @@ class Media3VideoPlayerEngine(
 
     private fun createMediaSource(request: PlaybackRequest): MediaSource {
         val interceptor = request.httpInterceptor
+        val aniyomiLoopback = if (request.allowAniyomiLoopbackDashCodecProbe &&
+            request.mediaKind == PlaybackMediaKind.DASH && interceptor == null
+        ) AniyomiLoopbackDashLocation.parse(request.uri.toString()) else null
+        val preparation = aniyomiLoopback?.let { AniyomiLoopbackDashPreparation(request.requestId) }
+        loopbackDashPreparation = preparation
         return buildPlaybackMediaSource(
             request = request,
             createSubtitleSource = { track ->
@@ -236,7 +245,11 @@ class Media3VideoPlayerEngine(
                     requestId = request.requestId,
                 )
             },
-            createStreamSource = { item, headers -> createStreamMediaSource(item, headers, interceptor) },
+            createStreamSource = { item, headers ->
+                // A merged external-audio child must neither use nor clear the primary's preparation.
+                val primaryPreparation = preparation?.takeIf { it.ownsMediaItem(item.mediaId) }
+                createStreamMediaSource(item, headers, interceptor, aniyomiLoopback, primaryPreparation)
+            },
         )
     }
 
@@ -244,6 +257,8 @@ class Media3VideoPlayerEngine(
         item: MediaItem,
         headers: Map<String, String>,
         httpInterceptor: Interceptor? = null,
+        aniyomiLoopback: AniyomiLoopbackDashLocation? = null,
+        preparation: AniyomiLoopbackDashPreparation? = null,
     ): MediaSource {
         val httpUpstream = OkHttpDataSource.Factory(httpClient.withPlaybackInterceptor(httpInterceptor))
             .setDefaultRequestProperties(headers)
@@ -260,6 +275,13 @@ class Media3VideoPlayerEngine(
             cachedFactory
         } else {
             defaultUpstream
+        }
+        if (aniyomiLoopback != null && preparation != null) {
+            return DashMediaSource.Factory(dataSourceFactory)
+                .setManifestParser(
+                    AniyomiLoopbackDashManifestParser.create(aniyomiLoopback, preparation::markQualifyingManifest),
+                )
+                .createMediaSource(item)
         }
         val extractorsFactory = DefaultExtractorsFactory()
             .setFragmentedMp4ExtractorFlags(FragmentedMp4Extractor.FLAG_MERGE_FRAGMENTED_SIDX)
@@ -489,6 +511,31 @@ class Media3VideoPlayerEngine(
 
     override fun onPlaybackStateChanged(playbackState: Int) {
         if (!isCurrentRequestEvent()) return
+        val preparation = loopbackDashPreparation
+        if (preparation != null && fileLoadedForRequest != currentRequest?.requestId &&
+            isMissingLoopbackDashTracks(preparation, playbackState)
+        ) {
+            // Don't report file-loaded or episode completion for a stream with no A/V.
+            if (currentError == null) {
+                // Don't mutate ExoPlayer during its state callback. Re-check ownership and tracks.
+                handler.post {
+                    if (loopbackDashPreparation === preparation && currentError == null &&
+                        fileLoadedForRequest != currentRequest?.requestId &&
+                        isMissingLoopbackDashTracks(preparation, exoPlayer.playbackState)
+                    ) {
+                        val message = appContext.getString(R.string.video_loopback_dash_no_playable_tracks)
+                        preparation.failureReported = true
+                        currentError = message
+                        currentStatus = VideoPlaybackStatus.FAILED
+                        exoPlayer.pause()
+                        // Preserve the item's position, but don't let Play resume a trackless timeline.
+                        exoPlayer.stop()
+                        listeners.forEach { it.onLoopbackDashPreparationFailed(message) }
+                    }
+                }
+            }
+            return
+        }
         currentStatus = when (playbackState) {
             Player.STATE_IDLE -> if (currentError == null) VideoPlaybackStatus.IDLE else VideoPlaybackStatus.FAILED
             Player.STATE_BUFFERING -> VideoPlaybackStatus.BUFFERING
@@ -506,6 +553,17 @@ class Media3VideoPlayerEngine(
             dispatchDuration()
         }
         if (playbackState == Player.STATE_ENDED) listeners.forEach { it.onPlaybackEnded() }
+    }
+
+    private fun isMissingLoopbackDashTracks(preparation: AniyomiLoopbackDashPreparation, playbackState: Int): Boolean {
+        val tracks = exoPlayer.currentTracks
+        return preparation.hasNoPlayableTracks(
+            currentRequest?.requestId,
+            exoPlayer.currentMediaItem?.mediaId,
+            playbackState,
+            tracks.isTypeSelected(C.TRACK_TYPE_VIDEO),
+            tracks.isTypeSelected(C.TRACK_TYPE_AUDIO),
+        )
     }
 
     override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -619,6 +677,7 @@ class Media3VideoPlayerEngine(
 
     override fun release() {
         handler.removeCallbacks(positionTicker)
+        loopbackDashPreparation = null
         pendingSeekDiagnostic = null
         loudnessEnhancer?.release()
         loudnessEnhancer = null

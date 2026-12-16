@@ -6,6 +6,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.ParserException
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
@@ -73,7 +74,13 @@ class PlaybackMediaSourceTest {
                 ),
             )
             val calls = mutableListOf<Pair<MediaItem, Map<String, String>>>()
+            val primaryPreparation = AniyomiLoopbackDashPreparation(request.requestId)
+            val probeItems = mutableListOf<String>()
             val result = buildPlaybackMediaSource(request, { error("No subtitles requested") }) { item, headers ->
+                if (primaryPreparation.ownsMediaItem(item.mediaId)) {
+                    primaryPreparation.markQualifyingManifest()
+                    probeItems += item.mediaId
+                }
                 calls += item to headers
                 mockk<MediaSource> { every { mediaItem } returns item }
             }
@@ -87,6 +94,17 @@ class PlaybackMediaSourceTest {
             assertSame(secondAudioUri, secondAudio.localConfiguration!!.uri)
             assertNull(firstAudio.localConfiguration!!.mimeType)
             assertSame(video, merged.mediaItem)
+            assertEquals(listOf(request.requestId), probeItems)
+            assertTrue(
+                primaryPreparation.hasNoPlayableTracks(
+                    request.requestId, merged.mediaItem.mediaId, Player.STATE_READY, false, false,
+                ),
+            )
+            assertFalse(
+                primaryPreparation.hasNoPlayableTracks(
+                    request.requestId, merged.mediaItem.mediaId, Player.STATE_READY, false, true,
+                ),
+            )
         } finally {
             unmockkStatic(Uri::class)
         }
