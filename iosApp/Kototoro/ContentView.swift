@@ -300,8 +300,7 @@ struct FavouriteCategoriesView: View {
                 Button("仍然收藏") { save(checkDuplicates: false) }
                     .accessibilityIdentifier("favourite.keepBoth")
             } message: { match in
-                let source = SourcesModel.shared.source(named: match.sourceName)?.title
-                    ?? library.missingSources.first { $0.key == match.sourceName }?.title ?? match.sourceName
+                let source = SourcesModel.shared.favouriteSourceTitle(for: match, missing: library.missingSources)
                 Text("收藏中已有「\(match.title)」（\(source)）。继续保存会保留不同来源的版本。")
             }
             .alert("新建分类", isPresented: $addingCategory) {

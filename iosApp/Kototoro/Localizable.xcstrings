@@ -897,18 +897,18 @@
         }
       }
     },
-    "可能已收藏其他来源的版本 · %@": {
+    "可能已收藏其他来源的版本": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Possible match in favourites · %@"
+            "value": "Possible match in favourites"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "可能已收藏其他來源的版本 · %@"
+            "value": "可能已收藏其他來源的版本"
           }
         }
       }

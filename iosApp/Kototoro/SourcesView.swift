@@ -20,6 +20,14 @@ final class SourcesModel: ObservableObject {
     private var byName: [String: IosSource] = [:]
 
     func source(named name: String) -> IosSource? { byName[name] }
+
+    func favouriteSourceTitle(for item: IosSourceContent, missing: [IosMissingSource]) -> String {
+        item.favouriteSourceTitle(
+            installed: source(named: item.sourceName)?.title,
+            restored: missing.first { $0.key == item.sourceName }?.title
+        )
+    }
+
     @Published private(set) var catalogRevision = 0
     @Published private(set) var extensionError: String?
     @Published private(set) var error: String?

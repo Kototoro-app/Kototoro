@@ -468,6 +468,10 @@ class IosSourceContent internal constructor(
     val metadataSiteTitle: String? get() = metadata?.service?.let(::trackingSiteTitle)
     val id: String get() = value.id.toString()
     val sourceName: String get() = value.source.name
+
+    fun favouriteSourceTitle(installed: String?, restored: String?): String =
+        org.skepsun.kototoro.migration.domain.CrossSourceFavourite.sourceTitle(sourceName, installed, restored)
+
     val contentType: String get() = value.source.contentType
     val mediaKind: String get() = mediaKindOf(value.source.contentType)
     val isLocal: Boolean get() = LocalSourceRuntime.owns(sourceName)

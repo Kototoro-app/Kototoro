@@ -414,16 +414,31 @@ struct SourceWorkDetailsView: View {
 
     @ViewBuilder private var otherSourceNotice: some View {
         if !isFavourite, let saved = savedElsewhere {
-            let source = sources.source(named: saved.sourceName)?.title
-                ?? library.missingSources.first { $0.key == saved.sourceName }?.title ?? saved.sourceName
+            let source = sources.favouriteSourceTitle(for: saved, missing: library.missingSources)
             Button { destinationDetails = saved } label: {
-                HStack {
-                    Label("可能已收藏其他来源的版本 · \(source)", systemImage: "heart.circle")
-                    Spacer()
-                    Image(systemName: "chevron.right").accessibilityHidden(true)
+                HStack(spacing: 10) {
+                    Image(systemName: "heart.fill")
+                        .foregroundStyle(.tint)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("可能已收藏其他来源的版本")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Text(verbatim: source)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.forward")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
                 }
-                .font(.subheadline)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
             .accessibilityIdentifier("details.otherSourceFavourite")
         }
     }
