@@ -202,6 +202,7 @@ final class SourceDetailsEntry: ObservableObject {
     @Published private(set) var detailsError: String?
     @Published private(set) var supplement: IosTrackingSupplement?
     @Published private(set) var supplementError: String?
+    @Published private var separateEntityRails: IosTrackingSupplement?
     /// Automatic tracking-site match when opened from a plain source work without an existing binding.
     @Published private(set) var recommendedTrackingItem: IosTrackingItem?
     @Published private(set) var recommendedTrackingMatches: [IosTrackingItem] = []
@@ -218,6 +219,8 @@ final class SourceDetailsEntry: ObservableObject {
     let matcher: TrackingSourceMatcher
     private var supplementKey: String?
     private var supplementTask: Task<Void, Never>?
+    private var railsKey: String?
+    private var railsToken: UUID?
     private var detailsTask: Task<Void, Never>?
     private var trackingSearchKey: String?
     private var trackingSearchTask: Task<Void, Never>?
@@ -389,6 +392,34 @@ final class SourceDetailsEntry: ObservableObject {
         }
     }
 
+    func people(for item: IosTrackingItem, characters: Bool) -> [IosTrackingPerson] {
+        let key = TrackingEntityTrail.workID(item)
+        if railsKey == key, let rails = separateEntityRails {
+            return characters ? rails.characters : rails.staff
+        }
+        guard supplementKey == item.key else { return [] }
+        return (characters ? supplement?.characters : supplement?.staff) ?? []
+    }
+
+    func loadEntityRails(_ item: IosTrackingItem, tracking: IosTracking) async {
+        guard tracking.supportsSeparateEntityRails(item) else { return }
+        let key = TrackingEntityTrail.workID(item)
+        guard key != railsKey else { return }
+        let token = UUID()
+        railsToken = token
+        let cancellation = IosCancellation()
+        do {
+            let rails = try await withTaskCancellationHandler {
+                try await tracking.entityRails(item: item, cancellation: cancellation)
+            } onCancel: { cancellation.cancel() }
+            guard !Task.isCancelled, railsToken == token else { return }
+            railsKey = key
+            separateEntityRails = rails
+        } catch {
+            // A site can rate-limit or not expose credits for this work. Core supplement stays usable.
+        }
+    }
+
     func beginManualSearch() {
         if sourceQuery.isEmpty, let title = displayed?.title { sourceQuery = title }
         searchingWork = true
@@ -444,6 +475,7 @@ struct TrackingWorkLanding: View {
     @AppStorage("sources.showAdult") private var showAdult = false
     @AppStorage("community_enabled") private var communityEnabled = false
     @State private var relatedSelection: TrackingPreviewSelection?
+    @State private var entitySelection: TrackingEntitySelection?
     @State private var copied = false
 
     init(entry: SourceDetailsEntry, item: IosTrackingItem, tracking: IosTracking) {
@@ -493,7 +525,8 @@ struct TrackingWorkLanding: View {
                         )
                     }
                     infoSection
-                    TrackingSupplementContent(entry: entry, inset: Self.margin) {
+                    TrackingSupplementContent(entry: entry, inset: Self.margin, origin: displayed, tracking: tracking,
+                                              onEntity: { entitySelection = $0 }) {
                         relatedSelection = TrackingPreviewSelection(item: $0, tracking: tracking)
                     } retry: {
                         entry.loadSupplement(item, tracking: tracking, force: true)
@@ -538,7 +571,11 @@ struct TrackingWorkLanding: View {
         .task(id: "\(sources.catalogRevision)|\(sources.runtime != nil)|\(sources.isLoading)|\(entry.checkedBinding)") {
             entry.startMatching(sources, showAdult: showAdult, force: false)
         }
+        .task(id: TrackingEntityTrail.workID(item)) { await entry.loadEntityRails(item, tracking: tracking) }
         .onDisappear { matcher.cancel() }
+        .navigationDestination(item: $entitySelection) { selection in
+            TrackingEntityProfilePage(selection: selection)
+        }
         .navigationDestination(item: $relatedSelection) { selection in
             SourceDetailsView(trackingItem: selection.item, tracking: selection.tracking)
         }
@@ -942,18 +979,25 @@ struct TrackingSupplementContent: View {
     @ObservedObject var entry: SourceDetailsEntry
     /// Horizontal inset of titles and rows: 16 on the scrolling tracking page, 0 inside the details list.
     let inset: CGFloat
+    let origin: IosTrackingItem
+    let tracking: IosTracking
+    let onEntity: (TrackingEntitySelection) -> Void
     let onOpen: (IosTrackingItem) -> Void
     let retry: () -> Void
 
     var body: some View {
-        if let supplement = entry.supplement {
-            VStack(alignment: .leading, spacing: 22) {
-                if !supplement.characters.isEmpty {
-                    TrackingPeopleRow(values: supplement.characters, title: String(localized: "角色与声优"), inset: inset)
-                }
-                if !supplement.staff.isEmpty {
-                    TrackingPeopleRow(values: supplement.staff, title: String(localized: "创作者与制作人员"), inset: inset)
-                }
+        let characters = entry.people(for: origin, characters: true)
+        let staff = entry.people(for: origin, characters: false)
+        VStack(alignment: .leading, spacing: 22) {
+            if !characters.isEmpty {
+                TrackingPeopleRow(values: characters, title: origin.castRailTitle,
+                                  inset: inset, origin: origin, tracking: tracking, character: true, onOpen: onEntity)
+            }
+            if !staff.isEmpty {
+                TrackingPeopleRow(values: staff, title: String(localized: "创作者与制作人员"),
+                                  inset: inset, origin: origin, tracking: tracking, character: false, onOpen: onEntity)
+            }
+            if let supplement = entry.supplement {
                 if !supplement.related.isEmpty {
                     TrackingRelatedRow(values: supplement.related, title: String(localized: "关联作品"),
                                        identifier: "related", inset: inset, onOpen: onOpen)
@@ -962,14 +1006,22 @@ struct TrackingSupplementContent: View {
                     TrackingRelatedRow(values: supplement.recommendations, title: String(localized: "你可能也喜欢"),
                                        identifier: "recommendations", inset: inset, onOpen: onOpen)
                 }
+            } else if let error = entry.supplementError {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(error).font(.caption).foregroundStyle(.secondary)
+                    Button("重试补充资料", action: retry).font(.subheadline)
+                }
+                .padding(.horizontal, inset)
             }
-        } else if let error = entry.supplementError {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(error).font(.caption).foregroundStyle(.secondary)
-                Button("重试补充资料", action: retry).font(.subheadline)
-            }
-            .padding(.horizontal, inset)
         }
+    }
+}
+
+extension IosTrackingItem {
+    // TMDB and Douban cast rows are performers with a role label, not fictional character resources.
+    var castRailRepresentsPeople: Bool { service == 9 || service == 10 }
+    var castRailTitle: String {
+        castRailRepresentsPeople ? String(localized: "演员") : String(localized: "角色与声优")
     }
 }
 
@@ -977,6 +1029,11 @@ struct TrackingPeopleRow: View {
     let values: [IosTrackingPerson]
     let title: String
     let inset: CGFloat
+    let origin: IosTrackingItem
+    let tracking: IosTracking
+    let character: Bool
+    let onOpen: (TrackingEntitySelection) -> Void
+    @Environment(\.trackingEntityTrail) private var trail
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -1007,8 +1064,12 @@ struct TrackingPeopleRow: View {
             }
         }
         .frame(width: 84)
-        if let url = person.url.flatMap(URL.init(string:)) {
-            Link(destination: url) { card }.buttonStyle(.plain)
+        // TMDB and Douban cast rows are performers with a role label, not fictional character resources.
+        let hasCharacterProfile = character && !origin.castRailRepresentsPeople
+        let selection = TrackingEntitySelection(person: person, origin: origin, tracking: tracking,
+                                                character: hasCharacterProfile)
+        if trail.permitsProfile(selection.id) {
+            Button { onOpen(selection) } label: { card.contentShape(.rect) }.buttonStyle(.plain)
         } else {
             card
         }

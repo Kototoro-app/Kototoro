@@ -414,7 +414,9 @@ class TrackingSectionsTest {
             assertEquals("https://www.themoviedb.org/tv/100", details.url)
 
             val supplement = api.supplement(PublicTrackingSite.TMDB, 201L, "VIDEO")
-            assertEquals("主角", supplement.characters.single().name)
+            assertEquals("演员乙", supplement.characters.single().name)
+            assertEquals("主角", supplement.characters.single().role)
+            assertEquals("https://www.themoviedb.org/person/7", supplement.characters.single().url)
             assertEquals("导演丙", supplement.staff.single().name)
             assertEquals(listOf(203L), supplement.recommendations.map { it.item.remoteId })
 

@@ -496,7 +496,7 @@ struct WorkCommunitySection: View {
     @State private var communityError: String?
     @State private var communityRequest = 0
     @State private var revealedSpoilers: Set<String> = []
-    @State private var expandedReviews: Set<String> = []
+    @State private var openedReview: TrackerArticleRoute?
     @State private var showingAllSheet = false
 
     @State private var composingCommunity = false
@@ -588,6 +588,11 @@ struct WorkCommunitySection: View {
                 guard shouldLoadCommunity, let community else { return }
                 await loadCommunityComments(community: community)
             }
+            .sheet(item: $openedReview) { route in
+                NavigationStack {
+                    TrackerArticleReader(route: route, showsClose: true)
+                }
+            }
             .sheet(isPresented: $showingAllSheet) {
                 WorkAllCommentsSheet(
                     content: content,
@@ -610,7 +615,6 @@ struct WorkCommunitySection: View {
                         set: { selectedTab = $0 == 0 ? .tracker : .community; didPickTab = true }
                     ),
                     revealedSpoilers: $revealedSpoilers,
-                    expandedReviews: $expandedReviews,
                     onRetryCommunity: { communityRequest += 1 },
                     onRefreshSupplement: onRefreshSupplement
                 )
@@ -734,13 +738,16 @@ struct WorkCommunitySection: View {
         } else {
             VStack(alignment: .leading, spacing: 10) {
                 ForEach(previewReviews, id: \.id) { review in
-                    trackerReviewCard(review, compact: true)
+                    TrackerReviewCard(review: review, compact: true) {
+                        openedReview = TrackerArticleRoute(review: review, item: item)
+                    }
+                    .padding(.horizontal, inset)
                 }
                 ForEach(previewComments, id: \.id) { thread in
                     trackerCommentCard(thread, item: item, compact: true)
                 }
                 let total = reviews.count + comments.count
-                if reviews.count > previewReviews.count || comments.count > previewComments.count {
+                if reviews.count > previewReviews.count || !comments.isEmpty {
                     Button("查看全部 \(total) 条评论") {
                         showingAllSheet = true
                     }
@@ -787,60 +794,6 @@ struct WorkCommunitySection: View {
     }
 
     @ViewBuilder
-    private func trackerReviewCard(_ review: IosTrackingReview, compact: Bool, horizontalPadding: CGFloat? = nil) -> some View {
-        let expanded = !compact && expandedReviews.contains(review.id)
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                CommunityAuthorAvatar(name: review.author, avatarUrl: review.avatarUrl, size: 24)
-                Text(verbatim: review.author).font(.caption.weight(.semibold)).lineLimit(1)
-                Text("长评")
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(Color(.tertiarySystemFill), in: .capsule)
-                if let postedAt = review.postedAt, !postedAt.isEmpty {
-                    Text(verbatim: postedAt).font(.caption2).foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 0)
-                if let rating = review.rating, rating.floatValue > 0 {
-                    Label(String(format: "%.1f", rating.floatValue), systemImage: "star.fill")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.orange)
-                }
-            }
-            if !review.title.isEmpty {
-                Text(verbatim: review.title).font(.subheadline.weight(.semibold)).lineLimit(compact ? 1 : nil)
-            }
-            if !review.excerpt.isEmpty {
-                Text(verbatim: review.excerpt)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(expanded ? nil : (compact ? 2 : 4))
-                    .textSelection(.enabled)
-            }
-            if !compact {
-                HStack(spacing: 12) {
-                    if review.excerpt.count > 100 {
-                        Button(expanded ? "收起" : "展开") {
-                            if expanded { expandedReviews.remove(review.id) } else { expandedReviews.insert(review.id) }
-                        }
-                        .font(.caption.weight(.medium))
-                    }
-                    if let url = URL(string: review.url), !review.url.isEmpty {
-                        Link(destination: url) {
-                            Label("阅读全文", systemImage: "arrow.up.right.square").font(.caption)
-                        }
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 14))
-        .padding(.horizontal, horizontalPadding ?? inset)
-    }
-
-    @ViewBuilder
     private func trackerCommentCard(_ thread: IosTrackingCommentThread, item: IosTrackingItem, compact: Bool,
                                     horizontalPadding: CGFloat? = nil) -> some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -857,10 +810,9 @@ struct WorkCommunitySection: View {
                             Text(verbatim: postedAt).font(.caption2).foregroundStyle(.secondary)
                         }
                     }
-                    Text(verbatim: thread.content)
-                        .font(.subheadline)
-                        .lineLimit(compact ? 3 : nil)
-                        .textSelection(.enabled)
+                    TrackerDiscussionExcerpt(thread: thread, compact: compact) {
+                        openedReview = TrackerArticleRoute(thread: thread, item: item)
+                    }
                     if !compact, thread.replyTargetId != nil, isLoggedInToTracker,
                        (item.service == 1 || item.service == 2) {
                         Button {
@@ -994,11 +946,11 @@ private struct WorkAllCommentsSheet: View {
     let communityError: String?
     @Binding var selectedTab: Int
     @Binding var revealedSpoilers: Set<String>
-    @Binding var expandedReviews: Set<String>
     let onRetryCommunity: () -> Void
     let onRefreshSupplement: () -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @State private var openedReview: TrackerArticleRoute?
     @State private var composingCommunity = false
     @State private var replyingCommunity: IosCommunityComment?
     @State private var composingTracking = false
@@ -1048,7 +1000,10 @@ private struct WorkAllCommentsSheet: View {
                                     .foregroundStyle(.secondary)
                                     .padding(.horizontal, 16)
                                 ForEach(reviews, id: \.id) { review in
-                                    reviewRow(review)
+                                    TrackerReviewCard(review: review, compact: false) {
+                                        openedReview = TrackerArticleRoute(review: review, item: item)
+                                    }
+                                    .padding(.horizontal, 16)
                                 }
                             }
                             if !trackerComments.isEmpty {
@@ -1110,6 +1065,9 @@ private struct WorkAllCommentsSheet: View {
                     }
                 }
             }
+            .navigationDestination(item: $openedReview) { route in
+                TrackerArticleReader(route: route, showsClose: false)
+            }
             .sheet(isPresented: $composingCommunity, onDismiss: onRetryCommunity) {
                 if let community {
                     CommunityCommentComposer(community: community, content: content,
@@ -1163,52 +1121,6 @@ private struct WorkAllCommentsSheet: View {
         }
     }
 
-    private func reviewRow(_ review: IosTrackingReview) -> some View {
-        let expanded = expandedReviews.contains(review.id)
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                CommunityAuthorAvatar(name: review.author, avatarUrl: review.avatarUrl, size: 24)
-                Text(verbatim: review.author).font(.caption.weight(.semibold)).lineLimit(1)
-                if let postedAt = review.postedAt, !postedAt.isEmpty {
-                    Text(verbatim: postedAt).font(.caption2).foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 0)
-                if let rating = review.rating, rating.floatValue > 0 {
-                    Label(String(format: "%.1f", rating.floatValue), systemImage: "star.fill")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.orange)
-                }
-            }
-            if !review.title.isEmpty {
-                Text(verbatim: review.title).font(.subheadline.weight(.semibold))
-            }
-            if !review.excerpt.isEmpty {
-                Text(verbatim: review.excerpt)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(expanded ? nil : 4)
-                    .textSelection(.enabled)
-            }
-            HStack(spacing: 12) {
-                if review.excerpt.count > 100 {
-                    Button(expanded ? "收起" : "展开") {
-                        if expanded { expandedReviews.remove(review.id) } else { expandedReviews.insert(review.id) }
-                    }
-                    .font(.caption.weight(.medium))
-                }
-                if let url = URL(string: review.url), !review.url.isEmpty {
-                    Link(destination: url) {
-                        Label("阅读全文", systemImage: "arrow.up.right.square").font(.caption)
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 14))
-        .padding(.horizontal, 16)
-    }
-
     private func trackerRow(_ thread: IosTrackingCommentThread, item: IosTrackingItem) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 8) {
@@ -1224,9 +1136,9 @@ private struct WorkAllCommentsSheet: View {
                             Text(verbatim: postedAt).font(.caption2).foregroundStyle(.secondary)
                         }
                     }
-                    Text(verbatim: thread.content)
-                        .font(.subheadline)
-                        .textSelection(.enabled)
+                    TrackerDiscussionExcerpt(thread: thread, compact: false) {
+                        openedReview = TrackerArticleRoute(thread: thread, item: item)
+                    }
                     if thread.replyTargetId != nil, isLoggedInToTracker,
                        (item.service == 1 || item.service == 2) {
                         Button { replyingTracking = thread } label: {
@@ -1301,6 +1213,334 @@ private struct WorkAllCommentsSheet: View {
 }
 
 // MARK: - Helpers & Composers
+
+private struct TrackerArticleRoute: Identifiable, Hashable {
+    let id: String
+    let site: String
+    let isDiscussion: Bool
+    let containsSpoilerMarkup: Bool
+    let hasSpoilerFlag: Bool
+    let author: String
+    let avatarUrl: String?
+    let postedAt: String?
+    let rating: Float?
+    let title: String?
+    let url: String?
+    let body: String?
+    let markdown: Bool
+
+    init(review: IosTrackingReview, item: IosTrackingItem) {
+        site = item.siteTitle
+        id = "review:\(item.service):\(review.id):\(review.url)"
+        isDiscussion = false
+        containsSpoilerMarkup = review.bodyUsesSpoilerMarkup
+        hasSpoilerFlag = review.isSpoiler
+        author = review.author
+        avatarUrl = review.avatarUrl
+        postedAt = review.postedAt
+        rating = review.rating?.floatValue
+        title = review.title
+        url = review.url
+        body = review.body
+        markdown = review.bodyIsMarkdown
+    }
+
+    init(thread: IosTrackingCommentThread, item: IosTrackingItem) {
+        site = item.siteTitle
+        id = "discussion:\(item.service):\(thread.id)"
+        isDiscussion = true
+        containsSpoilerMarkup = thread.bodyUsesSpoilerMarkup
+        hasSpoilerFlag = false
+        author = thread.author
+        avatarUrl = thread.avatarUrl
+        postedAt = thread.postedAt
+        rating = thread.rating?.floatValue
+        title = thread.title
+        url = thread.url
+        body = thread.body
+        markdown = thread.bodyIsMarkdown
+    }
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
+    func hash(into hasher: inout Hasher) { hasher.combine(id) }
+}
+
+private struct TrackerDiscussionExcerpt: View {
+    let thread: IosTrackingCommentThread
+    let compact: Bool
+    let onRead: () -> Void
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var opensReader: Bool {
+        guard let body = thread.body else { return false }
+        let inlineLimit = dynamicTypeSize.isAccessibilitySize ? 40 : 88
+        return max(thread.content.count, body.count) > inlineLimit || body.contains("\n") ||
+            (thread.bodyIsMarkdown && ["**", "__", "](", "`", "> ", "~!"].contains(where: { body.contains($0) }))
+    }
+
+    var body: some View {
+        Text(verbatim: thread.content)
+            .font(.subheadline)
+            .lineLimit(compact || opensReader ? (compact ? 3 : 4) : nil)
+            .textSelection(.enabled)
+        if opensReader {
+            Button(action: onRead) {
+                Label("阅读全文", systemImage: "book")
+            }
+            .font(.subheadline.weight(.medium))
+        } else if thread.body == nil, let link = thread.url, let url = trackerReviewWebURL(link) {
+            Link(destination: url) { Label("查看原文", systemImage: "arrow.up.right.square") }
+                .font(.subheadline.weight(.medium))
+        }
+    }
+}
+
+private func trackerReviewWebURL(_ value: String) -> URL? {
+    guard let parts = URLComponents(string: value),
+          let scheme = parts.scheme?.lowercased(), ["https", "http"].contains(scheme),
+          let host = parts.host, !host.isEmpty, parts.user == nil, parts.password == nil else { return nil }
+    return parts.url
+}
+
+private struct TrackerReviewByline: View {
+    let author: String
+    let avatarUrl: String?
+    let postedAt: String?
+    let rating: Float?
+    var avatarSize: CGFloat = 24
+
+    var body: some View {
+        HStack(spacing: 8) {
+            CommunityAuthorAvatar(name: author, avatarUrl: avatarUrl, size: avatarSize)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: author).font(.subheadline.weight(.semibold))
+                if let postedAt, !postedAt.isEmpty {
+                    Text(verbatim: postedAt).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 4)
+            if let rating, rating > 0 {
+                Label(String(format: "%.1f", rating), systemImage: "star.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.orange)
+            }
+        }
+    }
+}
+
+private struct TrackerReviewCard: View {
+    let review: IosTrackingReview
+    let compact: Bool
+    let onRead: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            TrackerReviewByline(author: review.author, avatarUrl: review.avatarUrl,
+                                    postedAt: review.postedAt, rating: review.rating?.floatValue)
+            if review.isSpoiler {
+                Label("包含剧透", systemImage: "eye.slash")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if !review.title.isEmpty {
+                Text(verbatim: review.title).font(.subheadline.weight(.semibold)).lineLimit(compact ? 1 : 2)
+            }
+            if !review.excerpt.isEmpty {
+                Text(verbatim: review.excerpt).font(.callout).foregroundStyle(.secondary)
+                    .lineLimit(compact ? 2 : 4)
+            }
+            if review.body != nil {
+                Button(action: onRead) {
+                    Label("阅读全文", systemImage: "book")
+                }
+                .font(.subheadline.weight(.medium))
+            } else if let url = trackerReviewWebURL(review.url) {
+                Link(destination: url) {
+                    Label("查看原文", systemImage: "arrow.up.right.square")
+                }
+                .font(.subheadline.weight(.medium))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 14))
+    }
+}
+
+private struct TrackerArticleReader: View {
+    let route: TrackerArticleRoute
+    let showsClose: Bool
+    @Environment(\.dismiss) private var dismiss
+    @State private var revealsFlaggedBody = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                Text(verbatim: route.site)
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(.tint)
+                if let title = route.title, !title.isEmpty, route.body?.hasPrefix(title) != true {
+                    Text(verbatim: title)
+                        .font(.largeTitle.weight(.bold)).accessibilityAddTraits(.isHeader)
+                }
+                TrackerReviewByline(author: route.author, avatarUrl: route.avatarUrl, postedAt: route.postedAt,
+                                    rating: route.rating, avatarSize: 38)
+                Divider()
+                if let body = route.body {
+                    if route.hasSpoilerFlag {
+                        Button { revealsFlaggedBody.toggle() } label: {
+                            if revealsFlaggedBody {
+                                Label("隐藏剧透", systemImage: "eye.slash")
+                            } else {
+                                Label("显示剧透", systemImage: "eye")
+                            }
+                        }
+                        .font(.subheadline.weight(.medium))
+                    }
+                    if !route.hasSpoilerFlag || revealsFlaggedBody {
+                        TrackerArticleText(source: body, markdown: route.markdown, supportsSpoilers: route.containsSpoilerMarkup)
+                            .textSelection(.enabled)
+                    }
+                }
+                if let link = route.url, let url = trackerReviewWebURL(link) {
+                    Divider()
+                    Link(destination: url) {
+                        Label("查看原文", systemImage: "arrow.up.right.square")
+                    }
+                }
+            }
+            .frame(maxWidth: 640, alignment: .leading)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 28)
+            .frame(maxWidth: .infinity)
+        }
+        .navigationTitle(route.isDiscussion ? Text("讨论") : Text("长评"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if showsClose {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭") { dismiss() }
+                }
+            }
+        }
+        .environment(\.openURL, OpenURLAction { url in
+            trackerReviewWebURL(url.absoluteString) == nil ? .discarded : .systemAction
+        })
+    }
+}
+
+private struct TrackerArticleText: View {
+    let source: String
+    let markdown: Bool
+    let supportsSpoilers: Bool
+    @State private var showsSpoilers = false
+
+    var body: some View {
+        if markdown {
+            VStack(alignment: .leading, spacing: 14) {
+                let containsSpoiler = supportsSpoilers && source.contains("~!")
+                if containsSpoiler {
+                    Button { showsSpoilers.toggle() } label: {
+                        if showsSpoilers {
+                            Label("隐藏剧透", systemImage: "eye.slash")
+                        } else {
+                            Label("显示剧透", systemImage: "eye")
+                        }
+                    }
+                    .font(.subheadline.weight(.medium))
+                }
+                let body = containsSpoiler ? spoilerText(reveal: showsSpoilers) : source
+                ForEach(Array(IosTrackingArticleMarkdown.shared.blocks(text: body).enumerated()), id: \.offset) { _, block in
+                    markdownBlock(block)
+                }
+            }
+        } else {
+            Text(verbatim: source).font(.body).lineSpacing(5)
+        }
+    }
+
+    // Provider spoiler syntax is normalized to ~!spoiler!~. An unclosed marker stays hidden to the end.
+    private func spoilerText(reveal: Bool) -> String {
+        var remaining = source[...]
+        var visible = ""
+        while let start = remaining.range(of: "~!") {
+            visible += String(remaining[..<start.lowerBound])
+            remaining = remaining[start.upperBound...]
+            guard let end = remaining.range(of: "!~") else {
+                return visible + (reveal ? String(remaining) : "•••")
+            }
+            visible += reveal ? String(remaining[..<end.lowerBound]) : "•••"
+            remaining = remaining[end.upperBound...]
+        }
+        return visible + String(remaining)
+    }
+
+    @ViewBuilder
+    private func markdownBlock(_ block: IosTrackingReviewBlock) -> some View {
+        switch block.kind {
+        case "heading":
+            styled(block.text)
+                .font(block.depth == 1 ? .title2.bold() : .title3.bold())
+                .accessibilityAddTraits(.isHeader)
+        case "quote":
+            styled(block.text)
+                .foregroundStyle(.secondary)
+                .padding(.leading, 12)
+                .background(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 1.5).fill(.tint).frame(width: 3)
+                }
+        case "list":
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(verbatim: block.marker).foregroundStyle(.secondary)
+                styled(block.text)
+            }
+            .padding(.leading, CGFloat(min(max(block.depth, 0), 6)) * 14)
+        case "rule":
+            Divider()
+        case "code":
+            ScrollView(.horizontal) {
+                Text(verbatim: block.text).font(.system(.footnote, design: .monospaced)).padding(12)
+            }
+            .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 10))
+        case "table":
+            ScrollView(.horizontal) {
+                Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
+                    tableRow(block.header, alignments: block.alignments, header: true)
+                    ForEach(Array(block.rows.enumerated()), id: \.offset) { _, row in
+                        Divider().gridCellUnsizedAxes(.horizontal)
+                        tableRow(row.cells, alignments: block.alignments, header: false)
+                    }
+                }
+            }
+            .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 10))
+        default:
+            styled(block.text)
+        }
+    }
+
+    private func tableRow(_ cells: [String], alignments: [String], header: Bool) -> some View {
+        GridRow {
+            ForEach(Array(cells.enumerated()), id: \.offset) { index, text in
+                let value = index < alignments.count ? alignments[index] : "START"
+                let alignment: HorizontalAlignment = value == "CENTER" ? .center : value == "END" ? .trailing : .leading
+                styled(text)
+                    .font(header ? .subheadline.bold() : .subheadline)
+                    .padding(.horizontal, 10).padding(.vertical, 7)
+                    .frame(maxWidth: 240, alignment: Alignment(horizontal: alignment, vertical: .center))
+                    .gridColumnAlignment(alignment)
+            }
+        }
+    }
+
+    private func styled(_ value: String) -> some View {
+        let options = AttributedString.MarkdownParsingOptions(
+            allowsExtendedAttributes: false, interpretedSyntax: .inlineOnlyPreservingWhitespace,
+            failurePolicy: .returnPartiallyParsedIfPossible
+        )
+        let result = (try? AttributedString(markdown: value, options: options)) ?? AttributedString(value)
+        return Text(result).lineSpacing(5)
+    }
+}
 
 private struct CommunityAuthorAvatar: View {
     let name: String

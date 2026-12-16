@@ -1,5 +1,7 @@
 package org.skepsun.kototoro.ios
 
+import org.skepsun.kototoro.core.ui.markdown.MarkdownBlock
+import org.skepsun.kototoro.core.ui.markdown.parseMarkdownBlocks
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.darwin.Darwin
 import io.ktor.client.engine.ProxyBuilder
@@ -29,6 +31,8 @@ import org.skepsun.kototoro.core.library.decodeTrackingStrings
 import org.skepsun.kototoro.explore.home.BrowseHomeRules
 import org.skepsun.kototoro.tracking.discovery.PublicTrackingApi
 import org.skepsun.kototoro.tracking.discovery.PublicTrackingSite
+import org.skepsun.kototoro.tracking.discovery.TrackingArticleBody
+import org.skepsun.kototoro.tracking.discovery.TrackingArticleFormat
 import org.skepsun.kototoro.tracking.discovery.TrackingCommentReply
 import org.skepsun.kototoro.tracking.discovery.TrackingCommentThread
 import org.skepsun.kototoro.tracking.discovery.TrackingCommunityPage
@@ -36,6 +40,9 @@ import org.skepsun.kototoro.tracking.discovery.TrackingCommunityPost
 import org.skepsun.kototoro.tracking.discovery.TrackingEpisode
 import org.skepsun.kototoro.tracking.discovery.TrackingMetadata
 import org.skepsun.kototoro.tracking.discovery.TrackingPage
+import org.skepsun.kototoro.tracking.discovery.TrackingEntityExternalWork
+import org.skepsun.kototoro.tracking.discovery.TrackingEntityKind
+import org.skepsun.kototoro.tracking.discovery.TrackingEntityProfile
 import org.skepsun.kototoro.tracking.discovery.TrackingPerson
 import org.skepsun.kototoro.tracking.discovery.TrackingRelated
 import org.skepsun.kototoro.tracking.discovery.TrackingReview
@@ -45,6 +52,8 @@ import org.skepsun.kototoro.tracking.discovery.TrackingQuery
 import org.skepsun.kototoro.tracking.discovery.TrackingSeason
 import org.skepsun.kototoro.tracking.domain.TrackingDiscoveryCatalog
 import org.skepsun.kototoro.tracking.domain.TrackingDiscoverySection
+import org.skepsun.kototoro.tracking.discovery.mangaUpdatesArticleMarkdown
+import org.skepsun.kototoro.tracking.discovery.shikimoriArticleMarkdown
 
 interface IosFavouriteSearchListener {
     fun onProgress(completed: Int, total: Int, matched: Int, failed: Int)
@@ -348,6 +357,23 @@ class IosTrackingPerson internal constructor(value: TrackingPerson) {
     val voiceActors = value.voiceActors.map(::IosTrackingPerson)
 }
 
+class IosTrackingEntityExternalWork internal constructor(value: TrackingEntityExternalWork) {
+    val id = value.id
+    val title = value.title
+    val role = value.role
+    val url = value.url
+}
+
+class IosTrackingEntityProfile internal constructor(value: TrackingEntityProfile) {
+    val identity = IosTrackingPerson(value.identity)
+    val aliases = value.aliases
+    val biography = value.biography
+    val people = value.people.map(::IosTrackingPerson)
+    val works = value.works.map(::IosTrackingRelated)
+    val incomplete = value.incomplete
+    val externalWorks = value.externalWorks.map(::IosTrackingEntityExternalWork)
+}
+
 class IosTrackingRelated internal constructor(value: TrackingRelated) {
     val item = IosTrackingItem(value.item)
     val relation = value.relation
@@ -373,20 +399,73 @@ class IosTrackingCommentThread internal constructor(value: TrackingCommentThread
     val content = value.content
     val replies = value.replies.map(::IosTrackingCommentReply)
     val replyTargetId = value.replyTargetId
+    val title = value.title
+    val url = value.url
+    val body = value.body?.renderableText()
+    val bodyIsMarkdown = value.body?.let { it.format != TrackingArticleFormat.PLAIN } == true
+    val bodyUsesSpoilerMarkup = value.body?.usesSpoilerMarkup() == true
 }
 
 class IosTrackingReview internal constructor(value: TrackingReview) {
     val id = value.id
-    val title = value.title
+    val title = value.title.takeUnless { value.isSpoiler }.orEmpty()
     val author = value.author
     val avatarUrl = value.avatarUrl
     val userUrl = value.userUrl
     val postedAt = value.postedAt
-    val excerpt = value.excerpt
+    val excerpt = value.excerpt.takeUnless { value.isSpoiler }.orEmpty()
+    val body = value.body?.renderableText()
+    val bodyIsMarkdown = value.body?.let { it.format != TrackingArticleFormat.PLAIN } == true
+    val bodyUsesSpoilerMarkup = value.body?.usesSpoilerMarkup() == true
     val url = value.url
     val repliesCount = value.repliesCount
     val rating = value.rating
+    val isSpoiler = value.isSpoiler
 }
+
+private fun TrackingArticleBody.renderableText(): String = when (format) {
+    TrackingArticleFormat.SHIKIMORI_BBCODE -> shikimoriArticleMarkdown(text)
+    TrackingArticleFormat.MANGAUPDATES_BBCODE -> mangaUpdatesArticleMarkdown(text)
+    else -> text
+}
+
+private fun TrackingArticleBody.usesSpoilerMarkup(): Boolean = when (format) {
+    TrackingArticleFormat.ANILIST_MARKDOWN, TrackingArticleFormat.SHIKIMORI_BBCODE,
+    TrackingArticleFormat.MANGAUPDATES_BBCODE -> true
+    else -> false
+}
+
+object IosTrackingArticleMarkdown {
+    fun blocks(text: String): List<IosTrackingReviewBlock> = parseMarkdownBlocks(text).map { block ->
+        when (block) {
+            is MarkdownBlock.Heading -> IosTrackingReviewBlock("heading", block.text, block.level)
+            is MarkdownBlock.Paragraph -> IosTrackingReviewBlock("paragraph", block.text)
+            is MarkdownBlock.Quote -> IosTrackingReviewBlock("quote", block.text)
+            is MarkdownBlock.ListItem -> IosTrackingReviewBlock("list", block.text, block.depth, block.marker)
+            is MarkdownBlock.Code -> IosTrackingReviewBlock("code", block.text, marker = block.language.orEmpty())
+            MarkdownBlock.Rule -> IosTrackingReviewBlock("rule", "")
+            is MarkdownBlock.Table -> IosTrackingReviewBlock(
+                "table",
+                "",
+                header = block.header,
+                rows = block.rows.map(::IosTrackingReviewTableRow),
+                alignments = block.alignments.map { it.name },
+            )
+        }
+    }
+}
+
+class IosTrackingReviewBlock internal constructor(
+    val kind: String,
+    val text: String,
+    val depth: Int = 0,
+    val marker: String = "",
+    val header: List<String> = emptyList(),
+    val rows: List<IosTrackingReviewTableRow> = emptyList(),
+    val alignments: List<String> = emptyList(),
+)
+
+class IosTrackingReviewTableRow internal constructor(val cells: List<String>)
 
 class IosTrackingCommunityPost internal constructor(value: TrackingCommunityPost) {
     val id = value.id
@@ -589,6 +668,42 @@ class IosTracking internal constructor(
     @Throws(Exception::class)
     suspend fun supplement(item: IosTrackingItem): IosTrackingSupplement = request {
         IosTrackingSupplement(api.supplement(site(item.service), item.value.remoteId, item.mediaKind, item.remoteType))
+    }
+
+    fun supportsSeparateEntityRails(item: IosTrackingItem): Boolean =
+        item.service in listOf(PublicTrackingSite.KITSU.id, PublicTrackingSite.MAL.id, PublicTrackingSite.MANGAUPDATES.id)
+
+    @Throws(Exception::class)
+    suspend fun entityRails(item: IosTrackingItem, cancellation: IosCancellation): IosTrackingSupplement = request {
+        coroutineScope {
+            val loadJob = coroutineContext.job
+            val registration = cancellation.signal.invokeOnCompletion { loadJob.cancel() }
+            try {
+                IosTrackingSupplement(api.entityRails(site(item.service), item.value.remoteId, item.mediaKind))
+            } finally {
+                registration.dispose()
+            }
+        }
+    }
+
+    @Throws(Exception::class)
+    suspend fun entityProfile(
+        service: Int,
+        character: Boolean,
+        remoteId: String,
+        cancellation: IosCancellation,
+    ): IosTrackingEntityProfile? = request {
+        val id = remoteId.toLongOrNull()?.takeIf { it > 0 } ?: return@request null
+        val kind = if (character) TrackingEntityKind.CHARACTER else TrackingEntityKind.PERSON
+        coroutineScope {
+            val loadJob = coroutineContext.job
+            val registration = cancellation.signal.invokeOnCompletion { loadJob.cancel() }
+            try {
+                api.entityProfile(site(service), kind, id)?.let(::IosTrackingEntityProfile)
+            } finally {
+                registration.dispose()
+            }
+        }
     }
 
     fun supportsCommunity(service: Int, mediaKind: String): Boolean =

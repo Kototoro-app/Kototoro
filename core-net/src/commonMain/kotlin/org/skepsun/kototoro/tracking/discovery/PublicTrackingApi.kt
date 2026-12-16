@@ -98,6 +98,7 @@ class PublicTrackingApi(
     private val bangumi = BangumiDiscoveryApi(client)
     private val additional = AdditionalTrackingApi(client, clientIds)
     private val supplements = TrackingSupplementApi(client, clientIds, ::catalogItem, bangumiBaseUrl)
+    private val entityProfiles = TrackingEntityProfileApi(client, ::catalogItem, bangumiBaseUrl)
     private val bangumiSections = BangumiSections(bangumi, bangumiBaseUrl) { json, kind -> bangumiItem(json, kind) }
     private val anilistSections = AniListSections(additional.http) { json, kind -> anilistItem(json, kind) }
     private val malSections = MalSections(additional.http, additional::mal)
@@ -285,6 +286,21 @@ class PublicTrackingApi(
             else -> supplements.load(site, id, kind)
         }
     }
+
+    /** Optional person data does not block or replace the work's metadata, reviews, or episode list. */
+    suspend fun entityRails(site: PublicTrackingSite, id: Long, kind: String): TrackingSupplement {
+        require(id > 0 && site.supports(kind))
+        val rails = entityProfiles.rails(site, id, kind)
+        return TrackingSupplement(characters = rails.characters, staff = rails.staff)
+    }
+
+    suspend fun entityProfile(site: PublicTrackingSite, kind: TrackingEntityKind, id: Long): TrackingEntityProfile? =
+        if (site == PublicTrackingSite.TMDB && kind == TrackingEntityKind.PERSON) {
+            require(id > 0)
+            if (id > Int.MAX_VALUE) null else tmdbSections.personProfile(id.toInt())
+        } else {
+            entityProfiles.load(site, kind, id)
+        }
 
     fun supportsCommunity(site: PublicTrackingSite, mediaKind: String): Boolean =
         community.supports(site, mediaKind)
