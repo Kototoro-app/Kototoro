@@ -402,7 +402,7 @@ final class SourceDetailsEntry: ObservableObject {
     }
 
     func loadEntityRails(_ item: IosTrackingItem, tracking: IosTracking) async {
-        guard tracking.supportsSeparateEntityRails(item) else { return }
+        guard tracking.supportsSeparateEntityRails(item: item) else { return }
         let key = TrackingEntityTrail.workID(item)
         guard key != railsKey else { return }
         let token = UUID()
