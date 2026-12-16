@@ -25,6 +25,8 @@ import org.skepsun.kototoro.core.ui.compose.HeroCoverSnapshotStore
 import org.skepsun.kototoro.core.ui.compose.HorizontalRailAnimatedVisibility
 import org.skepsun.kototoro.core.ui.compose.LocalNavAnimatedVisibilityScope
 import org.skepsun.kototoro.core.ui.compose.LocalSharedTransitionScope
+import org.skepsun.kototoro.core.ui.compose.listCoverElement
+import org.skepsun.kototoro.core.ui.compose.returningCover
 import org.skepsun.kototoro.core.ui.compose.contentCoverCacheKey
 import org.skepsun.kototoro.core.ui.compose.contentCoverSharedKey
 import org.skepsun.kototoro.core.ui.compose.rememberDeferredContentCoverBounds
@@ -101,10 +103,7 @@ fun UpdatedContentCarousel(
                         .then(
                             if (sharedTransitionScope != null && animatedVisibilityScope != null) {
                                 with(sharedTransitionScope) {
-                                    Modifier.sharedElement(
-                                        rememberSharedContentState(key = sharedElementKey),
-                                        animatedVisibilityScope = animatedVisibilityScope,
-                                    )
+                                    listCoverElement(sharedElementKey, animatedVisibilityScope)
                                 }
                             } else Modifier,
                         ),
@@ -128,6 +127,7 @@ fun UpdatedContentCarousel(
             }
             AsyncImage(
                 model = imageRequest,
+                placeholder = returningCover(sharedElementKey),
                 contentDescription = model.title,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,9 +27,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,7 +40,17 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.LayerOutsets
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.lerp
+import org.skepsun.kototoro.core.ui.compose.ContentCoverCornerRadius
+import org.skepsun.kototoro.core.ui.compose.GlassDetailsMotion
+import org.skepsun.kototoro.core.ui.compose.rememberCoverBounds
+import org.skepsun.kototoro.core.ui.compose.suppressTransitionInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -88,7 +102,6 @@ fun DetailsCoverFrame(
 ) {
     val frameShape = remember { RoundedCornerShape(16.dp) }
     val coverAspectRatio = if (isBookCover) 2f / 3f else 13f / 18f
-    val innerCoverShape = if (isBookCover) RoundedCornerShape(0.dp) else ContentCoverShape
     val context = LocalContext.current
     val sharedTransitionScope = LocalSharedTransitionScope.current
     val animatedVisibilityScope = LocalNavAnimatedVisibilityScope.current
@@ -111,9 +124,16 @@ fun DetailsCoverFrame(
     val snapshotPlaceholder = remember(sharedElementKey) {
         sharedElementKey?.let(HeroCoverSnapshotStore::get)
     }
-    val sharedPlaceholder = cachedPlaceholder ?: snapshotPlaceholder
-    val cachedPainter = rememberDrawablePainter(sharedPlaceholder?.asDrawable(context.resources))
-    val enableSharedElement = sharedElementKey != null &&
+    val reveal = LocalDetailsReveal.current
+    // Prefer the actual tapped thumbnail over a different rendition in the URL cache.
+    val sharedPlaceholder = if (reveal != null) {
+        snapshotPlaceholder ?: cachedPlaceholder
+    } else {
+        cachedPlaceholder ?: snapshotPlaceholder
+    }
+    val drawable = remember(sharedPlaceholder, context) { sharedPlaceholder?.asDrawable(context.resources) }
+    val cachedPainter = rememberDrawablePainter(drawable)
+    val enableSharedElement = reveal == null && sharedElementKey != null &&
         sharedTransitionScope != null &&
         animatedVisibilityScope != null
     var hasResolvedCover by remember(coverModel) { mutableStateOf(false) }
@@ -123,7 +143,77 @@ fun DetailsCoverFrame(
     val shouldFreezeCoverDuringReturn = enableSharedElement &&
         heroTransitionInProgress &&
         heroTransitionPhase == HeroTransitionPhase.ReturningFromDetails
-    val shouldHideResolvedCoverDuringTransition = shouldFreezeCoverDuringReturn
+    // Keep registration outside the loading/success branches. Swapping the shared
+    // node when Coil resolves tears down the overlay in the middle of its flight.
+    val stagedState = if (reveal != null && sharedElementKey != null && sharedTransitionScope != null &&
+        animatedVisibilityScope != null && (sharedPlaceholder != null || coverModel != null)
+    ) {
+        sharedTransitionScope.rememberSharedContentState(sharedElementKey)
+    } else null
+    val host = reveal?.host
+    val savedOriginRadiusDp = rememberSaveable(sharedElementKey) {
+        mutableFloatStateOf(
+            sharedElementKey?.let { host?.originCorners?.get(it)?.value } ?: ContentCoverCornerRadius.value,
+        )
+    }
+    val liveOriginRadius = sharedElementKey?.let { host?.originCorners?.get(it) }
+    if (liveOriginRadius != null && liveOriginRadius.value != savedOriginRadiusDp.floatValue) {
+        SideEffect { savedOriginRadiusDp.floatValue = liveOriginRadius.value }
+    }
+    val originRadius = liveOriginRadius ?: savedOriginRadiusDp.floatValue.dp
+    val morphCorners = stagedState != null && (isBookCover || originRadius != ContentCoverCornerRadius)
+    val innerCoverShape = if (isBookCover || morphCorners) RoundedCornerShape(0.dp) else ContentCoverShape
+    val flight = if (stagedState != null && reveal != null && sharedTransitionScope != null &&
+        animatedVisibilityScope != null
+    ) {
+        with(sharedTransitionScope) {
+            val overlay = reveal.host.overlay
+            DisposableEffect(overlay, stagedState) {
+                overlay.key = sharedElementKey
+                onDispose { if (overlay.key == sharedElementKey) overlay.clear() }
+            }
+            SideEffect {
+                if (overlay.key == sharedElementKey) overlay.painter = cachedPainter.takeIf { sharedPlaceholder != null }
+            }
+            Modifier.sharedElement(
+                stagedState,
+                animatedVisibilityScope,
+                boundsTransform = rememberCoverBounds(animatedVisibilityScope, details = true, host = reveal.host),
+            ).then(
+                if (morphCorners) {
+                    Modifier.graphicsLayer {
+                        val t = GlassDetailsMotion.coverFraction(
+                            (reveal.millis.value / GlassDetailsMotion.CoverMillis).coerceIn(0f, 1f),
+                        )
+                        val start = lerp(originRadius, if (isBookCover) 4.dp else ContentCoverCornerRadius, t)
+                        val end = lerp(originRadius, ContentCoverCornerRadius, t)
+                        shape = RoundedCornerShape(start, end, end, start)
+                        clip = true
+                    }
+                } else Modifier,
+            )
+        }
+    } else Modifier
+    val frame = when {
+        reveal == null -> modifier
+        stagedState == null -> modifier.detailsReveal(RevealGroup.CoverFallback)
+        else -> {
+            fun frameAlpha() = if (stagedState.isMatchFound) 1f else {
+                smoothOpacity(RevealGroup.CoverFallback.fraction(reveal.millis.value))
+            }
+            val isBlocked = remember(reveal, stagedState) {
+                {
+                    // The destination hit target stays put while the artwork flies in the overlay.
+                    if (stagedState.isMatchFound) reveal.millis.value < GlassDetailsMotion.CoverMillis
+                    else GlassDetailsMotion.shouldBlockTransparentInput(frameAlpha())
+                }
+            }
+            modifier.suppressTransitionInput(key = stagedState, isBlocked = isBlocked).graphicsLayer {
+                alpha = frameAlpha()
+                outsets = if (alpha > 0f && alpha < 1f) shadowOutsets else LayerOutsets.Zero
+            }
+        }
+    }
     val shouldShowStableForeground = sharedPlaceholder != null && (
         shouldFreezeCoverDuringEnter ||
             shouldFreezeCoverDuringReturn ||
@@ -132,7 +222,8 @@ fun DetailsCoverFrame(
 
     val coverInner: @Composable () -> Unit = {
         Box(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().then(if (isBookCover) Modifier else flight),
+            propagateMinConstraints = stagedState != null,
             contentAlignment = Alignment.Center,
         ) {
             Box(
@@ -230,12 +321,19 @@ fun DetailsCoverFrame(
                         onState?.invoke(state)
                     },
                 )
-                if (shouldShowStableForeground) {
+                if (shouldShowStableForeground || (stagedState != null && sharedPlaceholder != null)) {
                     androidx.compose.foundation.Image(
                         painter = cachedPainter,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
+                            .then(
+                                if (reveal != null && hasResolvedCover) {
+                                    Modifier.graphicsLayer {
+                                        alpha = 1f - smoothOpacity(RevealGroup.Frame.fraction(reveal.millis.value))
+                                    }
+                                } else Modifier,
+                            )
                             .fillMaxWidth()
                             .aspectRatio(coverAspectRatio)
                             .then(
@@ -272,6 +370,7 @@ fun DetailsCoverFrame(
                 Surface(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
+                        .detailsReveal(RevealGroup.Frame)
                         .padding(8.dp)
                         .then(
                             if (onTopBadgeClick != null) {
@@ -322,6 +421,7 @@ fun DetailsCoverFrame(
                 Surface(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
+                        .detailsReveal(RevealGroup.Frame)
                         .padding(8.dp),
                     shape = RoundedCornerShape(10.dp),
                     color = Color(0xFFD4322C),
@@ -341,38 +441,82 @@ fun DetailsCoverFrame(
     }
     if (isBookCover) {
         val bookShape = remember { RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp, topEnd = 12.dp, bottomEnd = 12.dp) }
-        org.skepsun.kototoro.core.ui.compose.NovelBookCoverFrame(
-            modifier = modifier
-                .tvFocusable(shape = bookShape, enabled = onClick != null, borderWidth = 3.dp, addFocusTarget = false)
-                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-            width = 112.dp,
-        ) {
-            coverInner()
+        val interactions = Modifier
+            .tvFocusable(shape = bookShape, enabled = onClick != null, borderWidth = 3.dp, addFocusTarget = false)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+        if (stagedState != null) {
+            Box(
+                modifier = frame
+                    .width(112.dp)
+                    .aspectRatio(coverAspectRatio)
+                    .then(interactions),
+            ) {
+                // The shadow needs unclipped space behind the image.
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .detailsReveal(RevealGroup.Frame)
+                        .shadow(elevation = 12.dp, shape = bookShape, clip = false),
+                )
+                org.skepsun.kototoro.core.ui.compose.NovelBookCoverFrame(
+                    modifier = Modifier.fillMaxSize().then(flight),
+                    width = Dp.Unspecified,
+                    shape = RectangleShape,
+                    shadowElevation = 0.dp,
+                    showBorder = false,
+                ) {
+                    coverInner()
+                }
+                // Border strokes draw inside the bounds, so opaque artwork must be below them.
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .detailsReveal(RevealGroup.Frame)
+                        .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), bookShape),
+                )
+            }
+        } else {
+            org.skepsun.kototoro.core.ui.compose.NovelBookCoverFrame(
+                modifier = frame.then(interactions),
+                width = 112.dp,
+            ) {
+                coverInner()
+            }
         }
     } else {
+        val interactions = Modifier
+            .tvFocusable(shape = frameShape, enabled = onClick != null, borderWidth = 3.dp, addFocusTarget = false)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+        val surround = Modifier
+            .shadow(
+                elevation = 18.dp,
+                shape = frameShape,
+                ambientColor = Color.Black.copy(alpha = 0.22f),
+                spotColor = Color.Black.copy(alpha = 0.28f),
+            )
+            .then(if (stagedState == null) interactions else Modifier)
+            .background(
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.54f),
+                shape = frameShape,
+            )
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                shape = frameShape,
+            )
         Box(
-            modifier = modifier
+            modifier = frame
                 .width(120.dp)
-                .shadow(
-                    elevation = 18.dp,
-                    shape = frameShape,
-                    ambientColor = Color.Black.copy(alpha = 0.22f),
-                    spotColor = Color.Black.copy(alpha = 0.28f),
-                )
-                .tvFocusable(shape = frameShape, enabled = onClick != null, borderWidth = 3.dp, addFocusTarget = false)
-                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-                .background(
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.54f),
-                    shape = frameShape,
-                )
-                .border(
-                    width = 1.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-                    shape = frameShape,
-                )
-                .padding(4.dp),
+                .then(if (stagedState == null) surround.padding(4.dp) else interactions),
         ) {
-            coverInner()
+            if (stagedState != null) {
+                // The rim lands behind the flying artwork. Its shadow can extend
+                // beyond the frame without clipping the independently drawn cover.
+                Box(Modifier.matchParentSize().detailsReveal(RevealGroup.Frame).then(surround))
+                Box(Modifier.padding(4.dp)) { coverInner() }
+            } else {
+                coverInner()
+            }
         }
     }
 }

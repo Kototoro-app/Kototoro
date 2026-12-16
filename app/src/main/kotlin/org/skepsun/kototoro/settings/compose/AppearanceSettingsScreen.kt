@@ -110,6 +110,7 @@ data class AppearanceSettingsUiState(
     val defaultDetailsTab: Int,
     val searchSuggestionTypes: Set<SearchSuggestionType>,
     val listToDetailsTransition: ListToDetailsTransition,
+    val detailsTransitionSpeedPercent: Int,
     val isListToDetailsTransitionSettingsEnabled: Boolean,
     val isShowLanguagePresetFilter: Boolean,
     val hiddenLanguagePreset: String,
@@ -245,6 +246,7 @@ fun AppearanceSettingsScreen(
     onSearchSuggestionTypesChange: (Set<SearchSuggestionType>) -> Unit,
     onNavConfigClick: () -> Unit,
     onListToDetailsTransitionChange: (ListToDetailsTransition) -> Unit,
+    onDetailsTransitionSpeedChange: (Int) -> Unit,
     onShowLanguagePresetFilterChange: (Boolean) -> Unit,
     onHiddenLanguagePresetChange: (String) -> Unit,
     onShowContentTypeFilterChange: (Boolean) -> Unit,
@@ -1029,6 +1031,23 @@ fun AppearanceSettingsScreen(
                         enabled = state.isListToDetailsTransitionSettingsEnabled,
                         onValueChange = onListToDetailsTransitionChange,
                     )
+                }
+                if (state.interfaceStyle == InterfaceStyle.IOS &&
+                    state.listToDetailsTransition == ListToDetailsTransition.HERO_EXPAND
+                ) {
+                    item {
+                        SettingsSliderPreference(
+                            title = stringResource(R.string.pref_details_transition_speed),
+                            iconRes = R.drawable.ic_timer_run,
+                            value = state.detailsTransitionSpeedPercent,
+                            valueRange = AppSettings.DETAILS_TRANSITION_SPEED_RANGE,
+                            step = 5,
+                            summary = stringResource(R.string.pref_details_transition_speed_summary),
+                            valueText = { "$it%" },
+                            enabled = state.isListToDetailsTransitionSettingsEnabled,
+                            onValueChange = onDetailsTransitionSpeedChange,
+                        )
+                    }
                 }
                 item {
                     SettingsSwitchPreference(

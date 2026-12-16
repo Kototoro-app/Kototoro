@@ -49,6 +49,8 @@ fun ContentPosterCard(
     cellContentPadding: PaddingValues = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
     focusModifier: Modifier = Modifier,
     coverModifier: Modifier = Modifier,
+    coverElementModifier: Modifier = Modifier,
+    overlayModifier: Modifier = Modifier,
     caption: String? = null,
     titleBottomInset: androidx.compose.ui.unit.Dp = 0.dp,
     isFolder: Boolean = false,
@@ -63,6 +65,8 @@ fun ContentPosterCard(
             modifier = Modifier.fillMaxWidth().aspectRatio(style.itemWidth.value / style.posterHeight.value)
                 .then(coverModifier),
             compactOverlay = compactOverlay, titleBottomInset = titleBottomInset, isFolder = isFolder,
+            coverElementModifier = coverElementModifier,
+            overlayModifier = overlayModifier,
             overlays = {
                 if (isSelected) {
                     Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.primary.copy(alpha = .4f)))

@@ -3747,6 +3747,8 @@
     <string name="pref_list_to_details_transition_summary">Choose how the cover morphs when you open a work from a list.</string>
     <string name="pref_list_to_details_transition_hero">Hero expand (default)</string>
     <string name="pref_list_to_details_transition_legacy">Legacy page slide</string>
+    <string name="pref_details_transition_speed">Details transition speed</string>
+    <string name="pref_details_transition_speed_summary" formatted="false">Adjust how fast details open and close. The default is 100%.</string>
     <string name="jar_plugins_updates_available">JAR Plugins have updates available!</string>
     <string name="jar_plugins_update_all">Update All</string>
     <string name="jar_plugins_updating">Updating JAR Plugins...</string>

@@ -15,8 +15,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.onFocusChanged
+import org.skepsun.kototoro.core.ui.compose.GlassDetailsMotion
+import org.skepsun.kototoro.core.ui.compose.LocalGlassDetailsMotion
+import org.skepsun.kototoro.core.ui.compose.suppressTransitionInput
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -65,6 +69,7 @@ internal fun BoxScope.MainTopChrome(
     verticalBarActions: VerticalBarActionsHost?,
     effectiveTopBarOffset: Float,
     chromeAlpha: Float,
+    glassOriginChromeActive: Boolean = false,
     searchOverlayFadeProvider: () -> Float = { 1f },
     onChromeFocusChanged: (Boolean) -> Unit = {},
     onTopBarHeightMeasured: (Int) -> Unit,
@@ -129,6 +134,8 @@ internal fun BoxScope.MainTopChrome(
     topBarStyle: TopBarStyle = TopBarStyle.EXPANDED_SEARCH,
     favoritesTabsPosition: FavoritesTabsPosition = FavoritesTabsPosition.BOTTOM_RAIL,
 ) {
+    val glassMotion = LocalGlassDetailsMotion.current
+    val fadeOriginTopChrome = glassOriginChromeActive && glassMotion != null && !glassMotion.reduced
     val topChromeModifier = Modifier
         .align(if (isLandscapeNavigation) Alignment.TopStart else Alignment.TopCenter)
         .then(if (isLandscapeNavigation) Modifier.fillMaxWidth() else Modifier)
@@ -136,13 +143,26 @@ internal fun BoxScope.MainTopChrome(
             sharedTransitionScope = chromeSharedTransitionScope,
             zIndexInOverlay = 2f,
             renderInOverlay = {
-                heroTransitionInProgress || isDetailsChromeTransitionPending
+                !fadeOriginTopChrome && (heroTransitionInProgress || isDetailsChromeTransitionPending)
             },
         )
+        .suppressTransitionInput(fadeOriginTopChrome)
         .navigationEdgePadding(navigationInsetEdge, visibleStartInsetDp)
         .offset { androidx.compose.ui.unit.IntOffset(0, effectiveTopBarOffset.toInt()) }
         .onFocusChanged { focusState -> onChromeFocusChanged(focusState.hasFocus) }
-        .graphicsLayer { alpha = chromeAlpha * searchOverlayFadeProvider() }
+        .graphicsLayer {
+            val originAlpha = if (fadeOriginTopChrome) {
+                GlassDetailsMotion.originChromeAlpha(glassMotion.revealMillis?.value ?: 0f)
+            } else {
+                1f
+            }
+            compositingStrategy = if (fadeOriginTopChrome) {
+                CompositingStrategy.ModulateAlpha
+            } else {
+                CompositingStrategy.Auto
+            }
+            alpha = chromeAlpha * originAlpha * searchOverlayFadeProvider()
+        }
         .onGloballyPositioned { coords -> onTopBarHeightMeasured(coords.size.height) }
 
     if (

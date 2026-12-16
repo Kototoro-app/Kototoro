@@ -432,6 +432,8 @@ internal fun DetailsHeader(
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                 val sidePosterWidth = (maxWidth * 0.29f).coerceIn(84.dp, 108.dp)
                 VideoHeroHeaderContent(
+                titleModifier = Modifier.detailsReveal(RevealGroup.Title),
+                actionsModifier = { Modifier.detailsReveal(RevealGroup.Metadata) },
                 title = titleForDisplay,
                 alternateTitlesText = alternateTitlesText,
                 metadataSummary = videoMetadataSummary,
@@ -568,6 +570,7 @@ internal fun DetailsHeader(
                 else primaryAuthor.orEmpty()
             }
             NovelHeroHeaderContent(
+                titleModifier = Modifier.detailsReveal(RevealGroup.Title),
                 title = titleForDisplay,
                 authorText = novelAuthorsText,
                 alternateTitlesText = alternateTitlesText,
@@ -746,6 +749,7 @@ internal fun DetailsHeader(
             Column(
                 modifier = Modifier
                     .weight(1f)
+                    .detailsReveal(RevealGroup.Title)
                     .graphicsLayer {
                         val textCollapseProgress = ((collapseProgressProvider() - 0.08f) / 0.44f).coerceIn(0f, 1f)
                         alpha = 1f - textCollapseProgress
@@ -918,6 +922,7 @@ internal fun DetailsHeader(
                     val bounds = coordinates.boundsInRoot()
                     onInfoCardBoundsSync(bounds.top, bounds.bottom)
                 }
+                .detailsReveal(RevealGroup.Metadata)
             val stateFact = DetailsMetaItem(
                 value = stateLabel,
                 label = stringResource(R.string.state),
@@ -985,6 +990,7 @@ internal fun DetailsHeader(
 
         visibleTrackingSuggestion?.let { suggestion ->
             TrackingSuggestionRow(
+                modifier = Modifier.detailsReveal(RevealGroup.Metadata),
                 match = suggestion,
                 onBindClick = { onBindTrackingSuggestion(suggestion) },
                 onOpenClick = { onOpenTrackingSuggestion(suggestion) },
@@ -993,7 +999,10 @@ internal fun DetailsHeader(
         }
 
         if (!showSummaryCards) {
-            DetailsSectionDivider(horizontalPadding = 0.dp, modifier = Modifier.padding(top = 4.dp))
+            DetailsSectionDivider(
+                horizontalPadding = 0.dp,
+                modifier = Modifier.detailsReveal(RevealGroup.Description).padding(top = 4.dp),
+            )
         }
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -1056,7 +1065,11 @@ internal fun DetailsHeader(
                 }
             }
             if (showSummaryCards) {
-                DetailsSummaryCard(panoramaEnabled, summaryCardBackdrop, modifier = Modifier.fillMaxWidth()) {
+                DetailsSummaryCard(
+                    panoramaEnabled,
+                    summaryCardBackdrop,
+                    modifier = Modifier.fillMaxWidth().detailsReveal(RevealGroup.Description),
+                ) {
                     Column(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1064,7 +1077,10 @@ internal fun DetailsHeader(
                     )
                 }
             } else {
-                descriptionContent()
+                Column(
+                    modifier = Modifier.detailsReveal(RevealGroup.Description),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) { descriptionContent() }
             }
             if (!content?.tags.isNullOrEmpty()) {
                 DetailsTagChips(
@@ -1072,7 +1088,7 @@ internal fun DetailsHeader(
                         DetailsTagChip(tag, tag.title, highlighted = isSensitiveDetailsTag(tag))
                     },
                     onTagClick = onTagClick,
-                    modifier = Modifier.padding(top = 4.dp),
+                    modifier = Modifier.padding(top = 4.dp).detailsReveal(RevealGroup.Tags),
                     outlined = showSummaryCards,
                 )
             }

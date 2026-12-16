@@ -18,6 +18,11 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import org.skepsun.kototoro.core.ui.compose.GlassDetailsMotion
+import org.skepsun.kototoro.core.ui.compose.LocalGlassDetailsMotion
+import org.skepsun.kototoro.core.ui.compose.suppressTransitionInput
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -135,6 +140,7 @@ internal fun BoxScope.MainBottomChrome(
     chromeSharedTransitionScope: SharedTransitionScope?,
     heroTransitionInProgress: Boolean,
     isDetailsChromeTransitionPending: Boolean,
+    glassOriginChromeActive: Boolean = false,
     // Lambda, not a Float: chatty scroll offsets must be read in the layout phase below, never in
     // composition of the caller (which wraps the whole shell).
     effectiveBottomNavOffset: () -> Float,
@@ -156,6 +162,8 @@ internal fun BoxScope.MainBottomChrome(
     expandedContinueBarGapPx: Float = 0f,
 ) {
     val isTvPresentation = LocalUiPresentationConfig.current.isTv
+    val glassMotion = LocalGlassDetailsMotion.current
+    val fadeOriginBottomChrome = glassOriginChromeActive && glassMotion != null && !glassMotion.reduced
     val usesMorphingContinueBar = floatingContinueBar != null && floatingContinueBarCollapseProgress != null
     Box(
         modifier = Modifier
@@ -172,9 +180,19 @@ internal fun BoxScope.MainBottomChrome(
                 sharedTransitionScope = chromeSharedTransitionScope,
                 zIndexInOverlay = 1f,
                 renderInOverlay = {
-                    heroTransitionInProgress || isDetailsChromeTransitionPending
+                    !fadeOriginBottomChrome && (heroTransitionInProgress || isDetailsChromeTransitionPending)
                 },
             )
+            .suppressTransitionInput(fadeOriginBottomChrome)
+            .graphicsLayer {
+                if (fadeOriginBottomChrome) {
+                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                    alpha = GlassDetailsMotion.originChromeAlpha(glassMotion.revealMillis?.value ?: 0f)
+                } else {
+                    compositingStrategy = CompositingStrategy.Auto
+                    alpha = 1f
+                }
+            }
             .then(
                 if (isLandscapeNavigation) {
                     Modifier.pointerInteropFilter { event ->

@@ -25,6 +25,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.material3.MaterialTheme
@@ -86,6 +87,7 @@ import org.skepsun.kototoro.core.nav.PendingDetailsNavigation
 import org.skepsun.kototoro.main.ui.navigation3.toDetailsOriginOrNull
 import org.skepsun.kototoro.core.ui.compose.LocalSharedTransitionScope
 import org.skepsun.kototoro.core.ui.compose.LocalNavAnimatedVisibilityScope
+import org.skepsun.kototoro.core.ui.compose.LocalGlassDetailsMotion
 import org.skepsun.kototoro.core.ui.compose.LocalLiquidGlassBackdrop
 import org.skepsun.kototoro.core.ui.compose.LocalLiquidGlassLayerBackdrop
 import org.skepsun.kototoro.core.ui.compose.RouteLiquidGlassBackdrop
@@ -258,7 +260,12 @@ fun MainShellScene(
     val appRouter = remember(activity) { activity.router }
     val mainActivity = activity as? MainActivity
     val rootView = LocalView.current
-    val isMainShellRouteVisible = mainNavState.currentStack().lastOrNull() is TopLevelNavKey
+    val stack = mainNavState.currentStack()
+    val isMainShellRouteVisible = stack.lastOrNull() is TopLevelNavKey
+    // The shell still owns the same recorded scene under a direct details push.
+    // Clearing and republishing its backdrop invalidates every shell local at handoff.
+    val keepShellBackdrop = LocalGlassDetailsMotion.current?.reduced == false &&
+        stack.lastOrNull() is DetailsNavKey && stack.getOrNull(stack.lastIndex - 1) is TopLevelNavKey
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val displayCutoutPadding = WindowInsets.displayCutout.asPaddingValues()
@@ -294,7 +301,7 @@ fun MainShellScene(
         val useLiquidGlass = LocalInterfaceStyle.current == InterfaceStyle.IOS
         RouteLiquidGlassBackdrop(
             ownerKey = shellBackdropOwnerKey,
-            active = isMainShellRouteVisible,
+            active = isMainShellRouteVisible || keepShellBackdrop,
         ) { layerBackdrop ->
             // iOS already records the page for its glass; Material records it only for the edge blur.
             val glassPrefs = LocalGlassPrefs.current
@@ -329,7 +336,12 @@ fun MainShellScene(
                     sourceModifier = Modifier
                         .then(
                             if (recordedLayer != null) {
-                                Modifier.layerBackdrop(recordedLayer)
+                                // Backdrop draws its child once on screen and once into its capture.
+                                // Let both use the same recorded scene during shared navigation.
+                                val capture = Modifier.layerBackdrop(recordedLayer)
+                                if (LocalGlassDetailsMotion.current?.reduced == false) {
+                                    capture.graphicsLayer { }
+                                } else capture
                             } else {
                                 Modifier
                             },

@@ -1,6 +1,7 @@
 package org.skepsun.kototoro.core.ui.compose
 
 import androidx.compose.runtime.ProvidableCompositionLocal
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 
 enum class HeroTransitionPhase {
@@ -15,5 +16,7 @@ val LocalHeroTransitionInProgress: ProvidableCompositionLocal<Boolean> =
 val LocalHeroReturnTransitionInProgress: ProvidableCompositionLocal<Boolean> =
     staticCompositionLocalOf { false }
 
+// Phase changes at both ends of navigation. Invalidate only the carousel and
+// cover that consume it instead of recomposing every route in the NavDisplay.
 val LocalHeroTransitionPhase: ProvidableCompositionLocal<HeroTransitionPhase> =
-    staticCompositionLocalOf { HeroTransitionPhase.Idle }
+    compositionLocalOf { HeroTransitionPhase.Idle }

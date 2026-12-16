@@ -34,6 +34,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -44,6 +45,13 @@ import androidx.compose.ui.unit.sp
 import org.skepsun.kototoro.core.ui.adaptive.tvFocusable
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderPanelIcons
 
+private val DefaultNovelBookCoverShape = RoundedCornerShape(
+    topStart = 4.dp,
+    bottomStart = 4.dp,
+    topEnd = 12.dp,
+    bottomEnd = 12.dp,
+)
+
 /**
  * Wraps a novel's 2:3 book cover with a subtle left spine crease and page-edge shadow so it reads
  * distinctly as a bound book rather than a manga gallery card.
@@ -52,15 +60,17 @@ import org.skepsun.kototoro.reader.ui.compose.design.ReaderPanelIcons
 fun NovelBookCoverFrame(
     modifier: Modifier = Modifier,
     width: Dp = 112.dp,
+    shape: Shape = DefaultNovelBookCoverShape,
+    shadowElevation: Dp = 12.dp,
+    showBorder: Boolean = true,
     coverContent: @Composable BoxScope.() -> Unit,
 ) {
-    val shape = RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp, topEnd = 12.dp, bottomEnd = 12.dp)
     val widthModifier = if (width != Dp.Unspecified && width > 0.dp) Modifier.width(width) else Modifier
     Surface(
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f),
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-        shadowElevation = 12.dp,
+        border = if (showBorder) BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)) else null,
+        shadowElevation = shadowElevation,
         modifier = modifier
             .then(widthModifier)
             .aspectRatio(2f / 3f),
@@ -125,6 +135,7 @@ fun NovelHeroHeaderContent(
     titleExtraSlot: (@Composable () -> Unit)? = null,
     sourceChipsSlot: @Composable () -> Unit = {},
     quickActionsSlot: @Composable () -> Unit = {},
+    titleModifier: Modifier = Modifier,
 ) {
     Row(
         modifier = modifier
@@ -136,7 +147,7 @@ fun NovelHeroHeaderContent(
         coverSlot()
 
         Column(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).then(titleModifier),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             if (titleExtraSlot != null) {

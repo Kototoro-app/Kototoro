@@ -74,6 +74,8 @@ fun VideoHeroHeaderContent(
     primaryPlayAction: @Composable () -> Unit = {},
     quickActions: @Composable () -> Unit = {},
     sidePosterSlot: (@Composable () -> Unit)? = null,
+    titleModifier: Modifier = Modifier,
+    actionsModifier: @Composable () -> Modifier = { Modifier },
 ) {
     var isTitleExpanded by rememberSaveable(title) { mutableStateOf(false) }
     var canExpandTitle by remember(title) { mutableStateOf(false) }
@@ -121,7 +123,7 @@ fun VideoHeroHeaderContent(
             val contentHorizontalAlignment = if (hasSidePoster) Alignment.Start else Alignment.CenterHorizontally
             val titleBlock: @Composable (Modifier) -> Unit = { blockModifier ->
                 Column(
-                    modifier = blockModifier,
+                    modifier = blockModifier.then(titleModifier),
                     horizontalAlignment = contentHorizontalAlignment,
                     verticalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
@@ -227,7 +229,7 @@ fun VideoHeroHeaderContent(
             }
 
             FlowRow(
-                modifier = Modifier
+                modifier = actionsModifier()
                     .widthIn(max = 560.dp)
                     .fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, contentHorizontalAlignment),
@@ -237,7 +239,7 @@ fun VideoHeroHeaderContent(
             }
 
             Box(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = actionsModifier().fillMaxWidth(),
                 contentAlignment = Alignment.Center,
             ) {
                 primaryPlayAction()
@@ -274,7 +276,7 @@ fun VideoHeroHeaderContent(
         }
 
         FlowRow(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = actionsModifier().fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {

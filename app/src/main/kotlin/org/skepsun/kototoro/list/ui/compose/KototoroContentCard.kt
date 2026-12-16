@@ -97,6 +97,10 @@ import org.skepsun.kototoro.core.ui.compose.rememberResolvedContentSource
 import org.skepsun.kototoro.core.ui.compose.rememberSafePainter
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import org.skepsun.kototoro.core.ui.compose.LocalSharedTransitionScope
+import org.skepsun.kototoro.core.ui.compose.LocalGlassDetailsMotion
+import org.skepsun.kototoro.core.ui.compose.listCoverElement
+import org.skepsun.kototoro.core.ui.compose.listCoverOverlayAlpha
+import org.skepsun.kototoro.core.ui.compose.returningCover
 import org.skepsun.kototoro.core.ui.compose.LocalNavAnimatedVisibilityScope
 import org.skepsun.kototoro.core.ui.compose.contentCoverCacheKey
 import org.skepsun.kototoro.core.ui.compose.HeroCoverSnapshotStore
@@ -284,9 +288,13 @@ fun KototoroContentCardGrid(
     }
     val sharedTransitionScope = LocalSharedTransitionScope.current
     val animatedVisibilityScope = LocalNavAnimatedVisibilityScope.current
+    val glassMotion = LocalGlassDetailsMotion.current
     val sharedKey = remember(item.id, sharedElementInstanceKey) {
         contentListSharedElementKey(item, sharedElementInstanceKey)
     }
+    val sharedState = if (sharedTransitionEnabled && sharedTransitionScope != null && animatedVisibilityScope != null) {
+        with(sharedTransitionScope) { rememberSharedContentState(sharedKey) }
+    } else null
 
     val isIosStyle = LocalInterfaceStyle.current == InterfaceStyle.IOS
     val cardShape = RoundedCornerShape(posterStyle.cornerRadius)
@@ -322,26 +330,17 @@ fun KototoroContentCardGrid(
         compactOverlay = compactOverlay,
         titleBottomInset = titleBottomInset,
         isFolder = renderModel.folderSize > 0,
-        coverModifier = Modifier
-            .then(
-                if (sharedTransitionEnabled) {
-                    Modifier.onGloballyPositioned { coordinates ->
-                        coverBounds.updateCoordinates(coordinates)
-                    }
-                } else Modifier,
-            )
-            .then(
-                if (sharedTransitionEnabled && sharedTransitionScope != null && animatedVisibilityScope != null) {
-                    with(sharedTransitionScope) {
-                        Modifier.sharedElement(
-                            rememberSharedContentState(
-                                key = sharedKey,
-                            ),
-                            animatedVisibilityScope = animatedVisibilityScope,
-                        )
-                    }
-                } else Modifier,
-            ),
+        coverModifier = if (sharedTransitionEnabled) {
+            Modifier.onGloballyPositioned { coordinates ->
+                coverBounds.updateCoordinates(coordinates)
+            }
+        } else Modifier,
+        coverElementModifier = if (sharedState != null && sharedTransitionScope != null && animatedVisibilityScope != null) {
+            with(sharedTransitionScope) {
+                listCoverElement(sharedKey, animatedVisibilityScope, cardRadius, state = sharedState)
+            }
+        } else Modifier,
+        overlayModifier = Modifier.listCoverOverlayAlpha(sharedState, sharedKey, glassMotion),
         cover = {
             ContentCardCoverOrFolderCollage(
                 context = context,
@@ -466,9 +465,13 @@ fun KototoroContentCardList(
     val badgeMetrics = remember { contentCardBadgeMetricsFor(48.dp) }
     val sharedTransitionScope = LocalSharedTransitionScope.current
     val animatedVisibilityScope = LocalNavAnimatedVisibilityScope.current
+    val glassMotion = LocalGlassDetailsMotion.current
     val sharedKey = remember(item.id, sharedElementInstanceKey) {
         contentListSharedElementKey(item, sharedElementInstanceKey)
     }
+    val sharedState = if (sharedTransitionEnabled && sharedTransitionScope != null && animatedVisibilityScope != null) {
+        with(sharedTransitionScope) { rememberSharedContentState(sharedKey) }
+    } else null
     val isIosStyle = LocalInterfaceStyle.current == InterfaceStyle.IOS
     val cardShape = RoundedCornerShape(16.dp)
     val tvFocusModifier = rememberTvContentCardFocusModifier(cardShape, focusRequester, onFocused)
@@ -493,18 +496,6 @@ fun KototoroContentCardList(
                             }
                         } else Modifier,
                     )
-                    .then(
-                        if (sharedTransitionEnabled && sharedTransitionScope != null && animatedVisibilityScope != null) {
-                            with(sharedTransitionScope) {
-                                Modifier.sharedElement(
-                                    rememberSharedContentState(
-                                        key = sharedKey,
-                                    ),
-                                    animatedVisibilityScope = animatedVisibilityScope,
-                                )
-                            }
-                        } else Modifier,
-                    )
                     .clip(CompactContentCoverShape)
                     .background(MaterialTheme.colorScheme.surfaceVariant)
                     .border(
@@ -513,36 +504,60 @@ fun KototoroContentCardList(
                         shape = CompactContentCoverShape,
                     )
             ) {
-                ContentCardCoverOrFolderCollage(
-                    context = context,
-                    renderModel = renderModel,
-                    coverRequest = coverRequest,
-                    sharedKey = sharedKey,
-                    sharedTransitionEnabled = sharedTransitionEnabled,
-                )
-                ContentCardCoverBadges(
-                    prefs = resolvedUiPrefs,
-                    item = renderModel,
-                    sourceMetadata = sourceMetadata,
-                    metrics = badgeMetrics,
-                    edgePadding = 2.dp,
-                )
-                when (resolvedUiPrefs.cardProgressStyle) {
-                    CardProgressStyle.BOTTOM_BAR -> {
-                        if (renderModel.progress != null) {
-                            ContentCardBottomProgressBar(
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .then(
+                            if (sharedState != null && sharedTransitionScope != null && animatedVisibilityScope != null) {
+                                with(sharedTransitionScope) {
+                                    listCoverElement(
+                                        sharedKey,
+                                        animatedVisibilityScope,
+                                        CompactContentCoverCornerRadius,
+                                        state = sharedState,
+                                    )
+                                }
+                            } else Modifier,
+                        )
+                        .clip(CompactContentCoverShape),
+                ) {
+                    ContentCardCoverOrFolderCollage(
+                        context = context,
+                        renderModel = renderModel,
+                        coverRequest = coverRequest,
+                        sharedKey = sharedKey,
+                        sharedTransitionEnabled = sharedTransitionEnabled,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .listCoverOverlayAlpha(sharedState, sharedKey, glassMotion),
+                ) {
+                    ContentCardCoverBadges(
+                        prefs = resolvedUiPrefs,
+                        item = renderModel,
+                        sourceMetadata = sourceMetadata,
+                        metrics = badgeMetrics,
+                        edgePadding = 2.dp,
+                    )
+                    when (resolvedUiPrefs.cardProgressStyle) {
+                        CardProgressStyle.BOTTOM_BAR -> {
+                            if (renderModel.progress != null) {
+                                ContentCardBottomProgressBar(
+                                    progress = renderModel.progress,
+                                    modifier = Modifier.align(Alignment.BottomCenter),
+                                )
+                            }
+                        }
+                        CardProgressStyle.CIRCULAR_BADGE -> {
+                            ContentCardCoverProgressIndicator(
                                 progress = renderModel.progress,
-                                modifier = Modifier.align(Alignment.BottomCenter),
+                                hasBottomRightBadge = false,
+                                metrics = badgeMetrics,
+                                modifier = Modifier.align(Alignment.BottomEnd),
                             )
                         }
-                    }
-                    CardProgressStyle.CIRCULAR_BADGE -> {
-                        ContentCardCoverProgressIndicator(
-                            progress = renderModel.progress,
-                            hasBottomRightBadge = false,
-                            metrics = badgeMetrics,
-                            modifier = Modifier.align(Alignment.BottomEnd),
-                        )
                     }
                 }
             }
@@ -831,9 +846,13 @@ fun KototoroContentCardDetailedList(
     val badgeMetrics = remember { contentCardBadgeMetricsFor(80.dp) }
     val sharedTransitionScope = LocalSharedTransitionScope.current
     val animatedVisibilityScope = LocalNavAnimatedVisibilityScope.current
+    val glassMotion = LocalGlassDetailsMotion.current
     val sharedKey = remember(item.id, sharedElementInstanceKey) {
         contentListSharedElementKey(item, sharedElementInstanceKey)
     }
+    val sharedState = if (sharedTransitionEnabled && sharedTransitionScope != null && animatedVisibilityScope != null) {
+        with(sharedTransitionScope) { rememberSharedContentState(sharedKey) }
+    } else null
     val isIosStyle = LocalInterfaceStyle.current == InterfaceStyle.IOS
     val cardShape = RoundedCornerShape(16.dp)
     val tvFocusModifier = rememberTvContentCardFocusModifier(cardShape, focusRequester, onFocused)
@@ -877,18 +896,6 @@ fun KototoroContentCardDetailedList(
                             }
                         } else Modifier,
                     )
-                    .then(
-                        if (sharedTransitionEnabled && sharedTransitionScope != null && animatedVisibilityScope != null) {
-                            with(sharedTransitionScope) {
-                                Modifier.sharedElement(
-                                    rememberSharedContentState(
-                                        key = sharedKey,
-                                    ),
-                                    animatedVisibilityScope = animatedVisibilityScope,
-                                )
-                            }
-                        } else Modifier,
-                    )
                     .clip(ContentCoverShape)
                     .background(MaterialTheme.colorScheme.surfaceVariant)
                     .border(
@@ -897,36 +904,55 @@ fun KototoroContentCardDetailedList(
                         shape = ContentCoverShape,
                     )
             ) {
-                ContentCardCoverOrFolderCollage(
-                    context = context,
-                    renderModel = renderModel,
-                    coverRequest = coverRequest,
-                    sharedKey = sharedKey,
-                    sharedTransitionEnabled = sharedTransitionEnabled,
-                )
-                ContentCardCoverBadges(
-                    prefs = resolvedUiPrefs,
-                    item = renderModel,
-                    sourceMetadata = sourceMetadata,
-                    metrics = badgeMetrics,
-                    edgePadding = 4.dp,
-                )
-                when (resolvedUiPrefs.cardProgressStyle) {
-                    CardProgressStyle.BOTTOM_BAR -> {
-                        if (renderModel.progress != null) {
-                            ContentCardBottomProgressBar(
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .then(
+                            if (sharedState != null && sharedTransitionScope != null && animatedVisibilityScope != null) {
+                                with(sharedTransitionScope) {
+                                    listCoverElement(sharedKey, animatedVisibilityScope, state = sharedState)
+                                }
+                            } else Modifier,
+                        )
+                        .clip(ContentCoverShape),
+                ) {
+                    ContentCardCoverOrFolderCollage(
+                        context = context,
+                        renderModel = renderModel,
+                        coverRequest = coverRequest,
+                        sharedKey = sharedKey,
+                        sharedTransitionEnabled = sharedTransitionEnabled,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .listCoverOverlayAlpha(sharedState, sharedKey, glassMotion),
+                ) {
+                    ContentCardCoverBadges(
+                        prefs = resolvedUiPrefs,
+                        item = renderModel,
+                        sourceMetadata = sourceMetadata,
+                        metrics = badgeMetrics,
+                        edgePadding = 4.dp,
+                    )
+                    when (resolvedUiPrefs.cardProgressStyle) {
+                        CardProgressStyle.BOTTOM_BAR -> {
+                            if (renderModel.progress != null) {
+                                ContentCardBottomProgressBar(
+                                    progress = renderModel.progress,
+                                    modifier = Modifier.align(Alignment.BottomCenter),
+                                )
+                            }
+                        }
+                        CardProgressStyle.CIRCULAR_BADGE -> {
+                            ContentCardCoverProgressIndicator(
                                 progress = renderModel.progress,
-                                modifier = Modifier.align(Alignment.BottomCenter),
+                                hasBottomRightBadge = false,
+                                metrics = badgeMetrics,
+                                modifier = Modifier.align(Alignment.BottomEnd),
                             )
                         }
-                    }
-                    CardProgressStyle.CIRCULAR_BADGE -> {
-                        ContentCardCoverProgressIndicator(
-                            progress = renderModel.progress,
-                            hasBottomRightBadge = false,
-                            metrics = badgeMetrics,
-                            modifier = Modifier.align(Alignment.BottomEnd),
-                        )
                     }
                 }
             }
@@ -1174,6 +1200,7 @@ private fun BoxScope.ContentCardCoverImage(
     }
     AsyncImage(
         model = coverRequest,
+        placeholder = returningCover(sharedKey),
         contentDescription = contentDescription,
         contentScale = ContentScale.Crop,
         modifier = Modifier.matchParentSize(),

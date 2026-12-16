@@ -38,6 +38,8 @@ import org.skepsun.kototoro.core.ui.compose.HorizontalRailAnimatedVisibility
 import org.skepsun.kototoro.core.ui.compose.ContentCoverShape
 import org.skepsun.kototoro.core.ui.compose.LocalNavAnimatedVisibilityScope
 import org.skepsun.kototoro.core.ui.compose.LocalSharedTransitionScope
+import org.skepsun.kototoro.core.ui.compose.listCoverElement
+import org.skepsun.kototoro.core.ui.compose.returningCover
 import org.skepsun.kototoro.core.ui.compose.rememberRailAnimationFactor
 import org.skepsun.kototoro.core.ui.compose.compactPosterRailCardStyle
 import org.skepsun.kototoro.core.ui.compose.contentCoverSharedKey
@@ -169,10 +171,7 @@ private fun DiscoverPosterCard(
                 .then(
                     if (sharedTransitionScope != null && animatedVisibilityScope != null) {
                         with(sharedTransitionScope) {
-                            Modifier.sharedElement(
-                                rememberSharedContentState(key = sharedElementKey),
-                                animatedVisibilityScope = animatedVisibilityScope,
-                            )
+                            listCoverElement(sharedElementKey, animatedVisibilityScope)
                         }
                     } else {
                         Modifier
@@ -186,6 +185,7 @@ private fun DiscoverPosterCard(
         ) {
             AsyncImage(
                 model = imageRequest,
+                placeholder = returningCover(sharedElementKey),
                 contentDescription = model.title,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.matchParentSize(),

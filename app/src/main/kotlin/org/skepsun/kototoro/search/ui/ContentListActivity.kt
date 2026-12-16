@@ -49,6 +49,10 @@ import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.observeAsState
 import org.skepsun.kototoro.core.ui.BaseComposeActivity
 import org.skepsun.kototoro.core.ui.compose.LocalNavAnimatedVisibilityScope
+import org.skepsun.kototoro.core.ui.compose.currentAnimatorScale
+import org.skepsun.kototoro.core.ui.compose.rememberGlassDetailsMotion
+import org.skepsun.kototoro.core.ui.compose.LocalGlassDetailsMotion
+import org.skepsun.kototoro.core.ui.theme.LocalInterfaceStyle
 import org.skepsun.kototoro.core.ui.compose.LocalSharedTransitionScope
 import org.skepsun.kototoro.core.ui.compose.contentCoverSharedKey
 import org.skepsun.kototoro.core.util.ext.getParcelableExtraCompat
@@ -108,6 +112,16 @@ class ContentListActivity : BaseComposeActivity(), FilterCoordinator.Owner {
     private fun ContentListNavHost() {
         val appRouter = router
         val settings = remember(applicationContext) { AppSettings(applicationContext) }
+        val style = LocalInterfaceStyle.current
+        val preference = settings.observeAsState(AppSettings.KEY_LIST_TO_DETAILS_TRANSITION) {
+            listToDetailsTransition
+        }.value
+        val animatorScale = currentAnimatorScale()
+        val reduced = settings.observeAsState(AppSettings.KEY_REDUCED_VISUAL_EFFECTS) {
+            isReducedVisualEffectsEnabled
+        }.value || animatorScale == 0f
+        val motion = rememberGlassDetailsMotion(settings, style, preference, reduced, animatorScale)
+        val preset = motion?.let(KototoroMotionCatalog::glassDetails) ?: KototoroMotionCatalog.legacySlide
         val isSharedElementTransitionsEnabled =
             settings.observeAsState(AppSettings.KEY_SHARED_ELEMENT_TRANSITIONS) {
                 isSharedElementTransitionsEnabled
@@ -135,7 +149,10 @@ class ContentListActivity : BaseComposeActivity(), FilterCoordinator.Owner {
         ) {
             SharedTransitionLayout {
                 CompositionLocalProvider(
-                    LocalSharedTransitionScope provides if (isSharedElementTransitionsEnabled) {
+                    LocalGlassDetailsMotion provides motion,
+                    LocalSharedTransitionScope provides if (motion?.reduced == false ||
+                        (motion == null && isSharedElementTransitionsEnabled)
+                    ) {
                         this@SharedTransitionLayout
                     } else {
                         null
@@ -198,9 +215,9 @@ class ContentListActivity : BaseComposeActivity(), FilterCoordinator.Owner {
                         sceneStrategies = listOf(remember { SinglePaneSceneStrategy<ContentListRouteKey>() }),
                         sceneDecoratorStrategies = emptyList<SceneDecoratorStrategy<ContentListRouteKey>>(),
                         sharedTransitionScope = LocalSharedTransitionScope.current,
-                        transitionSpec = { KototoroMotionCatalog.legacySlide.enter(this) },
-                        popTransitionSpec = { KototoroMotionCatalog.legacySlide.pop(this) },
-                        predictivePopTransitionSpec = { progress -> KototoroMotionCatalog.legacySlide.predictivePop(this, progress) },
+                        transitionSpec = { preset.enter(this) },
+                        popTransitionSpec = { preset.pop(this) },
+                        predictivePopTransitionSpec = { progress -> preset.predictivePop(this, progress) },
                         onBack = { popContentListDetails(navBackStack) },
                     )
                 }

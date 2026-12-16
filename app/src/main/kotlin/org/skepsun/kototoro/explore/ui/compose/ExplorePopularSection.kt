@@ -45,6 +45,8 @@ import org.skepsun.kototoro.core.ui.compose.rememberRailAnimationFactor
 import org.skepsun.kototoro.core.ui.compose.LocalHeroTransitionInProgress
 import org.skepsun.kototoro.core.ui.compose.LocalNavAnimatedVisibilityScope
 import org.skepsun.kototoro.core.ui.compose.LocalSharedTransitionScope
+import org.skepsun.kototoro.core.ui.compose.listCoverElement
+import org.skepsun.kototoro.core.ui.compose.returningCover
 import org.skepsun.kototoro.core.ui.compose.contentCoverSharedKey
 import org.skepsun.kototoro.core.ui.compose.HeroCoverSnapshotStore
 import org.skepsun.kototoro.core.ui.compose.logHeroTransition
@@ -244,10 +246,7 @@ internal fun BrowsePopularListItem(
                         .then(
                             if (sharedTransitionScope != null && animatedVisibilityScope != null) {
                                 with(sharedTransitionScope) {
-                                    Modifier.sharedElement(
-                                        rememberSharedContentState(key = sharedElementKey),
-                                        animatedVisibilityScope = animatedVisibilityScope,
-                                    )
+                                    listCoverElement(sharedElementKey, animatedVisibilityScope)
                                 }
                             } else Modifier
                         )
@@ -256,6 +255,7 @@ internal fun BrowsePopularListItem(
                 ) {
                     AsyncImage(
                         model = posterRequest,
+                        placeholder = returningCover(sharedElementKey),
                         contentDescription = item.title,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),

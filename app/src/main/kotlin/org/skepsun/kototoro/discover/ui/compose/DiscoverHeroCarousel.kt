@@ -95,6 +95,8 @@ import org.skepsun.kototoro.core.ui.compose.panoramaAnimationDurations
 import org.skepsun.kototoro.core.ui.compose.panoramaAnimationMotion
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import org.skepsun.kototoro.core.ui.compose.LocalSharedTransitionScope
+import org.skepsun.kototoro.core.ui.compose.listCoverElement
+import org.skepsun.kototoro.core.ui.compose.returningCover
 import org.skepsun.kototoro.core.ui.compose.LocalNavAnimatedVisibilityScope
 import org.skepsun.kototoro.core.ui.compose.contentCoverSharedKey
 import org.skepsun.kototoro.core.ui.compose.TvDropdownMenuItem
@@ -529,6 +531,7 @@ fun DiscoverHeroCarousel(
                     Box {
                         AsyncImage(
                             model = posterRequest,
+                            placeholder = returningCover(sharedElementKey),
                             contentDescription = item.title,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
@@ -540,12 +543,7 @@ fun DiscoverHeroCarousel(
                                 .then(
                                     if (sharedTransitionScope != null && animatedVisibilityScope != null) {
                                         with(sharedTransitionScope) {
-                                            Modifier.sharedElement(
-                                                rememberSharedContentState(
-                                                    key = sharedElementKey,
-                                                ),
-                                                animatedVisibilityScope = animatedVisibilityScope,
-                                            )
+                                            listCoverElement(sharedElementKey, animatedVisibilityScope, 18.dp)
                                         }
                                     } else Modifier,
                                 )
