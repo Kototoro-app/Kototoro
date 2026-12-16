@@ -55,7 +55,7 @@ class MangaBakaCatalogTest {
     }
 
     @Test
-    fun `details enforce requested kind and never add an account or browse capability`() = runTest {
+    fun `details enforce requested kind and keep charts and community separate from account capability`() = runTest {
         var requests = 0
         HttpClient(MockEngine { request ->
             requests++
@@ -73,8 +73,8 @@ class MangaBakaCatalogTest {
             assertTrue(runCatching { api.details(site, 1995, "MANGA") }.isFailure)
             assertFalse(site.supports("VIDEO"))
             assertFalse(site.supportsCharts)
-            assertFalse(site.supportsAccount)
-            assertFalse(site.supportsProgress)
+            assertTrue(site.supportsAccount)
+            assertTrue(site.supportsProgress)
             assertFalse(api.supportsCommunity(site, "NOVEL"))
             assertFalse(api.supportsSection(site, "NOVEL", TrackingSectionIds.POPULAR))
             assertEquals(TrackingPage(emptyList(), false), api.browsePage(site, "NOVEL", true, 1))

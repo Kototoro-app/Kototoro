@@ -168,6 +168,51 @@ class MangaBakaAccountProtocolTest {
     }
 
     @Test
+    fun `app account entry point rejects wrong callback then identifies creates and revokes via documented routes`() = runTest {
+        var requests = 0
+        HttpClient(MockEngine { req ->
+            requests++
+            when (requests) {
+                1 -> {
+                    assertEquals("/auth/oauth2/token", req.url.encodedPath)
+                    assertTrue("code=one-time-test-code" in (req.body as OutgoingContent.ByteArrayContent).bytes().decodeToString())
+                    respond("""{"access_token":"$access","token_type":"Bearer","refresh_token":"fixture-revoke"}""")
+                }
+                2 -> respond("""{"sub":"$subject","preferred_username":"User"}""")
+                3, 4 -> {
+                    assertEquals(HttpMethod.Get, req.method)
+                    assertEquals("/v1/my/library/1995", req.url.encodedPath)
+                    respond("{}", HttpStatusCode.NotFound)
+                }
+                5 -> {
+                    assertEquals(HttpMethod.Post, req.method)
+                    assertEquals("""{"state":"reading","progress_chapter":2}""", (req.body as TextContent).text)
+                    respond("""{"data":true}""", HttpStatusCode.Created)
+                }
+                6 -> respond("""{"data":{"id":99,"series_id":1995,"user_id":"$subject","state":"reading","progress_chapter":2}}""")
+                7 -> {
+                    assertEquals("/auth/oauth2/revoke", req.url.encodedPath)
+                    val form = (req.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()
+                    assertTrue("token=fixture-revoke" in form)
+                    assertFalse("client_secret" in form)
+                    respond("")
+                }
+                else -> error("unexpected network interaction")
+            }
+        }).use { client ->
+            val api = TrackingAccountApi(client, emptyMap(), config.clientId, config.redirect)
+            assertEquals("S256", Url(api.authorizationUrl(8, state, verifier)).parameters["code_challenge_method"])
+            val query = "?iss=https%3A%2F%2Fmangabaka.org%2Fauth&code=one-time-test-code&state=$state"
+            assertTrue(runCatching { api.authorizeMangaBakaCallback("kototoro://wrong$query", state, verifier) }.isFailure)
+            val session = api.authorizeMangaBakaCallback(config.redirect + query, state, verifier)
+            assertNull(api.entry(session, 1995, "MANGA"))
+            assertEquals(2, api.update(session, "MANGA", TrackingEntry(1995, status = "READING", progress = 2), false).progress)
+            api.revokeMangaBaka(session)
+        }
+        assertEquals(7, requests)
+    }
+
+    @Test
     fun `credentials are never sent to a redirect or wrong service`() = runTest {
         var requests = 0
         HttpClient(MockEngine { req ->

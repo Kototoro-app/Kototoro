@@ -47,6 +47,8 @@ class IosTrackingProgress internal constructor(internal val value: TrackingEntry
 /** A tracker the work is bound to with a connected account: somewhere the details page's one rating can go. */
 class IosTrackingRatingTarget internal constructor(val service: Int, val title: String, val score: Float)
 
+class IosTrackingCollectionPage(val items: List<IosTrackingCollectionItem>, val hasMore: Boolean)
+
 class IosTrackingCollectionItem internal constructor(value: TrackingCollectionItem) {
     val item = IosTrackingItem(value.item)
     val progress = value.entry.progress
@@ -64,27 +66,48 @@ class IosPersonalFavouritePreview internal constructor(
 
 /** Swift persists only session JSON in Keychain; passwords and authorization codes are never retained. */
 class IosTrackingAccounts internal constructor(private val library: IosLibrary, client: HttpClient) {
-    private val api = TrackingAccountApi(client, trackingClients)
+    private val mangaBakaId = PublicTrackingSite.MANGABAKA.id
+    private val api = TrackingAccountApi(client, trackingClients,
+        mangaBakaClientId = "vCGYJtdnDzunRzShmuaKlkjwVKkMIwcA", mangaBakaRedirect = "kototoro://mangabaka-auth")
+    private var mangaBakaStore: IosMangaBakaKeychainStore? = null
+    private var mangaBakaSession: MangaBakaSessionCoordinator? = null
+
+    /** Only the platform's device-only Keychain callbacks are installed here; never use defaults or file storage. */
+    fun setMangaBakaKeychain(read: () -> String?, write: (String?) -> String?) {
+        val store = IosMangaBakaKeychainStore(read, write)
+        mangaBakaStore = store
+        mangaBakaSession = MangaBakaSessionCoordinator(store, api::refresh)
+    }
+
+    @Throws(Exception::class)
+    suspend fun authorizeMangaBaka(callback: String, state: String, verifier: String) = mutex.withLock {
+        val store = requireNotNull(mangaBakaStore)
+        val session = api.authorizeMangaBakaCallback(callback, state, verifier)
+        // Account rows do not store an account ID. Retain no possibly stale auto-sync target across account changes.
+        if (store.load()?.userId != session.userId) library.database.getScrobblingDao().deleteByScrobbler(mangaBakaId)
+        store.save(session)
+    }
     private val sessions = mutableMapOf<Int, TrackingSession>()
     private val mutex = Mutex()
 
     @Throws(Exception::class)
     suspend fun restore(serialized: String) = mutex.withLock {
         val session = Json.decodeFromString<TrackingSession>(serialized)
-        require(supportsAccount(session.service) && session.accessToken.isNotBlank()
+        require(session.service != mangaBakaId && supportsAccount(session.service) && session.accessToken.isNotBlank()
             && session.userId.toLongOrNull()?.let { it > 0 } == true)
         sessions[session.service] = session
     }
 
     @Throws(Exception::class)
     suspend fun serialized(service: Int): String? = mutex.withLock {
-        if (!supportsAccount(service)) return@withLock null
+        if (service == mangaBakaId || !supportsAccount(service)) return@withLock null
         sessions[service]?.let { Json.encodeToString(it) }
     }
 
     @Throws(Exception::class)
     suspend fun accounts(): List<IosTrackingAccount> = mutex.withLock {
-        sessions.values.map { IosTrackingAccount(it.service, it.username, it.userId, it.avatarUrl) }
+        (sessions.values + listOfNotNull(runCatching { mangaBakaStore?.load() }.getOrNull()))
+            .map { IosTrackingAccount(it.service, it.username, it.userId, it.avatarUrl) }
     }
 
     /**
@@ -125,6 +148,7 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
     @Throws(Exception::class)
     suspend fun authorize(service: Int, code: String, verifier: String) = mutex.withLock {
         requireAccountSupport(service)
+        require(service != mangaBakaId)
         sessions[service] = friendly { api.authorize(service, code, verifier) }
     }
 
@@ -137,11 +161,21 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
     @Throws(Exception::class)
     suspend fun connectToken(service: Int, token: String) = mutex.withLock {
         requireAccountSupport(service)
+        require(service != mangaBakaId)
         sessions[service] = friendly { api.connectToken(service, token) }
     }
 
     @Throws(Exception::class)
-    suspend fun disconnect(service: Int) = mutex.withLock { sessions.remove(service); Unit }
+    suspend fun disconnect(service: Int) = mutex.withLock {
+        if (service == mangaBakaId) {
+            val store = requireNotNull(mangaBakaStore)
+            // Disable progress writes first. Keep credentials if revocation fails, so disconnect can be retried.
+            library.database.getScrobblingDao().deleteByScrobbler(service)
+            store.load()?.let { api.revokeMangaBaka(it) }
+            store.clear()
+        } else sessions.remove(service)
+        Unit
+    }
 
     @Throws(Exception::class)
     suspend fun progress(content: IosSourceContent, item: IosTrackingItem): IosTrackingProgress {
@@ -156,6 +190,16 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
     suspend fun collection(service: Int, mediaKind: String, status: String, page: Int): List<IosTrackingCollectionItem> {
         if (!supportsAccount(service)) return emptyList()
         return authenticated(service) { api.collection(it, mediaKind, status, page).map(::IosTrackingCollectionItem) }
+    }
+
+    @Throws(Exception::class)
+    suspend fun collectionPage(service: Int, mediaKind: String, status: String, page: Int): IosTrackingCollectionPage {
+        if (service == mangaBakaId) return authenticated(service) { session ->
+            val result = api.mangaBakaCollectionPage(session, mediaKind, status, page)
+            IosTrackingCollectionPage(result.items.map(::IosTrackingCollectionItem), result.hasMore)
+        }
+        val items = collection(service, mediaKind, status, page)
+        return IosTrackingCollectionPage(items, items.size >= 20)
     }
 
     /**
@@ -174,7 +218,8 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
         return withTimeoutOrNull(90_000) {
             authenticated(service) { session ->
                 val kinds = buildList {
-                    if (works.any { it.kind != "VIDEO" }) add("MANGA")
+                    if (works.any { if (provider == PublicTrackingSite.MANGABAKA) it.kind == "MANGA" else it.kind != "VIDEO" }) add("MANGA")
+                    if (provider == PublicTrackingSite.MANGABAKA && works.any { it.kind == "NOVEL" }) add("NOVEL")
                     if (works.any { it.kind == "VIDEO" }) {
                         if (provider != PublicTrackingSite.TMDB) add("VIDEO")
                         if (provider in listOf(PublicTrackingSite.SIMKL, PublicTrackingSite.TMDB)) {
@@ -186,7 +231,7 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
                 val statuses = when (provider) {
                     PublicTrackingSite.TMDB -> listOf("PLANNED", "COMPLETED")
                     else -> listOf("PLANNED", "READING", "COMPLETED", "ON_HOLD", "DROPPED") +
-                        if (provider in listOf(PublicTrackingSite.SHIKIMORI, PublicTrackingSite.ANILIST)) listOf("RE_READING") else emptyList()
+                        if (provider in listOf(PublicTrackingSite.SHIKIMORI, PublicTrackingSite.ANILIST, PublicTrackingSite.MANGABAKA)) listOf("RE_READING") else emptyList()
                 }
                 val rows = LinkedHashMap<Pair<String, Long>, PersonalLibraryEntry>()
                 var requests = 0
@@ -195,8 +240,13 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
                     var previous = emptyList<Long>()
                     while (true) {
                         check(++requests <= 120) { localized("作品库太大，暂时无法完成匹配。") }
-                        val slice = api.collection(session, kind, status, page++)
-                        if (slice.isEmpty()) break
+                        val mangaBakaPage = if (provider == PublicTrackingSite.MANGABAKA)
+                            api.mangaBakaCollectionPage(session, kind, status, page++) else null
+                        val slice = mangaBakaPage?.items ?: api.collection(session, kind, status, page++)
+                        if (slice.isEmpty()) {
+                            if (mangaBakaPage?.hasMore == true) continue
+                            break
+                        }
                         val ids = slice.map { it.item.remoteId }
                         check(ids != previous) { localized("网站返回了重复的作品库页面，请重试。") }
                         previous = ids
@@ -223,6 +273,7 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
                                 rows[key] = existing.copy(accountRow = existing.accountRow.copy(rating = row.rating))
                             }
                         }
+                        if (mangaBakaPage?.hasMore == false) break
                     }
                 }
                 val matches = FavouritePersonalLibrary(library.database).preview(service, works, rows.values.toList()) {
@@ -236,7 +287,7 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
     @Throws(Exception::class)
     suspend fun applyPersonalFavouriteLinks(preview: IosPersonalFavouritePreview, keys: List<String>): Int =
         mutex.withLock {
-            check(sessions[preview.service]?.userId == preview.accountId) {
+            check(accountSession(preview.service)?.userId == preview.accountId) {
                 localized("账号已变更，请重新读取作品库。")
             }
             val selected = keys.toSet()
@@ -297,7 +348,7 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
     @Throws(Exception::class)
     suspend fun link(content: IosSourceContent, item: IosTrackingItem): Boolean {
         if (!supportsAccount(item.service)) return false
-        if (mutex.withLock { sessions[item.service] } == null) return false
+        if (mutex.withLock { accountSession(item.service) } == null) return false
         authenticated(item.service) { session ->
             require(item.mediaKind == content.mediaKind) { localized("作品类型不匹配") }
             val kind = accountKind(content.mediaKind, item.remoteType)
@@ -314,7 +365,7 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
     /** The trackers this work is bound to on an account the reader has connected, with the score last saved (0–10). */
     @Throws(Exception::class)
     suspend fun ratingTargets(content: IosSourceContent): List<IosTrackingRatingTarget> {
-        val services = mutex.withLock { sessions.keys.sorted() }
+        val services = mutex.withLock { (sessions.keys + listOfNotNull(accountSession(mangaBakaId)?.service)).sorted() }
         return services.mapNotNull { service ->
             library.database.getScrobblingDao().findByLocalManga(service, content.value.id)?.let { stored ->
                 IosTrackingRatingTarget(service, trackingSiteTitle(service), stored.rating * 10f)
@@ -331,7 +382,8 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
                 ?: return@authenticated false
             val kind = accountKind(content.mediaKind, stored.mediaType)
             val remote = api.entry(session, stored.targetId, kind) ?: return@authenticated false
-            val updated = api.update(session, kind, remote.copy(score = score.coerceIn(0f, 10f)), true)
+            val updated = if (service == mangaBakaId) api.rateMangaBaka(session, stored.targetId, score.coerceIn(0f, 10f))
+                ?: return@authenticated false else api.update(session, kind, remote.copy(score = score.coerceIn(0f, 10f)), true)
             save(content, service, updated)
             true
         }
@@ -421,7 +473,11 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
         "tv" -> "VIDEO_TV"; "movies", "movie" -> "VIDEO_MOVIE"; else -> kind
     }
 
+    private suspend fun accountSession(service: Int): TrackingSession? =
+        if (service == mangaBakaId) mangaBakaStore?.load() else sessions[service]
+
     private suspend fun <T> authenticated(service: Int, action: suspend (TrackingSession) -> T): T = friendly { mutex.withLock {
+        if (service == mangaBakaId) return@withLock requireNotNull(mangaBakaSession).withSession(action)
         val session = sessions[service] ?: error(localized("请先连接 %@ 账号", trackingSiteTitle(service)))
         try {
             action(session)
@@ -442,6 +498,8 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
         throw cancelled
     } catch (error: HttpRequestTimeoutException) {
         throw IllegalStateException(localized("连接超时，请检查网络后重试"), error)
+    } catch (error: MangaBakaAccountHttpException) {
+        throw IllegalStateException(localized("网站暂时无法响应（HTTP %@），请稍后重试", error.status), error)
     } catch (error: ResponseException) {
         val status = error.response.status.value
         throw IllegalStateException(when (status) {
@@ -451,4 +509,31 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
             else -> localized("网站暂时无法响应（HTTP %@），请稍后重试", status)
         }, error)
     }
+}
+
+/** A single Keychain item holds either a usable session or a marker that forces browser reconnect. */
+private class IosMangaBakaKeychainStore(private val read: () -> String?, private val write: (String?) -> String?) :
+    MangaBakaRotationStore {
+    override suspend fun load(): TrackingSession? = read()?.takeUnless { it == PENDING }?.let {
+        Json.decodeFromString<TrackingSession>(it).also { session ->
+            require(session.service == PublicTrackingSite.MANGABAKA.id && session.userId.toLongOrNull()
+                ?.let { id -> id > 0 } == true && session.accessToken.isNotBlank())
+        }
+    }
+
+    override suspend fun beginRotation(expected: TrackingSession) {
+        check(load() == expected)
+        replace(PENDING)
+    }
+
+    override suspend fun finishRotation(replacement: TrackingSession) {
+        check(read() == PENDING)
+        save(replacement)
+    }
+
+    fun save(session: TrackingSession) = replace(Json.encodeToString(session))
+    fun clear() = replace(null)
+    private fun replace(value: String?) { write(value)?.let { error(it) } }
+
+    private companion object { const val PENDING = "mangabaka-reauthorization-required" }
 }

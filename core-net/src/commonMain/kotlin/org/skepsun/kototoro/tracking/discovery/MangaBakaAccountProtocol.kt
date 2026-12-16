@@ -160,11 +160,13 @@ internal class MangaBakaAccountProtocol(parent: HttpClient, private val config: 
 
     /** A manual edit changes only explicit fields; unlike a progress sync, it may intentionally reset a field. */
     suspend fun edit(session: TrackingSession, seriesId: Long, status: String? = null, score: Float? = null,
-        note: String? = null): TrackingEntry? {
+        note: String? = null, progress: Int? = null): TrackingEntry? {
+        require(progress == null || progress in 0..10_000)
         require(score == null || (score.isFinite() && score in 0f..10f))
         val remote = entry(session, seriesId) ?: return null
         val changes = buildJsonObject {
             if (status != null && status != remote.status) put("state", wireState(status))
+            if (progress != null && progress != remote.progress) put("progress_chapter", progress)
             if (score != null) {
                 val rating = (score * 10).roundToInt()
                 if (rating != (remote.score * 10).roundToInt()) put("rating", if (rating == 0) JsonNull else JsonPrimitive(rating))
@@ -174,6 +176,34 @@ internal class MangaBakaAccountProtocol(parent: HttpClient, private val config: 
         if (changes.isEmpty()) return remote
         acknowledge(json(entryUrl(seriesId), HttpMethod.Patch, session, changes))
         return entry(session, seriesId)
+    }
+
+    suspend fun create(session: TrackingSession, value: TrackingEntry): TrackingEntry {
+        require(value.progress in 0..10_000 && value.score.isFinite() && value.score in 0f..10f)
+        entry(session, value.remoteId)?.let { return it }
+        acknowledge(json(entryUrl(value.remoteId), HttpMethod.Post, session, buildJsonObject {
+            put("state", wireState(value.status))
+            if (value.progress > 0) put("progress_chapter", value.progress)
+            if (value.score > 0f) put("rating", (value.score * 10).roundToInt())
+            if (value.note.isNotEmpty()) put("note", value.note)
+        }))
+        return requireNotNull(entry(session, value.remoteId))
+    }
+
+    suspend fun revoke(session: TrackingSession) {
+        requireSession(session)
+        val refresh = requireNotNull(session.refreshToken)
+        val form = Parameters.build {
+            append("token", refresh)
+            append("token_type_hint", "refresh_token")
+            append("client_id", config.clientId)
+        }
+        val response = client.request("https://mangabaka.org/auth/oauth2/revoke") {
+            expectSuccess = false
+            method = HttpMethod.Post
+            setBody(FormDataContent(form))
+        }
+        if (!response.status.isSuccess()) throw MangaBakaAccountHttpException(response.status.value)
     }
 
     private fun wireState(status: String): String = when (status) {
@@ -242,7 +272,7 @@ internal class MangaBakaAccountProtocol(parent: HttpClient, private val config: 
 
 internal data class MangaBakaCollectionPage(val items: List<TrackingCollectionItem>, val hasMore: Boolean)
 
-internal class MangaBakaAccountHttpException(val status: Int) : IllegalStateException("MangaBaka HTTP $status")
+class MangaBakaAccountHttpException(val status: Int) : IllegalStateException("MangaBaka HTTP $status")
 
 /**
  * The host owns one secure record for service 8. [beginRotation] atomically changes an expected readable session
@@ -250,14 +280,14 @@ internal class MangaBakaAccountHttpException(val status: Int) : IllegalStateExce
  * [finishRotation] atomically replaces the matching marker with the replacement session, or throws.
  * No recovery path may replay the refresh token from a pending record; initiate a new browser sign-in instead.
  */
-internal interface MangaBakaRotationStore {
+interface MangaBakaRotationStore {
     suspend fun load(): TrackingSession?
     suspend fun beginRotation(expected: TrackingSession)
     suspend fun finishRotation(replacement: TrackingSession)
 }
 
 /** One instance per credential slot; a provider-specific durability contract, not a change to other trackers. */
-internal class MangaBakaSessionCoordinator(
+class MangaBakaSessionCoordinator(
     private val store: MangaBakaRotationStore,
     private val refresh: suspend (TrackingSession) -> TrackingSession,
 ) {

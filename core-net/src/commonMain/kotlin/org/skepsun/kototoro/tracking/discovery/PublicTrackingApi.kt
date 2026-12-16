@@ -29,7 +29,7 @@ enum class PublicTrackingSite(
 ) {
     SHIKIMORI(1, "Shikimori"), ANILIST(2, "AniList"), MAL(3, "MyAnimeList"),
     KITSU(4, "Kitsu"), BANGUMI(5, "Bangumi", 10), MANGAUPDATES(6, "MangaUpdates"), SIMKL(7, "SIMKL", 10),
-    MANGABAKA(8, "MangaBaka", supportsAccount = false, supportsCharts = false), TMDB(9, "TMDB"), DOUBAN(10, "豆瓣", supportsAccount = false);
+    MANGABAKA(8, "MangaBaka", supportsCharts = false), TMDB(9, "TMDB"), DOUBAN(10, "豆瓣", supportsAccount = false);
 
     /**
      * Whether a connected account keeps watched/read progress. TMDB accounts only hold a watchlist and ratings, so

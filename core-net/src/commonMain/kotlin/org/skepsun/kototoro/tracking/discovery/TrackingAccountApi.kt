@@ -40,9 +40,28 @@ data class TrackingEntry(
 )
 
 data class TrackingCollectionItem(val item: TrackingMetadata, val entry: TrackingEntry)
+data class TrackingAccountPage(val items: List<TrackingCollectionItem>, val hasMore: Boolean)
 
 /** Account protocol, isolated from Keychain, UI and local source identities. */
-class TrackingAccountApi(private val client: HttpClient, private val configs: Map<Int, TrackingClientConfig>) {
+class TrackingAccountApi(private val client: HttpClient, private val configs: Map<Int, TrackingClientConfig>,
+    mangaBakaClientId: String? = null, mangaBakaRedirect: String? = null) {
+    private val mangaBakaConfig = if (mangaBakaClientId != null && mangaBakaRedirect != null)
+        MangaBakaOAuthConfig(mangaBakaClientId, mangaBakaRedirect) else null
+    private val mangaBaka by lazy { MangaBakaAccountProtocol(client, requireNotNull(mangaBakaConfig)) }
+
+    suspend fun authorizeMangaBakaCallback(callback: String, state: String, verifier: String): TrackingSession =
+        mangaBaka.authorize(MangaBakaOAuth.callback(requireNotNull(mangaBakaConfig), callback, state), verifier)
+
+    suspend fun revokeMangaBaka(session: TrackingSession) = mangaBaka.revoke(session)
+
+    suspend fun mangaBakaCollectionPage(session: TrackingSession, kind: String, status: String, page: Int): TrackingAccountPage {
+        val result = mangaBaka.collection(session, kind, status, page)
+        return TrackingAccountPage(result.items, result.hasMore)
+    }
+
+    suspend fun rateMangaBaka(session: TrackingSession, seriesId: Long, score: Float): TrackingEntry? =
+        mangaBaka.edit(session, seriesId, score = score)
+
     private val catalog = PublicTrackingApi(client, configs.mapValues { it.value.clientId })
     private val resolvedBangumiHandles = mutableMapOf<String, String>()
     fun wireStatus(service: Int, status: String, kind: String): String = status(service, status, kind)
@@ -51,6 +70,7 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
      * as the redirect's `request_token`, which is then the `code` for [authorize].
      */
     suspend fun authorizationUrl(service: Int, state: String, verifier: String): String {
+        if (service == 8) return MangaBakaOAuth.url(requireNotNull(mangaBakaConfig), state, verifier)
         if (service == TMDB) {
             val token = requireNotNull(tmdb(null, "/authentication/token/new").str("request_token")) { "网站未返回有效授权" }
             return "$TMDB_WEB/authenticate/$token?redirect_to=${redirect(TMDB)}"
@@ -108,6 +128,7 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
     }
 
     suspend fun refresh(session: TrackingSession): TrackingSession {
+        if (session.service == 8) return mangaBaka.refresh(session)
         val token = session.refreshToken ?: error("授权已过期，请重新连接账号")
         val endpoint = if (session.service == 4) "https://kitsu.app/api/oauth/token" else oauthEndpoints(session.service).second
         val params = mutableMapOf("grant_type" to "refresh_token", "refresh_token" to token)
@@ -181,6 +202,7 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
             // MU and SIMKL expose the user's list rather than a single entry endpoint.
             6 -> mangaUpdatesEntry(session, id)
             7 -> simklEntry(session, id, kind)
+            8 -> mangaBaka.entry(session, id)
             TMDB -> tmdbEntry(session, id)
             else -> error("Unsupported account")
         }
@@ -190,6 +212,7 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
     suspend fun collection(session: TrackingSession, kind: String, status: String, page: Int): List<TrackingCollectionItem> {
         require(page > 0 && site(session).supports(if (kind.startsWith("VIDEO")) "VIDEO" else kind))
         if (session.service == TMDB) return tmdbCollection(session, kind, status, page)
+        if (session.service == 8) return mangaBaka.collection(session, kind, status, page).items
         val wire = status(session.service, status, kind)
         val type = if (kind == "VIDEO") "anime" else "manga"
         val offset = (page - 1) * 20
@@ -251,6 +274,8 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
         require(site(session).supports(if (kind.startsWith("VIDEO")) "VIDEO" else kind))
         if (session.service == 7 && kind == "VIDEO_MOVIE") require(value.progress <= 1)
         if (session.service == TMDB) return tmdbUpdate(session, value)
+        if (session.service == 8) return if (existing) requireNotNull(mangaBaka.edit(session, value.remoteId,
+            value.status, value.score, value.note, value.progress)) else mangaBaka.create(session, value)
         val status = status(session.service, value.status, kind)
         val id = value.remoteId
         val type = if (kind == "VIDEO") "anime" else "manga"
@@ -343,6 +368,10 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
         require(progress > entry.progress && progress <= 100_000)
         // TMDB keeps no watch progress; there is nothing to send.
         if (session.service == TMDB) return entry
+        if (session.service == 8) {
+            mangaBaka.advance(session, entry.remoteId, progress)
+            return requireNotNull(mangaBaka.entry(session, entry.remoteId))
+        }
         val id = entry.remoteId
         val anime = kind == "VIDEO"
         when (session.service) {
@@ -753,7 +782,9 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
 
     private fun status(service: Int, name: String, kind: String): String {
         val index = listOf("PLANNED", "READING", "COMPLETED", "ON_HOLD", "DROPPED").indexOf(name)
-        if (name == "RE_READING" && service in listOf(1, 2)) return if (service == 1) "rewatching" else "REPEATING"
+        if (name == "RE_READING" && service in listOf(1, 2, 8)) return when (service) {
+            1 -> "rewatching"; 8 -> "rereading"; else -> "REPEATING"
+        }
         require(index >= 0) { "无效的追踪状态" }
         return statuses(service, kind)[index]
     }
@@ -773,6 +804,7 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
         4 -> listOf("planned", "current", "completed", "on_hold", "dropped")
         5 -> listOf("1", "3", "2", "4", "5")
         6 -> listOf("1", "0", "2", "4", "3")
+        8 -> listOf("plan_to_read", "reading", "completed", "paused", "dropped")
         7 -> listOf("plantowatch", "watching", "completed", "hold", "dropped")
         // TMDB only has the watchlist (planned) and ratings; on hold and dropped are simply off the watchlist.
         TMDB -> listOf("watchlist", "watching", "watched", "none", "none")
