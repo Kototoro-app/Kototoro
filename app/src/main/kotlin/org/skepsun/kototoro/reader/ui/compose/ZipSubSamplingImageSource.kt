@@ -26,10 +26,7 @@ import me.saket.telephoto.subsamplingimage.internal.ImageRegionDecoder
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
-import java.util.concurrent.locks.ReentrantReadWriteLock
 import java.util.zip.ZipFile
-import kotlin.concurrent.read
-import kotlin.concurrent.write
 
 internal class ZipSubSamplingImageSource(
     private val zipFile: File,
@@ -70,7 +67,7 @@ private class ZipImageRegionDecoder(
     private val exif: ExifMetadata,
 ) : ImageRegionDecoder {
 
-    private val decoderLock = ReentrantReadWriteLock(true)
+    private val release = DeferredDecoderRelease(release = decoder::recycle)
     private val rawImageSize = IntSize(decoder.width, decoder.height)
 
     override val imageSize: IntSize = if (exif.rotationDegrees == 90 || exif.rotationDegrees == 270) {
@@ -83,10 +80,7 @@ private class ZipImageRegionDecoder(
         region: IntRect,
         sampleSize: Int,
     ): ImageRegionDecoder.DecodeResult = withContext(Dispatchers.IO) {
-        decoderLock.read {
-            if (decoder.isRecycled) {
-                throw IOException("Cannot decode a region after the ZIP image decoder was closed")
-            }
+        release.decode {
             val rawRegion = region.toRawImageRegion()
             val options = BitmapFactory.Options().apply {
                 inSampleSize = sampleSize.coerceAtLeast(1)
@@ -102,13 +96,7 @@ private class ZipImageRegionDecoder(
         }
     }
 
-    override fun close() {
-        decoderLock.write {
-            if (!decoder.isRecycled) {
-                decoder.recycle()
-            }
-        }
-    }
+    override fun close() = release.close()
 
     private fun IntRect.toRawImageRegion(): IntRect {
         val displayBounds = IntRect(IntOffset.Zero, imageSize)
