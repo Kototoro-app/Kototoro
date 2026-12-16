@@ -228,6 +228,40 @@ final class LocalImportTests: XCTestCase {
     }
 
     @MainActor
+    func testManualPlayerRotationRestoresThePresentingWindow() throws {
+        continueAfterFailure = false
+        let device = XCUIDevice.shared
+        device.orientation = .portrait
+        defer { device.orientation = .portrait }
+        importFile(source: "LOCAL_VIDEO", file: "fixture_video", reuse: true)
+        let window = app.windows.firstMatch
+
+        func waitForLandscape(_ landscape: Bool) {
+            let geometry = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                let frame = window.frame
+                guard !frame.isEmpty, frame.width != frame.height else { return false }
+                return (frame.width > frame.height) == landscape
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [geometry], timeout: 10), .completed)
+        }
+
+        waitForLandscape(false)
+        let read = app.detailsReadButton()
+        XCTAssertTrue(read.waitForExistence(timeout: 20), app.debugDescription)
+        read.tap()
+        XCTAssertTrue(app.staticTexts["player.position"].waitForExistence(timeout: 20))
+        showVideoControls()
+        app.buttons["player.rotate"].tap()
+        waitForLandscape(true)
+        showVideoControls()
+        app.buttons["player.close"].tap()
+
+        XCTAssertTrue(app.detailsReadButton().waitForExistence(timeout: 10))
+        // No XCUIDevice rotation here: only the player should restore the scene it changed.
+        waitForLandscape(false)
+    }
+
+    @MainActor
     func testVideoPlaybackCollectsStatistics() throws {
         importFile(source: "LOCAL_VIDEO", file: "fixture_video", reuse: true)
         let episodes = app.buttons.matching(NSPredicate(format: "label MATCHES %@", "全部剧集，[0-9]+/[0-9]+"))
