@@ -79,6 +79,7 @@ import org.skepsun.kototoro.parsers.util.ifNullOrEmpty
 import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import org.skepsun.kototoro.parsers.util.sizeOrZero
 import org.skepsun.kototoro.readingrecord.data.ReadingRecordRepository
+import org.skepsun.kototoro.reader.domain.AdjacentChapterLoad
 import org.skepsun.kototoro.reader.domain.ChaptersLoader
 import org.skepsun.kototoro.reader.domain.DetectReaderModeUseCase
 import org.skepsun.kototoro.parsers.model.ContentChapter
@@ -1318,6 +1319,7 @@ class ReaderViewModel @Inject constructor(
             }
         }
         val prevJob = loadingJob
+        var deferred = false
         val job = launchLoadingJob(Dispatchers.Default) {
             prevJob?.join()
             if (generation != readerWindowGeneration || readingState.value?.chapterId != currentId) {
@@ -1330,6 +1332,10 @@ class ReaderViewModel @Inject constructor(
             }
             Log.d(READER_WINDOW_LOG_TAG, "load adjacent chapter=$currentId next=$isNext generation=$generation")
             val loaded = chaptersLoader.loadReaderAdjacentChapter(mangaDetails.requireValue(), currentId, isNext)
+            if (loaded == AdjacentChapterLoad.DEFERRED) {
+                deferred = true
+                return@launchLoadingJob
+            }
             if (generation != readerWindowGeneration || readingState.value?.chapterId != currentId) {
                 Log.d(
                     READER_WINDOW_LOG_TAG,
@@ -1356,7 +1362,7 @@ class ReaderViewModel @Inject constructor(
         job.invokeOnCompletion { cause ->
             synchronized(readerAdjacentLoadLock) {
                 pendingReaderAdjacentLoads.remove(request)
-                if (cause == null) {
+                if (cause == null && !deferred) {
                     completedReaderAdjacentLoads.add(request)
                 }
             }

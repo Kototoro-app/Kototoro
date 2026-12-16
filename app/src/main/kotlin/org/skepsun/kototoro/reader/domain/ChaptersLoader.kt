@@ -9,6 +9,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.skepsun.kototoro.core.model.LocalMangaSource
 import org.skepsun.kototoro.core.model.isLocal
+import org.skepsun.kototoro.core.os.NetworkState
 import org.skepsun.kototoro.core.parser.ContentRepository
 import org.skepsun.kototoro.core.util.ext.isFileUri
 import org.skepsun.kototoro.core.util.ext.isContentZipUri
@@ -35,6 +36,7 @@ class ChaptersLoader @Inject constructor(
     private val mangaRepositoryFactory: ContentRepository.Factory,
     private val settings: AppSettings,
     private val epubStorageManager: EpubStorageManager,
+    private val networkState: NetworkState,
 ) {
 
     @Volatile
@@ -84,16 +86,20 @@ class ChaptersLoader @Inject constructor(
         return true
     }
 
-    suspend fun loadReaderAdjacentChapter(
+    internal suspend fun loadReaderAdjacentChapter(
         manga: ContentDetails,
         currentId: Long,
         isNext: Boolean,
-    ): Boolean {
+    ): AdjacentChapterLoad {
         val (chaptersList, currentIndex) = resolveChapterPosition(manga, currentId, isNext)
-        if (currentIndex == -1) return false
+        if (currentIndex == -1) return AdjacentChapterLoad.ABSENT
         val targetIndex = if (isNext) currentIndex + 1 else currentIndex - 1
-        val targetChapter = chaptersList.getOrNull(targetIndex) ?: return false
-        if (hasPages(targetChapter.id)) return true
+        val targetChapter = chaptersList.getOrNull(targetIndex) ?: return AdjacentChapterLoad.ABSENT
+        adjacentChapterLoadBeforeFetching(
+            hasPages = hasPages(targetChapter.id),
+            offlineOrRestricted = networkState.isOfflineOrRestricted(),
+            isLocal = { isChapterLocal(targetChapter.id) },
+        )?.let { return it }
 
         val targetPages = loadChapter(targetChapter.id)
         mutex.withLock {
@@ -110,7 +116,7 @@ class ChaptersLoader @Inject constructor(
                 )
             }
         }
-        return true
+        return AdjacentChapterLoad.AVAILABLE
     }
 
     suspend fun keepOnlyChapter(chapterId: Long) = mutex.withLock {
@@ -263,6 +269,20 @@ class ChaptersLoader @Inject constructor(
             uri.scheme == "localepub" ||
             source.isLocal
     }
+}
+
+internal enum class AdjacentChapterLoad { AVAILABLE, ABSENT, DEFERRED }
+
+// Automatic loading must not contact a source while offline just because
+// a downloaded chapter still has a remote neighbor in the cached catalog.
+internal inline fun adjacentChapterLoadBeforeFetching(
+    hasPages: Boolean,
+    offlineOrRestricted: Boolean,
+    isLocal: () -> Boolean,
+): AdjacentChapterLoad? = when {
+    hasPages -> AdjacentChapterLoad.AVAILABLE
+    offlineOrRestricted && !isLocal() -> AdjacentChapterLoad.DEFERRED
+    else -> null
 }
 
 internal fun resolveReaderChapterCatalog(
