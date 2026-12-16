@@ -38,9 +38,23 @@ import org.skepsun.kototoro.core.ui.buttons.Button
 import org.skepsun.kototoro.core.ui.buttons.OutlinedButton
 import org.skepsun.kototoro.core.ui.compose.TvModalBottomSheet
 import org.skepsun.kototoro.core.ui.progress.LinearProgressIndicator
-import org.skepsun.kototoro.migration.ui.migrationTitle
+import org.skepsun.kototoro.core.model.getTitle
+import org.skepsun.kototoro.core.model.isUnresolved
+import org.skepsun.kototoro.core.ui.compose.currentSourceOriginNames
+import org.skepsun.kototoro.core.ui.compose.rememberResolvedContentSource
+import org.skepsun.kototoro.migration.domain.CrossSourceFavourite
 import org.skepsun.kototoro.migration.ui.rememberCoverRequest
 import org.skepsun.kototoro.parsers.model.Content
+
+@Composable
+internal fun duplicateSourceTitle(source: org.skepsun.kototoro.parsers.model.ContentSource): String {
+    val resolved = rememberResolvedContentSource(source)
+    return CrossSourceFavourite.sourceTitle(
+        key = source.name,
+        installed = if (resolved.isUnresolved) null else resolved.getTitle(LocalContext.current),
+        restored = currentSourceOriginNames()[source.name],
+    )
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -66,7 +80,7 @@ fun DuplicateFavouriteSheet(
             Column(Modifier.padding(horizontal = 20.dp)) {
                 Text(stringResource(R.string.duplicate_title), style = MaterialTheme.typography.titleLarge)
                 Text(
-                    stringResource(R.string.duplicate_subtitle, content.title, content.source.migrationTitle(), content.chaptersCount()),
+                    stringResource(R.string.duplicate_subtitle, content.title, duplicateSourceTitle(content.source), content.chaptersCount()),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -134,7 +148,7 @@ private fun DuplicateCard(entry: DuplicateEntry, onOpen: () -> Unit, onSwitch: (
             Text(row.title, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
                 listOfNotNull(
-                    ContentSource(row.source).migrationTitle(),
+                    duplicateSourceTitle(ContentSource(row.source)),
                     row.knownChapters.takeIf { it > 0 }?.let { stringResource(R.string.library_duplicates_chapters, it) },
                 ).joinToString(" · "),
                 style = MaterialTheme.typography.labelSmall,

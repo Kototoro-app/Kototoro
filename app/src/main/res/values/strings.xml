@@ -4367,7 +4367,7 @@
     </plurals>
     <string name="migration_no_available_sources">No enabled sources of this type yet</string>
     <string name="migration_health_details_warning">This source may be broken (%s)</string>
-    <string name="details_possible_favourite">Possible match in favourites · %1$s · View</string>
+    <string name="details_possible_favourite">Possible match in favourites</string>
     <string name="duplicate_title">This may already be in your library</string>
     <string name="duplicate_subtitle">Favouriting: %1$s · %2$s · %3$d ch.</string>
     <string name="duplicate_read_to">Read to ch. %s</string>

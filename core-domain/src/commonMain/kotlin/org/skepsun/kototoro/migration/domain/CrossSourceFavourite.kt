@@ -4,6 +4,24 @@ import org.skepsun.kototoro.migration.data.FavouriteTitle
 
 /** A suggestion only. Never follow transitive or fuzzy links or report an already-saved selection. */
 object CrossSourceFavourite {
+    /** APK keys may also appear in restored display-name fields; never present one as the site name. */
+    fun sourceTitle(key: String, installed: String?, restored: String?): String {
+        val fallback = ecosystem(key)
+        fun readable(title: String?) = title?.trim()?.takeIf {
+            it.isNotEmpty() && (fallback == null || !it.contains(key, ignoreCase = true))
+        }
+        return readable(installed) ?: readable(restored) ?: fallback ?: key
+    }
+
+    private fun ecosystem(key: String): String? = when (key.substringBefore('_', "").uppercase()) {
+        "MIHON" -> "Mihon"
+        "ANIYOMI" -> "Aniyomi"
+        "IREADER" -> "IReader"
+        "TSUNDOKU" -> "Tsundoku"
+        "CLOUDSTREAM" -> "Cloudstream"
+        else -> null
+    }
+
     fun find(
         candidates: List<FavouriteTitle>,
         favourites: List<FavouriteTitle>,
