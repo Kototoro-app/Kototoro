@@ -32,6 +32,7 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.RenderersFactory
 import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.dash.DashMediaSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
@@ -236,7 +237,13 @@ class Media3VideoPlayerEngine(
                     requestId = request.requestId,
                 )
             },
-            createStreamSource = { item, headers -> createStreamMediaSource(item, headers, interceptor) },
+            createStreamSource = { item, headers ->
+                val aniyomiLoopback = if (request.allowAniyomiLoopbackDashCodecProbe &&
+                    request.mediaKind == PlaybackMediaKind.DASH && item.mediaId == request.requestId &&
+                    interceptor == null
+                ) AniyomiLoopbackDashLocation.parse(request.uri.toString()) else null
+                createStreamMediaSource(item, headers, interceptor, aniyomiLoopback)
+            },
         )
     }
 
@@ -244,6 +251,7 @@ class Media3VideoPlayerEngine(
         item: MediaItem,
         headers: Map<String, String>,
         httpInterceptor: Interceptor? = null,
+        aniyomiLoopback: AniyomiLoopbackDashLocation? = null,
     ): MediaSource {
         val httpUpstream = OkHttpDataSource.Factory(httpClient.withPlaybackInterceptor(httpInterceptor))
             .setDefaultRequestProperties(headers)
@@ -260,6 +268,11 @@ class Media3VideoPlayerEngine(
             cachedFactory
         } else {
             defaultUpstream
+        }
+        if (aniyomiLoopback != null) {
+            return DashMediaSource.Factory(dataSourceFactory)
+                .setManifestParser(AniyomiLoopbackDashManifestParser.create(aniyomiLoopback))
+                .createMediaSource(item)
         }
         val extractorsFactory = DefaultExtractorsFactory()
             .setFragmentedMp4ExtractorFlags(FragmentedMp4Extractor.FLAG_MERGE_FRAGMENTED_SIDX)

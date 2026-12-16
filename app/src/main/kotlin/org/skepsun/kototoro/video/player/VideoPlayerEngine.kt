@@ -68,6 +68,7 @@ data class PlaybackRequest(
     val externalAudio: List<ContentExternalTrack> = emptyList(),
     val startPositionMs: Long = 0L,
     val httpInterceptor: Interceptor? = null,
+    val allowAniyomiLoopbackDashCodecProbe: Boolean = false,
 )
 
 enum class VideoPlaybackStatus {

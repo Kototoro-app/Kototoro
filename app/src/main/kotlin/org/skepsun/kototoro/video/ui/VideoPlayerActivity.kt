@@ -1,6 +1,7 @@
 package org.skepsun.kototoro.video.ui
 
 import androidx.activity.result.contract.ActivityResultContracts
+import org.skepsun.kototoro.aniyomi.model.AniyomiAnimeSource
 import org.skepsun.kototoro.video.ui.compose.SubtitleEdgeStyle
 import android.os.Bundle
 import android.view.View
@@ -2524,6 +2525,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                         ?: pendingExternalAudio.map { ContentExternalTrack(it.url, it.lang) },
                     startPositionMs = initialStartMs ?: 0L,
                     httpInterceptor = videoInterceptor,
+                    allowAniyomiLoopbackDashCodecProbe = source is AniyomiAnimeSource && playUrl == url,
                 ),
             )
         }
