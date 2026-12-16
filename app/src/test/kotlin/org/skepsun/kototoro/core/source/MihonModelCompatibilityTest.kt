@@ -7,6 +7,7 @@ import eu.kanade.tachiyomi.source.model.SManga
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.mihon.model.MihonMangaSource
 import org.skepsun.kototoro.mihon.model.toKotoChapter
@@ -41,6 +42,23 @@ class MihonModelCompatibilityTest {
         assertEquals(original, result.id)
         assertEquals("$original|page|7".hashCode().toLong() and Long.MAX_VALUE,
             Page(7, "/origin", "/image").toKotoPage(source, chapter, result.id).id)
+    }
+
+    @Test
+    fun `compiled extension can set missing rating without losing the listing item`() {
+        val manga = SManga.create().apply { url = "/series/fixture"; title = "Fixture" }
+        // Invoke the same setter descriptor as a precompiled extension, not a Kotlin adapter.
+        SManga::class.java.getMethod("setContentRating", SManga.ContentRating::class.java)
+            .invoke(manga, null)
+
+        val result = manga.toKotoContent(source)
+        assertEquals("Fixture", result.title)
+        assertNull(result.contentRating)
+        assertNull(manga.copy().contentRating)
+
+        manga.genres = listOf("nsfw")
+        assertEquals(ContentRating.ADULT, manga.toKotoContent(source).contentRating)
+        assertEquals(ContentRating.ADULT, manga.toKotoContent(source.copy(isNsfw = true)).contentRating)
     }
 
     @Test
