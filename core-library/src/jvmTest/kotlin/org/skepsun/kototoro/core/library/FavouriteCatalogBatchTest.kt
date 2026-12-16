@@ -2,6 +2,7 @@ package org.skepsun.kototoro.core.library
 
 import androidx.room.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.skepsun.kototoro.core.db.MangaDatabase
@@ -14,6 +15,7 @@ import org.skepsun.kototoro.scrobbling.common.data.ScrobblingEntity
 import org.skepsun.kototoro.tracking.domain.TitleKeys
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -82,9 +84,18 @@ class FavouriteCatalogBatchTest {
             db.getFavouritesDao().upsert(FavouriteEntity(42, 1, 1, false, 1, 0, 1))
             val catalog = FavouriteCatalogBatch(db)
             val scope = listOf(work, work, work.copy(id = 77))
-            val failed = catalog.preview(2, scope) { error("offline") }
+            val progress = mutableListOf<FavouriteSearchProgress>()
+            val failed = catalog.preview(2, scope, { progress += it }) { error("offline") }
             assertEquals(1, failed.failed)
-            val preview = catalog.preview(2, scope) { listOf(item(100)) }
+            assertEquals(listOf(FavouriteSearchProgress(0, 1, 0, 0), FavouriteSearchProgress(1, 1, 0, 1)), progress)
+            progress.clear()
+            assertFailsWith<CancellationException> {
+                catalog.preview(2, scope, { progress += it }) { throw CancellationException("cancel search") }
+            }
+            assertEquals(listOf(FavouriteSearchProgress(0, 1, 0, 0)), progress)
+            progress.clear()
+            val preview = catalog.preview(2, scope, { progress += it }) { listOf(item(100)) }
+            assertEquals(listOf(FavouriteSearchProgress(0, 1, 0, 0), FavouriteSearchProgress(1, 1, 1, 0)), progress)
             assertEquals(1, preview.searched)
             val dao = db.getTrackingSiteDao()
             assertTrue(dao.findAllLinks().isEmpty())

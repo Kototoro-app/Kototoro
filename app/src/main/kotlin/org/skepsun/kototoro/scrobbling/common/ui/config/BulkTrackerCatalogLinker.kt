@@ -5,6 +5,7 @@ import org.skepsun.kototoro.core.library.CatalogueFavourite
 import org.skepsun.kototoro.core.library.FavouriteCatalogueReview
 import org.skepsun.kototoro.core.library.FavouriteCatalogBatch
 import org.skepsun.kototoro.core.library.FavouritePreview
+import org.skepsun.kototoro.core.library.FavouriteSearchProgress
 import org.skepsun.kototoro.core.model.ContentTypeFamily
 import org.skepsun.kototoro.core.model.contentFamily
 import org.skepsun.kototoro.core.model.getContentType
@@ -29,7 +30,12 @@ class BulkTrackerCatalogLinker @Inject constructor(
 
     fun services() = ScrobblerService.entries.filter { discovery.getCapabilities(it).supportsSearch }
 
-    suspend fun preview(service: ScrobblerService, ids: Set<Long>, previous: FavouritePreview?): FavouritePreview {
+    suspend fun preview(
+        service: ScrobblerService,
+        ids: Set<Long>,
+        previous: FavouritePreview?,
+        onProgress: (FavouriteSearchProgress) -> Unit,
+    ): FavouritePreview {
         val works = previous?.remaining ?: favourites.getAllContent().filter { it.id in ids }.mapNotNull { work ->
             val type = when {
                 work.looksLikeLocalVideoContent() -> ContentType.VIDEO
@@ -44,7 +50,7 @@ class BulkTrackerCatalogLinker @Inject constructor(
             }
             CatalogueFavourite(work.id, work.source.name, work.url, work.title, work.altTitles, type.name)
         }
-        return batch.preview(service.id, works) { work ->
+        return batch.preview(service.id, works, onProgress) { work ->
             val type = ContentType.valueOf(work.kind)
             discovery.search(TrackingSiteCatalog(service, work.title.trim(), type)).filter { item ->
                 val kind = item.resolveCardContentType()

@@ -10,6 +10,9 @@ import io.ktor.client.plugins.ResponseException
 import io.ktor.client.request.header
 import io.ktor.client.plugins.defaultRequest
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlin.native.Platform
@@ -42,6 +45,10 @@ import org.skepsun.kototoro.tracking.discovery.TrackingQuery
 import org.skepsun.kototoro.tracking.discovery.TrackingSeason
 import org.skepsun.kototoro.tracking.domain.TrackingDiscoveryCatalog
 import org.skepsun.kototoro.tracking.domain.TrackingDiscoverySection
+
+interface IosFavouriteSearchListener {
+    fun onProgress(completed: Int, total: Int, matched: Int, failed: Int)
+}
 
 class IosFavouriteMatch internal constructor(candidate: FavouriteCandidate, val viaSiteLink: Boolean = false) {
     val key = candidate.key
@@ -445,14 +452,39 @@ class IosTracking internal constructor(
     private val batch = FavouriteCatalogBatch(library.database)
 
     @Throws(Exception::class)
-    suspend fun previewFavouriteSite(service: Int, contents: List<IosSourceContent>, previous: IosFavouriteReview?): IosFavouriteReview {
+    suspend fun previewFavouriteSite(
+        service: Int,
+        contents: List<IosSourceContent>,
+        previous: IosFavouriteReview?,
+        cancellation: IosCancellation,
+        listener: IosFavouriteSearchListener,
+    ): IosFavouriteReview = coroutineScope {
+        // Cancelling a Swift Task alone doesn't cancel the Kotlin suspend function.
+        val searchJob = coroutineContext.job
+        val registration = cancellation.signal.invokeOnCompletion { searchJob.cancel() }
+        try {
+            ensureActive()
+            previewBatch(service, contents, previous, listener)
+        } finally {
+            registration.dispose()
+        }
+    }
+
+    private suspend fun previewBatch(
+        service: Int,
+        contents: List<IosSourceContent>,
+        previous: IosFavouriteReview?,
+        listener: IosFavouriteSearchListener,
+    ): IosFavouriteReview {
         val provider = site(service)
         val review = previous?.value ?: FavouriteCatalogueReview()
         val works = review.sites[service]?.remaining ?: contents.filter { provider.supports(it.mediaKind) }.map {
             val work = it.value
             CatalogueFavourite(work.id, work.source.name, work.url, work.title, work.altTitles, it.mediaKind)
         }
-        val page = batch.preview(service, works) { work ->
+        val page = batch.preview(service, works, onProgress = {
+            listener.onProgress(it.completed, it.total, it.matched, it.failed)
+        }) { work ->
             api.searchPage(provider, work.title.trim(), work.kind, 1).items
                 .filter { it.mediaKind == work.kind }.map { it.toEntity() }
         }

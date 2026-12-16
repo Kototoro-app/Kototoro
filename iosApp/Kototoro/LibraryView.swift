@@ -293,9 +293,10 @@ struct LibraryView: View {
             }
             .disabled(selected.isEmpty)
             .accessibilityIdentifier("library.selection.migrate")
-            Button("批量关联追踪网站", systemImage: "link") {
+            Button("关联追踪") {
                 trackingScope = LibraryTrackingScope(works: selectedContents)
             }
+            .accessibilityLabel("批量关联追踪网站")
             .disabled(selected.isEmpty || library.library == nil)
             .accessibilityIdentifier("library.selection.linkTracker")
             if let category = selectedCategory {
@@ -805,12 +806,36 @@ private struct LibraryTrackingScope: Identifiable {
     let works: [IosSourceContent]
 }
 
+private struct CatalogueProgress {
+    let site: String
+    let index: Int
+    let count: Int
+    var completed = 0
+    var total: Int?
+    var matched = 0
+    var failed = 0
+}
+
+private final class CatalogueListener: IosFavouriteSearchListener {
+    private let update: @MainActor (Int, Int, Int, Int) -> Void
+
+    init(_ update: @escaping @MainActor (Int, Int, Int, Int) -> Void) { self.update = update }
+
+    func onProgress(completed: Int32, total: Int32, matched: Int32, failed: Int32) {
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated { self.update(Int(completed), Int(total), Int(matched), Int(failed)) }
+        }
+    }
+}
+
 private struct LibraryTrackingSheet: View {
     let works: [IosSourceContent]
     let tracking: IosTracking
     @ObservedObject var accounts: TrackingAccountsModel
     @Environment(\.dismiss) private var dismiss
     @State private var review: IosFavouriteReview?
+    @State private var cancellation: IosCancellation?
+    @State private var progress: CatalogueProgress?
     @State private var chosenSites: Set<Int32> = []
     @State private var personalPreview: IosPersonalFavouritePreview?
     @State private var personalMode = false
@@ -832,8 +857,28 @@ private struct LibraryTrackingSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                if let failure { Text(failure).foregroundStyle(.secondary) }
-                if request != nil {
+                if progress == nil, let failure { Text(failure).foregroundStyle(.secondary) }
+                if let progress {
+                    Section {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(verbatim: "\(progress.site) · \(progress.index)/\(progress.count)")
+                                .font(.headline)
+                            if let total = progress.total {
+                                if total > 0 {
+                                    ProgressView(value: Double(progress.completed), total: Double(total))
+                                }
+                                Text("本批已查询 \(progress.completed)/\(total) · 匹配 \(progress.matched) · 失败 \(progress.failed)")
+                                    .font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+                            } else {
+                                ProgressView()
+                            }
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("library.catalogProgress")
+                        Button("取消查询", role: .cancel) { cancelSearch() }
+                            .accessibilityIdentifier("library.cancelCatalogSearch")
+                    }
+                } else if request != nil {
                     ProgressView()
                 } else if let review {
                     catalogueResults(review)
@@ -908,7 +953,9 @@ private struct LibraryTrackingSheet: View {
         }
         .task { await accounts.prepare(tracking) }
         .interactiveDismissDisabled(applying)
-        .onDisappear { request?.cancel() }
+        .onDisappear {
+            if cancellation != nil { cancelSearch() } else { request?.cancel() }
+        }
     }
 
     @ViewBuilder
@@ -991,23 +1038,50 @@ private struct LibraryTrackingSheet: View {
         }
     }
 
+    private func cancelSearch() {
+        request?.cancel()
+        cancellation?.cancel()
+        cancellation = nil
+        progress = nil
+        request = nil
+    }
+
     private func search(_ sites: [Int32], after previous: IosFavouriteReview?) {
-        failure = nil
-        linked = nil
-        request = Task {
-            defer { request = nil }
-            var joined = previous
-            for site in sites {
-                do {
-                    let updated = try await tracking.previewFavouriteSite(service: site, contents: works, previous: joined)
-                    guard !Task.isCancelled else { return }
-                    joined = updated
-                    review = updated
-                } catch {
-                    guard !Task.isCancelled else { return }
-                    failure = error.localizedDescription
+        guard request == nil, !sites.isEmpty else { return }
+        let token = IosCancellation()
+        cancellation = token
+        request = Task { @MainActor in
+            defer {
+                if cancellation === token {
+                    cancellation = nil
+                    progress = nil
+                    request = nil
                 }
             }
+            // Leave the previous review and its notices intact until the whole search finishes.
+            var joined = previous
+            var searchFailure: String?
+            for (offset, site) in sites.enumerated() {
+                guard !Task.isCancelled, let provider = tracking.sites.first(where: { $0.id == site }) else { return }
+                let index = offset + 1
+                progress = CatalogueProgress(site: provider.title, index: index, count: sites.count)
+                let listener = CatalogueListener { completed, total, matched, failed in
+                    guard cancellation === token, progress?.index == index else { return }
+                    progress = CatalogueProgress(site: provider.title, index: index, count: sites.count,
+                                                 completed: completed, total: total, matched: matched, failed: failed)
+                }
+                do {
+                    joined = try await tracking.previewFavouriteSite(service: site, contents: works, previous: joined,
+                                                                     cancellation: token, listener: listener)
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    searchFailure = error.localizedDescription
+                }
+            }
+            guard !Task.isCancelled, cancellation === token else { return }
+            review = joined
+            failure = searchFailure
+            linked = nil
         }
     }
 

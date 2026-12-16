@@ -401,6 +401,54 @@
         }
       }
     },
+    "关联追踪": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link tracker"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "關聯追蹤"
+          }
+        }
+      }
+    },
+    "取消查询": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel search"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消查詢"
+          }
+        }
+      }
+    },
+    "本批已查询 %lld/%lld · 匹配 %lld · 失败 %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This batch: %lld/%lld searched · %lld matched · %lld failed"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本批已查詢 %lld/%lld · 匹配 %lld · 失敗 %lld"
+          }
+        }
+      }
+    },
     "批量关联追踪网站": {
       "localizations": {
         "en": {

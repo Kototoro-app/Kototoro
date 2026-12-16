@@ -176,12 +176,8 @@ fun KototoroFavoritesListScreen(
             }
         },
         showRemoveOption = true,
-        preferredSelectionInlineActions = buildList {
-            if (onBulkTrackingLinkSelection != null) add(SelectionAction.BIND_TRACKING)
-            add(SelectionAction.PIN)
-            add(SelectionAction.REMOVE)
-            add(SelectionAction.SAVE)
-        },
+        // Keep batch binding in the labelled menu, even when an extra icon would fit.
+        preferredSelectionInlineActions = listOf(SelectionAction.PIN, SelectionAction.REMOVE, SelectionAction.SAVE),
         removeSelectionActionTitleRes = R.string.remove_from_favourites,
         onTopBarOverrideChanged = onTopBarOverrideChanged,
         onFilterRailOverrideChanged = {},

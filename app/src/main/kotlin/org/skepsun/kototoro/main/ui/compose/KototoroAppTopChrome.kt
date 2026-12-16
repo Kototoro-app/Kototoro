@@ -349,7 +349,7 @@ internal fun FeedDisplayOptionsContent(
 }
 
 @Composable
-private fun MainSelectionTopChrome(
+internal fun MainSelectionTopChrome(
     effectiveTopBarOverrideState: TopBarOverrideState,
     modifier: Modifier = Modifier,
 ) {
