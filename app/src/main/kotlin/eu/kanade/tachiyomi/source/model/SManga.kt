@@ -50,7 +50,8 @@ interface SManga : Serializable {
         get() = null
         set(value) {}
 
-    var contentRating: ContentRating
+    // Newer extensions can explicitly omit an item's rating. The JVM ABI is unchanged.
+    var contentRating: ContentRating?
         get() = ContentRating.SAFE
         set(value) {}
 
@@ -150,7 +151,7 @@ class SMangaImpl : SManga {
 
     override var altTitles: List<String> = emptyList()
     override var banner: String? = null
-    override var contentRating: SManga.ContentRating = SManga.ContentRating.SAFE
+    override var contentRating: SManga.ContentRating? = SManga.ContentRating.SAFE
     override var score: Int? = null
     override var readingMode: SManga.ReadingMode? = null
     override var memo: JsonObject = JsonObject(emptyMap())
