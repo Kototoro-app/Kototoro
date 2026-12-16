@@ -527,10 +527,9 @@ class Media3VideoPlayerEngine(
                         currentError = message
                         currentStatus = VideoPlaybackStatus.FAILED
                         exoPlayer.pause()
-                        listeners.forEach {
-                            it.onBufferingChanged(false)
-                            it.onLoopbackDashPreparationFailed(message)
-                        }
+                        // Preserve the item's position, but don't let Play resume a trackless timeline.
+                        exoPlayer.stop()
+                        listeners.forEach { it.onLoopbackDashPreparationFailed(message) }
                     }
                 }
             }
