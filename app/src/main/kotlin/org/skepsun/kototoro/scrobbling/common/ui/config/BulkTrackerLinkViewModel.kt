@@ -57,7 +57,10 @@ internal class BulkTrackerLinkViewModel @Inject constructor(
     fun publicSites() = catalog.services()
 
     fun search(services: Set<ScrobblerService>, ids: Set<Long>, previous: BulkTrackerLinkState.Catalogue? = null) {
-        if (job?.isActive == true || services.isEmpty()) return
+        val current = mutableState.value
+        if (job?.isActive == true || services.isEmpty() ||
+            (previous != null && current !== previous && (current as? BulkTrackerLinkState.Finished)?.next !== previous)
+        ) return
         job = viewModelScope.launch {
             var review = previous?.review ?: FavouriteCatalogueReview()
             var failed = false

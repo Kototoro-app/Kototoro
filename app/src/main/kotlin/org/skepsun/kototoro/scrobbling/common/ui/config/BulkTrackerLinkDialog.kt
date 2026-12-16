@@ -14,7 +14,9 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -26,16 +28,42 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.HasDefaultViewModelProviderFactory
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.ui.adaptive.TvTextButton
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
 
+// Both favourites entry points share this boundary. An Activity can survive while the dialog and
+// its selected IDs do not; its normal ViewModelStore would retain the previous search and review.
+internal class BulkTrackerDialogSession(parent: HasDefaultViewModelProviderFactory) :
+    ViewModelStoreOwner,
+    HasDefaultViewModelProviderFactory by parent {
+    override val viewModelStore = ViewModelStore()
+
+    fun close() = viewModelStore.clear()
+}
+
 @Composable
-internal fun BulkTrackerLinkDialog(
+internal fun BulkTrackerLinkDialog(favouriteIds: Set<Long>, onDismiss: () -> Unit) {
+    val parent = requireNotNull(LocalViewModelStoreOwner.current) as HasDefaultViewModelProviderFactory
+    key(favouriteIds) {
+        val session = remember(parent) { BulkTrackerDialogSession(parent) }
+        DisposableEffect(session) {
+            onDispose { session.close() }
+        }
+        BulkTrackerLinkDialogContent(favouriteIds, onDismiss, hiltViewModel(viewModelStoreOwner = session))
+    }
+}
+
+@Composable
+private fun BulkTrackerLinkDialogContent(
     favouriteIds: Set<Long>,
     onDismiss: () -> Unit,
-    viewModel: BulkTrackerLinkViewModel = hiltViewModel(),
+    viewModel: BulkTrackerLinkViewModel,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val personal = state as? BulkTrackerLinkState.Preview
