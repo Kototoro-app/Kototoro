@@ -51,9 +51,9 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.ui.res.painterResource
 import org.skepsun.kototoro.migration.data.FavouriteTitle
-import org.skepsun.kototoro.migration.ui.migrationTitle
+import org.skepsun.kototoro.migration.ui.duplicate.duplicateSourceTitle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -112,7 +112,6 @@ import org.skepsun.kototoro.core.ui.compose.sharedCoverMemoryCacheKey
 import org.skepsun.kototoro.core.nav.PendingDetailsNavigation
 import org.skepsun.kototoro.core.util.FoldableUtils
 import org.skepsun.kototoro.core.ui.compose.rememberSafePainter
-import org.skepsun.kototoro.core.ui.compose.rememberResolvedSourceTitle
 import org.skepsun.kototoro.core.ui.util.ReversibleActionObserver
 import org.skepsun.kototoro.core.ui.compose.ImmersiveEdgeGradient
 import org.skepsun.kototoro.core.ui.compose.ImmersiveEdgeFeatherExtension
@@ -277,13 +276,11 @@ internal fun DetailsScrollableContent(
             )
         }
         if (savedElsewhere != null) {
-            TextButton(
+            OtherSourceFavouriteNotice(
+                source = org.skepsun.kototoro.core.model.ContentSource(savedElsewhere.source),
                 onClick = { onOpenFavourite(savedElsewhere.id) },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = outerHorizontalPadding),
-            ) {
-                val source = org.skepsun.kototoro.core.model.ContentSource(savedElsewhere.source)
-                Text(stringResource(R.string.details_possible_favourite, source.migrationTitle()))
-            }
+                modifier = Modifier.fillMaxWidth().padding(horizontal = outerHorizontalPadding, vertical = 4.dp),
+            )
         }
         if (sourceHealthNotice != null) {
             DetailsSourceHealthNotice(
@@ -559,6 +556,35 @@ internal fun DetailsScrollableContent(
             }
         }
         Spacer(modifier = Modifier.height(bottomSpacerHeight))
+    }
+}
+
+@Composable
+private fun OtherSourceFavouriteNotice(source: ContentSource, onClick: () -> Unit, modifier: Modifier) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(painterResource(R.drawable.ic_heart), contentDescription = null, modifier = Modifier.size(18.dp))
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.details_possible_favourite), style = MaterialTheme.typography.labelMedium)
+                Text(
+                    text = duplicateSourceTitle(source),
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Icon(painterResource(R.drawable.ic_arrow_forward), contentDescription = null, modifier = Modifier.size(18.dp))
+        }
     }
 }
 

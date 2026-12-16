@@ -15,6 +15,21 @@ class CrossSourceFavouriteTest {
         { it.removePrefix("HENTAI_") },
     )
 
+    @Test fun prefersInstalledTitleAndKeepsReadableRestoredNames() {
+        assertEquals("MangaDex", CrossSourceFavourite.sourceTitle("MIHON_42", "MangaDex", "Old name"))
+        assertEquals("Anime site", CrossSourceFavourite.sourceTitle("ANIYOMI_-123", " ", "Anime site"))
+        assertEquals("Team X", CrossSourceFavourite.sourceTitle("MIHON_42", "MIHON_42", "Team X"))
+        assertEquals("MANGADEX", CrossSourceFavourite.sourceTitle("MANGADEX", null, null))
+    }
+
+    @Test fun missingApkSourcesNeverExposeInternalKeys() {
+        assertEquals("Mihon", CrossSourceFavourite.sourceTitle("MIHON_42", null, "MIHON_42"))
+        assertEquals("Aniyomi", CrossSourceFavourite.sourceTitle("ANIYOMI_-123", null, null))
+        assertEquals("IReader", CrossSourceFavourite.sourceTitle("IREADER_pkg", "IREADER_pkg (broken)", null))
+        assertEquals("Tsundoku", CrossSourceFavourite.sourceTitle("TSUNDOKU_pkg", null, " "))
+        assertEquals("Cloudstream", CrossSourceFavourite.sourceTitle("CLOUDSTREAM_site", null, null))
+    }
+
     @Test fun matchesBothAlternateTitlesAndExactNormalizedTitles() {
         assertEquals(saved, find(candidate))
         assertEquals(saved, find(candidate.copy(title = "FRIEREN", altTitles = null)))
