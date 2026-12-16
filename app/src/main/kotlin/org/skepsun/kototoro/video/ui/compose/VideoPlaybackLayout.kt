@@ -155,15 +155,24 @@ private fun PortraitEpisodePanel(
                     text = stringResource(R.string.chapters),
                     modifier = Modifier.weight(1f).padding(start = 8.dp),
                     style = MaterialTheme.typography.titleMedium,
+                    color = colors.onSurface,
                 )
             }
             if (!description.isNullOrBlank()) {
                 IconButton(onClick = { showDescription = !showDescription }) {
-                    Icon(Icons.Filled.Info, contentDescription = stringResource(R.string.description))
+                    Icon(
+                        Icons.Filled.Info,
+                        contentDescription = stringResource(R.string.description),
+                        tint = colors.onSurfaceVariant,
+                    )
                 }
             }
             IconButton(onClick = onCollapse) {
-                Icon(Icons.Filled.ExpandLess, contentDescription = stringResource(R.string.collapse))
+                Icon(
+                    Icons.Filled.ExpandLess,
+                    contentDescription = stringResource(R.string.collapse),
+                    tint = colors.onSurfaceVariant,
+                )
             }
         }
         if (showDescription && !description.isNullOrBlank()) {

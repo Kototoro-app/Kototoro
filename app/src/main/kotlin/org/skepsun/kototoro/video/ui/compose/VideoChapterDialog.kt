@@ -185,9 +185,10 @@ internal fun VideoChapterDialog(
                     val listState = rememberLazyListState(initialFirstVisibleItemIndex = currentChapterIndex)
                     val gridState = rememberLazyGridState(initialFirstVisibleItemIndex = currentChapterIndex)
 
-                    // Do not key this effect on focusedChapterId: ordinary D-pad movement must not scroll or steal focus.
-                    LaunchedEffect(isGridView, isCurrentPage, isTvPresentation, chapterIds) {
-                        if (isTvPresentation) {
+                    if (isTvPresentation) {
+                        // Do not key this effect on focusedChapterId: ordinary D-pad movement
+                        // must not scroll or steal focus.
+                        LaunchedEffect(isGridView, isCurrentPage, chapterIds) {
                             if (isCurrentPage && focusIndex != null) {
                                 if (isGridView) {
                                     gridState.scrollToItem(focusIndex)
@@ -197,10 +198,21 @@ internal fun VideoChapterDialog(
                                 withFrameNanos { }
                                 chapterFocusRequester.requestFocus()
                             }
-                        } else if (isGridView) {
-                            gridState.scrollToItem(listState.firstVisibleItemIndex)
-                        } else {
-                            listState.scrollToItem(gridState.firstVisibleItemIndex)
+                        }
+                    } else {
+                        // Synchronize the two layouts only when the user switches layouts.
+                        // Settling the horizontal pager must not copy an inactive layout's old
+                        // item index back into the list the user is scrolling.
+                        var previousGridView by rememberSaveable { mutableStateOf(isGridView) }
+                        LaunchedEffect(isGridView) {
+                            if (isGridView != previousGridView) {
+                                previousGridView = isGridView
+                                if (isGridView) {
+                                    gridState.scrollToItem(listState.firstVisibleItemIndex)
+                                } else {
+                                    listState.scrollToItem(gridState.firstVisibleItemIndex)
+                                }
+                            }
                         }
                     }
 

@@ -13,12 +13,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -47,6 +50,7 @@ import org.skepsun.kototoro.core.dev.IdleProbeActivity
 import org.skepsun.kototoro.parsers.model.ContentChapter
 import org.skepsun.kototoro.parsers.model.ContentSource
 import org.skepsun.kototoro.parsers.model.ContentType
+import org.skepsun.kototoro.video.ui.groupPlayerChapters
 
 /** Uses real layout/accessibility bounds, including clipping by scroll containers. */
 @RunWith(AndroidJUnit4::class)
@@ -210,6 +214,142 @@ class VideoPlayerControlsLayoutTest {
             await("Episode 51")
             assertEquals(1, creations.get())
         }
+    }
+
+    @Test
+    fun landscapeEpisodeScrollSurvivesPagerSettling() = withFixture { activity ->
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val automation = instrumentation.uiAutomation
+        val chapters = fixtureChapters(100) { if (it <= 50) "Season 1" else "Season 2" }
+        instrumentation.runOnMainSync {
+            activity.setContent {
+                MaterialTheme {
+                    VideoChapterDialog(
+                        state = VideoChapterDialogState(
+                            title = "Series",
+                            groups = groupPlayerChapters(chapters),
+                            currentChapterId = 1L,
+                            initialPage = 0,
+                            initialGridView = false,
+                            ungroupedTitle = "Ungrouped",
+                        ),
+                        onDismissRequest = {},
+                        onChapterSelected = {},
+                        onGridViewChanged = {},
+                    )
+                }
+            }
+        }
+        fun node(label: String) = findNode(automation.rootInActiveWindow, label)?.takeIf { it.isVisibleToUser }
+        boundsOf("Episode 1")
+        repeat(3) {
+            if (node("Episode 1") == null) return@repeat
+            val rows = (1..50).mapNotNull { node("Episode $it") }
+                .map { Rect().also(it::getBoundsInScreen) }
+            val start = rows.last()
+            val end = rows.first()
+            automationInput("swipe ${start.centerX()} ${start.centerY()} ${start.centerX()} ${end.top + 3} 300")
+            SystemClock.sleep(350)
+        }
+        assertNull("The test must scroll away from the first episode", node("Episode 1"))
+        // Release a short horizontal drag below the page-switch threshold. This may start
+        // the pager's gesture, but it must not restore the inactive grid's initial index.
+        val visibleRows = (2..50).mapNotNull { node("Episode $it") }
+        val row = Rect().also(visibleRows[visibleRows.size / 2]::getBoundsInScreen)
+        val dx = row.width() / 5
+        automationInput("swipe ${row.centerX()} ${row.centerY()} ${row.centerX() - dx} ${row.centerY()} 500")
+        SystemClock.sleep(650)
+        assertNull("Settling the pager must not reset the visible list", node("Episode 1"))
+        assertNull("The short drag must leave the same group visible", node("Episode 51"))
+    }
+
+    @Test
+    fun ungroupedPortraitHeaderUsesDarkSurfaceForeground() = withFixture { activity ->
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val foreground = Color(0xffa7e3dd)
+        val chapters = fixtureChapters(12)
+        instrumentation.runOnMainSync {
+            activity.setContent {
+                MaterialTheme(colorScheme = darkColorScheme(surface = Color(0xff121212), onSurface = foreground)) {
+                    CompositionLocalProvider(
+                        LocalContentColor provides Color.Black,
+                    ) {
+                        VideoPlaybackLayout(
+                            showEpisodes = true,
+                            animateEpisodeResize = true,
+                            videoAspect = 16f / 9f,
+                            onCollapseEpisodes = {},
+                            title = "Fixture",
+                            description = null,
+                            chapters = chapters,
+                            currentChapterId = 1L,
+                            onChapterSelected = {},
+                            player = {},
+                        )
+                    }
+                }
+            }
+        }
+        val label = activity.getString(R.string.chapters)
+        val deadline = SystemClock.uptimeMillis() + 6_000
+        val expected = foreground.toArgb()
+        var hasForeground = false
+        while (!hasForeground && SystemClock.uptimeMillis() < deadline) {
+            val header = boundsOf(label)
+            val screenshot = requireNotNull(instrumentation.uiAutomation.takeScreenshot())
+            try {
+                hasForeground = (header.top.coerceAtLeast(0) until header.bottom.coerceAtMost(screenshot.height)).any { y ->
+                    (header.left.coerceAtLeast(0) until header.right.coerceAtMost(screenshot.width)).any { x ->
+                        val pixel = screenshot.getPixel(x, y)
+                        (0..16 step 8).all { shift ->
+                            kotlin.math.abs((pixel shr shift and 255) - (expected shr shift and 255)) <= 12
+                        }
+                    }
+                }
+                if (!hasForeground && SystemClock.uptimeMillis() + 500 >= deadline) {
+                    File(activity.cacheDir, "episode-header-dark-test.png").outputStream().use {
+                        screenshot.compress(Bitmap.CompressFormat.PNG, 100, it)
+                    }
+                }
+            } finally {
+                screenshot.recycle()
+            }
+            if (!hasForeground) SystemClock.sleep(150)
+        }
+        assertTrue("The portrait header must use onSurface instead of the black ambient color", hasForeground)
+    }
+
+    private fun fixtureChapters(count: Int, branch: (Long) -> String? = { null }): List<ContentChapter> {
+        val source = object : ContentSource {
+            override val name = "fixture"
+            override val locale = "en"
+            override val contentType = ContentType.VIDEO
+        }
+        return (1L..count.toLong()).map { id ->
+            ContentChapter(
+                id = id, title = "Episode $id", number = id.toFloat(), volume = 0, url = "/$id",
+                scanlator = null, uploadDate = 0, branch = branch(id), source = source,
+            )
+        }
+    }
+
+    private fun boundsOf(label: String): Rect {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val deadline = SystemClock.uptimeMillis() + 10_000
+        while (SystemClock.uptimeMillis() < deadline) {
+            val node = findNode(automation.rootInActiveWindow, label)
+            if (node != null && node.isVisibleToUser) return Rect().also(node::getBoundsInScreen)
+            SystemClock.sleep(50)
+        }
+        error("Missing $label in ${describeTree(automation.rootInActiveWindow)}")
+    }
+
+    private fun automationInput(input: String) {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand("input $input")).use {
+            it.readBytes()
+        }
+        instrumentation.waitForIdleSync()
     }
 
     private fun withFixture(block: (IdleProbeActivity) -> Unit) {
