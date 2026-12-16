@@ -857,7 +857,7 @@ private struct LibraryTrackingSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                if let failure { Text(failure).foregroundStyle(.secondary) }
+                if progress == nil, let failure { Text(failure).foregroundStyle(.secondary) }
                 if let progress {
                     Section {
                         VStack(alignment: .leading, spacing: 8) {
@@ -1047,9 +1047,7 @@ private struct LibraryTrackingSheet: View {
     }
 
     private func search(_ sites: [Int32], after previous: IosFavouriteReview?) {
-        guard request == nil else { return }
-        failure = nil
-        linked = nil
+        guard request == nil, !sites.isEmpty else { return }
         let token = IosCancellation()
         cancellation = token
         request = Task { @MainActor in
@@ -1060,8 +1058,9 @@ private struct LibraryTrackingSheet: View {
                     request = nil
                 }
             }
-            // Publish only after the requested sites finish so cancelling restores the prior selection/review.
+            // Leave the previous review and its notices intact until the whole search finishes.
             var joined = previous
+            var searchFailure: String?
             for (offset, site) in sites.enumerated() {
                 guard !Task.isCancelled, let provider = tracking.sites.first(where: { $0.id == site }) else { return }
                 let index = offset + 1
@@ -1076,11 +1075,13 @@ private struct LibraryTrackingSheet: View {
                                                                      cancellation: token, listener: listener)
                 } catch {
                     guard !Task.isCancelled else { return }
-                    failure = error.localizedDescription
+                    searchFailure = error.localizedDescription
                 }
             }
             guard !Task.isCancelled, cancellation === token else { return }
             review = joined
+            failure = searchFailure
+            linked = nil
         }
     }
 
