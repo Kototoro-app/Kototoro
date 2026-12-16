@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import com.kyant.shapes.Capsule
@@ -372,6 +373,9 @@ fun DetailsCoverFrame(
                         .align(Alignment.TopEnd)
                         .detailsReveal(RevealGroup.Frame)
                         .padding(8.dp)
+                        // The staged cover passes its minimum width to overlays.
+                        // Keep only the score itself painted and clickable.
+                        .wrapContentSize(Alignment.TopEnd)
                         .then(
                             if (onTopBadgeClick != null) {
                                 Modifier
