@@ -78,6 +78,7 @@ class IosTrackingSite internal constructor(private val value: PublicTrackingSite
     val title: String get() = value.title
     val pageSize: Int get() = value.pageSize
     val supportsAccount: Boolean get() = value.supportsAccount
+    val supportsCharts: Boolean get() = value.supportsCharts
     /** False on TMDB, whose account keeps only a watchlist and ratings: hide progress editing and sync there. */
     val supportsProgress: Boolean get() = value.supportsProgress
     val supportsNotes: Boolean get() = value.supportsAccount && id !in listOf(6, 7, 9)
@@ -498,11 +499,11 @@ class IosTracking internal constructor(
     val sites: List<IosTrackingSite> = listOf(PublicTrackingSite.BANGUMI, PublicTrackingSite.ANILIST,
         PublicTrackingSite.MAL, PublicTrackingSite.KITSU, PublicTrackingSite.SHIKIMORI,
         PublicTrackingSite.MANGAUPDATES, PublicTrackingSite.SIMKL, PublicTrackingSite.TMDB,
-        PublicTrackingSite.DOUBAN).map(::IosTrackingSite)
+        PublicTrackingSite.DOUBAN, PublicTrackingSite.MANGABAKA).map(::IosTrackingSite)
     val accounts by lazy { IosTrackingAccounts(library, client) }
 
     fun recommendationSections(service: Int, mediaKind: String): List<IosTrackingSection> {
-        if (!site(service).supports(mediaKind)) return emptyList()
+        if (!site(service).supports(mediaKind) || !site(service).supportsCharts) return emptyList()
         return buildList {
             add(IosTrackingSection("popular", localized("热门作品")))
             if (service != 7) add(IosTrackingSection("rating", localized("高分作品")))
