@@ -386,6 +386,7 @@ struct SourceWorkDetailsView: View {
     @StateObject private var model: SourceDetailsModel
     @ObservedObject private var entry: SourceDetailsEntry
     @State private var relatedSelection: TrackingPreviewSelection?
+    @State private var entitySelection: TrackingEntitySelection?
     @AppStorage("community_enabled") private var communityEnabled = false
     @State private var playing: PlaybackRequest?
     @State private var reading: PlaybackRequest?
@@ -491,7 +492,8 @@ struct SourceWorkDetailsView: View {
             if let supplement = entry.supplement {
                 if !supplement.characters.isEmpty {
                     Section {
-                        TrackingPeopleRow(values: supplement.characters, title: String(localized: "角色与声优"), inset: 0)
+                        TrackingPeopleRow(values: supplement.characters, title: String(localized: "角色与声优"),
+                                          inset: 0, origin: item, tracking: tracking, character: true) { entitySelection = $0 }
                             .padding(.vertical, 6)
                             .listRowBackground(Color.clear)
                             .listRowInsets(EdgeInsets())
@@ -500,7 +502,8 @@ struct SourceWorkDetailsView: View {
                 }
                 if !supplement.staff.isEmpty {
                     Section {
-                        TrackingPeopleRow(values: supplement.staff, title: String(localized: "创作者与制作人员"), inset: 0)
+                        TrackingPeopleRow(values: supplement.staff, title: String(localized: "创作者与制作人员"),
+                                          inset: 0, origin: item, tracking: tracking, character: false) { entitySelection = $0 }
                             .padding(.vertical, 6)
                             .listRowBackground(Color.clear)
                             .listRowInsets(EdgeInsets())
@@ -880,6 +883,9 @@ struct SourceWorkDetailsView: View {
         }
         .navigationDestination(item: $destinationDetails) { target in
             SourceDetailsView(runtime: model.runtime, content: target)
+        }
+        .navigationDestination(item: $entitySelection) { selection in
+            TrackingEntityProfilePage(selection: selection)
         }
         .navigationDestination(item: $relatedSelection) { selection in
             SourceDetailsView(trackingItem: selection.item, tracking: selection.tracking)

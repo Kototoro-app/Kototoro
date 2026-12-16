@@ -444,6 +444,7 @@ struct TrackingWorkLanding: View {
     @AppStorage("sources.showAdult") private var showAdult = false
     @AppStorage("community_enabled") private var communityEnabled = false
     @State private var relatedSelection: TrackingPreviewSelection?
+    @State private var entitySelection: TrackingEntitySelection?
     @State private var copied = false
 
     init(entry: SourceDetailsEntry, item: IosTrackingItem, tracking: IosTracking) {
@@ -493,7 +494,8 @@ struct TrackingWorkLanding: View {
                         )
                     }
                     infoSection
-                    TrackingSupplementContent(entry: entry, inset: Self.margin) {
+                    TrackingSupplementContent(entry: entry, inset: Self.margin, origin: displayed, tracking: tracking,
+                                              onEntity: { entitySelection = $0 }) {
                         relatedSelection = TrackingPreviewSelection(item: $0, tracking: tracking)
                     } retry: {
                         entry.loadSupplement(item, tracking: tracking, force: true)
@@ -539,6 +541,9 @@ struct TrackingWorkLanding: View {
             entry.startMatching(sources, showAdult: showAdult, force: false)
         }
         .onDisappear { matcher.cancel() }
+        .navigationDestination(item: $entitySelection) { selection in
+            TrackingEntityProfilePage(selection: selection)
+        }
         .navigationDestination(item: $relatedSelection) { selection in
             SourceDetailsView(trackingItem: selection.item, tracking: selection.tracking)
         }
@@ -942,6 +947,9 @@ struct TrackingSupplementContent: View {
     @ObservedObject var entry: SourceDetailsEntry
     /// Horizontal inset of titles and rows: 16 on the scrolling tracking page, 0 inside the details list.
     let inset: CGFloat
+    let origin: IosTrackingItem
+    let tracking: IosTracking
+    let onEntity: (TrackingEntitySelection) -> Void
     let onOpen: (IosTrackingItem) -> Void
     let retry: () -> Void
 
@@ -949,10 +957,12 @@ struct TrackingSupplementContent: View {
         if let supplement = entry.supplement {
             VStack(alignment: .leading, spacing: 22) {
                 if !supplement.characters.isEmpty {
-                    TrackingPeopleRow(values: supplement.characters, title: String(localized: "角色与声优"), inset: inset)
+                    TrackingPeopleRow(values: supplement.characters, title: String(localized: "角色与声优"),
+                                      inset: inset, origin: origin, tracking: tracking, character: true, onOpen: onEntity)
                 }
                 if !supplement.staff.isEmpty {
-                    TrackingPeopleRow(values: supplement.staff, title: String(localized: "创作者与制作人员"), inset: inset)
+                    TrackingPeopleRow(values: supplement.staff, title: String(localized: "创作者与制作人员"),
+                                      inset: inset, origin: origin, tracking: tracking, character: false, onOpen: onEntity)
                 }
                 if !supplement.related.isEmpty {
                     TrackingRelatedRow(values: supplement.related, title: String(localized: "关联作品"),
@@ -977,6 +987,11 @@ struct TrackingPeopleRow: View {
     let values: [IosTrackingPerson]
     let title: String
     let inset: CGFloat
+    let origin: IosTrackingItem
+    let tracking: IosTracking
+    let character: Bool
+    let onOpen: (TrackingEntitySelection) -> Void
+    @Environment(\.trackingEntityTrail) private var trail
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -1007,8 +1022,9 @@ struct TrackingPeopleRow: View {
             }
         }
         .frame(width: 84)
-        if let url = person.url.flatMap(URL.init(string:)) {
-            Link(destination: url) { card }.buttonStyle(.plain)
+        let selection = TrackingEntitySelection(person: person, origin: origin, tracking: tracking, character: character)
+        if trail.permitsProfile(selection.id) {
+            Button { onOpen(selection) } label: { card.contentShape(.rect) }.buttonStyle(.plain)
         } else {
             card
         }

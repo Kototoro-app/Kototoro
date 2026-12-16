@@ -40,6 +40,9 @@ import org.skepsun.kototoro.tracking.discovery.TrackingCommunityPost
 import org.skepsun.kototoro.tracking.discovery.TrackingEpisode
 import org.skepsun.kototoro.tracking.discovery.TrackingMetadata
 import org.skepsun.kototoro.tracking.discovery.TrackingPage
+import org.skepsun.kototoro.tracking.discovery.TrackingEntityExternalWork
+import org.skepsun.kototoro.tracking.discovery.TrackingEntityKind
+import org.skepsun.kototoro.tracking.discovery.TrackingEntityProfile
 import org.skepsun.kototoro.tracking.discovery.TrackingPerson
 import org.skepsun.kototoro.tracking.discovery.TrackingRelated
 import org.skepsun.kototoro.tracking.discovery.TrackingReview
@@ -353,6 +356,23 @@ class IosTrackingPerson internal constructor(value: TrackingPerson) {
     val voiceActors = value.voiceActors.map(::IosTrackingPerson)
 }
 
+class IosTrackingEntityExternalWork internal constructor(value: TrackingEntityExternalWork) {
+    val id = value.id
+    val title = value.title
+    val role = value.role
+    val url = value.url
+}
+
+class IosTrackingEntityProfile internal constructor(value: TrackingEntityProfile) {
+    val identity = IosTrackingPerson(value.identity)
+    val aliases = value.aliases
+    val biography = value.biography
+    val people = value.people.map(::IosTrackingPerson)
+    val works = value.works.map(::IosTrackingRelated)
+    val incomplete = value.incomplete
+    val externalWorks = value.externalWorks.map(::IosTrackingEntityExternalWork)
+}
+
 class IosTrackingRelated internal constructor(value: TrackingRelated) {
     val item = IosTrackingItem(value.item)
     val relation = value.relation
@@ -647,6 +667,26 @@ class IosTracking internal constructor(
     @Throws(Exception::class)
     suspend fun supplement(item: IosTrackingItem): IosTrackingSupplement = request {
         IosTrackingSupplement(api.supplement(site(item.service), item.value.remoteId, item.mediaKind, item.remoteType))
+    }
+
+    @Throws(Exception::class)
+    suspend fun entityProfile(
+        service: Int,
+        character: Boolean,
+        remoteId: String,
+        cancellation: IosCancellation,
+    ): IosTrackingEntityProfile? = request {
+        val id = remoteId.toIntOrNull()?.takeIf { it > 0 } ?: return@request null
+        val kind = if (character) TrackingEntityKind.CHARACTER else TrackingEntityKind.PERSON
+        coroutineScope {
+            val loadJob = coroutineContext.job
+            val registration = cancellation.signal.invokeOnCompletion { loadJob.cancel() }
+            try {
+                api.entityProfile(site(service), kind, id)?.let(::IosTrackingEntityProfile)
+            } finally {
+                registration.dispose()
+            }
+        }
     }
 
     fun supportsCommunity(service: Int, mediaKind: String): Boolean =
