@@ -75,6 +75,12 @@ fun UsersSettingsRoute(
             accounts = accounts,
             preferredTrackingSite = preferredTrackingSite,
             preferredTrackingSiteOptions = preferredTrackingSiteOptions,
+            autoSuggestions = settings.observeAsState(AppSettings.KEY_AUTO_TRACKING_SUGGESTIONS) {
+                automaticTrackingSuggestions
+            }.value,
+            excludedSources = settings.observeAsState(AppSettings.KEY_HIDDEN_TRACKING_SOURCES) {
+                hiddenTrackingSuggestionSources
+            }.value,
         ),
         snackbarHostState = snackbarHostState,
         pendingAuthService = pendingAuthService,
@@ -86,6 +92,10 @@ fun UsersSettingsRoute(
                     snackbarHostState.showSnackbar(it.getDisplayMessage(context.resources))
                 }
             }
+        },
+        onAutoSuggestionsChange = { settings.automaticTrackingSuggestions = it },
+        onRestoreSource = { key ->
+            settings.hiddenTrackingSuggestionSources = settings.hiddenTrackingSuggestionSources - key
         },
         onPreferredTrackingSiteChange = { service ->
             settings.preferredTrackingSite = service

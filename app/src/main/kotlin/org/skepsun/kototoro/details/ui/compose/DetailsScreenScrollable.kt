@@ -415,9 +415,9 @@ internal fun DetailsScrollableContent(
             onOpenTrackingSuggestion = { match ->
                 onActionClick(DetailsAction.OpenTrackingDetails(match.service, match.remoteId, match.url))
             },
-            onIgnoreTrackingSuggestion = { match -> onActionClick(DetailsAction.IgnoreTrackingSuggestion(match)) },
+            onIgnoreTrackingSuggestion = { match, scope -> onActionClick(DetailsAction.IgnoreTrackingSuggestion(scope, match)) },
             onManageTrackingSuggestion = { match ->
-                onActionClick(DetailsAction.ManageTrackingBinding(match.service, match.remoteId, match.title, match.url))
+                onActionClick(DetailsAction.ManageTrackingBinding(match.service, match.remoteId, match.title, match.url, showSuggestions = true))
             },
         )
         // This unbounded column can span many viewports. Apply opacity to

@@ -1,6 +1,166 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "查看全部结果": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View all results"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看全部結果"
+          }
+        }
+      }
+    },
+    "对此来源关闭自动推荐": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disable suggestions for this source"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "對此來源關閉自動推薦"
+          }
+        }
+      }
+    },
+    "关闭自动推荐": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn off automatic suggestions"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "關閉自動推薦"
+          }
+        }
+      }
+    },
+    "自动推荐选项": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic suggestion options"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動推薦選項"
+          }
+        }
+      }
+    },
+    "自动推荐追踪关联": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic tracking suggestions"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動推薦追蹤關聯"
+          }
+        }
+      }
+    },
+    "关闭后仍可手动搜索和关联，不影响已有的关联。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can still search and link manually. Existing links are not affected."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "關閉後仍可手動搜尋和關聯，不影響已有的關聯。"
+          }
+        }
+      }
+    },
+    "已关闭自动推荐的内容源": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sources with suggestions disabled"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已關閉自動推薦的內容來源"
+          }
+        }
+      }
+    },
+    "恢复推荐": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore suggestions"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢復推薦"
+          }
+        }
+      }
+    },
+    "已检索到的推荐结果": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggested matches"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已搜尋到的推薦結果"
+          }
+        }
+      }
+    },
+    "选择追踪网站或搜索可查找更多结果。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a tracking site or search to find more results."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇追蹤網站或搜尋可查找更多結果。"
+          }
+        }
+      }
+    },
     "tracking.catalog.filmTV": {
       "localizations": {
         "zh-Hans": {

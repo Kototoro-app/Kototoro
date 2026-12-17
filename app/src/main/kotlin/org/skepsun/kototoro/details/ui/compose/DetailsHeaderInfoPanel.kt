@@ -4,6 +4,10 @@ package org.skepsun.kototoro.details.ui.compose
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.FilledTonalButton
+import org.skepsun.kototoro.details.ui.SuggestionDismissal
+import org.skepsun.kototoro.details.ui.asCatalogItem
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -299,63 +303,69 @@ internal fun TrackingSuggestionRow(
     match: org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteMatchResult,
     onBindClick: () -> Unit,
     onOpenClick: () -> Unit,
-    onIgnoreClick: () -> Unit,
+    onIgnoreClick: (SuggestionDismissal) -> Unit,
+    onViewAll: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .clip(RoundedCornerShape(8.dp))
-                .tvFocusable(shape = RoundedCornerShape(8.dp), addFocusTarget = false)
-                .clickable(onClick = onOpenClick)
-                .padding(vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Icon(
-                painter = rememberSafePainter(match.service.iconResId),
-                contentDescription = null,
-                tint = Color.Unspecified,
-                modifier = Modifier.size(18.dp),
-            )
-            Text(
-                text = stringResource(
-                    R.string.details_tracking_suggestion_summary,
-                    stringResource(match.service.titleResId),
-                    match.title,
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+    var menuOpen by remember(match) { mutableStateOf(false) }
+    var confirming by remember(match) { mutableStateOf(false) }
+    val shape = RoundedCornerShape(16.dp)
+    Surface(modifier.fillMaxWidth(), shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val item = match.asCatalogItem()
+                Row(
+                    Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
+                        .tvFocusable(shape = RoundedCornerShape(8.dp), addFocusTarget = false)
+                        .clickable(onClick = onOpenClick),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    TrackingCoverImage(item.coverUrl, null, Modifier.size(40.dp, 56.dp).clip(RoundedCornerShape(6.dp)))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(rememberSafePainter(match.service.iconResId), null, Modifier.size(14.dp), tint = Color.Unspecified)
+                            Text(
+                                stringResource(R.string.tracking_suggestion_site, stringResource(match.service.titleResId)),
+                                color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Text(item.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                Box {
+                    IconButton(onClick = { menuOpen = true }) {
+                        Icon(Icons.Default.MoreVert, stringResource(R.string.more))
+                    }
+                    GlassDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        listOf(
+                            SuggestionDismissal.MATCH to R.string.details_tracking_suggestion_ignore,
+                            SuggestionDismissal.SOURCE to R.string.tracking_suggestion_disable_source,
+                            SuggestionDismissal.ALL to R.string.tracking_suggestion_disable_all,
+                        ).forEach { (scope, label) ->
+                            CompactDropdownMenuItem(text = { Text(stringResource(label)) }, onClick = {
+                                menuOpen = false
+                                onIgnoreClick(scope)
+                            })
+                        }
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onViewAll, modifier = Modifier.weight(1f, fill = false)) {
+                    Text(stringResource(R.string.tracking_suggestion_all))
+                }
+                FilledTonalButton(onClick = { confirming = true }) { Text(stringResource(R.string.details_tracking_link)) }
+            }
         }
-        TextButton(
-            onClick = onBindClick,
-            modifier = Modifier.tvFocusable(shape = RoundedCornerShape(999.dp), addFocusTarget = false),
-        ) {
-            Text(stringResource(R.string.tracking_bind_suggestion_action))
-        }
-        IconButton(
-            onClick = onIgnoreClick,
-            modifier = Modifier
-                .size(40.dp)
-                .tvFocusable(shape = RoundedCornerShape(999.dp), addFocusTarget = false),
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Close,
-                contentDescription = stringResource(R.string.details_tracking_suggestion_ignore),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp),
-            )
-        }
+    }
+    if (confirming) ConfirmTrackingLink(match.asCatalogItem(), onDismiss = { confirming = false }) {
+        confirming = false
+        onBindClick()
     }
 }
 
