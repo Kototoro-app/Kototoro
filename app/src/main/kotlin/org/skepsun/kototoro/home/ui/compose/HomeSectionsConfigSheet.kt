@@ -214,7 +214,13 @@ private fun HomeDisplayOptionsTabs(
     }
 
     Row(
-        modifier = Modifier.fillMaxWidth().horizontalScroll(scrollState).selectableGroup(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .horizontalScroll(scrollState)
+            .padding(horizontal = 4.dp)
+            .selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -230,7 +236,7 @@ private fun HomeDisplayOptionsTabs(
                 contentAlignment = Alignment.Center,
             ) {
                 val labelModifier = if (selected) {
-                    Modifier.background(MaterialTheme.colorScheme.secondaryContainer, CircleShape)
+                    Modifier.background(MaterialTheme.colorScheme.surfaceContainerLowest, CircleShape)
                 } else {
                     Modifier
                 }
@@ -240,7 +246,7 @@ private fun HomeDisplayOptionsTabs(
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                     color = if (selected) {
-                        MaterialTheme.colorScheme.onSecondaryContainer
+                        MaterialTheme.colorScheme.onSurface
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
