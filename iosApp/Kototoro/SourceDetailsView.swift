@@ -471,10 +471,19 @@ struct SourceWorkDetailsView: View {
     @AppStorage("tracking.work.useMetadata") private var useMetadata = true
     @AppStorage(TrackingSuggestionPreferences.enabledKey) private var autoTrackingEnabled = true
     @AppStorage(TrackingSuggestionPreferences.excludedKey) private var excludedTrackingSources = "{}"
+    @AppStorage(TrackingSuggestionPreferences.includedKey) private var includedTrackingSources = "{}"
+
+    @AppStorage(TrackingSuggestionPreferences.imageCollectionsKey) private var autoTrackingImageCollections = false
 
     private var allowsAutomaticTracking: Bool {
-        TrackingSuggestionPreferences.allows(enabled: autoTrackingEnabled, source: model.content.sourceName,
-                                             stored: excludedTrackingSources)
+        let sourceWork = model.details ?? model.content
+        let policy = TrackingSuggestionPreferences.sourceOverride(sourceWork.sourceName,
+            excluded: TrackingSuggestionPreferences.excludedSources(in: excludedTrackingSources),
+            included: TrackingSuggestionPreferences.excludedSources(in: includedTrackingSources))
+        let declaredType = sources.source(named: sourceWork.sourceName)?.contentType ?? sourceWork.contentType
+        return TrackingSuggestionPreferences.allows(enabled: autoTrackingEnabled, policy: policy,
+                                                   sourceType: declaredType, workType: sourceWork.contentType,
+                                                   allowImageCollections: autoTrackingImageCollections)
     }
 
     private var trackingSuggestionOptions: some View {
@@ -483,7 +492,10 @@ struct SourceWorkDetailsView: View {
                 var excluded = TrackingSuggestionPreferences.excludedSources(in: excludedTrackingSources)
                 let source = model.content.sourceName
                 excluded[source] = sources.source(named: source)?.title ?? source
+                var included = TrackingSuggestionPreferences.excludedSources(in: includedTrackingSources)
+                included.removeValue(forKey: source)
                 excludedTrackingSources = TrackingSuggestionPreferences.encode(excluded)
+                includedTrackingSources = TrackingSuggestionPreferences.encode(included)
                 entry.clearTrackingSuggestions()
             }
             Button("关闭自动推荐", systemImage: "nosign") {

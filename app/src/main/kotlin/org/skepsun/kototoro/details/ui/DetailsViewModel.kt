@@ -76,6 +76,7 @@ import org.skepsun.kototoro.core.db.entity.toContent
 import org.skepsun.kototoro.core.jsonsource.SourceType
 import org.skepsun.kototoro.core.jsonsource.SourceTypeIdentifier
 import org.skepsun.kototoro.core.nav.ContentIntent
+import org.skepsun.kototoro.core.prefs.TrackingSuggestionSourcePolicy
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.ListMode
 import org.skepsun.kototoro.core.prefs.TriStateOption
@@ -3892,8 +3893,9 @@ class DetailsViewModel @Inject constructor(
                 val source = content.source.resolveDetailsSource()
                 val label = listOfNotNull(source.getTitle(context), source.getOriginLabel(context),
                     source.locale.takeIf { it.isNotBlank() }).joinToString(" · ")
-                settings.hiddenTrackingSuggestionSources = settings.hiddenTrackingSuggestionSources +
-                    (source.getStableIdentityKey() to label)
+                settings.setTrackingSuggestionSourcePolicies(
+                    mapOf(source.getStableIdentityKey() to label), TrackingSuggestionSourcePolicy.DISABLED,
+                )
             }
             SuggestionDismissal.MATCH -> launchJob(Dispatchers.Default) {
                 dataRepository.setIgnoredTrackingSuggestion(
@@ -4138,12 +4140,24 @@ class DetailsViewModel @Inject constructor(
                 val content = details.toContent()
                 if (settings.isIncognitoModeEnabled(content.isNsfw())) return@combine null
                 content to (currentDetailsContentType() ?: content.source.contentType)
-            }.combine(settings.observe(AppSettings.KEY_AUTO_TRACKING_SUGGESTIONS, AppSettings.KEY_HIDDEN_TRACKING_SOURCES)) { request, _ ->
+            }.combine(
+                settings.observe(
+                    AppSettings.KEY_AUTO_TRACKING_SUGGESTIONS,
+                    AppSettings.KEY_HIDDEN_TRACKING_SOURCES,
+                    AppSettings.KEY_ENABLED_TRACKING_SOURCES,
+                    AppSettings.KEY_AUTO_TRACKING_IMAGE_COLLECTIONS,
+                ),
+            ) { request, _ ->
                 request?.takeIf { (content, _) ->
+                    val source = content.source.resolveDetailsSource()
+                    val policies = settings.trackingSuggestionSourcePolicies()
                     allowDetailsSuggestions(
                         settings.automaticTrackingSuggestions,
-                        settings.hiddenTrackingSuggestionSources.keys,
-                        content.source.resolveDetailsSource().getStableIdentityKey(),
+                        policies.excluded.keys,
+                        source.getStableIdentityKey(),
+                        source.getContentType(),
+                        settings.automaticTrackingSuggestionsForImageCollections,
+                        policies.included,
                     )
                 }
             }.distinctUntilChanged { old, new ->

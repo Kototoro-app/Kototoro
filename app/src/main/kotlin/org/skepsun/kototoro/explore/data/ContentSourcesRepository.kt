@@ -181,6 +181,30 @@ class ContentSourcesRepository @Inject constructor(
             return set
         }
 
+    /** Inventory for per-source settings: installed runtime identities, not Browse visibility or presets. */
+    internal fun observeRegisteredSources(): Flow<List<ContentSource>> = combine(
+        observeJarParserSourceChanges(),
+        observeExternalExtensionChanges(),
+        observeExternalSources(),
+        jsonSourceManager.observeAllJsonSources(),
+        cloudstreamRuntimeManager.sources,
+    ) { _, _, external, json, _ ->
+        buildList {
+            addAll(allContentSources)
+            addAll(listOf(LocalMangaSource, LocalNovelSource, LocalVideoSource))
+            addAll(external)
+            addAll(json.map(::JsonContentSource))
+            addAll(mihonExtensionManager.getMihonMangaSources())
+            addAll(aniyomiExtensionManager.installedExtensions.value.flatMap { extension ->
+                extension.catalogueSources.map { source ->
+                    org.skepsun.kototoro.aniyomi.model.AniyomiAnimeSource(source, extension.pkgName, extension.isNsfw)
+                }
+            })
+            addAll(ireaderExtensionManager.getIReaderMangaSources())
+            addAll(tsundokuExtensionManager.getTsundokuNovelSources())
+        }
+    }
+
     suspend fun getAllAvailableSourcesUnfiltered(): List<ContentSource> {
         return getAllAvailableSources(filterToActiveTvBoxRepository = false)
     }

@@ -39,6 +39,30 @@ extension IosTrackingSite {
 enum TrackingSuggestionPreferences {
     static let enabledKey = "tracking.suggestions.enabled"
     static let excludedKey = "tracking.suggestions.excludedSources"
+    static let includedKey = "tracking.suggestions.includedSources"
+    static let imageCollectionsKey = "tracking.suggestions.imageCollections"
+
+    enum SourceOverride: String, CaseIterable, Identifiable {
+        case inherited, enabled, disabled
+
+        var id: Self { self }
+
+        var title: LocalizedStringKey {
+            switch self {
+            case .inherited: "跟随默认"
+            case .enabled: "为来源开启"
+            case .disabled: "为来源关闭"
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            case .inherited: "arrow.uturn.backward"
+            case .enabled: "checkmark.circle"
+            case .disabled: "minus.circle"
+            }
+        }
+    }
 
     static func excludedSources(in stored: String) -> [String: String] {
         (try? JSONDecoder().decode([String: String].self, from: Data(stored.utf8))) ?? [:]
@@ -50,16 +74,32 @@ enum TrackingSuggestionPreferences {
         return (try? encoder.encode(sources)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
     }
 
-    static func allows(enabled: Bool, source: String, stored: String) -> Bool {
-        enabled && excludedSources(in: stored)[source] == nil
+    /// Prioritize explicit Off if both maps contain the source, e.g. after restoring preferences.
+    static func sourceOverride(_ source: String, excluded: [String: String], included: [String: String]) -> SourceOverride {
+        if excluded[source] != nil { return .disabled }
+        if included[source] != nil { return .enabled }
+        return .inherited
+    }
+
+    static func allows(enabled: Bool, policy: SourceOverride, sourceType: String, workType: String? = nil,
+                       allowImageCollections: Bool) -> Bool {
+        guard enabled, policy != .disabled else { return false }
+        if policy == .enabled || allowImageCollections { return true }
+        return !isImageCollection(sourceType) && !(workType.map(isImageCollection) ?? false)
+    }
+
+    private static func isImageCollection(_ contentType: String) -> Bool {
+        let baseType = contentType.hasPrefix("HENTAI_") ? String(contentType.dropFirst("HENTAI_".count)) : contentType
+        switch baseType {
+        case "IMAGE_SET", "ARTIST_CG", "GAME_CG", "PHOTO": return true
+        default: return false
+        }
     }
 }
 
 struct TrackingSuggestionSettingsView: View {
     @AppStorage(TrackingSuggestionPreferences.enabledKey) private var enabled = true
-    @AppStorage(TrackingSuggestionPreferences.excludedKey) private var storedSources = "{}"
-
-    private var excluded: [String: String] { TrackingSuggestionPreferences.excludedSources(in: storedSources) }
+    @AppStorage(TrackingSuggestionPreferences.imageCollectionsKey) private var allowImageCollections = false
 
     var body: some View {
         List {
@@ -69,24 +109,238 @@ struct TrackingSuggestionSettingsView: View {
             } footer: {
                 Text("关闭后仍可手动搜索和关联，不影响已有的关联。")
             }
-            if !excluded.isEmpty {
-                Section("已关闭自动推荐的内容源") {
-                    ForEach(excluded.keys.sorted(), id: \.self) { source in
-                        HStack {
-                            Text(excluded[source] ?? source)
-                            Spacer()
-                            Button("恢复推荐") {
-                                var updated = excluded
-                                updated.removeValue(forKey: source)
-                                storedSources = TrackingSuggestionPreferences.encode(updated)
-                            }.buttonStyle(.borderless)
-                        }
-                    }
+            Section {
+                Toggle("为图集自动推荐", isOn: $allowImageCollections)
+                    .accessibilityIdentifier(TrackingSuggestionPreferences.imageCollectionsKey)
+            } footer: {
+                Text("自动检索图集（含写真集）、画师 CG 和游戏 CG 的追踪关联。")
+            }
+            Section {
+                NavigationLink {
+                    TrackingSuggestionSourceSettingsView()
+                } label: {
+                    Label("按内容源设置自动推荐", systemImage: "line.3.horizontal.decrease.circle")
                 }
+                .accessibilityIdentifier("tracking.suggestions.sources")
+            } footer: {
+                Text("可为指定来源覆盖默认偏好。全局关闭时，所有来源都不会自动检索。")
             }
         }
         .navigationTitle("自动推荐追踪关联")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct TrackingSuggestionSourceSettingsView: View {
+    typealias Policy = TrackingSuggestionPreferences.SourceOverride
+
+    /// Store the exact scope at confirmation time, not whatever the filters might return after a catalog refresh.
+    private struct PendingBatch {
+        let policy: Policy
+        let targets: [IosSource]
+    }
+
+    @EnvironmentObject private var sources: SourcesModel
+    @AppStorage(TrackingSuggestionPreferences.enabledKey) private var enabled = true
+    @AppStorage(TrackingSuggestionPreferences.excludedKey) private var storedSources = "{}"
+    @AppStorage(TrackingSuggestionPreferences.includedKey) private var storedIncluded = "{}"
+    @AppStorage(TrackingSuggestionPreferences.imageCollectionsKey) private var allowImageCollections = false
+    @State private var query = ""
+    @State private var kind: String?
+    @State private var language: String?
+    @State private var selection = Set<String>()
+    @State private var pendingBatch: PendingBatch?
+
+    private var excluded: [String: String] { TrackingSuggestionPreferences.excludedSources(in: storedSources) }
+    private var included: [String: String] { TrackingSuggestionPreferences.excludedSources(in: storedIncluded) }
+
+    private var inventory: [IosSource] {
+        var seen = Set<String>()
+        return sources.sources.filter { seen.insert($0.name).inserted }
+    }
+
+    private func sortedOptions(_ options: Set<String>, label: (String) -> String) -> [String] {
+        options.sorted { lhs, rhs in
+            let comparison = label(lhs).localizedStandardCompare(label(rhs))
+            return comparison == .orderedSame ? lhs < rhs : comparison == .orderedAscending
+        }
+    }
+
+    private func kindTitle(_ value: String) -> String {
+        if value.hasPrefix("HENTAI_") {
+            let base = kindTitle(String(value.dropFirst("HENTAI_".count)))
+            return String(localized: "成人 · \(base)")
+        }
+        return switch value {
+        case "IMAGE_SET": String(localized: "图集")
+        case "PHOTO": String(localized: "写真集")
+        case "ARTIST_CG": String(localized: "画师 CG")
+        case "GAME_CG": String(localized: "游戏 CG")
+        default: SourceFilterOption.kinds.first(where: { $0.id == value })?.title ?? SourceFilterSheet.optionTitle(value)
+        }
+    }
+
+    private func languageTitle(_ value: String) -> String {
+        if value.isEmpty || value == "und" { return String(localized: "未标注语言") }
+        return Locale.current.localizedString(forIdentifier: value) ?? value
+    }
+
+    var body: some View {
+        let inventory = self.inventory
+        let kindOptions = sortedOptions(Set(inventory.map(\.contentType)), label: kindTitle)
+        let languageOptions = sortedOptions(Set(inventory.map(\.locale)), label: languageTitle)
+        let name = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let filtered = inventory.filter { source in
+            (kind == nil || source.contentType == kind) &&
+                (language == nil || source.locale == language) &&
+                (name.isEmpty || source.title.localizedStandardContains(name))
+        }.sorted { lhs, rhs in
+            let comparison = lhs.title.localizedStandardCompare(rhs.title)
+            return comparison == .orderedSame ? lhs.name < rhs.name : comparison == .orderedAscending
+        }
+        let selected = filtered.filter { selection.contains($0.name) }
+        let excluded = self.excluded
+        let included = self.included
+
+        List {
+            Section {
+                Picker("内容类型", selection: $kind) {
+                    Text("全部").tag(nil as String?)
+                    ForEach(kindOptions, id: \.self) { value in
+                        Text(verbatim: kindTitle(value)).tag(Optional(value))
+                    }
+                }
+                .accessibilityIdentifier("tracking.suggestions.sources.kind")
+                Picker("语言", selection: $language) {
+                    Text("全部").tag(nil as String?)
+                    ForEach(languageOptions, id: \.self) { value in
+                        Text(verbatim: languageTitle(value)).tag(Optional(value))
+                    }
+                }
+                .accessibilityIdentifier("tracking.suggestions.sources.language")
+            } footer: {
+                if !enabled { Text("自动推荐已全局关闭，以下设置将在重新开启后生效。") }
+            }
+
+            Section {
+                if filtered.isEmpty {
+                    if sources.isLoading { ProgressView() }
+                    else { Text("没有符合筛选条件的内容源").foregroundStyle(.secondary) }
+                } else {
+                    HStack {
+                        Button(selected.count == filtered.count ? LocalizedStringKey("清除选择") : "全选筛选结果") {
+                            selection = selected.count == filtered.count ? [] : Set(filtered.map(\.name))
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityIdentifier("tracking.suggestions.sources.selectAll")
+                        Spacer()
+                        Menu {
+                            ForEach(Policy.allCases) { policy in
+                                Button {
+                                    pendingBatch = PendingBatch(policy: policy, targets: selected)
+                                } label: { Label(policy.title, systemImage: policy.symbol) }
+                            }
+                        } label: {
+                            Label("批量设置", systemImage: "slider.horizontal.3")
+                        }
+                        .disabled(selected.isEmpty)
+                        .accessibilityIdentifier("tracking.suggestions.sources.batch")
+                    }
+
+                    ForEach(filtered, id: \.name) { source in
+                        let policy = TrackingSuggestionPreferences.sourceOverride(source.name, excluded: excluded,
+                                                                                  included: included)
+                        row(source, policy: policy)
+                    }
+                }
+            } header: {
+                Text("筛选结果：\(filtered.count) · 已选 \(selected.count)")
+                    .accessibilityIdentifier("tracking.suggestions.sources.count")
+            }
+        }
+        .navigationTitle("按内容源设置自动推荐")
+        .navigationBarTitleDisplayMode(.inline)
+        .searchable(text: $query, prompt: "搜索来源名称")
+        .onChange(of: query) { selection = [] }
+        .onChange(of: kind) { selection = [] }
+        .onChange(of: language) { selection = [] }
+        .onChange(of: kindOptions) { if let kind, !kindOptions.contains(kind) { self.kind = nil } }
+        .onChange(of: languageOptions) { if let language, !languageOptions.contains(language) { self.language = nil } }
+        .alert("批量设置自动推荐", isPresented: Binding(
+            get: { pendingBatch != nil }, set: { if !$0 { pendingBatch = nil } }
+        ), presenting: pendingBatch) { batch in
+            Button("取消", role: .cancel) { }
+            Button(batch.policy.title) {
+                apply(batch.policy, to: batch.targets)
+                selection.removeAll()
+            }
+        } message: { batch in
+            Text("仅修改已选中的 \(batch.targets.count) 个来源，其他来源不会改变。")
+        }
+    }
+
+    private func row(_ source: IosSource, policy: Policy) -> some View {
+        let active = TrackingSuggestionPreferences.allows(enabled: enabled, policy: policy,
+            sourceType: source.contentType, allowImageCollections: allowImageCollections)
+        let selected = selection.contains(source.name)
+        return HStack(spacing: 12) {
+            Button {
+                if !selection.insert(source.name).inserted { selection.remove(source.name) }
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(selected ? Color.accentColor : Color.secondary)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(verbatim: source.title).font(.subheadline.weight(.medium))
+                        Text(verbatim: [kindTitle(source.contentType), languageTitle(source.locale), source.ecosystem]
+                            .joined(separator: " · "))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .accessibilityIdentifier("tracking.suggestions.source.\(source.name)")
+            Menu {
+                ForEach(Policy.allCases) { choice in
+                    Button {
+                        apply(choice, to: [source])
+                    } label: {
+                        Label(choice.title, systemImage: policy == choice ? "checkmark" : choice.symbol)
+                    }
+                }
+            } label: {
+                VStack(alignment: .trailing, spacing: 3) {
+                    Label(policy.title, systemImage: "chevron.up.chevron.down")
+                        .font(.subheadline)
+                    Text(active ? LocalizedStringKey("推荐开启") : "推荐关闭")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+            .accessibilityIdentifier("tracking.suggestions.source.policy.\(source.name)")
+        }
+    }
+
+    /// Use current maps so unrelated preference changes are preserved. Apply only exact keys still registered.
+    private func apply(_ policy: Policy, to targets: [IosSource]) {
+        var excluded = self.excluded
+        var included = self.included
+        for target in targets {
+            guard let source = sources.source(named: target.name) else { continue }
+            excluded.removeValue(forKey: source.name)
+            included.removeValue(forKey: source.name)
+            switch policy {
+            case .inherited: break
+            case .enabled: included[source.name] = source.title
+            case .disabled: excluded[source.name] = source.title
+            }
+        }
+        storedSources = TrackingSuggestionPreferences.encode(excluded)
+        storedIncluded = TrackingSuggestionPreferences.encode(included)
     }
 }
 

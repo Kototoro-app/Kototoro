@@ -63,7 +63,7 @@ data class UserTrackingAccountItem(
 data class UsersSettingsUiState(
     val accounts: List<UserTrackingAccountItem>,
     val autoSuggestions: Boolean,
-    val excludedSources: Map<String, String>,
+    val autoSuggestionsForImageCollections: Boolean,
     val preferredTrackingSite: ScrobblerService,
     val preferredTrackingSiteOptions: List<SettingsChoiceOption<ScrobblerService>>,
 )
@@ -77,7 +77,8 @@ fun UsersSettingsScreen(
     onDismissAuthPrompt: () -> Unit,
     onConfirmAuthPrompt: (ScrobblerService) -> Unit,
     onAutoSuggestionsChange: (Boolean) -> Unit,
-    onRestoreSource: (String) -> Unit,
+    onAutoSuggestionsForImageCollectionsChange: (Boolean) -> Unit,
+    onManageSources: () -> Unit,
     onPreferredTrackingSiteChange: (ScrobblerService) -> Unit,
     onTrackingServiceClick: (ScrobblerService) -> Unit,
     modifier: Modifier = Modifier,
@@ -128,15 +129,20 @@ fun UsersSettingsScreen(
                             onCheckedChange = onAutoSuggestionsChange,
                         )
                     }
-                    state.excludedSources.entries.sortedBy { it.value }.forEach { (key, label) ->
-                        item {
-                            SettingsSwitchPreference(
-                                title = label,
-                                summary = stringResource(R.string.tracking_suggestion_restore),
-                                checked = false,
-                                onCheckedChange = { if (it) onRestoreSource(key) },
-                            )
-                        }
+                    item {
+                        SettingsSwitchPreference(
+                            title = stringResource(R.string.tracking_suggestion_image_collections),
+                            summary = stringResource(R.string.tracking_suggestion_image_collections_hint),
+                            checked = state.autoSuggestionsForImageCollections,
+                            onCheckedChange = onAutoSuggestionsForImageCollectionsChange,
+                        )
+                    }
+                    item {
+                        SettingsActionPreference(
+                            title = stringResource(R.string.tracking_manage_sources),
+                            summary = stringResource(R.string.tracking_manage_sources_hint),
+                            onClick = onManageSources,
+                        )
                     }
                 }
             }

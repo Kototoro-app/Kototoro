@@ -1,6 +1,326 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "跟随默认": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use default"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跟隨預設"
+          }
+        }
+      }
+    },
+    "为来源开启": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enable for source"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "為來源開啟"
+          }
+        }
+      }
+    },
+    "为来源关闭": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disable for source"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "為來源關閉"
+          }
+        }
+      }
+    },
+    "按内容源设置自动推荐": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic suggestions by source"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "依內容來源設定自動推薦"
+          }
+        }
+      }
+    },
+    "可为指定来源覆盖默认偏好。全局关闭时，所有来源都不会自动检索。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Override the default for individual sources. Turning suggestions off globally prevents all automatic searches."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可為指定來源覆寫預設偏好。全域關閉時，所有來源都不會自動搜尋。"
+          }
+        }
+      }
+    },
+    "成人 · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adult · %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "成人 · %@"
+          }
+        }
+      }
+    },
+    "写真集": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photo collections"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "寫真集"
+          }
+        }
+      }
+    },
+    "画师 CG": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Artist CG"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "繪師 CG"
+          }
+        }
+      }
+    },
+    "未标注语言": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Language not specified"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未標註語言"
+          }
+        }
+      }
+    },
+    "自动推荐已全局关闭，以下设置将在重新开启后生效。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic suggestions are off globally. These settings take effect when suggestions are turned back on."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動推薦已全域關閉，下列設定將在重新開啟後生效。"
+          }
+        }
+      }
+    },
+    "没有符合筛选条件的内容源": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No sources match the filters"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有符合篩選條件的內容來源"
+          }
+        }
+      }
+    },
+    "清除选择": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear selection"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除選取"
+          }
+        }
+      }
+    },
+    "全选筛选结果": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select all filtered results"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全選篩選結果"
+          }
+        }
+      }
+    },
+    "批量设置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Batch settings"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "批次設定"
+          }
+        }
+      }
+    },
+    "筛选结果：%lld · 已选 %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filtered results: %1$lld · Selected %2$lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "篩選結果：%lld · 已選 %lld"
+          }
+        }
+      }
+    },
+    "搜索来源名称": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search source names"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜尋來源名稱"
+          }
+        }
+      }
+    },
+    "批量设置自动推荐": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set automatic suggestions in bulk"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "批次設定自動推薦"
+          }
+        }
+      }
+    },
+    "仅修改已选中的 %lld 个来源，其他来源不会改变。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the %lld selected sources will change. Other sources will not be affected."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只會變更已選取的 %lld 個來源，其他來源不會變更。"
+          }
+        }
+      }
+    },
+    "推荐开启": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggestions on"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "推薦開啟"
+          }
+        }
+      }
+    },
+    "推荐关闭": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggestions off"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "推薦關閉"
+          }
+        }
+      }
+    },
     "查看全部结果": {
       "localizations": {
         "en": {
@@ -77,6 +397,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "自動推薦追蹤關聯"
+          }
+        }
+      }
+    },
+    "为图集自动推荐": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include image collections"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "為圖集自動推薦"
+          }
+        }
+      }
+    },
+    "自动检索图集（含写真集）、画师 CG 和游戏 CG 的追踪关联。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatically search for image sets (including photo collections), artist CG, and game CG."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動搜尋圖集（含寫真集）、繪師 CG 和遊戲 CG 的追蹤關聯。"
           }
         }
       }

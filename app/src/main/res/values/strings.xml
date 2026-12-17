@@ -4987,6 +4987,8 @@
     <string name="tracking_catalog_filter">Filter by linkable type</string>
     <string name="tracking_suggestion_settings">Tracking suggestions</string>
     <string name="tracking_suggestion_enabled">Suggest matches on work details</string>
+    <string name="tracking_suggestion_image_collections">Include image collections</string>
+    <string name="tracking_suggestion_image_collections_hint">Automatically search for image sets (including photo collections), artist CG, and game CG.</string>
     <string name="tracking_suggestion_hint">Search tracking sites by title. Manual search is always available.</string>
     <string name="tracking_suggestion_restore">Enable suggestions again for this source</string>
     <string name="tracking_suggestion_site">Suggested link · %1$s</string>
@@ -4994,4 +4996,23 @@
     <string name="tracking_suggestion_disable_source">Disable suggestions for this source</string>
     <string name="tracking_suggestion_disable_all">Disable all suggestions</string>
     <string name="tracking_suggestion_confirm">Link this work on %1$s?</string>
+    <string name="tracking_manage_sources">Manage recommendation sources</string>
+    <string name="tracking_manage_sources_hint">Choose which sources can show automatic suggestions</string>
+    <string name="tracking_manage_master_off">Automatic suggestions are off. Source choices will apply when turned back on.</string>
+    <string name="tracking_manage_source_search">Search source names</string>
+    <string name="tracking_manage_type_filter">Type: %1$s</string>
+    <string name="tracking_manage_language_filter">Language: %1$s</string>
+    <string name="tracking_manage_source_count">%1$d matching sources</string>
+    <string name="tracking_manage_select_filtered">Select all results</string>
+    <string name="tracking_manage_selected">Manage selected (%1$d)</string>
+    <string name="tracking_manage_no_sources">No sources match these filters</string>
+    <string name="tracking_manage_unknown_language">Unspecified</string>
+    <string name="tracking_manage_default_on">Default · On</string>
+    <string name="tracking_manage_default_off">Default · Off</string>
+    <string name="tracking_manage_default">Use default</string>
+    <string name="tracking_manage_batch_default">Reset %1$d sources to default</string>
+    <string name="tracking_manage_batch_enable">Enable %1$d sources</string>
+    <string name="tracking_manage_batch_disable">Disable %1$d sources</string>
+    <string name="tracking_manage_batch_confirm">Only the selected sources shown in these results will change.</string>
+    <string name="tracking_manage_apply">Apply</string>
 </resources>

@@ -1252,13 +1252,29 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getBoolean(KEY_AUTO_TRACKING_SUGGESTIONS, true)
         set(value) = prefs.edit { putBoolean(KEY_AUTO_TRACKING_SUGGESTIONS, value) }
 
-    // Keys are exact extension/source identities. Labels are only for restoring a source in Settings.
-    var hiddenTrackingSuggestionSources: Map<String, String>
-        get() = runCatching {
+    var automaticTrackingSuggestionsForImageCollections: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_TRACKING_IMAGE_COLLECTIONS, false)
+        set(value) = prefs.edit { putBoolean(KEY_AUTO_TRACKING_IMAGE_COLLECTIONS, value) }
+
+    // Keys are exact extension/source identities. Existing opt-outs keep their serialized labels.
+    @Synchronized
+    internal fun trackingSuggestionSourcePolicies(): TrackingSuggestionSourcePolicies = TrackingSuggestionSourcePolicies(
+        excluded = runCatching {
             val stored = org.json.JSONObject(prefs.getString(KEY_HIDDEN_TRACKING_SOURCES, "{}") ?: "{}")
             stored.keys().asSequence().associateWith { stored.getString(it) }
-        }.getOrDefault(emptyMap())
-        set(value) = prefs.edit { putString(KEY_HIDDEN_TRACKING_SOURCES, org.json.JSONObject(value).toString()) }
+        }.getOrDefault(emptyMap()),
+        included = prefs.getStringSet(KEY_ENABLED_TRACKING_SOURCES, emptySet()).orEmpty().toSet(),
+    )
+
+    @Synchronized
+    fun setTrackingSuggestionSourcePolicies(sources: Map<String, String>, policy: TrackingSuggestionSourcePolicy) {
+        if (sources.isEmpty()) return
+        val policies = trackingSuggestionSourcePolicies().withSources(sources, policy)
+        prefs.edit {
+            putString(KEY_HIDDEN_TRACKING_SOURCES, org.json.JSONObject(policies.excluded).toString())
+            putStringSet(KEY_ENABLED_TRACKING_SOURCES, policies.included)
+        }
+    }
 
     var preferredTrackingSite: ScrobblerService
         get() = prefs.getEnumValue(KEY_PREFERRED_TRACKING_SITE, ScrobblerService.BANGUMI)
@@ -3566,6 +3582,8 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_TRACKER_WEBHOOK_URL = "tracker_webhook_url"
         const val KEY_TRACKER_WEBHOOK_LAST_SENT = "tracker_webhook_last_sent"
         const val KEY_AUTO_TRACKING_SUGGESTIONS = "auto_tracking_suggestions"
+        const val KEY_AUTO_TRACKING_IMAGE_COLLECTIONS = "auto_tracking_image_collections"
+        const val KEY_ENABLED_TRACKING_SOURCES = "enabled_tracking_suggestion_sources"
         const val KEY_HIDDEN_TRACKING_SOURCES = "hidden_tracking_suggestion_sources"
         const val KEY_PREFERRED_TRACKING_SITE = "preferred_tracking_site"
         const val KEY_TRACKER_NO_NSFW = "tracker_no_nsfw"
