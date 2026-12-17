@@ -99,8 +99,6 @@ enum TrackingSuggestionPreferences {
 
 struct TrackingSuggestionSettingsView: View {
     @AppStorage(TrackingSuggestionPreferences.enabledKey) private var enabled = true
-    @AppStorage(TrackingSuggestionPreferences.excludedKey) private var storedSources = "{}"
-    @AppStorage(TrackingSuggestionPreferences.includedKey) private var storedIncluded = "{}"
     @AppStorage(TrackingSuggestionPreferences.imageCollectionsKey) private var allowImageCollections = false
 
     var body: some View {
