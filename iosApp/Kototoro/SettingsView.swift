@@ -75,6 +75,10 @@ struct SettingsView: View {
                 #endif
                 NavigationLink { TrackingSitesView() } label: { SettingsEntry("追踪网站", symbol: "link", color: .red) }
                     .accessibilityIdentifier("settings.tracking")
+                NavigationLink { TrackingSuggestionSettingsView() } label: {
+                    SettingsEntry("自动推荐追踪关联", symbol: "sparkles", color: .red)
+                }
+                .accessibilityIdentifier("settings.tracking.suggestions")
                 if communityEnabled, library.library != nil {
                     Button { showingCommunityIdentity = true } label: {
                         SettingsEntry("社区身份", symbol: "person.fill", color: .indigo)

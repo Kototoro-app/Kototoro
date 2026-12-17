@@ -276,17 +276,15 @@ final class SourceDetailsEntry: ObservableObject {
 
     /// Automatically searches tracking sites for a plain source work that has no saved binding yet.
     func autoMatchTracking(for content: IosSourceContent, tracking: IosTracking, preferredService: Int,
-                           existingBindings: [IosTrackingItem]) {
-        guard trackingItem == nil, existingBindings.isEmpty else {
-            recommendedTrackingItem = nil
-            recommendedTrackingMatches = []
-            isSearchingTracking = false
+                           existingBindings: [IosTrackingItem], enabled: Bool) {
+        guard enabled, trackingItem == nil, existingBindings.isEmpty else {
+            clearTrackingSuggestions()
             return
         }
         let key = "\(content.contentKey)|\(content.title)|\(preferredService)"
         guard trackingSearchKey != key else { return }
+        clearTrackingSuggestions()
         trackingSearchKey = key
-        trackingSearchTask?.cancel()
         let rawTitles = ([content.title] + content.altTitles)
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
@@ -310,12 +308,13 @@ final class SourceDetailsEntry: ObservableObject {
                 guard !Task.isCancelled else { return }
                 for query in queries {
                     guard !Task.isCancelled else { return }
-                    if let page = try? await tracking.searchPage(service: Int32(siteId), query: query,
-                                                                 mediaKind: kind, page: 1),
-                       !page.items.isEmpty {
-                        found.append(contentsOf: page.items)
-                        break
-                    }
+                    let page = try? await tracking.searchPage(service: Int32(siteId), query: query,
+                                                              mediaKind: kind, page: 1)
+                    guard let page else { continue }
+                    let eligible = page.items.filter { $0.mediaKind == kind }
+                    guard !eligible.isEmpty else { continue }
+                    found.append(contentsOf: eligible)
+                    break
                 }
             }
             guard let self, !Task.isCancelled, self.trackingSearchKey == key else { return }
@@ -329,14 +328,19 @@ final class SourceDetailsEntry: ObservableObject {
                 if lhsExact != rhsExact { return lhsExact }
                 return (lhs.score?.floatValue ?? 0) > (rhs.score?.floatValue ?? 0)
             }
-            self.recommendedTrackingMatches = Array(sorted.prefix(8))
+            self.recommendedTrackingMatches = sorted
             self.recommendedTrackingItem = sorted.first
             self.isSearchingTracking = false
         }
     }
 
-    func selectRecommendedTracking(_ item: IosTrackingItem, tracking: IosTracking) {
-        recommendedTrackingItem = item
+    func clearTrackingSuggestions() {
+        trackingSearchTask?.cancel()
+        trackingSearchTask = nil
+        trackingSearchKey = nil
+        recommendedTrackingItem = nil
+        recommendedTrackingMatches = []
+        isSearchingTracking = false
     }
 
     func acceptRecommendedTracking(_ item: IosTrackingItem, for content: IosSourceContent, useMetadata: Bool,
@@ -348,8 +352,7 @@ final class SourceDetailsEntry: ObservableObject {
                                                   tracking: tracking)
             boundChanged = true
             bindNote = TrackingBindNotice.text(outcome, site: item.siteTitle, usedMetadata: useMetadata)
-            recommendedTrackingItem = nil
-            recommendedTrackingMatches = []
+            clearTrackingSuggestions()
         } catch {
             bindNote = String(localized: "关联失败：\(error.localizedDescription)")
         }

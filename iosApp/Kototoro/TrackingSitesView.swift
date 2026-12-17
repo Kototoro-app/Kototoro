@@ -1,3 +1,4 @@
+import Foundation
 import KototoroShared
 import SwiftUI
 
@@ -34,6 +35,61 @@ extension IosTrackingSite {
     }
 }
 
+/// Only automatic discovery uses these preferences. Source keys are identifiers, not display names.
+enum TrackingSuggestionPreferences {
+    static let enabledKey = "tracking.suggestions.enabled"
+    static let excludedKey = "tracking.suggestions.excludedSources"
+
+    static func excludedSources(in stored: String) -> [String: String] {
+        (try? JSONDecoder().decode([String: String].self, from: Data(stored.utf8))) ?? [:]
+    }
+
+    static func encode(_ sources: [String: String]) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return (try? encoder.encode(sources)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
+    }
+
+    static func allows(enabled: Bool, source: String, stored: String) -> Bool {
+        enabled && excludedSources(in: stored)[source] == nil
+    }
+}
+
+struct TrackingSuggestionSettingsView: View {
+    @AppStorage(TrackingSuggestionPreferences.enabledKey) private var enabled = true
+    @AppStorage(TrackingSuggestionPreferences.excludedKey) private var storedSources = "{}"
+
+    private var excluded: [String: String] { TrackingSuggestionPreferences.excludedSources(in: storedSources) }
+
+    var body: some View {
+        List {
+            Section {
+                Toggle("自动推荐追踪关联", isOn: $enabled)
+                    .accessibilityIdentifier("tracking.suggestions.enabled")
+            } footer: {
+                Text("关闭后仍可手动搜索和关联，不影响已有的关联。")
+            }
+            if !excluded.isEmpty {
+                Section("已关闭自动推荐的内容源") {
+                    ForEach(excluded.keys.sorted(), id: \.self) { source in
+                        HStack {
+                            Text(excluded[source] ?? source)
+                            Spacer()
+                            Button("恢复推荐") {
+                                var updated = excluded
+                                updated.removeValue(forKey: source)
+                                storedSources = TrackingSuggestionPreferences.encode(updated)
+                            }.buttonStyle(.borderless)
+                        }
+                    }
+                }
+            }
+        }
+        .navigationTitle("自动推荐追踪关联")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
 /// Public catalog search and the metadata authority of a source work share the same picker.
 struct TrackingSitesView: View {
     @EnvironmentObject private var library: LibraryModel
@@ -45,6 +101,8 @@ struct TrackingSitesView: View {
     var initialDate: Date? = nil
     var followsSpace = false
     var onChange: () -> Void = {}
+    private let suggestedItems: [IosTrackingItem]
+    @State private var showingSuggestions: Bool
     @AppStorage(ContentSpace.key) private var space = ""
     @AppStorage(ContentSpace.enabledKey) private var spacesEnabled = true
     @AppStorage("tracking.preferredSite") private var metadataSite = 5
@@ -81,7 +139,7 @@ struct TrackingSitesView: View {
 
     init(content: IosSourceContent? = nil, initialMediaKind: String = "MANGA", initialService: Int? = nil,
          initialCategory: String? = nil, initialDate: Date? = nil, followsSpace: Bool = false,
-         onChange: @escaping () -> Void = {}) {
+         suggestedItems: [IosTrackingItem] = [], onChange: @escaping () -> Void = {}) {
         self.content = content
         self.initialMediaKind = initialMediaKind
         self.initialService = initialService
@@ -89,6 +147,8 @@ struct TrackingSitesView: View {
         self.initialDate = initialDate
         self.followsSpace = followsSpace
         self.onChange = onChange
+        self.suggestedItems = suggestedItems
+        _showingSuggestions = State(initialValue: content != nil && !suggestedItems.isEmpty)
     }
 
     private var spaceKind: String? {
@@ -114,7 +174,7 @@ struct TrackingSitesView: View {
     }
     private var searchIdentity: String {
         let day = effectiveCategory.hasPrefix("calendar") ? window.cacheKey : "all"
-        return "\(initialized)|\(service)|\(mediaKind)|\(submittedQuery)|\(effectiveCategory)|" +
+        return "\(initialized)|\(showingSuggestions)|\(service)|\(mediaKind)|\(submittedQuery)|\(effectiveCategory)|" +
             "\(day)|\(section)|\(videoType)|\(bangumiApiBase)|\(tmdbApiKey)"
     }
     private var catalogSections: [IosTrackingSection] {
@@ -160,32 +220,34 @@ struct TrackingSitesView: View {
                         HStack(spacing: 8) {
                             ForEach(availableSites, id: \.id) { site in
                                 Button {
-                                    if content != nil { metadataSite = Int(site.id) }
-                                    else if site.supportsCharts {
+                                    if content != nil {
+                                        metadataSite = Int(site.id)
+                                        if showingSuggestions { submit() }
+                                    } else if site.supportsCharts {
                                         searchOnlySite = nil
                                         preferences.select(Int(site.id), for: mediaKind)
                                     } else { searchOnlySite = Int(site.id) }
                                 } label: {
                                     Text(site.title).font(.subheadline.weight(.medium))
                                         .padding(.horizontal, 14).padding(.vertical, 8)
-                                        .background(service == Int(site.id) ? Color.accentColor.opacity(0.15) : Color(.secondarySystemFill), in: .capsule)
-                                        .foregroundStyle(service == Int(site.id) ? Color.accentColor : .primary)
+                                        .background(!showingSuggestions && service == Int(site.id) ? Color.accentColor.opacity(0.15) : Color(.secondarySystemFill), in: .capsule)
+                                        .foregroundStyle(!showingSuggestions && service == Int(site.id) ? Color.accentColor : .primary)
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityIdentifier("tracking.site.\(site.id)")
-                                .accessibilityAddTraits(service == Int(site.id) ? .isSelected : [])
+                                .accessibilityAddTraits(!showingSuggestions && service == Int(site.id) ? .isSelected : [])
                             }
                         }.padding(.vertical, 3)
                     }
                     .scrollIndicators(.hidden)
-                    if let site = availableSites.first(where: { Int($0.id) == service }) {
+                    if !showingSuggestions, let site = availableSites.first(where: { Int($0.id) == service }) {
                         Text(site.catalogLabel())
                             .font(.caption).foregroundStyle(.secondary)
                             .accessibilityIdentifier("tracking.catalogTypes")
-                    } else if !allSites.isEmpty {
+                    } else if !showingSuggestions && !allSites.isEmpty {
                         Text("暂无可关联所选作品的追踪网站。").font(.subheadline).foregroundStyle(.secondary)
                     }
-                    if service == 7 && (!effectiveCategory.hasPrefix("calendar") || !submittedQuery.isEmpty) {
+                    if !showingSuggestions && service == 7 && (!effectiveCategory.hasPrefix("calendar") || !submittedQuery.isEmpty) {
                         Picker("影视类型", selection: $videoType) {
                             Text("动画").tag("anime")
                             Text("剧集").tag("tv")
@@ -202,11 +264,15 @@ struct TrackingSitesView: View {
                             .disabled(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                             .accessibilityIdentifier("tracking.search")
                     }
+                    if showingSuggestions {
+                        Text("选择追踪网站或搜索可查找更多结果。")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     if content != nil {
                         Toggle("关联后用它的资料展示", isOn: $useMetadata).font(.subheadline)
                             .accessibilityIdentifier("tracking.useMetadata")
                     }
-                    if submittedQuery.isEmpty && !catalogSections.isEmpty {
+                    if !showingSuggestions && submittedQuery.isEmpty && !catalogSections.isEmpty {
                         Picker("榜单", selection: Binding(get: { effectiveCategory }, set: { category = $0 })) {
                             ForEach(catalogSections, id: \.id) { Text($0.title).tag($0.id) }
                         }.pickerStyle(.segmented).accessibilityIdentifier("tracking.ranking")
@@ -255,13 +321,15 @@ struct TrackingSitesView: View {
                     }
                 }
                 Section {
-                    ForEach(resultsIdentity == searchIdentity ? results : [], id: \.key) { item in
+                    ForEach(showingSuggestions ? suggestedItems : (resultsIdentity == searchIdentity ? results : []), id: \.key) { item in
                         HStack(spacing: 10) {
                             Button {
                                 if let tracking = library.library?.tracking {
                                     preview = TrackingPreviewSelection(item: item, tracking: tracking)
                                 }
-                            } label: { TrackingItemRow(item: item, compact: content != nil) }
+                            } label: {
+                                TrackingItemRow(item: item, compact: content != nil, showsSite: showingSuggestions)
+                            }
                                 .buttonStyle(.plain)
                                 .accessibilityIdentifier("tracking.result.\(item.remoteId)")
                             if let content, item.mediaKind == content.mediaKind {
@@ -278,7 +346,7 @@ struct TrackingSitesView: View {
                             }
                         }
                     }
-                    if loading { ProgressView(submittedQuery.isEmpty ? "正在读取榜单…" : "正在检索…").frame(maxWidth: .infinity) }
+                    if loading && !showingSuggestions { ProgressView(submittedQuery.isEmpty ? "正在读取榜单…" : "正在检索…").frame(maxWidth: .infinity) }
                     else if resultsIdentity == searchIdentity && hasMore {
                         // A page can be empty after type filtering while the site still has more.
                         Button("加载更多") { Task { await search(reset: false) } }
@@ -286,6 +354,8 @@ struct TrackingSitesView: View {
                     } else if resultsIdentity == searchIdentity && !submittedQuery.isEmpty && results.isEmpty && error == nil {
                         ContentUnavailableView.search(text: submittedQuery)
                     }
+                } header: {
+                    if showingSuggestions { Text("已检索到的推荐结果") }
                 }
                 if content == nil {
                     Section {
@@ -320,7 +390,7 @@ struct TrackingSitesView: View {
             await loadBindings()
             if let content {
                 query = bindings.first(where: { $0.key == selectedKey })?.title ?? content.title
-                submit()
+                if !showingSuggestions { submit() }
             }
             initialized = true
             await library.trackingAccounts.prepare(tracking)
@@ -356,12 +426,17 @@ struct TrackingSitesView: View {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         queryFocused = false
+        if showingSuggestions {
+            submittedQuery = text
+            showingSuggestions = false
+            return
+        }
         if text == submittedQuery { Task { await search(reset: true) } }
         else { submittedQuery = text }
     }
 
     @MainActor private func search(reset: Bool) async {
-        guard initialized, section == "discover", service != 0, let tracking = library.library?.tracking,
+        guard !showingSuggestions, initialized, section == "discover", service != 0, let tracking = library.library?.tracking,
               reset || (!loading && resultsIdentity == searchIdentity) else { return }
         let token = UUID()
         let identity = searchIdentity
@@ -467,6 +542,7 @@ enum TrackingBindNotice {
 struct TrackingItemRow: View {
     let item: IosTrackingItem
     var compact = false
+    var showsSite = false
     var body: some View {
         if compact { compactBody } else { fullBody }
     }
@@ -480,6 +556,7 @@ struct TrackingItemRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title).font(.subheadline.weight(.medium)).lineLimit(2)
                 HStack(spacing: 6) {
+                    if showsSite { Text(item.siteTitle).lineLimit(1) }
                     if let year = item.year { Text(String(year.intValue)) }
                     if let score = item.score, item.scoreMax > 0 {
                         StarScore(value: String(format: "%.1f", score.floatValue / item.scoreMax * 10), spacing: 2)

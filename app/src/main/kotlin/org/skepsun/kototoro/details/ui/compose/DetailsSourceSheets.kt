@@ -28,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,6 +68,8 @@ import org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteItem
 @Composable
 fun MetadataSourceSheet(
     initialServiceId: Int?,
+    suggestedSections: List<org.skepsun.kototoro.details.ui.MetadataSearchSectionUiState>,
+    onBindSuggestion: (TrackingSiteItem) -> Unit,
     currentOptions: List<DetailsSourceOption>,
     selectedOption: DetailsSourceOption?,
     searchServices: List<ScrobblerService>,
@@ -92,7 +95,17 @@ fun MetadataSourceSheet(
     var activeKey by rememberSaveable(initialServiceId) {
         mutableStateOf(initialServiceId?.toString() ?: selectedOption?.trackingService?.id?.toString() ?: "original")
     }
-    var searching by rememberSaveable { mutableStateOf(false) }
+    var showingSuggestions by rememberSaveable { mutableStateOf(suggestedSections.isNotEmpty()) }
+    var searching by rememberSaveable { mutableStateOf(showingSuggestions) }
+    var pendingBind by remember(currentContent?.id, if (showingSuggestions) suggestedSections else null) {
+        mutableStateOf<TrackingSiteItem?>(null)
+    }
+    LaunchedEffect(showingSuggestions, suggestedSections.isEmpty()) {
+        if (showingSuggestions && suggestedSections.isEmpty()) {
+            showingSuggestions = false
+            searching = false
+        }
+    }
     var pendingRemoveKey by remember { mutableStateOf<String?>(null) }
     val original = currentOptions.firstOrNull { it.trackingService == null }
     val services = (searchServices + currentOptions.mapNotNull { it.trackingService } +
@@ -137,6 +150,7 @@ fun MetadataSourceSheet(
     val activeService = services.firstOrNull { it.id.toString() == activeKey }
     fun search(service: ScrobblerService) {
         if (service !in searchServices) return
+        showingSuggestions = false
         searching = true
         onSearch(service)
     }
@@ -155,6 +169,7 @@ fun MetadataSourceSheet(
             busy = busy, searching = searching && activeService != null && activeService in searchServices,
             onSelectSlot = { slot ->
                 activeKey = slot.key
+                showingSuggestions = false
                 searching = false
                 if (slot.title == null) services.firstOrNull { it.id.toString() == slot.key }?.let(::search)
             },
@@ -172,22 +187,29 @@ fun MetadataSourceSheet(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SourceSearchField(value = searchQuery, onValueChange = onSearchQueryChange,
                         onSearch = { activeService?.let(::search) })
-                    val section = searchSections.firstOrNull { it.service == activeService }
-                    if (section != null) {
+                    val sections = if (showingSuggestions) suggestedSections
+                        else searchSections.filter { it.service == activeService }
+                    sections.forEach { section ->
                         MetadataSearchSection(
-                            section = section, isAuthorized = activeService in authorizedServices,
-                            hasSearched = hasSearched, onItemClick = onOpenResult,
-                            onBindClick = { item ->
-                                onBindResult(item)
-                                searching = false
-                            },
+                            section = section, hasSearched = showingSuggestions || hasSearched,
+                            onItemClick = onOpenResult, onBindClick = { pendingBind = it },
                         )
-                    } else if (isLoading) {
+                    }
+                    if (sections.isEmpty() && isLoading) {
                         CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
                     }
                 }
             },
         )
+    }
+    pendingBind?.let { item ->
+        ConfirmTrackingLink(item, onDismiss = { pendingBind = null }) {
+            pendingBind = null
+            if (showingSuggestions) onBindSuggestion(item) else onBindResult(item)
+            activeKey = item.service.id.toString()
+            showingSuggestions = false
+            searching = false
+        }
     }
     pendingRemoveKey?.let { key ->
         AlertDialog(
@@ -582,4 +604,15 @@ fun ReadingSourceSheet(
             onDismissRequest = { showFilterSheet = false },
         )
     }
+}
+
+@Composable
+internal fun ConfirmTrackingLink(item: TrackingSiteItem, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.tracking_suggestion_confirm, stringResource(item.service.titleResId))) },
+        text = { Text(item.title) },
+        confirmButton = { TvTextButton(onClick = onConfirm) { Text(stringResource(R.string.details_tracking_link)) } },
+        dismissButton = { TvTextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) } },
+    )
 }

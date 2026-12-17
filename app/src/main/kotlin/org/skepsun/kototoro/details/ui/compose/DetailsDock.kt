@@ -1336,11 +1336,13 @@ sealed interface DetailsAction {
         val remoteId: Long,
         val title: String,
         val url: String?,
+        val showSuggestions: Boolean = false,
     ) : DetailsAction
     data class BindTrackingMatch(
         val match: org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteMatchResult,
     ) : DetailsAction
     data class IgnoreTrackingSuggestion(
+        val scope: org.skepsun.kototoro.details.ui.SuggestionDismissal,
         val match: org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteMatchResult,
     ) : DetailsAction
     data class RemoveTrackingMatch(

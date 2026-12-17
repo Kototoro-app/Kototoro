@@ -4985,4 +4985,13 @@
     <string name="tracking_eligible_count">Eligible: %1$d/%2$d</string>
     <string name="tracking_no_eligible_site">No tracking site supports the selected works.</string>
     <string name="tracking_catalog_filter">Filter by linkable type</string>
+    <string name="tracking_suggestion_settings">Tracking suggestions</string>
+    <string name="tracking_suggestion_enabled">Suggest matches on work details</string>
+    <string name="tracking_suggestion_hint">Search tracking sites by title. Manual search is always available.</string>
+    <string name="tracking_suggestion_restore">Enable suggestions again for this source</string>
+    <string name="tracking_suggestion_site">Suggested link · %1$s</string>
+    <string name="tracking_suggestion_all">View all results</string>
+    <string name="tracking_suggestion_disable_source">Disable suggestions for this source</string>
+    <string name="tracking_suggestion_disable_all">Disable all suggestions</string>
+    <string name="tracking_suggestion_confirm">Link this work on %1$s?</string>
 </resources>

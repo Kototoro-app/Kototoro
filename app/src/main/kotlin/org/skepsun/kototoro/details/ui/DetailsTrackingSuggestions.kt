@@ -30,19 +30,39 @@ internal fun suggestionServices(
         .take(3)
 }
 
-internal suspend fun findDetailsSuggestion(
+enum class SuggestionDismissal { MATCH, SOURCE, ALL }
+
+internal data class DetailsSuggestionResults(
+    val best: TrackingSiteMatchResult? = null,
+    val sections: List<MetadataSearchSectionUiState> = emptyList(),
+)
+
+internal fun TrackingSiteMatchResult.asCatalogItem() = catalogItem
+    ?: org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteItem(service, remoteId, title, url = url)
+
+internal fun allowDetailsSuggestions(enabled: Boolean, excluded: Set<String>, sourceKey: String): Boolean =
+    enabled && sourceKey !in excluded
+
+internal suspend fun searchDetailsSuggestions(
     services: List<ScrobblerService>,
     ignored: Pair<Int, Long>?,
     search: suspend (ScrobblerService) -> List<TrackingSiteMatchResult>,
-): TrackingSiteMatchResult? = coroutineScope {
+): DetailsSuggestionResults = coroutineScope {
     // Await in preference order, not completion order. A timeout affects only its provider.
     val matches = services.map { site ->
         async {
             runCatchingCancellable { withTimeoutOrNull(8_000) { search(site) } }.getOrNull().orEmpty()
         }
     }.awaitAll()
-    if (matches.any { results -> results.any { it.isLinked } }) return@coroutineScope null
-    matches.mapNotNull { results ->
+    if (matches.any { results -> results.any { it.isLinked } }) return@coroutineScope DetailsSuggestionResults()
+    // Keep the complete first-page results independent of the more conservative one-card ranking.
+    val sections = matches.filter { it.isNotEmpty() }.map { results ->
+        MetadataSearchSectionUiState(
+            service = results.first().service,
+            items = results.distinctBy { it.remoteId }.map { it.asCatalogItem() },
+        )
+    }
+    val recommendation = matches.mapNotNull { results ->
         // Two providers listing the same work are not competing editions on one provider.
         val ranked = results.sortedByDescending { it.confidence }.distinctBy { it.remoteId }
         val best = ranked.firstOrNull() ?: return@mapNotNull null
@@ -50,4 +70,5 @@ internal suspend fun findDetailsSuggestion(
         val second = ranked.getOrNull(1)
         best.takeIf { second == null || best.confidence - second.confidence >= 0.03f }
     }.maxByOrNull { it.confidence }
+    return@coroutineScope DetailsSuggestionResults(recommendation, sections)
 }

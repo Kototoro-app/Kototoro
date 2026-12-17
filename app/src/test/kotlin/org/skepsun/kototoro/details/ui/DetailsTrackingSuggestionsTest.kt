@@ -30,6 +30,43 @@ import org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteItem
 import org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteMatchResult
 
 class DetailsTrackingSuggestionsTest {
+    private suspend fun findDetailsSuggestion(
+        services: List<ScrobblerService>,
+        ignored: Pair<Int, Long>?,
+        search: suspend (ScrobblerService) -> List<TrackingSiteMatchResult>,
+    ) = searchDetailsSuggestions(services, ignored, search).best
+
+    @Test
+    fun `automatic opt outs survive toggling global and only affect the exact source`() {
+        val muted = setOf("mihon:pkg:16:en:MANGA")
+        val other = "mihon:pkg:16:fr:MANGA"
+        assertEquals(false, allowDetailsSuggestions(false, muted, other))
+        assertEquals(false, allowDetailsSuggestions(true, muted, muted.single()))
+        assertEquals(true, allowDetailsSuggestions(true, muted, other))
+        assertEquals(true, allowDetailsSuggestions(true, emptySet(), muted.single()))
+    }
+
+    @Test
+    fun `all results preserve covers distinct site ids and alternatives outside the banner cutoff`() = runTest {
+        val results = searchDetailsSuggestions(listOf(ANILIST, BANGUMI), null) { site ->
+            (1L..7L).map { id ->
+                val item = TrackingSiteItem(site, id, "Monster", coverUrl = "https://example.org/$id.png")
+                match(site, id, if (id == 1L) 1f else .4f).copy(catalogItem = item)
+            }
+        }
+        assertEquals(ANILIST, results.best?.service)
+        assertEquals("https://example.org/1.png", results.best?.asCatalogItem()?.coverUrl)
+        assertEquals(listOf(7, 7), results.sections.map { it.items.size })
+        assertEquals("https://example.org/7.png", results.sections.last().items.last().coverUrl)
+    }
+
+    @Test
+    fun `ambiguous results do not force a recommendation`() = runTest {
+        val results = searchDetailsSuggestions(listOf(ANILIST), null) { listOf(match(it), match(it, 43L)) }
+        assertNull(results.best)
+        assertEquals(2, results.sections.single().items.size)
+    }
+
     private fun match(site: ScrobblerService, id: Long = 42L, score: Float = 1f) =
         TrackingSiteMatchResult(site, id, title = "Monster", confidence = score)
 
@@ -108,11 +145,12 @@ class DetailsTrackingSuggestionsTest {
         val catalog = TrackingSiteCatalog(ANILIST, "Monster", ContentType.NOVEL)
         coEvery { discovery.search(catalog) } returns listOf(
             TrackingSiteItem(ANILIST, 90L, "Monster", mediaType = "MANGA"),
-            TrackingSiteItem(ANILIST, 91L, "Monster", mediaType = "NOVEL"),
+            TrackingSiteItem(ANILIST, 91L, "Monster", mediaType = "NOVEL", coverUrl = "https://example.org/a.png"),
         )
         val matcher = DefaultTrackingSiteMatcher(db, discovery, mockk())
         val matches = matcher.matchLocalContent(ANILIST, content, persistAutoMatch = false, contentType = ContentType.NOVEL)
         assertEquals(listOf(91L), matches.map { it.remoteId })
+        assertEquals("https://example.org/a.png", matches.single().catalogItem?.coverUrl)
         coVerify(exactly = 1) { discovery.search(catalog) }
         coVerify(exactly = 0) { dao.upsertLink(any()) }
     }

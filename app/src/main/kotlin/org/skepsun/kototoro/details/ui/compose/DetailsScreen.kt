@@ -311,6 +311,7 @@ private fun DetailsScreenContent(
     val initialInfoCardTopPx by detailsScreenState.initialInfoCardTopPx
     val initialInfoCardMidPx by detailsScreenState.initialInfoCardMidPx
     val interfaceStyleTokens = LocalInterfaceStyleTokens.current
+    var showSuggestionResults by rememberSaveable { mutableStateOf(false) }
     var trackingPanelServiceId by rememberSaveable { mutableStateOf<Int?>(null) }
     val trackingEditBusy by viewModel.trackingEditBusy.collectAsStateWithLifecycle()
     val detailsPrimaryUiState by viewModel.detailsPrimaryUiState.collectAsStateWithLifecycle()
@@ -975,6 +976,11 @@ private fun DetailsScreenContent(
         }
         when (action) {
             is DetailsAction.ManageTrackingBinding -> {
+                if (action.showSuggestions) {
+                    viewModel.updateMetadataSearchQuery(content?.title.orEmpty())
+                    viewModel.setMetadataSearchService(action.service)
+                }
+                showSuggestionResults = action.showSuggestions
                 trackingPanelServiceId = action.service.id
                 detailsScreenState.setShowMetadataSourceDialog(true)
             }
@@ -2293,7 +2299,12 @@ private fun DetailsScreenContent(
             }
 
             if (showMetadataSourceDialog) {
+                val suggestions by viewModel.trackingSuggestions.collectAsStateWithLifecycle()
                 MetadataSourceSheet(
+                    suggestedSections = if (showSuggestionResults && suggestions.best?.localContent?.id == content?.id) {
+                        suggestions.sections
+                    } else emptyList(),
+                    onBindSuggestion = viewModel::bindSuggestedResult,
                     initialServiceId = trackingPanelServiceId,
                     currentOptions = metadataSourceOptions,
                     selectedOption = metadataSourceOptions.firstOrNull { it.isSelected },
@@ -2314,7 +2325,10 @@ private fun DetailsScreenContent(
                         stringResource(R.string.status_on_hold),
                         stringResource(R.string.status_dropped),
                     ),
-                    onDismissRequest = { detailsScreenState.setShowMetadataSourceDialog(false) },
+                    onDismissRequest = {
+                        showSuggestionResults = false
+                        detailsScreenState.setShowMetadataSourceDialog(false)
+                    },
                     onSelectOption = viewModel::selectMetadataSource,
                     onRemoveOption = viewModel::removeMetadataSourceBinding,
                     onSearchQueryChange = viewModel::updateMetadataSearchQuery,

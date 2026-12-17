@@ -1,194 +1,162 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
-    "管理 %@ 的记录": {
+    "查看全部结果": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Manage records for %@"
+            "value": "View all results"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "管理 %@ 的記錄"
+            "value": "查看全部結果"
           }
         }
       }
     },
-    "移除此来源的收藏": {
+    "对此来源关闭自动推荐": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Remove this source’s favorites"
+            "value": "Disable suggestions for this source"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "移除此來源的收藏"
+            "value": "對此來源關閉自動推薦"
           }
         }
       }
     },
-    "移除此来源的历史": {
+    "关闭自动推荐": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Remove this source’s history"
+            "value": "Turn off automatic suggestions"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "移除此來源的歷史"
+            "value": "關閉自動推薦"
           }
         }
       }
     },
-    "确认批量移除": {
+    "自动推荐选项": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Confirm bulk removal"
+            "value": "Automatic suggestion options"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "確認批次移除"
+            "value": "自動推薦選項"
           }
         }
       }
     },
-    "移除收藏": {
+    "自动推荐追踪关联": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Remove favorites"
+            "value": "Automatic tracking suggestions"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "移除收藏"
+            "value": "自動推薦追蹤關聯"
           }
         }
       }
     },
-    "移除历史": {
+    "关闭后仍可手动搜索和关联，不影响已有的关联。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Remove history"
+            "value": "You can still search and link manually. Existing links are not affected."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "移除歷史"
+            "value": "關閉後仍可手動搜尋和關聯，不影響已有的關聯。"
           }
         }
       }
     },
-    "将从所有收藏分组中移除「%@」的 %lld 部作品。阅读历史会保留。": {
+    "已关闭自动推荐的内容源": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Remove %2$lld works from ‘%1$@’ from all favorite groups. Reading history is kept."
+            "value": "Sources with suggestions disabled"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "將從所有收藏分組中移除「%@」的 %lld 部作品。閱讀歷史會保留。"
+            "value": "已關閉自動推薦的內容來源"
           }
         }
       }
     },
-    "将清除「%@」的 %lld 部作品的历史和续读进度。收藏会保留。": {
+    "恢复推荐": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Clear history and progress for %2$lld works from ‘%1$@’. Favorites are kept."
+            "value": "Restore suggestions"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "將清除「%@」的 %lld 部作品的歷史和續讀進度。收藏會保留。"
+            "value": "恢復推薦"
           }
         }
       }
     },
-    "无法移除记录": {
+    "已检索到的推荐结果": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Could not remove records"
+            "value": "Suggested matches"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "無法移除記錄"
+            "value": "已搜尋到的推薦結果"
           }
         }
       }
     },
-    "无法读取来源记录": {
+    "选择追踪网站或搜索可查找更多结果。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Could not load source records"
+            "value": "Choose a tracking site or search to find more results."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "無法讀取來源記錄"
-          }
-        }
-      }
-    },
-    "正在读取来源记录…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Loading source records…"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在讀取來源記錄…"
-          }
-        }
-      }
-    },
-    "作品库尚未就绪，请重试": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The library isn’t ready. Try again."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "作品庫尚未就緒，請重試"
+            "value": "選擇追蹤網站或搜尋可查找更多結果。"
           }
         }
       }
@@ -38211,6 +38179,198 @@
           "stringUnit": {
             "state": "translated",
             "value": "演員"
+          }
+        }
+      }
+    },
+    "管理 %@ 的记录": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage records for %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理 %@ 的記錄"
+          }
+        }
+      }
+    },
+    "移除此来源的收藏": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove this source’s favorites"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除此來源的收藏"
+          }
+        }
+      }
+    },
+    "移除此来源的历史": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove this source’s history"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除此來源的歷史"
+          }
+        }
+      }
+    },
+    "确认批量移除": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm bulk removal"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "確認批次移除"
+          }
+        }
+      }
+    },
+    "移除收藏": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove favorites"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除收藏"
+          }
+        }
+      }
+    },
+    "移除历史": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove history"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除歷史"
+          }
+        }
+      }
+    },
+    "将从所有收藏分组中移除「%@」的 %lld 部作品。阅读历史会保留。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove %2$lld works from ‘%1$@’ from all favorite groups. Reading history is kept."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將從所有收藏分組中移除「%@」的 %lld 部作品。閱讀歷史會保留。"
+          }
+        }
+      }
+    },
+    "将清除「%@」的 %lld 部作品的历史和续读进度。收藏会保留。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear history and progress for %2$lld works from ‘%1$@’. Favorites are kept."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將清除「%@」的 %lld 部作品的歷史和續讀進度。收藏會保留。"
+          }
+        }
+      }
+    },
+    "无法移除记录": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not remove records"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法移除記錄"
+          }
+        }
+      }
+    },
+    "无法读取来源记录": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not load source records"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法讀取來源記錄"
+          }
+        }
+      }
+    },
+    "正在读取来源记录…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading source records…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在讀取來源記錄…"
+          }
+        }
+      }
+    },
+    "作品库尚未就绪，请重试": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The library isn’t ready. Try again."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "作品庫尚未就緒，請重試"
           }
         }
       }

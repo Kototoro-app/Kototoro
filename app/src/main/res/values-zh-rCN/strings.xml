@@ -4935,4 +4935,13 @@
     <string name="tracking_eligible_count">适用 %1$d/%2$d 部</string>
     <string name="tracking_no_eligible_site">暂无可关联所选作品的追踪网站。</string>
     <string name="tracking_catalog_filter">按可关联类型筛选</string>
+    <string name="tracking_suggestion_settings">追踪网站推荐</string>
+    <string name="tracking_suggestion_enabled">在作品详情页自动推荐关联</string>
+    <string name="tracking_suggestion_hint">按标题检索追踪网站。关闭后仍可手动搜索关联。</string>
+    <string name="tracking_suggestion_restore">重新开启此来源的推荐</string>
+    <string name="tracking_suggestion_site">推荐关联 · %1$s</string>
+    <string name="tracking_suggestion_all">查看全部结果</string>
+    <string name="tracking_suggestion_disable_source">对此来源关闭自动推荐</string>
+    <string name="tracking_suggestion_disable_all">关闭自动推荐</string>
+    <string name="tracking_suggestion_confirm">确认关联到 %1$s 的作品？</string>
 </resources>

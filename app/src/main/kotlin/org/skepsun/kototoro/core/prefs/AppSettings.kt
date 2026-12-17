@@ -1248,6 +1248,18 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getLong(KEY_TRACKER_WEBHOOK_LAST_SENT, 0L)
         set(value) = prefs.edit { putLong(KEY_TRACKER_WEBHOOK_LAST_SENT, value) }
 
+    var automaticTrackingSuggestions: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_TRACKING_SUGGESTIONS, true)
+        set(value) = prefs.edit { putBoolean(KEY_AUTO_TRACKING_SUGGESTIONS, value) }
+
+    // Keys are exact extension/source identities. Labels are only for restoring a source in Settings.
+    var hiddenTrackingSuggestionSources: Map<String, String>
+        get() = runCatching {
+            val stored = org.json.JSONObject(prefs.getString(KEY_HIDDEN_TRACKING_SOURCES, "{}") ?: "{}")
+            stored.keys().asSequence().associateWith { stored.getString(it) }
+        }.getOrDefault(emptyMap())
+        set(value) = prefs.edit { putString(KEY_HIDDEN_TRACKING_SOURCES, org.json.JSONObject(value).toString()) }
+
     var preferredTrackingSite: ScrobblerService
         get() = prefs.getEnumValue(KEY_PREFERRED_TRACKING_SITE, ScrobblerService.BANGUMI)
         set(value) = prefs.edit { putEnumValue(KEY_PREFERRED_TRACKING_SITE, value) }
@@ -3553,6 +3565,8 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_TRACKER_WEBHOOK_ENABLED = "tracker_webhook_enabled"
         const val KEY_TRACKER_WEBHOOK_URL = "tracker_webhook_url"
         const val KEY_TRACKER_WEBHOOK_LAST_SENT = "tracker_webhook_last_sent"
+        const val KEY_AUTO_TRACKING_SUGGESTIONS = "auto_tracking_suggestions"
+        const val KEY_HIDDEN_TRACKING_SOURCES = "hidden_tracking_suggestion_sources"
         const val KEY_PREFERRED_TRACKING_SITE = "preferred_tracking_site"
         const val KEY_TRACKER_NO_NSFW = "tracker_no_nsfw"
         const val KEY_TRACKER_SKIP_COMPLETED = "tracker_skip_completed"

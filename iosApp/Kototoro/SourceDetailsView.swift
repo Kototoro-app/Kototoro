@@ -450,6 +450,12 @@ struct SourceWorkDetailsView: View {
     @State private var editingCategories = false
     @State private var changingSource = false
     @State private var managingTracking = false
+    private struct TrackingSuggestionsSelection: Identifiable {
+        let content: IosSourceContent
+        let items: [IosTrackingItem]
+        var id: String { content.contentKey }
+    }
+    @State private var trackingSuggestionsSelection: TrackingSuggestionsSelection?
     @State private var showingReadingStats = false
     @State private var metadataContent: IosSourceContent?
     @State private var metadataRequest: UUID?
@@ -463,6 +469,37 @@ struct SourceWorkDetailsView: View {
     @AppStorage("details.chapterOrder") private var chapterOrder = "source"
     @AppStorage("tracking.preferredSite") private var metadataSite = 5
     @AppStorage("tracking.work.useMetadata") private var useMetadata = true
+    @AppStorage(TrackingSuggestionPreferences.enabledKey) private var autoTrackingEnabled = true
+    @AppStorage(TrackingSuggestionPreferences.excludedKey) private var excludedTrackingSources = "{}"
+
+    private var allowsAutomaticTracking: Bool {
+        TrackingSuggestionPreferences.allows(enabled: autoTrackingEnabled, source: model.content.sourceName,
+                                             stored: excludedTrackingSources)
+    }
+
+    private var trackingSuggestionOptions: some View {
+        Menu {
+            Button("对此来源关闭自动推荐", systemImage: "eye.slash") {
+                var excluded = TrackingSuggestionPreferences.excludedSources(in: excludedTrackingSources)
+                let source = model.content.sourceName
+                excluded[source] = sources.source(named: source)?.title ?? source
+                excludedTrackingSources = TrackingSuggestionPreferences.encode(excluded)
+                entry.clearTrackingSuggestions()
+            }
+            Button("关闭自动推荐", systemImage: "nosign") {
+                autoTrackingEnabled = false
+                entry.clearTrackingSuggestions()
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+                .font(.body)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel("自动推荐选项")
+        .accessibilityIdentifier("details.tracking.options")
+    }
     @State private var headerReadVisible = true
     /// Set by the header's rating button to scroll the rating section into view.
     @State private var ratingScrollRequest: UUID?
@@ -555,12 +592,14 @@ struct SourceWorkDetailsView: View {
     }
 
     @ViewBuilder private var recommendedTrackingSection: some View {
-        if entry.trackingItem == nil, boundBindings.isEmpty, let tracking = library.library?.tracking {
+        if allowsAutomaticTracking, entry.trackingItem == nil, boundBindings.isEmpty, let tracking = library.library?.tracking {
             if entry.isSearchingTracking && entry.recommendedTrackingItem == nil {
                 Section {
                     HStack(spacing: 10) {
                         ProgressView()
                         Text("正在自动检索关联追踪站作品…").font(.subheadline).foregroundStyle(.secondary)
+                        Spacer(minLength: 0)
+                        trackingSuggestionOptions
                     }
                     .padding(.vertical, 4)
                     .listRowBackground(Color.clear)
@@ -575,20 +614,15 @@ struct SourceWorkDetailsView: View {
                             Text("推荐关联 · \(rec.siteTitle)").font(.caption.weight(.semibold))
                                 .foregroundStyle(Color.accentColor)
                             Spacer(minLength: 0)
-                            if entry.recommendedTrackingMatches.count > 1 {
-                                Menu("切换匹配 (\(entry.recommendedTrackingMatches.count))") {
-                                    ForEach(entry.recommendedTrackingMatches, id: \.key) { candidate in
-                                        Button {
-                                            entry.selectRecommendedTracking(candidate, tracking: tracking)
-                                        } label: {
-                                            Text("\(candidate.title) · \(candidate.siteTitle)")
-                                        }
-                                    }
-                                }
-                                .font(.caption.weight(.medium))
-                                // Shares its List row with the associate button below.
-                                .buttonStyle(.borderless)
+                            Button("查看全部结果") {
+                                trackingSuggestionsSelection = TrackingSuggestionsSelection(
+                                    content: model.details ?? model.content, items: entry.recommendedTrackingMatches
+                                )
                             }
+                            .font(.caption.weight(.medium))
+                            .buttonStyle(.borderless)
+                            .accessibilityIdentifier("details.tracking.allResults")
+                            trackingSuggestionOptions
                         }
                         HStack(spacing: 12) {
                             TrackingCoverImage(urlString: rec.coverUrl) {
@@ -856,9 +890,14 @@ struct SourceWorkDetailsView: View {
                 .accessibilityIdentifier("details.more")
             }
         }
+        .onChange(of: allowsAutomaticTracking) { _, allowed in
+            if allowed { Task { await refreshMetadata() } }
+            else { entry.clearTrackingSuggestions() }
+        }
         .sheet(isPresented: $changingSource) {
             SourceChangeView(runtime: model.runtime, content: model.details ?? model.content,
                              preloadedMatches: entry.matcher.matches) { target in
+                entry.clearTrackingSuggestions()
                 model.changeContent(target)
                 metadataContent = nil
                 recordError = nil
@@ -870,6 +909,13 @@ struct SourceWorkDetailsView: View {
             NavigationStack {
                 TrackingSitesView(content: model.details ?? model.content) {
                     // The sheet stays open so more sites can be bound; the page behind updates live.
+                    Task { await refreshMetadata() }
+                }
+            }
+        }
+        .sheet(item: $trackingSuggestionsSelection) { selection in
+            NavigationStack {
+                TrackingSitesView(content: selection.content, suggestedItems: selection.items) {
                     Task { await refreshMetadata() }
                 }
             }
@@ -975,14 +1021,16 @@ struct SourceWorkDetailsView: View {
         let original = model.details ?? model.content
         do {
             let result = try await tracking.decorate(content: original)
-            guard original.id == model.content.id, metadataRequest == request else { return }
-            metadataContent = result
-            boundBindings = (try? await tracking.bindings(content: original)) ?? []
-            boundSelectedKey = try? await tracking.selected(content: original)?.key
-            if entry.trackingItem == nil && boundBindings.isEmpty {
-                entry.autoMatchTracking(for: original, tracking: tracking,
-                                        preferredService: metadataSite, existingBindings: boundBindings)
+            let bindings = try await tracking.bindings(content: original)
+            let selectedKey = try? await tracking.selected(content: original)?.key
+            guard !Task.isCancelled, original.contentKey == model.content.contentKey, metadataRequest == request else {
+                return
             }
+            metadataContent = result
+            boundBindings = bindings
+            boundSelectedKey = selectedKey
+            entry.autoMatchTracking(for: original, tracking: tracking, preferredService: metadataSite,
+                                    existingBindings: bindings, enabled: allowsAutomaticTracking)
         } catch { recordError = error.localizedDescription }
     }
 

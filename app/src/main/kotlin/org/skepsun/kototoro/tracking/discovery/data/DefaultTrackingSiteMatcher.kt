@@ -18,7 +18,7 @@ import org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteItem
 import org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteMatchResult
 import org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteMatcher
 import org.skepsun.kototoro.tracking.discovery.domain.normalizeStrictTitleKey
-import org.skepsun.kototoro.tracking.discovery.domain.resolveCardContentType
+import org.skepsun.kototoro.tracking.discovery.domain.matchesBindingType
 import org.skepsun.kototoro.tracking.discovery.domain.titleSimilarityScore
 import org.skepsun.kototoro.tracking.domain.confirmManualTrackingLink
 import javax.inject.Inject
@@ -73,14 +73,12 @@ class DefaultTrackingSiteMatcher @Inject constructor(
                 discoveryService.search(TrackingSiteCatalog(service = service, query = query, contentType = contentType))
             }.getOrDefault(emptyList())
             items.forEach { item ->
-                if (item.resolveCardContentType()?.let { it != expected } == true) return@forEach
+                if (!item.matchesBindingType(contentType)) return@forEach
                 val score = score(content, item)
                 val candidate = remoteCandidates[item.remoteId]
                 if (candidate == null || score > candidate.confidence) {
                     remoteCandidates[item.remoteId] = RemoteCandidate(
-                        remoteId = item.remoteId,
-                        title = item.title,
-                        url = item.url,
+                        item = item,
                         confidence = score,
                         reason = if (query == content.title) {
                             "title"
@@ -97,18 +95,19 @@ class DefaultTrackingSiteMatcher @Inject constructor(
         val ranked = remoteCandidates.values
             .sortedWith(
                 compareByDescending<RemoteCandidate> { it.confidence }
-                    .thenBy { it.title },
+                    .thenBy { it.item.title },
             )
             .take(resultLimit)
             .map {
                 TrackingSiteMatchResult(
                     service = service,
-                    remoteId = it.remoteId,
+                    remoteId = it.item.remoteId,
                     localContent = content,
                     contentType = contentType,
                     confidence = it.confidence,
-                    title = it.title,
-                    url = it.url,
+                    title = it.item.title,
+                    url = it.item.url,
+                    catalogItem = it.item,
                     reason = it.reason,
                     isLinked = false,
                     isManual = false,
@@ -221,9 +220,7 @@ class DefaultTrackingSiteMatcher @Inject constructor(
     }
 
     private data class RemoteCandidate(
-        val remoteId: Long,
-        val title: String,
-        val url: String?,
+        val item: TrackingSiteItem,
         val confidence: Float,
         val reason: String,
     )

@@ -67,6 +67,9 @@ import org.skepsun.kototoro.core.model.ContentSourceInfo
 import org.skepsun.kototoro.core.model.getContentType
 import org.skepsun.kototoro.core.model.resolvedContentTypeForSnapshot
 import org.skepsun.kototoro.core.model.isLocal
+import org.skepsun.kototoro.core.model.getStableIdentityKey
+import org.skepsun.kototoro.core.model.getOriginLabel
+import org.skepsun.kototoro.core.model.getTitle
 import org.skepsun.kototoro.core.model.isNsfw
 import org.skepsun.kototoro.core.model.getPreferredBranch
 import org.skepsun.kototoro.core.db.entity.toContent
@@ -206,7 +209,6 @@ internal fun DetailsOrigin.initialContentIntentOrNull(): ContentIntent? = when (
 }
 
 private const val ENTITY_RELATION_SECTIONS_DEBOUNCE_MS = 120L
-private const val TRACKING_SUGGESTION_RESULT_LIMIT = 3
 private const val SOURCE_SEARCH_TIMEOUT_MS = 12_000L
 private const val READING_SEARCH_MAX_PARALLELISM = 4
 private const val READING_SEARCH_LOG_TAG = "ReadingSourceSearch"
@@ -2637,7 +2639,7 @@ class DetailsViewModel @Inject constructor(
 
     val scrobblingInfo: StateFlow<List<ScrobblingInfo>> = observedScrobblingInfo
 
-    val trackingMatchSuggestion = MutableStateFlow<TrackingSiteMatchResult?>(null)
+    internal val trackingSuggestions = MutableStateFlow(DetailsSuggestionResults())
 
     val linkedTrackingItems: StateFlow<List<LinkedTrackingItemUiModel>> = combine(
         observedTrackingLinks,
@@ -2759,14 +2761,14 @@ class DetailsViewModel @Inject constructor(
         mangaDetails,
         favouriteCategories,
         historyInfo,
-        trackingMatchSuggestion,
+        trackingSuggestions,
         linkedTrackingItems,
     ) { mangaDetails, favouriteCategories, historyInfo, trackingSuggestion, linkedTrackingItems ->
         DetailsHeaderUiState(
             mangaDetails = mangaDetails,
             favouriteCategories = favouriteCategories,
             historyInfo = historyInfo,
-            trackingSuggestion = trackingSuggestion?.takeIf {
+            trackingSuggestion = trackingSuggestion.best?.takeIf {
                 linkedTrackingItems.isEmpty() && it.localContent?.id == mangaDetails?.id
             },
             linkedTrackingItems = linkedTrackingItems,
@@ -3152,7 +3154,7 @@ class DetailsViewModel @Inject constructor(
                 val localMangaId = ensureCurrentWorkContent() ?: return@launchJob
                 if (suggestion != null && suggestion.localContent?.id != localMangaId) return@launchJob
                 val details = trackingSiteDiscoveryService.getDetails(item.service, item.remoteId, item.url)
-                if (suggestion != null && (trackingMatchSuggestion.value !== suggestion ||
+                if (suggestion != null && (trackingSuggestions.value.best !== suggestion ||
                         currentObservedLocalMangaIdSnapshot() != localMangaId || hasTrackingBinding(localMangaId))) {
                     return@launchJob
                 }
@@ -3867,26 +3869,43 @@ class DetailsViewModel @Inject constructor(
     }
 
     fun bindTrackingMatch(match: TrackingSiteMatchResult) {
-        if (trackingMatchSuggestion.value !== match || linkedTrackingItems.value.isNotEmpty()) return
+        if (trackingSuggestions.value.best !== match || linkedTrackingItems.value.isNotEmpty()) return
         bindTrackingSource(
-            TrackingSiteItem(service = match.service, remoteId = match.remoteId, title = match.title, url = match.url),
+            match.asCatalogItem(),
             suggestion = match,
         )
     }
 
-    fun ignoreTrackingSuggestion(match: TrackingSiteMatchResult) {
-        launchJob(Dispatchers.Default) {
-            val content = match.localContent ?: return@launchJob
-            if (trackingMatchSuggestion.value !== match) return@launchJob
-            dataRepository.setIgnoredTrackingSuggestion(
-                mangaId = content.id,
-                suggestion = org.skepsun.kototoro.core.parser.ContentDataRepository.IgnoredTrackingSuggestion(
-                    serviceId = match.service.id,
-                    remoteId = match.remoteId,
-                ),
-            )
-            trackingMatchSuggestion.compareAndSet(match, null)
+    fun bindSuggestedResult(item: TrackingSiteItem) {
+        val results = trackingSuggestions.value
+        val recommendation = results.best ?: return
+        if (results.sections.any { item in it.items }) bindTrackingSource(item, suggestion = recommendation)
+    }
+
+    fun ignoreTrackingSuggestion(match: TrackingSiteMatchResult, scope: SuggestionDismissal) {
+        val results = trackingSuggestions.value
+        val content = match.localContent ?: return
+        if (results.best !== match) return
+        when (scope) {
+            SuggestionDismissal.ALL -> settings.automaticTrackingSuggestions = false
+            SuggestionDismissal.SOURCE -> {
+                val source = content.source.resolveDetailsSource()
+                val label = listOfNotNull(source.getTitle(context), source.getOriginLabel(context),
+                    source.locale.takeIf { it.isNotBlank() }).joinToString(" · ")
+                settings.hiddenTrackingSuggestionSources = settings.hiddenTrackingSuggestionSources +
+                    (source.getStableIdentityKey() to label)
+            }
+            SuggestionDismissal.MATCH -> launchJob(Dispatchers.Default) {
+                dataRepository.setIgnoredTrackingSuggestion(
+                    mangaId = content.id,
+                    suggestion = org.skepsun.kototoro.core.parser.ContentDataRepository.IgnoredTrackingSuggestion(
+                        serviceId = match.service.id,
+                        remoteId = match.remoteId,
+                    ),
+                )
+            }
         }
+        trackingSuggestions.compareAndSet(results, DetailsSuggestionResults())
     }
 
     fun removeTrackingMatch(match: TrackingSiteMatchResult) {
@@ -4119,20 +4138,30 @@ class DetailsViewModel @Inject constructor(
                 val content = details.toContent()
                 if (settings.isIncognitoModeEnabled(content.isNsfw())) return@combine null
                 content to (currentDetailsContentType() ?: content.source.contentType)
+            }.combine(settings.observe(AppSettings.KEY_AUTO_TRACKING_SUGGESTIONS, AppSettings.KEY_HIDDEN_TRACKING_SOURCES)) { request, _ ->
+                request?.takeIf { (content, _) ->
+                    allowDetailsSuggestions(
+                        settings.automaticTrackingSuggestions,
+                        settings.hiddenTrackingSuggestionSources.keys,
+                        content.source.resolveDetailsSource().getStableIdentityKey(),
+                    )
+                }
             }.distinctUntilChanged { old, new ->
                 old?.second == new?.second && old?.first?.id == new?.first?.id &&
+                    old?.first?.source?.name == new?.first?.source?.name &&
                     old?.first?.title == new?.first?.title && old?.first?.altTitles == new?.first?.altTitles
             }.collectLatest { request ->
-                trackingMatchSuggestion.value = null
+                trackingSuggestions.value = DetailsSuggestionResults()
                 val (content, type) = request ?: return@collectLatest
                 if (hasTrackingBinding(content.id)) return@collectLatest
                 val ignored = dataRepository.getIgnoredTrackingSuggestion(content.id)
                 val services = suggestionServices(settings.preferredTrackingSite, type, metadataSearchServices.value)
-                trackingMatchSuggestion.value = findDetailsSuggestion(services, ignored?.let { it.serviceId to it.remoteId }) { site ->
+                trackingSuggestions.value = searchDetailsSuggestions(services, ignored?.let { it.serviceId to it.remoteId }) { site ->
                     trackingSiteMatcher.matchLocalContent(
                         service = site,
                         content = content,
-                        limit = TRACKING_SUGGESTION_RESULT_LIMIT,
+                        // Preserve all candidates from the bounded first-page lookups, not just the first three.
+                        limit = Int.MAX_VALUE,
                         persistAutoMatch = false,
                         contentType = type,
                     )
