@@ -3065,6 +3065,9 @@
     <string name="show_empty_sources">显示空源</string>
     <string name="home_hero_local_subtitle">从上次停止的地方继续，或返回最近浏览的内容。</string>
     <string name="home_recent_searches">最近搜索</string>
+    <string name="home_recent_searches_options">最近搜索显示选项</string>
+    <string name="home_show_recent_searches">显示最近搜索</string>
+    <string name="home_show_recent_searches_summary">仅影响首页显示，不会清除搜索记录。</string>
     <string name="image_caches">图像与阅读器缓存</string>
     <string name="import_completed_with_count">已导入 %1$d 部漫画</string>
     <string name="import_local_jar">导入本地 JAR</string>

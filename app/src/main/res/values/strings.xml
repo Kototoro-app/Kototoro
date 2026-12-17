@@ -518,6 +518,9 @@
     <string name="home_resume_empty_subtitle">Your latest reading progress will appear here</string>
     <string name="home_resume_progress">Progress %1$d%%</string>
     <string name="home_recent_searches">Recent searches</string>
+    <string name="home_recent_searches_options">Recent search display options</string>
+    <string name="home_show_recent_searches">Show recent searches</string>
+    <string name="home_show_recent_searches_summary">Only affects the Home page. Your search history is kept.</string>
     <string name="recent_history">History</string>
     <string name="home_recent_open_details">Open details</string>
     <string name="home_recent_empty_subtitle">Start reading to populate this card</string>
