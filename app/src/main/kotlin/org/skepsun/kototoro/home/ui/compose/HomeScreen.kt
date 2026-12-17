@@ -49,6 +49,7 @@ import androidx.compose.runtime.getValue
 
 @Immutable
 private data class HomeScreenPrefs(
+    val showRecentSearches: Boolean,
     val gridScale: Float,
     val heroMode: HomeHeroMode,
     val heroBackground: HomeHeroBackground,
@@ -75,6 +76,7 @@ data class HomeScreenActions(
     val onConfigureUpdatesClick: () -> Unit,
     val onConfigureRecommendationsClick: () -> Unit,
     val onConfigureQuickActionsClick: () -> Unit,
+    val onConfigureRecentSearchesClick: () -> Unit,
     val onRecentSearchClick: (String) -> Unit,
     val onSetupWizardClick: () -> Unit,
     val onManageSourcesClick: () -> Unit,
@@ -108,6 +110,7 @@ fun HomeScreen(
     val isTvPresentation = LocalUiPresentationConfig.current.isTv
     val screenPrefs by settings.observeAsState(
         AppSettings.KEY_GRID_SIZE,
+        AppSettings.KEY_HOME_SHOW_RECENT_SEARCHES,
         AppSettings.KEY_HOME_HERO_STYLE,
         AppSettings.KEY_HOME_HERO_MODE,
         AppSettings.KEY_HOME_HERO_BACKGROUND,
@@ -123,6 +126,7 @@ fun HomeScreen(
         AppSettings.KEY_HOME_SECTION_RAIL_ROWS_RECOMMENDATIONS,
     ) {
         HomeScreenPrefs(
+            showRecentSearches = homeShowRecentSearches,
             gridScale = gridSize / 100f,
             heroMode = homeHeroMode,
             heroBackground = homeHeroBackground,
@@ -183,7 +187,9 @@ fun HomeScreen(
     val homeHeroPanoramaPrefs = remember(panoramaPrefs) {
         panoramaPrefs.copy(isAnimationEnabled = false)
     }
-    val recentSearches = remember(state.recentSearches) { state.recentSearches.map { it.query } }
+    val recentSearches = remember(screenPrefs.showRecentSearches, state.recentSearches) {
+        if (screenPrefs.showRecentSearches) state.recentSearches.map { it.query } else emptyList()
+    }
     val heroEntries = remember(
         state.resumeState.content,
         state.resumeState.groupKey,
@@ -291,6 +297,7 @@ fun HomeScreen(
                 onConfigureHistoryClick = actions.onConfigureHistoryClick,
                 onConfigureUpdatesClick = actions.onConfigureUpdatesClick,
                 onConfigureRecommendationsClick = actions.onConfigureRecommendationsClick,
+                onConfigureRecentSearchesClick = actions.onConfigureRecentSearchesClick,
                 onRecentSearchClick = actions.onRecentSearchClick,
             )
         },

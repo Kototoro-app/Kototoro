@@ -1176,6 +1176,9 @@
     <string name="home_resume_empty_subtitle">Здесь появится ваш последний прогресс чтения</string>
     <string name="home_resume_progress">Прогресс: %1$d%%</string>
     <string name="home_recent_searches">Недавние поиски</string>
+    <string name="home_recent_searches_options">Настройки отображения недавних поисков</string>
+    <string name="home_show_recent_searches">Показывать недавние поиски</string>
+    <string name="home_show_recent_searches_summary">Только для главной страницы. История поиска сохраняется.</string>
     <string name="recent_history">История</string>
     <string name="home_recent_open_details">Открыть сведения</string>
     <string name="home_recent_empty_subtitle">Начните читать, чтобы заполнить эту карточку</string>

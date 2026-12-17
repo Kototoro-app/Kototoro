@@ -1,42 +1,54 @@
 package org.skepsun.kototoro.home.ui.compose
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Switch
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Tab
-import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.first
 import org.skepsun.kototoro.R
-import org.skepsun.kototoro.core.ui.adaptive.tvTabRing
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.ListMode
 import org.skepsun.kototoro.core.prefs.observeAsState
+import org.skepsun.kototoro.core.ui.adaptive.tvFocusable
 import org.skepsun.kototoro.core.ui.compose.KototoroSheetSurface
 import org.skepsun.kototoro.core.ui.compose.LocalLiquidGlassBackdrop
 import org.skepsun.kototoro.core.ui.compose.SheetDragHandle
@@ -46,13 +58,13 @@ import org.skepsun.kototoro.list.ui.compose.DisplayOptionsScrimColor
 import org.skepsun.kototoro.list.ui.compose.GridSizeSlider
 import org.skepsun.kototoro.list.ui.compose.RailRowsSelector
 
-/** Index of the "Quick access" tab of [HomeSectionsConfigRoute], the last of its four tabs. */
+/** Stable indices for opening [HomeSectionsConfigRoute] at a specific section. */
 const val HOME_SECTIONS_TAB_QUICK_ACTIONS = 3
+const val HOME_SECTIONS_TAB_RECENT_SEARCHES = 4
 
 /**
- * Paged display-options sheet for the three home rails. Each tab configures
- * one rail (history / updates / recommendations) independently: list mode,
- * poster grid size and — for list modes — rows per rail page.
+ * Display options for Home rails, quick access and recent searches.
+ * Each poster rail has independent list mode, grid size and rows per rail page.
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -73,6 +85,7 @@ fun HomeSectionsConfigRoute(
         AppSettings.KEY_HOME_SECTION_RAIL_ROWS_UPDATES,
         AppSettings.KEY_HOME_SECTION_RAIL_ROWS_RECOMMENDATIONS,
         AppSettings.KEY_HOME_HIDDEN_QUICK_ACTIONS,
+        AppSettings.KEY_HOME_SHOW_RECENT_SEARCHES,
     ) {
         HomeSectionsConfigPrefs(
             historyListMode = homeSectionListModeHistory,
@@ -85,14 +98,16 @@ fun HomeSectionsConfigRoute(
             updatesRailRows = homeSectionRailRowsUpdates,
             recommendationsRailRows = homeSectionRailRowsRecommendations,
             hiddenQuickActions = homeHiddenQuickActions,
+            showRecentSearches = homeShowRecentSearches,
         )
     }
-    var selectedTabIndex by rememberSaveable { mutableIntStateOf(initialTab.coerceIn(0, HOME_SECTIONS_TAB_QUICK_ACTIONS)) }
+    var selectedTabIndex by rememberSaveable { mutableIntStateOf(initialTab.coerceIn(0, HOME_SECTIONS_TAB_RECENT_SEARCHES)) }
     val tabTitles = listOf(
         stringResource(R.string.recent_history),
         stringResource(R.string.home_recent_updates),
         stringResource(R.string.suggestions),
         stringResource(R.string.quick_access),
+        stringResource(R.string.home_recent_searches),
     )
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -130,25 +145,11 @@ fun HomeSectionsConfigRoute(
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
-                    // Four tabs no longer fit side by side without cutting their titles.
-                    ScrollableTabRow(
-                        selectedTabIndex = selectedTabIndex,
-                        edgePadding = 0.dp,
-                    ) {
-                        tabTitles.forEachIndexed { index, title ->
-                            Tab(
-                                modifier = Modifier.tvTabRing(),
-                                selected = selectedTabIndex == index,
-                                onClick = { selectedTabIndex = index },
-                                text = {
-                                    Text(
-                                        text = title,
-                                        maxLines = 1,
-                                    )
-                                },
-                            )
-                        }
-                    }
+                    HomeDisplayOptionsTabs(
+                        titles = tabTitles,
+                        selectedIndex = selectedTabIndex,
+                        onSelect = { selectedTabIndex = it },
+                    )
                     when (selectedTabIndex) {
                         0 -> HomeSectionConfigContent(
                             listMode = prefs.historyListMode,
@@ -177,17 +178,101 @@ fun HomeSectionsConfigRoute(
                             onRailRowsChange = { settings.homeSectionRailRowsRecommendations = it },
                         )
 
-                        else -> HomeQuickActionsConfigContent(
+                        HOME_SECTIONS_TAB_QUICK_ACTIONS -> HomeQuickActionsConfigContent(
                             hidden = prefs.hiddenQuickActions,
                             onToggle = { action, visible ->
                                 settings.homeHiddenQuickActions =
                                     toggleHomeQuickAction(settings.homeHiddenQuickActions, action, visible)
                             },
                         )
+
+                        HOME_SECTIONS_TAB_RECENT_SEARCHES -> HomeRecentSearchesConfigContent(
+                            visible = prefs.showRecentSearches,
+                            onToggle = { settings.homeShowRecentSearches = it },
+                        )
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun HomeDisplayOptionsTabs(
+    titles: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+) {
+    val scrollState = rememberScrollState()
+    val requesters = remember(titles.size) { List(titles.size) { BringIntoViewRequester() } }
+
+    // The section gear can open directly on the trailing tab. Wait for the strip's first measure,
+    // so the request has real bounds even when the bottom sheet is still opening.
+    LaunchedEffect(selectedIndex, requesters) {
+        snapshotFlow { scrollState.viewportSize }.first { it > 0 }
+        requesters.getOrNull(selectedIndex)?.bringIntoView()
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(scrollState).selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        titles.forEachIndexed { index, title ->
+            val selected = index == selectedIndex
+            Box(
+                modifier = Modifier
+                    .bringIntoViewRequester(requesters[index])
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .clip(CircleShape)
+                    .tvFocusable(shape = CircleShape, addFocusTarget = false)
+                    .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(index) }),
+                contentAlignment = Alignment.Center,
+            ) {
+                val labelModifier = if (selected) {
+                    Modifier.background(MaterialTheme.colorScheme.secondaryContainer, CircleShape)
+                } else {
+                    Modifier
+                }
+                Text(
+                    text = title,
+                    modifier = labelModifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeRecentSearchesConfigContent(
+    visible: Boolean,
+    onToggle: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .toggleable(value = visible, role = Role.Switch, onValueChange = onToggle)
+            .padding(vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(stringResource(R.string.home_show_recent_searches), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                stringResource(R.string.home_show_recent_searches_summary),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = visible, onCheckedChange = null)
     }
 }
 
@@ -203,6 +288,7 @@ private data class HomeSectionsConfigPrefs(
     val updatesRailRows: Int,
     val recommendationsRailRows: Int,
     val hiddenQuickActions: Set<String>,
+    val showRecentSearches: Boolean,
 )
 
 @Composable

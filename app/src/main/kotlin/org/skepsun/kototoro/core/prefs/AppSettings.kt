@@ -331,6 +331,10 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
      * Keys of the Home quick access shortcuts the user hid (`HomeQuickActionId.key`). Empty by default, so every
      * shortcut shows; an unknown key is ignored.
      */
+    var homeShowRecentSearches: Boolean
+        get() = prefs.getBoolean(KEY_HOME_SHOW_RECENT_SEARCHES, true)
+        set(value) = prefs.edit { putBoolean(KEY_HOME_SHOW_RECENT_SEARCHES, value) }
+
     var homeHiddenQuickActions: Set<String>
         get() = prefs.getStringSet(KEY_HOME_HIDDEN_QUICK_ACTIONS, emptySet()).orEmpty().toSet()
         set(value) = prefs.edit { putStringSet(KEY_HOME_HIDDEN_QUICK_ACTIONS, value) }
@@ -3489,6 +3493,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_HOME_SECTION_GRID_SIZE_UPDATES = "home_section_grid_size_updates"
         const val KEY_HOME_SECTION_GRID_SIZE_RECOMMENDATIONS = "home_section_grid_size_recommendations"
         const val KEY_HOME_SECTION_RAIL_ROWS_HISTORY = "home_section_rail_rows_history"
+        const val KEY_HOME_SHOW_RECENT_SEARCHES = "home_show_recent_searches"
         const val KEY_HOME_HIDDEN_QUICK_ACTIONS = "home_hidden_quick_actions"
         const val KEY_HOME_SECTION_RAIL_ROWS_UPDATES = "home_section_rail_rows_updates"
         const val KEY_HOME_SECTION_RAIL_ROWS_RECOMMENDATIONS = "home_section_rail_rows_recommendations"

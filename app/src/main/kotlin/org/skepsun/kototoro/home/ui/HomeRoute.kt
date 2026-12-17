@@ -24,6 +24,7 @@ import org.skepsun.kototoro.explore.ui.model.BrowseGroupTab
 import org.skepsun.kototoro.explore.ui.model.SourceTag
 import org.skepsun.kototoro.home.ui.compose.HomeScreen
 import org.skepsun.kototoro.home.ui.compose.HOME_SECTIONS_TAB_QUICK_ACTIONS
+import org.skepsun.kototoro.home.ui.compose.HOME_SECTIONS_TAB_RECENT_SEARCHES
 import org.skepsun.kototoro.home.ui.compose.HomeScreenActions
 import org.skepsun.kototoro.main.ui.LocalMainChromeController
 import org.skepsun.kototoro.main.ui.SearchBarFilterCallback
@@ -203,6 +204,9 @@ internal fun HomeRoute(
                 mainNavigator.openTopLevel(LocalNavKey)
             }
         }
+        val onHomeConfigureRecentSearchesClick = remember(appRouter) {
+            { appRouter.showHomeSectionsConfigSheet(HOME_SECTIONS_TAB_RECENT_SEARCHES) }
+        }
         val onHomeConfigureQuickActionsClick = remember(appRouter) {
             { appRouter.showHomeSectionsConfigSheet(HOME_SECTIONS_TAB_QUICK_ACTIONS) }
         }
@@ -219,6 +223,7 @@ internal fun HomeRoute(
             onHomeConfigureUpdatesClick,
             onHomeConfigureRecommendationsClick,
             onHomeConfigureQuickActionsClick,
+            onHomeConfigureRecentSearchesClick,
             onHomeRecentSearchClick,
             onHomeSetupWizardClick,
             onHomeManageSourcesClick,
@@ -239,6 +244,7 @@ internal fun HomeRoute(
                 onConfigureUpdatesClick = onHomeConfigureUpdatesClick,
                 onConfigureRecommendationsClick = onHomeConfigureRecommendationsClick,
                 onConfigureQuickActionsClick = onHomeConfigureQuickActionsClick,
+                onConfigureRecentSearchesClick = onHomeConfigureRecentSearchesClick,
                 onRecentSearchClick = onHomeRecentSearchClick,
                 onSetupWizardClick = onHomeSetupWizardClick,
                 onManageSourcesClick = onHomeManageSourcesClick,

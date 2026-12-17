@@ -1098,6 +1098,9 @@
     <string name="home_recent_empty_subtitle">开始阅读后，这里会显示内容</string>
     <string name="home_recent_open_details">查看详情</string>
     <string name="home_recent_searches">最近搜索</string>
+    <string name="home_recent_searches_options">最近搜索显示选项</string>
+    <string name="home_show_recent_searches">显示最近搜索</string>
+    <string name="home_show_recent_searches_summary">仅影响首页显示，不会清除搜索记录。</string>
     <string name="home_recent_updates">更新</string>
     <string name="home_resume_empty_subtitle">最近的阅读进度会显示在这里</string>
     <string name="home_resume_empty_title">暂无可继续内容</string>
