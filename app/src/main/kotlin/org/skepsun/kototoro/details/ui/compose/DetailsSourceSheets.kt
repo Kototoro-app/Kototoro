@@ -1,6 +1,7 @@
 package org.skepsun.kototoro.details.ui.compose
 
 
+import org.skepsun.kototoro.scrobbling.common.ui.catalogLabel
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -121,6 +122,8 @@ fun MetadataSourceSheet(
             val option = optionsByKey[service.id.toString()]
             add(TrackingMetadataSlot(
                 key = service.id.toString(), label = stringResource(service.titleResId),
+                catalogLabel = service.catalogLabel(),
+                searchable = service in searchServices,
                 title = linked?.title ?: option?.title,
                 usesMetadata = option?.isSelected == true,
                 authorized = service in authorizedServices,
@@ -133,6 +136,7 @@ fun MetadataSourceSheet(
     }
     val activeService = services.firstOrNull { it.id.toString() == activeKey }
     fun search(service: ScrobblerService) {
+        if (service !in searchServices) return
         searching = true
         onSearch(service)
     }
@@ -148,7 +152,7 @@ fun MetadataSourceSheet(
     ) { panelDragModifier ->
         TrackingMetadataContent(
             slots = slots, selectedKey = activeKey, statuses = scrobblingStatuses.toList(),
-            busy = busy, searching = searching && activeService != null,
+            busy = busy, searching = searching && activeService != null && activeService in searchServices,
             onSelectSlot = { slot ->
                 activeKey = slot.key
                 searching = false

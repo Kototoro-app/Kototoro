@@ -1,5 +1,16 @@
 package org.skepsun.kototoro.settings.compose
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.FilterChip
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import org.skepsun.kototoro.scrobbling.common.ui.catalogLabel
+import org.skepsun.kototoro.scrobbling.common.ui.labelId
+import org.skepsun.kototoro.tracking.discovery.TrackingCatalogType
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -75,6 +86,7 @@ fun UsersSettingsScreen(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { innerPadding ->
+        var type by rememberSaveable { mutableStateOf<TrackingCatalogType?>(null) }
         val listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState(0, 0) }
         LazyColumn(
             state = listState,
@@ -104,7 +116,25 @@ fun UsersSettingsScreen(
             }
             item(key = "tracking_accounts") {
                 SettingsPreferenceGroup(title = trackingAccountsTitle) {
-                    state.accounts.forEach { account ->
+                    item {
+                        val filterLabel = stringResource(R.string.tracking_catalog_filter)
+                        LazyRow(
+                            modifier = Modifier.semantics { contentDescription = filterLabel },
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            items(listOf(null) + TrackingCatalogType.entries) { choice ->
+                                FilterChip(
+                                    selected = type == choice,
+                                    onClick = { type = choice },
+                                    label = { Text(stringResource(choice?.labelId ?: R.string.all)) },
+                                )
+                            }
+                        }
+                    }
+                    state.accounts.filter { account ->
+                        type?.let { it in account.service.publicSite.catalogTypes } ?: true
+                    }.forEach { account ->
                         item {
                             UserTrackingAccountRow(
                                 item = account,
@@ -173,6 +203,18 @@ private fun UserTrackingAccountRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            Text(
+                text = item.service.catalogLabel(),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (!item.service.publicSite.supportsProgress) {
+                Text(
+                    text = stringResource(R.string.tracking_watchlist_only),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Text(
                 text = item.summary,
                 style = MaterialTheme.typography.bodyMedium,

@@ -10,6 +10,30 @@ struct TrackingPreviewSelection: Identifiable, Hashable {
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }
 
+/// The adapter owns eligibility. These labels describe linking, not chart or progress support.
+enum TrackingCatalogFormat: String, CaseIterable {
+    case manga = "MANGA", novel = "NOVEL", anime = "ANIME", filmTV = "FILM_TV"
+
+    var title: String {
+        switch self {
+        case .manga: String(localized: "漫画")
+        case .novel: String(localized: "小说")
+        case .anime: String(localized: "动画")
+        case .filmTV: String(localized: "tracking.catalog.filmTV", defaultValue: "影视")
+        }
+    }
+}
+
+extension IosTrackingSite {
+    func catalogLabel(batchSearch: Bool = false) -> String {
+        // SIMKL's generic batch endpoint searches anime; only the manual picker selects TV or movies.
+        let formats = catalogTypes.compactMap { TrackingCatalogFormat(rawValue: $0) }
+            .filter { !(batchSearch && id == 7 && $0 == .filmTV) }
+        let labels = formats.map(\.title).joined(separator: " · ")
+        return String(localized: "可关联：\(labels)")
+    }
+}
+
 /// Public catalog search and the metadata authority of a source work share the same picker.
 struct TrackingSitesView: View {
     @EnvironmentObject private var library: LibraryModel
@@ -154,6 +178,13 @@ struct TrackingSitesView: View {
                         }.padding(.vertical, 3)
                     }
                     .scrollIndicators(.hidden)
+                    if let site = availableSites.first(where: { Int($0.id) == service }) {
+                        Text(site.catalogLabel())
+                            .font(.caption).foregroundStyle(.secondary)
+                            .accessibilityIdentifier("tracking.catalogTypes")
+                    } else if !allSites.isEmpty {
+                        Text("暂无可关联所选作品的追踪网站。").font(.subheadline).foregroundStyle(.secondary)
+                    }
                     if service == 7 && (!effectiveCategory.hasPrefix("calendar") || !submittedQuery.isEmpty) {
                         Picker("影视类型", selection: $videoType) {
                             Text("动画").tag("anime")
@@ -798,9 +829,24 @@ struct TrackingItemPreview: View {
 private struct TrackingAccountRows: View {
     @ObservedObject var model: TrackingAccountsModel
     let sites: [IosTrackingSite]
+    @State private var format: TrackingCatalogFormat?
+
+    private var visibleSites: [IosTrackingSite] {
+        sites.filter { site in
+            site.supportsAccount && (format.map { site.catalogTypes.contains($0.rawValue) } ?? true)
+        }
+    }
+
     var body: some View {
         Section {
-            ForEach(sites.filter(\.supportsAccount), id: \.id) { site in
+            Picker("按可关联类型筛选", selection: $format) {
+                Text("全部").tag(nil as TrackingCatalogFormat?)
+                ForEach(TrackingCatalogFormat.allCases, id: \.self) { value in
+                    Text(value.title).tag(Optional(value))
+                }
+            }
+            .accessibilityIdentifier("tracking.accountFilter")
+            ForEach(visibleSites, id: \.id) { site in
                 NavigationLink {
                     TrackingAccountView(site: site, model: model)
                 } label: {
@@ -809,6 +855,10 @@ private struct TrackingAccountRows: View {
                             .frame(width: 40, height: 40).background(.tint.opacity(0.12), in: .rect(cornerRadius: 12))
                         VStack(alignment: .leading, spacing: 4) {
                             Text(site.title).font(.headline)
+                            Text(site.catalogLabel()).font(.caption).foregroundStyle(.secondary)
+                            if !site.supportsProgress && model.accounts[site.id] != nil {
+                                Text("仅同步想看与评分").font(.caption).foregroundStyle(.secondary)
+                            }
                             Text(model.accounts[site.id] ?? (site.supportsProgress
                                  ? String(localized: "连接账号以同步进度")
                                  : String(localized: "连接账号以同步想看与评分")))
