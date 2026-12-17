@@ -49,7 +49,11 @@ struct LibraryView: View {
     /// Observed so the result count follows the same rule as the cards [ContentCollection] draws.
     @ObservedObject private var tagFilter = TagFilterStore.shared
     @ObservedObject private var customSpaces = CustomSpaceStore.shared
-    @State private var selectedCategory: Int32?
+    @State private var selectedPage: LibraryCategoryPageID = .all
+    private var selectedCategory: Int32? {
+        get { selectedPage.categoryID }
+        nonmutating set { selectedPage = LibraryCategoryPageID(newValue) }
+    }
     @State private var query = ""
     @State private var editor: CategoryEditor?
     @State private var deleting: IosCategory?
@@ -67,11 +71,24 @@ struct LibraryView: View {
     @State private var migrationSubset: [IosSourceContent]?
     @State private var confirmingUnfavourite = false
     @State private var deletingWithWorks: IosCategory?
-    /// Where the next category's works come in from: the trailing edge when moving forward.
-    @State private var swipeEdge: Edge = .trailing
     private final class ItemCache {
-        var key: String = ""
-        var results = LibraryResults()
+        var revision = ""
+        var pages: [LibraryCategoryPageID: LibraryResults] = [:]
+        var recent: [LibraryCategoryPageID] = []
+
+        func get(_ page: LibraryCategoryPageID, revision: String, compute: () -> LibraryResults) -> LibraryResults {
+            if self.revision != revision {
+                self.revision = revision
+                pages.removeAll()
+                recent.removeAll()
+            }
+            recent.removeAll { $0 == page }
+            recent.append(page)
+            let results = pages[page] ?? compute()
+            pages[page] = results
+            if recent.count > 5 { pages.removeValue(forKey: recent.removeFirst()) }
+            return results
+        }
     }
     @State private var itemCache = ItemCache()
 
@@ -97,32 +114,7 @@ struct LibraryView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    // The categories are the first row of the page and scroll away with the works, as Mail and Music
-                    // place theirs. A top `safeAreaBar` also moves the top inset, and the navigation bar's large title
-                    // and search drawer then expand and collapse against it at the end of a fling: the page shook and
-                    // the search field never came out.
-                    if library.schemaVersion != nil { categoryBar }
-                    // Only while a filter or the page search narrows the works: what narrows them and how many remain.
-                    if isNarrowed && !library.favourites.isEmpty && !kindFavourites.isEmpty { activeFilterBar }
-                    MissingSourcesNotice().padding(.horizontal)
-                    if !spacesEnabled && ContentKindPicker.isShown(availableKinds) {
-                        ContentKindPicker(selection: $pageKind, available: availableKinds).padding(.horizontal)
-                    }
-                    if let error = library.error, !library.favourites.isEmpty {
-                        Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.red)
-                            .padding(.horizontal)
-                    }
-                    content
-                        .id(selectedCategory)
-                        .transition(.asymmetric(insertion: .move(edge: swipeEdge), removal: .opacity))
-                }
-                .padding(.top, 4)
-                .padding(.bottom, 24)
-            }
-            // Swiping sideways over the works moves to the previous / next category, like the chips do.
-            .gesture(HorizontalSwipeGesture(onEnded: swipe))
+            categoryPager
             // The selection's actions take the bottom bar; the tabs come back when it ends.
             .batchSelectionChrome(selecting)
             .background(Color(uiColor: .systemGroupedBackground))
@@ -131,7 +123,6 @@ struct LibraryView: View {
             .incognitoNavigationSubtitle()
             // The system search field under the title; the search tab stays the app-wide search.
             .pageSearch(text: $query, prompt: String(localized: "搜索作品库"))
-            .refreshable { await library.refresh() }
             .toolbar {
                 if selecting {
                     selectionToolbar
@@ -253,6 +244,38 @@ struct LibraryView: View {
         }
     }
 
+    private var categoryPager: some View {
+        TabView(selection: $selectedPage) {
+            ForEach(categoryPages) { page in
+                categoryPage(page)
+                    .tag(page)
+                    .accessibilityHidden(selectedPage != page)
+            }
+        }
+        .tabViewStyle(.page(indexDisplayMode: .never))
+    }
+
+    private func categoryPage(_ page: LibraryCategoryPageID) -> some View {
+        LibraryCategoryPage(library: library) { categoryBody(page.categoryID) }
+    }
+
+    @ViewBuilder
+    private func categoryBody(_ category: Int32?) -> some View {
+        // Keep the chip bar inside each page's vertical scroll view: it scrolls
+        // away with the works, and its own horizontal scroll is independent.
+        if library.schemaVersion != nil { categoryBar(category) }
+        if isNarrowed && !library.favourites.isEmpty && !kindFavourites.isEmpty { activeFilterBar(category) }
+        MissingSourcesNotice().padding(.horizontal)
+        if !spacesEnabled && ContentKindPicker.isShown(availableKinds) {
+            ContentKindPicker(selection: $pageKind, available: availableKinds).padding(.horizontal)
+        }
+        if let error = library.error, !library.favourites.isEmpty {
+            Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.red)
+                .padding(.horizontal)
+        }
+        content(category)
+    }
+
     // MARK: Batch selection
 
     private var selectedContents: [IosSourceContent] {
@@ -319,36 +342,24 @@ struct LibraryView: View {
 
     // MARK: Categories
 
-    /// 全部 followed by the visible categories, in chip order.
-    private var categoryOrder: [Int32?] { [nil] + visibleCategories.map { Optional($0.id) } }
-
-    private func swipe(_ dx: CGFloat) {
-        guard abs(dx) > 60, let index = categoryOrder.firstIndex(of: selectedCategory) else { return }
-        let next = index + (dx < 0 ? 1 : -1)
-        guard categoryOrder.indices.contains(next) else { return }
-        withAnimation(.snappy) { select(categoryOrder[next]) }
-    }
-
-    /// Works slide in from the side the category lies on, so chips and swipes read the same way.
-    private func select(_ category: Int32?) {
-        let from = categoryOrder.firstIndex(of: selectedCategory) ?? 0
-        let to = categoryOrder.firstIndex(of: category) ?? 0
-        swipeEdge = to >= from ? .trailing : .leading
-        selectedCategory = category
+    /// The native pager is keyed by category identity, not the category's
+    /// position, so reordering never changes the selected category.
+    private var categoryPages: [LibraryCategoryPageID] {
+        [.all] + visibleCategories.map { .category($0.id) }
     }
 
     /// Visible categories in one scrollable row with counts; long-press a chip to rename or delete it.
-    private var categoryBar: some View {
+    private func categoryBar(_ categoryID: Int32?) -> some View {
         ScrollViewReader { chips in
             ScrollView(.horizontal, showsIndicators: false) {
                 GlassEffectContainer(spacing: 8) {
                     HStack(spacing: 8) {
-                        chip(String(localized: "全部收藏"), count: kindFavourites.count, selected: selectedCategory == nil) { select(nil) }
+                        chip(String(localized: "全部收藏"), count: kindFavourites.count, selected: categoryID == nil) { selectedCategory = nil }
                             .accessibilityIdentifier("category.all")
                             .id(Int32?.none)
                         ForEach(visibleCategories, id: \.id) { category in
-                            chip(category.title, count: count(category.id), selected: selectedCategory == category.id) {
-                                select(selectedCategory == category.id ? nil : category.id)
+                            chip(category.title, count: count(category.id), selected: categoryID == category.id) {
+                                selectedCategory = categoryID == category.id ? nil : category.id
                             }
                             .accessibilityIdentifier("category.\(category.id)")
                             .id(Optional(category.id))
@@ -362,8 +373,10 @@ struct LibraryView: View {
                     .padding(.vertical, 4)
                 }
             }
+            .onAppear { chips.scrollTo(categoryID, anchor: .center) }
             .onChange(of: selectedCategory) { _, selected in
-                withAnimation(.snappy) { chips.scrollTo(selected, anchor: .center) }
+                guard selected == categoryID else { return }
+                withAnimation(.snappy) { chips.scrollTo(categoryID, anchor: .center) }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -390,14 +403,18 @@ struct LibraryView: View {
 
     // MARK: Works
 
-    /// The works of the current category after the filter and the search, and why an empty list is empty.
-    private var results: LibraryResults {
-        let key = "\(library.recordsRevision)|\(selectedKind ?? "")|\(selectedCategory ?? -1)|\(sort.rawValue)|\(query)|\(shelf.hashValue)|\(downloads.revision)"
-        if itemCache.key == key {
-            return itemCache.results
+    /// Cache the current and nearby pages without retaining a full projection for
+    /// every category. The closure is evaluated only for a page SwiftUI lays out.
+    private func results(for category: Int32?) -> LibraryResults {
+        let revision = "\(library.recordsRevision)|\(selectedKind ?? "")|\(sort.rawValue)|\(query)|\(shelf.hashValue)|\(downloads.revision)"
+        return itemCache.get(LibraryCategoryPageID(category), revision: revision) {
+            computeResults(for: category)
         }
+    }
+
+    private func computeResults(for category: Int32?) -> LibraryResults {
         let text = query.trimmingCharacters(in: .whitespaces)
-        let categoryEntries = selectedCategory.flatMap { collection.byCategory[$0] } ?? kindFavourites
+        let categoryEntries = category.flatMap { collection.byCategory[$0] } ?? kindFavourites
         var baseEntries = categoryEntries
         let updates = library.updateChapterCounts
         if shelf.count > 0 {
@@ -434,14 +451,11 @@ struct LibraryView: View {
             }
             return item
         }
-        let results = LibraryResults(items: computed, categoryEmpty: categoryEntries.isEmpty,
-                                     filterEmpty: filtering && baseEntries.isEmpty)
-        itemCache.key = key
-        itemCache.results = results
-        return results
+        return LibraryResults(items: computed, categoryEmpty: categoryEntries.isEmpty,
+                              filterEmpty: filtering && baseEntries.isEmpty)
     }
 
-    private var items: [ContentItem] { results.items }
+    private var items: [ContentItem] { results(for: selectedCategory).items }
 
     /// New chapters as a reader of the kind counts them: episodes for videos, chapters for novels, 话 for comics.
     static func updateNote(_ count: Int, kind: String) -> String {
@@ -457,14 +471,14 @@ struct LibraryView: View {
 
     /// The cards the collection will actually draw, by its own visibility rule (tag blacklist, the favourites' adult
     /// target and a custom Space's sources), so "N results" never disagrees with the grid.
-    private var visibleCount: Int {
+    private func visibleCount(_ category: Int32?) -> Int {
         let custom = ContentSpace.isCustom(space) ? ContentSpace.activeCustom() : nil
-        return ContentVisibility.shown(items, hideAdult: hideAdultFavourites, tagFilter: tagFilter, custom: custom,
+        return ContentVisibility.shown(results(for: category).items, hideAdult: hideAdultFavourites, tagFilter: tagFilter, custom: custom,
                                        sources: sources).count
     }
 
     /// The active conditions as removable chips, bound to the same selection as the filter sheet, and the count.
-    private var activeFilterBar: some View {
+    private func activeFilterBar(_ category: Int32?) -> some View {
         HStack(spacing: 8) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
@@ -478,7 +492,7 @@ struct LibraryView: View {
                 .padding(.leading, 15)
                 .padding(.vertical, 2)
             }
-            Text("\(visibleCount) 部结果")
+            Text("\(visibleCount(category)) 部结果")
                 .font(.footnote.monospacedDigit())
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
@@ -521,7 +535,7 @@ struct LibraryView: View {
     }
 
     @ViewBuilder
-    private var content: some View {
+    private func content(_ category: Int32?) -> some View {
         if library.isLoading && library.favourites.isEmpty {
             ProgressView("正在读取作品库…").frame(maxWidth: .infinity).padding(.top, 80)
         } else if let error = library.error, library.favourites.isEmpty {
@@ -538,7 +552,7 @@ struct LibraryView: View {
                 .padding(.top, 60)
                 .accessibilityIdentifier("library.empty")
         } else if let runtime = sources.runtime {
-            let results = self.results
+            let results = self.results(for: category)
             let shown = results.items
             if shown.isEmpty {
                 if kindFavourites.isEmpty {
@@ -754,50 +768,33 @@ private struct CategoryEditorSheet: View {
     }
 }
 
-/// A horizontal page swipe that wins over the works' taps. A SwiftUI drag runs beside the cells' navigation links,
-/// so lifting the finger at the end of a swipe still opened the work under it; a UIKit pan cancels the touches it
-/// takes, so the links never see that touch end. Vertical drags and the chips' own horizontal scroll are left alone.
-struct HorizontalSwipeGesture: UIGestureRecognizerRepresentable {
-    /// Receives the horizontal translation once the swipe ends.
-    let onEnded: (CGFloat) -> Void
+/// A non-optional tag keeps All distinct from SwiftUI's "no selection".
+private enum LibraryCategoryPageID: Hashable, Identifiable {
+    case all
+    case category(Int32)
 
-    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
-        let pan = UIPanGestureRecognizer()
-        pan.delegate = context.coordinator
-        return pan
+    init(_ categoryID: Int32?) { self = categoryID.map(Self.category) ?? .all }
+    var id: Self { self }
+    var categoryID: Int32? {
+        if case .category(let id) = self { return id }
+        return nil
     }
+}
 
-    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+/// Don't build category results until SwiftUI hosts the page. Each category
+/// owns its vertical scroll, so the outer pager only handles horizontal drags.
+private struct LibraryCategoryPage<Content: View>: View {
+    let library: LibraryModel
+    @ViewBuilder let content: () -> Content
 
-    func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
-        if recognizer.state == .ended { onEnded(recognizer.translation(in: recognizer.view).x) }
-    }
-
-    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
-            guard let pan = recognizer as? UIPanGestureRecognizer else { return false }
-            // The pan begins after a few points of movement; that movement says more than an instantaneous velocity.
-            var motion = pan.translation(in: pan.view)
-            if motion == .zero { motion = pan.velocity(in: pan.view) }
-            return abs(motion.x) > abs(motion.y) * 1.5
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14, content: content)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 4)
+                .padding(.bottom, 24)
         }
-
-        /// Touches in a horizontally scrolling view (the category chips) scroll that view instead.
-        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-            var view = touch.view
-            while let current = view {
-                if let scroll = current as? UIScrollView,
-                   scroll.contentSize.width > scroll.bounds.width + 1 { return false }
-                view = current.superview
-            }
-            return true
-        }
-
-        /// The page's vertical scroll keeps running; any other gesture (a cell's tap) gives way.
-        func gestureRecognizer(_ recognizer: UIGestureRecognizer,
-                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
-            other.view is UIScrollView && other is UIPanGestureRecognizer
-        }
+        .refreshable { await library.refresh() }
     }
 }
 

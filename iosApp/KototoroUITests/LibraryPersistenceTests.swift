@@ -177,17 +177,37 @@ final class LibraryPersistenceTests: XCTestCase {
         area.swipeDown()
         expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: all)
         waitForExpectations(timeout: 5)
-        // From 全部 a left swipe selects the first category, a right swipe returns.
-        area.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.6))
-            .press(forDuration: 0.05, thenDragTo: area.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.6)))
-        expectation(for: NSPredicate(format: "selected == false"), evaluatedWith: all)
+        // Start the first swipe on a real work card, where the old SwiftUI drag
+        // could also deliver a tap to the NavigationLink when the finger lifted.
+        func swipeAcrossCard(to x: CGFloat) {
+            let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "favourite."))
+                .allElementsBoundByIndex
+                .filter { $0.isHittable && $0.frame.midY > all.frame.maxY }
+                .max { $0.frame.maxX < $1.frame.maxX }
+            guard let card else { XCTFail("Expected a visible work card"); return }
+            let origin = card.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
+            let frame = area.frame
+            let end = area.coordinate(withNormalizedOffset: CGVector(dx: x, dy: (card.frame.midY - frame.minY) / frame.height))
+            origin.press(forDuration: 0.05, thenDragTo: end)
+        }
+        // A left swipe from All selects the next category without opening the card beneath it.
+        swipeAcrossCard(to: 0.03)
+        expectation(for: NSPredicate(format: "exists == true AND selected == false"), evaluatedWith: all)
         waitForExpectations(timeout: 5)
         let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "Swiped to the next category"
         shot.lifetime = .keepAlways; add(shot)
-        area.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.6))
+        area.coordinate(withNormalizedOffset: CGVector(dx: 0.17, dy: 0.6))
             .press(forDuration: 0.05, thenDragTo: area.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.6)))
-        expectation(for: NSPredicate(format: "selected == true"), evaluatedWith: all)
+        expectation(for: NSPredicate(format: "exists == true AND selected == true"), evaluatedWith: all)
         waitForExpectations(timeout: 5)
+
+        let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "favourite."))
+            .allElementsBoundByIndex.first { $0.isHittable && $0.frame.midY > all.frame.maxY }
+        guard let card else { XCTFail("Expected a visible work card after returning to All"); return }
+        card.tap()
+        XCTAssertTrue(app.navigationBars.buttons["BackButton"].waitForExistence(timeout: 10), app.debugDescription)
+        app.navigationBars.buttons["BackButton"].tap()
+        XCTAssertTrue(all.waitForExistence(timeout: 10))
         deleteCategories([title], in: app)
     }
 

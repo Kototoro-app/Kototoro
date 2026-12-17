@@ -50,6 +50,38 @@ final class RepositoryManagementTests: XCTestCase {
     }
 
     @MainActor
+    func testManagementPagesSwipeInExistingTabOrder() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        app.openSourceCatalog()
+        let entry = app.buttons["sources.repositories"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 30))
+        entry.tap()
+
+        let tabs = app.segmentedControls["repository.tabs"]
+        XCTAssertTrue(tabs.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(tabs.buttons["扩展"].isSelected)
+        let area = app.windows.firstMatch
+        func swipe(from start: CGFloat, to end: CGFloat, selects title: String) {
+            area.coordinate(withNormalizedOffset: CGVector(dx: start, dy: 0.58))
+                .press(forDuration: 0.04,
+                       thenDragTo: area.coordinate(withNormalizedOffset: CGVector(dx: end, dy: 0.58)))
+            expectation(for: NSPredicate(format: "selected == true"), evaluatedWith: tabs.buttons[title])
+            waitForExpectations(timeout: 8)
+            XCTAssertTrue(app.navigationBars["仓库与扩展"].exists, app.debugDescription)
+        }
+        swipe(from: 0.84, to: 0.15, selects: "来源")
+        XCTAssertTrue(app.segmentedControls["source.scope"].waitForExistence(timeout: 5))
+        swipe(from: 0.84, to: 0.15, selects: "仓库")
+        swipe(from: 0.16, to: 0.85, selects: "来源")
+        swipe(from: 0.16, to: 0.85, selects: "扩展")
+        XCTAssertTrue(app.segmentedControls["extension.scope"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.navigationBars["内容源"].waitForExistence(timeout: 10))
+    }
+
+    @MainActor
     func testManagementTabsKeepTheActiveSearchQuery() {
         let app = XCUIApplication()
         app.launch()
