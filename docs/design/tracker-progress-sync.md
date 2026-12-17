@@ -33,3 +33,11 @@ before advancing, and only sends the progress field. AniList does not provide an
 compare-and-set here; querying before the write reduces but cannot eliminate the race. Local imports
 must go through an atomic compare-and-write without emitting a new reading event. Persisted local
 adapters, explicit first-conflict UI, and scheduling are still separate integration work.
+
+The pilot now uses Room v94 for imported completion and reconciliation baselines, kept outside
+reading history, reading statistics and Drive/LAN payloads. The stored state is scoped to the
+manual binding, authenticated account, remote work, binding date and branch numbering. The pilot
+accepts only manga/novel chapters in an explicitly selected branch whose stored order is a
+contiguous integer sequence from 1. Unknown numbering, unavailable details, split-book history,
+deleted history and stale positions fail closed. Video and other numbering models are not enabled
+by this store; each needs a completion adapter that knows its own numbering and resume semantics.
