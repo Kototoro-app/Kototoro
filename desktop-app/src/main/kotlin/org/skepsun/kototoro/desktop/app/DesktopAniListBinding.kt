@@ -47,6 +47,12 @@ internal fun desktopShikimoriCatalogId(input: String, kind: String): Long? =
         ?.takeIf { it[1] == when (kind) { "VIDEO" -> "animes"; "NOVEL" -> "ranobe"; else -> "mangas" } }
         ?.get(2)?.toLongOrNull()?.takeIf { it in 1L..Int.MAX_VALUE.toLong() }
 
+private val bangumiCatalogUrl = Regex("""https://(?:bgm\.tv|bangumi\.tv|chii\.in)/subject/([1-9][0-9]{0,9})/?(?:[?#][^\s]*)?""")
+
+internal fun desktopBangumiCatalogId(input: String, kind: String): Long? =
+    bangumiCatalogUrl.matchEntire(input.trim())?.groupValues?.get(1)
+        ?.toLongOrNull()?.takeIf { kind == "VIDEO" && it in 1L..Int.MAX_VALUE.toLong() }
+
 @Composable
 internal fun DesktopAniListBinding(controller: DesktopController, content: SourceContent, account: DesktopAniListAccount = controller.aniListAccount) {
     key(content.id, content.source.name, content.url, account.site) {

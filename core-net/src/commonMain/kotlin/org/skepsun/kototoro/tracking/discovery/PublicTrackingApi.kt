@@ -27,10 +27,12 @@ enum class TrackingCatalogType(val mediaKind: String) {
 }
 
 /** Account-list progress is narrower than the public catalog. */
-fun supportsTrackerProgress(service: Int, kind: String): Boolean =
-    kind in setOf("MANGA", "NOVEL", "VIDEO") && service in setOf(
-        PublicTrackingSite.ANILIST.id, PublicTrackingSite.MAL.id, PublicTrackingSite.KITSU.id, PublicTrackingSite.SHIKIMORI.id,
-    )
+fun supportsTrackerProgress(service: Int, kind: String): Boolean = when (service) {
+    PublicTrackingSite.BANGUMI.id -> kind == "VIDEO"
+    PublicTrackingSite.ANILIST.id, PublicTrackingSite.MAL.id, PublicTrackingSite.KITSU.id, PublicTrackingSite.SHIKIMORI.id ->
+        kind in setOf("MANGA", "NOVEL", "VIDEO")
+    else -> false
+}
 
 /** IDs match Android's persisted ScrobblerService IDs. No account or list writes are performed here. */
 enum class PublicTrackingSite(

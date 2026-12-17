@@ -28,6 +28,7 @@ class AniListDetailsProgressGateway @Inject constructor(
     @ScrobblerType(ScrobblerService.MAL) private val malStorage: ScrobblerStorage,
     @ScrobblerType(ScrobblerService.KITSU) private val kitsuStorage: ScrobblerStorage,
     @ScrobblerType(ScrobblerService.SHIKIMORI) private val shikimoriStorage: ScrobblerStorage,
+    @ScrobblerType(ScrobblerService.BANGUMI) private val bangumiStorage: ScrobblerStorage,
     private val database: MangaDatabase,
 ) {
     private val progressOperations = Mutex()
@@ -119,6 +120,7 @@ class AniListDetailsProgressGateway @Inject constructor(
             ScrobblerService.MAL -> malStorage
             ScrobblerService.KITSU -> kitsuStorage
             ScrobblerService.SHIKIMORI -> shikimoriStorage
+            ScrobblerService.BANGUMI -> bangumiStorage
             else -> return null
         }
         val token = selectedStorage.accessToken?.takeUnless(String::isBlank) ?: return null

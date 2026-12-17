@@ -88,7 +88,8 @@ is stored in a separate per-profile OS credential slot. Desktop does not offer M
 | MyAnimeList | Continuous manga/novel chapters with matching remote kind; finished TV with equal episode counts | Both directions | Every change needs approval; writes only the count |
 | Kitsu | Manga/novel chapters; finished TV with equal episode counts | Both directions | Active list entry, verified cap, below completion; confirmation required |
 | Shikimori | Manga/novel chapters; finished TV with equal episode counts | Both directions | Active entry with positive progress, verified cap, below completion; confirmation required |
-| Bangumi, SIMKL | Episode-based semantics need explicit mapping; do not flatten viewed episodes into a guessed count | Not enabled | Not enabled |
+| Bangumi | Already-aired TV seasons with exact regular-episode numbering and equal episode counts | Both directions | Only newly completed episode IDs of active collections; no final-episode or skipped-state overwrite |
+| SIMKL | Watch events and different AniDB/TVDB numbering need explicit mapping | Not enabled | Not enabled |
 | MangaBaka, MangaUpdates | Separate provider adapters and account-write review needed | Not enabled | Not enabled |
 | TMDB, Douban | No verified account progress API for this feature | Not enabled | Not enabled |
 
@@ -121,3 +122,16 @@ semantics; explicit numeric edits remain separate.
 Desktop Kitsu accepts an interactive account sign-in and stores session tokens, not the password.
 Desktop Shikimori requires an existing access token with the user_rates scope. Each site uses a
 separate OS credential slot and confirms the exact catalog work before linking.
+
+## Bangumi TV episode synchronization
+
+Uses the [official episode collection API](https://github.com/bangumi/server/blob/master/openapi/v0.yaml).
+The authorized subject collection must already exist and match the verified account and exact
+subject. The normal episode IDs, positions, air dates, episode states and per-episode revisions
+are verified, not inferred from the collection aggregate. A gapped watch history contributes
+only its contiguous watched prefix to local progress and does not authorize any upload. A
+dropped episode is not overwritten. We neither update the whole subject's status nor use
+"complete all" or "remove unwatched"; last-episode writes are held to avoid implicit completion.
+After the scoped episode PATCH succeeds, reread the per-episode records to verify it took effect.
+The local resume cursor and history are not changed by imports. Desktop uses a user-provided
+Bangumi personal token; Android and iOS reuse their existing account authorization.

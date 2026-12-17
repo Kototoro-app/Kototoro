@@ -24,9 +24,12 @@ import org.skepsun.kototoro.tracking.domain.TrackingProgressHoldReason
 
 @Composable
 internal fun DesktopTrackerProgressSection(controller: DesktopController, content: SourceContent, branch: String?) {
-    val accounts = controller.progressTrackerAccounts
+    val accounts = controller.progressTrackerAccounts.filter {
+        org.skepsun.kototoro.tracking.discovery.supportsTrackerProgress(it.site.id, content.source.contentType)
+    }
+    if (accounts.isEmpty()) return
     var selected by remember(content.id) { mutableStateOf(controller.aniListAccount.site) }
-    val account = accounts.first { it.site == selected }
+    val account = accounts.firstOrNull { it.site == selected } ?: accounts.first()
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             accounts.forEach { option ->

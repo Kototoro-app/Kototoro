@@ -521,7 +521,12 @@ class DesktopController(
         desktopAdditionalTrackerCredentialStore(session.storage.paths.root, "shikimori"),
         site = org.skepsun.kototoro.tracking.discovery.PublicTrackingSite.SHIKIMORI,
     )
-    internal val progressTrackerAccounts get() = listOf(aniListAccount, malAccount, kitsuAccount, shikimoriAccount)
+    internal val bangumiAccount = DesktopAniListAccount(
+        desktopAdditionalTrackerCredentialStore(session.storage.paths.root, "bangumi"),
+        site = org.skepsun.kototoro.tracking.discovery.PublicTrackingSite.BANGUMI,
+    )
+    internal val progressTrackerAccounts
+        get() = listOf(aniListAccount, malAccount, kitsuAccount, shikimoriAccount, bangumiAccount)
 
     private val readerPreferences = session.storage.preferences.open("desktop_reader")
     private val novelPreferences = session.storage.preferences.open("desktop_novel")
@@ -4969,6 +4974,7 @@ class DesktopController(
         runCatching { malAccount.close() }
         runCatching { kitsuAccount.close() }
         runCatching { shikimoriAccount.close() }
+        runCatching { bangumiAccount.close() }
 
         runCatching { community.close() }
         withContext(NonCancellable + Dispatchers.IO) {

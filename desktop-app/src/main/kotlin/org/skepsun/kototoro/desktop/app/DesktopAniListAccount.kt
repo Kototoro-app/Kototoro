@@ -64,6 +64,7 @@ internal class DesktopAniListAccount(
     private fun catalogId(url: String, kind: String): Long? = when (site) {
         PublicTrackingSite.MAL -> desktopMalCatalogId(url, kind == "VIDEO")
         PublicTrackingSite.SHIKIMORI -> desktopShikimoriCatalogId(url, kind)
+        PublicTrackingSite.BANGUMI -> desktopBangumiCatalogId(url, kind)
         else -> desktopAniListCatalogId(url, kind == "VIDEO")
     }
 

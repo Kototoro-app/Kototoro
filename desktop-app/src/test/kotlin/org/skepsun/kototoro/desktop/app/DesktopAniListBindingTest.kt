@@ -36,4 +36,10 @@ class DesktopAniListBindingTest {
         assertNull(desktopShikimoriCatalogId("https://shikimori.io/ranobe/42-novel", "MANGA"))
         assertNull(desktopShikimoriCatalogId("https://shikimori.io.evil.invalid/ranobe/42", "NOVEL"))
     }
+    @Test fun bangumiAcceptsOnlyOfficialCatalogLinksForVideo() {
+        assertEquals(42L, desktopBangumiCatalogId("https://bgm.tv/subject/42", "VIDEO"))
+        assertEquals(42L, desktopBangumiCatalogId("https://chii.in/subject/42?from=search", "VIDEO"))
+        assertNull(desktopBangumiCatalogId("https://bgm.tv/subject/42", "NOVEL"))
+        assertNull(desktopBangumiCatalogId("https://bgm.tv.evil.invalid/subject/42", "VIDEO"))
+    }
 }

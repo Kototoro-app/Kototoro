@@ -426,7 +426,7 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
     /** Deliberately manual: existing automatic uploads do not call this coordinator. */
     @Throws(Exception::class)
     suspend fun syncAniListProgress(content: IosSourceContent, item: IosTrackingItem): IosAniListProgressReport {
-        require(supportsProgressComparison(item.service) && content.mediaKind in listOf("MANGA", "NOVEL", "VIDEO") &&
+        require(supportsProgressComparison(item.service, content.mediaKind) && content.mediaKind in listOf("MANGA", "NOVEL", "VIDEO") &&
             item.mediaKind == content.mediaKind)
         return authenticated(item.service) { session ->
             val (store, binding, branch) = aniListBinding(content, item, session)
@@ -456,7 +456,7 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
 
     private suspend fun aniListBinding(content: IosSourceContent, item: IosTrackingItem, session: TrackingSession):
         Triple<RoomAniListProgressStore, AniListProgressBinding, AniListBranch>? {
-        if (!supportsProgressComparison(item.service) || item.service != session.service || item.mediaKind != content.mediaKind ||
+        if (!supportsProgressComparison(item.service, content.mediaKind) || item.service != session.service || item.mediaKind != content.mediaKind ||
             content.mediaKind !in listOf("MANGA", "NOVEL", "VIDEO")) return null
         val branch = aniListBranch(content.value.id) ?: return null
         val account = session.userId.toIntOrNull()?.takeIf { it > 0 } ?: return null
@@ -472,8 +472,8 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
                 .confirmAdvance(consent.value, session).iosReport(consent.branch, consent.episodes, consent.service)
         }
 
-    fun supportsProgressComparison(service: Int): Boolean =
-        supportsTrackerProgress(service, "MANGA")
+    fun supportsProgressComparison(service: Int, mediaKind: String): Boolean =
+        supportsTrackerProgress(service, mediaKind)
 
     private fun aniListStore(branch: String?, episodes: Boolean, service: Int) =
         RoomAniListProgressStore(library.database, branch, episodes, service) {

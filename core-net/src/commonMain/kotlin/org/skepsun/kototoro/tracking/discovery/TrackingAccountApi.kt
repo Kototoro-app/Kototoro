@@ -264,6 +264,7 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
         val revision: String,
         val completedSeriesEpisodes: Int? = null,
         val uploadLimit: Int = 100_000,
+        val catalogEpisodeIds: List<Int> = emptyList(),
     ) {
         fun canAdvanceTo(target: Int): Boolean = target > progress && target <= uploadLimit &&
             completedSeriesEpisodes?.let { target <= it } != false
@@ -276,6 +277,7 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
             }
             PublicTrackingSite.MAL.id -> readMalProgress(session, mediaId, kind)
             PublicTrackingSite.KITSU.id, PublicTrackingSite.SHIKIMORI.id -> readCatalogTrackerProgress(session, mediaId, kind)
+            PublicTrackingSite.BANGUMI.id -> if (kind == "VIDEO") readBangumiEpisodeProgress(session, mediaId) else null
             else -> null
         }
 
@@ -303,6 +305,20 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
                 // MAL documents this as an upsert; the final reread is not a server CAS.
                 putMalProgress(session, mediaId, wire, progress)
             }
+            PublicTrackingSite.BANGUMI.id -> {
+                if (kind != "VIDEO" || expected.entryId != mediaId ||
+                    expected.catalogEpisodeIds.size != expected.completedSeriesEpisodes ||
+                    readBangumiEpisodeProgress(session, mediaId) != expected || !stillCurrent()
+                ) return false
+                val episodeIds = expected.catalogEpisodeIds.subList(expected.progress, progress)
+                request("https://api.bgm.tv/v0/users/-/collections/$mediaId/episodes", "PATCH",
+                    session = session, redact = true, body = buildJsonObject {
+                        putJsonArray("episode_id") { episodeIds.forEach { add(it) } }
+                        put("type", 2)
+                    })
+                val confirmed = readBangumiEpisodeProgress(session, mediaId)
+                confirmed?.catalogEpisodeIds == expected.catalogEpisodeIds && confirmed?.progress == progress
+            }
             PublicTrackingSite.KITSU.id, PublicTrackingSite.SHIKIMORI.id -> {
                 if (readCatalogTrackerProgress(session, mediaId, kind) != expected || !stillCurrent()) return false
                 writeCatalogTrackerProgress(session, mediaId, kind, expected.entryId, progress)
@@ -310,6 +326,63 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
             else -> false
         }
     }
+
+    /**
+     * Bangumi stores episode states independently; ep_status is not proof of a watched prefix.
+     * Only normal, already-aired TV episodes with an exact 1-based sequence are mapped.
+     */
+    private suspend fun readBangumiEpisodeProgress(session: TrackingSession, mediaId: Int): TrackerProgressSnapshot? {
+        val account = session.userId.toIntOrNull()?.takeIf { it > 0 } ?: return null
+        if (mediaId <= 0 || session.accessToken.isBlank()) return null
+        val viewer = request("https://api.bgm.tv/v0/me", session = session, redact = true) as? JsonObject ?: return null
+        if (viewer.integer("id") != account) return null
+        val username = viewer.str("username")?.takeIf { it.length in 1..128 && it !in setOf(".", "..", "-") } ?: return null
+        val collectionUrl = URLBuilder("https://api.bgm.tv/v0/users").apply {
+            appendPathSegments(username, "collections", mediaId.toString(), encodeSlash = true)
+        }.buildString()
+        val collection = request(collectionUrl, session = session, missing = true, redact = true) as? JsonObject ?: return null
+        if (collection.integer("subject_id") != mediaId || collection.integer("subject_type") != 2) return null
+        val status = collection.integer("type")?.takeIf { it in 1..5 } ?: return null
+        val revision = collection.str("updated_at") ?: return null
+        val subject = request("https://api.bgm.tv/v0/subjects/$mediaId", missing = true, redact = true)
+            as? JsonObject ?: return null
+        if (subject.integer("id") != mediaId || subject.integer("type") != 2 || subject.str("platform") != "TV") return null
+        val total = subject.integer("eps")?.takeIf { it in 2..1000 } ?: return null
+        val page = request("https://api.bgm.tv/v0/users/-/collections/$mediaId/episodes",
+            params = mapOf("episode_type" to "0", "limit" to "1000", "offset" to "0"),
+            session = session, missing = true, redact = true) as? JsonObject ?: return null
+        val data = page["data"] as? JsonArray ?: return null
+        if (page.integer("offset") != 0 || page.integer("total") != total || data.size != total) return null
+        val today = kotlin.time.Clock.System.now().toString().take(10)
+        val episodes = data.map { value ->
+            val row = value as? JsonObject ?: return null
+            val episode = row.obj("episode")
+            val id = episode.integer("id")?.takeIf { it > 0 } ?: return null
+            val number = episode.integer("sort")?.takeIf { it in 1..total } ?: return null
+            val episodeNumber = episode["ep"]
+            if (episode.integer("type") != 0 || (episodeNumber != null && episodeNumber != JsonNull &&
+                episode.integer("ep") != number)) return null
+            val date = episode.str("airdate")?.takeIf { TrackingDates.isDate(it) && it < today } ?: return null
+            val state = row.integer("type")?.takeIf { it in 0..3 } ?: return null
+            val updatedAt = row.number("updated_at")?.takeIf { it >= 0 } ?: return null
+            BangumiProgressEpisode(id, number, state, date, updatedAt)
+        }.sortedBy { it.number }
+        if (episodes.withIndex().any { (index, episode) -> episode.number != index + 1 } ||
+            episodes.map { it.id }.distinct().size != total) return null
+        val watched = episodes.takeWhile { it.state == 2 }.size
+        val tail = episodes.drop(watched)
+        // Never fill a hole over viewed or dropped entries, or turn the work into "completed".
+        val cap = if (status == 3 && tail.none { it.state == 2 }) {
+            minOf(total - 1, watched + tail.takeWhile { it.state in 0..1 }.size)
+        } else 0
+        val episodeRevision = episodes.joinToString(";") { "${it.id}:${it.number}:${it.state}:${it.airdate}:${it.updatedAt}" }
+        return TrackerProgressSnapshot(mediaId, watched, "$revision:$status:$episodeRevision",
+            completedSeriesEpisodes = total, uploadLimit = cap, catalogEpisodeIds = episodes.map { it.id })
+    }
+
+    private data class BangumiProgressEpisode(
+        val id: Int, val number: Int, val state: Int, val airdate: String, val updatedAt: Long,
+    )
 
     /** Keep legacy progress reporting forward-only without limiting it to released catalog entries. */
     suspend fun reportCatalogTrackerChapter(

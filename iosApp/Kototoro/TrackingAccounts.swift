@@ -655,7 +655,7 @@ struct TrackingProgressView: View {
 
     private var site: IosTrackingSite? { tracking.sites.first { $0.id == item.service } }
     private var supportsProgress: Bool { site?.supportsProgress ?? true }
-    private var supportsProgressComparison: Bool { tracking.accounts.supportsProgressComparison(service: item.service) }
+    private var supportsProgressComparison: Bool { tracking.accounts.supportsProgressComparison(service: item.service, mediaKind: item.mediaKind) }
     private var scoreStep: Double { item.service == 2 ? 0.1 : (item.service == 4 || item.service == 9) ? 0.5 : 1 }
     private var isMovie: Bool { item.service == 7 && item.remoteType == "movies" }
     private var validProgress: Int32? {
