@@ -1,17 +1,27 @@
 package org.skepsun.kototoro.search.ui.compose
 
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -31,11 +41,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.prefs.ListMode
+import org.skepsun.kototoro.core.ui.adaptive.tvFocusable
 import org.skepsun.kototoro.core.ui.compose.ImmersiveEdge
 import org.skepsun.kototoro.core.ui.compose.ImmersiveEdgeBlur
 import org.skepsun.kototoro.core.ui.compose.ImmersiveEdgeBlurTintScale
@@ -209,23 +221,14 @@ internal fun SearchContentTopBar(
 
             if (!searchMode) {
                 if (currentPage != null) {
-                    Row(
-                        modifier = pinnedRowModifier
-                            .fillMaxWidth()
-                            .height(SourcePageControlsHeight)
-                            .padding(horizontal = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        TextButton(onClick = onJumpToPage, enabled = pageControlsEnabled) {
-                            Text(stringResource(R.string.source_current_page, currentPage))
-                        }
-                        if (showPreviousPage) {
-                            TextButton(onClick = onLoadPreviousPage, enabled = pageControlsEnabled) {
-                                Text(stringResource(R.string.source_load_previous_page))
-                            }
-                        }
-                    }
+                    SourcePageControls(
+                        page = currentPage,
+                        enabled = pageControlsEnabled,
+                        showPreviousPage = showPreviousPage,
+                        onJumpToPage = onJumpToPage,
+                        onLoadPreviousPage = onLoadPreviousPage,
+                        modifier = pinnedRowModifier,
+                    )
                 }
                 if (quickFilter != null) {
                     QuickFilterPinnedRow(
@@ -252,3 +255,75 @@ internal fun SearchContentTopBar(
 
 
 internal val SourcePageControlsHeight = 48.dp
+
+@Composable
+private fun SourcePageControls(
+    page: Int,
+    enabled: Boolean,
+    showPreviousPage: Boolean,
+    onJumpToPage: () -> Unit,
+    onLoadPreviousPage: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(SourcePageControlsHeight)
+            // The pinned row overlays scrolling results; keep cover art out of the controls.
+            .background(colors.surfaceContainerLow)
+            .padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SourcePageAction(
+            label = stringResource(R.string.source_current_page, page),
+            enabled = enabled,
+            onClick = onJumpToPage,
+            container = colors.secondaryContainer,
+            contentColor = colors.onSecondaryContainer,
+        )
+        if (showPreviousPage) {
+            Spacer(Modifier.weight(1f))
+            SourcePageAction(
+                label = stringResource(R.string.source_load_previous_page),
+                enabled = enabled,
+                onClick = onLoadPreviousPage,
+                container = colors.surfaceContainerHigh,
+                contentColor = colors.onSurface,
+                showUpArrow = true,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SourcePageAction(
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    container: Color,
+    contentColor: Color,
+    showUpArrow: Boolean = false,
+) {
+    val colors = MaterialTheme.colorScheme
+    TextButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.tvFocusable(shape = CircleShape, addFocusTarget = false),
+        shape = CircleShape,
+        colors = ButtonDefaults.textButtonColors(
+            containerColor = container,
+            contentColor = contentColor,
+            disabledContainerColor = colors.surfaceContainer,
+            disabledContentColor = colors.onSurfaceVariant.copy(alpha = 0.65f),
+        ),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+    ) {
+        if (showUpArrow) {
+            Icon(Icons.Filled.KeyboardArrowUp, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(4.dp))
+        }
+        Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
