@@ -4946,4 +4946,23 @@
     <string name="tracking_suggestion_disable_source">对此来源关闭自动推荐</string>
     <string name="tracking_suggestion_disable_all">关闭自动推荐</string>
     <string name="tracking_suggestion_confirm">确认关联到 %1$s 的作品？</string>
+    <string name="tracking_manage_sources">管理推荐来源</string>
+    <string name="tracking_manage_sources_hint">选择哪些来源可以显示自动推荐</string>
+    <string name="tracking_manage_master_off">自动推荐总开关已关闭。重新开启后才会应用来源设置。</string>
+    <string name="tracking_manage_source_search">搜索来源名称</string>
+    <string name="tracking_manage_type_filter">类型：%1$s</string>
+    <string name="tracking_manage_language_filter">语言：%1$s</string>
+    <string name="tracking_manage_source_count">%1$d 个匹配来源</string>
+    <string name="tracking_manage_select_filtered">全选当前结果</string>
+    <string name="tracking_manage_selected">管理已选（%1$d）</string>
+    <string name="tracking_manage_no_sources">没有符合条件的来源</string>
+    <string name="tracking_manage_unknown_language">未标注语言</string>
+    <string name="tracking_manage_default_on">默认 · 开</string>
+    <string name="tracking_manage_default_off">默认 · 关</string>
+    <string name="tracking_manage_default">使用默认</string>
+    <string name="tracking_manage_batch_default">%1$d 个来源恢复默认</string>
+    <string name="tracking_manage_batch_enable">为 %1$d 个来源启用</string>
+    <string name="tracking_manage_batch_disable">为 %1$d 个来源关闭</string>
+    <string name="tracking_manage_batch_confirm">只会更改当前结果中选中的来源。</string>
+    <string name="tracking_manage_apply">应用</string>
 </resources>

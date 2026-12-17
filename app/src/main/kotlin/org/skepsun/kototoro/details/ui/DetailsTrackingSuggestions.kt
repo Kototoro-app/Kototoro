@@ -46,7 +46,8 @@ internal fun allowDetailsSuggestions(
     sourceKey: String,
     sourceType: ContentType,
     allowImageCollections: Boolean,
-): Boolean = enabled && sourceKey !in excluded && (allowImageCollections || when (sourceType) {
+    included: Set<String> = emptySet(),
+): Boolean = enabled && sourceKey !in excluded && (sourceKey in included || allowImageCollections || when (sourceType) {
     ContentType.IMAGE_SET, ContentType.ARTIST_CG, ContentType.GAME_CG -> false
     else -> true
 })

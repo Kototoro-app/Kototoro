@@ -12,6 +12,17 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import org.skepsun.kototoro.core.model.getContentType
+import org.skepsun.kototoro.core.model.getLocale
+import org.skepsun.kototoro.core.model.getOriginLabel
+import org.skepsun.kototoro.core.model.getStableIdentityKey
+import org.skepsun.kototoro.core.model.getTitle
+import org.skepsun.kototoro.explore.data.ContentSourcesRepository
+import org.skepsun.kototoro.settings.compose.TrackingSuggestionSource
+import org.skepsun.kototoro.settings.compose.TrackingSuggestionSourcesDialog
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import javax.inject.Inject
@@ -44,6 +55,7 @@ fun UsersSettingsRoute(
     scrobblerAuthHelper: ScrobblerAuthHelper,
     trackingUserAccountSummaryProvider: TrackingUserAccountSummaryProvider,
     trackingDiscoveryService: TrackingSiteDiscoveryService,
+    contentSourcesRepository: ContentSourcesRepository,
     refreshKey: Int,
     onOpenScrobblerSettings: (ScrobblerService) -> Unit,
 ) {
@@ -69,21 +81,22 @@ fun UsersSettingsRoute(
         )
     }.value
 
+    var manageSources by rememberSaveable { mutableStateOf(false) }
+    val masterEnabled = settings.observeAsState(AppSettings.KEY_AUTO_TRACKING_SUGGESTIONS) {
+        automaticTrackingSuggestions
+    }.value
+    val imagesEnabled = settings.observeAsState(AppSettings.KEY_AUTO_TRACKING_IMAGE_COLLECTIONS) {
+        automaticTrackingSuggestionsForImageCollections
+    }.value
+
     UsersSettingsScreen(
         trackingAccountsTitle = context.getString(R.string.tracking_accounts),
         state = UsersSettingsUiState(
             accounts = accounts,
             preferredTrackingSite = preferredTrackingSite,
             preferredTrackingSiteOptions = preferredTrackingSiteOptions,
-            autoSuggestions = settings.observeAsState(AppSettings.KEY_AUTO_TRACKING_SUGGESTIONS) {
-                automaticTrackingSuggestions
-            }.value,
-            autoSuggestionsForImageCollections = settings.observeAsState(AppSettings.KEY_AUTO_TRACKING_IMAGE_COLLECTIONS) {
-                automaticTrackingSuggestionsForImageCollections
-            }.value,
-            excludedSources = settings.observeAsState(AppSettings.KEY_HIDDEN_TRACKING_SOURCES) {
-                hiddenTrackingSuggestionSources
-            }.value,
+            autoSuggestions = masterEnabled,
+            autoSuggestionsForImageCollections = imagesEnabled,
         ),
         snackbarHostState = snackbarHostState,
         pendingAuthService = pendingAuthService,
@@ -98,9 +111,7 @@ fun UsersSettingsRoute(
         },
         onAutoSuggestionsChange = { settings.automaticTrackingSuggestions = it },
         onAutoSuggestionsForImageCollectionsChange = { settings.automaticTrackingSuggestionsForImageCollections = it },
-        onRestoreSource = { key ->
-            settings.hiddenTrackingSuggestionSources = settings.hiddenTrackingSuggestionSources - key
-        },
+        onManageSources = { manageSources = true },
         onPreferredTrackingSiteChange = { service ->
             settings.preferredTrackingSite = service
         },
@@ -112,6 +123,37 @@ fun UsersSettingsRoute(
             }
         },
     )
+
+    if (manageSources) {
+        val sourceFlow = remember(contentSourcesRepository, context) {
+            contentSourcesRepository.observeRegisteredSources().map { sources ->
+                sources.map { source ->
+                    TrackingSuggestionSource(
+                        key = source.getStableIdentityKey(),
+                        title = source.getTitle(context),
+                        origin = source.getOriginLabel(context),
+                        type = source.getContentType(),
+                        language = source.getLocale()?.language.orEmpty(),
+                    )
+                }.distinctBy { it.key }.sortedBy { it.title.lowercase() }
+            }.flowOn(Dispatchers.Default)
+        }
+        val sources by sourceFlow.collectAsStateWithLifecycle(initialValue = null)
+        val policies by settings.observeAsState(
+            AppSettings.KEY_HIDDEN_TRACKING_SOURCES, AppSettings.KEY_ENABLED_TRACKING_SOURCES,
+        ) {
+            trackingSuggestionSourcePolicies()
+        }
+        TrackingSuggestionSourcesDialog(
+            sources = sources,
+            excluded = policies.excluded.keys,
+            included = policies.included,
+            masterEnabled = masterEnabled,
+            imagesEnabled = imagesEnabled,
+            onChange = settings::setTrackingSuggestionSourcePolicies,
+            onDismiss = { manageSources = false },
+        )
+    }
 }
 
 private fun buildPlaceholderItems(

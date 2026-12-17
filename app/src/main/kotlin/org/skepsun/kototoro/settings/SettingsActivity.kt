@@ -1168,6 +1168,7 @@ class SettingsActivity :
                     scrobblerAuthHelper = scrobblerAuthHelper,
                     trackingUserAccountSummaryProvider = trackingUserAccountSummaryProvider,
                     trackingDiscoveryService = trackingDiscoveryService,
+                    contentSourcesRepository = contentSourcesRepository,
                     refreshKey = refreshKey,
                     onOpenScrobblerSettings = { service ->
                         router.openScrobblerSettings(service)

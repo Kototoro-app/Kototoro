@@ -4731,4 +4731,23 @@
     <string name="tracking_suggestion_disable_source">對此來源關閉自動推薦</string>
     <string name="tracking_suggestion_disable_all">關閉自動推薦</string>
     <string name="tracking_suggestion_confirm">確認關聯到 %1$s 的作品？</string>
+    <string name="tracking_manage_sources">管理推薦來源</string>
+    <string name="tracking_manage_sources_hint">選擇哪些來源可以顯示自動推薦</string>
+    <string name="tracking_manage_master_off">自動推薦總開關已關閉。重新開啟後才會套用來源設定。</string>
+    <string name="tracking_manage_source_search">搜尋來源名稱</string>
+    <string name="tracking_manage_type_filter">類型：%1$s</string>
+    <string name="tracking_manage_language_filter">語言：%1$s</string>
+    <string name="tracking_manage_source_count">%1$d 個符合的來源</string>
+    <string name="tracking_manage_select_filtered">全選目前結果</string>
+    <string name="tracking_manage_selected">管理已選（%1$d）</string>
+    <string name="tracking_manage_no_sources">沒有符合條件的來源</string>
+    <string name="tracking_manage_unknown_language">未標註語言</string>
+    <string name="tracking_manage_default_on">預設 · 開</string>
+    <string name="tracking_manage_default_off">預設 · 關</string>
+    <string name="tracking_manage_default">使用預設</string>
+    <string name="tracking_manage_batch_default">%1$d 個來源恢復預設</string>
+    <string name="tracking_manage_batch_enable">為 %1$d 個來源啟用</string>
+    <string name="tracking_manage_batch_disable">為 %1$d 個來源關閉</string>
+    <string name="tracking_manage_batch_confirm">只會變更目前結果中選取的來源。</string>
+    <string name="tracking_manage_apply">套用</string>
 </resources>
