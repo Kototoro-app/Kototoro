@@ -6,11 +6,13 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -23,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -45,6 +48,8 @@ import kotlin.math.sign
 // Both rows have independent hit areas. Leave room above them for the floating tools and bottom title.
 internal val PageRulerHeight = 56.dp
 internal val PageSliderHeight = 36.dp
+// Two 48 dp chapter buttons and at least 104 dp for the vertical ruler.
+val ReaderProgressMinimumSideHeight = 200.dp
 val ReaderRulerInset = PageRulerHeight + PageSliderHeight + 12.dp
 
 // Unwrapped gap between consecutive labels on the cylinder; foreshortens smoothly with scaleX outward.
@@ -65,12 +70,19 @@ internal fun readerRulerLayout(
     halfWidth: Float,
     lensRadius: Float,
     advancesDp: FloatArray = DefaultRulerDigitAdvancesDp,
+    vertical: Boolean = false,
 ): Map<Int, RulerMark> {
     val labelLimit = (lensRadius - 9f).coerceAtLeast(0f)
     val centerLabel = (page + 1).toString()
-    val centerNatural = naturalLabelWidthDp(centerLabel, advancesDp).coerceAtLeast(1f)
+    fun span(label: String) = if (vertical) RulerCapHeightDp
+        else naturalLabelWidthDp(label, advancesDp).coerceAtLeast(1f)
+    val centerNatural = span(centerLabel)
     val focusScale = minOf(1f, (2f * labelLimit) / centerNatural)
-    val centerHalf = measureCurvedCenterLabelWidth(centerLabel, advancesDp, lensRadius, focusScale) * 0.5f
+    val centerHalf = if (vertical) {
+        centerNatural * focusScale * 0.5f
+    } else {
+        measureCurvedCenterLabelWidth(centerLabel, advancesDp, lensRadius, focusScale) * 0.5f
+    }
     val marks = mutableMapOf(page to RulerMark(0f, focusScale, 1f, centerHalf))
     for (side in -1..1 step 2) {
         var edge = centerHalf
@@ -79,14 +91,19 @@ internal fun readerRulerLayout(
             val index = page + side * distance
             if (index !in 0..lastPage) break
             val label = (index + 1).toString()
-            val natural = naturalLabelWidthDp(label, advancesDp).coerceAtLeast(1f)
+            val natural = span(label)
             val labelFitScale = minOf(1f, (2f * labelLimit) / natural)
             // Foreshorten the gap at the current cylindrical edge so outer gaps tighten smoothly with the curve.
             val gap = BaseLabelGapDp * evaluateRulerOptics(edge, lensRadius, 1f).scaleX
             val start = edge + gap
             val space = labelLimit - start
             val curvedWidth = if (distance <= MaxLabelsPerSide && space > 0f) {
-                measureCurvedLabelFromEdge(label, advancesDp, start, side, lensRadius, labelFitScale)
+                if (vertical) {
+                    val mid = start + natural * evaluateRulerOptics(start, lensRadius, labelFitScale).scaleX * 0.5f
+                    natural * evaluateRulerOptics(mid, lensRadius, labelFitScale).scaleX
+                } else {
+                    measureCurvedLabelFromEdge(label, advancesDp, start, side, lensRadius, labelFitScale)
+                }
             } else {
                 0f
             }
@@ -131,7 +148,7 @@ internal fun ReaderRulerSurface(backdrop: Backdrop?, modifier: Modifier, content
 
 /**
  * The scale travels under a fixed lens. Only the few graduations in view are drawn, even in very long chapters.
- * The slider below owns accessibility and keyboard input for the same position.
+ * The slider owns accessibility and keyboard input for the same position.
  */
 @Composable
 internal fun ReaderPageRuler(
@@ -142,6 +159,7 @@ internal fun ReaderPageRuler(
     onDrag: (Float) -> Unit,
     onFinish: () -> Unit,
     onCancel: () -> Unit,
+    vertical: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val current by rememberUpdatedState(value)
@@ -149,15 +167,20 @@ internal fun ReaderPageRuler(
     val finish by rememberUpdatedState(onFinish)
     val cancel by rememberUpdatedState(onCancel)
     val density = LocalDensity.current
-    val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
+    val direction = if (!vertical && LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
     val projection = remember { Matrix() }
     val widthScratch = remember { FloatArray(8) }
     val ink = readerControlContentColor()
     val contrastShade = if (ink == Color.White) Color.Black else Color.White
     val digitFace = rememberRulerDigitFace()
-    BoxWithConstraints(modifier.height(PageRulerHeight), contentAlignment = Alignment.Center) {
-        val lensWidth = minOf(maxWidth * 0.78f, 184.dp)
-        ReaderRulerSurface(backdrop, Modifier.size(lensWidth, 48.dp)) {
+    // Reserve the widest page in this chapter so the glass stays still across 99 -> 100.
+    val thickness = if (vertical) ((lastPage + 1).toString().length * 20 + 16).coerceIn(48, 76).dp else 48.dp
+    val bounds = if (vertical) modifier.width(thickness + 8.dp) else modifier.height(PageRulerHeight)
+    BoxWithConstraints(bounds, contentAlignment = Alignment.Center) {
+        val length = if (vertical) maxHeight else maxWidth
+        val lensLength = minOf(length * 0.78f, 184.dp)
+        val lens = if (vertical) Modifier.size(thickness, lensLength) else Modifier.size(lensLength, thickness)
+        ReaderRulerSurface(backdrop, lens) {
             val tint = remember(contrastShade) {
                 Brush.verticalGradient(
                     0f to Color.Transparent,
@@ -176,18 +199,19 @@ internal fun ReaderPageRuler(
         // spacing across digit changes such as 99 -> 100, including while the pointer is between pages.
         val lower = position.toInt().coerceIn(0, lastPage)
         val upper = minOf(lower + 1, lastPage)
-        val halfWidth = maxWidth.value / 2f
-        val lensRadius = lensWidth.value / 2f
-        fun layout(page: Int) = readerRulerLayout(page, lastPage, halfWidth, lensRadius, digitFace.advancesDp)
-        val from = remember(lower, lastPage, halfWidth, digitFace) { layout(lower) }
-        val to = remember(upper, lastPage, halfWidth, digitFace) { layout(upper) }
+        val halfWidth = length.value / 2f
+        val lensRadius = lensLength.value / 2f
+        fun layout(page: Int) = readerRulerLayout(page, lastPage, halfWidth, lensRadius, digitFace.advancesDp, vertical)
+        val from = remember(lower, lastPage, halfWidth, digitFace, vertical) { layout(lower) }
+        val to = remember(upper, lastPage, halfWidth, digitFace, vertical) { layout(upper) }
         val targets by rememberUpdatedState(if (position - lower < 0.5f) from else to)
         val step = with(density) { 34.dp.toPx() } * direction
         Canvas(
             Modifier.fillMaxSize().testTag("reader-page-ruler")
-                .pointerInput(density, direction, lastPage) {
+                .pointerInput(density, direction, lastPage, vertical) {
                     detectTapGestures { point ->
-                        val offset = (point.x - size.width / 2f) / density.density * direction
+                        val delta = if (vertical) point.y - size.height / 2f else point.x - size.width / 2f
+                        val offset = delta / density.density * direction
                         val page = targets.minBy { abs(it.value.x - offset) }.key
                         if (page != current.roundToInt()) {
                             drag(page.toFloat())
@@ -195,27 +219,30 @@ internal fun ReaderPageRuler(
                         }
                     }
                 }
-                .pointerInput(step, lastPage) {
+                .pointerInput(step, lastPage, vertical) {
                     var page = 0f
-                    detectHorizontalDragGestures(
-                        onDragStart = { page = current },
-                        onDragCancel = { cancel() },
-                        onDragEnd = { finish() },
-                    ) { change, dx ->
+                    val start: (Offset) -> Unit = { page = current }
+                    val move: (PointerInputChange, Float) -> Unit = { change, delta ->
                         change.consume()
-                        page = (page - dx / step).coerceIn(0f, lastPage.toFloat())
+                        page = (page - delta / step).coerceIn(0f, lastPage.toFloat())
                         drag(page)
+                    }
+                    if (vertical) {
+                        detectVerticalDragGestures(start, { finish() }, { cancel() }, move)
+                    } else {
+                        detectHorizontalDragGestures(start, { finish() }, { cancel() }, move)
                     }
                 },
         ) {
             val progress = (position - lower).coerceIn(0f, 1f)
-            val lensLeftPx = center.x - (lensRadius - 3f).dp.toPx()
-            val lensRightPx = center.x + (lensRadius - 3f).dp.toPx()
+            val origin = if (vertical) center.y else center.x
+            val lensStartPx = origin - (lensRadius - 3f).dp.toPx()
+            val lensEndPx = origin + (lensRadius - 3f).dp.toPx()
             val labelLimit = (lensRadius - 9f).coerceAtLeast(0f)
             for ((index, start) in from) {
                 val end = to[index] ?: continue
                 val offset = lerp(start.x, end.x, progress) * direction
-                val x = center.x + offset.dp.toPx()
+                val x = origin + offset.dp.toPx()
                 val reveal = lerp(start.reveal, end.reveal, progress).coerceIn(0f, 1f)
                 val halfSpan = lerp(start.halfWidth, end.halfWidth, progress)
                 val distance = abs(offset)
@@ -225,25 +252,39 @@ internal fun ReaderPageRuler(
                     val half = (1.5f + 4.2f * fade).dp.toPx()
                     val tickX = x + sign(offset) * halfSpan.dp.toPx()
                     val tickFade = ((0.40f - reveal) / 0.40f).coerceIn(0f, 1f)
-                    val tickAlpha = fade.pow(1.25f) * tickFade * 0.92f
+                    val tickAlpha = fade.pow(if (vertical) 0.8f else 1.25f) * tickFade * 0.92f
                     if (tickAlpha > 0.01f) {
-                        val strokePx = (0.60f + 0.85f * fade).dp.toPx()
-                        drawLine(
-                            ink.copy(alpha = tickAlpha),
-                            Offset(tickX, center.y - half), Offset(tickX, center.y + half),
-                            strokePx, StrokeCap.Butt,
-                        )
+                        if (vertical) {
+                            // Side ticks sit directly over the artwork. A fine light edge keeps
+                            // the charcoal stroke visible even across solid black panels.
+                            val left = Offset(center.x - half, tickX)
+                            val right = Offset(center.x + half, tickX)
+                            val stroke = (0.9f + 0.8f * fade).dp.toPx()
+                            drawLine(Color.White.copy(alpha = tickAlpha * 0.55f), left, right, stroke + 1.2.dp.toPx())
+                            drawLine(Color(0xFF54555B).copy(alpha = tickAlpha), left, right, stroke)
+                        } else {
+                            drawLine(
+                                ink.copy(alpha = tickAlpha),
+                                Offset(tickX, center.y - half), Offset(tickX, center.y + half),
+                                (0.60f + 0.85f * fade).dp.toPx(), StrokeCap.Butt,
+                            )
+                        }
                     }
                 }
                 if (reveal <= 0f) continue
                 val label = (index + 1).toString()
                 val natural = naturalLabelWidthDp(label, digitFace.advancesDp).coerceAtLeast(1f)
-                val fitScale = minOf(1f, (2f * labelLimit) / natural)
+                val fitScale = if (vertical) {
+                    minOf(1f, (thickness.value - 14f) / natural, 2f * labelLimit / RulerCapHeightDp)
+                } else {
+                    minOf(1f, (2f * labelLimit) / natural)
+                }
                 val fullHalfSpan = if (reveal < 0.999f && reveal > 0.05f) halfSpan / reveal else halfSpan
                 val revealShiftDp = sign(offset) * (fullHalfSpan - halfSpan)
                 withTransform({
                     if (reveal < 1f) {
-                        clipRect(left = lensLeftPx, right = lensRightPx)
+                        if (vertical) clipRect(top = lensStartPx, bottom = lensEndPx)
+                        else clipRect(left = lensStartPx, right = lensEndPx)
                     }
                 }) {
                     drawRulerLabel(
@@ -257,6 +298,7 @@ internal fun ReaderPageRuler(
                         contrastShade = contrastShade,
                         projection = projection,
                         widthScratch = widthScratch,
+                        vertical = vertical,
                     )
                 }
             }

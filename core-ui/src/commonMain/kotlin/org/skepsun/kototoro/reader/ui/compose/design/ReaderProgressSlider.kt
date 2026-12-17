@@ -16,11 +16,13 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -185,7 +188,7 @@ internal class ReaderDampedSliderState(
 }
 
 /**
- * Compact secondary page scrubber beneath the hero thumbwheel:
+ * Secondary page scrubber, below the horizontal wheel or on the opposite edge in side mode:
  * - At rest: sleek 3.5 dp line + gently undulating vertical wavy indicator.
  * - On touch/drag/tap: morphs smoothly into a refracting liquid glass pill with damped velocity
  *   squash-and-stretch, streaming its continuous animated position back so the thumbwheel rolls live.
@@ -203,13 +206,18 @@ internal fun ReaderLiquidProgressSlider(
     onScrubFinished: () -> Unit,
     onSemanticSetProgress: (Float) -> Unit,
     animationsEnabled: Boolean = true,
+    vertical: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val effectiveMax = max.coerceAtLeast(1f)
     val isDark = isSystemInDarkTheme()
     val activeColor = MaterialTheme.colorScheme.primary
-    val trackColor = if (isDark) Color(0xFF8E8E93).copy(alpha = 0.42f) else Color(0xFF787880).copy(alpha = 0.34f)
     val ink = readerControlContentColor()
+    val trackColor = when {
+        vertical -> ink.copy(alpha = 0.48f)
+        isDark -> Color(0xFF8E8E93).copy(alpha = 0.42f)
+        else -> Color(0xFF787880).copy(alpha = 0.34f)
+    }
     val contrastShade = if (ink == Color.White) Color.Black else Color.White
 
     val scope = rememberCoroutineScope()
@@ -235,7 +243,7 @@ internal fun ReaderLiquidProgressSlider(
             }
     }
 
-    // Calm continuous phase for the idle vertical wavy indicator; read only in draw phase to avoid recomposition.
+    // Calm continuous phase for the idle wavy indicator; read only in draw phase to avoid recomposition.
     val wavePhaseState: State<Float> = if (animationsEnabled) {
         val waveTransition = rememberInfiniteTransition(label = "slider-wavy-indicator")
         waveTransition.animateFloat(
@@ -251,15 +259,24 @@ internal fun ReaderLiquidProgressSlider(
         remember { mutableFloatStateOf(0f) }
     }
 
-    val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
+    val forward = vertical || LocalLayoutDirection.current == LayoutDirection.Ltr
+    val trackAlignment = if (vertical) Alignment.TopCenter else Alignment.CenterStart
+    val fullLength = if (vertical) Modifier.fillMaxHeight() else Modifier.fillMaxWidth()
+    val trackThickness = if (vertical) Modifier.width(SliderTrackHeight) else Modifier.height(SliderTrackHeight)
+    val thumbSize = if (vertical) {
+        Modifier.size(SliderThumbBaseHeight, SliderThumbBaseWidth)
+    } else {
+        Modifier.size(SliderThumbBaseWidth, SliderThumbBaseHeight)
+    }
+    fun Offset.alongTrack() = if (vertical) y else x
     val density = LocalDensity.current
     val insetPx = with(density) { SliderTrackEndInset.toPx() }
     val wavePath = remember { Path() }
 
     BoxWithConstraints(
         modifier = modifier
-            .fillMaxWidth()
-            .height(PageSliderHeight)
+            .then(fullLength)
+            .then(if (vertical) Modifier.width(48.dp) else Modifier.height(PageSliderHeight))
             .semantics(mergeDescendants = true) {
                 stateDescription = stateDescriptionText
                 progressBarRangeInfo = ProgressBarRangeInfo(value.coerceIn(0f, effectiveMax), 0f..effectiveMax)
@@ -270,17 +287,18 @@ internal fun ReaderLiquidProgressSlider(
                     true
                 }
             }
-            .pointerInput(effectiveMax, isLtr, insetPx) {
+            .pointerInput(effectiveMax, forward, insetPx, vertical) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
-                    val trackWidth = (size.width - insetPx * 2f).coerceAtLeast(1f)
-                    fun pointerToValue(xPx: Float): Float {
-                        val rawFraction = ((xPx - insetPx) / trackWidth).coerceIn(0f, 1f)
-                        val directed = if (isLtr) rawFraction else 1f - rawFraction
+                    val length = if (vertical) size.height else size.width
+                    val trackLength = (length - insetPx * 2f).coerceAtLeast(1f)
+                    fun pointerToValue(alongPx: Float): Float {
+                        val rawFraction = ((alongPx - insetPx) / trackLength).coerceIn(0f, 1f)
+                        val directed = if (forward) rawFraction else 1f - rawFraction
                         return directed * effectiveMax
                     }
 
-                    val initialTarget = pointerToValue(down.position.x)
+                    val initialTarget = pointerToValue(down.position.alongTrack())
                     var lastTarget = initialTarget
                     var moved = false
                     currentOnScrubStart()
@@ -296,10 +314,10 @@ internal fun ReaderLiquidProgressSlider(
                             change.consume()
                             break
                         }
-                        if (abs(change.position.x - down.position.x) > 1f) {
+                        if (abs(change.position.alongTrack() - down.position.alongTrack()) > 1f) {
                             moved = true
                         }
-                        val nextTarget = pointerToValue(change.position.x)
+                        val nextTarget = pointerToValue(change.position.alongTrack())
                         if (abs(nextTarget - lastTarget) > 0.0005f) {
                             lastTarget = nextTarget
                             damped.updateValue(nextTarget)
@@ -315,51 +333,63 @@ internal fun ReaderLiquidProgressSlider(
                     currentOnScrubFinished()
                 }
             },
-        contentAlignment = Alignment.CenterStart,
+        contentAlignment = trackAlignment,
     ) {
-        val totalWidthPx = constraints.maxWidth.toFloat()
-        val trackSpanPx = (totalWidthPx - insetPx * 2f).coerceAtLeast(1f)
-        val thumbWidthPx = with(density) { SliderThumbBaseWidth.toPx() }
+        val totalLengthPx = (if (vertical) constraints.maxHeight else constraints.maxWidth).toFloat()
+        val trackSpanPx = (totalLengthPx - insetPx * 2f).coerceAtLeast(1f)
+        val thumbLengthPx = with(density) { SliderThumbBaseWidth.toPx() }
+
+        // Keep the slim glass rail behind the track. The 48 dp touch area and the moving
+        // lens stay independent of its clip, especially at the two rounded ends.
+        if (vertical) {
+            ReaderRulerSurface(
+                backdrop,
+                Modifier.align(Alignment.Center).width(36.dp).fillMaxHeight(),
+            ) { }
+        }
 
         // 1. Slim progress track (recorded into trackLayer so the liquid glass pill refracts it sharply).
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = SliderTrackEndInset)
+                .then(fullLength)
+                .then(if (vertical) Modifier.padding(vertical = SliderTrackEndInset)
+                    else Modifier.padding(horizontal = SliderTrackEndInset))
                 .then(if (trackLayer != null) Modifier.layerBackdrop(trackLayer) else Modifier),
-            contentAlignment = Alignment.CenterStart,
+            contentAlignment = trackAlignment,
         ) {
             Box(
                 Modifier
-                    .fillMaxWidth()
-                    .height(SliderTrackHeight)
+                    .then(fullLength)
+                    .then(trackThickness)
                     .clip(Capsule())
                     .background(trackColor),
             )
             Box(
                 Modifier
-                    .height(SliderTrackHeight)
+                    .then(trackThickness)
                     .clip(Capsule())
                     .background(activeColor)
                     .layout { measurable, boxConstraints ->
                         val placeable = measurable.measure(boxConstraints)
-                        val fillWidth = (boxConstraints.maxWidth * damped.progress).fastRoundToInt()
-                            .coerceIn(0, boxConstraints.maxWidth)
-                        layout(fillWidth, placeable.height) {
+                        val span = if (vertical) boxConstraints.maxHeight else boxConstraints.maxWidth
+                        val fill = (span * damped.progress).fastRoundToInt().coerceIn(0, span)
+                        val width = if (vertical) placeable.width else fill
+                        val height = if (vertical) fill else placeable.height
+                        layout(width, height) {
                             placeable.place(0, 0)
                         }
                     },
             )
         }
 
-        // 2. Idle gently-animating vertical wavy indicator that flattens and dissolves into the glass pill on touch.
+        // 2. Idle wavy indicator perpendicular to the track that flattens and dissolves into the glass pill on touch.
         Canvas(Modifier.fillMaxSize()) {
             val press = damped.pressProgress
             val lineAlpha = (1f - (press * 2.2f).coerceIn(0f, 1f))
             if (lineAlpha <= 0.01f) return@Canvas
 
             val progress = damped.progress
-            val x = if (isLtr) insetPx + trackSpanPx * progress else size.width - insetPx - trackSpanPx * progress
+            val marker = insetPx + trackSpanPx * if (forward) progress else 1f - progress
             val halfH = 7.5.dp.toPx()
             val flatten = 1f - (press * 2.4f).coerceIn(0f, 1f)
             val amplitude = 1.35.dp.toPx() * flatten
@@ -370,9 +400,11 @@ internal fun ReaderLiquidProgressSlider(
             val samples = 18
             for (i in 0..samples) {
                 val u = i / samples.toFloat()
-                val py = center.y - halfH + u * (halfH * 2f)
+                val cross = (if (vertical) center.x else center.y) - halfH + u * (halfH * 2f)
                 val envelope = 0.35f + 0.65f * sin(u * PI).toFloat()
-                val px = x + sin(u * 2.4f * PI + phase).toFloat() * amplitude * envelope
+                val along = marker + sin(u * 2.4f * PI + phase).toFloat() * amplitude * envelope
+                val px = if (vertical) cross else along
+                val py = if (vertical) along else cross
                 if (i == 0) wavePath.moveTo(px, py) else wavePath.lineTo(px, py)
             }
 
@@ -391,9 +423,8 @@ internal fun ReaderLiquidProgressSlider(
 
         // 3. Expanding liquid glass pill (Kyant LiquidSlider animation with velocity squash-and-stretch).
         val thumbOffsetModifier = Modifier.graphicsLayer {
-            val centerX = insetPx + trackSpanPx * damped.progress
-            val rawTx = centerX - thumbWidthPx * 0.5f
-            translationX = if (isLtr) rawTx else -rawTx
+            val offset = insetPx + trackSpanPx * damped.progress - thumbLengthPx * 0.5f
+            if (vertical) translationY = offset else translationX = if (forward) offset else -offset
         }
 
         if (backdrop == null || trackLayer == null) {
@@ -402,13 +433,9 @@ internal fun ReaderLiquidProgressSlider(
                     .graphicsLayer {
                         val press = damped.pressProgress
                         alpha = (press * 3.2f).coerceIn(0f, 1f)
-                        scaleX = damped.scaleX
-                        scaleY = damped.scaleY
-                        val v = damped.velocity / 10f
-                        scaleX /= 1f - (v * 0.75f).coerceIn(-0.22f, 0.22f)
-                        scaleY *= 1f - (v * 0.25f).coerceIn(-0.22f, 0.22f)
+                        applyThumbStretch(damped, vertical)
                     }
-                    .size(SliderThumbBaseWidth, SliderThumbBaseHeight)
+                    .then(thumbSize)
                     .background(Color.White.copy(alpha = 0.28f), Capsule())
                     .border(1.dp, Color.White.copy(alpha = 0.68f), Capsule()),
             )
@@ -419,7 +446,7 @@ internal fun ReaderLiquidProgressSlider(
                     val p = damped.pressProgress
                     val sx = lerp(2f / 3f, 1f, p)
                     val sy = lerp(0f, 1f, p)
-                    scale(sx, sy) {
+                    scale(if (vertical) sy else sx, if (vertical) sx else sy) {
                         drawBackdrop()
                     }
                 },
@@ -465,11 +492,7 @@ internal fun ReaderLiquidProgressSlider(
                         layerBlock = {
                             val p = damped.pressProgress
                             alpha = (p * 4f).coerceIn(0f, 1f)
-                            scaleX = damped.scaleX
-                            scaleY = damped.scaleY
-                            val v = damped.velocity / 10f
-                            scaleX /= 1f - (v * 0.75f).coerceIn(-0.22f, 0.22f)
-                            scaleY *= 1f - (v * 0.25f).coerceIn(-0.22f, 0.22f)
+                            applyThumbStretch(damped, vertical)
                         },
                         onDrawSurface = {
                             val p = damped.pressProgress
@@ -480,8 +503,16 @@ internal fun ReaderLiquidProgressSlider(
                             }
                         },
                     )
-                    .size(SliderThumbBaseWidth, SliderThumbBaseHeight),
+                    .then(thumbSize),
             )
         }
     }
+}
+
+private fun GraphicsLayerScope.applyThumbStretch(state: ReaderDampedSliderState, vertical: Boolean) {
+    val v = state.velocity / 10f
+    val along = state.scaleX / (1f - (v * 0.75f).coerceIn(-0.22f, 0.22f))
+    val cross = state.scaleY * (1f - (v * 0.25f).coerceIn(-0.22f, 0.22f))
+    scaleX = if (vertical) cross else along
+    scaleY = if (vertical) along else cross
 }

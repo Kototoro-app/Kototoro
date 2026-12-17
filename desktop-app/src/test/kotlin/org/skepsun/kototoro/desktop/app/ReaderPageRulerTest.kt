@@ -1,8 +1,10 @@
 package org.skepsun.kototoro.desktop.app
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -10,6 +12,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -19,10 +22,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import org.jetbrains.skia.Image
@@ -83,6 +88,209 @@ class ReaderPageRulerTest {
         Image.makeFromBitmap(image.asSkiaBitmap()).use { bitmap ->
             bitmap.encodeToData()?.use { File("build/reader-ruler-light-theme-125.png").writeBytes(it.bytes) }
         }
+    }
+
+    @Test
+    fun horizontalProgressFollowsBookDirection() = runDesktopComposeUiTest(width = 840, height = 360) {
+        var reversed by mutableStateOf(false)
+        var page by mutableIntStateOf(12)
+        var target = page
+        var chapter = 1
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFF0789FF))) {
+                val backdrop = rememberLayerBackdrop()
+                CompositionLocalProvider(
+                    LocalLiquidGlassBackdrop provides backdrop,
+                    LocalDensity provides Density(2f),
+                    LocalLayoutDirection provides LayoutDirection.Ltr,
+                ) {
+                    Box(Modifier.fillMaxSize()) {
+                        ReaderPageLayer(controlsVisible = true, glassBackdrop = backdrop) {
+                            Canvas(Modifier.fillMaxSize()) { drawRect(Color.DarkGray) }
+                        }
+                        ReaderProgressBar(
+                            value = page.toFloat(),
+                            max = 48f,
+                            onValueChange = { target = it.toInt() },
+                            onValueChangeFinished = { page = target },
+                            onPreviousChapter = { chapter-- },
+                            onNextChapter = { chapter++ },
+                            previousDescription = "Previous",
+                            nextDescription = "Next",
+                            pageRuler = true,
+                            rightToLeft = reversed,
+                            modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
+                        )
+                    }
+                }
+            }
+        }
+        val wheel = onNodeWithTag("reader-page-ruler")
+        val slider = onNodeWithTag("reader-page-slider")
+        val next = onNodeWithTag("reader-next-chapter")
+        val previous = onNodeWithTag("reader-previous-chapter")
+        fun nextOnLeft() = next.fetchSemanticsNode().boundsInRoot.center.x <
+            previous.fetchSemanticsNode().boundsInRoot.center.x
+        assertTrue(!nextOnLeft())
+        runOnIdle { reversed = true }
+        waitForIdle()
+        assertTrue(nextOnLeft())
+        assertEquals(12, page)
+        val frame = onRoot().captureToImage()
+        Image.makeFromBitmap(frame.asSkiaBitmap()).use { bitmap ->
+            bitmap.encodeToData()?.use { File("build/reader-ruler-rtl.png").writeBytes(it.bytes) }
+        }
+        val pixels = frame.toPixelMap()
+        val track = slider.fetchSemanticsNode().boundsInRoot
+        val y = track.center.y.toInt()
+        assertTrue(pixels[(track.right - 80f).toInt(), y].blue > 0.9f)
+        assertTrue(pixels[(track.left + 80f).toInt(), y].blue < 0.8f)
+        wheel.performTouchInput { click(center - Offset(94f, 0f)) }
+        waitForIdle()
+        assertEquals(13, page)
+        wheel.performTouchInput { swipe(center - Offset(80f, 0f), center + Offset(80f, 0f)) }
+        waitForIdle()
+        assertTrue(page > 13)
+        slider.performTouchInput { click(Offset(right - 8f, centerY)) }
+        waitForIdle()
+        assertEquals(0, page)
+        slider.performTouchInput { swipe(Offset(right - 8f, centerY), center) }
+        waitForIdle()
+        assertEquals(24, page)
+        slider.performTouchInput { click(Offset(8f, centerY)) }
+        waitForIdle()
+        assertEquals(48, page)
+        assertEquals(1, chapter)
+        next.performClick()
+        assertEquals(2, chapter)
+        previous.performClick()
+        assertEquals(1, chapter)
+        runOnIdle { reversed = false }
+        waitForIdle()
+        assertTrue(!nextOnLeft())
+        assertEquals(48, page)
+        slider.performTouchInput { click(Offset(8f, centerY)) }
+        waitForIdle()
+        assertEquals(0, page)
+    }
+
+    @Test
+    fun webtoonEdges() = exerciseSideControls(wheelOnLeft = false)
+
+    @Test
+    fun mirroredWebtoonEdges() = exerciseSideControls(wheelOnLeft = true)
+
+    private fun exerciseSideControls(wheelOnLeft: Boolean) = runDesktopComposeUiTest(width = 720, height = 1440) {
+        var page by mutableIntStateOf(124)
+        var target = page
+        var chapter = 1
+        var pageTaps = 0
+        var commits = 0
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFF0789FF))) {
+                val backdrop = rememberLayerBackdrop()
+                CompositionLocalProvider(
+                    LocalLiquidGlassBackdrop provides backdrop,
+                    LocalDensity provides Density(2f),
+                    LocalLayoutDirection provides if (wheelOnLeft) LayoutDirection.Rtl else LayoutDirection.Ltr,
+                ) {
+                    Box(Modifier.fillMaxSize()) {
+                        ReaderPageLayer(controlsVisible = true, glassBackdrop = backdrop) {
+                            Canvas(Modifier.fillMaxSize().clickable { pageTaps++ }) {
+                                drawRect(
+                                    Brush.verticalGradient(
+                                        0f to Color.Black, 0.5f to Color.Black, 0.5f to Color.White, 1f to Color.White,
+                                    ),
+                                )
+                            }
+                        }
+                        ReaderProgressBar(
+                            value = page.toFloat(),
+                            max = 250f,
+                            onValueChange = { target = it.toInt() },
+                            onValueChangeFinished = { page = target; commits++ },
+                            onPreviousChapter = { chapter-- },
+                            onNextChapter = { chapter++ },
+                            previousDescription = "Previous",
+                            nextDescription = "Next",
+                            pageRuler = true,
+                            vertical = true,
+                            wheelOnLeft = wheelOnLeft,
+                            animationsEnabled = !wheelOnLeft,
+                            modifier = Modifier.align(Alignment.Center).padding(horizontal = 12.dp)
+                                .height(if (wheelOnLeft) 200.dp else 432.dp),
+                        )
+                    }
+                }
+            }
+        }
+        val ruler = onNodeWithTag("reader-page-ruler").assertIsDisplayed()
+        val line = onNodeWithTag("reader-page-slider").assertIsDisplayed()
+        val wheelBounds = ruler.fetchSemanticsNode().boundsInRoot
+        val sliderBounds = line.fetchSemanticsNode().boundsInRoot
+        assertEquals(wheelOnLeft, wheelBounds.center.x < 360f)
+        assertEquals(!wheelOnLeft, sliderBounds.center.x < 360f)
+        assertTrue(sliderBounds.height > sliderBounds.width)
+        val previous = onNodeWithTag("reader-previous-chapter")
+        val next = onNodeWithTag("reader-next-chapter")
+        assertTrue(previous.fetchSemanticsNode().boundsInRoot.bottom <= wheelBounds.top + 1f)
+        assertTrue(next.fetchSemanticsNode().boundsInRoot.top >= wheelBounds.bottom - 1f)
+        fun captureSide(suffix: String) = onRoot().captureToImage().also { frame ->
+            Image.makeFromBitmap(frame.asSkiaBitmap()).use { image ->
+                image.encodeToData()?.use { File("build/reader-ruler-side-$suffix.png").writeBytes(it.bytes) }
+            }
+        }
+        onRoot().performTouchInput { click(center) }
+        waitForIdle()
+        assertEquals(1, pageTaps)
+        assertEquals(0, commits)
+        val pixels = captureSide(if (wheelOnLeft) "compact" else "125").toPixelMap()
+        if (!wheelOnLeft) {
+            // The first graduations on either side must stand out against black and white
+            // paper. Sample the glass beside the inactive track, away from the thumb.
+            val x = wheelBounds.center.x.toInt()
+            val y = wheelBounds.center.y.toInt()
+            val band = 190..210
+            assertTrue(band.maxOf { pixels[x, y - it].red } > 0.25f)
+            assertTrue(band.minOf { pixels[x, y + it].red } < 0.6f)
+            val rail = sliderBounds.center.x.toInt()
+            assertTrue(pixels[rail + 18, y + 150].red < 0.9f)
+            assertTrue(pixels[rail, y + 150].red > pixels[rail + 18, y + 150].red + 0.08f)
+            ruler.performTouchInput { click(center + Offset(0f, 68f)) }
+            waitForIdle()
+            assertEquals(125, page)
+            ruler.performTouchInput { swipe(center + Offset(0f, 80f), center - Offset(0f, 80f)) }
+            waitForIdle()
+            assertTrue(page > 125)
+            assertEquals(2, commits)
+        }
+        line.performTouchInput { click(Offset(centerX, 2f)) }
+        waitForIdle()
+        assertEquals(0, page)
+        line.performTouchInput {
+            down(center)
+            moveTo(Offset(centerX, height * 0.75f))
+        }
+        waitForIdle()
+        assertEquals(0, page)
+        assertTrue(target in 180..220)
+        if (!wheelOnLeft) captureSide("pressed")
+        line.performTouchInput { up() }
+        waitForIdle()
+        assertEquals(target, page)
+        line.performTouchInput { click(Offset(centerX, bottom - 2f)) }
+        waitForIdle()
+        assertEquals(250, page)
+        line.performSemanticsAction(SemanticsActions.SetProgress) { it(12f) }
+        waitForIdle()
+        assertEquals(12, page)
+        assertEquals(1, chapter)
+        assertEquals(1, pageTaps)
+        if (!wheelOnLeft) captureSide("13")
+        next.performClick()
+        assertEquals(2, chapter)
+        previous.performClick()
+        assertEquals(1, chapter)
     }
 
     private fun exerciseControls(width: Int, height: Int, density: Float = 1f) = runDesktopComposeUiTest(

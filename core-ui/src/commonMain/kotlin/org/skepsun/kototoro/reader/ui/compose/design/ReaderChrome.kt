@@ -37,6 +37,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,6 +56,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -63,6 +65,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
@@ -376,6 +379,8 @@ fun ReaderProgressBar(
     modifier: Modifier = Modifier,
     vertical: Boolean = false,
     pageRuler: Boolean = false,
+    wheelOnLeft: Boolean = false,
+    rightToLeft: Boolean = false,
     animationsEnabled: Boolean = true,
     /** Optional thumbnail above the controls while seeking. The ruler already displays the page number. */
     preview: (@Composable (Int) -> Unit)? = null,
@@ -387,7 +392,7 @@ fun ReaderProgressBar(
     // Material 3 1.5 keeps the thumb/track slots only on the state overload; the range lives in the state.
     val sliderState = remember(effectiveMax) { SliderState(displayedValue, 0, 0f..effectiveMax) }
     sliderState.value = position
-    if (vertical) {
+    if (vertical && !pageRuler) {
         Column(
             modifier = modifier.fillMaxHeight().padding(vertical = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -429,6 +434,7 @@ fun ReaderProgressBar(
     val nextRequester = remember { FocusRequester() }
     // A remote cannot drag. Left/right step the position, and at either end they hand focus to the
     // neighbouring chapter button: that button is otherwise unreachable (the slider owns the row).
+    val mirror = pageRuler && !vertical && rightToLeft
     val stepPage: (Float) -> Boolean = { delta ->
         val next = (sliderState.value + delta).coerceIn(0f, effectiveMax)
         if (next != sliderState.value) {
@@ -464,7 +470,7 @@ fun ReaderProgressBar(
     }
     Box(
         modifier = modifier
-            .then(if (pageRuler) Modifier.widthIn(max = 480.dp) else Modifier)
+            .then(if (pageRuler && !vertical) Modifier.widthIn(max = 480.dp) else Modifier)
             .fillMaxWidth()
             .onGloballyPositioned { coordinates ->
                 val position = coordinates.positionInWindow()
@@ -474,8 +480,8 @@ fun ReaderProgressBar(
         if (dragValue != null && (!pageRuler || preview != null)) {
             val fraction = if (pageRuler) 0.5f else displayedValue / effectiveMax
             Popup(
-                alignment = Alignment.TopStart,
-                offset = IntOffset(
+                alignment = if (vertical) Alignment.Center else Alignment.TopStart,
+                offset = if (vertical) IntOffset.Zero else IntOffset(
                     trackPosition.x - containerPosition.x +
                         (trackWidthPx * fraction).roundToInt() - popupHalfWidthPx,
                     -popupOffsetPx,
@@ -515,7 +521,12 @@ fun ReaderProgressBar(
                         .testTag(if (previous) "reader-previous-chapter" else "reader-next-chapter"),
                 ) {
                     Icon(
-                        if (previous) ReaderPanelIcons.Prev else ReaderPanelIcons.Next,
+                        when {
+                            vertical && previous -> SettingsMaterialIcons.KeyboardArrowUp
+                            vertical -> SettingsMaterialIcons.KeyboardArrowDown
+                            previous != mirror -> ReaderPanelIcons.Prev
+                            else -> ReaderPanelIcons.Next
+                        },
                         if (previous) previousDescription else nextDescription,
                         tint = if (pageRuler) readerControlContentColor().copy(alpha = if (enabled) 1f else 0.35f)
                             else LocalContentColor.current,
@@ -549,6 +560,7 @@ fun ReaderProgressBar(
                         onValueChangeFinished()
                     },
                     animationsEnabled = animationsEnabled,
+                    vertical = vertical,
                     modifier = trackModifier
                         .onGloballyPositioned { coordinates ->
                             val pos = coordinates.positionInWindow()
@@ -559,8 +571,8 @@ fun ReaderProgressBar(
                         .onPreviewKeyEvent { event ->
                             if (!isTv || event.type != KeyEventType.KeyDown) false
                             else when (event.key) {
-                                Key.DirectionLeft -> stepPage(-1f)
-                                Key.DirectionRight -> stepPage(1f)
+                                Key.DirectionLeft -> stepPage(if (mirror) 1f else -1f)
+                                Key.DirectionRight -> stepPage(if (mirror) -1f else 1f)
                                 else -> false
                             }
                         }
@@ -606,22 +618,46 @@ fun ReaderProgressBar(
             }
         }
         if (pageRuler) {
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+            val wheel: @Composable (Modifier) -> Unit = { wheelModifier ->
+                ReaderPageRuler(
+                    value = sliderVisualPosition ?: position,
+                    lastPage = max.toInt(),
+                    scrubbingLine = scrubbingLine || sliderVisualPosition != null,
+                    backdrop = backdrop,
+                    onDrag = onDrag,
+                    onFinish = finish,
+                    onCancel = { dragValue = null },
+                    vertical = vertical,
+                    modifier = wheelModifier,
+                )
+            }
+            if (vertical) {
+                // Independent edge targets leave the page between them free for reader gestures.
+                val left = AbsoluteAlignment.CenterLeft
+                val right = AbsoluteAlignment.CenterRight
+                Column(
+                    modifier = Modifier.align(if (wheelOnLeft) left else right).fillMaxHeight(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
                     button(true)
-                    ReaderPageRuler(
-                        value = sliderVisualPosition ?: position,
-                        lastPage = max.toInt(),
-                        scrubbingLine = scrubbingLine || sliderVisualPosition != null,
-                        backdrop = backdrop,
-                        onDrag = onDrag,
-                        onFinish = finish,
-                        onCancel = { dragValue = null },
-                        modifier = Modifier.weight(1f),
-                    )
+                    wheel(Modifier.weight(1f))
                     button(false)
                 }
-                slider(Modifier.fillMaxWidth().padding(horizontal = 12.dp))
+                slider(Modifier.align(if (wheelOnLeft) right else left).padding(vertical = 8.dp))
+            } else {
+                // The book's direction controls both gestures and placement. Keep logical page
+                // indices and the surrounding app's layout direction unchanged.
+                val direction = if (mirror) LayoutDirection.Rtl else LayoutDirection.Ltr
+                CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            button(true)
+                            wheel(Modifier.weight(1f))
+                            button(false)
+                        }
+                        slider(Modifier.fillMaxWidth().padding(horizontal = 12.dp))
+                    }
+                }
             }
         } else {
             CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 40.dp) {

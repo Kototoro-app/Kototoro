@@ -28,6 +28,7 @@ internal const val RulerBaseFontSizeDp = 34.5f
 
 // Exact cap height ratio from oxanium_digits.ttf OS/2 table (690 / 1000 UPM).
 private const val OxaniumCapHeightRatio = 0.690f
+internal const val RulerCapHeightDp = RulerBaseFontSizeDp * OxaniumCapHeightRatio
 
 // Exact tabular advance widths (0.578 em for all digits 0..9) from oxanium_digits.ttf, used as pure layout fallback.
 internal val DefaultRulerDigitAdvancesDp = FloatArray(10) { 0.578f * RulerBaseFontSizeDp }
@@ -207,6 +208,7 @@ internal fun DrawScope.drawRulerLabel(
     contrastShade: Color,
     projection: Matrix,
     widthScratch: FloatArray,
+    vertical: Boolean = false,
 ) {
     if (label.isEmpty()) return
     // Delay numeral fade-in until the morphing tick clears so the two never draw over each other.
@@ -216,6 +218,34 @@ internal fun DrawScope.drawRulerLabel(
 
     val count = label.length
     val baseOptics = evaluateRulerOptics(labelCenterDp, lensRadiusDp, fitScale)
+    // A vertical cylinder bends the entire row around its horizontal axis. Keep digits upright
+    // and in reading order, with the same depth and perspective across each page number.
+    if (vertical) {
+        val alpha = baseOptics.alpha * revealAlpha
+        val shadow = Shadow(
+            contrastShade.copy(alpha = 0.36f * alpha), Offset(0f, 0.45f * face.density), 2f * face.density,
+        )
+        projection.reset()
+        projection[0, 0] = baseOptics.scaleY
+        projection[1, 1] = baseOptics.scaleX
+        projection[1, 3] = baseOptics.perspectivePerDp * baseOptics.scaleX / face.density
+        withTransform({
+            translate(center.x, center.y + labelCenterDp * face.density)
+            transform(projection)
+        }) {
+            var left = -naturalLabelWidthDp(label, face.advancesDp) * face.density / 2f
+            for (digit in label) {
+                drawText(
+                    textLayoutResult = face.glyph(digit),
+                    color = ink.copy(alpha = alpha),
+                    topLeft = Offset(left, -face.capCenterOffsetPx),
+                    shadow = shadow,
+                )
+                left += (face.advanceDp(digit) + RulerDigitTrackingDp) * face.density
+            }
+        }
+        return
+    }
     val widths = if (count <= widthScratch.size) widthScratch else FloatArray(count)
     // Pass 1: estimate per-digit spans at the label center.
     var estTotal = 0f

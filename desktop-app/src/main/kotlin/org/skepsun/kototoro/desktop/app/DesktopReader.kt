@@ -70,7 +70,7 @@ internal fun DesktopReader(controller: DesktopController, state: DesktopAppState
         LocalDesktopReaderPageStyle provides pageStyle,
         LocalLiquidGlassBackdrop provides backdrop,
     ) {
-    Box(Modifier.fillMaxSize().testTag("reader-surface").onPreviewKeyEvent { event ->
+    BoxWithConstraints(Modifier.fillMaxSize().testTag("reader-surface").onPreviewKeyEvent { event ->
         if (event.type == KeyEventType.KeyDown) autoScroll.interacted()
         if (event.type != KeyEventType.KeyDown || event.isCtrlPressed || event.isAltPressed || event.isMetaPressed) {
             false

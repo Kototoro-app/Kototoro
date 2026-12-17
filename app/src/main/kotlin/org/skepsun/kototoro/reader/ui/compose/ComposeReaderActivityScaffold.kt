@@ -178,14 +178,12 @@ import org.skepsun.kototoro.reader.ui.compose.panel.rememberReaderPanelSurfaceMo
 import org.skepsun.kototoro.core.ui.glass.rememberGlassPrefsOrFallback
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderPageLayer
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderProgressBar
-import org.skepsun.kototoro.reader.ui.compose.design.ReaderProgressDock
+import org.skepsun.kototoro.reader.ui.compose.design.ReaderProgressMinimumSideHeight
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderRulerInset
 import org.skepsun.kototoro.reader.ui.compose.design.readerControlContentColor
 import org.skepsun.kototoro.main.ui.compose.CompactDropdownMenuItem
 import org.skepsun.kototoro.main.ui.compose.GlassDropdownMenu
 import kotlin.math.roundToInt
-
-private val ReaderProgressMinimumSideHeight = 148.dp
 
 internal fun shouldUseReaderSideProgress(
     mode: ReaderMode,
@@ -689,7 +687,7 @@ internal fun ComposeReaderActivityScaffold(
         )
         val progressAvailable = state.progressVisible && state.actions.sliderEnabled
         val sideRegionTop = topInset + 76.dp
-        val sideRegionBottom = bottomInset + 12.dp
+        val sideRegionBottom = bottomInset + if (state.options.chapterTitleAtBottom) 68.dp else 12.dp
         val sideRegionHeight = maxHeight - sideRegionTop - sideRegionBottom
         val verticalProgress = shouldUseReaderSideProgress(
             mode = readerMode,
@@ -697,6 +695,8 @@ internal fun ComposeReaderActivityScaffold(
             availableHeight = sideRegionHeight,
             isTv = isTvPresentation,
         )
+        val sideControlsVisible = verticalProgress && state.controlsVisible &&
+            progressAvailable && !expandedPanelVisible
         if (verticalProgress) {
             val sideDockHeight = (maxHeight * (state.sideProgress.heightPercent / 100f))
                 .coerceIn(ReaderProgressMinimumSideHeight, sideRegionHeight)
@@ -706,27 +706,23 @@ internal fun ComposeReaderActivityScaffold(
                     .padding(top = sideRegionTop, bottom = sideRegionBottom),
             ) {
                 AnimatedVisibility(
-                    visible = state.controlsVisible && progressAvailable && !expandedPanelVisible,
+                    visible = sideControlsVisible,
                     enter = fadeIn().whenReaderAnimationsEnabled(!state.eInkModeEnabled),
                     exit = fadeOut().whenReaderAnimationsEnabled(!state.eInkModeEnabled),
-                    modifier = Modifier.align(
-                        if (state.sideProgress.position == ReaderProgressPosition.LEFT) {
-                            AbsoluteAlignment.CenterLeft
-                        } else {
-                            AbsoluteAlignment.CenterRight
-                        },
-                    ),
+                    modifier = Modifier.align(Alignment.Center),
                 ) {
-                    ReaderProgressDock(
-                        isIosStyle = isIosStyle,
+                    ReaderProgressControl(
+                        state = state.actions,
+                        callbacks = callbacks.actions,
+                        isIosStyle = isIosStyle && glassPrefs.isGlassEffectEnabled,
                         vertical = true,
+                        wheelOnLeft = state.sideProgress.position == ReaderProgressPosition.LEFT,
+                        animationsEnabled = !state.eInkModeEnabled && !glassPrefs.isReducedVisualEffectsEnabled,
                         modifier = Modifier
                             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                             .padding(horizontal = 12.dp)
                             .height(sideDockHeight),
-                    ) {
-                        ReaderProgressControl(state.actions, callbacks.actions, isIosStyle, vertical = true)
-                    }
+                    )
                 }
             }
         }
@@ -796,11 +792,17 @@ internal fun ComposeReaderActivityScaffold(
                             .align(
                                 when {
                                     floatingPlacement.onStart -> AbsoluteAlignment.BottomLeft
-                                    // The side bar is on the left: the column keeps the end it always had.
+                                    verticalProgress -> AbsoluteAlignment.BottomRight
                                     else -> Alignment.BottomEnd
                                 },
                             )
                             .navigationBarsPadding()
+                            .then(
+                                if (sideControlsVisible) Modifier
+                                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                                    .padding(horizontal = 52.dp)
+                                else Modifier,
+                            )
                             .padding(horizontal = 16.dp)
                             .padding(bottom = floatingPlacement.controlsBottomInset),
                     ) {
@@ -1045,12 +1047,15 @@ private fun ReaderProgressControl(
     callbacks: ReaderActionsCallbacks,
     isIosStyle: Boolean,
     vertical: Boolean = false,
+    wheelOnLeft: Boolean = false,
     animationsEnabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     ReaderProgressBar(
         modifier = modifier,
-        pageRuler = !vertical,
+        pageRuler = true,
+        wheelOnLeft = wheelOnLeft,
+        rightToLeft = state.sliderReversed,
         animationsEnabled = animationsEnabled,
         value = state.sliderValue,
         max = state.sliderMax.toFloat(),
