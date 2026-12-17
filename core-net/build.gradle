@@ -18,12 +18,12 @@ kotlin {
 	}
 	iosArm64()
 	iosSimulatorArm64()
+	applyDefaultHierarchyTemplate()
 
 	sourceSets {
 		getByName('commonMain') {
 			dependencies {
 				api libs.ktor.client.core
-            implementation libs.ksoup.cloudstream
 				implementation "org.jetbrains.kotlinx:kotlinx-serialization-json:${libs.versions.serialization.get()}"
 				// Nostr: BIP-340 signatures, event ids and key generation for the community features.
 				implementation libs.secp256k1.kmp
@@ -31,6 +31,16 @@ kotlin {
 				implementation libs.kotlincrypto.random
 			}
 		}
+		// Only iOS consumes the Bangumi blog parser; keep its JVM coverage without
+		// putting upstream KSoup on Android alongside the extension runtime's fork.
+		def bangumiBlogMain = create('bangumiBlogMain') {
+			dependsOn(getByName('commonMain'))
+			dependencies {
+				implementation libs.ksoup.cloudstream
+			}
+		}
+		getByName('iosMain').dependsOn(bangumiBlogMain)
+		getByName('jvmMain').dependsOn(bangumiBlogMain)
 		// secp256k1-kmp's JVM API loads its native code from a separate artifact per platform.
 		getByName('androidMain') {
 			dependencies {
