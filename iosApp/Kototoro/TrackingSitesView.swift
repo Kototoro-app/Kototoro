@@ -178,7 +178,7 @@ private struct TrackingSuggestionSourceSettingsView: View {
         case "PHOTO": String(localized: "写真集")
         case "ARTIST_CG": String(localized: "画师 CG")
         case "GAME_CG": String(localized: "游戏 CG")
-        default: SourceFilterOption.kinds.first(where: { $0.id == value })?.title ?? value
+        default: SourceFilterOption.kinds.first(where: { $0.id == value })?.title ?? SourceFilterSheet.optionTitle(value)
         }
     }
 
