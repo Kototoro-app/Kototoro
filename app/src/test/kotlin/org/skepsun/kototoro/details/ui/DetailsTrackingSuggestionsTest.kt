@@ -40,10 +40,22 @@ class DetailsTrackingSuggestionsTest {
     fun `automatic opt outs survive toggling global and only affect the exact source`() {
         val muted = setOf("mihon:pkg:16:en:MANGA")
         val other = "mihon:pkg:16:fr:MANGA"
-        assertEquals(false, allowDetailsSuggestions(false, muted, other))
-        assertEquals(false, allowDetailsSuggestions(true, muted, muted.single()))
-        assertEquals(true, allowDetailsSuggestions(true, muted, other))
-        assertEquals(true, allowDetailsSuggestions(true, emptySet(), muted.single()))
+        assertEquals(false, allowDetailsSuggestions(false, muted, other, ContentType.MANGA, false))
+        assertEquals(false, allowDetailsSuggestions(true, muted, muted.single(), ContentType.MANGA, false))
+        assertEquals(true, allowDetailsSuggestions(true, muted, other, ContentType.MANGA, false))
+        assertEquals(true, allowDetailsSuggestions(true, emptySet(), muted.single(), ContentType.MANGA, false))
+    }
+
+    @Test
+    fun `image collections require opt in without overriding global or source exclusions`() {
+        val source = "example"
+        val imageTypes = setOf(ContentType.IMAGE_SET, ContentType.ARTIST_CG, ContentType.GAME_CG)
+        for (type in ContentType.entries) {
+            assertEquals(type !in imageTypes, allowDetailsSuggestions(true, emptySet(), source, type, false))
+            assertEquals(true, allowDetailsSuggestions(true, emptySet(), source, type, true))
+            assertEquals(false, allowDetailsSuggestions(false, emptySet(), source, type, true))
+            assertEquals(false, allowDetailsSuggestions(true, setOf(source), source, type, true))
+        }
     }
 
     @Test

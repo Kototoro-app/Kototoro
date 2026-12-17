@@ -63,6 +63,7 @@ data class UserTrackingAccountItem(
 data class UsersSettingsUiState(
     val accounts: List<UserTrackingAccountItem>,
     val autoSuggestions: Boolean,
+    val autoSuggestionsForImageCollections: Boolean,
     val excludedSources: Map<String, String>,
     val preferredTrackingSite: ScrobblerService,
     val preferredTrackingSiteOptions: List<SettingsChoiceOption<ScrobblerService>>,
@@ -77,6 +78,7 @@ fun UsersSettingsScreen(
     onDismissAuthPrompt: () -> Unit,
     onConfirmAuthPrompt: (ScrobblerService) -> Unit,
     onAutoSuggestionsChange: (Boolean) -> Unit,
+    onAutoSuggestionsForImageCollectionsChange: (Boolean) -> Unit,
     onRestoreSource: (String) -> Unit,
     onPreferredTrackingSiteChange: (ScrobblerService) -> Unit,
     onTrackingServiceClick: (ScrobblerService) -> Unit,
@@ -126,6 +128,14 @@ fun UsersSettingsScreen(
                             summary = stringResource(R.string.tracking_suggestion_hint),
                             checked = state.autoSuggestions,
                             onCheckedChange = onAutoSuggestionsChange,
+                        )
+                    }
+                    item {
+                        SettingsSwitchPreference(
+                            title = stringResource(R.string.tracking_suggestion_image_collections),
+                            summary = stringResource(R.string.tracking_suggestion_image_collections_hint),
+                            checked = state.autoSuggestionsForImageCollections,
+                            onCheckedChange = onAutoSuggestionsForImageCollectionsChange,
                         )
                     }
                     state.excludedSources.entries.sortedBy { it.value }.forEach { (key, label) ->

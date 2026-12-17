@@ -4987,6 +4987,8 @@
     <string name="tracking_catalog_filter">Filter by linkable type</string>
     <string name="tracking_suggestion_settings">Tracking suggestions</string>
     <string name="tracking_suggestion_enabled">Suggest matches on work details</string>
+    <string name="tracking_suggestion_image_collections">Include image collections</string>
+    <string name="tracking_suggestion_image_collections_hint">Automatically search for image sets (including photo collections), artist CG, and game CG.</string>
     <string name="tracking_suggestion_hint">Search tracking sites by title. Manual search is always available.</string>
     <string name="tracking_suggestion_restore">Enable suggestions again for this source</string>
     <string name="tracking_suggestion_site">Suggested link · %1$s</string>

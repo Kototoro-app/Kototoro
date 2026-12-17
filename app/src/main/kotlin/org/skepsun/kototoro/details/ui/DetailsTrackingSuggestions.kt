@@ -40,8 +40,16 @@ internal data class DetailsSuggestionResults(
 internal fun TrackingSiteMatchResult.asCatalogItem() = catalogItem
     ?: org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteItem(service, remoteId, title, url = url)
 
-internal fun allowDetailsSuggestions(enabled: Boolean, excluded: Set<String>, sourceKey: String): Boolean =
-    enabled && sourceKey !in excluded
+internal fun allowDetailsSuggestions(
+    enabled: Boolean,
+    excluded: Set<String>,
+    sourceKey: String,
+    sourceType: ContentType,
+    allowImageCollections: Boolean,
+): Boolean = enabled && sourceKey !in excluded && (allowImageCollections || when (sourceType) {
+    ContentType.IMAGE_SET, ContentType.ARTIST_CG, ContentType.GAME_CG -> false
+    else -> true
+})
 
 internal suspend fun searchDetailsSuggestions(
     services: List<ScrobblerService>,

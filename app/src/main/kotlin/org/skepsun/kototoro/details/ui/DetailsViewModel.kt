@@ -4138,12 +4138,21 @@ class DetailsViewModel @Inject constructor(
                 val content = details.toContent()
                 if (settings.isIncognitoModeEnabled(content.isNsfw())) return@combine null
                 content to (currentDetailsContentType() ?: content.source.contentType)
-            }.combine(settings.observe(AppSettings.KEY_AUTO_TRACKING_SUGGESTIONS, AppSettings.KEY_HIDDEN_TRACKING_SOURCES)) { request, _ ->
+            }.combine(
+                settings.observe(
+                    AppSettings.KEY_AUTO_TRACKING_SUGGESTIONS,
+                    AppSettings.KEY_HIDDEN_TRACKING_SOURCES,
+                    AppSettings.KEY_AUTO_TRACKING_IMAGE_COLLECTIONS,
+                ),
+            ) { request, _ ->
                 request?.takeIf { (content, _) ->
+                    val source = content.source.resolveDetailsSource()
                     allowDetailsSuggestions(
                         settings.automaticTrackingSuggestions,
                         settings.hiddenTrackingSuggestionSources.keys,
-                        content.source.resolveDetailsSource().getStableIdentityKey(),
+                        source.getStableIdentityKey(),
+                        source.getContentType(),
+                        settings.automaticTrackingSuggestionsForImageCollections,
                     )
                 }
             }.distinctUntilChanged { old, new ->

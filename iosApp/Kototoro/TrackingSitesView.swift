@@ -39,6 +39,7 @@ extension IosTrackingSite {
 enum TrackingSuggestionPreferences {
     static let enabledKey = "tracking.suggestions.enabled"
     static let excludedKey = "tracking.suggestions.excludedSources"
+    static let imageCollectionsKey = "tracking.suggestions.imageCollections"
 
     static func excludedSources(in stored: String) -> [String: String] {
         (try? JSONDecoder().decode([String: String].self, from: Data(stored.utf8))) ?? [:]
@@ -50,14 +51,21 @@ enum TrackingSuggestionPreferences {
         return (try? encoder.encode(sources)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
     }
 
-    static func allows(enabled: Bool, source: String, stored: String) -> Bool {
-        enabled && excludedSources(in: stored)[source] == nil
+    static func allows(enabled: Bool, source: String, stored: String, sourceType: String,
+                       allowImageCollections: Bool) -> Bool {
+        guard enabled, excludedSources(in: stored)[source] == nil else { return false }
+        switch sourceType {
+        case "IMAGE_SET", "ARTIST_CG", "GAME_CG": return allowImageCollections
+        default: return true
+        }
     }
 }
 
 struct TrackingSuggestionSettingsView: View {
     @AppStorage(TrackingSuggestionPreferences.enabledKey) private var enabled = true
     @AppStorage(TrackingSuggestionPreferences.excludedKey) private var storedSources = "{}"
+
+    @AppStorage(TrackingSuggestionPreferences.imageCollectionsKey) private var allowImageCollections = false
 
     private var excluded: [String: String] { TrackingSuggestionPreferences.excludedSources(in: storedSources) }
 
@@ -68,6 +76,12 @@ struct TrackingSuggestionSettingsView: View {
                     .accessibilityIdentifier("tracking.suggestions.enabled")
             } footer: {
                 Text("关闭后仍可手动搜索和关联，不影响已有的关联。")
+            }
+            Section {
+                Toggle("为图集自动推荐", isOn: $allowImageCollections)
+                    .accessibilityIdentifier(TrackingSuggestionPreferences.imageCollectionsKey)
+            } footer: {
+                Text("自动检索图集（含写真集）、画师 CG 和游戏 CG 的追踪关联。")
             }
             if !excluded.isEmpty {
                 Section("已关闭自动推荐的内容源") {

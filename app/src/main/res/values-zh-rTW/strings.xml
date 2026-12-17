@@ -4722,6 +4722,8 @@
     <string name="tracking_catalog_filter">按可關聯類型篩選</string>
     <string name="tracking_suggestion_settings">追蹤網站推薦</string>
     <string name="tracking_suggestion_enabled">在作品詳情頁自動推薦關聯</string>
+    <string name="tracking_suggestion_image_collections">為圖集自動推薦</string>
+    <string name="tracking_suggestion_image_collections_hint">自動搜尋圖集（含寫真集）、繪師 CG 和遊戲 CG 的追蹤關聯。</string>
     <string name="tracking_suggestion_hint">依標題搜尋追蹤網站。關閉後仍可手動搜尋關聯。</string>
     <string name="tracking_suggestion_restore">重新開啟此來源的推薦</string>
     <string name="tracking_suggestion_site">推薦關聯 · %1$s</string>

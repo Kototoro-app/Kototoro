@@ -472,9 +472,13 @@ struct SourceWorkDetailsView: View {
     @AppStorage(TrackingSuggestionPreferences.enabledKey) private var autoTrackingEnabled = true
     @AppStorage(TrackingSuggestionPreferences.excludedKey) private var excludedTrackingSources = "{}"
 
+    @AppStorage(TrackingSuggestionPreferences.imageCollectionsKey) private var autoTrackingImageCollections = false
+
     private var allowsAutomaticTracking: Bool {
-        TrackingSuggestionPreferences.allows(enabled: autoTrackingEnabled, source: model.content.sourceName,
-                                             stored: excludedTrackingSources)
+        let sourceWork = model.details ?? model.content
+        return TrackingSuggestionPreferences.allows(enabled: autoTrackingEnabled, source: sourceWork.sourceName,
+                                                   stored: excludedTrackingSources, sourceType: sourceWork.contentType,
+                                                   allowImageCollections: autoTrackingImageCollections)
     }
 
     private var trackingSuggestionOptions: some View {

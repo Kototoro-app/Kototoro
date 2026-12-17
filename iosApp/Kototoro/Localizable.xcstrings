@@ -81,6 +81,38 @@
         }
       }
     },
+    "为图集自动推荐": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include image collections"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "為圖集自動推薦"
+          }
+        }
+      }
+    },
+    "自动检索图集（含写真集）、画师 CG 和游戏 CG 的追踪关联。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatically search for image sets (including photo collections), artist CG, and game CG."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動搜尋圖集（含寫真集）、繪師 CG 和遊戲 CG 的追蹤關聯。"
+          }
+        }
+      }
+    },
     "关闭后仍可手动搜索和关联，不影响已有的关联。": {
       "localizations": {
         "en": {

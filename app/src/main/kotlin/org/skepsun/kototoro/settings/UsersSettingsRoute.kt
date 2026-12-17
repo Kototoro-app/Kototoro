@@ -78,6 +78,9 @@ fun UsersSettingsRoute(
             autoSuggestions = settings.observeAsState(AppSettings.KEY_AUTO_TRACKING_SUGGESTIONS) {
                 automaticTrackingSuggestions
             }.value,
+            autoSuggestionsForImageCollections = settings.observeAsState(AppSettings.KEY_AUTO_TRACKING_IMAGE_COLLECTIONS) {
+                automaticTrackingSuggestionsForImageCollections
+            }.value,
             excludedSources = settings.observeAsState(AppSettings.KEY_HIDDEN_TRACKING_SOURCES) {
                 hiddenTrackingSuggestionSources
             }.value,
@@ -94,6 +97,7 @@ fun UsersSettingsRoute(
             }
         },
         onAutoSuggestionsChange = { settings.automaticTrackingSuggestions = it },
+        onAutoSuggestionsForImageCollectionsChange = { settings.automaticTrackingSuggestionsForImageCollections = it },
         onRestoreSource = { key ->
             settings.hiddenTrackingSuggestionSources = settings.hiddenTrackingSuggestionSources - key
         },
