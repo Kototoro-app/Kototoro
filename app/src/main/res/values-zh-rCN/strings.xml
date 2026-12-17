@@ -177,6 +177,7 @@
     <string name="page_save_manga_title_length">保存图片时的漫画名长度</string>
     <string name="page_save_manga_title_length_summary">设置图片文件名中保留的漫画名字符数（12–64）</string>
     <string name="page_saved">保存成功</string>
+    <string name="page_saved_with_filename">已保存：%1$s</string>
     <string name="share_image">分享图片</string>
     <string name="_import">导入</string>
     <string name="about_donate">打赏赞助</string>

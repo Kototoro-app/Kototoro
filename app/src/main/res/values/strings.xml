@@ -121,6 +121,7 @@
     <string name="page_save_manga_title_length">Manga title length in saved filenames</string>
     <string name="page_save_manga_title_length_summary">Number of manga title characters kept in saved image filenames (12–64)</string>
     <string name="page_saved">Page saved</string>
+    <string name="page_saved_with_filename">Saved: %1$s</string>
     <string name="pages_saved">Pages saved</string>
     <string name="share_image">Share image</string>
     <string name="_import">Import</string>

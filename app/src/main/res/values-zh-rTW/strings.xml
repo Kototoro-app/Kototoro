@@ -331,6 +331,7 @@
     <string name="downloads">下載</string>
     <string name="save_page">儲存頁面</string>
     <string name="page_saved">頁面已儲存</string>
+    <string name="page_saved_with_filename">已儲存：%1$s</string>
     <string name="read_mode">閱讀模式</string>
     <string name="grid_size">網格大小</string>
     <string name="grid_aspect_ratio">網格比例</string>
