@@ -59,20 +59,17 @@ can confirm an exact AniList URL as a local binding. Its account entry point sto
 token separately by profile in Windows Credential Manager, macOS Keychain or Linux Secret Service;
 credentials are not included in backups.
 
-### Release gate: Android legacy reader uploads
+### Android reader reports and foreground sync
 
-Android's existing reader writes through HistoryRepository → Scrobbler.scrobble →
-AniListRepository.updateRate. That older path sends the chapter number as an absolute value
-without reading current remote progress and does not use the new reconciliation state. A
-user can import completion 12, resume at their preserved local chapter 8, and the old
-path can send 8 for the same linked account entry. This is separate from the new
-foreground sync action and must be addressed before shipping the pilot.
+The old Android reader path sent an absolute chapter count without checking AniList. That
+could overwrite a remote count of 12 with 8 when the user resumed an earlier local chapter.
+Chapter-derived AniList reports now go through the same process-local lock as foreground sync,
+after the history transaction releases Room. They may advance only the exact existing list
+entry for the captured token and verified account. The remote count and revision are read
+again before the progress-only write, and the local binding is rechecked. Lower, equal, and
+unknown counts are not uploaded. The cached count can skip duplicate work but cannot authorize
+a write. Explicit numeric progress edits remain separate, and other providers are unchanged.
 
-Keep explicit manual edits distinguishable from reader-generated events. For AniList
-automatic uploads, verify the authenticated account and exact existing list entry, reject
-unknown/equal/lower targets, and route progress-only writes through the same account-level
-coordination as the foreground sync. Move remote dispatch outside the history database
-write transaction before sharing a lock: the foreground coordinator also reads Room.
-Cover replay after import (12 vs 8), an ordinary forward advance (12 to 13), a changed
-entry/account after reading, and a stale remote revision. Do not claim an atomic server
-compare-and-set or silently change other providers' deliberate progress edits.
+This does not make the remote operation atomic across devices or add background two-way
+sync. Reader reports retain the existing chapter-number calculation. The new foreground
+sync still applies its stricter mapping rules and leaves the precise resume position alone.

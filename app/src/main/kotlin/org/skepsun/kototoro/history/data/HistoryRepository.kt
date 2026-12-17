@@ -40,6 +40,7 @@ import org.skepsun.kototoro.parsers.model.ContentTag
 import org.skepsun.kototoro.parsers.model.ContentType
 import org.skepsun.kototoro.parsers.util.findById
 import org.skepsun.kototoro.scrobbling.common.domain.Scrobbler
+import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblingStatus
 import org.skepsun.kototoro.scrobbling.common.domain.tryScrobble
 import org.skepsun.kototoro.search.domain.SearchKind
@@ -252,7 +253,7 @@ class HistoryRepository @Inject constructor(
             return
         }
         assert(manga.chapters != null)
-        val storedId = db.withTransaction {
+        val storedWork = db.withTransaction {
             val storedManga = mangaRepository.storeContentAndReturn(manga, replaceExisting = true)
             val branch = manga.chapters?.findById(chapterId)?.branch
             val now = System.currentTimeMillis()
@@ -282,10 +283,14 @@ class HistoryRepository @Inject constructor(
             )
             // The history row and tracked updates must use the same persisted work identity.
             newChaptersUseCaseProvider.get()(storedManga, chapterId, percent, finishedChapterIds)
-            scrobblers.forEach { it.tryScrobble(manga, chapterId) }
-            storedManga.id
+            scrobblers.filterNot { it.scrobblerService == ScrobblerService.ANILIST }
+                .forEach { it.tryScrobble(manga, chapterId) }
+            storedManga
         }
-        applyAutoCompletedStatus(storedId, percent)
+        // Do not take the AniList progress lock while holding a Room transaction.
+        scrobblers.filter { it.scrobblerService == ScrobblerService.ANILIST }
+            .forEach { it.tryScrobble(manga.copy(id = storedWork.id), chapterId) }
+        applyAutoCompletedStatus(storedWork.id, percent)
     }
 
     /**

@@ -15,6 +15,80 @@ class TrackingAccountApiTest {
         (9 to TrackingClientConfig("tmdb-key"))
 
     @Test
+    fun `reader report does not roll back a tracker after importing chapter twelve`() =
+        readerReport(target = 8, firstProgress = 12, expectReads = 1)
+
+    @Test
+    fun `reader report does not send an equal count`() =
+        readerReport(target = 12, firstProgress = 12, expectReads = 1)
+
+    @Test
+    fun `reader report advances to thirteen with only a progress mutation`() =
+        readerReport(target = 13, firstProgress = 12, expectReads = 2, expectWrite = true)
+
+    @Test
+    fun `reader report refuses an entry replaced before reporting`() =
+        readerReport(target = 13, firstProgress = 12, firstEntry = 81, expectReads = 1)
+
+    @Test
+    fun `reader report refuses a changed revision on the final read`() =
+        readerReport(target = 13, firstProgress = 12, secondRevision = 5, expectReads = 2)
+
+    @Test
+    fun `reader report refuses a binding or account change immediately before upload`() =
+        readerReport(target = 13, firstProgress = 12, expectReads = 2, staleBeforeWrite = true)
+
+    @Test
+    fun `reader report rejects a token whose viewer differs from the captured account`() =
+        readerReport(target = 13, firstProgress = 12, viewer = 2, expectReads = 1)
+
+    @Test
+    fun `reader report holds when the remote progress is unknown`() =
+        readerReport(target = 13, firstProgress = null, expectReads = 1)
+
+    private fun readerReport(
+        target: Int,
+        firstProgress: Int?,
+        firstEntry: Int = 80,
+        secondRevision: Int = 4,
+        viewer: Int = 1,
+        expectReads: Int,
+        expectWrite: Boolean = false,
+        staleBeforeWrite: Boolean = false,
+    ) = runTest {
+        var reads = 0
+        var writes = 0
+        val client = HttpClient(MockEngine { request ->
+            assertEquals("Bearer token", request.headers[HttpHeaders.Authorization])
+            val query = json(request.body.toByteArray().decodeToString()).str("query").orEmpty()
+            if (query.startsWith("mutation")) {
+                writes++
+                assertTrue(expectWrite)
+                assertTrue(query.contains("SaveMediaListEntry(id: 80, progress: 13)"))
+                assertFalse(query.contains("status"))
+                assertFalse(query.contains("score"))
+                assertFalse(query.contains("notes"))
+                respondJson("""{"data":{"SaveMediaListEntry":{"id":80,"userId":1,"mediaId":42,"progress":13,"updatedAt":6}}}""")
+            } else {
+                reads++
+                val revision = if (reads == 1) 4 else secondRevision
+                respondJson("""{"data":{"Viewer":{"id":$viewer},"MediaList":{"id":$firstEntry,"userId":1,"mediaId":42,"progress":$firstProgress,"updatedAt":$revision}}}""")
+            }
+        })
+        try {
+            val api = TrackingAccountApi(client, configs)
+            val written = api.reportAniListProgress(TrackingSession(2, "token", userId = "1"), 42, 80, target) {
+                !staleBeforeWrite || reads == 0
+            }
+            assertEquals(expectWrite, written)
+            assertEquals(expectReads, reads)
+            assertEquals(if (expectWrite) 1 else 0, writes)
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
     fun `manual tracking creates entries in every service and an absent rating remains unrated`() = runTest {
         for (service in 1..7) {
             val calls = mutableListOf<String>()

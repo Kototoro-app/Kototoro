@@ -240,6 +240,20 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
         return snapshot.copy(completedSeriesEpisodes = count)
     }
 
+    /** Reader-generated reports can only advance the existing list entry for this account. */
+    suspend fun reportAniListProgress(
+        session: TrackingSession,
+        mediaId: Int,
+        entryId: Int,
+        progress: Int,
+        stillCurrent: suspend () -> Boolean,
+    ): Boolean {
+        if (entryId <= 0 || progress !in 1..100_000 || !stillCurrent()) return false
+        val expected = readAniListProgress(session, mediaId) ?: return false
+        if (expected.entryId != entryId || progress <= expected.progress) return false
+        return advanceAniListProgress(session, mediaId, expected, progress, stillCurrent)
+    }
+
     /** Best-effort check, not a server CAS. Address the existing entry by ID and only write progress. */
     suspend fun advanceAniListProgress(
         session: TrackingSession,
