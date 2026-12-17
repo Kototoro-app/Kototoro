@@ -1,7 +1,9 @@
 package org.skepsun.kototoro.search.ui.compose
 
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
@@ -11,6 +13,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -18,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
@@ -25,9 +30,11 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
+import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.prefs.ListMode
 import org.skepsun.kototoro.core.ui.compose.ImmersiveEdge
 import org.skepsun.kototoro.core.ui.compose.ImmersiveEdgeBlur
@@ -78,7 +85,11 @@ internal fun SearchContentTopBar(
     onClearActiveQuery: () -> Unit,
     onQuickFilterOptionClick: (ListFilterOption) -> Unit,
     onToggleTag: (ContentTag, Boolean) -> Unit,
-    onJumpToPage: (() -> Unit)? = null,
+    currentPage: Int? = null,
+    pageControlsEnabled: Boolean = true,
+    showPreviousPage: Boolean = false,
+    onLoadPreviousPage: () -> Unit = {},
+    onJumpToPage: () -> Unit = {},
     edgeBackdrop: Backdrop? = null,
     pinnedRowModifier: Modifier = Modifier,
 ) {
@@ -173,7 +184,6 @@ internal fun SearchContentTopBar(
                         onFilterClick = onFilterClick,
                         onResetFilterClick = onResetFilterClick,
                         onSettingsClick = onSettingsClick,
-                        onJumpToPage = onJumpToPage,
                         onListModeChange = onListModeChange,
                         onGridSizeChange = onGridSizeChange,
                         onShowDisplayOptionsSheet = { showDisplayOptionsSheet = true }
@@ -198,6 +208,25 @@ internal fun SearchContentTopBar(
             }
 
             if (!searchMode) {
+                if (currentPage != null) {
+                    Row(
+                        modifier = pinnedRowModifier
+                            .fillMaxWidth()
+                            .height(SourcePageControlsHeight)
+                            .padding(horizontal = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TextButton(onClick = onJumpToPage, enabled = pageControlsEnabled) {
+                            Text(stringResource(R.string.source_current_page, currentPage))
+                        }
+                        if (showPreviousPage) {
+                            TextButton(onClick = onLoadPreviousPage, enabled = pageControlsEnabled) {
+                                Text(stringResource(R.string.source_load_previous_page))
+                            }
+                        }
+                    }
+                }
                 if (quickFilter != null) {
                     QuickFilterPinnedRow(
                         modifier = pinnedRowModifier,
@@ -221,3 +250,5 @@ internal fun SearchContentTopBar(
     }
 }
 
+
+internal val SourcePageControlsHeight = 48.dp

@@ -4704,6 +4704,9 @@
     <string name="video_auto_picture_in_picture">自動進入子母畫面</string>
     <string name="reader_translation_retry_enabled">自動重試翻譯</string>
     <string name="reader_translation_retry_enabled_summary">遇到暫時性錯誤時最多重試兩次。服務商可能會對每次請求收費。</string>
+    <string name="source_current_page">第 %1$d 頁</string>
+    <string name="source_load_previous_page">載入上一頁</string>
+    <string name="source_previous_page_unavailable">無法載入上一頁，已保留目前結果。</string>
     <string name="source_jump_to_page">跳轉到指定頁</string>
     <string name="source_jump_page_number">頁碼</string>
     <string name="source_jump_action">跳轉</string>
