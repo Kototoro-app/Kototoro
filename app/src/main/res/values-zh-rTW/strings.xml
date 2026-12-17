@@ -4743,6 +4743,16 @@
     <string name="tracking_manage_language_filter">語言：%1$s</string>
     <string name="tracking_manage_source_count">%1$d 個符合的來源</string>
     <string name="tracking_manage_select_filtered">全選目前結果</string>
+    <string name="tracking_manage_selected_count">已選 %1$d</string>
+    <string name="tracking_manage_batch_settings">批次設定</string>
+    <string name="tracking_manage_batch_scope">本次範圍</string>
+    <string name="tracking_manage_scope_separator">、</string>
+    <string name="tracking_manage_reset_title">將已選的 %1$d 個來源恢復為預設值？</string>
+    <string name="tracking_manage_enable_title">為已選的 %1$d 個來源開啟自動推薦？</string>
+    <string name="tracking_manage_disable_title">關閉已選的 %1$d 個來源？</string>
+    <string name="tracking_manage_enable_action">開啟自動推薦</string>
+    <string name="tracking_manage_disable_action">關閉自動推薦</string>
+    <string name="tracking_manage_disable_explanation">這些來源不再自動推薦追蹤綁定。仍可手動搜尋與綁定，現有綁定不受影響。</string>
     <string name="tracking_manage_selected">管理已選（%1$d）</string>
     <string name="tracking_manage_no_sources">沒有符合條件的來源</string>
     <string name="tracking_manage_unknown_language">未標註語言</string>

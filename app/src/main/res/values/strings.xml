@@ -5008,6 +5008,16 @@
     <string name="tracking_manage_language_filter">Language: %1$s</string>
     <string name="tracking_manage_source_count">%1$d matching sources</string>
     <string name="tracking_manage_select_filtered">Select all results</string>
+    <string name="tracking_manage_selected_count">%1$d selected</string>
+    <string name="tracking_manage_batch_settings">Batch settings</string>
+    <string name="tracking_manage_batch_scope">Selected sources</string>
+    <string name="tracking_manage_scope_separator">&quot;, &quot;</string>
+    <string name="tracking_manage_reset_title">Reset %1$d selected sources to default?</string>
+    <string name="tracking_manage_enable_title">Enable auto-suggestions for %1$d selected sources?</string>
+    <string name="tracking_manage_disable_title">Disable auto-suggestions for %1$d selected sources?</string>
+    <string name="tracking_manage_enable_action">Enable auto-suggestions</string>
+    <string name="tracking_manage_disable_action">Disable auto-suggestions</string>
+    <string name="tracking_manage_disable_explanation">These sources will no longer suggest tracker links automatically. You can still search and link manually, and existing links are kept.</string>
     <string name="tracking_manage_selected">Manage selected (%1$d)</string>
     <string name="tracking_manage_no_sources">No sources match these filters</string>
     <string name="tracking_manage_unknown_language">Unspecified</string>

@@ -27,6 +27,19 @@ class TrackingSuggestionSourceSettingsTest {
             selectedTrackingSuggestionSources(listOf(images, manga), setOf(images.key, video.key)))
     }
 
+    @Test fun batchScopeNamesMatchVisibleTargetsInDisplayOrderAndDistinguishDuplicateTitles() {
+        val visible = listOf(other, manga, images)
+        assertEquals(
+            listOf(other.title, manga.label, images.label),
+            trackingSuggestionBatchSourceNames(visible, setOf(video.key, images.key, manga.key, other.key)),
+        )
+        assertEquals(
+            listOf(manga.title),
+            trackingSuggestionBatchSourceNames(visible, setOf(video.key, manga.key)),
+        )
+        assertEquals(emptyList<String>(), trackingSuggestionBatchSourceNames(visible, setOf(video.key)))
+    }
+
     @Test fun batchUpdatesOnlyTargetedIdsAndClearsTheOppositeOverride() {
         val initial = TrackingSuggestionSourcePolicies(mapOf(images.key to images.label, other.key to other.label), setOf(video.key))
         val enabled = initial.withSources(mapOf(images.key to images.label, manga.key to manga.label), TrackingSuggestionSourcePolicy.ENABLED)
