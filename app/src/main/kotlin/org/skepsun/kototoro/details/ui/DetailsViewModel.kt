@@ -3208,12 +3208,13 @@ class DetailsViewModel @Inject constructor(
         observedTrackingLinks,
         authorizedTrackingServices,
     ) { workId, (branch, _), isWork, links, authorized ->
+        val type = bindingType()
         if (!isWork || workId == null || ScrobblerService.ANILIST !in authorized ||
-            bindingType() !in setOf(ContentType.MANGA, ContentType.NOVEL)) return@combine null
+            type !in setOf(ContentType.MANGA, ContentType.NOVEL, ContentType.VIDEO)) return@combine null
         val mediaId = links.filter { it.service == ScrobblerService.ANILIST.id && it.mangaId == workId }
             .singleOrNull()?.takeIf { it.isManual }?.remoteId?.takeIf { it in 1..Int.MAX_VALUE.toLong() }
             ?: return@combine null
-        val target = AniListDetailsProgressGateway.Target(workId, mediaId.toInt(), branch)
+        val target = AniListDetailsProgressGateway.Target(workId, mediaId.toInt(), branch, episodes = type == ContentType.VIDEO)
         runCatchingCancellable { target.takeIf { aniListProgressGateway.supports(it) } }.getOrNull()
     }.stateIn(viewModelScope + Dispatchers.IO, SharingStarted.WhileSubscribed(stopTimeoutMillis = 5000), null)
 

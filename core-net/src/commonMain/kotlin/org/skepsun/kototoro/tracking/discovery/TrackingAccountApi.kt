@@ -208,18 +208,36 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
         }
     }
 
-    data class AniListProgressSnapshot(val entryId: Int, val progress: Int, val revision: Int)
+    data class AniListProgressSnapshot(
+        val entryId: Int,
+        val progress: Int,
+        val revision: Int,
+        val completedSeriesEpisodes: Int? = null,
+    )
 
     /** Unlike the generic catalog view, malformed progress is never normalized to zero. */
-    suspend fun readAniListProgress(session: TrackingSession, mediaId: Int): AniListProgressSnapshot? {
+    suspend fun readAniListProgress(
+        session: TrackingSession,
+        mediaId: Int,
+        verifyEpisodes: Boolean = false,
+    ): AniListProgressSnapshot? {
         val userId = aniListProgressUser(session, mediaId)
+        val media = if (verifyEpisodes) " Media(id: $mediaId, type: ANIME) { id type format status episodes }" else ""
         val response = graphql(
-            "query { Viewer { id } MediaList(userId: $userId, mediaId: $mediaId) { id userId mediaId progress updatedAt } }",
+            "query { Viewer { id } MediaList(userId: $userId, mediaId: $mediaId) { id userId mediaId progress updatedAt }$media }",
             session, allowMissing = true,
         )
         if ((response["Viewer"] as? JsonObject)?.integer("id") != userId) return null
         val row = response["MediaList"] as? JsonObject ?: return null
-        return row.aniListProgressSnapshot(userId, mediaId)
+        val snapshot = row.aniListProgressSnapshot(userId, mediaId) ?: return null
+        if (!verifyEpisodes) return snapshot
+        val series = response["Media"] as? JsonObject ?: return null
+        fun mediaText(key: String) = (series[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        if (series.integer("id") != mediaId || mediaText("type") != "ANIME" ||
+            mediaText("format") !in setOf("TV", "TV_SHORT") || mediaText("status") != "FINISHED"
+        ) return null
+        val count = series.integer("episodes")?.takeIf { it in 2..100_000 && snapshot.progress <= it } ?: return null
+        return snapshot.copy(completedSeriesEpisodes = count)
     }
 
     /** Best-effort check, not a server CAS. Address the existing entry by ID and only write progress. */
@@ -232,7 +250,10 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
     ): Boolean {
         val userId = aniListProgressUser(session, mediaId)
         require(progress > expected.progress && progress <= 100_000)
-        if (readAniListProgress(session, mediaId) != expected || !stillCurrent()) return false
+        if (expected.completedSeriesEpisodes?.let { progress > it } == true ||
+            readAniListProgress(session, mediaId, expected.completedSeriesEpisodes != null) != expected ||
+            !stillCurrent()
+        ) return false
         val entryId = expected.entryId
         val result = graphql(
             "mutation { SaveMediaListEntry(id: $entryId, progress: $progress) { id userId mediaId progress updatedAt } }",

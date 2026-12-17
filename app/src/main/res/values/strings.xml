@@ -5043,4 +5043,10 @@
     <string name="details_anilist_sync_uploaded">AniList updated to chapter %1$d.</string>
     <string name="details_anilist_sync_missing">Could not verify progress for this AniList entry. Check that it is on your AniList.</string>
     <string name="details_anilist_sync_held">No changes made. The chapter numbering or progress could not be reconciled safely.</string>
+    <string name="details_anilist_episode_review_import">Local: %1$d episodes. AniList: %2$d episodes. If these are the same season, mark through episode %3$d here? Your resume position will not change.</string>
+    <string name="details_anilist_episode_review_upload">Local: %1$d episodes. AniList: %2$d episodes. If these are the same season, update AniList through episode %3$d?</string>
+    <string name="details_anilist_episode_aligned">Both sides match at %1$d episodes.</string>
+    <string name="details_anilist_episode_imported">AniList progress imported through episode %1$d. Your resume position is unchanged.</string>
+    <string name="details_anilist_episode_uploaded">AniList updated through episode %1$d.</string>
+    <string name="details_anilist_episode_unavailable">Sync requires a linked entry for a finished AniList TV anime and matching episode counts. Nothing changed.</string>
 </resources>

@@ -230,8 +230,11 @@ fun MetadataSourceSheet(
                     ) {
                         Text(stringResource(R.string.details_anilist_sync_progress))
                     }
-                    val status = syncFeedback?.let { aniListSyncResultText(it.result) }
-                        ?: aniListImportedCompletion?.let { stringResource(R.string.details_anilist_sync_imported, it) }
+                    val status = syncFeedback?.let { aniListSyncResultText(it.result, syncTarget.episodes) }
+                        ?: aniListImportedCompletion?.let { stringResource(
+                            if (syncTarget.episodes) R.string.details_anilist_episode_imported else R.string.details_anilist_sync_imported,
+                            it,
+                        ) }
                     if (status != null) {
                         Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -251,10 +254,12 @@ fun MetadataSourceSheet(
                 text = {
                     Text(
                         stringResource(
-                            if (proposal.direction == TrackingProgressDirection.TO_LOCAL) {
-                                R.string.details_anilist_sync_review_import
-                            } else {
-                                R.string.details_anilist_sync_review_upload
+                            when {
+                                syncTarget.episodes && proposal.direction == TrackingProgressDirection.TO_LOCAL ->
+                                    R.string.details_anilist_episode_review_import
+                                syncTarget.episodes -> R.string.details_anilist_episode_review_upload
+                                proposal.direction == TrackingProgressDirection.TO_LOCAL -> R.string.details_anilist_sync_review_import
+                                else -> R.string.details_anilist_sync_review_upload
                             },
                             localProgress,
                             remoteProgress,
@@ -301,17 +306,27 @@ fun MetadataSourceSheet(
 }
 
 @Composable
-private fun aniListSyncResultText(result: AniListSyncResult?): String = when (result) {
+private fun aniListSyncResultText(result: AniListSyncResult?, episodes: Boolean): String = when (result) {
     null -> stringResource(R.string.details_anilist_sync_failed)
     AniListSyncResult.Stale -> stringResource(R.string.details_anilist_sync_stale)
-    is AniListSyncResult.InSync -> stringResource(R.string.details_anilist_sync_aligned, result.progress)
+    is AniListSyncResult.InSync -> stringResource(
+        if (episodes) R.string.details_anilist_episode_aligned else R.string.details_anilist_sync_aligned, result.progress,
+    )
     is AniListSyncResult.Advanced -> stringResource(
-        if (result.direction == TrackingProgressDirection.TO_LOCAL) R.string.details_anilist_sync_imported
-        else R.string.details_anilist_sync_uploaded,
+        when {
+            episodes && result.direction == TrackingProgressDirection.TO_LOCAL -> R.string.details_anilist_episode_imported
+            episodes -> R.string.details_anilist_episode_uploaded
+            result.direction == TrackingProgressDirection.TO_LOCAL -> R.string.details_anilist_sync_imported
+            else -> R.string.details_anilist_sync_uploaded
+        },
         result.progress,
     )
     is AniListSyncResult.Held -> when (result.reason) {
-        TrackingProgressHoldReason.UNKNOWN_PROGRESS -> stringResource(R.string.details_anilist_sync_missing)
+        TrackingProgressHoldReason.UNKNOWN_PROGRESS, TrackingProgressHoldReason.UNVERIFIED_MAPPING -> stringResource(
+            if (episodes) R.string.details_anilist_episode_unavailable else
+                if (result.reason == TrackingProgressHoldReason.UNKNOWN_PROGRESS) R.string.details_anilist_sync_missing
+                else R.string.details_anilist_sync_held,
+        )
         else -> stringResource(R.string.details_anilist_sync_held)
     }
 }

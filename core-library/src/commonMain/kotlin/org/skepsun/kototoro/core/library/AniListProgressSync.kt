@@ -14,7 +14,7 @@ import org.skepsun.kototoro.tracking.domain.planTrackingProgress
 /** The mapping scope includes the exact source branch and numbering rules. */
 data class AniListProgressBinding(val localWorkId: Long, val accountId: Int, val mediaId: Int, val mappingScope: String)
 data class AniListProgressBaselineKey(val binding: AniListProgressBinding, val listEntryId: Int)
-data class LocalTrackingProgress(val count: Int, val revision: String)
+data class LocalTrackingProgress(val count: Int, val revision: String, val episodeCount: Int? = null)
 
 interface AniListLocalProgressStore {
     /** Null for a stale/disabled binding, switched account or unknown mapping. Zero must be explicit. */
@@ -67,9 +67,14 @@ class AniListProgressSync(private val api: TrackingAccountApi, private val store
     ): AniListSyncResult = mutex.withLock {
         require(binding.accountId > 0 && session.userId.toIntOrNull() == binding.accountId && binding.mappingScope.isNotBlank())
         val local = store.observe(binding)
-        val remote = if (local == null) null else api.readAniListProgress(session, binding.mediaId)
+        val remote = if (local == null) null else api.readAniListProgress(session, binding.mediaId, local.episodeCount != null)
         val observed = TrackingProgressPair(local?.count, remote?.progress)
-        if (local == null || remote == null) return@withLock AniListSyncResult.Held(TrackingProgressHoldReason.UNKNOWN_PROGRESS, observed)
+        if (local == null || remote == null) {
+            return@withLock AniListSyncResult.Held(TrackingProgressHoldReason.UNKNOWN_PROGRESS, observed)
+        }
+        if (local.episodeCount != remote.completedSeriesEpisodes) {
+            return@withLock AniListSyncResult.Held(TrackingProgressHoldReason.UNVERIFIED_MAPPING, observed)
+        }
         val key = AniListProgressBaselineKey(binding, remote.entryId)
         val baseline = store.readBaseline(key)
         val canImport = remote.progress > local.count && store.canImport(binding, remote.progress)
@@ -91,7 +96,7 @@ class AniListProgressSync(private val api: TrackingAccountApi, private val store
                 store.saveBaseline(key, decision.progress)
                 AniListSyncResult.InSync(decision.progress)
             }
-            is TrackingProgressDecision.Advance -> if (requireConfirmation) {
+            is TrackingProgressDecision.Advance -> if (requireConfirmation || local.episodeCount != null) {
                 AniListSyncResult.Held(
                     TrackingProgressHoldReason.CONFIRMATION_REQUIRED,
                     observed,
@@ -126,8 +131,9 @@ class AniListProgressSync(private val api: TrackingAccountApi, private val store
             TrackingProgressDirection.TO_TRACKER -> api.advanceAniListProgress(session, binding.mediaId, remote, target) {
                 store.observe(binding) == local
             }
-            TrackingProgressDirection.TO_LOCAL -> api.readAniListProgress(session, binding.mediaId) == remote &&
-                store.importCompletion(binding, local, target)
+            TrackingProgressDirection.TO_LOCAL ->
+                api.readAniListProgress(session, binding.mediaId, remote.completedSeriesEpisodes != null) == remote &&
+                    store.importCompletion(binding, local, target)
         }
         if (!applied || store.observe(binding)?.count != target) return AniListSyncResult.Stale
         store.saveBaseline(AniListProgressBaselineKey(binding, remote.entryId), target)

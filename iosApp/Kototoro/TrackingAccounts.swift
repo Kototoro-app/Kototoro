@@ -686,10 +686,15 @@ struct TrackingProgressView: View {
                         }
                         .disabled(saving)
                         .accessibilityIdentifier("tracking.syncAniListProgress")
-                        LabeledContent("本地已读章节", value: String(completionCount))
+                        LabeledContent(content.mediaKind == "VIDEO" ? String(localized: "本地已看集数") :
+                            String(localized: "本地已读章节"), value: String(completionCount))
                         if let syncNotice { Text(syncNotice).font(.footnote).foregroundStyle(.secondary) }
                     } footer: {
-                        Text("只同步已读章数，不移动续读位置。")
+                        if content.mediaKind == "VIDEO" {
+                            Text("只同步已看集数，不移动续播位置。仅支持分集可以对应的已完结动画。")
+                        } else {
+                            Text("只同步已读章数，不移动续读位置。")
+                        }
                     }
                 }
                 Section {
@@ -764,7 +769,11 @@ struct TrackingProgressView: View {
             }
             Button("取消", role: .cancel) { syncReport = nil }
         } message: { report in
-            Text("本地：第 \(report.localCount) 章 · AniList：第 \(report.remoteCount) 章")
+            if content.mediaKind == "VIDEO" {
+                Text("本地：\(report.localCount) 集 · AniList：\(report.remoteCount) 集。请确认两边是同一季。")
+            } else {
+                Text("本地：第 \(report.localCount) 章 · AniList：第 \(report.remoteCount) 章")
+            }
         }
         .confirmationDialog("停止此作品的追踪？", isPresented: $stopping, titleVisibility: .visible) {
             Button("停止追踪", role: .destructive) {
@@ -809,11 +818,13 @@ struct TrackingProgressView: View {
                 syncReport = value
                 showSyncConfirmation = true
             case "imported":
-                syncNotice = String(localized: "已同步到本地：第 \(value.localCount) 章")
+                syncNotice = content.mediaKind == "VIDEO" ? String(localized: "已同步到本地：第 \(value.localCount) 集") :
+                    String(localized: "已同步到本地：第 \(value.localCount) 章")
                 progress = String(value.remoteCount)
                 onSaved()
             case "uploaded":
-                syncNotice = String(localized: "已同步到 AniList：第 \(value.remoteCount) 章")
+                syncNotice = content.mediaKind == "VIDEO" ? String(localized: "已同步到 AniList：第 \(value.remoteCount) 集") :
+                    String(localized: "已同步到 AniList：第 \(value.remoteCount) 章")
                 progress = String(value.remoteCount)
                 onSaved()
             case "same":
@@ -823,7 +834,8 @@ struct TrackingProgressView: View {
             case "reset":
                 syncNotice = String(localized: "检测到进度回退，未覆盖任何记录")
             default:
-                syncNotice = String(localized: "无法确认本地章节与 AniList 的对应关系，未同步")
+                syncNotice = content.mediaKind == "VIDEO" ? String(localized: "无法确认这一季的分集与 AniList 对应，未同步") :
+                    String(localized: "无法确认本地章节与 AniList 的对应关系，未同步")
             }
         } catch { self.error = error.localizedDescription }
     }

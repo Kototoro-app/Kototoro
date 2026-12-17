@@ -7,13 +7,15 @@ import org.skepsun.kototoro.core.db.entity.ChapterEntity
 import org.skepsun.kototoro.core.db.entity.TrackerProgressEntity
 import org.skepsun.kototoro.history.domain.chapterReadProgress
 
-/** Pilot: ascending, contiguous integer chapter numbers on a single explicitly selected branch. */
+/** The selected branch must have ascending, contiguous chapter/episode numbers starting at one. */
 class RoomAniListProgressStore(
     private val database: MangaDatabase,
     private val branch: String?,
+    private val episodes: Boolean = false,
     private val activeAccountId: () -> Int?,
 ) : AniListLocalProgressStore {
-    val mappingScope: String = "strict-chapter-v1:" + (branch?.let { "branch:$it" } ?: "default")
+    val mappingScope: String = (if (episodes) "strict-episode-v1:" else "strict-chapter-v1:") +
+        (branch?.let { "branch:$it" } ?: "default")
 
     override suspend fun observe(binding: AniListProgressBinding): LocalTrackingProgress? =
         transaction { snapshot(binding)?.observed }
@@ -50,11 +52,13 @@ class RoomAniListProgressStore(
     private suspend fun snapshot(binding: AniListProgressBinding): Snapshot? {
         if (binding.mappingScope != mappingScope || activeAccountId() != binding.accountId) return null
         val work = database.getMangaDao().find(binding.localWorkId)?.manga ?: return null
-        if (work.contentType !in setOf("MANGA", "NOVEL")) return null
+        if (episodes && work.contentType != "VIDEO" ||
+            !episodes && work.contentType !in setOf("MANGA", "NOVEL")
+        ) return null
         val link = database.getTrackingSiteDao().findLinksByManga(ANILIST, binding.localWorkId).singleOrNull() ?: return null
         if (!link.isManual || link.remoteId != binding.mediaId.toLong()) return null
         val chapters = database.getChaptersDao().findAll(binding.localWorkId).filter { it.branch == branch }
-        if (chapters.isEmpty() || chapters.size > 100_000 ||
+        if (chapters.size !in (if (episodes) 2 else 1)..100_000 ||
             chapters.withIndex().any { (i, chapter) -> chapter.number != (i + 1).toFloat() }) return null
         val scope = listOf(binding.accountId, binding.mediaId, link.createdAt, mappingScope).joinToString(":")
         val state = database.getTrackerProgressDao().find(binding.localWorkId, scope)
@@ -77,7 +81,9 @@ class RoomAniListProgressStore(
             append(state.importedCount)
             chapters.forEach { append(':'); append(it.chapterId) }
         }
-        return Snapshot(state, chapters, LocalTrackingProgress(maxOf(finished, state.importedCount), revision))
+        return Snapshot(state, chapters, LocalTrackingProgress(
+            maxOf(finished, state.importedCount), revision, chapters.size.takeIf { episodes },
+        ))
     }
 
     private suspend fun <T> transaction(block: suspend () -> T): T =

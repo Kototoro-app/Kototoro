@@ -4993,4 +4993,10 @@
     <string name="details_anilist_sync_uploaded">AniList 已更新至第 %1$d 章。</string>
     <string name="details_anilist_sync_missing">无法验证 AniList 条目的进度，请确认它已加入你的 AniList 清单。</string>
     <string name="details_anilist_sync_held">未改动。章节编号或进度无法安全同步。</string>
+    <string name="details_anilist_episode_review_import">本地：%1$d 集。AniList：%2$d 集。如两边是同一季，要将本地已看进度更新到第 %3$d 集吗？不改变续播位置。</string>
+    <string name="details_anilist_episode_review_upload">本地：%1$d 集。AniList：%2$d 集。如两边是同一季，要将 AniList 的进度更新到第 %3$d 集吗？</string>
+    <string name="details_anilist_episode_aligned">两边的进度一致：%1$d 集。</string>
+    <string name="details_anilist_episode_imported">已导入 AniList 至第 %1$d 集，续播位置不变。</string>
+    <string name="details_anilist_episode_uploaded">AniList 已更新至第 %1$d 集。</string>
+    <string name="details_anilist_episode_unavailable">需要绑定已完结的 AniList TV 动画，且分集数一致。未作改动。</string>
 </resources>

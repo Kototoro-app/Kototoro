@@ -52,6 +52,25 @@ class RoomAniListProgressStoreTest {
         assertNull(f.db.getHistoryDao().findIncludingDeleted(42))
     }
 
+    @Test fun episodeMappingIsSeparateAndRejectsSingleOrMisnumberedLists() = fixture { f ->
+        val work = assertNotNull(f.db.getMangaDao().find(42)?.manga)
+        f.db.getMangaDao().upsert(work.copy(contentType = "VIDEO"))
+        val videoStore = RoomAniListProgressStore(f.db, null, episodes = true) { f.account }
+        val videoBinding = f.binding.copy(mappingScope = videoStore.mappingScope)
+        val original = f.history(0.5f)
+        f.db.getHistoryDao().upsert(original)
+        val observed = assertNotNull(videoStore.observe(videoBinding))
+        assertEquals(4, observed.episodeCount)
+        assertEquals(2, observed.count)
+        assertNull(f.store.observe(f.binding))
+        assertTrue(videoStore.importCompletion(videoBinding, observed, 3))
+        assertEquals(original, f.db.getHistoryDao().find(42))
+        f.chapters(listOf(1f))
+        assertNull(videoStore.observe(videoBinding))
+        f.chapters(listOf(13f, 14f, 15f, 16f))
+        assertNull(videoStore.observe(videoBinding))
+    }
+
     @Test fun importingCompletionDoesNotMoveResumeOrChangeHistoryTimestamp() = fixture { f ->
         val original = f.history(0.4f)
         f.db.getHistoryDao().upsert(original)

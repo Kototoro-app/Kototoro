@@ -64,13 +64,13 @@ class AniListDetailsProgressGateway @Inject constructor(
         }
     }
 
-    data class Target(val workId: Long, val mediaId: Int, val branch: String?)
+    data class Target(val workId: Long, val mediaId: Int, val branch: String?, val episodes: Boolean = false)
 
     private fun binding(target: Target, account: Account, mappingScope: String): AniListProgressBinding =
         AniListProgressBinding(target.workId, account.id, target.mediaId, mappingScope)
 
     private fun store(target: Target, expected: Account, isCurrentTarget: () -> Boolean = { true }): RoomAniListProgressStore =
-        RoomAniListProgressStore(database, target.branch) {
+        RoomAniListProgressStore(database, target.branch, episodes = target.episodes) {
             expected.id.takeIf { isCurrentTarget() && account() == expected }
         }
 

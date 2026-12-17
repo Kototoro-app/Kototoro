@@ -50,6 +50,51 @@ class AniListProgressSyncTest {
         assertEquals(listOf("SaveMediaListEntry(id: 81, progress: 6)"), f.mutations)
     }
 
+    @Test fun finishedSeriesRequiresEqualEpisodeCountsAndExplicitConsentInBothDirections() = fixture { f ->
+        f.episodes = 12
+        f.store.local = LocalTrackingProgress(3, "initial", 12)
+        assertEquals(AniListSyncResult.InSync(3), f.sync())
+        f.remote = 5
+        val pull = assertIs<AniListSyncResult.Held>(f.sync())
+        assertEquals(TrackingProgressHoldReason.CONFIRMATION_REQUIRED, pull.reason)
+        assertEquals(0, f.store.imports)
+        assertEquals(AniListSyncResult.Advanced(TrackingProgressDirection.TO_LOCAL, 5), f.confirm(assertNotNull(pull.proposal)))
+        f.store.local = LocalTrackingProgress(6, "advanced", 12)
+        val push = assertIs<AniListSyncResult.Held>(f.sync())
+        assertEquals(TrackingProgressHoldReason.CONFIRMATION_REQUIRED, push.reason)
+        assertTrue(f.mutations.isEmpty())
+        assertEquals(AniListSyncResult.Advanced(TrackingProgressDirection.TO_TRACKER, 6), f.confirm(assertNotNull(push.proposal)))
+        assertEquals(listOf("SaveMediaListEntry(id: 81, progress: 6)"), f.mutations)
+    }
+
+    @Test fun unmappedMoviesAiringAnimeAndMismatchedEpisodeCountsNeverWrite() = fixture { f ->
+        f.store.local = LocalTrackingProgress(3, "initial", 12)
+        f.remote = 8
+        f.episodes = 13
+        assertEquals(TrackingProgressHoldReason.UNVERIFIED_MAPPING, assertIs<AniListSyncResult.Held>(f.sync()).reason)
+        f.episodes = 12
+        f.mediaFormat = "MOVIE"
+        assertNull(assertIs<AniListSyncResult.Held>(f.sync()).proposal)
+        f.mediaFormat = "TV"
+        f.mediaStatus = "RELEASING"
+        assertNull(assertIs<AniListSyncResult.Held>(f.sync()).proposal)
+        f.mediaStatus = "FINISHED"
+        f.remote = 13
+        assertNull(assertIs<AniListSyncResult.Held>(f.sync()).proposal)
+        assertTrue(f.mutations.isEmpty())
+        assertEquals(0, f.store.imports)
+        assertNull(f.store.baseline)
+    }
+
+    @Test fun changingEpisodeCountAfterPreviewRejectsStaleWrite() = fixture { f ->
+        f.episodes = 12
+        f.store.local = LocalTrackingProgress(6, "initial", 12)
+        val proposal = assertNotNull(assertIs<AniListSyncResult.Held>(f.sync()).proposal)
+        f.episodes = 13
+        assertEquals(AniListSyncResult.Stale, f.confirm(proposal))
+        assertTrue(f.mutations.isEmpty())
+    }
+
     @Test fun firstPullNeedsExplicitConfirmationAndCannotBeReplayed() = fixture { f ->
         f.remote = 8
         val choice = assertNotNull(assertIs<AniListSyncResult.Held>(f.sync()).proposal)
@@ -138,6 +183,9 @@ class AniListProgressSyncTest {
         var remote: Int? = 3
         var malformed = false
         var viewer = 7
+        var episodes: Int? = null
+        var mediaFormat = "TV"
+        var mediaStatus = "FINISHED"
         var reads = 0
         var replaceOnRead: Int? = null
         var disableOnRead: Int? = null
@@ -164,12 +212,15 @@ class AniListProgressSyncTest {
                 """{"id":$entry,"userId":7,"mediaId":42,"progress":$progress,"updatedAt":100}"""
             } ?: "null"
             val viewerField = if (mutation) "" else """"Viewer":{"id":$viewer},"""
-            respond("""{"data":{$viewerField"$field":$row}}""", headers = headersOf(HttpHeaders.ContentType, "application/json"))
+            val media = if (query.contains("Media(id: 42, type: ANIME)")) {
+                ""","Media":{"id":42,"type":"ANIME","format":"$mediaFormat","status":"$mediaStatus","episodes":$episodes}"""
+            } else ""
+            respond("""{"data":{$viewerField"$field":$row$media}}""", headers = headersOf(HttpHeaders.ContentType, "application/json"))
         })
         private val bridge = AniListProgressSync(TrackingAccountApi(client, emptyMap()), store)
         private val session = TrackingSession(2, "test-token", userId = "7")
         suspend fun sync() = bridge.sync(AniListProgressBinding(18, 7, 42, "main"), session)
-    suspend fun preview() = bridge.preview(AniListProgressBinding(18, 7, 42, "main"), session)
+        suspend fun preview() = bridge.preview(AniListProgressBinding(18, 7, 42, "main"), session)
         suspend fun confirm(choice: AniListAdvanceProposal) = bridge.confirmAdvance(choice, session)
         override fun close() = client.close()
     }
@@ -185,7 +236,7 @@ class AniListProgressSyncTest {
         override suspend fun importCompletion(binding: AniListProgressBinding, expected: LocalTrackingProgress, target: Int): Boolean {
             if (local != expected) return false
             imports++
-            local = LocalTrackingProgress(target, "imported")
+            local = LocalTrackingProgress(target, "imported", expected.episodeCount)
             return true
         }
         override suspend fun readBaseline(key: AniListProgressBaselineKey) = baselines[key]

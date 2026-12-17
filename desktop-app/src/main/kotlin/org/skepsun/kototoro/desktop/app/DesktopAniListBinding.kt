@@ -20,11 +20,12 @@ import org.skepsun.kototoro.core.source.SourceContent
 import org.skepsun.kototoro.tracking.discovery.PublicTrackingSite
 import org.skepsun.kototoro.tracking.discovery.TrackingMetadata
 
-private val aniListMangaUrl = Regex("""https://anilist\.co/manga/([1-9][0-9]{0,9})(?:/[A-Za-z0-9_-]*)?/?(?:[?#][^\s]*)?""")
+private val aniListCatalogUrl = Regex("""https://anilist\.co/(manga|anime)/([1-9][0-9]{0,9})(?:/[A-Za-z0-9_-]*)?/?(?:[?#][^\s]*)?""")
 
 /** Only extract the catalog ID; never send a request to the pasted URL. */
-internal fun desktopAniListMangaId(input: String): Long? =
-    aniListMangaUrl.matchEntire(input.trim())?.groupValues?.get(1)?.toLongOrNull()
+internal fun desktopAniListCatalogId(input: String, episodes: Boolean = false): Long? =
+    aniListCatalogUrl.matchEntire(input.trim())?.groupValues
+        ?.takeIf { it[1] == if (episodes) "anime" else "manga" }?.get(2)?.toLongOrNull()
         ?.takeIf { it in 1L..Int.MAX_VALUE.toLong() }
 
 @Composable
@@ -65,7 +66,7 @@ internal fun DesktopAniListBinding(controller: DesktopController, content: Sourc
                 title = { Text(desktopText(if (candidate == null) "tracker.link.open" else "tracker.link.confirm")) },
                 text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (candidate == null) {
-                        Text(desktopText("tracker.link.explain"))
+                        Text(desktopText(if (content.source.contentType == "VIDEO") "tracker.link.animeExplain" else "tracker.link.explain"))
                         OutlinedTextField(
                             value = input,
                             onValueChange = { input = it.take(512); errorKey = null },
@@ -108,7 +109,7 @@ internal fun DesktopAniListBinding(controller: DesktopController, content: Sourc
                                 if (done) dismiss()
                             }
                         },
-                        enabled = !busy && linked == false && (candidate != null || desktopAniListMangaId(input) != null),
+                        enabled = !busy && linked == false && (candidate != null || desktopAniListCatalogId(input, content.source.contentType == "VIDEO") != null),
                     ) { Text(desktopText(when {
                         busy -> "tracker.progress.busy"
                         candidate == null -> "tracker.link.preview"
@@ -128,6 +129,6 @@ private fun TrackingMetadata.desktopLinkEntity(): TrackingSiteItemEntity {
         primaryTitle = null, secondaryTitle = null, rating = score, scoreMax = scoreMax,
         rank = null, summary = null, progressText = null, updatedAtText = null, tags = null,
         year = year, authors = null, coverUrl = coverUrl, totalEpisodes = totalChapters,
-        publishDate = releaseDate, siteUrl = "https://anilist.co/manga/$remoteId", cachedAt = now, updatedAt = now,
+        publishDate = releaseDate, siteUrl = "https://anilist.co/${if (mediaKind == "VIDEO") "anime" else "manga"}/$remoteId", cachedAt = now, updatedAt = now,
     )
 }

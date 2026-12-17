@@ -39,8 +39,12 @@ reading history, reading statistics and Drive/LAN payloads. The stored state is 
 manual binding, authenticated account, remote work, binding date and branch numbering. The pilot
 accepts only manga/novel chapters in an explicitly selected branch whose stored order is a
 contiguous integer sequence from 1. Unknown numbering, unavailable details, split-book history,
-deleted history and stale positions fail closed. Video and other numbering models are not enabled
-by this store; each needs a completion adapter that knows its own numbering and resume semantics.
+deleted history and stale positions fail closed. A separate video scope supports a manually
+bound, finished AniList TV/TV Short anime with a known total of at least two episodes. The
+selected local branch must have exactly that total, numbered 1 through N in stored order.
+The user confirms it is the same season before every advance. Airing anime, movies, missing
+episode totals, season-offset numbering, mismatched counts, and unverified mappings are not
+synchronized. The imported count is not a playback event and does not change resume seconds.
 
 ### Client pilot behavior
 
@@ -50,6 +54,7 @@ Display the recorded local completion separately from the precise resume positio
 mismatch or concurrent advancement, offer only an explicitly confirmed forward move, with both
 counts visible; cancelling keeps both untouched. A regression/reset is reported without applying it.
 The confirmation snapshot includes the exact binding and both observed sides; it expires on change
-rather than persisting as a queued write. Desktop still needs its own authenticated tracker account
-entry point; its existing Windows Credential Manager/macOS Keychain/Linux Secret Service backend
-can isolate the AniList credential by profile without placing it in backups.
+rather than persisting as a queued write. Desktop always previews a change before writes and
+can confirm an exact AniList URL as a local binding. Its account entry point stores its AniList
+token separately by profile in Windows Credential Manager, macOS Keychain or Linux Secret Service;
+credentials are not included in backups.

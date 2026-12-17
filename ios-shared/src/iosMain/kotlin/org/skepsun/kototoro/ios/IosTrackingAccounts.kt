@@ -52,7 +52,11 @@ class IosTrackingProgress internal constructor(internal val value: TrackingEntry
 }
 
 /** The Swift UI can present but cannot reconstruct or change an approval snapshot. */
-class IosAniListProgressConsent internal constructor(internal val branch: String?, internal val value: AniListAdvanceProposal) {
+class IosAniListProgressConsent internal constructor(
+    internal val branch: String?,
+    internal val episodes: Boolean,
+    internal val value: AniListAdvanceProposal,
+) {
     val towardLocal: Boolean get() = value.direction == TrackingProgressDirection.TO_LOCAL
     val target: Int get() = value.target
 }
@@ -421,12 +425,12 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
     /** Deliberately manual: existing automatic uploads do not call this coordinator. */
     @Throws(Exception::class)
     suspend fun syncAniListProgress(content: IosSourceContent, item: IosTrackingItem): IosAniListProgressReport {
-        require(item.service == PublicTrackingSite.ANILIST.id && content.mediaKind in listOf("MANGA", "NOVEL") &&
+        require(item.service == PublicTrackingSite.ANILIST.id && content.mediaKind in listOf("MANGA", "NOVEL", "VIDEO") &&
             item.mediaKind == content.mediaKind)
         return authenticated(item.service) { session ->
             val (store, binding, branch) = aniListBinding(content, item, session)
                 ?: return@authenticated IosAniListProgressReport("unavailable")
-            AniListProgressSync(api, store).sync(binding, session).iosReport(branch.value)
+            AniListProgressSync(api, store).sync(binding, session).iosReport(branch.value, content.mediaKind == "VIDEO")
         }
     }
 
@@ -452,25 +456,26 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
     private suspend fun aniListBinding(content: IosSourceContent, item: IosTrackingItem, session: TrackingSession):
         Triple<RoomAniListProgressStore, AniListProgressBinding, AniListBranch>? {
         if (item.service != PublicTrackingSite.ANILIST.id || item.mediaKind != content.mediaKind ||
-            content.mediaKind !in listOf("MANGA", "NOVEL")) return null
+            content.mediaKind !in listOf("MANGA", "NOVEL", "VIDEO")) return null
         val branch = aniListBranch(content.value.id) ?: return null
         val account = session.userId.toIntOrNull()?.takeIf { it > 0 } ?: return null
         val remote = item.value.remoteId.takeIf { it in 1L..Int.MAX_VALUE.toLong() }?.toInt() ?: return null
-        val store = aniListStore(branch.value)
+        val store = aniListStore(branch.value, content.mediaKind == "VIDEO")
         return Triple(store, AniListProgressBinding(content.value.id, account, remote, store.mappingScope), branch)
     }
 
     @Throws(Exception::class)
     suspend fun confirmAniListProgress(consent: IosAniListProgressConsent): IosAniListProgressReport =
         authenticated(PublicTrackingSite.ANILIST.id) { session ->
-            AniListProgressSync(api, aniListStore(consent.branch)).confirmAdvance(consent.value, session).iosReport(consent.branch)
+            AniListProgressSync(api, aniListStore(consent.branch, consent.episodes))
+                .confirmAdvance(consent.value, session).iosReport(consent.branch, consent.episodes)
         }
 
-    private fun aniListStore(branch: String?) = RoomAniListProgressStore(library.database, branch) {
+    private fun aniListStore(branch: String?, episodes: Boolean) = RoomAniListProgressStore(library.database, branch, episodes) {
         sessions[PublicTrackingSite.ANILIST.id]?.userId?.toIntOrNull()
     }
 
-    private fun AniListSyncResult.iosReport(branch: String?): IosAniListProgressReport = when (this) {
+    private fun AniListSyncResult.iosReport(branch: String?, episodes: Boolean): IosAniListProgressReport = when (this) {
         AniListSyncResult.Stale -> IosAniListProgressReport("stale")
         is AniListSyncResult.InSync -> IosAniListProgressReport("same", progress, progress)
         is AniListSyncResult.Advanced -> IosAniListProgressReport(
@@ -479,10 +484,11 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
         is AniListSyncResult.Held -> IosAniListProgressReport(
             when (reason) {
                 TrackingProgressHoldReason.PROGRESS_REDUCED -> "reset"
-                TrackingProgressHoldReason.FIRST_SYNC_MISMATCH, TrackingProgressHoldReason.CHANGED_ON_BOTH_SIDES ->
+                TrackingProgressHoldReason.FIRST_SYNC_MISMATCH, TrackingProgressHoldReason.CHANGED_ON_BOTH_SIDES,
+                TrackingProgressHoldReason.CONFIRMATION_REQUIRED ->
                     if (proposal != null) "review" else "unavailable"
                 else -> "unavailable"
-            }, observed.local ?: -1, observed.remote ?: -1, proposal?.let { IosAniListProgressConsent(branch, it) },
+            }, observed.local ?: -1, observed.remote ?: -1, proposal?.let { IosAniListProgressConsent(branch, episodes, it) },
         )
     }
 

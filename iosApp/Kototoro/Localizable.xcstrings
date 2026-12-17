@@ -1,6 +1,66 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "本地已看集数": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Episodes completed on this device"
+          }
+        }
+      }
+    },
+    "只同步已看集数，不移动续播位置。仅支持分集可以对应的已完结动画。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Syncs completed episodes without moving your resume position. Requires a finished anime with matching episode numbering."
+          }
+        }
+      }
+    },
+    "本地：%lld 集 · AniList：%lld 集。请确认两边是同一季。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local: %1$lld episodes · AniList: %2$lld episodes. Confirm that both are the same season."
+          }
+        }
+      }
+    },
+    "已同步到本地：第 %lld 集": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synced episode %lld to this device"
+          }
+        }
+      }
+    },
+    "已同步到 AniList：第 %lld 集": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synced episode %lld to AniList"
+          }
+        }
+      }
+    },
+    "无法确认这一季的分集与 AniList 对应，未同步": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not verify that this season’s episodes match AniList. Nothing changed."
+          }
+        }
+      }
+    },
     "本地已读章节": {
       "localizations": {
         "en": {
