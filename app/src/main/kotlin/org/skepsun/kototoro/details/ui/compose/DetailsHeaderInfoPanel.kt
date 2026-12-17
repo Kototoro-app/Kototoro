@@ -309,16 +309,34 @@ internal fun TrackingSuggestionRow(
 ) {
     var menuOpen by remember(match) { mutableStateOf(false) }
     var confirming by remember(match) { mutableStateOf(false) }
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(16.dp)
     Surface(modifier.fillMaxWidth(), shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(rememberSafePainter(match.service.iconResId), null, Modifier.size(18.dp), tint = Color.Unspecified)
-                Text(
-                    stringResource(R.string.tracking_suggestion_site, stringResource(match.service.titleResId)),
-                    Modifier.weight(1f), color = MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                )
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val item = match.asCatalogItem()
+                Row(
+                    Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
+                        .tvFocusable(shape = RoundedCornerShape(8.dp), addFocusTarget = false)
+                        .clickable(onClick = onOpenClick),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    TrackingCoverImage(item.coverUrl, null, Modifier.size(40.dp, 56.dp).clip(RoundedCornerShape(6.dp)))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(rememberSafePainter(match.service.iconResId), null, Modifier.size(14.dp), tint = Color.Unspecified)
+                            Text(
+                                stringResource(R.string.tracking_suggestion_site, stringResource(match.service.titleResId)),
+                                color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Text(item.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
                 Box {
                     IconButton(onClick = { menuOpen = true }) {
                         Icon(Icons.Default.MoreVert, stringResource(R.string.more))
@@ -335,20 +353,6 @@ internal fun TrackingSuggestionRow(
                             })
                         }
                     }
-                }
-            }
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                    .tvFocusable(shape = RoundedCornerShape(10.dp), addFocusTarget = false).clickable(onClick = onOpenClick),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                val item = match.asCatalogItem()
-                TrackingCoverImage(item.coverUrl, null, Modifier.size(52.dp, 74.dp).clip(RoundedCornerShape(8.dp)))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(item.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    val info = listOfNotNull(item.mediaType?.takeIf { it.isNotBlank() }, item.startYear?.toString())
-                    if (info.isNotEmpty()) Text(info.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {

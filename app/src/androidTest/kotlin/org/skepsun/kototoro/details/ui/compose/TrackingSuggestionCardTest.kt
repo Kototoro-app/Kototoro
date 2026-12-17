@@ -11,6 +11,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -20,6 +21,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -53,6 +55,7 @@ class TrackingSuggestionCardTest {
         )
         val match = TrackingSiteMatchResult(item.service, item.remoteId, confidence = 1f, title = item.title, catalogItem = item)
         val actions = CopyOnWriteArrayList<String>()
+        val cardHeightPx = AtomicInteger()
         val panel = mutableStateOf(false)
         val second = item.copy(title = "Other match", remoteId = 8L)
         val intent = Intent(context, IdleProbeActivity::class.java).putExtra("scene_recovery", true)
@@ -69,6 +72,7 @@ class TrackingSuggestionCardTest {
                                     match = match, onOpenClick = { actions += "preview" },
                                     onViewAll = { actions += "all"; panel.value = scale == 1f }, onBindClick = { actions += "bind" },
                                     onIgnoreClick = { actions += it.name },
+                                    modifier = Modifier.onSizeChanged { cardHeightPx.set(it.height) },
                                 )
                             }
                             if (panel.value) MetadataSourceSheet(
@@ -87,6 +91,9 @@ class TrackingSuggestionCardTest {
                     }
                 }
             }
+            awaitNode(item.title)
+            val heightDp = cardHeightPx.get() / context.resources.displayMetrics.density
+            assertTrue("Compact card measured ${heightDp}dp", heightDp in 1f..(if (scale == 1f) 124f else 156f))
             click(item.title)
             click(context.getString(R.string.tracking_suggestion_all))
             if (scale == 1f) {
