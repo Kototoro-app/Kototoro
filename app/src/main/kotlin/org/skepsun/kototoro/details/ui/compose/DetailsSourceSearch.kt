@@ -321,7 +321,6 @@ private fun rememberDetailsSourceOverlayGlassPrefs() =
 @Composable
 internal fun MetadataSearchSection(
     section: org.skepsun.kototoro.details.ui.MetadataSearchSectionUiState,
-    isAuthorized: Boolean,
     hasSearched: Boolean,
     onItemClick: (TrackingSiteItem) -> Unit,
     onBindClick: (TrackingSiteItem) -> Unit,
@@ -342,7 +341,7 @@ internal fun MetadataSearchSection(
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
-                text = if (isAuthorized) section.items.size.toString() else stringResource(R.string.sign_in),
+                text = section.items.size.toString(),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurface,
             )
@@ -709,7 +708,7 @@ private fun TrackingSearchResultCard(
 }
 
 @Composable
-private fun TrackingCoverImage(
+internal fun TrackingCoverImage(
     coverUrl: String?,
     contentDescription: String?,
     modifier: Modifier = Modifier,

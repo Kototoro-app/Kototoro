@@ -218,7 +218,7 @@ internal fun DetailsHeader(
     onRemoveLinkedTracking: (org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteMatchResult) -> Unit,
     onBindTrackingSuggestion: (org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteMatchResult) -> Unit,
     onOpenTrackingSuggestion: (org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteMatchResult) -> Unit,
-    onIgnoreTrackingSuggestion: (org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteMatchResult) -> Unit,
+    onIgnoreTrackingSuggestion: (org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteMatchResult, org.skepsun.kototoro.details.ui.SuggestionDismissal) -> Unit,
     onManageTrackingSuggestion: (org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteMatchResult) -> Unit,
 ) {
     val context = LocalContext.current
@@ -994,7 +994,8 @@ internal fun DetailsHeader(
                 match = suggestion,
                 onBindClick = { onBindTrackingSuggestion(suggestion) },
                 onOpenClick = { onOpenTrackingSuggestion(suggestion) },
-                onIgnoreClick = { onIgnoreTrackingSuggestion(suggestion) },
+                onIgnoreClick = { onIgnoreTrackingSuggestion(suggestion, it) },
+                onViewAll = { onManageTrackingSuggestion(suggestion) },
             )
         }
 

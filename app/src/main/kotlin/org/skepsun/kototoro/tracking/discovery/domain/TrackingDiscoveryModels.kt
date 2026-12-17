@@ -263,4 +263,5 @@ data class TrackingSiteMatchResult(
     val reason: String? = null,
     val isLinked: Boolean = false,
     val isManual: Boolean = false,
+    val catalogItem: TrackingSiteItem? = null,
 )

@@ -4720,4 +4720,13 @@
     <string name="tracking_eligible_count">適用 %1$d/%2$d 部</string>
     <string name="tracking_no_eligible_site">暫無可關聯所選作品的追蹤網站。</string>
     <string name="tracking_catalog_filter">按可關聯類型篩選</string>
+    <string name="tracking_suggestion_settings">追蹤網站推薦</string>
+    <string name="tracking_suggestion_enabled">在作品詳情頁自動推薦關聯</string>
+    <string name="tracking_suggestion_hint">依標題搜尋追蹤網站。關閉後仍可手動搜尋關聯。</string>
+    <string name="tracking_suggestion_restore">重新開啟此來源的推薦</string>
+    <string name="tracking_suggestion_site">推薦關聯 · %1$s</string>
+    <string name="tracking_suggestion_all">查看全部結果</string>
+    <string name="tracking_suggestion_disable_source">對此來源關閉自動推薦</string>
+    <string name="tracking_suggestion_disable_all">關閉自動推薦</string>
+    <string name="tracking_suggestion_confirm">確認關聯到 %1$s 的作品？</string>
 </resources>

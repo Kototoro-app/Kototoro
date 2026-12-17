@@ -62,6 +62,8 @@ data class UserTrackingAccountItem(
 
 data class UsersSettingsUiState(
     val accounts: List<UserTrackingAccountItem>,
+    val autoSuggestions: Boolean,
+    val excludedSources: Map<String, String>,
     val preferredTrackingSite: ScrobblerService,
     val preferredTrackingSiteOptions: List<SettingsChoiceOption<ScrobblerService>>,
 )
@@ -74,6 +76,8 @@ fun UsersSettingsScreen(
     pendingAuthService: ScrobblerService?,
     onDismissAuthPrompt: () -> Unit,
     onConfirmAuthPrompt: (ScrobblerService) -> Unit,
+    onAutoSuggestionsChange: (Boolean) -> Unit,
+    onRestoreSource: (String) -> Unit,
     onPreferredTrackingSiteChange: (ScrobblerService) -> Unit,
     onTrackingServiceClick: (ScrobblerService) -> Unit,
     modifier: Modifier = Modifier,
@@ -111,6 +115,28 @@ fun UsersSettingsScreen(
                             summary = stringResource(R.string.preferred_tracking_site_summary),
                             onValueChange = onPreferredTrackingSiteChange,
                         )
+                    }
+                }
+            }
+            item(key = "tracking_suggestions") {
+                SettingsPreferenceGroup(title = stringResource(R.string.tracking_suggestion_settings)) {
+                    item {
+                        SettingsSwitchPreference(
+                            title = stringResource(R.string.tracking_suggestion_enabled),
+                            summary = stringResource(R.string.tracking_suggestion_hint),
+                            checked = state.autoSuggestions,
+                            onCheckedChange = onAutoSuggestionsChange,
+                        )
+                    }
+                    state.excludedSources.entries.sortedBy { it.value }.forEach { (key, label) ->
+                        item {
+                            SettingsSwitchPreference(
+                                title = label,
+                                summary = stringResource(R.string.tracking_suggestion_restore),
+                                checked = false,
+                                onCheckedChange = { if (it) onRestoreSource(key) },
+                            )
+                        }
                     }
                 }
             }
