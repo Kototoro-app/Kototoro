@@ -24,7 +24,7 @@ class MALDiscoveryRepositoryTest {
         every { it.getString(R.string.mal_clientId) } returns "fixture-client"
     }
     private val repository = MALRepository(
-        context, mockk<OkHttpClient>(), mockk<ScrobblerStorage>(), mockk<MangaDatabase>(), api,
+        context, mockk<OkHttpClient>(), mockk<ScrobblerStorage>(), mockk<MangaDatabase>(), api, mockk(),
     )
     private val anime = """{"data":[{"node":{
         "id":8,"title":"English","alternative_titles":{"ja":"日本語","en":"English"},

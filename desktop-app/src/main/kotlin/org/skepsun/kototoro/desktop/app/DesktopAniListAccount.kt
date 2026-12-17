@@ -36,21 +36,27 @@ internal class DesktopAniListAccount(
             requestTimeoutMillis = 25_000
         }
     },
+    val site: PublicTrackingSite = PublicTrackingSite.ANILIST,
 ) : Closeable {
     enum class Failure { CREDENTIAL_STORE, CONNECTION }
     data class Ui(val name: String? = null, val busy: Boolean = false, val failure: Failure? = null)
 
-    private val service = PublicTrackingSite.ANILIST.id
+    private val service = site.id
     private val api = TrackingAccountApi(http, emptyMap())
     private val catalog = PublicTrackingApi(http)
 
     suspend fun previewLink(url: String, kind: String): TrackingMetadata {
-        val id = requireNotNull(desktopAniListCatalogId(url, kind == "VIDEO"))
+        val id = requireNotNull(catalogId(url, kind == "VIDEO"))
         require(kind in setOf("MANGA", "NOVEL", "VIDEO"))
-        return catalog.details(PublicTrackingSite.ANILIST, id, kind).also {
+        return catalog.details(site, id, kind).also {
             require(it.mediaKind == kind && it.service == service && it.remoteId == id)
         }
     }
+    fun catalogId(url: String, episodes: Boolean): Long? =
+        if (site == PublicTrackingSite.MAL) desktopMalCatalogId(url, episodes) else desktopAniListCatalogId(url, episodes)
+
+    fun text(key: String, vararg args: Any): String = desktopText(key, *args).replace("AniList", site.title)
+
     private val gate = Mutex()
     private val mutableUi = MutableStateFlow(Ui())
     val ui = mutableUi.asStateFlow()
@@ -65,7 +71,7 @@ internal class DesktopAniListAccount(
         internal val accountEpoch: Long,
     )
 
-    suspend fun compareProgress(database: MangaDatabase, workId: Long, branch: String?, episodes: Boolean): ProgressReview =
+    suspend fun compareProgress(database: MangaDatabase, workId: Long, branch: String?, episodes: Boolean, kind: String = if (episodes) "VIDEO" else "MANGA"): ProgressReview =
         withContext(Dispatchers.IO) {
             gate.withLock {
                 val account = session
@@ -76,7 +82,7 @@ internal class DesktopAniListAccount(
                     AniListSyncResult.Held(TrackingProgressHoldReason.UNKNOWN_PROGRESS, TrackingProgressPair(null, null))
                 } else {
                     val store = progressStore(database, branch, episodes)
-                    val binding = AniListProgressBinding(workId, accountId, remoteId, store.mappingScope)
+                    val binding = AniListProgressBinding(workId, accountId, remoteId, store.mappingScope, service, kind)
                     AniListProgressSync(api, store).preview(binding, account)
                 }
                 ProgressReview(result, branch, episodes, accountEpoch)
@@ -96,7 +102,7 @@ internal class DesktopAniListAccount(
         }
 
     private fun progressStore(database: MangaDatabase, branch: String?, episodes: Boolean) =
-        RoomAniListProgressStore(database, branch, episodes) { session?.userId?.toIntOrNull() }
+        RoomAniListProgressStore(database, branch, episodes, service) { session?.userId?.toIntOrNull() }
 
     suspend fun restore() = guarded {
         if (restored) return@guarded

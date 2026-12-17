@@ -56,6 +56,7 @@ class IosAniListProgressConsent internal constructor(
     internal val branch: String?,
     internal val episodes: Boolean,
     internal val value: AniListAdvanceProposal,
+    internal val service: Int,
 ) {
     val towardLocal: Boolean get() = value.direction == TrackingProgressDirection.TO_LOCAL
     val target: Int get() = value.target
@@ -425,19 +426,19 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
     /** Deliberately manual: existing automatic uploads do not call this coordinator. */
     @Throws(Exception::class)
     suspend fun syncAniListProgress(content: IosSourceContent, item: IosTrackingItem): IosAniListProgressReport {
-        require(item.service == PublicTrackingSite.ANILIST.id && content.mediaKind in listOf("MANGA", "NOVEL", "VIDEO") &&
+        require(supportsProgressComparison(item.service) && content.mediaKind in listOf("MANGA", "NOVEL", "VIDEO") &&
             item.mediaKind == content.mediaKind)
         return authenticated(item.service) { session ->
             val (store, binding, branch) = aniListBinding(content, item, session)
                 ?: return@authenticated IosAniListProgressReport("unavailable")
-            AniListProgressSync(api, store).sync(binding, session).iosReport(branch.value, content.mediaKind == "VIDEO")
+            AniListProgressSync(api, store).sync(binding, session).iosReport(branch.value, content.mediaKind == "VIDEO", item.service)
         }
     }
 
     /** Local preview does not fetch the tracker or change reading history. Minus one means unknown. */
     @Throws(Exception::class)
     suspend fun aniListCompletedChapters(content: IosSourceContent, item: IosTrackingItem): Int = mutex.withLock {
-        val session = sessions[PublicTrackingSite.ANILIST.id] ?: return@withLock -1
+        val session = sessions[item.service] ?: return@withLock -1
         val (store, binding) = aniListBinding(content, item, session) ?: return@withLock -1
         store.observe(binding)?.count ?: -1
     }
@@ -455,27 +456,31 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
 
     private suspend fun aniListBinding(content: IosSourceContent, item: IosTrackingItem, session: TrackingSession):
         Triple<RoomAniListProgressStore, AniListProgressBinding, AniListBranch>? {
-        if (item.service != PublicTrackingSite.ANILIST.id || item.mediaKind != content.mediaKind ||
+        if (!supportsProgressComparison(item.service) || item.service != session.service || item.mediaKind != content.mediaKind ||
             content.mediaKind !in listOf("MANGA", "NOVEL", "VIDEO")) return null
         val branch = aniListBranch(content.value.id) ?: return null
         val account = session.userId.toIntOrNull()?.takeIf { it > 0 } ?: return null
         val remote = item.value.remoteId.takeIf { it in 1L..Int.MAX_VALUE.toLong() }?.toInt() ?: return null
-        val store = aniListStore(branch.value, content.mediaKind == "VIDEO")
-        return Triple(store, AniListProgressBinding(content.value.id, account, remote, store.mappingScope), branch)
+        val store = aniListStore(branch.value, content.mediaKind == "VIDEO", item.service)
+        return Triple(store, AniListProgressBinding(content.value.id, account, remote, store.mappingScope, item.service, content.mediaKind), branch)
     }
 
     @Throws(Exception::class)
     suspend fun confirmAniListProgress(consent: IosAniListProgressConsent): IosAniListProgressReport =
-        authenticated(PublicTrackingSite.ANILIST.id) { session ->
-            AniListProgressSync(api, aniListStore(consent.branch, consent.episodes))
-                .confirmAdvance(consent.value, session).iosReport(consent.branch, consent.episodes)
+        authenticated(consent.service) { session ->
+            AniListProgressSync(api, aniListStore(consent.branch, consent.episodes, consent.service))
+                .confirmAdvance(consent.value, session).iosReport(consent.branch, consent.episodes, consent.service)
         }
 
-    private fun aniListStore(branch: String?, episodes: Boolean) = RoomAniListProgressStore(library.database, branch, episodes) {
-        sessions[PublicTrackingSite.ANILIST.id]?.userId?.toIntOrNull()
-    }
+    fun supportsProgressComparison(service: Int): Boolean =
+        service == PublicTrackingSite.ANILIST.id || service == PublicTrackingSite.MAL.id
 
-    private fun AniListSyncResult.iosReport(branch: String?, episodes: Boolean): IosAniListProgressReport = when (this) {
+    private fun aniListStore(branch: String?, episodes: Boolean, service: Int) =
+        RoomAniListProgressStore(library.database, branch, episodes, service) {
+            sessions[service]?.userId?.toIntOrNull()
+        }
+
+    private fun AniListSyncResult.iosReport(branch: String?, episodes: Boolean, service: Int): IosAniListProgressReport = when (this) {
         AniListSyncResult.Stale -> IosAniListProgressReport("stale")
         is AniListSyncResult.InSync -> IosAniListProgressReport("same", progress, progress)
         is AniListSyncResult.Advanced -> IosAniListProgressReport(
@@ -488,7 +493,7 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
                 TrackingProgressHoldReason.CONFIRMATION_REQUIRED ->
                     if (proposal != null) "review" else "unavailable"
                 else -> "unavailable"
-            }, observed.local ?: -1, observed.remote ?: -1, proposal?.let { IosAniListProgressConsent(branch, episodes, it) },
+            }, observed.local ?: -1, observed.remote ?: -1, proposal?.let { IosAniListProgressConsent(branch, episodes, it, service) },
         )
     }
 

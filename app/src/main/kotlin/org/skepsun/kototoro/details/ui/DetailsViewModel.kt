@@ -3201,47 +3201,51 @@ class DetailsViewModel @Inject constructor(
         }
     }
 
-    val aniListProgressTarget: StateFlow<AniListDetailsProgressGateway.Target?> = combine(
+    val trackerProgressTargets: StateFlow<List<AniListDetailsProgressGateway.Target>> = combine(
         currentObservedLocalMangaId,
         combine(selectedBranch, mangaDetails) { branch, details -> branch to details },
         isWorkDetails,
         observedTrackingLinks,
         authorizedTrackingServices,
     ) { workId, (branch, _), isWork, links, authorized ->
-        val type = bindingType()
-        if (!isWork || workId == null || ScrobblerService.ANILIST !in authorized ||
-            type !in setOf(ContentType.MANGA, ContentType.NOVEL, ContentType.VIDEO)) return@combine null
-        val mediaId = links.filter { it.service == ScrobblerService.ANILIST.id && it.mangaId == workId }
-            .singleOrNull()?.takeIf { it.isManual }?.remoteId?.takeIf { it in 1..Int.MAX_VALUE.toLong() }
-            ?: return@combine null
-        val target = AniListDetailsProgressGateway.Target(workId, mediaId.toInt(), branch, episodes = type == ContentType.VIDEO)
-        runCatchingCancellable { target.takeIf { aniListProgressGateway.supports(it) } }.getOrNull()
-    }.stateIn(viewModelScope + Dispatchers.IO, SharingStarted.WhileSubscribed(stopTimeoutMillis = 5000), null)
+        val type = bindingType() ?: return@combine emptyList()
+        if (!isWork || workId == null || type !in setOf(ContentType.MANGA, ContentType.NOVEL, ContentType.VIDEO)) {
+            return@combine emptyList()
+        }
+        listOf(ScrobblerService.ANILIST, ScrobblerService.MAL).filter { it in authorized }.mapNotNull { service ->
+            val mediaId = links.filter { it.service == service.id && it.mangaId == workId }
+                .singleOrNull()?.takeIf { it.isManual }?.remoteId?.takeIf { it in 1..Int.MAX_VALUE.toLong() }
+                ?: return@mapNotNull null
+            val target = AniListDetailsProgressGateway.Target(workId, mediaId.toInt(), branch, service, type.name)
+            runCatchingCancellable { target.takeIf { aniListProgressGateway.supports(it) } }.getOrNull()
+        }
+    }.stateIn(viewModelScope + Dispatchers.IO, SharingStarted.WhileSubscribed(stopTimeoutMillis = 5000), emptyList())
 
     val aniListSyncFeedback: MutableStateFlow<AniListDetailsSyncFeedback?> = MutableStateFlow(null)
-    val aniListImportedCompletion: StateFlow<Pair<AniListDetailsProgressGateway.Target, Int>?> = combine(aniListProgressTarget, aniListSyncFeedback) { target, _ ->
-        target?.let {
-            runCatchingCancellable { aniListProgressGateway.importedCompletion(it) }.getOrNull()
-                ?.let { count -> target to count }
-        }
-    }.stateIn(viewModelScope + Dispatchers.IO, SharingStarted.WhileSubscribed(), null)
+    val trackerImportedCompletion: StateFlow<Map<AniListDetailsProgressGateway.Target, Int>> =
+        combine(trackerProgressTargets, aniListSyncFeedback) { targets, _ ->
+            targets.mapNotNull { target ->
+                runCatchingCancellable { aniListProgressGateway.importedCompletion(target) }.getOrNull()
+                    ?.let { target to it }
+            }.toMap()
+        }.stateIn(viewModelScope + Dispatchers.IO, SharingStarted.WhileSubscribed(), emptyMap())
 
     private var aniListSyncJob: Job? = null
 
     fun syncAniListProgress(target: AniListDetailsProgressGateway.Target, proposal: AniListAdvanceProposal? = null) {
-        if (target != aniListProgressTarget.value) return
+        if (target !in trackerProgressTargets.value) return
         if (proposal != null && (aniListSyncFeedback.value?.result as? AniListSyncResult.Held)?.proposal !== proposal) return
         if (!trackingEditBusy.compareAndSet(false, true)) return
         aniListSyncFeedback.value = null
         aniListSyncJob = viewModelScope.launch(Dispatchers.IO) {
             val result = runCatchingCancellable {
                 aniListProgressGateway.sync(target, proposal) {
-                    target == aniListProgressTarget.value && isWorkDetails.value &&
+                    target in trackerProgressTargets.value && isWorkDetails.value &&
                         target.branch == selectedBranch.value && target.workId == currentObservedLocalMangaId.value
                 }
             }.getOrNull()
             ensureActive()
-            if (target == aniListProgressTarget.value) {
+            if (target in trackerProgressTargets.value) {
                 aniListSyncFeedback.value = AniListDetailsSyncFeedback(target, result)
             }
         }.also { job ->

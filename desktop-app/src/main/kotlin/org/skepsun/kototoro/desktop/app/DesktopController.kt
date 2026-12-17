@@ -508,6 +508,10 @@ class DesktopController(
     private val actionState = Any()
     private var pendingActions = 0
     internal val aniListAccount = DesktopAniListAccount(desktopAniListCredentialStore(session.storage.paths.root))
+    internal val malAccount = DesktopAniListAccount(
+        desktopMalCredentialStore(session.storage.paths.root),
+        site = org.skepsun.kototoro.tracking.discovery.PublicTrackingSite.MAL,
+    )
 
     private val readerPreferences = session.storage.preferences.open("desktop_reader")
     private val novelPreferences = session.storage.preferences.open("desktop_novel")
@@ -4952,6 +4956,7 @@ class DesktopController(
         session.browserChallenges?.close()
         job.cancelAndJoin()
         runCatching { aniListAccount.close() }
+        runCatching { malAccount.close() }
 
         runCatching { community.close() }
         withContext(NonCancellable + Dispatchers.IO) {

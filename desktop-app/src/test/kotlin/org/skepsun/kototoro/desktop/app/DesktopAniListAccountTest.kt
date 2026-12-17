@@ -65,6 +65,28 @@ internal class DesktopAniListAccountTest {
         }
     }
 
+    @Test
+    fun malBearerTokenUsesOnlyMalAndRejectsCrossSiteRestore() = runBlocking {
+        val store = MemoryCredentials()
+        val client = HttpClient(MockEngine { req ->
+            assertEquals("api.myanimelist.net", req.url.host)
+            assertEquals("/v2/users/@me", req.url.encodedPath)
+            assertEquals("Bearer mal-test-token", req.headers[HttpHeaders.Authorization])
+            respond("""{"id":12,"name":"MAL Reader"}""", headers = headersOf(HttpHeaders.ContentType, "application/json"))
+        })
+        DesktopAniListAccount(store, client, org.skepsun.kototoro.tracking.discovery.PublicTrackingSite.MAL).use {
+            it.connect("mal-test-token")
+            assertEquals("MAL Reader", it.ui.value.name)
+            assertFalse(it.ui.value.toString().contains("mal-test-token"))
+        }
+        val offlineClient = HttpClient(MockEngine { error("restore must not contact remote") })
+        DesktopAniListAccount(store, offlineClient).use {
+            it.restore()
+            assertNull(it.ui.value.name)
+            assertEquals(DesktopAniListAccount.Failure.CREDENTIAL_STORE, it.ui.value.failure)
+        }
+    }
+
     private class MemoryCredentials(private val rejectWrites: Boolean = false) : DesktopDriveCredentialStore {
         var value: String? = null
         override fun read() = value

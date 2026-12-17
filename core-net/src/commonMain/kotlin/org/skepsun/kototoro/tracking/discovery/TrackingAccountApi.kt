@@ -254,6 +254,117 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
         return advanceAniListProgress(session, mediaId, expected, progress, stillCurrent)
     }
 
+    /**
+     * A progress-only view for the reconciliation engine. MAL has no distinct list-row ID:
+     * the account and media type/ID address a row, and updated_at detects changes before writing.
+     */
+    data class TrackerProgressSnapshot(
+        val entryId: Int,
+        val progress: Int,
+        val revision: String,
+        val completedSeriesEpisodes: Int? = null,
+    )
+
+    suspend fun readTrackerProgress(session: TrackingSession, mediaId: Int, kind: String): TrackerProgressSnapshot? =
+        when (session.service) {
+            PublicTrackingSite.ANILIST.id -> readAniListProgress(session, mediaId, kind == "VIDEO")?.let {
+                TrackerProgressSnapshot(it.entryId, it.progress, it.revision.toString(), it.completedSeriesEpisodes)
+            }
+            PublicTrackingSite.MAL.id -> readMalProgress(session, mediaId, kind)
+            else -> null
+        }
+
+    suspend fun advanceTrackerProgress(
+        session: TrackingSession,
+        mediaId: Int,
+        kind: String,
+        expected: TrackerProgressSnapshot,
+        progress: Int,
+        stillCurrent: suspend () -> Boolean,
+    ): Boolean {
+        if (progress <= expected.progress || progress > 100_000) return false
+        return when (session.service) {
+            PublicTrackingSite.ANILIST.id -> advanceAniListProgress(
+                session, mediaId,
+                AniListProgressSnapshot(expected.entryId, expected.progress,
+                    expected.revision.toIntOrNull() ?: return false, expected.completedSeriesEpisodes),
+                progress, stillCurrent,
+            )
+            PublicTrackingSite.MAL.id -> {
+                val wire = malProgressWire(kind) ?: return false
+                if (expected.entryId != mediaId || expected.completedSeriesEpisodes?.let { progress > it } == true ||
+                    readMalProgress(session, mediaId, kind) != expected || !stillCurrent()
+                ) return false
+                // MAL documents this as an upsert; the final reread is not a server CAS.
+                putMalProgress(session, mediaId, wire, progress)
+            }
+            else -> false
+        }
+    }
+
+    /** Protect an existing, enabled legacy MAL scrobble without changing its chapter-number policy. */
+    suspend fun reportMalReaderProgress(
+        session: TrackingSession, mediaId: Int, video: Boolean, progress: Int,
+        stillCurrent: suspend () -> Boolean,
+    ): Boolean {
+        if (session.service != PublicTrackingSite.MAL.id || progress !in 1..100_000 || !stillCurrent()) return false
+        val kind = if (video) "VIDEO" else "MANGA"
+        val expected = readMalProgress(session, mediaId, kind, verifyMedia = false) ?: return false
+        if (progress <= expected.progress || readMalProgress(session, mediaId, kind, verifyMedia = false) != expected ||
+            !stillCurrent()
+        ) return false
+        return putMalProgress(session, mediaId, requireNotNull(malProgressWire(kind)), progress)
+    }
+
+    private suspend fun putMalProgress(session: TrackingSession, mediaId: Int, wire: MalProgressWire, progress: Int): Boolean {
+        // The official sample and existing Android/iOS adapter use PUT with a single progress field.
+        val result = request(
+            "https://api.myanimelist.net/v2/${wire.path}/$mediaId/my_list_status", "PUT",
+            session = session, form = mapOf(wire.writeField to progress.toString()), redact = true,
+        ) as? JsonObject ?: return false
+        return result.integer(wire.field) == progress
+    }
+
+    private data class MalProgressWire(val path: String, val field: String, val writeField: String = field)
+
+    private fun malProgressWire(kind: String): MalProgressWire? = when (kind) {
+        "MANGA", "NOVEL" -> MalProgressWire("manga", "num_chapters_read")
+        "VIDEO" -> MalProgressWire("anime", "num_episodes_watched", "num_watched_episodes")
+        else -> null
+    }
+
+    private suspend fun readMalProgress(
+        session: TrackingSession, mediaId: Int, kind: String, verifyMedia: Boolean = true,
+    ): TrackerProgressSnapshot? {
+        val account = session.userId.toIntOrNull()?.takeIf { it > 0 } ?: return null
+        if (mediaId <= 0 || session.accessToken.isBlank()) return null
+        val wire = malProgressWire(kind) ?: return null
+        val viewer = request("https://api.myanimelist.net/v2/users/@me", session = session, redact = true) as? JsonObject
+        if (viewer?.integer("id") != account) return null
+        val fields = when {
+            !verifyMedia -> "id,my_list_status"
+            kind == "VIDEO" -> "id,my_list_status,media_type,status,num_episodes"
+            else -> "id,my_list_status,media_type"
+        }
+        val media = request("https://api.myanimelist.net/v2/${wire.path}/$mediaId", params = mapOf("fields" to fields),
+            session = session, missing = true, redact = true) as? JsonObject ?: return null
+        if (media.integer("id") != mediaId) return null
+        val type = media.str("media_type")
+        if (verifyMedia) when (kind) {
+            "MANGA" -> if (type !in setOf("manga", "one_shot", "doujinshi", "manhwa", "manhua", "oel")) return null
+            "NOVEL" -> if (type !in setOf("novel", "light_novel")) return null
+            "VIDEO" -> if (type != "tv" || media.str("status") != "finished_airing") return null
+        }
+        val list = media["my_list_status"] as? JsonObject ?: return null
+        if (list.str("status").isNullOrBlank()) return null
+        val progress = list.integer(wire.field)?.takeIf { it in 0..100_000 } ?: return null
+        val revision = list.str("updated_at")?.takeIf { it.isNotBlank() } ?: return null
+        val total = if (verifyMedia && kind == "VIDEO")
+            media.integer("num_episodes")?.takeIf { it in 2..100_000 && progress <= it } ?: return null
+        else null
+        return TrackerProgressSnapshot(mediaId, progress, revision, total)
+    }
+
     /** Best-effort check, not a server CAS. Address the existing entry by ID and only write progress. */
     suspend fun advanceAniListProgress(
         session: TrackingSession,

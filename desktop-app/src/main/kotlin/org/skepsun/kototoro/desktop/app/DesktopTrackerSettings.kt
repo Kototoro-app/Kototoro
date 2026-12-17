@@ -32,6 +32,7 @@ internal fun DesktopTrackerSettings(controller: DesktopController, state: Deskto
     var choosingFrequency by remember { mutableStateOf(false) }
     Column(Modifier.widthIn(max = 760.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         DesktopAniListSettings(controller.aniListAccount, enabled)
+        DesktopAniListSettings(controller.malAccount, enabled)
 
         SettingsSectionHeader(desktopText("settings.updates"))
         SettingsGroup {

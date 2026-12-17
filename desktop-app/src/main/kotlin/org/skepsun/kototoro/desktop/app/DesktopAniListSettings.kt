@@ -25,34 +25,35 @@ internal fun DesktopAniListSettings(account: DesktopAniListAccount, enabled: Boo
     var connect by remember { mutableStateOf(false) }
     var disconnect by remember { mutableStateOf(false) }
     var token by remember { mutableStateOf("") }
+    val tag = if (account.site.id == 2) "anilist" else "mal"
     LaunchedEffect(account) { account.restore() }
-    SettingsSectionHeader(desktopText("anilist.accountSection"))
+    SettingsSectionHeader(account.text("anilist.accountSection"))
     SettingsGroup {
-        SettingsValueRow("AniList", desktopText(when (state.failure) {
+        SettingsValueRow(account.site.title, account.text(when (state.failure) {
             DesktopAniListAccount.Failure.CREDENTIAL_STORE -> "anilist.credentialFailure"
             DesktopAniListAccount.Failure.CONNECTION -> "anilist.connectionFailure"
             null -> if (state.busy) "anilist.connecting" else "anilist.credentialDetail"
-        }), state.name ?: desktopText("anilist.notConnected"), enabled && !state.busy,
-            { connect = true }, testTag = "anilist-account-open")
+        }), state.name ?: account.text("anilist.notConnected"), enabled && !state.busy,
+            { connect = true }, testTag = "$tag-account-open")
         if (state.name != null) {
             SettingsRowDivider()
-            SettingsValueRow(desktopText("anilist.disconnect"), null, null,
-                enabled && !state.busy, { disconnect = true }, testTag = "anilist-account-disconnect")
+            SettingsValueRow(account.text("anilist.disconnect"), null, null,
+                enabled && !state.busy, { disconnect = true }, testTag = "$tag-account-disconnect")
         }
     }
     if (connect) {
         val dismiss = { token = ""; connect = false }
         AlertDialog(
             onDismissRequest = dismiss,
-            title = { Text(desktopText("anilist.connect")) },
+            title = { Text(account.text("anilist.connect")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(desktopText("anilist.tokenHint"))
+                    Text(account.text("anilist.tokenHint"))
                     OutlinedTextField(
                         value = token, onValueChange = { if (it.length <= 2048) token = it },
-                        label = { Text(desktopText("anilist.token")) }, singleLine = true,
+                        label = { Text(account.text("anilist.token")) }, singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
-                        modifier = Modifier.fillMaxWidth().testTag("anilist-token"),
+                        modifier = Modifier.fillMaxWidth().testTag("$tag-token"),
                     )
                 }
             },
@@ -61,23 +62,23 @@ internal fun DesktopAniListSettings(account: DesktopAniListAccount, enabled: Boo
                     val value = token
                     dismiss()
                     scope.launch { account.connect(value) }
-                }) { Text(desktopText("anilist.connect")) }
+                }) { Text(account.text("anilist.connect")) }
             },
-            dismissButton = { TextButton(onClick = dismiss) { Text(desktopText("anilist.cancel")) } },
+            dismissButton = { TextButton(onClick = dismiss) { Text(account.text("anilist.cancel")) } },
         )
     }
     if (disconnect) {
         AlertDialog(
             onDismissRequest = { disconnect = false },
-            title = { Text(desktopText("anilist.disconnect")) },
-            text = { Text(desktopText("anilist.disconnectHint")) },
+            title = { Text(account.text("anilist.disconnect")) },
+            text = { Text(account.text("anilist.disconnectHint")) },
             confirmButton = {
                 TextButton(onClick = {
                     disconnect = false
                     scope.launch { account.disconnect() }
-                }) { Text(desktopText("anilist.disconnect")) }
+                }) { Text(account.text("anilist.disconnect")) }
             },
-            dismissButton = { TextButton(onClick = { disconnect = false }) { Text(desktopText("anilist.cancel")) } },
+            dismissButton = { TextButton(onClick = { disconnect = false }) { Text(account.text("anilist.cancel")) } },
         )
     }
 }

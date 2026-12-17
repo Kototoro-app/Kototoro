@@ -4,6 +4,8 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
 import io.ktor.http.content.TextContent
 import kotlinx.coroutines.runBlocking
@@ -173,6 +175,133 @@ class AniListProgressSyncTest {
         assertIs<AniListSyncResult.Held>(f.sync())
         assertEquals(reads, f.reads)
         assertEquals(0, f.store.imports)
+    }
+
+    @Test fun malUsesTheSameConflictRulesButAlwaysAsksBeforeWriting() = malFixture { f ->
+        assertEquals(AniListSyncResult.InSync(3), f.sync())
+        f.remote = 5
+        val pull = assertIs<AniListSyncResult.Held>(f.sync())
+        assertEquals(TrackingProgressHoldReason.CONFIRMATION_REQUIRED, pull.reason)
+        assertEquals(0, f.store.imports)
+        assertEquals(AniListSyncResult.Advanced(TrackingProgressDirection.TO_LOCAL, 5), f.confirm(assertNotNull(pull.proposal)))
+        assertTrue(f.writes.isEmpty())
+        f.store.local = LocalTrackingProgress(6, "local")
+        val push = assertNotNull(assertIs<AniListSyncResult.Held>(f.sync()).proposal)
+        assertTrue(f.writes.isEmpty())
+        assertEquals(AniListSyncResult.Advanced(TrackingProgressDirection.TO_TRACKER, 6), f.confirm(push))
+        assertEquals(listOf("num_chapters_read=6"), f.writes)
+    }
+
+    @Test fun malBlocksRemovedListEntriesAndWrongAccountsAndNeverCrossesProviders() = malFixture { f ->
+        f.store.local = LocalTrackingProgress(6, "local")
+        val push = assertNotNull(assertIs<AniListSyncResult.Held>(f.sync()).proposal)
+        assertEquals(AniListSyncResult.Stale, f.confirm(push, service = 2))
+        f.viewer = 8
+        assertEquals(AniListSyncResult.Stale, f.confirm(push))
+        f.viewer = 7
+        f.remote = null
+        assertEquals(AniListSyncResult.Stale, f.confirm(push))
+        assertNull(assertIs<AniListSyncResult.Held>(f.sync()).proposal)
+        assertTrue(f.writes.isEmpty())
+    }
+
+    @Test fun malSeparatesMangaAndNovelAndRejectsUnknownCountsAndRevisions() = malFixture { f ->
+        f.mediaType = "novel"
+        assertNull(assertIs<AniListSyncResult.Held>(f.sync()).proposal)
+        assertEquals(AniListSyncResult.InSync(3), f.sync("NOVEL"))
+        f.revision = ""
+        assertNull(assertIs<AniListSyncResult.Held>(f.sync("NOVEL")).proposal)
+        f.revision = "2026-12-17T15:00:00+00:00"
+        f.invalidCount = true
+        assertNull(assertIs<AniListSyncResult.Held>(f.sync("NOVEL")).proposal)
+        assertTrue(f.writes.isEmpty())
+    }
+
+    @Test fun malRequiresSameFinishedTvEpisodeCount() = malFixture { f ->
+        f.mediaType = "tv"
+        f.store.local = LocalTrackingProgress(3, "initial", 12)
+        f.seriesEpisodes = 13
+        assertEquals(TrackingProgressHoldReason.UNVERIFIED_MAPPING, assertIs<AniListSyncResult.Held>(f.sync("VIDEO")).reason)
+        f.seriesEpisodes = 12
+        f.mediaStatus = "currently_airing"
+        assertNull(assertIs<AniListSyncResult.Held>(f.sync("VIDEO")).proposal)
+        f.mediaStatus = "finished_airing"
+        assertEquals(AniListSyncResult.InSync(3), f.sync("VIDEO"))
+        f.store.local = LocalTrackingProgress(4, "local", 12)
+        val push = assertNotNull(assertIs<AniListSyncResult.Held>(f.sync("VIDEO")).proposal)
+        assertEquals(AniListSyncResult.Advanced(TrackingProgressDirection.TO_TRACKER, 4), f.confirm(push))
+        assertEquals(listOf("num_watched_episodes=4"), f.writes)
+    }
+
+    @Test fun malProgressChangeAfterPreviewInvalidatesConsent() = malFixture { f ->
+        f.store.local = LocalTrackingProgress(8, "local")
+        val proposal = assertNotNull(assertIs<AniListSyncResult.Held>(f.sync()).proposal)
+        f.revision = "2026-12-17T15:01:00+00:00"
+        assertEquals(AniListSyncResult.Stale, f.confirm(proposal))
+        assertTrue(f.writes.isEmpty())
+    }
+
+    @Test fun malLegacyReaderDoesNotLowerRemoteProgressAndStillHandlesAiringAnime() = malFixture { f ->
+        f.mediaType = "tv"
+        f.mediaStatus = "currently_airing"
+        f.remote = 12
+        assertFalse(f.report(8))
+        assertFalse(f.report(12))
+        assertTrue(f.writes.isEmpty())
+        assertTrue(f.report(13))
+        assertEquals(listOf("num_watched_episodes=13"), f.writes)
+    }
+
+    private fun malFixture(block: suspend (MalFixture) -> Unit) = runBlocking {
+        MalFixture().use { block(it) }
+    }
+
+    private class MalFixture : AutoCloseable {
+        var remote: Int? = 3
+        var viewer = 7
+        var mediaType = "manga"
+        var mediaStatus = "finished_airing"
+        var seriesEpisodes = 12
+        var invalidCount = false
+        var revision = "2026-12-17T15:00:00+00:00"
+        val store = Store()
+        val writes = mutableListOf<String>()
+        private val client = HttpClient(MockEngine { req ->
+            assertEquals("api.myanimelist.net", req.url.host)
+            assertEquals("Bearer mal-test-token", req.headers[HttpHeaders.Authorization])
+            val path = req.url.encodedPath
+            val isAnime = "/anime/" in path
+            val countField = if (isAnime) "num_episodes_watched" else "num_chapters_read"
+            val writeField = if (isAnime) "num_watched_episodes" else "num_chapters_read"
+            val data = when {
+                path.endsWith("/users/@me") -> """{"id":$viewer}"""
+                req.method == HttpMethod.Put -> {
+                    assertTrue(path.endsWith("/42/my_list_status"))
+                    val body = (req.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()
+                    writes += body
+                    assertTrue(body.startsWith("$writeField="))
+                    remote = body.substringAfter('=').toInt()
+                    """{"$countField":$remote}"""
+                }
+                else -> {
+                    assertTrue(path.endsWith("/42"))
+                    val value = if (invalidCount) "null" else remote.toString()
+                    val row = if (remote != null)
+                        """{"status":"reading","$countField":$value,"updated_at":"$revision"}""" else "null"
+                    """{"id":42,"media_type":"$mediaType","status":"$mediaStatus","num_episodes":$seriesEpisodes,"my_list_status":$row}"""
+                }
+            }
+            respond(data, headers = headersOf(HttpHeaders.ContentType, "application/json"))
+        })
+        private val api = TrackingAccountApi(client, emptyMap())
+        private val bridge = AniListProgressSync(api, store)
+        private val session = TrackingSession(3, "mal-test-token", userId = "7")
+        suspend fun sync(kind: String = "MANGA") =
+            bridge.sync(AniListProgressBinding(18, 7, 42, "tracker:3:$kind", 3, kind), session)
+        suspend fun report(target: Int) = api.reportMalReaderProgress(session, 42, video = true, progress = target) { true }
+        suspend fun confirm(proposal: AniListAdvanceProposal, service: Int = 3) =
+            bridge.confirmAdvance(proposal, session.copy(service = service))
+        override fun close() = client.close()
     }
 
     private fun fixture(block: suspend (Fixture) -> Unit) = runBlocking {

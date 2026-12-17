@@ -73,3 +73,29 @@ a write. Explicit numeric progress edits remain separate, and other providers ar
 This does not make the remote operation atomic across devices or add background two-way
 sync. Reader reports retain the existing chapter-number calculation. The new foreground
 sync still applies its stricter mapping rules and leaves the precise resume position alone.
+
+## Second provider: MyAnimeList
+
+The shared reconciliation layer now distinguishes the signed-in site from the media type.
+MAL uses its own baseline/import scope, even if its account ID and catalog ID numerically
+match AniList. The mobile tracking sheets and desktop comparison use the same path.
+Desktop accepts an existing MAL bearer token and a manually confirmed catalog URL; the token
+is stored in a separate per-profile OS credential slot. Desktop does not offer MAL OAuth yet.
+
+| Site | Verified pilot mapping | Comparison | Upload |
+| --- | --- | --- | --- |
+| AniList | Continuous manga/novel chapters; finished TV/TV Short with equal episode counts | Both directions | Existing behavior; episode advances always need approval |
+| MyAnimeList | Continuous manga/novel chapters with matching remote kind; finished TV with equal episode counts | Both directions | Every change needs approval; writes only the count |
+| Kitsu, Shikimori | Candidate for chapter/count adapters, not yet verified in this pilot | Not enabled | Not enabled |
+| Bangumi, SIMKL | Episode-based semantics need explicit mapping; do not flatten viewed episodes into a guessed count | Not enabled | Not enabled |
+| MangaBaka, MangaUpdates | Separate provider adapters and account-write review needed | Not enabled | Not enabled |
+| TMDB, Douban | No verified account progress API for this feature | Not enabled | Not enabled |
+
+[MAL's API reference](https://myanimelist.net/apiconfig/references/api/v2) documents distinct
+episode fields for reading and writing. Only an existing entry may be proposed: compare the
+account from @me, the exact work and type, the integer progress, and updated_at immediately
+before sending. This reduces, but does not eliminate, concurrent write risk: the endpoint
+can create an entry if another client deletes it during the last read/write window.
+A missing/mismatched/stale entry is never intentionally created or retried.
+Android's pre-existing MAL scrobbles also use the forward-only guard, without changing the
+legacy episode-number policy for airing shows or the explicit numeric edit action.

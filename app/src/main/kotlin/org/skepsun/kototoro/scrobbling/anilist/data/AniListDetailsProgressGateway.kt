@@ -25,6 +25,7 @@ import org.skepsun.kototoro.tracking.discovery.TrackingSession
 class AniListDetailsProgressGateway @Inject constructor(
     @BaseHttpClient baseClient: OkHttpClient,
     @ScrobblerType(ScrobblerService.ANILIST) private val storage: ScrobblerStorage,
+    @ScrobblerType(ScrobblerService.MAL) private val malStorage: ScrobblerStorage,
     private val database: MangaDatabase,
 ) {
     private val progressOperations = Mutex()
@@ -42,13 +43,13 @@ class AniListDetailsProgressGateway @Inject constructor(
     }
 
     suspend fun supports(target: Target): Boolean {
-        val account = account() ?: return false
+        val account = account(target.service) ?: return false
         val store = store(target, account)
         return store.observe(binding(target, account, store.mappingScope)) != null
     }
 
     suspend fun importedCompletion(target: Target): Int? {
-        val account = account() ?: return null
+        val account = account(target.service) ?: return null
         val store = store(target, account)
         return store.importedCompletion(binding(target, account, store.mappingScope))
     }
@@ -58,9 +59,9 @@ class AniListDetailsProgressGateway @Inject constructor(
         proposal: AniListAdvanceProposal?,
         isCurrentTarget: () -> Boolean,
     ): AniListSyncResult = progressOperations.withLock {
-        val account = account() ?: return@withLock AniListSyncResult.Stale
+        val account = account(target.service) ?: return@withLock AniListSyncResult.Stale
         val store = store(target, account, isCurrentTarget)
-        val session = TrackingSession(ScrobblerService.ANILIST.id, account.token, userId = account.id.toString())
+        val session = TrackingSession(target.service.id, account.token, userId = account.id.toString())
         val coordinator = AniListProgressSync(api, store)
         if (proposal == null) {
             coordinator.sync(binding(target, account, store.mappingScope), session)
@@ -70,37 +71,56 @@ class AniListDetailsProgressGateway @Inject constructor(
     }
 
     /** Must be called outside a Room write transaction; foreground sync also reads Room. */
-    suspend fun reportChapterProgress(binding: ScrobblingEntity, progress: Int) = progressOperations.withLock {
-        val account = account() ?: return@withLock
+    suspend fun reportChapterProgress(binding: ScrobblingEntity, progress: Int, video: Boolean = false) = progressOperations.withLock {
+        val service = when (binding.scrobbler) {
+            ScrobblerService.ANILIST.id -> ScrobblerService.ANILIST
+            ScrobblerService.MAL.id -> ScrobblerService.MAL
+            else -> return@withLock
+        }
+        val account = account(service) ?: return@withLock
         val mediaId = binding.targetId.takeIf { it in 1..Int.MAX_VALUE.toLong() }?.toInt() ?: return@withLock
         val dao = database.getScrobblingDao()
-        val service = ScrobblerService.ANILIST.id
         suspend fun stillCurrent(): Boolean {
-            if (account() != account) return false
-            val current = dao.findByLocalManga(service, binding.mangaId) ?: return false
+            if (account(service) != account) return false
+            val current = dao.findByLocalManga(service.id, binding.mangaId) ?: return false
             return current.id == binding.id && current.targetId == binding.targetId &&
                 // This cache may suppress duplicate reports, but can never authorize an upload.
-                current.mediaType == binding.mediaType && current.chapter < progress && account() == account
+                current.mediaType == binding.mediaType && current.chapter < progress && account(service) == account
         }
-        val session = TrackingSession(service, account.token, userId = account.id.toString())
-        if (api.reportAniListProgress(session, mediaId, binding.id, progress, ::stillCurrent) && account() == account) {
-            dao.advanceCachedChapter(service, binding.id, binding.mangaId, binding.targetId, binding.mediaType, progress)
+        val session = TrackingSession(service.id, account.token, userId = account.id.toString())
+        val advanced = if (service == ScrobblerService.MAL) {
+            api.reportMalReaderProgress(session, mediaId, video, progress, ::stillCurrent)
+        } else {
+            api.reportAniListProgress(session, mediaId, binding.id, progress, ::stillCurrent)
+        }
+        if (advanced && account(service) == account) {
+            dao.advanceCachedChapter(service.id, binding.id, binding.mangaId, binding.targetId, binding.mediaType, progress)
         }
     }
 
-    data class Target(val workId: Long, val mediaId: Int, val branch: String?, val episodes: Boolean = false)
+    data class Target(
+        val workId: Long, val mediaId: Int, val branch: String?,
+        val service: ScrobblerService, val mediaKind: String,
+    ) {
+        val episodes: Boolean get() = mediaKind == "VIDEO"
+    }
 
     private fun binding(target: Target, account: Account, mappingScope: String): AniListProgressBinding =
-        AniListProgressBinding(target.workId, account.id, target.mediaId, mappingScope)
+        AniListProgressBinding(target.workId, account.id, target.mediaId, mappingScope, target.service.id, target.mediaKind)
 
     private fun store(target: Target, expected: Account, isCurrentTarget: () -> Boolean = { true }): RoomAniListProgressStore =
-        RoomAniListProgressStore(database, target.branch, episodes = target.episodes) {
-            expected.id.takeIf { isCurrentTarget() && account() == expected }
+        RoomAniListProgressStore(database, target.branch, episodes = target.episodes, service = target.service.id) {
+            expected.id.takeIf { isCurrentTarget() && account(target.service) == expected }
         }
 
-    private fun account(): Account? {
-        val token = storage.accessToken?.takeUnless(String::isBlank) ?: return null
-        val id = storage.user?.takeIf { it.service == ScrobblerService.ANILIST }?.id
+    private fun account(service: ScrobblerService = ScrobblerService.ANILIST): Account? {
+        val selectedStorage = when (service) {
+            ScrobblerService.ANILIST -> storage
+            ScrobblerService.MAL -> malStorage
+            else -> return null
+        }
+        val token = selectedStorage.accessToken?.takeUnless(String::isBlank) ?: return null
+        val id = selectedStorage.user?.takeIf { it.service == service }?.id
             ?.takeIf { it in 1..Int.MAX_VALUE.toLong() }?.toInt() ?: return null
         return Account(id, token)
     }

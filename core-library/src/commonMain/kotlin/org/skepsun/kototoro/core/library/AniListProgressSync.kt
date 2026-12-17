@@ -3,7 +3,7 @@ package org.skepsun.kototoro.core.library
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.skepsun.kototoro.tracking.discovery.TrackingAccountApi
-import org.skepsun.kototoro.tracking.discovery.TrackingAccountApi.AniListProgressSnapshot
+import org.skepsun.kototoro.tracking.discovery.TrackingAccountApi.TrackerProgressSnapshot
 import org.skepsun.kototoro.tracking.discovery.TrackingSession
 import org.skepsun.kototoro.tracking.domain.TrackingProgressDecision
 import org.skepsun.kototoro.tracking.domain.TrackingProgressDirection
@@ -12,7 +12,10 @@ import org.skepsun.kototoro.tracking.domain.TrackingProgressPair
 import org.skepsun.kototoro.tracking.domain.planTrackingProgress
 
 /** The mapping scope includes the exact source branch and numbering rules. */
-data class AniListProgressBinding(val localWorkId: Long, val accountId: Int, val mediaId: Int, val mappingScope: String)
+data class AniListProgressBinding(
+    val localWorkId: Long, val accountId: Int, val mediaId: Int, val mappingScope: String,
+    val service: Int = 2, val mediaKind: String = "MANGA",
+)
 data class AniListProgressBaselineKey(val binding: AniListProgressBinding, val listEntryId: Int)
 data class LocalTrackingProgress(val count: Int, val revision: String, val episodeCount: Int? = null)
 
@@ -32,7 +35,7 @@ interface AniListLocalProgressStore {
 class AniListAdvanceProposal internal constructor(
     internal val binding: AniListProgressBinding,
     internal val local: LocalTrackingProgress,
-    internal val remote: AniListProgressSnapshot,
+    internal val remote: TrackerProgressSnapshot,
     internal val baseline: Int?,
     val direction: TrackingProgressDirection,
     val target: Int,
@@ -65,9 +68,9 @@ class AniListProgressSync(private val api: TrackingAccountApi, private val store
         session: TrackingSession,
         requireConfirmation: Boolean,
     ): AniListSyncResult = mutex.withLock {
-        require(binding.accountId > 0 && session.userId.toIntOrNull() == binding.accountId && binding.mappingScope.isNotBlank())
+        require(binding.service == session.service && binding.accountId > 0 && session.userId.toIntOrNull() == binding.accountId && binding.mappingScope.isNotBlank())
         val local = store.observe(binding)
-        val remote = if (local == null) null else api.readAniListProgress(session, binding.mediaId, local.episodeCount != null)
+        val remote = if (local == null) null else api.readTrackerProgress(session, binding.mediaId, binding.kind(local.episodeCount))
         val observed = TrackingProgressPair(local?.count, remote?.progress)
         if (local == null || remote == null) {
             return@withLock AniListSyncResult.Held(TrackingProgressHoldReason.UNKNOWN_PROGRESS, observed)
@@ -96,7 +99,7 @@ class AniListProgressSync(private val api: TrackingAccountApi, private val store
                 store.saveBaseline(key, decision.progress)
                 AniListSyncResult.InSync(decision.progress)
             }
-            is TrackingProgressDecision.Advance -> if (requireConfirmation || local.episodeCount != null) {
+            is TrackingProgressDecision.Advance -> if (requireConfirmation || binding.service != 2 || local.episodeCount != null) {
                 AniListSyncResult.Held(
                     TrackingProgressHoldReason.CONFIRMATION_REQUIRED,
                     observed,
@@ -111,28 +114,30 @@ class AniListProgressSync(private val api: TrackingAccountApi, private val store
     /** Only an explicit action should call this; declining leaves both sides untouched. */
     suspend fun confirmAdvance(proposal: AniListAdvanceProposal, session: TrackingSession): AniListSyncResult = mutex.withLock {
         val binding = proposal.binding
-        if (session.userId.toIntOrNull() != binding.accountId || store.observe(binding) != proposal.local ||
+        if (session.service != binding.service || session.userId.toIntOrNull() != binding.accountId || store.observe(binding) != proposal.local ||
             store.readBaseline(AniListProgressBaselineKey(binding, proposal.remote.entryId)) != proposal.baseline ||
             proposal.direction == TrackingProgressDirection.TO_LOCAL && !store.canImport(binding, proposal.target)
         ) return@withLock AniListSyncResult.Stale
         advance(binding, session, proposal.local, proposal.remote, proposal.direction, proposal.target)
     }
 
+    private fun AniListProgressBinding.kind(episodes: Int?) = if (episodes != null) "VIDEO" else mediaKind
+
     private suspend fun advance(
         binding: AniListProgressBinding,
         session: TrackingSession,
         local: LocalTrackingProgress,
-        remote: AniListProgressSnapshot,
+        remote: TrackerProgressSnapshot,
         direction: TrackingProgressDirection,
         target: Int,
     ): AniListSyncResult {
         if (store.observe(binding) != local) return AniListSyncResult.Stale
         val applied = when (direction) {
-            TrackingProgressDirection.TO_TRACKER -> api.advanceAniListProgress(session, binding.mediaId, remote, target) {
+            TrackingProgressDirection.TO_TRACKER -> api.advanceTrackerProgress(session, binding.mediaId, binding.kind(local.episodeCount), remote, target) {
                 store.observe(binding) == local
             }
             TrackingProgressDirection.TO_LOCAL ->
-                api.readAniListProgress(session, binding.mediaId, remote.completedSeriesEpisodes != null) == remote &&
+                api.readTrackerProgress(session, binding.mediaId, binding.kind(local.episodeCount)) == remote &&
                     store.importCompletion(binding, local, target)
         }
         if (!applied || store.observe(binding)?.count != target) return AniListSyncResult.Stale

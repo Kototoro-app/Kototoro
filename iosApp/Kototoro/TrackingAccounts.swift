@@ -655,6 +655,7 @@ struct TrackingProgressView: View {
 
     private var site: IosTrackingSite? { tracking.sites.first { $0.id == item.service } }
     private var supportsProgress: Bool { site?.supportsProgress ?? true }
+    private var supportsProgressComparison: Bool { tracking.accounts.supportsProgressComparison(service: item.service) }
     private var scoreStep: Double { item.service == 2 ? 0.1 : (item.service == 4 || item.service == 9) ? 0.5 : 1 }
     private var isMovie: Bool { item.service == 7 && item.remoteType == "movies" }
     private var validProgress: Int32? {
@@ -679,7 +680,7 @@ struct TrackingProgressView: View {
                     NavigationLink { TrackingAccountView(site: site, model: model) } label: { Label("连接 \(item.siteTitle) 账号", systemImage: "person.badge.key") }
                 } footer: { Text("关联作品资料无需登录；同步进度需要连接账号。") }
             } else if loaded {
-                if item.service == 2, exists, completionCount >= 0 {
+                if supportsProgressComparison, exists, completionCount >= 0 {
                     Section {
                         Button { Task { await runAniListSync() } } label: {
                             Label("双向同步进度", systemImage: "arrow.trianglehead.2.clockwise.rotate.90")
@@ -762,7 +763,7 @@ struct TrackingProgressView: View {
         .interactiveDismissDisabled(saving)
         .alert("确认同步进度", isPresented: $showSyncConfirmation, presenting: syncReport) { report in
             if let consent = report.consent {
-                Button(consent.towardLocal ? String(localized: "导入到本地") : String(localized: "上传到 AniList")) {
+                Button(consent.towardLocal ? String(localized: "导入到本地") : String(localized: "上传到追踪网站")) {
                     syncReport = nil
                     Task { await runAniListSync(confirming: consent) }
                 }
@@ -770,9 +771,9 @@ struct TrackingProgressView: View {
             Button("取消", role: .cancel) { syncReport = nil }
         } message: { report in
             if content.mediaKind == "VIDEO" {
-                Text("本地：\(report.localCount) 集 · AniList：\(report.remoteCount) 集。请确认两边是同一季。")
+                Text("本地：\(report.localCount) 集 · 网站：\(report.remoteCount) 集。请确认两边是同一季。")
             } else {
-                Text("本地：第 \(report.localCount) 章 · AniList：第 \(report.remoteCount) 章")
+                Text("本地：第 \(report.localCount) 章 · 网站：第 \(report.remoteCount) 章")
             }
         }
         .confirmationDialog("停止此作品的追踪？", isPresented: $stopping, titleVisibility: .visible) {
@@ -798,7 +799,7 @@ struct TrackingProgressView: View {
             exists = value.exists; loaded = true
             tracked = (try? await tracking.accounts.isTracked(content: content, item: item))?.boolValue ?? false
             local = (try? await tracking.accounts.localProgress(content: content))?.int32Value ?? 0
-            if item.service == 2 {
+            if supportsProgressComparison {
                 completionCount = (try? await tracking.accounts.aniListCompletedChapters(content: content, item: item))?.int32Value ?? -1
             }
         } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
@@ -823,8 +824,8 @@ struct TrackingProgressView: View {
                 progress = String(value.remoteCount)
                 onSaved()
             case "uploaded":
-                syncNotice = content.mediaKind == "VIDEO" ? String(localized: "已同步到 AniList：第 \(value.remoteCount) 集") :
-                    String(localized: "已同步到 AniList：第 \(value.remoteCount) 章")
+                syncNotice = content.mediaKind == "VIDEO" ? String(localized: "已同步到追踪网站：第 \(value.remoteCount) 集") :
+                    String(localized: "已同步到追踪网站：第 \(value.remoteCount) 章")
                 progress = String(value.remoteCount)
                 onSaved()
             case "same":
@@ -834,8 +835,8 @@ struct TrackingProgressView: View {
             case "reset":
                 syncNotice = String(localized: "检测到进度回退，未覆盖任何记录")
             default:
-                syncNotice = content.mediaKind == "VIDEO" ? String(localized: "无法确认这一季的分集与 AniList 对应，未同步") :
-                    String(localized: "无法确认本地章节与 AniList 的对应关系，未同步")
+                syncNotice = content.mediaKind == "VIDEO" ? String(localized: "无法确认这一季的分集与追踪网站对应，未同步") :
+                    String(localized: "无法确认本地章节与追踪网站的对应关系，未同步")
             }
         } catch { self.error = error.localizedDescription }
     }

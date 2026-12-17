@@ -98,9 +98,9 @@ fun MetadataSourceSheet(
     onBindResult: (TrackingSiteItem) -> Unit,
     onOpenResult: (TrackingSiteItem) -> Unit,
     onSaveTracking: (LinkedTrackingItemUiModel, Int, Float, ScrobblingStatus?) -> Unit,
-    aniListProgressTarget: AniListDetailsProgressGateway.Target? = null,
+    trackerProgressTargets: List<AniListDetailsProgressGateway.Target> = emptyList(),
     aniListProgressFeedback: AniListDetailsSyncFeedback? = null,
-    aniListImportedCompletion: Int? = null,
+    trackerImportedCompletion: Map<AniListDetailsProgressGateway.Target, Int> = emptyMap(),
     onSyncAniList: (AniListDetailsProgressGateway.Target, AniListAdvanceProposal?) -> Unit = { _, _ -> },
     onDismissAniListProgress: () -> Unit = {},
 ) {
@@ -160,9 +160,9 @@ fun MetadataSourceSheet(
         }
     }
     val activeService = services.firstOrNull { it.id.toString() == activeKey }
-    val syncTarget = aniListProgressTarget?.takeIf { target ->
-        activeService == ScrobblerService.ANILIST && !searching && ScrobblerService.ANILIST in authorizedServices &&
-            linkedTrackingItems.any { it.service == ScrobblerService.ANILIST && it.remoteId == target.mediaId.toLong() }
+    val syncTarget = trackerProgressTargets.firstOrNull { target ->
+        activeService == target.service && !searching && target.service in authorizedServices &&
+            linkedTrackingItems.any { it.service == target.service && it.remoteId == target.mediaId.toLong() }
     }
     val syncFeedback = aniListProgressFeedback?.takeIf { it.target == syncTarget }
     fun search(service: ScrobblerService) {
@@ -231,7 +231,7 @@ fun MetadataSourceSheet(
                         Text(stringResource(R.string.details_anilist_sync_progress))
                     }
                     val status = syncFeedback?.let { aniListSyncResultText(it.result, syncTarget.episodes) }
-                        ?: aniListImportedCompletion?.let { stringResource(
+                        ?: trackerImportedCompletion[syncTarget]?.let { stringResource(
                             if (syncTarget.episodes) R.string.details_anilist_episode_imported else R.string.details_anilist_sync_imported,
                             it,
                         ) }

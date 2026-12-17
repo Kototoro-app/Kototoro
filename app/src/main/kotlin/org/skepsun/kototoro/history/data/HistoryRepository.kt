@@ -253,6 +253,7 @@ class HistoryRepository @Inject constructor(
             return
         }
         assert(manga.chapters != null)
+        val guardedServices = setOf(ScrobblerService.ANILIST, ScrobblerService.MAL)
         val storedWork = db.withTransaction {
             val storedManga = mangaRepository.storeContentAndReturn(manga, replaceExisting = true)
             val branch = manga.chapters?.findById(chapterId)?.branch
@@ -283,12 +284,12 @@ class HistoryRepository @Inject constructor(
             )
             // The history row and tracked updates must use the same persisted work identity.
             newChaptersUseCaseProvider.get()(storedManga, chapterId, percent, finishedChapterIds)
-            scrobblers.filterNot { it.scrobblerService == ScrobblerService.ANILIST }
+            scrobblers.filterNot { it.scrobblerService in guardedServices }
                 .forEach { it.tryScrobble(manga, chapterId) }
             storedManga
         }
-        // Do not take the AniList progress lock while holding a Room transaction.
-        scrobblers.filter { it.scrobblerService == ScrobblerService.ANILIST }
+        // Do not take the tracker progress lock while holding a Room transaction.
+        scrobblers.filter { it.scrobblerService in guardedServices }
             .forEach { it.tryScrobble(manga.copy(id = storedWork.id), chapterId) }
         applyAutoCompletedStatus(storedWork.id, percent)
     }

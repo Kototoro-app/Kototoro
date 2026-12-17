@@ -62,6 +62,15 @@ internal fun desktopAniListCredentialStore(root: Path): DesktopDriveCredentialSt
         linuxAccountPrefix = "anilist-",
     ))
 
+internal fun desktopMalCredentialStore(root: Path): DesktopDriveCredentialStore =
+    desktopCredentialStore(DesktopCredentialSlot(
+        identity = slotIdentity(root, "myanimelist-account"),
+        macService = "org.skepsun.kototoro.desktop.myanimelist",
+        windowsPrefix = "Kototoro/MyAnimeList",
+        linuxLabel = "Kototoro MyAnimeList account",
+        linuxAccountPrefix = "myanimelist-",
+    ))
+
 /** One secret in the system credential store, named per data directory so two profiles never share it. */
 private class DesktopCredentialSlot(
     val identity: String,

@@ -26,6 +26,7 @@ import org.skepsun.kototoro.parsers.util.await
 import org.skepsun.kototoro.parsers.util.json.getStringOrNull
 import org.skepsun.kototoro.parsers.util.json.mapJSONNotNull
 import org.skepsun.kototoro.parsers.util.parseJson
+import org.skepsun.kototoro.scrobbling.anilist.data.AniListDetailsProgressGateway
 import org.skepsun.kototoro.scrobbling.common.data.ScrobblerRepository
 import org.skepsun.kototoro.scrobbling.common.data.ScrobblerStorage
 import org.skepsun.kototoro.scrobbling.common.data.ScrobblerUserProfileRepository
@@ -59,6 +60,7 @@ class MALRepository @Inject constructor(
     @ScrobblerType(ScrobblerService.MAL) private val storage: ScrobblerStorage,
     private val db: MangaDatabase,
     private val discoveryApi: MALDiscoveryApi,
+    private val progressGateway: AniListDetailsProgressGateway,
 ) : ScrobblerRepository, ScrobblerUserProfileRepository {
 
     private val clientId = context.getString(R.string.mal_clientId)
@@ -440,6 +442,11 @@ class MALRepository @Inject constructor(
         saveBinding(linked)
         rememberEndpoint(targetId, endpoint)
         existingStatus == null
+    }
+
+    override suspend fun reportChapterProgress(entry: ScrobblingEntity, chapter: Int) {
+        val endpoint = resolvedEndpoint(entry.targetId, entry.mangaId, entry.mediaType)
+        progressGateway.reportChapterProgress(entry, chapter, video = endpoint == ANIME_ENDPOINT)
     }
 
     override suspend fun updateRate(rateId: Int, mangaId: Long, chapter: Int) {

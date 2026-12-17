@@ -28,12 +28,19 @@ internal fun desktopAniListCatalogId(input: String, episodes: Boolean = false): 
         ?.takeIf { it[1] == if (episodes) "anime" else "manga" }?.get(2)?.toLongOrNull()
         ?.takeIf { it in 1L..Int.MAX_VALUE.toLong() }
 
+private val malCatalogUrl = Regex("""https://(?:www\.)?myanimelist\.net/(manga|anime)/([1-9][0-9]{0,9})(?:/[A-Za-z0-9_.%~-]*)?/?(?:[?#][^\s]*)?""")
+
+internal fun desktopMalCatalogId(input: String, episodes: Boolean): Long? =
+    malCatalogUrl.matchEntire(input.trim())?.groupValues
+        ?.takeIf { it[1] == if (episodes) "anime" else "manga" }?.get(2)?.toLongOrNull()
+        ?.takeIf { it in 1L..Int.MAX_VALUE.toLong() }
+
 @Composable
-internal fun DesktopAniListBinding(controller: DesktopController, content: SourceContent) {
-    key(content.id, content.source.name, content.url) {
+internal fun DesktopAniListBinding(controller: DesktopController, content: SourceContent, account: DesktopAniListAccount = controller.aniListAccount) {
+    key(content.id, content.source.name, content.url, account.site) {
         val database = controller.session.storage.database
         val dao = database.getTrackingSiteDao()
-        val service = PublicTrackingSite.ANILIST.id
+        val service = account.site.id
         val scope = rememberCoroutineScope()
         var linked by remember { mutableStateOf<Boolean?>(null) }
         var open by remember { mutableStateOf(false) }
@@ -48,9 +55,9 @@ internal fun DesktopAniListBinding(controller: DesktopController, content: Sourc
             OutlinedButton(
                 onClick = { open = true },
                 modifier = Modifier.testTag("details-anilist-link"),
-            ) { Text(desktopText("tracker.link.open")) }
+            ) { Text(account.text("tracker.link.open")) }
         } else if (linked == true) {
-            Text(desktopText("tracker.link.linked"), style = MaterialTheme.typography.bodySmall)
+            Text(account.text("tracker.link.linked"), style = MaterialTheme.typography.bodySmall)
         }
         fun dismiss() {
             if (busy) return
@@ -63,23 +70,23 @@ internal fun DesktopAniListBinding(controller: DesktopController, content: Sourc
             val candidate = preview
             AlertDialog(
                 onDismissRequest = { dismiss() },
-                title = { Text(desktopText(if (candidate == null) "tracker.link.open" else "tracker.link.confirm")) },
+                title = { Text(account.text(if (candidate == null) "tracker.link.open" else "tracker.link.confirm")) },
                 text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (candidate == null) {
-                        Text(desktopText(if (content.source.contentType == "VIDEO") "tracker.link.animeExplain" else "tracker.link.explain"))
+                        Text(account.text(if (content.source.contentType == "VIDEO") "tracker.link.animeExplain" else "tracker.link.explain"))
                         OutlinedTextField(
                             value = input,
                             onValueChange = { input = it.take(512); errorKey = null },
                             enabled = !busy,
                             singleLine = true,
-                            label = { Text(desktopText("tracker.link.url")) },
+                            label = { Text(account.text("tracker.link.url")) },
                         )
                     } else {
                         Text(candidate.title, style = MaterialTheme.typography.titleMedium)
-                        Text(desktopText("tracker.link.target", content.title, candidate.remoteId))
-                        Text(desktopText("tracker.link.localOnly"))
+                        Text(account.text("tracker.link.target", content.title, candidate.remoteId))
+                        Text(account.text("tracker.link.localOnly"))
                     }
-                    errorKey?.let { Text(desktopText(it), color = MaterialTheme.colorScheme.error) }
+                    errorKey?.let { Text(account.text(it), color = MaterialTheme.colorScheme.error) }
                 } },
                 confirmButton = {
                     TextButton(
@@ -91,7 +98,7 @@ internal fun DesktopAniListBinding(controller: DesktopController, content: Sourc
                                 var done = false
                                 try {
                                     if (candidate == null) {
-                                        preview = controller.aniListAccount.previewLink(submitted, content.source.contentType)
+                                        preview = account.previewLink(submitted, content.source.contentType)
                                     } else if (SourceTracking(database).bindIfUnbound(content, candidate.desktopLinkEntity())) {
                                         linked = true
                                         done = true
@@ -109,14 +116,14 @@ internal fun DesktopAniListBinding(controller: DesktopController, content: Sourc
                                 if (done) dismiss()
                             }
                         },
-                        enabled = !busy && linked == false && (candidate != null || desktopAniListCatalogId(input, content.source.contentType == "VIDEO") != null),
-                    ) { Text(desktopText(when {
+                        enabled = !busy && linked == false && (candidate != null || account.catalogId(input, content.source.contentType == "VIDEO") != null),
+                    ) { Text(account.text(when {
                         busy -> "tracker.progress.busy"
                         candidate == null -> "tracker.link.preview"
                         else -> "tracker.link.apply"
                     })) }
                 },
-                dismissButton = { TextButton({ dismiss() }, enabled = !busy) { Text(desktopText("common.cancel")) } },
+                dismissButton = { TextButton({ dismiss() }, enabled = !busy) { Text(account.text("common.cancel")) } },
             )
         }
     }
@@ -129,6 +136,6 @@ private fun TrackingMetadata.desktopLinkEntity(): TrackingSiteItemEntity {
         primaryTitle = null, secondaryTitle = null, rating = score, scoreMax = scoreMax,
         rank = null, summary = null, progressText = null, updatedAtText = null, tags = null,
         year = year, authors = null, coverUrl = coverUrl, totalEpisodes = totalChapters,
-        publishDate = releaseDate, siteUrl = "https://anilist.co/${if (mediaKind == "VIDEO") "anime" else "manga"}/$remoteId", cachedAt = now, updatedAt = now,
+        publishDate = releaseDate, siteUrl = "${if (service == PublicTrackingSite.MAL.id) "https://myanimelist.net" else "https://anilist.co"}/${if (mediaKind == "VIDEO") "anime" else "manga"}/$remoteId", cachedAt = now, updatedAt = now,
     )
 }

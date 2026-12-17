@@ -52,6 +52,23 @@ class RoomAniListProgressStoreTest {
         assertNull(f.db.getHistoryDao().findIncludingDeleted(42))
     }
 
+    @Test fun sameAccountAndRemoteNumbersAcrossSitesDoNotShareLocalState() = fixture { f ->
+        val dao = f.db.getTrackingSiteDao()
+        dao.upsertLink(TrackingSiteLinkEntity(3, 99, 42, "FIXTURE", 1f, true, 5, 5))
+        val malStore = RoomAniListProgressStore(f.db, null, service = 3) { f.account }
+        val mal = f.binding.copy(service = 3, mappingScope = malStore.mappingScope)
+        val local = assertNotNull(malStore.observe(mal))
+        assertTrue(malStore.importCompletion(mal, local, 3))
+        val malBaseline = AniListProgressBaselineKey(mal, 99)
+        malStore.saveBaseline(malBaseline, 3)
+        assertEquals(3, malStore.readBaseline(malBaseline))
+        assertNull(f.store.readBaseline(AniListProgressBaselineKey(f.binding, 99)))
+        assertEquals(0, f.store.observe(f.binding)?.count)
+        assertNull(f.store.observe(mal))
+        assertNull(malStore.observe(mal.copy(mediaKind = "NOVEL")))
+        assertNull(f.db.getHistoryDao().find(42))
+    }
+
     @Test fun episodeMappingIsSeparateAndRejectsSingleOrMisnumberedLists() = fixture { f ->
         val work = assertNotNull(f.db.getMangaDao().find(42)?.manga)
         f.db.getMangaDao().upsert(work.copy(contentType = "VIDEO"))

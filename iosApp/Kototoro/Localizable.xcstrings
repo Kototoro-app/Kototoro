@@ -21,12 +21,12 @@
         }
       }
     },
-    "本地：%lld 集 · AniList：%lld 集。请确认两边是同一季。": {
+    "本地：%lld 集 · 网站：%lld 集。请确认两边是同一季。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Local: %1$lld episodes · AniList: %2$lld episodes. Confirm that both are the same season."
+            "value": "Local: %1$lld episodes · Site: %2$lld episodes. Confirm that both are the same season."
           }
         }
       }
@@ -41,22 +41,22 @@
         }
       }
     },
-    "已同步到 AniList：第 %lld 集": {
+    "已同步到追踪网站：第 %lld 集": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Synced episode %lld to AniList"
+            "value": "Synced episode %lld to the tracking site"
           }
         }
       }
     },
-    "无法确认这一季的分集与 AniList 对应，未同步": {
+    "无法确认这一季的分集与追踪网站对应，未同步": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Could not verify that this season’s episodes match AniList. Nothing changed."
+            "value": "Could not verify that this season’s episodes match the tracking site. Nothing changed."
           }
         }
       }
@@ -111,22 +111,22 @@
         }
       }
     },
-    "上传到 AniList": {
+    "上传到追踪网站": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Send to AniList"
+            "value": "Send to the tracking site"
           }
         }
       }
     },
-    "本地：第 %lld 章 · AniList：第 %lld 章": {
+    "本地：第 %lld 章 · 网站：第 %lld 章": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "On this device: chapter %1$lld · AniList: chapter %2$lld"
+            "value": "On this device: chapter %1$lld · Site: chapter %2$lld"
           }
         }
       }
@@ -141,12 +141,12 @@
         }
       }
     },
-    "已同步到 AniList：第 %lld 章": {
+    "已同步到追踪网站：第 %lld 章": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Synced chapter %lld to AniList"
+            "value": "Synced chapter %lld to the tracking site"
           }
         }
       }
@@ -181,12 +181,12 @@
         }
       }
     },
-    "无法确认本地章节与 AniList 的对应关系，未同步": {
+    "无法确认本地章节与追踪网站的对应关系，未同步": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The local chapters could not be matched to AniList. Nothing was synced."
+            "value": "The local chapters could not be matched to the tracking site. Nothing was synced."
           }
         }
       }

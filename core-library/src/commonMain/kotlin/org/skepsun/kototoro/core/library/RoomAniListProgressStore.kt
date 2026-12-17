@@ -12,9 +12,10 @@ class RoomAniListProgressStore(
     private val database: MangaDatabase,
     private val branch: String?,
     private val episodes: Boolean = false,
+    private val service: Int = 2,
     private val activeAccountId: () -> Int?,
 ) : AniListLocalProgressStore {
-    val mappingScope: String = (if (episodes) "strict-episode-v1:" else "strict-chapter-v1:") +
+    val mappingScope: String = (if (service == 2) "" else "tracker:$service:") + (if (episodes) "strict-episode-v1:" else "strict-chapter-v1:") +
         (branch?.let { "branch:$it" } ?: "default")
 
     override suspend fun observe(binding: AniListProgressBinding): LocalTrackingProgress? =
@@ -50,12 +51,13 @@ class RoomAniListProgressStore(
     private data class Snapshot(val state: TrackerProgressEntity, val chapters: List<ChapterEntity>, val observed: LocalTrackingProgress)
 
     private suspend fun snapshot(binding: AniListProgressBinding): Snapshot? {
-        if (binding.mappingScope != mappingScope || activeAccountId() != binding.accountId) return null
+        if (binding.service != service || binding.mappingScope != mappingScope || activeAccountId() != binding.accountId) return null
         val work = database.getMangaDao().find(binding.localWorkId)?.manga ?: return null
         if (episodes && work.contentType != "VIDEO" ||
             !episodes && work.contentType !in setOf("MANGA", "NOVEL")
         ) return null
-        val link = database.getTrackingSiteDao().findLinksByManga(ANILIST, binding.localWorkId).singleOrNull() ?: return null
+        if (service != 2 && work.contentType != binding.mediaKind) return null
+        val link = database.getTrackingSiteDao().findLinksByManga(service, binding.localWorkId).singleOrNull() ?: return null
         if (!link.isManual || link.remoteId != binding.mediaId.toLong()) return null
         val chapters = database.getChaptersDao().findAll(binding.localWorkId).filter { it.branch == branch }
         if (chapters.size !in (if (episodes) 2 else 1)..100_000 ||
@@ -89,7 +91,4 @@ class RoomAniListProgressStore(
     private suspend fun <T> transaction(block: suspend () -> T): T =
         database.useWriterConnection { it.immediateTransaction { block() } }
 
-    private companion object {
-        const val ANILIST = 2
-    }
 }

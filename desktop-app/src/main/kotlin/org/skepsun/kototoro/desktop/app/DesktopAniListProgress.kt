@@ -2,6 +2,8 @@ package org.skepsun.kototoro.desktop.app
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -14,14 +16,31 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.skepsun.kototoro.core.library.AniListSyncResult
+import org.skepsun.kototoro.core.source.SourceContent
 import org.skepsun.kototoro.tracking.domain.TrackingProgressDirection
 import org.skepsun.kototoro.tracking.domain.TrackingProgressHoldReason
 
 @Composable
-internal fun DesktopAniListProgress(controller: DesktopController, workId: Long, branch: String?, episodes: Boolean) {
+internal fun DesktopTrackerProgressSection(controller: DesktopController, content: SourceContent, branch: String?) {
+    var chooseMal by remember(content.id) { mutableStateOf(false) }
+    val account = if (chooseMal) controller.malAccount else controller.aniListAccount
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = !chooseMal, onClick = { chooseMal = false }, label = { Text("AniList") })
+            FilterChip(selected = chooseMal, onClick = { chooseMal = true }, label = { Text("MyAnimeList") })
+        }
+        DesktopAniListProgress(controller, content.id, branch, content.source.contentType == "VIDEO", account, content.source.contentType)
+        DesktopAniListBinding(controller, content, account)
+    }
+}
+
+@Composable
+internal fun DesktopAniListProgress(controller: DesktopController, workId: Long, branch: String?, episodes: Boolean,
+    account: DesktopAniListAccount = controller.aniListAccount,
+    kind: String = if (episodes) "VIDEO" else "MANGA",
+) {
     // Disposing this key also cancels any comparison when the user switches work or chapter branch.
-    key(workId, branch, episodes) {
-        val account = controller.aniListAccount
+    key(workId, branch, kind, account.site) {
         val credentials by account.ui.collectAsState()
         val database = controller.session.storage.database
         val scope = rememberCoroutineScope()
@@ -44,7 +63,7 @@ internal fun DesktopAniListProgress(controller: DesktopController, workId: Long,
                     result = null
                     scope.launch {
                         try {
-                            val comparison = account.compareProgress(database, workId, branch, episodes)
+                            val comparison = account.compareProgress(database, workId, branch, episodes, kind)
                             if ((comparison.result as? AniListSyncResult.Held)?.proposal != null) review = comparison
                             else result = comparison.result
                         } catch (error: CancellationException) {
@@ -58,19 +77,19 @@ internal fun DesktopAniListProgress(controller: DesktopController, workId: Long,
                 },
                 enabled = credentials.name != null && !credentials.busy && !busy && review == null,
                 modifier = Modifier.testTag("details-anilist-progress"),
-            ) { Text(desktopText(if (busy) "tracker.progress.busy" else "tracker.progress.compare")) }
+            ) { Text(account.text(if (busy) "tracker.progress.busy" else "tracker.progress.compare")) }
             val message = when {
-                credentials.name == null -> desktopText("tracker.progress.signIn")
-                failed -> desktopText("tracker.progress.failed")
+                credentials.name == null -> account.text("tracker.progress.signIn")
+                failed -> account.text("tracker.progress.failed")
                 else -> result?.let { progress ->
                     when (progress) {
-                        is AniListSyncResult.InSync -> desktopText((if (episodes) "tracker.episodes.same" else "tracker.progress.same"), progress.progress)
-                        is AniListSyncResult.Advanced -> desktopText(
+                        is AniListSyncResult.InSync -> account.text((if (episodes) "tracker.episodes.same" else "tracker.progress.same"), progress.progress)
+                        is AniListSyncResult.Advanced -> account.text(
                             if (progress.direction == TrackingProgressDirection.TO_LOCAL)
                                 (if (episodes) "tracker.episodes.imported" else "tracker.progress.imported") else (if (episodes) "tracker.episodes.uploaded" else "tracker.progress.uploaded"), progress.progress,
                         )
-                        AniListSyncResult.Stale -> desktopText("tracker.progress.stale")
-                        is AniListSyncResult.Held -> desktopText(
+                        AniListSyncResult.Stale -> account.text("tracker.progress.stale")
+                        is AniListSyncResult.Held -> account.text(
                             if (progress.reason == TrackingProgressHoldReason.PROGRESS_REDUCED)
                                 "tracker.progress.reduced" else (if (episodes) "tracker.episodes.unavailable" else "tracker.progress.unavailable"),
                         )
@@ -87,10 +106,10 @@ internal fun DesktopAniListProgress(controller: DesktopController, workId: Long,
         if (pending != null && proposal != null && local != null && remote != null && credentials.name != null) {
             AlertDialog(
                 onDismissRequest = { review = null },
-                title = { Text(desktopText("tracker.progress.confirmTitle")) },
+                title = { Text(account.text("tracker.progress.confirmTitle")) },
                 text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(desktopText((if (episodes) "tracker.episodes.counts" else "tracker.progress.counts"), local, remote))
-                    Text(desktopText(
+                    Text(account.text((if (episodes) "tracker.episodes.counts" else "tracker.progress.counts"), local, remote))
+                    Text(account.text(
                         if (proposal.direction == TrackingProgressDirection.TO_LOCAL)
                             (if (episodes) "tracker.episodes.confirmImport" else "tracker.progress.confirmImport") else (if (episodes) "tracker.episodes.confirmUpload" else "tracker.progress.confirmUpload"), proposal.target,
                     ))
@@ -110,8 +129,8 @@ internal fun DesktopAniListProgress(controller: DesktopController, workId: Long,
                             busy = false
                         }
                     }
-                }) { Text(desktopText("tracker.progress.apply")) } },
-                dismissButton = { TextButton({ review = null }) { Text(desktopText("common.cancel")) } },
+                }) { Text(account.text("tracker.progress.apply")) } },
+                dismissButton = { TextButton({ review = null }) { Text(account.text("common.cancel")) } },
             )
         }
     }
