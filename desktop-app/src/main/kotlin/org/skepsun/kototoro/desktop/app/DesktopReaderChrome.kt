@@ -31,8 +31,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import org.skepsun.kototoro.core.ui.compose.ImmersiveEdgeGradient
-import org.skepsun.kototoro.core.ui.compose.ImmersiveEdge
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderChromeTopBar
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderChapterTitleChip
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderInfoBarAlignment
@@ -42,18 +40,13 @@ import org.skepsun.kototoro.reader.ui.compose.design.ReaderInfoBarText
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderFloatingControlButton
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderPanelIcons
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderProgressBar
-import org.skepsun.kototoro.reader.ui.compose.design.ReaderProgressDock
+import org.skepsun.kototoro.reader.ui.compose.design.ReaderRulerInset
 
 // Android's reader chrome geometry (ComposeReaderActivityScaffold).
-private val TopImmersiveHeight = 76.dp
-private val BottomImmersiveHeight = 84.dp
-private val TopFeatherExtension = 72.dp
-private val BottomFeatherExtension = 48.dp
-private val FloatingControlInset = 62.dp
 
 /**
  * Android's reader chrome over the Windows reader, from the shared core-ui pieces: the top bar (back, title chip
- * opening the chapters, options), soft edge gradients, the progress dock (previous chapter, page slider, next chapter)
+ * opening the chapters, options), the progress dock (previous chapter, page slider, next chapter)
  * and the floating controls (bookmark — long press opens the bookmarks — and auto scroll). With the chrome hidden,
  * Android's info bar shows the chapter and page.
  */
@@ -73,24 +66,7 @@ internal fun BoxScope.DesktopReaderChrome(
     onInteraction: () -> Unit,
 ) {
     val dark = MaterialTheme.colorScheme.background.luminance() < .5f
-    val immersiveBase = if (dark) Color.Black else Color.White
     val chromeText = if (dark) Color.White else Color.Black
-    AnimatedVisibility(controlsVisible, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize()) {
-            ImmersiveEdgeGradient(
-                height = TopImmersiveHeight + TopFeatherExtension,
-                color = immersiveBase.copy(alpha = .86f),
-                edge = ImmersiveEdge.TOP,
-                modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
-            )
-            ImmersiveEdgeGradient(
-                height = BottomImmersiveHeight + BottomFeatherExtension,
-                color = immersiveBase.copy(alpha = .78f),
-                edge = ImmersiveEdge.BOTTOM,
-                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
-            )
-        }
-    }
     AnimatedVisibility(controlsVisible, enter = slideInVertically { -it }, exit = slideOutVertically { -it },
         modifier = Modifier.align(Alignment.TopCenter)) {
         ReaderChromeTopBar(
@@ -108,6 +84,7 @@ internal fun BoxScope.DesktopReaderChrome(
     AnimatedVisibility(controlsVisible, enter = slideInVertically { it }, exit = slideOutVertically { it },
         modifier = Modifier.align(Alignment.BottomCenter)) {
         Box(Modifier.fillMaxWidth()) {
+            val controlsInset = if (state.pages.size > 1) ReaderRulerInset else 62.dp
             if (state.readerSettings.chapterTitleAtBottom) {
                 // Android's bottom title pill: it shares the floating controls' baseline (bottom inset), so the
                 // chapter is reachable with the mouse where the dock is and never collides with it.
@@ -118,14 +95,11 @@ internal fun BoxScope.DesktopReaderChrome(
                     contentColor = chromeText,
                     modifier = Modifier.align(Alignment.BottomCenter)
                         .padding(horizontal = 12.dp)
-                        .padding(bottom = FloatingControlInset)
+                        .padding(bottom = controlsInset)
                         .testTag("reader-chapter-title-bottom"),
                 )
             }
-            if (state.pages.size > 1) ReaderProgressDock(
-                isIosStyle = false,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 4.dp),
-            ) {
+            if (state.pages.size > 1) {
                 var target by remember(state.chapter?.id, state.pageIndex) { mutableStateOf<Int?>(null) }
                 ReaderProgressBar(
                     value = state.pageIndex.toFloat(),
@@ -142,13 +116,14 @@ internal fun BoxScope.DesktopReaderChrome(
                     nextDescription = AndroidStrings["next_chapter"],
                     previousEnabled = enabled && state.adjacentChapter(false) != null,
                     nextEnabled = enabled && state.adjacentChapter(true) != null,
-                    isIosStyle = false,
+                    pageRuler = true,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 4.dp),
                 )
             }
             Column(
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = FloatingControlInset),
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = controlsInset),
             ) {
                 val bookmarked = state.bookmarks.any { it.chapterId == state.chapter?.id && it.page == state.pageIndex }
                 val bookmarkLabel = AndroidStrings[if (bookmarked) "bookmark_remove" else "bookmark_add"]

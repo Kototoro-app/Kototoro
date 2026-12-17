@@ -379,7 +379,6 @@ class ReaderActivity :
                             if (page != composeSliderValue) {
                                 window.decorView.performSegmentHapticFeedback()
                                 composeSliderValue = page
-                                composeReaderController.updateActions { copy(sliderValue = value) }
                             }
                         },
                         onSliderValueChangeFinished = { switchPageTo(composeSliderValue) },
@@ -1557,6 +1556,7 @@ class ReaderActivity :
 
     private fun onUiStateChanged(pair: Pair<ReaderUiState?, ReaderUiState?>) {
         val (previous: ReaderUiState?, uiState: ReaderUiState?) = pair
+        composeSliderValue = uiState?.currentPage ?: 0
         title = uiState?.mangaName ?: getString(R.string.loading_)
         updateReaderInfoBar(uiState)
         updateTranslationToggleButton()

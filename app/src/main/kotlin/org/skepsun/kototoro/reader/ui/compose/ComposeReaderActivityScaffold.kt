@@ -117,7 +117,6 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.core.content.ContextCompat
-import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -143,8 +142,6 @@ import org.skepsun.kototoro.core.ui.compose.LocalLiquidGlassLayerBackdrop
 import org.skepsun.kototoro.core.ui.compose.TvModalBottomSheet
 import org.skepsun.kototoro.core.ui.compose.KototoroLoadingIndicator
 import org.skepsun.kototoro.core.ui.compose.KototoroMotion
-import org.skepsun.kototoro.core.ui.compose.ImmersiveEdgeGradient
-import org.skepsun.kototoro.core.ui.compose.ImmersiveEdge
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderChapterTitleChip
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderChromeTopBar
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderInfoBarAlignment
@@ -178,8 +175,11 @@ import org.skepsun.kototoro.reader.ui.compose.design.readerChapterPanelSubtitle
 import org.skepsun.kototoro.reader.ui.compose.panel.LocalTvFocusRequest
 import org.skepsun.kototoro.reader.ui.compose.panel.ReaderPanelHost
 import org.skepsun.kototoro.reader.ui.compose.panel.rememberReaderPanelSurfaceMode
+import org.skepsun.kototoro.core.ui.glass.rememberGlassPrefsOrFallback
+import org.skepsun.kototoro.reader.ui.compose.design.ReaderPageLayer
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderProgressBar
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderProgressDock
+import org.skepsun.kototoro.reader.ui.compose.design.ReaderRulerInset
 import org.skepsun.kototoro.reader.ui.compose.design.readerControlContentColor
 import org.skepsun.kototoro.main.ui.compose.CompactDropdownMenuItem
 import org.skepsun.kototoro.main.ui.compose.GlassDropdownMenu
@@ -194,8 +194,6 @@ internal fun shouldUseReaderSideProgress(
     isTv: Boolean,
 ): Boolean = !isTv && mode in selectedModes && availableHeight >= ReaderProgressMinimumSideHeight
 
-private val ReaderTopImmersiveFeatherExtension = 72.dp
-private val ReaderBottomImmersiveFeatherExtension = 48.dp
 private val ReaderInfoBarHorizontalPadding = 20.dp
 private val ReaderInfoBarVerticalPadding = 6.dp
 private val ReaderInfoBarObstructionSpacing = 4.dp
@@ -212,9 +210,13 @@ private val ReaderChapterTitleSideProgressInset = 16.dp
 
 /**
  * Where the floating column sits (which side) and how far above the navigation bar the bottom chapter title is.
- * The column keeps its height in both cases.
+ * A visible horizontal ruler raises both controls together.
  */
-internal data class ReaderFloatingPlacement(val onStart: Boolean, val titleBottomInset: Dp)
+internal data class ReaderFloatingPlacement(
+    val onStart: Boolean,
+    val titleBottomInset: Dp,
+    val controlsBottomInset: Dp = titleBottomInset,
+)
 
 /**
  * With the horizontal progress bar the floating column is at the end of the row and the chapter title above the bar.
@@ -224,13 +226,18 @@ internal data class ReaderFloatingPlacement(val onStart: Boolean, val titleBotto
 internal fun resolveReaderFloatingPlacement(
     sideProgressActive: Boolean,
     sideProgressPosition: ReaderProgressPosition,
+    horizontalProgressVisible: Boolean = false,
 ): ReaderFloatingPlacement = if (sideProgressActive) {
     ReaderFloatingPlacement(
         onStart = sideProgressPosition == ReaderProgressPosition.RIGHT,
         titleBottomInset = ReaderChapterTitleSideProgressInset,
+        controlsBottomInset = ReaderFloatingControlInset,
     )
 } else {
-    ReaderFloatingPlacement(onStart = false, titleBottomInset = ReaderFloatingControlInset)
+    ReaderFloatingPlacement(
+        onStart = false,
+        titleBottomInset = if (horizontalProgressVisible) ReaderRulerInset else ReaderFloatingControlInset,
+    )
 }
 
 @Immutable
@@ -586,9 +593,9 @@ internal fun ComposeReaderActivityScaffold(
     }
     BackHandler { callbacks.onBackPressed() }
     val isIosStyle = LocalInterfaceStyle.current == InterfaceStyle.IOS
-    val immersiveBaseColor = if (isSystemInDarkTheme()) Color.Black else Color.White
-    val topImmersiveHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 76.dp
-    val bottomImmersiveHeight = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 84.dp
+    val glassPrefs = rememberGlassPrefsOrFallback()
+    val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val readerBackdrop = if (isIosStyle && !state.eInkModeEnabled) {
         rememberLayerBackdrop { drawContent() }
     } else {
@@ -601,39 +608,15 @@ internal fun ComposeReaderActivityScaffold(
         LocalTvFocusRequest provides requestTvFocus,
     ) {
         BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(readerBackdrop?.let { Modifier.layerBackdrop(it) } ?: Modifier),
-        ) {
-            content()
-        }
-
-        AnimatedVisibility(
-            visible = state.controlsVisible,
-            enter = fadeIn().whenReaderAnimationsEnabled(!state.eInkModeEnabled),
-            exit = fadeOut().whenReaderAnimationsEnabled(!state.eInkModeEnabled),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                ImmersiveEdgeGradient(
-                    height = topImmersiveHeight + ReaderTopImmersiveFeatherExtension,
-                    color = immersiveBaseColor.copy(alpha = 0.86f),
-                    edge = ImmersiveEdge.TOP,
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth(),
-                )
-                ImmersiveEdgeGradient(
-                    height = bottomImmersiveHeight + ReaderBottomImmersiveFeatherExtension,
-                    color = immersiveBaseColor.copy(alpha = 0.78f),
-                    edge = ImmersiveEdge.BOTTOM,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth(),
-                )
-            }
-        }
+        ReaderPageLayer(
+            controlsVisible = state.controlsVisible,
+            glassBackdrop = readerBackdrop,
+            topInset = topInset,
+            bottomInset = bottomInset,
+            blurEnabled = !state.eInkModeEnabled && !glassPrefs.isReducedVisualEffectsEnabled,
+            animationsEnabled = !state.eInkModeEnabled,
+            content = content,
+        )
 
         val keepBackInThisWindow = shouldKeepReaderBack(
             enabled = state.keepBackInImmersive,
@@ -705,8 +688,8 @@ internal fun ComposeReaderActivityScaffold(
             translationContextualVisible = state.actions.translateContextualVisible,
         )
         val progressAvailable = state.progressVisible && state.actions.sliderEnabled
-        val sideRegionTop = topImmersiveHeight
-        val sideRegionBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 12.dp
+        val sideRegionTop = topInset + 76.dp
+        val sideRegionBottom = bottomInset + 12.dp
         val sideRegionHeight = maxHeight - sideRegionTop - sideRegionBottom
         val verticalProgress = shouldUseReaderSideProgress(
             mode = readerMode,
@@ -756,7 +739,11 @@ internal fun ComposeReaderActivityScaffold(
             floatingControlsPinned = state.options.floatingControlsPinned,
         )
         val floatingControlExitOffset = with(LocalDensity.current) { 32.dp.roundToPx() }
-        val floatingPlacement = resolveReaderFloatingPlacement(verticalProgress, state.sideProgress.position)
+        val floatingPlacement = resolveReaderFloatingPlacement(
+            verticalProgress,
+            state.sideProgress.position,
+            horizontalProgressVisible = bottomChromeVisibility.progressVisible,
+        )
         AnimatedVisibility(
             visible = bottomChromeVisibility.visible && !(isTvPresentation && expandedPanelVisible),
             enter = slideInVertically { it }.whenReaderAnimationsEnabled(!state.eInkModeEnabled),
@@ -767,19 +754,16 @@ internal fun ComposeReaderActivityScaffold(
             // transition 在隐藏控件时出现不同步的残留帧。
             Box(modifier = Modifier.fillMaxWidth()) {
                 if (bottomChromeVisibility.progressVisible) {
-                    ReaderProgressDock(
-                        isIosStyle = isIosStyle,
+                    ReaderProgressControl(
+                        state = state.actions,
+                        callbacks = callbacks.actions,
+                        isIosStyle = isIosStyle && glassPrefs.isGlassEffectEnabled,
+                        animationsEnabled = !state.eInkModeEnabled && !glassPrefs.isReducedVisualEffectsEnabled,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .navigationBarsPadding()
-                            .padding(horizontal = 12.dp, vertical = 4.dp),
-                    ) {
-                        ReaderProgressControl(
-                            state = state.actions,
-                            callbacks = callbacks.actions,
-                            isIosStyle = isIosStyle,
-                        )
-                    }
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                    )
                 }
                 if (bottomChromeVisibility.chapterTitleVisible) {
                     // 底部标题药丸跟右侧悬浮按钮共用同一组基准（同高、同底距），
@@ -818,7 +802,7 @@ internal fun ComposeReaderActivityScaffold(
                             )
                             .navigationBarsPadding()
                             .padding(horizontal = 16.dp)
-                            .padding(bottom = ReaderFloatingControlInset),
+                            .padding(bottom = floatingPlacement.controlsBottomInset),
                     ) {
                         Column(
                             horizontalAlignment = if (floatingPlacement.onStart) AbsoluteAlignment.Left else Alignment.End,
@@ -1061,8 +1045,13 @@ private fun ReaderProgressControl(
     callbacks: ReaderActionsCallbacks,
     isIosStyle: Boolean,
     vertical: Boolean = false,
+    animationsEnabled: Boolean = true,
+    modifier: Modifier = Modifier,
 ) {
     ReaderProgressBar(
+        modifier = modifier,
+        pageRuler = !vertical,
+        animationsEnabled = animationsEnabled,
         value = state.sliderValue,
         max = state.sliderMax.toFloat(),
         onValueChange = callbacks.onSliderValueChanged,

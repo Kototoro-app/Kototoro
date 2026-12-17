@@ -51,6 +51,17 @@ class ReaderProgressPositionTest {
     }
 
     @Test
+    fun `a visible ruler raises the title and floating tools together above both rows`() {
+        val placement = resolveReaderFloatingPlacement(
+            sideProgressActive = false,
+            sideProgressPosition = ReaderProgressPosition.RIGHT,
+            horizontalProgressVisible = true,
+        )
+        assertEquals(104.dp, placement.titleBottomInset)
+        assertEquals(placement.titleBottomInset, placement.controlsBottomInset)
+    }
+
+    @Test
     fun `a side bar moves the floating column to the opposite side and drops the title`() {
         val barOnRight = resolveReaderFloatingPlacement(sideProgressActive = true, sideProgressPosition = ReaderProgressPosition.RIGHT)
         assertTrue(barOnRight.onStart)
