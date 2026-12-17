@@ -11,7 +11,15 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import org.skepsun.kototoro.core.db.MangaDatabase
+import org.skepsun.kototoro.core.library.AniListAdvanceProposal
+import org.skepsun.kototoro.core.library.AniListProgressBinding
+import org.skepsun.kototoro.core.library.AniListProgressSync
+import org.skepsun.kototoro.core.library.AniListSyncResult
+import org.skepsun.kototoro.core.library.RoomAniListProgressStore
 import org.skepsun.kototoro.tracking.discovery.PublicTrackingSite
+import org.skepsun.kototoro.tracking.domain.TrackingProgressHoldReason
+import org.skepsun.kototoro.tracking.domain.TrackingProgressPair
 import org.skepsun.kototoro.tracking.discovery.TrackingAccountApi
 import org.skepsun.kototoro.tracking.discovery.TrackingSession
 import java.io.Closeable
@@ -37,6 +45,46 @@ internal class DesktopAniListAccount(
     val ui = mutableUi.asStateFlow()
     private var restored = false
     private var session: TrackingSession? = null
+    private var accountEpoch = 0L
+
+    internal class ProgressReview(
+        val result: AniListSyncResult,
+        internal val branch: String?,
+        internal val accountEpoch: Long,
+    )
+
+    suspend fun compareProgress(database: MangaDatabase, workId: Long, branch: String?): ProgressReview =
+        withContext(Dispatchers.IO) {
+            gate.withLock {
+                val account = session
+                val accountId = account?.userId?.toIntOrNull()
+                val remoteId = database.getTrackingSiteDao().findLinksByManga(service, workId).singleOrNull()
+                    ?.takeIf { it.isManual && it.remoteId in 1L..Int.MAX_VALUE.toLong() }?.remoteId?.toInt()
+                val result = if (account == null || accountId == null || remoteId == null) {
+                    AniListSyncResult.Held(TrackingProgressHoldReason.UNKNOWN_PROGRESS, TrackingProgressPair(null, null))
+                } else {
+                    val store = progressStore(database, branch)
+                    val binding = AniListProgressBinding(workId, accountId, remoteId, store.mappingScope)
+                    AniListProgressSync(api, store).preview(binding, account)
+                }
+                ProgressReview(result, branch, accountEpoch)
+            }
+        }
+
+    suspend fun confirmProgress(database: MangaDatabase, review: ProgressReview): AniListSyncResult =
+        withContext(Dispatchers.IO) {
+            gate.withLock {
+                val account = session
+                val proposal: AniListAdvanceProposal? = (review.result as? AniListSyncResult.Held)?.proposal
+                if (account == null || proposal == null || review.accountEpoch != accountEpoch) {
+                    return@withLock AniListSyncResult.Stale
+                }
+                AniListProgressSync(api, progressStore(database, review.branch)).confirmAdvance(proposal, account)
+            }
+        }
+
+    private fun progressStore(database: MangaDatabase, branch: String?) =
+        RoomAniListProgressStore(database, branch) { session?.userId?.toIntOrNull() }
 
     suspend fun restore() = guarded {
         if (restored) return@guarded
@@ -66,6 +114,7 @@ internal class DesktopAniListAccount(
             try {
                 credentials.write(Json.encodeToString(TrackingSession.serializer(), verified))
                 session = verified
+                accountEpoch++
                 restored = true
                 mutableUi.value = Ui(name = verified.username)
             } catch (error: CancellationException) {
@@ -82,6 +131,7 @@ internal class DesktopAniListAccount(
         try {
             credentials.clear()
             session = null
+            accountEpoch++
             restored = true
             mutableUi.value = Ui()
         } catch (error: CancellationException) {

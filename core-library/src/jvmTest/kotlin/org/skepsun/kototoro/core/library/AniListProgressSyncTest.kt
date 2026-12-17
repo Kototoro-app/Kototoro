@@ -36,6 +36,20 @@ class AniListProgressSyncTest {
         assertTrue(f.mutations.isEmpty())
     }
 
+    @Test fun previewRequiresConfirmationEvenWithAnEstablishedBaseline() = fixture { f ->
+        assertEquals(AniListSyncResult.InSync(3), f.sync())
+        f.store.local = LocalTrackingProgress(6, "new")
+        val report = assertIs<AniListSyncResult.Held>(f.preview())
+        assertEquals(TrackingProgressHoldReason.CONFIRMATION_REQUIRED, report.reason)
+        assertEquals(6, report.observed.local)
+        assertEquals(3, report.observed.remote)
+        assertEquals(3, f.store.baseline)
+        assertTrue(f.mutations.isEmpty())
+        val proposal = assertNotNull(report.proposal)
+        assertEquals(AniListSyncResult.Advanced(TrackingProgressDirection.TO_TRACKER, 6), f.confirm(proposal))
+        assertEquals(listOf("SaveMediaListEntry(id: 81, progress: 6)"), f.mutations)
+    }
+
     @Test fun firstPullNeedsExplicitConfirmationAndCannotBeReplayed() = fixture { f ->
         f.remote = 8
         val choice = assertNotNull(assertIs<AniListSyncResult.Held>(f.sync()).proposal)
@@ -155,6 +169,7 @@ class AniListProgressSyncTest {
         private val bridge = AniListProgressSync(TrackingAccountApi(client, emptyMap()), store)
         private val session = TrackingSession(2, "test-token", userId = "7")
         suspend fun sync() = bridge.sync(AniListProgressBinding(18, 7, 42, "main"), session)
+    suspend fun preview() = bridge.preview(AniListProgressBinding(18, 7, 42, "main"), session)
         suspend fun confirm(choice: AniListAdvanceProposal) = bridge.confirmAdvance(choice, session)
         override fun close() = client.close()
     }

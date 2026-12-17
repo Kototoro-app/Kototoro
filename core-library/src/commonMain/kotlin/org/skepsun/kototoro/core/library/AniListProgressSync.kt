@@ -53,7 +53,18 @@ sealed interface AniListSyncResult {
 class AniListProgressSync(private val api: TrackingAccountApi, private val store: AniListLocalProgressStore) {
     private val mutex = Mutex()
 
-    suspend fun sync(binding: AniListProgressBinding, session: TrackingSession): AniListSyncResult = mutex.withLock {
+    suspend fun sync(binding: AniListProgressBinding, session: TrackingSession): AniListSyncResult =
+        reconcile(binding, session, requireConfirmation = false)
+
+    /** Compare both sides without applying an advance until the user confirms the exact proposal. */
+    suspend fun preview(binding: AniListProgressBinding, session: TrackingSession): AniListSyncResult =
+        reconcile(binding, session, requireConfirmation = true)
+
+    private suspend fun reconcile(
+        binding: AniListProgressBinding,
+        session: TrackingSession,
+        requireConfirmation: Boolean,
+    ): AniListSyncResult = mutex.withLock {
         require(binding.accountId > 0 && session.userId.toIntOrNull() == binding.accountId && binding.mappingScope.isNotBlank())
         val local = store.observe(binding)
         val remote = if (local == null) null else api.readAniListProgress(session, binding.mediaId)
@@ -80,8 +91,15 @@ class AniListProgressSync(private val api: TrackingAccountApi, private val store
                 store.saveBaseline(key, decision.progress)
                 AniListSyncResult.InSync(decision.progress)
             }
-            is TrackingProgressDecision.Advance ->
+            is TrackingProgressDecision.Advance -> if (requireConfirmation) {
+                AniListSyncResult.Held(
+                    TrackingProgressHoldReason.CONFIRMATION_REQUIRED,
+                    observed,
+                    AniListAdvanceProposal(binding, local, remote, baseline, decision.direction, decision.target),
+                )
+            } else {
                 advance(binding, session, local, remote, decision.direction, decision.target)
+            }
         }
     }
 
