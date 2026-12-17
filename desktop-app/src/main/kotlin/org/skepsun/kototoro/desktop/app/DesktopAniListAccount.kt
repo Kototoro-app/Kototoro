@@ -17,6 +17,8 @@ import org.skepsun.kototoro.core.library.AniListProgressBinding
 import org.skepsun.kototoro.core.library.AniListProgressSync
 import org.skepsun.kototoro.core.library.AniListSyncResult
 import org.skepsun.kototoro.core.library.RoomAniListProgressStore
+import org.skepsun.kototoro.tracking.discovery.PublicTrackingApi
+import org.skepsun.kototoro.tracking.discovery.TrackingMetadata
 import org.skepsun.kototoro.tracking.discovery.PublicTrackingSite
 import org.skepsun.kototoro.tracking.domain.TrackingProgressHoldReason
 import org.skepsun.kototoro.tracking.domain.TrackingProgressPair
@@ -40,6 +42,15 @@ internal class DesktopAniListAccount(
 
     private val service = PublicTrackingSite.ANILIST.id
     private val api = TrackingAccountApi(http, emptyMap())
+    private val catalog = PublicTrackingApi(http)
+
+    suspend fun previewLink(url: String, kind: String): TrackingMetadata {
+        val id = requireNotNull(desktopAniListMangaId(url))
+        require(kind == "MANGA" || kind == "NOVEL")
+        return catalog.details(PublicTrackingSite.ANILIST, id, kind).also {
+            require(it.mediaKind == kind && it.service == service && it.remoteId == id)
+        }
+    }
     private val gate = Mutex()
     private val mutableUi = MutableStateFlow(Ui())
     val ui = mutableUi.asStateFlow()

@@ -20,7 +20,10 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.skepsun.kototoro.core.db.MangaDatabase
 import org.skepsun.kototoro.core.db.entity.ChapterEntity
 import org.skepsun.kototoro.core.db.entity.MangaEntity
+import org.skepsun.kototoro.core.db.entity.TrackingSiteItemEntity
 import org.skepsun.kototoro.core.db.entity.TrackingSiteLinkEntity
+import org.skepsun.kototoro.core.source.SourceContent
+import org.skepsun.kototoro.core.source.SourceRef
 import org.skepsun.kototoro.core.db.migrations.sharedDatabaseMigrations
 import org.skepsun.kototoro.history.data.HistoryEntity
 import org.skepsun.kototoro.tracking.discovery.TrackingAccountApi
@@ -29,6 +32,26 @@ import org.skepsun.kototoro.tracking.domain.TrackingProgressDirection
 import kotlin.test.*
 
 class RoomAniListProgressStoreTest {
+    @Test fun aNewManualLinkKeepsExistingMetadataAndNeverReplacesAnExistingLink() = fixture { f ->
+        val source = SourceContent(42, "Fixture", emptySet(), "/fixture", "https://example.org/fixture",
+            0f, null, null, emptySet(), null, emptySet(), SourceRef("FIXTURE", "en", "MANGA"))
+        val item = TrackingSiteItemEntity(2, 99, "AniList work", null, null, null, null, null, null, "Cached synopsis",
+            null, null, null, null, null, null, null, null, "https://anilist.co/manga/99", 15, 15)
+        val dao = f.db.getTrackingSiteDao()
+        val tracking = SourceTracking(f.db, clock = { 20 })
+        assertFalse(tracking.bindIfUnbound(source, item.copy(remoteId = 101)))
+        assertNull(dao.findItem(2, 101))
+        assertEquals(99L, dao.findLinksByManga(2, 42).single().remoteId)
+
+        dao.forgetBinding(2, 42, 16)
+        dao.upsertItem(item)
+        assertTrue(tracking.bindIfUnbound(source, item.copy(summary = null)))
+        assertTrue(dao.findLinksByManga(2, 42).single().isManual)
+        assertEquals("Cached synopsis", dao.findItem(2, 99)?.summary)
+        assertNull(f.db.getPreferencesDao().find(42))
+        assertNull(f.db.getHistoryDao().findIncludingDeleted(42))
+    }
+
     @Test fun importingCompletionDoesNotMoveResumeOrChangeHistoryTimestamp() = fixture { f ->
         val original = f.history(0.4f)
         f.db.getHistoryDao().upsert(original)
