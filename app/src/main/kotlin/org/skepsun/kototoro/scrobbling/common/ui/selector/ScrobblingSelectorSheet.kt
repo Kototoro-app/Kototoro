@@ -45,7 +45,7 @@ fun ScrobblingSelectorSheetRoute(
 
     LaunchedEffect(manga, scrobblerServiceId) {
         viewModel.initialize(manga)
-        val selectedIndex = viewModel.availableScrobblers.indexOfFirst {
+        val selectedIndex = viewModel.availableScrobblers.value.indexOfFirst {
             it.scrobblerService.id == scrobblerServiceId
         }
         if (selectedIndex >= 0) {

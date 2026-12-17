@@ -1,6 +1,108 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "tracking.catalog.filmTV": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "影视"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Movies & TV"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "影視"
+          }
+        }
+      }
+    },
+    "可关联：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linkable: %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可關聯：%@"
+          }
+        }
+      }
+    },
+    "适用 %lld/%lld 部": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eligible: %lld/%lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "適用 %lld/%lld 部"
+          }
+        }
+      }
+    },
+    "仅同步想看与评分": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Watchlist and ratings only"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅同步想看與評分"
+          }
+        }
+      }
+    },
+    "按可关联类型筛选": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter by linkable type"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按可關聯類型篩選"
+          }
+        }
+      }
+    },
+    "暂无可关联所选作品的追踪网站。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No tracking site supports the selected works."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暫無可關聯所選作品的追蹤網站。"
+          }
+        }
+      }
+    },
     "配音演员": {
       "localizations": {
         "en": {

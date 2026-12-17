@@ -4979,4 +4979,10 @@
     <string name="novel_reader_font_picker_unavailable">No file picker is available on this device.</string>
     <string name="video_loopback_dash_no_playable_tracks">No playable video or audio on this stream. Retry or choose a different stream.</string>
     <string name="video_loopback_dash_choose_stream">Choose stream</string>
+    <string name="tracking_film_tv">Movies &amp; TV</string>
+    <string name="tracking_catalog_types">Linkable: %1$s</string>
+    <string name="tracking_watchlist_only">Watchlist and ratings only</string>
+    <string name="tracking_eligible_count">Eligible: %1$d/%2$d</string>
+    <string name="tracking_no_eligible_site">No tracking site supports the selected works.</string>
+    <string name="tracking_catalog_filter">Filter by linkable type</string>
 </resources>

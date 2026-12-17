@@ -468,6 +468,7 @@ struct VideoPlayerView: View {
     @State private var scrubbing: Double?
     @State private var fill = false
     @State private var pip = PictureInPicture()
+    @State private var screenRotation = PlayerScreenRotation()
     @State private var showingEpisodes = false
     @State private var downloadError: String?
     @State private var noting = false
@@ -522,6 +523,7 @@ struct VideoPlayerView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                 .accessibilityIdentifier("player.position")
         }
+        .background(PlayerRotationWindowProbe(rotation: screenRotation).allowsHitTesting(false))
         .statusBarHidden(!controlsVisible)
         .persistentSystemOverlays(controlsVisible ? .automatic : .hidden)
         .task { model.library = library.library; await model.load() }
@@ -545,6 +547,7 @@ struct VideoPlayerView: View {
             Button("好") { noteMessage = nil }
         }
         .onDisappear {
+            screenRotation.restore()
             Task {
                 await model.persist()
                 await model.finishReadingActivity()
@@ -775,7 +778,7 @@ struct VideoPlayerView: View {
                     .labelStyle(.iconOnly).font(.title3)
                     .frame(width: controlDiameter, height: controlDiameter)
                     .contentShape(Rectangle())
-                    Button("旋转屏幕", systemImage: "rotate.right") { Self.rotateScreen() }
+                    Button("旋转屏幕", systemImage: "rotate.right") { screenRotation.toggle() }
                         .labelStyle(.iconOnly).font(.title3)
                         .frame(width: controlDiameter, height: controlDiameter)
                         .contentShape(Rectangle())
@@ -855,15 +858,6 @@ struct VideoPlayerView: View {
             guard !Task.isCancelled, model.isPlaying, scrubbing == nil, !showingEpisodes else { return }
             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) { controlsVisible = false }
         }
-    }
-
-    /// Flips between portrait and landscape even when the system rotation lock is on.
-    static func rotateScreen() {
-        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
-            .first(where: { $0.activationState == .foregroundActive }) else { return }
-        let target: UIInterfaceOrientationMask = scene.effectiveGeometry.interfaceOrientation.isLandscape
-            ? .portrait : .landscape
-        scene.requestGeometryUpdate(.iOS(interfaceOrientations: target)) { _ in }
     }
 
     static func time(_ seconds: Double) -> String {
@@ -1060,6 +1054,73 @@ final class PictureInPicture: NSObject, AVPictureInPictureControllerDelegate {
     }
 
     func start() { controller?.startPictureInPicture() }
+}
+
+/// A manual player rotation changes the entire window scene, not just the player.
+@MainActor
+private final class PlayerScreenRotation {
+    private weak var scene: UIWindowScene?
+    private var entryDirection: UIInterfaceOrientationMask?
+    private var requestedRotation = false
+
+    func attach(to windowScene: UIWindowScene) {
+        guard scene == nil || scene === windowScene else { return }
+        scene = windowScene
+        if entryDirection == nil {
+            entryDirection = Self.direction(for: windowScene.effectiveGeometry.interfaceOrientation)
+        }
+    }
+
+    func toggle() {
+        guard let scene else { return }
+        let current = scene.effectiveGeometry.interfaceOrientation
+        // The window can attach before its geometry is known. Do not rotate without a restorable direction.
+        if entryDirection == nil { entryDirection = Self.direction(for: current) }
+        guard entryDirection != nil else { return }
+        requestedRotation = true
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: current.isLandscape ? .portrait : .landscape))
+    }
+
+    func restore() {
+        guard let scene, let entryDirection, requestedRotation else { return }
+        requestedRotation = false
+        // Request it even if geometry still shows the original orientation: a rotate request may be in flight.
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: entryDirection))
+    }
+
+    private static func direction(for orientation: UIInterfaceOrientation) -> UIInterfaceOrientationMask? {
+        switch orientation {
+        case .portrait: .portrait
+        case .portraitUpsideDown: .portraitUpsideDown
+        case .landscapeLeft: .landscapeLeft
+        case .landscapeRight: .landscapeRight
+        default: nil
+        }
+    }
+}
+
+private struct PlayerRotationWindowProbe: UIViewRepresentable {
+    let rotation: PlayerScreenRotation
+
+    func makeUIView(context: Context) -> Probe {
+        let view = Probe()
+        view.rotation = rotation
+        return view
+    }
+
+    func updateUIView(_ uiView: Probe, context: Context) {
+        uiView.rotation = rotation
+        if let scene = uiView.window?.windowScene { rotation.attach(to: scene) }
+    }
+
+    final class Probe: UIView {
+        weak var rotation: PlayerScreenRotation?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if let scene = window?.windowScene { rotation?.attach(to: scene) }
+        }
+    }
 }
 
 /// AVPlayerLayer host: aspect fit, or fill when toggled.

@@ -13,6 +13,20 @@ import kotlin.time.Instant
 
 class PublicTrackingApiTest {
     @Test
+    fun bangumiBookSearchFiltersOnlyExplicitOpposingPlatforms() = runTest {
+        withClient({
+            respond("""{"data":[{"id":1,"name":"M","type":1,"platform":"漫画"},
+                {"id":2,"name":"N","type":1,"platform":"小说"},{"id":3,"name":"U","type":1}]}""")
+        }) { client ->
+            val api = PublicTrackingApi(client)
+            val manga = api.searchPage(PublicTrackingSite.BANGUMI, "Book", "MANGA")
+            val novels = api.searchPage(PublicTrackingSite.BANGUMI, "Book", "NOVEL")
+            assertEquals(listOf(1L, 3L), manga.items.map { it.remoteId })
+            assertEquals(listOf(2L, 3L), novels.items.map { it.remoteId })
+        }
+    }
+
+    @Test
     fun `anilist calendar passes local day boundaries drains pagination and deduplicates media`() = runTest {
         val day = TrackingScheduleDay(1792425600, 1792512000)
         var requests = 0

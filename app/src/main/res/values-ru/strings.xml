@@ -4634,4 +4634,10 @@
     <string name="search_see_all">Показать все</string>
     <string name="search_starting">Поиск в библиотеке…</string>
     <string name="video_download_selected_episodes">Выбранные эпизоды</string>
+    <string name="tracking_film_tv">Кино и сериалы</string>
+    <string name="tracking_catalog_types">Привязка: %1$s</string>
+    <string name="tracking_watchlist_only">Только список просмотра и оценки</string>
+    <string name="tracking_eligible_count">Подходит: %1$d/%2$d</string>
+    <string name="tracking_no_eligible_site">Нет трекеров для выбранных произведений.</string>
+    <string name="tracking_catalog_filter">Фильтр по типу привязки</string>
 </resources>

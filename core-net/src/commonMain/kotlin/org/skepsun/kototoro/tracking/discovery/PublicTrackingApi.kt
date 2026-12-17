@@ -19,6 +19,13 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonArray
 
+/** Searchable formats, not a promise of account, chart or progress support.
+ * Local video sources do not reliably distinguish animation from live action.
+ */
+enum class TrackingCatalogType(val mediaKind: String) {
+    MANGA("MANGA"), NOVEL("NOVEL"), ANIME("VIDEO"), FILM_TV("VIDEO"),
+}
+
 /** IDs match Android's persisted ScrobblerService IDs. No account or list writes are performed here. */
 enum class PublicTrackingSite(
     val id: Int,
@@ -45,11 +52,18 @@ enum class PublicTrackingSite(
     /** Dated single-volume releases; Bangumi's manga and novel categories are connected. */
     fun supportsBookReleases(kind: String): Boolean = this == BANGUMI && kind in listOf("MANGA", "NOVEL")
 
-    fun supports(kind: String): Boolean = kind in listOf("MANGA", "NOVEL", "VIDEO") && when (this) {
-        MANGAUPDATES, MANGABAKA -> kind != "VIDEO"
-        SIMKL, TMDB -> kind == "VIDEO"
-        else -> true
+    // Bangumi's keyword adapter asks for books or animation. The live-action *chart* is separate.
+    val catalogTypes: List<TrackingCatalogType> by lazy {
+        when (this) {
+            MANGAUPDATES, MANGABAKA -> listOf(TrackingCatalogType.MANGA, TrackingCatalogType.NOVEL)
+            SIMKL, TMDB -> listOf(TrackingCatalogType.ANIME, TrackingCatalogType.FILM_TV)
+            DOUBAN -> TrackingCatalogType.entries
+            ANILIST, MAL, SHIKIMORI, KITSU, BANGUMI ->
+                listOf(TrackingCatalogType.MANGA, TrackingCatalogType.NOVEL, TrackingCatalogType.ANIME)
+        }
     }
+
+    fun supports(kind: String): Boolean = catalogTypes.any { it.mediaKind == kind }
 }
 
 /** The platform supplies local day boundaries, including timezone and daylight-saving transitions. */
@@ -343,7 +357,15 @@ class PublicTrackingApi(
         return when (site) {
             PublicTrackingSite.BANGUMI -> sitePage(site,
                 parse(bangumi.search(text, (page - 1) * site.pageSize, anime, bangumiBaseUrl)).array("data"),
-            ) { bangumiItem(it, mediaKind, fullCover = false) }
+            ) { subject ->
+                // Both searches use subject type 1 (book). Keep unclassified books available for review.
+                val kind = when (subject.text("platform")) {
+                    "漫画", "漫畫" -> "MANGA"
+                    "小说", "小說", "轻小说", "輕小說" -> "NOVEL"
+                    else -> mediaKind
+                }
+                bangumiItem(subject, kind, fullCover = false)
+            }
             PublicTrackingSite.ANILIST -> {
                 val format = anilistFormat(mediaKind)
                 val data = anilist("""query { Page(page: $page, perPage: 20) {

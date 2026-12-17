@@ -4714,4 +4714,10 @@
     <string name="novel_reader_font_picker_unavailable">此裝置沒有可用的檔案選擇器。</string>
     <string name="video_loopback_dash_no_playable_tracks">此串流沒有可播放的畫面或聲音，請重試或切換串流。</string>
     <string name="video_loopback_dash_choose_stream">切換串流</string>
+    <string name="tracking_film_tv">影視</string>
+    <string name="tracking_catalog_types">可關聯：%1$s</string>
+    <string name="tracking_watchlist_only">僅同步想看與評分</string>
+    <string name="tracking_eligible_count">適用 %1$d/%2$d 部</string>
+    <string name="tracking_no_eligible_site">暫無可關聯所選作品的追蹤網站。</string>
+    <string name="tracking_catalog_filter">按可關聯類型篩選</string>
 </resources>

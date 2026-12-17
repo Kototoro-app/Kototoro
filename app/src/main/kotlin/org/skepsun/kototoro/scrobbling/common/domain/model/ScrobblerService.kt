@@ -3,6 +3,7 @@ package org.skepsun.kototoro.scrobbling.common.domain.model
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.tracking.discovery.PublicTrackingSite
 
 enum class ScrobblerService(
     val id: Int,
@@ -18,5 +19,7 @@ enum class ScrobblerService(
     MANGAUPDATES(6, R.string.mangaupdates, R.drawable.ic_mangaupdates),
     SIMKL(7, R.string.simkl, R.drawable.ic_simkl_brand),
     MANGABAKA(8, R.string.mangabaka, R.drawable.ic_mangabaka),
-    TMDB(9, R.string.tmdb, R.drawable.ic_tmdb_brand),
+    TMDB(9, R.string.tmdb, R.drawable.ic_tmdb_brand);
+
+    val publicSite = PublicTrackingSite.entries.single { it.id == id }
 }

@@ -4929,4 +4929,10 @@
     <string name="novel_reader_font_picker_unavailable">此设备没有可用的文件选择器。</string>
     <string name="video_loopback_dash_no_playable_tracks">此线路没有可播放的画面或声音，请重试或切换线路。</string>
     <string name="video_loopback_dash_choose_stream">切换线路</string>
+    <string name="tracking_film_tv">影视</string>
+    <string name="tracking_catalog_types">可关联：%1$s</string>
+    <string name="tracking_watchlist_only">仅同步想看与评分</string>
+    <string name="tracking_eligible_count">适用 %1$d/%2$d 部</string>
+    <string name="tracking_no_eligible_site">暂无可关联所选作品的追踪网站。</string>
+    <string name="tracking_catalog_filter">按可关联类型筛选</string>
 </resources>

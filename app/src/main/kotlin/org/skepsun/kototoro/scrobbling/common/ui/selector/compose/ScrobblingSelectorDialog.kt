@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.scrobbling.common.ui.selector.compose
 
+import org.skepsun.kototoro.scrobbling.common.ui.catalogLabel
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -172,7 +173,7 @@ private fun ScrobblerSearchField(
 private fun ScrobblerTabs(viewModel: ScrobblingSelectorViewModel) {
     val selectedIndex by viewModel.selectedScrobblerIndex.collectAsStateWithLifecycle()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
-    val scrobblers = viewModel.availableScrobblers
+    val scrobblers by viewModel.availableScrobblers.collectAsStateWithLifecycle()
     val selectedService = scrobblers.getOrNull(selectedIndex)?.scrobblerService
     val requiresLogin = selectedIndex in scrobblers.indices && !viewModel.isScrobblerAuthorized(selectedIndex)
 
@@ -182,7 +183,7 @@ private fun ScrobblerTabs(viewModel: ScrobblingSelectorViewModel) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ScrollableTabRow(
-                selectedTabIndex = selectedIndex,
+                selectedTabIndex = selectedIndex.coerceIn(scrobblers.indices),
                 modifier = Modifier.weight(1f),
                 edgePadding = dimensionResource(R.dimen.list_spacing_normal),
                 divider = {},
@@ -236,6 +237,14 @@ private fun ScrobblerTabs(viewModel: ScrobblingSelectorViewModel) {
         }
     }
 
+    if (selectedService != null) {
+        Text(
+            text = selectedService.catalogLabel(),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = dimensionResource(R.dimen.list_spacing_normal)),
+        )
+    }
     if (requiresLogin && selectedService != null) {
         Text(
             text = stringResource(

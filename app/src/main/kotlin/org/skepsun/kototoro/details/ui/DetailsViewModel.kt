@@ -1,6 +1,8 @@
 package org.skepsun.kototoro.details.ui
 
 
+import org.skepsun.kototoro.tracking.discovery.domain.supportsBinding
+import org.skepsun.kototoro.tracking.discovery.domain.matchesBindingType
 import android.content.Context
 import android.net.Uri
 import android.os.SystemClock
@@ -438,6 +440,10 @@ class DetailsViewModel @Inject constructor(
     val supplementalCommentsUrl = MutableStateFlow<String?>(null)
     val supplementalReviews = MutableStateFlow<List<org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteItemDetails.ReviewEntry>>(emptyList())
     val supplementalReviewsUrl = MutableStateFlow<String?>(null)
+    private val bindableSites = ScrobblerService.entries.filter { service ->
+        val caps = trackingSiteDiscoveryService.getCapabilities(service)
+        caps.supportsSearch && caps.supportsManualBinding
+    }
     val metadataSearchServices = MutableStateFlow<List<ScrobblerService>>(emptyList())
     val authorizedTrackingServices = MutableStateFlow<Set<ScrobblerService>>(emptySet())
     val selectedMetadataSearchService = MutableStateFlow(ScrobblerService.ANILIST)
@@ -1200,9 +1206,6 @@ class DetailsViewModel @Inject constructor(
         // Raw intent seed should not predefine current details before real resolution.
         baseLoadedDetails = originContent?.let { ContentDetails(it) }
         syncDisplayedState()
-        metadataSearchServices.value = ScrobblerService.entries.filter { service ->
-            trackingSiteDiscoveryService.getCapabilities(service).supportsSearch
-        }
         authorizedTrackingServices.value = scrobblers.filter { it.isEnabled }.mapTo(linkedSetOf()) { it.scrobblerService }
         selectedMetadataSearchService.value = (selectedMetadataSource.value as? MetadataSourceSelection.Tracking)?.service
             ?: metadataSearchServices.value.firstOrNull()
@@ -1760,6 +1763,10 @@ class DetailsViewModel @Inject constructor(
         }
     }
 
+    // A previously linked adaptation can have a different type. New links target the source work.
+    private fun bindingType(): ContentType? = currentBaseContentType()?.takeUnless { it == ContentType.OTHER }
+        ?: currentDetailsContentType()?.takeUnless { it == ContentType.OTHER }
+
     private fun syncDisplayedState() {
         val base = baseLoadedDetails
         val trackingDetails = currentTrackingMetadataDetails()
@@ -1769,6 +1776,8 @@ class DetailsViewModel @Inject constructor(
             base != null -> base
             else -> null
         }
+        val bindingType = bindingType()
+        metadataSearchServices.value = bindableSites.filter { it.supportsBinding(bindingType) }
         _detailsCoverOptions.value = if (base != null && isWorkDetails.value && !isTrackingSource(base.toContent().source)) {
             val displayed = mangaDetails.value
             DetailsCoverOptions(
@@ -3064,7 +3073,10 @@ class DetailsViewModel @Inject constructor(
 
     fun searchMetadataBindings() {
         metadataSearchJob?.cancel()
-        val services = metadataSearchServices.value.filter { it == selectedMetadataSearchService.value }
+        val type = bindingType()
+        val services = metadataSearchServices.value.filter {
+            it == selectedMetadataSearchService.value && it.supportsBinding(type)
+        }
         if (services.isEmpty()) {
             metadataSearchResults.value = emptyList()
             metadataSearchSections.value = emptyList()
@@ -3093,9 +3105,9 @@ class DetailsViewModel @Inject constructor(
                                     TrackingSiteCatalog(
                                         service = service,
                                         query = query.ifBlank { null },
-                                        contentType = currentDetailsContentType(),
+                                        contentType = type,
                                     ),
-                                )
+                                ).filter { it.matchesBindingType(type) }
                             }
                         }.fold(
                             onSuccess = { items ->
