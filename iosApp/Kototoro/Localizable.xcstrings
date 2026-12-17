@@ -8,6 +8,12 @@
             "state": "translated",
             "value": "Episodes completed on this device"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本機已看集數"
+          }
         }
       }
     },
@@ -17,6 +23,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Syncs completed episodes without moving your resume position. Requires a finished anime with matching episode numbering."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只同步已看集數，不會變更續播位置。僅支援集數能對應的已完結動畫。"
           }
         }
       }
@@ -28,6 +40,12 @@
             "state": "translated",
             "value": "Local: %1$lld episodes · Site: %2$lld episodes. Confirm that both are the same season."
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本機：%lld 集 · 網站：%lld 集。請確認兩邊是同一季。"
+          }
         }
       }
     },
@@ -37,6 +55,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Synced episode %lld to this device"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已同步至本機：第 %lld 集"
           }
         }
       }
@@ -48,6 +72,12 @@
             "state": "translated",
             "value": "Synced episode %lld to the tracking site"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已同步至追蹤網站：第 %lld 集"
+          }
         }
       }
     },
@@ -57,6 +87,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Could not verify that this season’s episodes match the tracking site. Nothing changed."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法確認這一季的集數是否與追蹤網站對應，未同步"
           }
         }
       }
@@ -68,6 +104,12 @@
             "state": "translated",
             "value": "Completed on this device"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本機已讀章節"
+          }
         }
       }
     },
@@ -77,6 +119,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sync progress both ways"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雙向同步進度"
           }
         }
       }
@@ -88,6 +136,12 @@
             "state": "translated",
             "value": "Sync completed chapters without moving your reading position."
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只同步已讀章數，不會變更續讀位置。"
+          }
         }
       }
     },
@@ -97,6 +151,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Confirm progress sync"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "確認同步進度"
           }
         }
       }
@@ -108,6 +168,12 @@
             "state": "translated",
             "value": "Import to this device"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匯入至本機"
+          }
         }
       }
     },
@@ -117,6 +183,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Send to the tracking site"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上傳至追蹤網站"
           }
         }
       }
@@ -128,6 +200,12 @@
             "state": "translated",
             "value": "On this device: chapter %1$lld · Site: chapter %2$lld"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本機：第 %lld 章 · 網站：第 %lld 章"
+          }
         }
       }
     },
@@ -137,6 +215,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Synced chapter %lld to this device"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已同步至本機：第 %lld 章"
           }
         }
       }
@@ -148,6 +232,12 @@
             "state": "translated",
             "value": "Synced chapter %lld to the tracking site"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已同步至追蹤網站：第 %lld 章"
+          }
         }
       }
     },
@@ -157,6 +247,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Progress is already in sync"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "兩邊的進度一致"
           }
         }
       }
@@ -168,6 +264,12 @@
             "state": "translated",
             "value": "Progress or the link changed. Try syncing again."
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "進度或連結已變更，請重新同步"
+          }
         }
       }
     },
@@ -178,6 +280,12 @@
             "state": "translated",
             "value": "Progress went backward. No records were changed."
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "偵測到進度倒退，未覆寫任何紀錄"
+          }
         }
       }
     },
@@ -187,6 +295,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "The local chapters could not be matched to the tracking site. Nothing was synced."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法確認本機章節是否與追蹤網站對應，未同步"
           }
         }
       }
