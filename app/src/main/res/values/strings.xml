@@ -4969,6 +4969,9 @@
     <string name="lan_sync_failed">Could not sync. Check that sync modes match, then verify the paired device, address and local network.</string>
     <string name="reader_translation_retry_enabled">Automatically retry translation</string>
     <string name="reader_translation_retry_enabled_summary">Retry temporary failures up to twice. The provider may charge for each request.</string>
+    <string name="source_current_page">Page %1$d</string>
+    <string name="source_load_previous_page">Load previous page</string>
+    <string name="source_previous_page_unavailable">No earlier results could be loaded. The current results were kept.</string>
     <string name="source_jump_to_page">Go to page</string>
     <string name="source_jump_page_number">Page number</string>
     <string name="source_jump_action">Go</string>

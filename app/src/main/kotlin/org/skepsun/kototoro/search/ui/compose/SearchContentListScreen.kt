@@ -55,6 +55,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -580,11 +581,39 @@ fun AppSearchContentListRoute(
         )
     }
     val showPinnedRow = !searchMode && (quickFilter != null || extractedPinnedTags.isNotEmpty() || !filterSnapshot.listFilter.query.isNullOrBlank())
+    val showSourcePageControls = viewModel.supportsPageJump && !searchMode && !showSelectionTopBar
     val topOverlayHeight = statusBarTopPadding + topActionsHeight +
-        if (showPinnedRow) SearchPinnedRowVisualHeight else 0.dp
+        (if (showPinnedRow) SearchPinnedRowVisualHeight else 0.dp) +
+        (if (showSourcePageControls) SourcePageControlsHeight else 0.dp)
     val wideGridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
     val wideListState = androidx.compose.foundation.lazy.rememberLazyListState()
     val wideDetailedListState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val pagePosition by viewModel.directPagePosition.collectAsStateWithLifecycle()
+    val firstVisibleWorkId by remember(listMode, showSourcePageControls, wideGridState, wideListState, wideDetailedListState) {
+        derivedStateOf {
+            if (!showSourcePageControls) return@derivedStateOf null
+            when (listMode) {
+                ListMode.LIST -> wideListState.layoutInfo.visibleItemsInfo.firstNotNullOfOrNull {
+                    if (it.index >= wideListState.firstVisibleItemIndex) it.key as? Long else null
+                }
+                ListMode.DETAILED_LIST -> wideDetailedListState.layoutInfo.visibleItemsInfo.firstNotNullOfOrNull {
+                    if (it.index >= wideDetailedListState.firstVisibleItemIndex) it.key as? Long else null
+                }
+                else -> wideGridState.layoutInfo.visibleItemsInfo.firstNotNullOfOrNull {
+                    if (it.index >= wideGridState.firstVisibleItemIndex) it.key as? Long else null
+                }
+            }
+        }
+    }
+    val isAtListStart by remember(listMode, showSourcePageControls, wideGridState, wideListState, wideDetailedListState) {
+        derivedStateOf {
+            showSourcePageControls && when (listMode) {
+                ListMode.LIST -> !wideListState.canScrollBackward
+                ListMode.DETAILED_LIST -> !wideDetailedListState.canScrollBackward
+                else -> !wideGridState.canScrollBackward
+            }
+        }
+    }
     var showPageJump by rememberSaveable(source.name) { mutableStateOf(false) }
     var pageJumpText by rememberSaveable(source.name) { mutableStateOf("") }
     val isSourceLoading by viewModel.isLoading.collectAsStateWithLifecycle()
@@ -600,6 +629,13 @@ fun AppSearchContentListRoute(
                 } else {
                     Toast.makeText(context, R.string.source_jump_failed, Toast.LENGTH_SHORT).show()
                 }
+            }
+        }
+    }
+    LaunchedEffect(viewModel.previousPageUnavailable) {
+        viewModel.previousPageUnavailable.collect { event ->
+            event?.consume {
+                Toast.makeText(context, R.string.source_previous_page_unavailable, Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -822,9 +858,16 @@ fun AppSearchContentListRoute(
                 onBackClick = onBackClick,
                 onSpaceSwitcherClick = onSpaceSwitcherClick,
                 onRandomClick = viewModel::openRandom,
-                onJumpToPage = if (viewModel.supportsPageJump) {
-                    { pageJumpText = ""; showPageJump = true }
+                currentPage = if (showSourcePageControls) {
+                    firstVisibleWorkId?.let(pagePosition.pageByContentId::get) ?: pagePosition.firstPage
                 } else null,
+                pageControlsEnabled = !isSourceLoading,
+                showPreviousPage = isAtListStart && pagePosition.previousPage != null,
+                onLoadPreviousPage = viewModel::loadPreviousPage,
+                onJumpToPage = {
+                    pageJumpText = ""
+                    showPageJump = true
+                },
                 onFilterClick = {
                     if (isWideAdaptiveLayout) {
                         setFilterDrawerOpen(!panels.filterOpen)
