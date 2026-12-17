@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -37,6 +38,8 @@ import androidx.core.view.WindowCompat
 import java.util.Locale
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.model.titleResId
+import org.skepsun.kototoro.core.ui.buttons.Button as ExpressiveButton
+import org.skepsun.kototoro.core.ui.buttons.FilledTonalButton as ExpressiveFilledTonalButton
 import org.skepsun.kototoro.core.ui.glass.findDialogWindow
 import org.skepsun.kototoro.core.prefs.TrackingSuggestionSourcePolicy
 import org.skepsun.kototoro.core.prefs.trackingSuggestionSourcePolicy
@@ -299,16 +302,18 @@ internal fun TrackingSuggestionSourcesDialog(
                 }
             },
             confirmButton = {
-                Button(
-                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
-                    enabled = stillVisibleTargets.isNotEmpty(),
-                    onClick = {
-                        onChange(stillVisibleTargets, policy)
-                        pendingBatch = null
-                        selected = emptySet()
-                    },
-                ) {
-                    Text(stringResource(policy.batchActionResource()))
+                CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 48.dp) {
+                    ExpressiveButton(
+                        enabled = stillVisibleTargets.isNotEmpty(),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                        onClick = {
+                            onChange(stillVisibleTargets, policy)
+                            pendingBatch = null
+                            selected = emptySet()
+                        },
+                    ) {
+                        Text(stringResource(policy.batchActionResource()))
+                    }
                 }
             },
             dismissButton = {
@@ -486,13 +491,34 @@ private fun TrackingSourceMenu(
             )
         }
         when (style) {
-            SourceMenuStyle.FILTER -> FilterChip(
-                selected = active, onClick = open, label = text, modifier = trigger,
-                trailingIcon = arrow, shape = CircleShape,
-            )
-            SourceMenuStyle.BATCH -> FilledTonalButton(onClick = open, modifier = trigger) {
-                text()
-                arrow()
+            SourceMenuStyle.FILTER -> CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 48.dp) {
+                FilterChip(
+                    selected = active,
+                    onClick = open,
+                    label = { Box(Modifier.heightIn(min = 36.dp), contentAlignment = Alignment.CenterStart) { text() } },
+                    trailingIcon = arrow,
+                    shape = CircleShape,
+                )
+            }
+            SourceMenuStyle.BATCH -> {
+                // The padding reserves the full slot; Compose expands the actual tap target to 48dp.
+                // At larger font scales allow the native button's content to grow instead of clipping.
+                val compact = LocalDensity.current.fontScale <= 1f
+                CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 48.dp) {
+                    ExpressiveFilledTonalButton(
+                        onClick = open,
+                        modifier = if (compact) {
+                            Modifier.padding(vertical = 6.dp).heightIn(max = 36.dp)
+                        } else {
+                            Modifier
+                        },
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+                    ) {
+                        text()
+                        Spacer(Modifier.width(4.dp))
+                        arrow()
+                    }
+                }
             }
             SourceMenuStyle.STATUS -> TextButton(
                 onClick = open,
