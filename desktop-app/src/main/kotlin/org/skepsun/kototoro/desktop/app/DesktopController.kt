@@ -507,6 +507,8 @@ class DesktopController(
     private val installs = mutableMapOf<String, Job>()
     private val actionState = Any()
     private var pendingActions = 0
+    internal val aniListAccount = DesktopAniListAccount(desktopAniListCredentialStore(session.storage.paths.root))
+
     private val readerPreferences = session.storage.preferences.open("desktop_reader")
     private val novelPreferences = session.storage.preferences.open("desktop_novel")
     private val videoPreferences = session.storage.preferences.open("desktop_video")
@@ -4949,6 +4951,8 @@ class DesktopController(
         runCatching { updates.installOnExitIfRequested() }
         session.browserChallenges?.close()
         job.cancelAndJoin()
+        runCatching { aniListAccount.close() }
+
         runCatching { community.close() }
         withContext(NonCancellable + Dispatchers.IO) {
             try { gate.withLock { continuous.flush(); novelOperations.flush(); videoOperations.flush() } }

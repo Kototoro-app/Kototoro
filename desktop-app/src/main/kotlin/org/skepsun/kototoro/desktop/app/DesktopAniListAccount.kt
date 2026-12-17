@@ -1,0 +1,104 @@
+package org.skepsun.kototoro.desktop.app
+
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.java.Java
+import io.ktor.client.plugins.HttpTimeout
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import org.skepsun.kototoro.tracking.discovery.PublicTrackingSite
+import org.skepsun.kototoro.tracking.discovery.TrackingAccountApi
+import org.skepsun.kototoro.tracking.discovery.TrackingSession
+import java.io.Closeable
+
+/** Only the display name escapes to Compose. The token belongs to the OS credential store. */
+internal class DesktopAniListAccount(
+    private val credentials: DesktopDriveCredentialStore,
+    private val http: HttpClient = HttpClient(Java) {
+        followRedirects = false
+        install(HttpTimeout) {
+            connectTimeoutMillis = 10_000
+            requestTimeoutMillis = 25_000
+        }
+    },
+) : Closeable {
+    enum class Failure { CREDENTIAL_STORE, CONNECTION }
+    data class Ui(val name: String? = null, val busy: Boolean = false, val failure: Failure? = null)
+
+    private val service = PublicTrackingSite.ANILIST.id
+    private val api = TrackingAccountApi(http, emptyMap())
+    private val gate = Mutex()
+    private val mutableUi = MutableStateFlow(Ui())
+    val ui = mutableUi.asStateFlow()
+    private var restored = false
+    private var session: TrackingSession? = null
+
+    suspend fun restore() = guarded {
+        if (restored) return@guarded
+        try {
+            session = credentials.read()?.let { Json.decodeFromString<TrackingSession>(it).validated() }
+            restored = true
+            mutableUi.value = Ui(name = session?.username)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            mutableUi.value = Ui(failure = Failure.CREDENTIAL_STORE)
+        }
+    }
+
+    suspend fun connect(token: String) = guarded {
+        mutableUi.value = mutableUi.value.copy(busy = true, failure = null)
+        try {
+            val verified = try {
+                require(token.trim().length in 1..2048)
+                api.connectToken(service, token).validated()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                mutableUi.value = mutableUi.value.copy(failure = Failure.CONNECTION)
+                return@guarded
+            }
+            try {
+                credentials.write(Json.encodeToString(TrackingSession.serializer(), verified))
+                session = verified
+                restored = true
+                mutableUi.value = Ui(name = verified.username)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                mutableUi.value = mutableUi.value.copy(failure = Failure.CREDENTIAL_STORE)
+            }
+        } finally {
+            mutableUi.value = mutableUi.value.copy(busy = false)
+        }
+    }
+
+    suspend fun disconnect() = guarded {
+        try {
+            credentials.clear()
+            session = null
+            restored = true
+            mutableUi.value = Ui()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            mutableUi.value = mutableUi.value.copy(failure = Failure.CREDENTIAL_STORE)
+        }
+    }
+
+    private fun TrackingSession.validated(): TrackingSession {
+        require(service == this@DesktopAniListAccount.service && userId.toIntOrNull()?.let { it > 0 } == true &&
+            accessToken.isNotBlank() && username.isNotBlank())
+        return this
+    }
+
+    private suspend fun guarded(action: suspend () -> Unit) =
+        withContext(Dispatchers.IO) { gate.withLock { action() } }
+
+    override fun close() = http.close()
+}

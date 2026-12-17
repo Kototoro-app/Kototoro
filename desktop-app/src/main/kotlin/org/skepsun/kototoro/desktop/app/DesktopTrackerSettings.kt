@@ -31,6 +31,8 @@ internal fun DesktopTrackerSettings(controller: DesktopController, state: Deskto
     val active = enabled && tracker.enabled
     var choosingFrequency by remember { mutableStateOf(false) }
     Column(Modifier.widthIn(max = 760.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        DesktopAniListSettings(controller.aniListAccount, enabled)
+
         SettingsSectionHeader(desktopText("settings.updates"))
         SettingsGroup {
             SettingsSwitchRow(desktopText("settings.checkNewChapters"), desktopText("settings.checkNewChaptersDetail"),
