@@ -191,6 +191,7 @@ class ContentSourcesRepository @Inject constructor(
     ) { _, _, external, json, _ ->
         buildList {
             addAll(allContentSources)
+            addAll(listOf(LocalMangaSource, LocalNovelSource, LocalVideoSource))
             addAll(external)
             addAll(json.map(::JsonContentSource))
             addAll(mihonExtensionManager.getMihonMangaSources())

@@ -152,7 +152,7 @@ internal fun TrackingSuggestionSourcesDialog(
                             TrackingSourceMenu(
                                 stringResource(if (policy == TrackingSuggestionSourcePolicy.DEFAULT) {
                                     if (onWhenMasterEnabled) R.string.tracking_manage_default_on else R.string.tracking_manage_default_off
-                                } else policy.labelResource()),
+                                } else if (policy == TrackingSuggestionSourcePolicy.ENABLED) R.string.enabled else R.string.disabled),
                                 modifier = Modifier.widthIn(max = 140.dp),
                             ) { close ->
                                 TrackingSuggestionSourcePolicy.entries.forEach { option ->
@@ -208,7 +208,7 @@ private fun TrackingSourceMenu(
 @Composable
 private fun languageLabel(code: String): String = if (code.isEmpty()) {
     stringResource(R.string.tracking_manage_unknown_language)
-} else Locale.forLanguageTag(code).displayLanguage.ifBlank { code }
+} else Locale.forLanguageTag(code).displayName.ifBlank { code }
 
 private fun TrackingSuggestionSourcePolicy.labelResource() = when (this) {
     TrackingSuggestionSourcePolicy.DEFAULT -> R.string.tracking_manage_default

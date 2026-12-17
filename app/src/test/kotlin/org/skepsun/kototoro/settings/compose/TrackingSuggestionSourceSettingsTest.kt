@@ -12,13 +12,15 @@ import org.skepsun.kototoro.parsers.model.ContentType
 class TrackingSuggestionSourceSettingsTest {
     private val images = TrackingSuggestionSource("jar:art", "Studio", "JAR", ContentType.ARTIST_CG, "ja")
     private val manga = TrackingSuggestionSource("mihon:studio", "Studio", "Mihon", ContentType.MANGA, "ja")
-    private val video = TrackingSuggestionSource("aniyomi:studio", "Studio", "Aniyomi", ContentType.VIDEO, "en")
+    private val video = TrackingSuggestionSource("aniyomi:studio", "Studio", "Aniyomi", ContentType.VIDEO, "en-US")
     private val other = TrackingSuggestionSource("json:novel", "Another", "LNReader", ContentType.NOVEL, "")
 
     @Test fun filtersUseDeclaredTypeAndLanguageInsteadOfTitleAndIntersectSelection() {
         val all = listOf(images, manga, video, other)
         assertEquals(listOf(images), filterTrackingSuggestionSources(all, " StuDio ", ContentType.ARTIST_CG, "ja"))
         assertEquals(listOf(images, manga), filterTrackingSuggestionSources(all, "studio", null, "ja"))
+        assertEquals(listOf(video), filterTrackingSuggestionSources(all, "", null, "en-US"))
+        assertEquals(emptyList<TrackingSuggestionSource>(), filterTrackingSuggestionSources(all, "", null, "en-GB"))
         assertEquals(listOf(other), filterTrackingSuggestionSources(all, "", null, ""))
         assertEquals(emptyList<TrackingSuggestionSource>(), filterTrackingSuggestionSources(all, "Aniyomi", null, null))
         assertEquals(mapOf(images.key to images.label),

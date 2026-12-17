@@ -133,7 +133,7 @@ fun UsersSettingsRoute(
                         title = source.getTitle(context),
                         origin = source.getOriginLabel(context),
                         type = source.getContentType(),
-                        language = source.getLocale()?.language.orEmpty(),
+                        language = source.getLocale()?.toLanguageTag()?.takeUnless { it == "und" }.orEmpty(),
                     )
                 }.distinctBy { it.key }.sortedBy { it.title.lowercase() }
             }.flowOn(Dispatchers.Default)
