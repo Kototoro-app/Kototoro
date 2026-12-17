@@ -6,6 +6,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.parsers.model.ContentChapter
 import org.skepsun.kototoro.video.domain.PlaybackSubtitle
 import org.skepsun.kototoro.video.domain.SubtitleOrigin
 import org.skepsun.kototoro.video.domain.VideoCandidate
@@ -51,6 +52,31 @@ class VideoDownloadPreviewTest {
         assertEquals(listOf("language:en-us"), preview.subtitlesByQuality[null]?.map { it.key })
         assertEquals(preview.subtitlesByQuality[null], preview.subtitlesByQuality["B"])
         assertEquals("language:fr", preview.subtitlesByQuality["A"]?.single()?.key)
+    }
+
+    @Test
+    fun `batch shows every selected episode in chapter order without treating the sample as the whole batch`() {
+        fun episode(number: Long) = ContentChapter(
+            id = number,
+            title = "Episode $number",
+            number = number.toFloat(),
+            volume = 0,
+            url = "https://example.org/episode/$number",
+            scanlator = null,
+            uploadDate = 0L,
+            branch = null,
+            source = mockk(),
+        )
+        val e2 = episode(2L)
+        val e10 = episode(10L)
+        val e11 = episode(11L)
+        val preview = videoDownloadPreview(
+            linkedSetOf(10L, 2L), "Episode 10", listOf(stream("A")), "A",
+            selectedEpisodes = listOf(e2, e10, e11, e10),
+        ) { }
+        assertEquals(listOf(2L, 10L), preview.selectedEpisodes.map(ContentChapter::id))
+        assertEquals("Episode 10", preview.episodeTitle)
+        assertEquals(setOf(2L, 10L), preview.snapshot)
     }
 
     @Test

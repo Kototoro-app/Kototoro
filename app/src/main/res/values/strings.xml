@@ -628,9 +628,10 @@
     <string name="video_quality">Quality</string>
     <string name="video_download_batch">Download episodes</string>
     <string name="video_download_batch_count">%1$d episodes</string>
+    <string name="video_download_selected_episodes">Selected episodes</string>
     <string name="video_download_batch_total_unknown">Total size unknown</string>
     <string name="video_download_sample">Sample episode</string>
-    <string name="video_download_batch_sample">%1$s · %2$s for this episode</string>
+    <string name="video_download_batch_sample">Sample: %1$s · %2$s</string>
     <string name="video_download_batch_preferences">Options are from this episode. Each episode uses the preferred stream when available, otherwise the default. A selected subtitle language is skipped if unavailable.</string>
     <string name="video_download_episode_summary">1 episode · %1$s · %2$s</string>
     <string name="video_download_size_unknown">Size unknown</string>

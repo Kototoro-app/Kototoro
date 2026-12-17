@@ -2572,9 +2572,10 @@
     <string name="video_quality">畫質</string>
     <string name="video_download_batch">批次下載</string>
     <string name="video_download_batch_count">%1$d 集</string>
+    <string name="video_download_selected_episodes">已選集數</string>
     <string name="video_download_batch_total_unknown">總大小未知</string>
     <string name="video_download_sample">範例單集</string>
-    <string name="video_download_batch_sample">%1$s · 單集：%2$s</string>
+    <string name="video_download_batch_sample">樣本 %1$s · %2$s</string>
     <string name="video_download_batch_preferences">選項取自這一集。其他集會優先比對所選分流或畫質，找不到時使用預設選項。缺少所選語言時略過該字幕。</string>
     <string name="video_download_episode_summary">1 集 · %1$s · %2$s</string>
     <string name="video_download_size_unknown">大小未知</string>
