@@ -54,6 +54,13 @@ data class ContentDetails(
             .ifNullOrEmpty { localContent?.manga?.coverUrl }
             ?.takeIfUsableImageUri()
 
+    /** Raw source art, before applying a user-supplied cover. */
+    internal val readingSourceCover: DetailsCoverImage?
+        get() = DetailsCoverImage.from(
+            manga.largeCoverUrl?.takeIfUsableImageUri(),
+            manga.coverUrl?.takeIfUsableImageUri(),
+        )
+
     val isRestricted: Boolean
         get() = manga.state == ContentState.RESTRICTED
 

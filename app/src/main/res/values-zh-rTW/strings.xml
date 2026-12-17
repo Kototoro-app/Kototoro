@@ -937,6 +937,10 @@
     <string name="cast_to_device">投屏</string>
     <string name="casting_to">正在投屏到 %s</string>
     <string name="change_cover">更改封面</string>
+    <string name="details_cover_automatic">自動</string>
+    <string name="details_cover_reading_source">閱讀來源</string>
+    <string name="details_cover_metadata_provider">目前的中繼資料站</string>
+    <string name="details_cover_custom">使用自訂圖片</string>
     <string name="changelog">更新日誌</string>
     <string name="changelog_summary">最近已發佈版本的更新日誌</string>
     <string name="chapter_download_delay">章節下載間隔</string>

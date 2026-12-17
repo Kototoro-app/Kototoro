@@ -83,6 +83,9 @@ import org.skepsun.kototoro.core.util.ext.computeSize
 import org.skepsun.kototoro.core.util.ext.onEachWhile
 import org.skepsun.kototoro.details.data.CachedTranslationEntry
 import org.skepsun.kototoro.details.data.ContentDetails
+import org.skepsun.kototoro.details.data.DetailsCoverChoice
+import org.skepsun.kototoro.details.data.DetailsCoverImage
+import org.skepsun.kototoro.details.data.DetailsCoverOptions
 import org.skepsun.kototoro.details.data.DetailsTranslationCache
 import org.skepsun.kototoro.details.domain.BranchComparator
 import org.skepsun.kototoro.details.domain.DetailsInteractor
@@ -672,6 +675,8 @@ class DetailsViewModel @Inject constructor(
 
     @Volatile
     private var baseLoadedDetails: ContentDetails? = null
+    private val _detailsCoverOptions = MutableStateFlow<DetailsCoverOptions?>(null)
+    internal val detailsCoverOptions = _detailsCoverOptions.asStateFlow()
     private val localRefreshMutex = Mutex()
     private var localRefreshVersion = 0L
     private val trackingMetadataCandidates = MutableStateFlow<List<TrackingMetadataCandidate>>(emptyList())
@@ -1744,6 +1749,17 @@ class DetailsViewModel @Inject constructor(
             .sortedWith(compareBy({ it.service }, { it.remoteId }))
     }
 
+    internal fun chooseDetailsCover(workId: Long, choice: DetailsCoverChoice) {
+        val options = _detailsCoverOptions.value ?: return
+        if (!isWorkDetails.value || options.workId != workId || baseLoadedDetails?.id != workId ||
+            !options.canChoose || !options.supports(choice)
+        ) return
+        settings.setDetailsCoverChoice(workId, choice.takeUnless { it == DetailsCoverChoice.AUTOMATIC }?.name)
+        _detailsCoverOptions.update { current ->
+            if (current?.workId == workId) current.copy(choice = choice) else current
+        }
+    }
+
     private fun syncDisplayedState() {
         val base = baseLoadedDetails
         val trackingDetails = currentTrackingMetadataDetails()
@@ -1752,6 +1768,18 @@ class DetailsViewModel @Inject constructor(
             trackingDetails != null -> mergeTrackingMetadata(base, trackingDetails)
             base != null -> base
             else -> null
+        }
+        _detailsCoverOptions.value = if (base != null && isWorkDetails.value && !isTrackingSource(base.toContent().source)) {
+            val displayed = mangaDetails.value
+            DetailsCoverOptions(
+                workId = base.id,
+                automatic = DetailsCoverImage.from(displayed?.coverUrl, displayed?.toContent()?.coverUrl.normalizedImageUrl()),
+                readingSource = base.readingSourceCover,
+                metadataProvider = DetailsCoverImage.from(trackingDetails?.coverUrl.normalizedImageUrl(), null),
+                choice = DetailsCoverChoice.fromStored(settings.getDetailsCoverChoice(base.id)),
+            )
+        } else {
+            null
         }
         Log.i(
             DETAILS_TRACE_TAG,

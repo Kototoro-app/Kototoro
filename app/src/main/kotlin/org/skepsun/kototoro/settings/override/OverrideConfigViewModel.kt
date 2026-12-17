@@ -13,6 +13,7 @@ import okio.sink
 import org.skepsun.kototoro.core.model.parcelable.ParcelableContent
 import org.skepsun.kototoro.core.nav.AppRouter
 import org.skepsun.kototoro.core.parser.ContentDataRepository
+import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.ui.BaseViewModel
 import org.skepsun.kototoro.core.ui.model.ContentOverride
 import org.skepsun.kototoro.core.util.MimeTypes
@@ -35,6 +36,7 @@ class OverrideConfigViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     @ApplicationContext private val context: Context,
     private val dataRepository: ContentDataRepository,
+    private val settings: AppSettings,
 ) : BaseViewModel() {
 
     private val manga = savedStateHandle.require<ParcelableContent>(AppRouter.KEY_MANGA).manga
@@ -56,7 +58,12 @@ class OverrideConfigViewModel @Inject constructor(
                     coverUrl = it.coverUrl?.cachedFile(),
                 )
             }
+            val previousCover = dataRepository.getOverride(manga.id)?.coverUrl
             dataRepository.setOverride(manga, override)
+            if (previousCover != override.coverUrl) {
+                // A newly saved custom image takes effect immediately; a title-only edit does not touch the choice.
+                settings.setDetailsCoverChoice(manga.id, null)
+            }
             onSaved.call(Unit)
         }
     }

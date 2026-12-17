@@ -4132,6 +4132,19 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_SPACE_SWITCHER_POSITION = "entity_space_switcher_position"
     }
 
+    private val detailsCoverPrefs by lazy {
+        context.getSharedPreferences("details_cover_choices", Context.MODE_PRIVATE)
+    }
+
+    internal fun getDetailsCoverChoice(workId: Long): String? =
+        detailsCoverPrefs.getString(workId.toString(), null)
+
+    internal fun setDetailsCoverChoice(workId: Long, choice: String?) {
+        detailsCoverPrefs.edit {
+            if (choice == null) remove(workId.toString()) else putString(workId.toString(), choice)
+        }
+    }
+
     // ==================== Video Intro/Outro Skip ====================
 
     private val skipPrefs by lazy {

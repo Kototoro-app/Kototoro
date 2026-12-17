@@ -564,6 +564,10 @@
     <string name="categories_delete_confirm">确定删除选中分类？ \n该分类中的所有漫画将丢失且无法恢复。</string>
     <string name="category_hidden_done">此分类已从主页隐藏，可通过菜单 → 分类管理来访问</string>
     <string name="change_cover">更改封面</string>
+    <string name="details_cover_automatic">自动</string>
+    <string name="details_cover_reading_source">阅读来源</string>
+    <string name="details_cover_metadata_provider">当前元数据站</string>
+    <string name="details_cover_custom">使用自定义图片</string>
     <string name="changelog">更新日志</string>
     <string name="changelog_summary">最近已发布版本的更新日志</string>
     <string name="chapter_d_of_d">%1$d/%2$d 章</string>
