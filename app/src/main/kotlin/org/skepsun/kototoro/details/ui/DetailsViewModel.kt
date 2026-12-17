@@ -13,6 +13,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitAll
@@ -3232,19 +3233,19 @@ class DetailsViewModel @Inject constructor(
         if (!trackingEditBusy.compareAndSet(false, true)) return
         aniListSyncFeedback.value = null
         aniListSyncJob = viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val result = runCatchingCancellable {
-                    aniListProgressGateway.sync(target, proposal) {
-                        target == aniListProgressTarget.value && isWorkDetails.value &&
-                            target.branch == selectedBranch.value && target.workId == currentObservedLocalMangaId.value
-                    }
-                }.getOrNull()
-                if (target == aniListProgressTarget.value) {
-                    aniListSyncFeedback.value = AniListDetailsSyncFeedback(target, result)
+            val result = runCatchingCancellable {
+                aniListProgressGateway.sync(target, proposal) {
+                    target == aniListProgressTarget.value && isWorkDetails.value &&
+                        target.branch == selectedBranch.value && target.workId == currentObservedLocalMangaId.value
                 }
-            } finally {
-                trackingEditBusy.value = false
+            }.getOrNull()
+            ensureActive()
+            if (target == aniListProgressTarget.value) {
+                aniListSyncFeedback.value = AniListDetailsSyncFeedback(target, result)
             }
+        }.also { job ->
+            // Also release the shared edit gate when cancellation wins before dispatch.
+            job.invokeOnCompletion { trackingEditBusy.value = false }
         }
     }
 
