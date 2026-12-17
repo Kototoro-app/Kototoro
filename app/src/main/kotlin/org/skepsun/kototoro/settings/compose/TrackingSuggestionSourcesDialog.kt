@@ -123,8 +123,13 @@ internal fun TrackingSuggestionSourcesDialog(
                         )
                     }
                 }
+                Spacer(Modifier.height(8.dp))
                 TrackingSourceSearchField(query = query, onQueryChange = { query = it })
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Spacer(Modifier.height(8.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     val typeName = type?.let { stringResource(it.titleResId) } ?: allLabel
                     TrackingSourceMenu(
                         stringResource(R.string.tracking_manage_type_filter, typeName),
@@ -149,11 +154,14 @@ internal fun TrackingSuggestionSourcesDialog(
                         }
                     }
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .54f))
+                HorizontalDivider(
+                    modifier = Modifier.padding(top = 8.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .38f),
+                )
                 if (sources != null) {
                     Text(
                         stringResource(R.string.tracking_manage_source_count, visible.size),
-                        modifier = Modifier.padding(start = 2.dp, top = 10.dp),
+                        modifier = Modifier.padding(start = 2.dp, top = 12.dp, bottom = 4.dp),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -188,7 +196,7 @@ internal fun TrackingSuggestionSourcesDialog(
                 }
                 LazyColumn(
                     modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(top = 2.dp, bottom = 12.dp),
+                    contentPadding = PaddingValues(top = 8.dp, bottom = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
                     items(visible, key = { it.key }) { source ->
