@@ -1,0 +1,25 @@
+# Two-way tracking progress
+
+## Contract
+
+- Only an explicit work binding and a signed-in account with verified read/write support can sync. Search-only links remain available without login. Do not create a remote library entry silently.
+- Local reading/watching can advance the linked tracker. Progress from the tracker can update local completion and, when a chapter or episode can be identified safely, offer to continue at the mapped position. Never manufacture page offsets, playback seconds, or completed chapters with unknown numbering.
+- Keep the precise per-source resume cursor separate from imported completion. Normal Resume retains the existing behavior. Do not write imported data as a new reading event, fabricate timestamps, or trigger tracker uploads for other sites from that event.
+- On first sync with differing values, show both counts and require a choice. After a shared baseline is known, automatically advance an unchanged side only if the other side advanced alone. Concurrent changes, deliberate resets, account switches, missing records, and unverifiable numbering are not automatic writes.
+- Keep the baseline per local work, provider, authenticated account, remote item and media/mapping scope. Move it only after agreement is verified. Never reuse a previous account's baseline, recreate a deleted tracker entry automatically, or queue unbounded offline writes.
+- For a work bound to multiple sites, local activity may sync to each opted-in site separately. Imported progress is not a broadcast to other providers. Competing remote updates require review instead of choosing the biggest count.
+- Modify progress only. Preserve status, score, notes, and other provider fields. Honor per-provider media types, chapter/volume semantics, count-vs-episode-list APIs, rate limits, and unavailable methods. Provider capability is a per-direction/per-media contract, not a blanket Supports Progress flag.
+- Keep the automatic sync setting separate from automatic binding suggestions. Provide immediate manual sync and show local vs remote counts, the last outcome, paused/offline state, and unsupported direction in work details. A tracker-side pull can happen on opening a bound work or an explicitly requested refresh; background behavior varies with OS.
+
+## Delivery order
+
+1. Establish the shared reconciliation policy and fixtures. Keep unknown, zero and missing remote entries distinct.
+2. Add shared coordination and per-binding state, with origin-aware writes and offline retry. The adapter must validate current account/binding and compare remote state immediately before writing; only promise strong compare-and-set when the provider actually supports it. Keep the existing scrobblers opt-in paths from double-pushing the same event.
+3. Integrate Android/TV, iOS and desktop (Windows, macOS, Linux). Reuse Android scrobbler and iOS account adapters where semantics match. Desktop needs verified account entry points and secure credential handling. Roll out one verified provider/media path end-to-end before expanding coverage.
+4. Test both directions per platform, including reload/rebind/sign-out, concurrent changes, rejected/ambiguous chapter mapping, repeat retries and coexistence with LAN/Drive without feedback loops. Validate supported provider paths without using a maintainer's real account records as fixtures.
+
+## Current source footholds
+
+- Android: Scrobbler, ScrobblerRepository, and existing provider-specific implementations handle account progress updates. The similarly named SourceTrackerSyncManager is for source-level tracking and is not the tracker-account sync engine.
+- iOS: IosTrackingAccounts.syncProgress reads the remote entry as an advance guard and writes local progress to the tracker; it does not apply the tracker progress to the reader. TrackingAccountApi.entry/advance can be reused.
+- Desktop: existing tracking-binding/library synchronization is not an authenticated tracker progress adapter. Confirm account UX and provider coverage rather than treating binding replication as two-way progress.
