@@ -4982,4 +4982,15 @@
     <string name="tracking_manage_batch_disable">为 %1$d 个来源关闭</string>
     <string name="tracking_manage_batch_confirm">只会更改当前结果中选中的来源。</string>
     <string name="tracking_manage_apply">应用</string>
+    <string name="details_anilist_sync_progress">同步阅读进度</string>
+    <string name="details_anilist_sync_review_title">核对 AniList 进度</string>
+    <string name="details_anilist_sync_review_import">本地：%1$d 章。AniList：%2$d 章。将本地已读进度同步到第 %3$d 章？不会改变续读位置。</string>
+    <string name="details_anilist_sync_review_upload">本地：%1$d 章。AniList：%2$d 章。将 AniList 的进度更新到第 %3$d 章？</string>
+    <string name="details_anilist_sync_failed">无法同步 AniList 进度，请重试。</string>
+    <string name="details_anilist_sync_stale">阅读进度或账号已变化，请重新检查后再同步。</string>
+    <string name="details_anilist_sync_aligned">两边都已读到第 %1$d 章。</string>
+    <string name="details_anilist_sync_imported">已导入 AniList 的第 %1$d 章进度，续读位置未改变。</string>
+    <string name="details_anilist_sync_uploaded">AniList 已更新至第 %1$d 章。</string>
+    <string name="details_anilist_sync_missing">无法验证 AniList 条目的进度，请确认它已加入你的 AniList 清单。</string>
+    <string name="details_anilist_sync_held">未改动。章节编号或进度无法安全同步。</string>
 </resources>

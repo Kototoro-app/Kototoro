@@ -139,6 +139,9 @@ import org.skepsun.kototoro.readingrecord.data.ReadingRecordRepository
 import org.skepsun.kototoro.readingrecord.data.ReadingRecordSnapshot
 import org.skepsun.kototoro.reader.ui.FULLY_READ_CHAPTER_ID
 import org.skepsun.kototoro.reader.ui.ReaderState
+import org.skepsun.kototoro.core.library.AniListAdvanceProposal
+import org.skepsun.kototoro.core.library.AniListSyncResult
+import org.skepsun.kototoro.scrobbling.anilist.data.AniListDetailsProgressGateway
 import org.skepsun.kototoro.scrobbling.common.domain.Scrobbler
 import org.skepsun.kototoro.scrobbling.common.domain.tryScrobble
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblingInfo
@@ -337,6 +340,11 @@ private data class DetailsPaneSummaryUiState(
     val activeLocalBrowserContent: Content? = null,
 )
 
+data class AniListDetailsSyncFeedback(
+    val target: AniListDetailsProgressGateway.Target,
+    val result: AniListSyncResult? = null,
+)
+
 @HiltViewModel
 class DetailsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -369,6 +377,7 @@ class DetailsViewModel @Inject constructor(
     private val contentSourceResolutionPipeline: ContentSourceResolutionPipeline,
     private val sourcePresetsRepository: SourcePresetsRepository,
     private val trackingSiteMatcher: TrackingSiteMatcher,
+    private val aniListProgressGateway: AniListDetailsProgressGateway,
     private val migrateUseCase: MigrateUseCase,
     private val dataRepository: org.skepsun.kototoro.core.parser.ContentDataRepository,
     private val detailsTranslationCache: DetailsTranslationCache,
@@ -3189,6 +3198,59 @@ class DetailsViewModel @Inject constructor(
                 trackingEditBusy.value = false
             }
         }
+    }
+
+    val aniListProgressTarget = combine(
+        currentObservedLocalMangaId,
+        combine(selectedBranch, mangaDetails) { branch, details -> branch to details },
+        isWorkDetails,
+        observedTrackingLinks,
+        authorizedTrackingServices,
+    ) { workId, (branch, _), isWork, links, authorized ->
+        if (!isWork || workId == null || ScrobblerService.ANILIST !in authorized ||
+            bindingType() !in setOf(ContentType.MANGA, ContentType.NOVEL)) return@combine null
+        val mediaId = links.filter { it.service == ScrobblerService.ANILIST.id && it.mangaId == workId }
+            .singleOrNull()?.takeIf { it.isManual }?.remoteId?.takeIf { it in 1..Int.MAX_VALUE.toLong() }
+            ?: return@combine null
+        val target = AniListDetailsProgressGateway.Target(workId, mediaId.toInt(), branch)
+        runCatchingCancellable { target.takeIf { aniListProgressGateway.supports(it) } }.getOrNull()
+    }.stateIn(viewModelScope + Dispatchers.IO, SharingStarted.Eagerly, null)
+
+    val aniListSyncFeedback = MutableStateFlow<AniListDetailsSyncFeedback?>(null)
+    val aniListImportedCompletion = combine(aniListProgressTarget, aniListSyncFeedback) { target, _ ->
+        target?.let {
+            runCatchingCancellable { aniListProgressGateway.importedCompletion(it) }.getOrNull()
+                ?.let { count -> target to count }
+        }
+    }.stateIn(viewModelScope + Dispatchers.IO, SharingStarted.WhileSubscribed(), null)
+
+    private var aniListSyncJob: Job? = null
+
+    fun syncAniListProgress(target: AniListDetailsProgressGateway.Target, proposal: AniListAdvanceProposal? = null) {
+        if (target != aniListProgressTarget.value) return
+        if (proposal != null && (aniListSyncFeedback.value?.result as? AniListSyncResult.Held)?.proposal !== proposal) return
+        if (!trackingEditBusy.compareAndSet(false, true)) return
+        aniListSyncFeedback.value = null
+        aniListSyncJob = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val result = runCatchingCancellable {
+                    aniListProgressGateway.sync(target, proposal) {
+                        target == aniListProgressTarget.value && isWorkDetails.value &&
+                            target.branch == selectedBranch.value && target.workId == currentObservedLocalMangaId.value
+                    }
+                }.getOrNull()
+                if (target == aniListProgressTarget.value) {
+                    aniListSyncFeedback.value = AniListDetailsSyncFeedback(target, result)
+                }
+            } finally {
+                trackingEditBusy.value = false
+            }
+        }
+    }
+
+    fun dismissAniListSyncFeedback() {
+        aniListSyncJob?.cancel()
+        aniListSyncFeedback.value = null
     }
 
     fun saveTrackingProgress(linked: LinkedTrackingItemUiModel, progress: Int, rating: Float, status: ScrobblingStatus?) {

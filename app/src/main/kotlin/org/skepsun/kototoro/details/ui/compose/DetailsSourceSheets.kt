@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -55,6 +56,12 @@ import org.skepsun.kototoro.core.ui.adaptive.TvTextButton
 import org.skepsun.kototoro.core.ui.adaptive.tvFocusable
 import org.skepsun.kototoro.core.ui.progress.CircularProgressIndicator
 import org.skepsun.kototoro.explore.data.SourcePreset
+import org.skepsun.kototoro.core.library.AniListAdvanceProposal
+import org.skepsun.kototoro.core.library.AniListSyncResult
+import org.skepsun.kototoro.details.ui.AniListDetailsSyncFeedback
+import org.skepsun.kototoro.scrobbling.anilist.data.AniListDetailsProgressGateway
+import org.skepsun.kototoro.tracking.domain.TrackingProgressDirection
+import org.skepsun.kototoro.tracking.domain.TrackingProgressHoldReason
 import org.skepsun.kototoro.details.ui.model.DetailsSourceOption
 import org.skepsun.kototoro.details.ui.model.DetailsSourceDisplayStrings
 import org.skepsun.kototoro.details.ui.model.DetailsSourceRole
@@ -91,6 +98,11 @@ fun MetadataSourceSheet(
     onBindResult: (TrackingSiteItem) -> Unit,
     onOpenResult: (TrackingSiteItem) -> Unit,
     onSaveTracking: (LinkedTrackingItemUiModel, Int, Float, ScrobblingStatus?) -> Unit,
+    aniListProgressTarget: AniListDetailsProgressGateway.Target? = null,
+    aniListProgressFeedback: AniListDetailsSyncFeedback? = null,
+    aniListImportedCompletion: Int? = null,
+    onSyncAniList: (AniListDetailsProgressGateway.Target, AniListAdvanceProposal?) -> Unit = { _, _ -> },
+    onDismissAniListProgress: () -> Unit = {},
 ) {
     var activeKey by rememberSaveable(initialServiceId) {
         mutableStateOf(initialServiceId?.toString() ?: selectedOption?.trackingService?.id?.toString() ?: "original")
@@ -148,8 +160,14 @@ fun MetadataSourceSheet(
         }
     }
     val activeService = services.firstOrNull { it.id.toString() == activeKey }
+    val syncTarget = aniListProgressTarget?.takeIf { target ->
+        activeService == ScrobblerService.ANILIST && !searching && ScrobblerService.ANILIST in authorizedServices &&
+            linkedTrackingItems.any { it.service == ScrobblerService.ANILIST && it.remoteId == target.mediaId.toLong() }
+    }
+    val syncFeedback = aniListProgressFeedback?.takeIf { it.target == syncTarget }
     fun search(service: ScrobblerService) {
         if (service !in searchServices) return
+        onDismissAniListProgress()
         showingSuggestions = false
         searching = true
         onSearch(service)
@@ -158,49 +176,105 @@ fun MetadataSourceSheet(
         onDismissRequest = onDismissRequest,
         heightFraction = when {
             searching -> 0.88f
-            slots.firstOrNull { it.key == activeKey }?.editable == true -> 0.76f
+            syncTarget != null || slots.firstOrNull { it.key == activeKey }?.editable == true -> 0.76f
             else -> 0.52f
         },
         maxWidth = 640.dp,
         floating = true,
     ) { panelDragModifier ->
-        TrackingMetadataContent(
-            slots = slots, selectedKey = activeKey, statuses = scrobblingStatuses.toList(),
-            busy = busy, searching = searching && activeService != null && activeService in searchServices,
-            onSelectSlot = { slot ->
-                activeKey = slot.key
-                showingSuggestions = false
-                searching = false
-                if (slot.title == null) services.firstOrNull { it.id.toString() == slot.key }?.let(::search)
-            },
-            onUseMetadata = { slot -> optionsByKey[slot.key]?.let(onSelectOption) },
-            onSearch = { slot -> services.firstOrNull { it.id.toString() == slot.key }?.let(::search) },
-            onRemove = { pendingRemoveKey = it.key },
-            onSave = { slot, progress, rating, status ->
-                linkedTrackingItems.firstOrNull { it.service.id.toString() == slot.key }?.let {
-                    onSaveTracking(it, progress, rating, status?.let(ScrobblingStatus.entries::getOrNull))
-                }
-            },
-            modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
-            headerModifier = panelDragModifier,
-            searchContent = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SourceSearchField(value = searchQuery, onValueChange = onSearchQueryChange,
-                        onSearch = { activeService?.let(::search) })
-                    val sections = if (showingSuggestions) suggestedSections
-                        else searchSections.filter { it.service == activeService }
-                    sections.forEach { section ->
-                        MetadataSearchSection(
-                            section = section, hasSearched = showingSuggestions || hasSearched,
-                            onItemClick = onOpenResult, onBindClick = { pendingBind = it },
+        Column(Modifier.fillMaxSize()) {
+            TrackingMetadataContent(
+                slots = slots, selectedKey = activeKey, statuses = scrobblingStatuses.toList(),
+                busy = busy, searching = searching && activeService != null && activeService in searchServices,
+                onSelectSlot = { slot ->
+                    activeKey = slot.key
+                    showingSuggestions = false
+                    searching = false
+                    if (slot.title == null) services.firstOrNull { it.id.toString() == slot.key }?.let(::search)
+                },
+                onUseMetadata = { slot -> optionsByKey[slot.key]?.let(onSelectOption) },
+                onSearch = { slot -> services.firstOrNull { it.id.toString() == slot.key }?.let(::search) },
+                onRemove = { pendingRemoveKey = it.key },
+                onSave = { slot, progress, rating, status ->
+                    linkedTrackingItems.firstOrNull { it.service.id.toString() == slot.key }?.let {
+                        onSaveTracking(it, progress, rating, status?.let(ScrobblingStatus.entries::getOrNull))
+                    }
+                },
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp),
+                headerModifier = panelDragModifier,
+                searchContent = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        SourceSearchField(value = searchQuery, onValueChange = onSearchQueryChange,
+                            onSearch = { activeService?.let(::search) })
+                        val sections = if (showingSuggestions) suggestedSections
+                            else searchSections.filter { it.service == activeService }
+                        sections.forEach { section ->
+                            MetadataSearchSection(
+                                section = section, hasSearched = showingSuggestions || hasSearched,
+                                onItemClick = onOpenResult, onBindClick = { pendingBind = it },
+                            )
+                        }
+                        if (sections.isEmpty() && isLoading) {
+                            CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+                        }
+                    }
+                },
+            )
+            if (syncTarget != null) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
+                    HorizontalDivider()
+                    TvTextButton(
+                        onClick = { onSyncAniList(syncTarget, null) },
+                        enabled = !busy,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Text(stringResource(R.string.details_anilist_sync_progress))
+                    }
+                    if (syncFeedback != null || aniListImportedCompletion != null) {
+                        Text(
+                            if (syncFeedback != null) aniListSyncResultText(syncFeedback.result)
+                            else stringResource(R.string.details_anilist_sync_imported, aniListImportedCompletion!!),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    if (sections.isEmpty() && isLoading) {
-                        CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
-                    }
                 }
-            },
-        )
+            }
+        }
+    }
+    if (syncTarget != null) {
+        val held = syncFeedback?.result as? AniListSyncResult.Held
+        val proposal = held?.proposal
+        val localProgress = held?.observed?.local
+        val remoteProgress = held?.observed?.remote
+        if (proposal != null && localProgress != null && remoteProgress != null) {
+            AlertDialog(
+                onDismissRequest = onDismissAniListProgress,
+                title = { Text(stringResource(R.string.details_anilist_sync_review_title)) },
+                text = {
+                    Text(
+                        stringResource(
+                            if (proposal.direction == TrackingProgressDirection.TO_LOCAL) {
+                                R.string.details_anilist_sync_review_import
+                            } else {
+                                R.string.details_anilist_sync_review_upload
+                            },
+                            localProgress,
+                            remoteProgress,
+                            proposal.target,
+                        ),
+                    )
+                },
+                confirmButton = {
+                    TvTextButton(onClick = { onSyncAniList(syncTarget, proposal) }, enabled = !busy) {
+                        Text(stringResource(R.string.confirm))
+                    }
+                },
+                dismissButton = {
+                    TvTextButton(onClick = onDismissAniListProgress) { Text(stringResource(R.string.cancel)) }
+                },
+            )
+        }
     }
     pendingBind?.let { item ->
         ConfirmTrackingLink(item, onDismiss = { pendingBind = null }) {
@@ -226,6 +300,22 @@ fun MetadataSourceSheet(
                 TvTextButton(onClick = { pendingRemoveKey = null }) { Text(stringResource(android.R.string.cancel)) }
             },
         )
+    }
+}
+
+@Composable
+private fun aniListSyncResultText(result: AniListSyncResult?): String = when (result) {
+    null -> stringResource(R.string.details_anilist_sync_failed)
+    AniListSyncResult.Stale -> stringResource(R.string.details_anilist_sync_stale)
+    is AniListSyncResult.InSync -> stringResource(R.string.details_anilist_sync_aligned, result.progress)
+    is AniListSyncResult.Advanced -> stringResource(
+        if (result.direction == TrackingProgressDirection.TO_LOCAL) R.string.details_anilist_sync_imported
+        else R.string.details_anilist_sync_uploaded,
+        result.progress,
+    )
+    is AniListSyncResult.Held -> when (result.reason) {
+        TrackingProgressHoldReason.UNKNOWN_PROGRESS -> stringResource(R.string.details_anilist_sync_missing)
+        else -> stringResource(R.string.details_anilist_sync_held)
     }
 }
 

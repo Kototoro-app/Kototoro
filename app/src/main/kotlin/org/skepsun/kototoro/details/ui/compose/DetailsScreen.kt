@@ -2300,6 +2300,9 @@ private fun DetailsScreenContent(
 
             if (showMetadataSourceDialog) {
                 val suggestions by viewModel.trackingSuggestions.collectAsStateWithLifecycle()
+                val aniListTarget by viewModel.aniListProgressTarget.collectAsStateWithLifecycle()
+                val aniListFeedback by viewModel.aniListSyncFeedback.collectAsStateWithLifecycle()
+                val aniListImported by viewModel.aniListImportedCompletion.collectAsStateWithLifecycle()
                 MetadataSourceSheet(
                     suggestedSections = if (showSuggestionResults && suggestions.best?.localContent?.id == content?.id) {
                         suggestions.sections
@@ -2326,6 +2329,7 @@ private fun DetailsScreenContent(
                         stringResource(R.string.status_dropped),
                     ),
                     onDismissRequest = {
+                        viewModel.dismissAniListSyncFeedback()
                         showSuggestionResults = false
                         detailsScreenState.setShowMetadataSourceDialog(false)
                     },
@@ -2342,6 +2346,11 @@ private fun DetailsScreenContent(
                         onActionClick(DetailsAction.OpenTrackingDetails(item.service, item.remoteId, item.url))
                     },
                     onSaveTracking = viewModel::saveTrackingProgress,
+                    aniListProgressTarget = aniListTarget,
+                    aniListProgressFeedback = aniListFeedback,
+                    aniListImportedCompletion = aniListImported?.takeIf { it.first == aniListTarget }?.second,
+                    onSyncAniList = viewModel::syncAniListProgress,
+                    onDismissAniListProgress = viewModel::dismissAniListSyncFeedback,
                 )
             }
 
